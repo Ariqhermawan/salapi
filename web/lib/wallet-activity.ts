@@ -95,6 +95,10 @@ export type WalletActivityItem = {
    *  network fee, so the row shows its dollars alone, or "Value unavailable", never its XLM. Absent for a viewer still
    *  on XLM, whose row reads exactly as before. Never today's quote ([C16]). */
   usdAtTime?: WalletActivityUsdAtTime | null;
+  /** Salapi's 100 USDC sign-up grant (or its backfill), set by the server only when this received USDC movement's
+   *  transaction is this owner's `paid` row in `usdc_grants` for this wallet, sent by that row's treasury. Every surface
+   *  then names it "Welcome USDC" from Salapi, never a generic Stellar wallet. */
+  grant?: true;
 };
 
 /** The dollars of an XLM movement at its transaction time, from the server (lib/server/marketPriceHistory.ts). */

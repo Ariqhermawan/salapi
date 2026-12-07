@@ -10,6 +10,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityEstimateLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
+import { SALAPI_GRANT_SENDER } from "@/lib/activity-receipt";
 import {
   activityAmountParts,
   activityAmountText,
@@ -90,7 +91,8 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const purposeHref = activityContextHref(context);
   const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
-  const title = context ? h(context.type) : h(received ? "received" : "sent", { asset: asset.code });
+  // Salapi's USDC sign-up grant names itself.
+  const title = context ? h(context.type) : receipt.grant ? receiptCopy(locale)("kindGrant") : h(received ? "received" : "sent", { asset: asset.code });
   // The receipt keeps every unit, in the movement's own asset: "12.5 XLM", or "$12.50" for USDC (no unit, no estimate).
   const amount = activityAmountParts(receipt, "exact");
   // PR-13 ([C16]): an XLM movement the server valued at its transaction time (`default` rollout phase) shows those dollars
@@ -103,7 +105,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
     const identity = wallet ? identities.get(wallet) : undefined;
     const isSelf = wallet !== null && wallet === address;
     const handle = identity?.handle;
-    const name = handle && /^[a-z0-9_]{3,32}$/.test(handle)
+    const name = receipt.grant && wallet !== null && wallet === receipt.counterparty ? SALAPI_GRANT_SENDER : handle && /^[a-z0-9_]{3,32}$/.test(handle)
       ? `@${handle}` : isSelf ? h("you") : wallet?.startsWith("C") ? h("contractWallet") : h("wallet");
     return <div className={styles.participant}>
       {wallet?.startsWith("C") ? <span className={styles.contractIcon} aria-hidden="true">

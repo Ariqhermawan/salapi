@@ -99,7 +99,8 @@ function validActivityItem(value: unknown): value is WalletActivityItem {
     && typeof value.amountStroops === "string" && /^\d{1,40}$/.test(value.amountStroops)
     && knownAsset && ["payment", "soroban-transfer", "account-created", "path-payment"].includes(String(value.kind))
     && (context === undefined || validActivityContext(context))
-    && (value.tip === undefined || isRecord(value.tip) && typeof value.tip.anonymous === "boolean");
+    && (value.tip === undefined || isRecord(value.tip) && typeof value.tip.anonymous === "boolean")
+    && (value.grant === undefined || value.grant === true);
 }
 
 function validWalletActivity(value: unknown): value is WalletActivityRead {
@@ -151,6 +152,7 @@ function roomName(item: WalletActivityItem, copy: ReturnType<typeof activityCopy
 
 function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof activityCopy>, labelsForLocale: (typeof labels)[Locale], locale: Locale, handle: string | null) {
   const context = item.context;
+  if (item.grant && !context) return receiptCopy(locale)("kindGrant");
   if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;

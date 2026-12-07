@@ -8,6 +8,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, markArchivedVaultRows, readActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
+import { markSalapiGrants, readSalapiGrantTransactions } from "./walletActivityGrant";
 import { attachOrganizerTips } from "./organizerTips";
 import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
 import { usdcForUser } from "./usdcRollout";
@@ -157,16 +158,19 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     // is USDC (usdcForUser: a preview owner, or everyone in `default`). Owner decision (Farrel, 7 Dec 2026): that viewer
     // sees those dollars only, never the rows' XLM. For anyone else nothing is read and the rows are returned as they
     // are. A failure here never fails the page: the XLM rows then show "Value unavailable".
-    const [identities, titled, values] = await Promise.all([
+    // Salapi's USDC sign-up grant names itself ("Welcome USDC" from Salapi) by this owner's own usdc_grants rows, read
+    // beside the rest; an unreadable table leaves the row as a plain "Received".
+    const [identities, titled, values, grants] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
       activityValuesAtTime(userId, page.address, annotated, usdcForUser(userId, phase)).catch(() => null),
+      readSalapiGrantTransactions(userId, page.address, annotated).catch(() => new Map<string, string>()),
     ]);
     // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
     // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
     // rows open its archive.
     const vault = currentVaultKey(userId, phase);
     const items = markArchivedVaultRows(titled, vault);
-    return { ...page, items: withValuesAtTime(items, values), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
+    return { ...page, items: markSalapiGrants(withValuesAtTime(items, values), grants), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }
 }

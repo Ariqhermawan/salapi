@@ -14,6 +14,8 @@ export const INBOX_COPY = {
   "You received {amount} from the Disaster Vault": ["Nakatanggap ka ng {amount} mula sa Disaster Vault", "Kamu menerima {amount} dari Disaster Vault", "Bạn đã nhận {amount} từ Disaster Vault"],
   "Your withdrawal of {amount} was confirmed": ["Kumpirmado ang withdrawal mong {amount}", "Penarikan {amount}-mu dikonfirmasi", "Khoản rút {amount} của bạn đã xác nhận"],
   "Top up of {amount} credited": ["Na-credit ang top up na {amount}", "Isi saldo {amount} sudah masuk", "Đã cộng {amount} nạp tiền"],
+  // Salapi's USDC sign-up grant (usdc_grants).
+  "Salapi added {amount} to your wallet": ["Nagdagdag ang Salapi ng {amount} sa wallet mo", "Salapi menambahkan {amount} ke wallet kamu", "Salapi đã thêm {amount} vào ví của bạn"],
   "@{name} received your {amount}": ["Natanggap ni @{name} ang {amount} mo", "@{name} menerima {amount}-mu", "@{name} đã nhận {amount} của bạn"],
   "You sent {amount}": ["Nagpadala ka ng {amount}", "Kamu mengirim {amount}", "Bạn đã gửi {amount}"],
   "@{name} sent you {amount}": ["Pinadalhan ka ni @{name} ng {amount}", "@{name} mengirimimu {amount}", "@{name} đã gửi bạn {amount}"],

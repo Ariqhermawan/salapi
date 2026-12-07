@@ -174,7 +174,8 @@ test("Send success, its receipt link and Activity transfer receipts open the pos
   assert.match(success, /if \(kind === "send"\) \{ setSharing\(true\); return; \}/);
   assert.match(success, /<TransferShareSheet open=\{sharing\}/);
   const detail = source("../components/screens/TransferActivityDetail.tsx");
-  assert.match(detail, /const plainTransfer = kind === "transfer" && !context;/);
+  // Salapi's sign-up grant is not a person-to-person transfer, so it never gets the transfer poster.
+  assert.match(detail, /const plainTransfer = kind === "transfer" && !context && !receipt\.grant;/);
   assert.match(detail, /direction=\{incoming \? "received" : "sent"\}/);
   const sheet = source("../components/wallet/TransferShareSheet.tsx");
   assert.match(sheet, /ownInviteCode\(\)/);
