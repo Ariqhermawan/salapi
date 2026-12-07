@@ -34,7 +34,7 @@ account. DESIGN.md carries its content.
 
 ## Where it stands (7 Dec 2026)
 
-- `origin/main` = `fac98fd`. Merged: PR-01 to PR-17b, the seed tool [#232](https://github.com/Ariqhermawan/salapi/pull/232),
+- `origin/main` includes [#239](https://github.com/Ariqhermawan/salapi/pull/239) (no XLM except the network fee once a viewer is on USDC, incl. after the flip). Merged earlier: PR-01 to PR-17b, the seed tool [#232](https://github.com/Ariqhermawan/salapi/pull/232),
   the unpause tool [#234](https://github.com/Ariqhermawan/salapi/pull/234), the G3 step tool
   [#236](https://github.com/Ariqhermawan/salapi/pull/236) (`web/scripts/usdc-g3-steps.mts`: `enable-usdc`, `vault-payout`)
   and [#237](https://github.com/Ariqhermawan/salapi/pull/237): a USDC viewer sees earlier XLM movements in dollars at the
@@ -47,8 +47,17 @@ account. DESIGN.md carries its content.
     considered and dropped (it would make `usdcForUser` async across ~15 money-path call sites for a short phase).
   - Ariq gave the go for G4.5 (grants, then the backfill) and G5. Env changes and the backfill are still done by Ariq or
     an operator he names, never by an agent.
+- **Sign-up grants are on** since 7 Dec (G4.5 step 1): `USDC_GRANT_MODE=signup`, `USDC_GRANT_SINCE=2026-12-07T06:45:00Z`,
+  `USDC_GRANT_EPOCH=1`, `USDC_GRANT_DAILY_CAP=200`, `USDC_GRANT_TREASURY_MIN_XLM=50` (Production).
+  - Lesson: SINCE was first set to `08:00:00Z` (meant as local time), so a 07:11 UTC sign-up was silently "not
+    eligible" (no `usdc_grants` row at all). It was moved back to when grants went live. SINCE is always UTC with `Z`.
+  - Checked with a fresh sign-up, @salapiapp2 `GALOFV…D5K7`: row `paid`, `origin signup`, `with_trustline true`; one
+    transaction [d1bc1b03…](https://stellar.expert/explorer/testnet/tx/d1bc1b033f1cf0c1eb1cdb2eaa8398f68a3aa9064dc5370b28b3e20caa169512)
+    opened the USDC trustline sponsored by the treasury and paid 100 USDC, 10 s after the account was created.
+  - Two earlier test sign-ups with salapiapp@gmail.com (@salapiapp, @salapiapps) were deleted from Supabase Auth on
+    Farrel's OK; their Friendbot wallets stay on chain, keys gone.
 - **Production is in `preview`** since 7 Dec (~03:40 UTC): `SALAPI_USDC_ROLLOUT=preview`, owners @ariqhermawan and
-  @jamamam, `USDC_GRANT_MODE=off`. Checked: @jamamam sees the USDC vault; a guest still sees the XLM vault and the XLM catalog.
+  @jamamam (grants: see above). Checked: @jamamam sees the USDC vault; a guest still sees the XLM vault and the XLM catalog.
 - Read-only verify (`web/scripts/verify-usdc-deployments.mts`) on 7 Dec: 30 PASS, 0 FAIL.
 - Treasury `GBZMVF…XIQDPE` is **funded**: 16,000 USDC and 3,458.95 XLM (Horizon, 7 Dec).
 - USDC vault is **unpaused** (epoch 1, proposal #1 executed 7 Dec). Its guardians are the load-test accounts @qa_dini_d6ed4b (`GCKPTUOI…`),
