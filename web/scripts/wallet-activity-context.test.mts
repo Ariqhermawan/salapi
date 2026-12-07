@@ -20,8 +20,11 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/circles/testnet.
 const compiled = ts.transpileModule(readFileSync(new URL("../lib/server/walletActivityContext.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean } = {}) {
+type CoverRow = { campaignId: string; title: string; coverSrc: string };
+type CoverOptions = { rows?: CoverRow[]; fail?: boolean; verify?(raw: unknown, stored: CoverRow): boolean };
+function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions } = {}) {
   const calls: { method: string; id: unknown }[] = [];
+  const coverReads: { contractId: string; ids: string[] }[] = [];
   let active = 0, maxActive = 0;
   class ReadOnlyRpc {
     constructor(url: string, config: { timeout: number }) { assert.equal(url, "https://soroban-testnet.stellar.org"); assert.ok(config.timeout > 0 && config.timeout <= 2000); }
@@ -54,6 +57,20 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     if (name === "./circlesTestnet") return { readCircleDiscoveryMappings: async () => options.linked ? [mapping] : [] };
     if (name === "../circles/testnet") return validators;
     if (name === "../circles/seed") return { SEED_CIRCLES: seed };
+    // The published rows and the catalog's own check are lib/server/activityDonationCovers.ts; here the row read is a
+    // fixture and the check is `covers.verify` (default: the campaign read on-chain has the row's id).
+    if (name === "./activityDonationCovers") return {
+      async readDonationCoverPublications(contractId: string, ids: string[]) {
+        coverReads.push({ contractId, ids: [...ids] });
+        if (options.covers?.fail) throw Error("Published Cause data is unavailable.");
+        return (options.covers?.rows ?? []).filter(row => ids.includes(row.campaignId));
+      },
+      verifiedDonationCover(_version: number, _contractId: string, raw: { id?: unknown } | undefined, stored: CoverRow | undefined) {
+        if (!stored) return null;
+        const verify = options.covers?.verify ?? ((value: { id?: unknown } | undefined, row: CoverRow) => String(value?.id) === row.campaignId);
+        return verify(raw, stored) ? stored.coverSrc : null;
+      },
+    };
     if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (r: { result?: unknown }) => !!r.result } } };
     if (name === "./stellar") return { CONTRACTS: { tokenXlmSac: contract(14) }, RPC_URL: "https://soroban-testnet.stellar.org", donationCampaignId: () => configured.campaign,
       recurringCampaignId: () => configured.recurringCampaign, arisanRoomsId: () => configured.arisan,
@@ -64,7 +81,7 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
     if (name === "./vaultDeployments") return { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
-  return { ...exports, calls, get maxActive() { return maxActive; } };
+  return { ...exports, calls, coverReads, get maxActive() { return maxActive; } };
 }
 const sc = (value: unknown, type: "u32" | "u64" | "i128" | "symbol") => sdk.nativeToScVal(value, { type });
 const addr = (value = wallet) => new sdk.Address(value).toScVal();
@@ -369,4 +386,62 @@ test("titles resolved from the page apply to its later labelled rows, leaving ro
   const [titled, labelled] = apply([donation, withdrawal]);
   assert.equal(titled.context?.title, "Dialysis - 12 sessions");
   assert.deepEqual(labelled.context, withdrawal.context);
+});
+
+// Source ActivityCard: a gift to a cause sits on the cause's cover. Only the cover of that exact campaign's published row,
+// verified against the campaign read on-chain, is attached; never one picked by title.
+const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
+test("a Cause donation gets its cause's verified cover from one batched read per deployment", async () => {
+  for (const deployment of [causeV1, causeV2]) {
+    const h = harness({ cause: true, covers: { rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: cover }] } });
+    const gifts = ["4", "5"].map(id => h.attachActivityContexts([receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]).item],
+      [receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]).record], wallet)[0]);
+    const titled = await h.readActivityContextTitles(gifts, wallet);
+    assert.equal(titled[0].context?.coverSrc, cover);
+    assert.equal(titled[1].context?.coverSrc, undefined, "No published row: the row stays plain");
+    assert.deepEqual(h.coverReads, [{ contractId: deployment, ids: ["4", "5"] }]);
+    await h.readActivityContextTitles(gifts, wallet);
+    assert.equal(h.coverReads.length, 1, "A kept read is not asked again");
+  }
+});
+
+test("a matching title alone never gives a cover: the row must be this campaign's and pass the catalog's check", async () => {
+  const sameTitle = { campaignId: "9", title: "Clean water for Barangay 7", coverSrc: cover };
+  const h = harness({ cause: true, covers: { rows: [sameTitle] } });
+  const gift = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
+  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  assert.equal(titled.context?.title, "Clean water for Barangay 7"); assert.equal(titled.context?.coverSrc, undefined);
+
+  const rejected = harness({ cause: true, covers: { rows: [{ ...sameTitle, campaignId: "4" }], verify: () => false } });
+  const [unverified] = await rejected.readActivityContextTitles(rejected.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  assert.equal(unverified.context?.coverSrc, undefined);
+
+  const wrongCampaign = harness({ cause: true, wrongId: true, covers: { rows: [{ ...sameTitle, campaignId: "4" }] } });
+  const [mismatched] = await wrongCampaign.readActivityContextTitles(wrongCampaign.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  assert.equal(mismatched.context?.coverSrc, undefined);
+});
+
+test("a failed cover read leaves the row plain, keeps its title and is asked again", async () => {
+  const covers: CoverOptions = { fail: true, rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: cover }] };
+  const h = harness({ cause: true, covers });
+  const gift = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
+  const items = h.attachActivityContexts([gift.item], [gift.record], wallet);
+  const [failed] = await h.readActivityContextTitles(items, wallet);
+  assert.equal(failed.context?.coverSrc, undefined); assert.equal(failed.context?.title, "Clean water for Barangay 7");
+  covers.fail = false;
+  const [retried] = await h.readActivityContextTitles(items, wallet);
+  assert.equal(retried.context?.coverSrc, cover); assert.equal(h.coverReads.length, 2);
+});
+
+test("only Cause donations read covers: D4 gifts, refunds, payouts and other rows never do", async () => {
+  const h = harness({ cause: true, covers: { rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: cover }, { campaignId: "7", title: "x", coverSrc: cover }] } });
+  const rows = [
+    receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]),
+    receipt(causeV2, "refund", [sc(4n, "u64"), addr()], "received"),
+    receipt(causeV2, "release_testnet", [sc(4n, "u64")], "received", other),
+    receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received"),
+  ].flatMap(({ item, record }) => h.attachActivityContexts([item], [record], wallet));
+  const titled = await h.readActivityContextTitles(rows, wallet);
+  assert.ok(titled.every(row => row.context?.coverSrc === undefined));
+  assert.deepEqual(h.coverReads, []);
 });

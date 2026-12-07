@@ -21,6 +21,10 @@ const source = ts.transpileModule(readFileSync(new URL("../components/screens/Tr
 const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const contract = `C${"D".repeat(55)}`;
+// The real donation-cover rule (lib/vault-campaign-cover.ts) with an empty Circles catalog.
+const coverRule = {} as { donationRowCover(context: unknown): string | null };
+runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-cover.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: coverRule, URL, require(name: string) { assert.equal(name, "./circles/seed"); return { SEED_CIRCLES: [] }; } });
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
@@ -31,7 +35,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (name === "react-dom") return { createPortal: () => null };
     if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
-    if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string }) => React.createElement("a", { href: props.href, className: props.className }, props.children) };
+    if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string; "data-cover"?: string }) => React.createElement("a", { href: props.href, className: props.className, "data-cover": props["data-cover"] }, props.children) };
     if (name === "@/components/AccountAvatar") return { default: (props: { name: string; photoUrl?: string | null }) => React.createElement("span", { "data-avatar": props.name, "data-photo": props.photoUrl ?? undefined }) };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
@@ -42,7 +46,8 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@/lib/i18n/revamp-money") return moneyCopy;
     if (name === "@/lib/activity-receipt") return activityReceipt;
     if (name === "@/lib/donation-gift-poster") return { drawDonationGiftPoster: async () => null };
-    if (name === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
+    if (name === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
+    if (name === "@/components/ui/MediaImg") return { default: (props: { src: string; className?: string; loading?: string; sizes: string }) => React.createElement("img", { "data-media": "", src: props.src, className: props.className, loading: props.loading, sizes: props.sizes }) };
     if (name === "@/lib/wallet-activity") return walletActivity;
     if (name === "@/lib/transfer-share") return transferShare;
     if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
@@ -239,4 +244,19 @@ test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, i
   assert.match(unpriced, /Value unavailable/); assert.doesNotMatch(unpriced, /XLM|\$|Cause receives/);
   assert.match(text(render(gift, { locale: "id" })), /Nilai pada 28 Nov 2026 · CoinGecko/);
   assert.match(text(render({ ...gift, usdAtTime: null }, { locale: "id" })), /Nilai tidak tersedia/);
+});
+
+test("a donation receipt's gift card sits on its cause's verified cover; without one, or on any other receipt, it is plain", () => {
+  const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
+  const gift = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2 as const, organizerFeeBps: 500 };
+  const html = render(base({ context: { ...gift, coverSrc: cover } }));
+  assert.match(html, /class="giftCard" data-cover=""/);
+  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="giftCoverPhoto" loading="lazy"`));
+  assert.match(html, /class="giftCoverWash"/);
+  assert.doesNotMatch(html, /background-image|url\(/);
+  for (const plain of [render(base({ context: gift })), render(base({ context: { ...gift, coverSrc: "javascript:alert(1)" } })),
+    render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null, coverSrc: cover } as never })),
+    render(base({ kind: "payment", counterparty }))]) {
+    assert.doesNotMatch(plain, /data-cover|giftCoverPhoto|giftCoverWash|data-media/);
+  }
 });
