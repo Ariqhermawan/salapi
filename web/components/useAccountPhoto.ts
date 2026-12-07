@@ -106,7 +106,10 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
             if (window.location.pathname === "/signin") return;
             window.location.reload();
           }, 0);
-        } else if (nextOwner) {
+        } else if (nextOwner && (previousOwner !== nextOwner || event === "USER_UPDATED")) {
+          // The SDK reports one page load's session more than once (SIGNED_IN, then INITIAL_SESSION; a token refresh
+          // later). Only a new owner or a changed user reads again: a second read of the same owner superseded the
+          // first and made the avatar wait for both.
           queueMicrotask(() => { if (active.current && !disposed) void reload(); });
         }
       });

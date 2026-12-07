@@ -34,9 +34,15 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       }).catch(() => { if (active && request === version) setResult({ path, status: "unavailable", value: null }); });
     };
     let unsubscribe = () => {};
+    let ownerKnown = false;
     try {
       const { data } = createSupabaseBrowser().auth.onAuthStateChange((event, session) => {
         const nextOwner = event === "SIGNED_OUT" ? null : session?.user.id ?? null;
+        // The SDK reports one page load's session more than once (SIGNED_IN, then INITIAL_SESSION; a token refresh
+        // later). The same owner keeps the read already running or done: restarting it aborted the first request and
+        // made the page wait for a second one. Only another owner (or a sign-out) discards and reads again.
+        if (ownerKnown && nextOwner === owner.current) return;
+        ownerKnown = true;
         // Invalidate synchronously, but never fetch inside the Auth SDK lock.
         ++version; controller?.abort(); owner.current = nextOwner;
         setResult({ path, status: nextOwner ? "loading" : "guest", value: null });
