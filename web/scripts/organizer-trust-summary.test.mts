@@ -61,7 +61,7 @@ test("trust disclosures remain explicit in all supported languages", () => {
   for (const [locale, expectedExample, expectedEmpty, expectedKyc] of [
     ["en", "Example rating", "No reviews yet", "KYC not verified"],
     ["id", "Rating contoh", "Belum ada ulasan", "KYC belum terverifikasi"],
-    ["tl", "Halimbawang rating", "Wala pang review", "Hindi pa beripikado ang KYC"],
+    ["tl", "Halimbawang rating", "Wala pang review", "Hindi pa verified ang KYC"],
     ["vi", "Đánh giá mẫu", "Chưa có nhận xét", "KYC chưa được xác minh"],
   ]) {
     assert.ok(render({ exampleOrganizer: { rating: 4.7, reviewCount: 3 } }, locale).includes(expectedExample));

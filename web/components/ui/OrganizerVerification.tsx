@@ -8,7 +8,7 @@ import type { Locale } from "@/lib/i18n/config";
 const verificationCopy: Record<Locale, { ngo: string; individual: string; disclaimer: string }> = {
   en: { ngo: "NGO verified · demo", individual: "KYC checked · demo", disclaimer: "Demo verification, not an identity check." },
   id: { ngo: "NGO terverifikasi · simulasi", individual: "Sudah KYC · simulasi", disclaimer: "Verifikasi simulasi, bukan pemeriksaan identitas." },
-  tl: { ngo: "Beripikadong NGO · demo", individual: "Nasuri ang KYC · demo", disclaimer: "Demo na beripikasyon, hindi pagsusuri ng pagkakakilanlan." },
+  tl: { ngo: "Verified na NGO · demo", individual: "KYC checked · demo", disclaimer: "Demo verification lang, hindi totoong identity check." },
   vi: { ngo: "NGO đã xác minh · mô phỏng", individual: "Đã kiểm tra KYC · mô phỏng", disclaimer: "Xác minh mô phỏng, không phải kiểm tra danh tính." },
 };
 
