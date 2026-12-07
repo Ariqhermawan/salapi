@@ -31,9 +31,10 @@ export const ORGANIZER_TIP_COPY = {
   "Salapi fee": ["Fee ng Salapi", "Biaya Salapi", "Phí Salapi"],
   "Free": ["Libre", "Gratis", "Miễn phí"],
   "You send": ["Ipapadala mo", "Kamu kirim", "Bạn gửi"],
-  "Show @{name} on this tip": ["Ipakita ang @{name} sa tip na ito", "Tampilkan @{name} di tip ini", "Hiện @{name} trên lượt tip này"],
-  "Show my @username on this tip": ["Ipakita ang @username ko sa tip na ito", "Tampilkan @username-ku di tip ini", "Hiện @username của tôi trên lượt tip này"],
-  "On: your @username and profile photo show in @{handle}’s public tips.": ["Kapag naka-on: makikita ang @username at profile photo mo sa public tips ni @{handle}.", "Kalau aktif: @username dan foto profilmu muncul di daftar tip publik @{handle}.", "Khi bật: @username và ảnh hồ sơ của bạn hiện trong danh sách tip công khai của @{handle}."],
+  // "Tip anonymously" starts unticked, so a tipper with a @username is shown (owner decision, 7 Dec 2026).
+  "Tip anonymously": ["Mag-tip bilang anonymous", "Tip sebagai anonim", "Tặng tip ẩn danh"],
+  "@{name} and your profile photo show in @{handle}’s public tips.": ["Makikita ang @{name} at profile photo mo sa public tips ni @{handle}.", "@{name} dan foto profilmu muncul di daftar tip publik @{handle}.", "@{name} và ảnh hồ sơ của bạn hiện trong danh sách tip công khai của @{handle}."],
+  "Your @username is hidden in @{handle}’s public tips. Stellar transactions are public.": ["Nakatago ang @username mo sa public tips ni @{handle}. Public pa rin ang mga transaction sa Stellar.", "@username-mu disembunyikan di daftar tip publik @{handle}. Transaksi di Stellar tetap publik.", "@username của bạn được ẩn trong danh sách tip công khai của @{handle}. Giao dịch trên Stellar vẫn công khai."],
   // Honest about what Anonymous means: Salapi names nobody, but the transfer itself is public on Stellar.
   "Shown as Anonymous in Salapi. Stellar transactions are public.": ["Lalabas na Anonimo sa Salapi. Public ang mga transaction sa Stellar.", "Muncul sebagai Anonim di Salapi. Transaksi di Stellar tetap publik.", "Hiển thị là Ẩn danh trong Salapi. Giao dịch trên Stellar là công khai."],
   "Tips are unavailable right now. Try again later.": ["Hindi available ang tip ngayon. Subukan ulit mamaya.", "Tip sedang tidak tersedia. Coba lagi nanti.", "Hiện chưa thể tặng tip. Vui lòng thử lại sau."],

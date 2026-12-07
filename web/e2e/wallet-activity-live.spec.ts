@@ -34,6 +34,10 @@ const sources = {
   "@/lib/i18n/circles-content": compile("lib/i18n/circles-content.ts"),
   "@/lib/i18n/cause-seed-content": compile("lib/i18n/cause-seed-content.ts"),
   "@/lib/vault-campaign-cover": compile("lib/vault-campaign-cover.ts"),
+  // A donation's verified cover is drawn with the real lazy MediaImg (and its resizing rule).
+  "@/components/ui/MediaImg": compile("components/ui/MediaImg.tsx"),
+  // Next inlines NEXT_PUBLIC_SUPABASE_URL; this page has none, so no photo here is a public-bucket one to resize.
+  "@/lib/ui/optimized-media": `const process={env:{}};\n${compile("lib/ui/optimized-media.ts")}`,
   "@/lib/inbox": compile("lib/inbox.ts"),
   "@/lib/cause-deployment": compile("lib/cause-deployment.ts"),
   "@/lib/i18n/inbox": compile("lib/i18n/inbox.ts"),
@@ -134,8 +138,11 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await expect(linked).toContainText(campaignTitle);
   await expect(linked.locator("[data-activity-native-amount]")).toHaveText("−1 XLM");
   await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveText("≈ −$0.20");
-  const cover = linked.locator(`img[src="${coverPath}"]`);
+  // The purpose mark and, under the card-colour wash, the row's own lazy cover photo (source ActivityCard).
+  await expect(linked.locator(`img[src="${coverPath}"]`)).toHaveCount(2);
+  const cover = linked.locator(`[data-cover] > img[src="${coverPath}"]`);
   await expect(cover).toBeVisible();
+  await expect(cover).toHaveAttribute("loading", "lazy");
   await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(campaigns.nth(1)).toContainText(campaignTitle);
   await expect(campaigns.nth(1).locator(`img[src="${coverPath}"]`)).toHaveCount(0);

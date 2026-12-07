@@ -21,7 +21,8 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import type { Locale } from "@/lib/i18n/config";
-import { vaultCircleCover } from "@/lib/vault-campaign-cover";
+import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
+import MediaImg from "@/components/ui/MediaImg";
 import { formatLocal } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
 import {
@@ -458,6 +459,9 @@ export default function ActivityScreen() {
                         const kind = receiptKind(receipt);
                         const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
                         const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
+                        // Source ActivityCard: a gift to a cause sits on its cover. Donations only (Cause v1/v2/v3 by the
+                        // server-verified cover, D4 by its verified Circles mapping); every other row stays plain.
+                        const rowCover = donationRowCover(context);
                         const counterparty = shortCounterparty(receipt.counterparty);
                         // A tip from someone who chose Anonymous names and pictures nobody (organizer_tips).
                         const hiddenTipper = anonymousTip(receipt);
@@ -498,13 +502,17 @@ export default function ActivityScreen() {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
                             "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
-                            "data-cover": campaignCover ? "" : undefined,
-                            style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
+                            "data-cover": rowCover ? "" : undefined,
                           };
                           const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${usdLine ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
                             {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
                           </strong>;
                           const card = <>
+                                {rowCover ? <>
+                                  <MediaImg className={styles.activityCoverPhoto} src={rowCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
+                                    sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
+                                  <span className={styles.activityCoverWash} aria-hidden="true" />
+                                </> : null}
                                 <span className={styles.activityIcon} aria-hidden="true">
                                   <ActivityIcon size={20} aria-hidden="true" />
                                 </span>
@@ -541,7 +549,7 @@ export default function ActivityScreen() {
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
-                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={campaignCover}
+                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={rowCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>
                           </li>

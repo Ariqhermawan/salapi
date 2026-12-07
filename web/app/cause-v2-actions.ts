@@ -610,8 +610,8 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
 }
 
 /**
- * `showUsernameValue` is the Review checkbox "Show @name in this cause's activity". Since 4 Dec 2026 it starts on for a
- * donor with a @username and Review always sends the box's value. Only an explicit `true` shows the name: a missing or
+ * `showUsernameValue` is the opposite of Review's "Donate anonymously" box (owner decision, 7 Dec 2026): unticked by
+ * default, so Review sends `true` for a donor with a @username unless they tick it. Only an explicit `true` shows the name: a missing or
  * any other value (an older client, a malformed call) stays Anonymous, so no request that asked for Anonymous is ever
  * named. It is stored for this donation of the intent's own owner, and never changes what is signed or sent.
  */
