@@ -35,7 +35,8 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       });
       const started = early.current; early.current = null;
       const answer = started
-        ? started.then(value => validate(value) && value.ownerId === expectedOwner ? value : viaFetch(), viaFetch)
+        // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
+        ? Promise.resolve(started).then(value => validate(value) && value.ownerId === expectedOwner ? value : viaFetch(), viaFetch)
         : viaFetch();
       void answer.then(value => {
         if (!active || request !== version || owner.current !== expectedOwner) return;

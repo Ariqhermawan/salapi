@@ -47,7 +47,8 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
     try {
       // The server's answer is taken only when it is for this owner and succeeded; otherwise the Server Action reads.
       const early = initial.current; initial.current = null;
-      const ready = early ? await early.catch(() => null) : null;
+      // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
+      const ready = early ? await Promise.resolve(early).catch(() => null) : null;
       const result = ready?.ok && ready.account.ownerId === expectedOwner ? ready : await accountDetails(expectedOwner);
       if (version.current !== request || owner.current !== expectedOwner) return;
       setState(result.ok && result.account.ownerId === expectedOwner
