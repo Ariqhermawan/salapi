@@ -24,7 +24,8 @@ import { readContract, sc } from "@/lib/server/stellar";
  * while its metadata hash is the cause's current one, so an edited cause reads as written until it is translated again.
  *
  * Dark by default: nothing is translated unless CAUSE_TRANSLATIONS=on and ANTHROPIC_API_KEY are both set on the server.
- * Reading and showing stored translations needs neither.
+ * Reading and showing stored translations needs only CAUSE_TRANSLATIONS=on (no key): while it is off no query is made,
+ * so the catalog and cause pages pay nothing before the migration is applied.
  *
  * Where a translation is started: after a Cause v2-WASM launch is recorded (cause-v1-actions.ts, confirm and
  * reconcile), a light fill from the public catalog route (two causes at most per request, with a cooldown), and the
@@ -59,15 +60,17 @@ function record(value: unknown): value is Record<string, unknown> {
 
 /**
  * The stored translations of these causes of one Cause v2-WASM deployment, keyed by campaign id: only rows made from
- * each cause's current metadata hash. `withStory` false (catalog cards) leaves the stories out. Empty on any failure,
- * so a missing table or a slow read only means causes read as written.
+ * each cause's current metadata hash. `withStory` false (catalog cards) leaves the stories out. Empty, with no query,
+ * while CAUSE_TRANSLATIONS is not "on" (the API key is not needed to read); empty on any failure, so a missing table or
+ * a slow read only means causes read as written.
  */
 export async function readCauseTranslations(contractId: string, causes: ReadonlyArray<{ id: string; metadataHash: string }>,
   { withStory = false } = {}): Promise<Map<string, CauseTranslations>> {
   const found = new Map<string, CauseTranslations>();
   const wanted = new Map(causes.filter(cause => CAMPAIGN_ID.test(cause.id) && HASH.test(cause.metadataHash))
     .map(cause => [cause.id, cause.metadataHash]));
-  if (!wanted.size || isLocalPreview || !supabaseAdminConfigured() || !causeV2DeploymentByContract(contractId)) return found;
+  if (!wanted.size || process.env.CAUSE_TRANSLATIONS !== "on" || isLocalPreview || !supabaseAdminConfigured()
+    || !causeV2DeploymentByContract(contractId)) return found;
   try {
     const { data, error } = await createSupabaseAdmin().from(TABLE)
       .select("campaign_id,metadata_hash,source_language,texts")

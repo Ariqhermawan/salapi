@@ -272,6 +272,23 @@ test("stored translations are shown only for each cause's current text, and a fa
   assert.equal((await s.readCauseTranslations(contract, [])).size, 0);
 });
 
+test("stored translations are not even queried while the switch is off; the switch alone (no key) is enough to read them", async () => {
+  const texts = { id: { title: "Lampu", summary: "Dua belas lampu.", story: "Dua belas lampu. Total $1,450." } };
+  const rows: Row[] = [{ contract_id: contract, campaign_id: "7", metadata_hash: HASH, status: "ready", source_language: "en", texts }];
+  const offEnvs: Record<string, string>[] = [{}, { ANTHROPIC_API_KEY: "k" }, { CAUSE_TRANSLATIONS: "off", ANTHROPIC_API_KEY: "k" },
+    { CAUSE_TRANSLATIONS: "1" }, { CAUSE_TRANSLATIONS: "ON" }];
+  for (const env of offEnvs) {
+    const off = server({ env, rows });
+    assert.equal((await off.readCauseTranslations(contract, [{ id: "7", metadataHash: HASH }], { withStory: true })).size, 0, JSON.stringify(env));
+    assert.equal(off.reads.length, 0, `no query while off: ${JSON.stringify(env)}`);
+  }
+  const keyless = server({ env: { CAUSE_TRANSLATIONS: "on" }, rows });
+  assert.equal(keyless.causeTranslationsEnabled(), false, "nothing is translated without a key");
+  assert.deepEqual(plain([...await keyless.readCauseTranslations(contract, [{ id: "7", metadataHash: HASH }], { withStory: true })]),
+    [["7", { source: "en", texts }]]);
+  assert.equal(keyless.reads.length, 1);
+});
+
 test("a launch schedules its translation after the response; the catalog fills two untranslated causes at most, with a cooldown", async () => {
   const s = server();
   assert.equal(s.scheduleCauseTranslation(contract, "7"), true);
