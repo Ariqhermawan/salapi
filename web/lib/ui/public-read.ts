@@ -18,6 +18,10 @@ async function read<T>(path: string): Promise<T> {
 export function readPublicCampaigns(before = "0") {
   return read<PublicCampaignState>(`/api/public/campaigns?before=${encodeURIComponent(before)}`);
 }
+/** One organizer's earlier Testnet (D4) causes, in one request (their public profile). */
+export function readPublicCreatorCampaigns(creator: string) {
+  return read<PublicCampaignState>(`/api/public/campaigns?creator=${encodeURIComponent(creator)}`);
+}
 export function readPublicCauseV1Catalog(before = "0") {
   return read<CauseV1CatalogResult>(`/api/public/cause-campaign-v1/catalog?before=${encodeURIComponent(before)}`);
 }

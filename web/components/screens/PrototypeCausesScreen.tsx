@@ -481,9 +481,12 @@ const TOGGLE_TOAST: Partial<Record<SavedCauseToggle, string>> = {
 };
 
 export default function PrototypeCausesScreen({ initialSavedOnly = false, categorySlugParam, live = false, causes, loading = false, loadError = null, onRetry,
-  archiveLinks = true }: {
+  archiveLinks = true, onSavedIds }: {
   initialSavedOnly?: boolean; categorySlugParam?: string; live?: boolean; causes?: PrototypeCause[];
   loading?: boolean; loadError?: string | null; onRetry?: () => void;
+  /** Told the account's saved ids once read (null when they cannot be: failed, unverified or a guest), so the live
+   *  Saved catalog reads only the earlier causes saved (CauseV1CausesScreen). */
+  onSavedIds?: (ids: readonly string[] | null) => void;
   /** The links to the earlier Testnet (D4) archive. Off once the USDC catalog is the main list (owner decision,
    *  7 Dec 2026): the archive pages stay reachable by direct link, and each earlier cause from Activity, receipts and
    *  Notifications. */
@@ -500,6 +503,10 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const savedOnly = initialSavedOnly || params.get("saved") === "1";
   const savedCauseList = useSavedCauses(live);
   const saved = savedCauseList.ids;
+  useEffect(() => {
+    if (!onSavedIds || savedCauseList.status === "loading") return;
+    onSavedIds(savedCauseList.status === "ready" ? saved : null);
+  }, [onSavedIds, savedCauseList.status, saved]);
   const catalog = causes ?? PROTOTYPE_CAUSES;
   const categories = browseCategories(catalog);
   // The Category picker offers every category, as Home's does (owner, 4 Dec 2026); an empty one shows "No … causes".

@@ -24,11 +24,25 @@ function route(path: string, dependencies: Record<string, unknown>) {
   });
   return exports.GET;
 }
+/** The organizer-profile branch of /api/public/campaigns (`?creator=G…`): its shared snapshot is the real module with
+ *  the page read and the snapshot wrapper replaced. */
+function creatorDependencies(read: Read) {
+  const snapshot = { CATALOG_EDGE_CACHE: "max-age=60, stale-while-revalidate=86400",
+    publicCatalogSnapshot: (_key: string[], fn: (...args: unknown[]) => Promise<unknown>) => fn };
+  const d4 = {} as Record<string, unknown>;
+  runInNewContext(compile("../lib/server/d4CreatorCampaigns.ts"), { exports: d4, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/app/campaign-actions") return { publicCampaignState: read };
+    if (name === "@/lib/server/publicCatalogSnapshot") return snapshot;
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return { "@/lib/server/d4CreatorCampaigns": d4, "@/lib/server/publicCatalogSnapshot": snapshot };
+}
 function setup(kind: "campaigns" | "circles" | "donors" | "photo", value: unknown = { ok: true }) {
   const calls: unknown[][] = [];
   const read: Read = async (...args) => { calls.push(args); return value; };
   const api = kind === "campaigns" ? route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: read },
-    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) } })
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) }, ...creatorDependencies(read) })
     : kind === "circles" ? route("../app/api/public/circles-testnet/route.ts", {
       "@/lib/server/circlesTestnet": { readCircleTestnetCampaign: read }, "@/lib/circles/testnet": { canonicalCircleTestnetSlug },
       "@/lib/server/campaignDonors": { readCampaignDonorSummary: async () => ({ ok: false, code: "unavailable" }) } })
@@ -48,9 +62,11 @@ test("public discovery uses one bounded page and cannot select a viewer", async 
 test("discovery mapping read starts beside the ledger page, without delaying ledger dispatch", async () => {
   const started: string[] = []; let release!: (value: unknown[]) => void;
   const pending = new Promise<unknown[]>(resolve => { release = resolve; });
+  const ledger = async () => { started.push("ledger"); return { ok: true, campaigns: [], now: "1", contractId: "fixed" }; };
   const get = route("../app/api/public/campaigns/route.ts", {
-    "@/app/campaign-actions": { publicCampaignState: async () => { started.push("ledger"); return { ok: true, campaigns: [], now: "1", contractId: "fixed" }; } },
+    "@/app/campaign-actions": { publicCampaignState: ledger },
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: () => { started.push("mapping"); return pending; }, circleDiscoveryLinks: () => ({}) },
+    ...creatorDependencies(ledger),
   });
   const response = get(new Request("https://fixture.invalid/api/public/campaigns"));
   assert.deepEqual(started, ["ledger", "mapping"]); release([]);
@@ -61,6 +77,43 @@ for (const query of ["?before=01", "?before=-1", "?before=18446744073709551616",
     const h = setup("campaigns"); assert.equal((await h.get(query)).status, 400); assert.equal(h.calls.length, 0);
   });
 }
+test("an organizer's D4 causes come in one request, from one shared read of every page, filtered to that creator", async () => {
+  const creator = "G" + "A".repeat(55), other = "G" + "B".repeat(55);
+  const campaign = (id: number, by: string) => ({ id: String(id), config: { creator: by } });
+  // 23 D4 causes, newest first: pages of ten (30..21, 20..11) and a short last page (10..8).
+  const all = Array.from({ length: 23 }, (_, index) => campaign(30 - index, index % 5 === 0 ? creator : other));
+  const pages: string[] = [];
+  const read: Read = async before => {
+    pages.push(String(before));
+    const start = before === "0" ? 0 : all.findIndex(item => item.id === before) + 1;
+    return { ok: true, contractId: "fixed", now: "9", campaigns: all.slice(start, start + 10) };
+  };
+  const get = route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: read },
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) }, ...creatorDependencies(read) });
+  const response = await get(new Request(`https://fixture.invalid/api/public/campaigns?creator=${creator}`));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.headers.get("Vercel-CDN-Cache-Control"), "max-age=60, stale-while-revalidate=86400");
+  assert.deepEqual(pages, ["0", "21", "11"], "the server pages the D4 list; the browser asks once");
+  const body = await response.json();
+  assert.deepEqual(body.campaigns.map((item: { id: string }) => item.id), ["30", "25", "20", "15", "10"]);
+  assert.equal(body.now, "9");
+  for (const query of ["?creator=private", `?creator=${creator}&before=0`, `?creator=${creator}&creator=${other}`, `?creator=${creator.toLowerCase()}`]) {
+    pages.length = 0;
+    assert.equal((await get(new Request(`https://fixture.invalid/api/public/campaigns${query}`))).status, 400, query);
+    assert.equal(pages.length, 0);
+  }
+  // A failed page is an error, never an empty list that would hide the organizer's earlier causes.
+  const failing = route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: async () => ({ ok: false, error: "down" }) },
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) },
+    ...creatorDependencies(async () => ({ ok: false, error: "down" })) });
+  assert.equal((await failing(new Request(`https://fixture.invalid/api/public/campaigns?creator=${creator}`))).status, 503);
+  // The profile asks that one URL.
+  const profile = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
+  assert.match(profile, /const result = await readPublicCreatorCampaigns\(address\);/);
+  assert.doesNotMatch(profile, /readPublicCampaigns\(/);
+});
+
 test("circle GET accepts only the fixed fictional catalog slug", async () => {
   const h = setup("circles", { ok: false, code: "unavailable" }); const response = await h.get("?circleId=tino-relief");
   assert.equal(response.status, 200); assert.equal(response.headers.get("Cache-Control"), "no-store"); assert.deepEqual(h.calls, [["tino-relief"]]);
