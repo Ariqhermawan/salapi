@@ -120,7 +120,7 @@ test("the organizer profile header, its cards and the cause organizer row show t
     return route.fulfill({ json: { handle: "readers_club", rating: null, photoUrl: photoUrl(noPhoto),
       ...(profile ? { profile: { partial: false, now: String(NOW), causes: [{ ...base, id: "9", version: "v2", title: "A library for new readers" }], reviews: [] } } : {}) } });
   });
-  await page.route("**/api/public/campaigns?before=0", route => route.fulfill({ json: { ok: true, now: String(NOW), campaigns: [] } }));
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now: String(NOW), campaigns: [] } }));
   await harness(page, "?surface=organizer");
   const identity = page.getByRole("region", { name: "Organizer profile" });
   await expect(identity.locator(`img[src$="${photoUrl(noPhoto)}"]`)).toBeVisible({ timeout: 20_000 });

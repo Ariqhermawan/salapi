@@ -199,8 +199,8 @@ export function planUnlist(log: SeedLog, organizer: string, wallet: string, chai
 
 // ── USDC (Cause v3) re-seed, DESIGN.md PR-16 (owner decisions 2026-12-07) ───────────────────────────────
 /**
- * The organizer of each photo cause on v3: the simulation account that organizes its v2-55..66 XLM copy, one cause
- * each. Fixed so a rerun never moves a cause to another organizer.
+ * The organizer of each of the 12 causes of the v3 run: the simulation account that organizes its v2-55..66 XLM copy,
+ * one cause each. Fixed so a rerun never moves a cause to another organizer.
  */
 export const USDC_ORGANIZERS: Readonly<Record<string, string>> = Object.freeze({
   "lombok-solar-lamps": "adityapratama",
@@ -231,28 +231,23 @@ export const XLM_COPIES: ReadonlyArray<{ campaignId: string; organizer: string }
 ].map(([campaignId, organizer]) => Object.freeze({ campaignId, organizer })));
 
 /**
- * Stories listed only on Cause v2 that the fresh start (owner, 2026-12-07) puts on v3 with their drawn covers, the
- * same images their XLM copy uploaded. Each runs only when `--only` names it, so the 12-cause run (`usdc-9ab022f2`)
- * keeps its selection and run id. surabaya-river-cleanup: the organizer of its XLM copy v2-54 (OWNER TO CONFIRM).
+ * Stories listed only on Cause v2 that the fresh start (owner, 2026-12-07) puts on v3, with their Gemini photos like
+ * every cause. Each runs only when `--only` names it, so the 12-cause run (`usdc-9ab022f2`) keeps its selection and
+ * run id. surabaya-river-cleanup: the organizer of its XLM copy v2-54 (OWNER TO CONFIRM).
  */
-export const USDC_COVER_ORGANIZERS: Readonly<Record<string, string>> = Object.freeze({
+export const USDC_EXTRA_ORGANIZERS: Readonly<Record<string, string>> = Object.freeze({
   "surabaya-river-cleanup": "ekofirmanto",
 });
 
 /**
- * The v3 assignment over the selected causes, each to its fixed organizer, in pack order: the causes with photos, and
- * a cause without photos only when it is in `covers` (the caller passes only the ones `--only` names).
+ * The v3 assignment over the selected causes, each to its fixed organizer, in pack order: the causes in `organizers`,
+ * and a cause in `extras` (the caller passes only the ones `--only` names). Any other cause has no v3 organizer.
  */
-export function assignUsdcOrganizers(causes: ReadonlyArray<AssignableCause & { photos?: unknown[] }>,
-  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS, covers: Readonly<Record<string, string>> = {}): Assignment[] {
+export function assignUsdcOrganizers(causes: ReadonlyArray<AssignableCause>,
+  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS, extras: Readonly<Record<string, string>> = {}): Assignment[] {
   return causes.flatMap((cause, packIndex) => {
-    if (!cause.photos?.length) {
-      const organizer = covers[cause.slug];
-      return organizer ? [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }] : [];
-    }
-    const organizer = organizers[cause.slug];
-    if (!organizer) throw new Error(`${cause.slug} has photos but no USDC organizer`);
-    return [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }];
+    const organizer = Object.hasOwn(organizers, cause.slug) ? organizers[cause.slug] : Object.hasOwn(extras, cause.slug) ? extras[cause.slug] : undefined;
+    return organizer ? [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }] : [];
   });
 }
 
