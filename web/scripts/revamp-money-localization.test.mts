@@ -126,6 +126,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
         useTransition: () => [false, (fn: Handler) => transitions.push(Promise.resolve(fn()))],
       };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: options.currency ?? "tl", t: (key: string, vars?: Record<string, string | number>) => dictionary(locale, key, vars) }) };
+      if (dependency === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => false };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/receive") return { receiveCopy };
       if (dependency === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };

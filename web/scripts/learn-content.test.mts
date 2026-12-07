@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LEARN } from "../lib/learn-content.ts";
+import { LEARN, LEARN_USDC, LEARN_X, LEARN_X_USDC } from "../lib/learn-content.ts";
 
 test("Arisan Learn explains upfront, installment and scheduled room rules", () => {
   const en = LEARN.en.circle;
@@ -45,4 +45,18 @@ test("upfront room creation matches prototype terms and stores its selected sche
   assert.match(funding, /href="\/arisan\/upfront"/);
   assert.match(funding, /href="\/arisan\/funding"/);
   assert.match(funding, /href="\/arisan\/scheduled"/);
+});
+
+test("a USDC viewer's donations guide names Testnet USDC, never XLM; the rest of Learn is unchanged", () => {
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const usdc = LEARN_USDC[locale], usdcX = LEARN_X_USDC[locale];
+    assert.doesNotMatch(usdc.fund.p1 + usdcX.fund.steps.map(step => step.s).join(" "), /XLM/, locale);
+    assert.match(usdc.fund.p1, /USDC/, locale);
+    // A viewer on XLM reads the guide as before.
+    assert.match(LEARN[locale].fund.p1, /XLM/, locale);
+    assert.deepEqual({ ...usdc.fund, p1: "" }, { ...LEARN[locale].fund, p1: "" }, locale);
+    // Arisan and Smart Savings really hold XLM, so their guides stay as written.
+    assert.deepEqual(usdc.circle, LEARN[locale].circle); assert.deepEqual(usdc.grow, LEARN[locale].grow);
+    assert.deepEqual(usdcX.circle, LEARN_X[locale].circle); assert.deepEqual(usdcX.grow, LEARN_X[locale].grow);
+  }
 });
