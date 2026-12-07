@@ -4,6 +4,7 @@ import { arisanRoomsId, CONTRACTS, disasterId, donationCampaignId, recurringCamp
 import { causeDeployment } from "./causeDeployments";
 import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
+import { readDonationCoverPublications, verifiedDonationCover, type DonationCoverPublication } from "./activityDonationCovers";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
@@ -175,6 +176,15 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
     ? readCircleDiscoveryMappings().catch(() => []) : Promise.resolve([]);
   let next = 0;
   const pending = [...candidates.entries()].slice(0, 8);
+  // A Cause v1/v2/v3 donation's cover: the published rows of these campaigns, read beside the campaigns themselves (one
+  // batched read per deployment, kept like the campaign snapshots) and verified against them below.
+  const coverScope = new Map<string, string[]>();
+  for (const [, context] of pending) if (context.type === "campaign-donation" && context.causeVersion && context.referenceId)
+    coverScope.set(context.contractId, [...coverScope.get(context.contractId) ?? [], context.referenceId]);
+  const coversRead: Promise<Map<string, DonationCoverPublication>> = Promise.all([...coverScope].map(([contractId, ids]) =>
+    (cachedContextSnapshot(`covers:${contractId}:${[...new Set(ids)].sort().join(",")}`, () => readDonationCoverPublications(contractId, ids)) as Promise<DonationCoverPublication[]>)
+      .then(rows => rows.map(row => [`${contractId}:${row.campaignId}`, row] as const), () => [])))
+    .then(lists => new Map(lists.flat()));
   await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
     while (next < pending.length && Date.now() < deadline) {
       const [key, context] = pending[next++];
@@ -215,6 +225,18 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
       finally { if (timer) clearTimeout(timer); }
     }
   }));
+  const covers = new Map<string, string>();
+  if (coverScope.size) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const publications = await Promise.race([coversRead, new Promise<Map<string, DonationCoverPublication>>(resolve => {
+      timer = setTimeout(() => resolve(new Map()), Math.max(0, deadline - Date.now()));
+    })]).finally(() => clearTimeout(timer));
+    for (const [key, context] of pending) {
+      if (context.type !== "campaign-donation" || !context.causeVersion || !snapshots.has(key)) continue;
+      const cover = verifiedDonationCover(context.causeVersion, context.contractId, snapshots.get(key), publications.get(key));
+      if (cover) covers.set(key, cover);
+    }
+  }
   const linked = new Map<string, { name: string; circleId: string }>();
   for (const mapping of await mappingsRead) {
     const key = `${donationCampaignId()}:${mapping.campaignId}`;
@@ -225,6 +247,8 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
   return rows => rows.map(item => {
     if (!item.context || item.context.type === "wallet-withdrawal") return item;
     const key = `${item.context.contractId}:${item.context.referenceId}`, circle = linked.get(key);
-    return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key) } };
+    const cover = item.context.type === "campaign-donation" && item.context.causeVersion ? covers.get(key) : undefined;
+    return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key),
+      ...(cover ? { coverSrc: cover } : {}) } };
   });
 }

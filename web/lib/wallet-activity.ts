@@ -31,6 +31,9 @@ export type WalletActivityContext = {
   organizerFeeBps?: number;
   /** The campaign's on-chain category, for its mark on the card. */
   category?: string;
+  /** A Cause v1/v2/v3 donation's cover, set by the server only when the cause's published row verifies against the
+   *  campaign on-chain (the catalog's own check). Drawn behind the donation's row and receipt card; never inferred. */
+  coverSrc?: string;
   /** Set by the server on a CB76 (XLM) Disaster Vault row only once this viewer's current vault is the USDC one, so the
    *  row opens CB76's archive instead of `/vault`. Absent while the rollout is off (every row exactly as before). */
   archivedVault?: "legacy-v4";
@@ -44,6 +47,7 @@ export type WalletActivityContext = {
   causeVersion?: undefined;
   organizerFeeBps?: undefined;
   category?: undefined;
+  coverSrc?: undefined;
   archivedVault?: undefined;
 };
 
