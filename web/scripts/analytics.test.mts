@@ -21,7 +21,24 @@ function fakeWindow(path = "/", search = "", referrer = "") {
 /** gtag pushes Arguments objects; as arrays for assertions. */
 const gaCalls = (win: AnalyticsWindow) => (win.dataLayer ?? []).map(entry => Array.from(entry as ArrayLike<unknown>));
 const metaCalls = (win: AnalyticsWindow) => (win.fbq?.queue ?? []) as unknown[][];
-const pageViews = (win: AnalyticsWindow) => gaCalls(win).filter(call => call[0] === "event" && call[1] === "page_view");
+/**
+ * The page_view hits gtag.js sends for this queue, as observed against the live property (headless Chromium, /g/collect
+ * captured): "config" sends one automatic page_view with the page fields "set" before "js" (`send_page_view: false`
+ * does not stop it, a "set" after "js" does not reach it, with no "set" it carries the raw address bar), then one per
+ * "event", "page_view".
+ */
+function pageViews(win: AnalyticsWindow): Record<string, unknown>[] {
+  const views: Record<string, unknown>[] = [];
+  let fields: Record<string, unknown> = {};
+  let atJs: Record<string, unknown> | null = null;
+  for (const call of gaCalls(win)) {
+    if (call[0] === "set" && typeof call[1] === "object") fields = { ...fields, ...(call[1] as object) };
+    if (call[0] === "js") atJs = { ...fields };
+    if (call[0] === "config") views.push({ page_location: "RAW ADDRESS BAR", ...atJs });
+    if (call[0] === "event" && call[1] === "page_view") views.push(call[2] as Record<string, unknown>);
+  }
+  return views;
+}
 
 test("disabled when no id is set, or in the local preview: no globals, no queue, no calls", () => {
   assert.equal(analyticsConfig({}), null);
@@ -100,10 +117,14 @@ test("one page view per client navigation, sanitized, with GA privacy settings",
   win.location.pathname = "/cause/v3-1"; a.pageView("/cause/v3-1");
   win.location.pathname = "/send"; win.location.search = "?to=alice"; a.pageView("/send");
   win.location.pathname = "/causes"; win.location.search = ""; a.pageView("/causes");
-  const views = pageViews(win).map(call => (call[2] as { page_location: string }).page_location);
+  const views = pageViews(win).map(view => view.page_location);
   assert.deepEqual(views, ["https://salapi.app/causes", "https://salapi.app/cause/v3-1", "https://salapi.app/send", "https://salapi.app/causes"]);
+  // The first page view is the Google tag's own: the sanitized page is set before "js", and no event duplicates it.
+  assert.deepEqual(gaCalls(win).slice(0, 4).map(call => call[0]), ["consent", "set", "js", "config"]);
+  assert.deepEqual(gaCalls(win)[1], ["set", { page_location: "https://salapi.app/causes", page_referrer: "", page_title: "/causes" }]);
+  assert.equal(gaCalls(win).filter(call => call[0] === "config").length, 1);
   const config = gaCalls(win).find(call => call[0] === "config")!;
-  assert.deepEqual(config, ["config", "G-TEST12345", { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false }]);
+  assert.deepEqual(config, ["config", "G-TEST12345", { allow_google_signals: false, allow_ad_personalization_signals: false }]);
   const consent = gaCalls(win).find(call => call[0] === "consent")!;
   assert.equal((consent[2] as Record<string, string>).ad_personalization, "denied");
   // Meta: no advanced matching (init takes the id only), autoConfig and its own history PageView off.
@@ -113,6 +134,20 @@ test("one page view per client navigation, sanitized, with GA privacy settings",
   // Meta reads the address bar itself: no PageView while it held ?to=alice.
   assert.equal(metaCalls(win).filter(call => call[1] === "PageView").length, 3);
   for (const call of [...gaCalls(win), ...metaCalls(win)]) assert.doesNotMatch(JSON.stringify(call), /alice|\?to=/);
+});
+
+test("first load at a personal address: the automatic page view and earlier conversions carry only the sanitized page", () => {
+  const win = fakeWindow("/activity/" + "f".repeat(64), "?code=abc", "https://salapi.app/r/INVITE123");
+  const a = createAnalytics(ON, () => win);
+  a.expect("f".repeat(64), "send");
+  a.trackExpected("f".repeat(64), "send"); // a page effect that runs before the layout's first pageView
+  assert.equal(win.dataLayer, undefined);
+  a.pageView(win.location.pathname);
+  assert.deepEqual(pageViews(win), [{ page_location: "https://salapi.app/activity/:id", page_referrer: "https://salapi.app/r/:id", page_title: "/activity/:id" }]);
+  // The held conversion follows the start, so it carries the sanitized page too.
+  const calls = gaCalls(win);
+  assert.ok(calls.findIndex(call => call[1] === "send_money") > calls.findIndex(call => call[0] === "config"));
+  for (const call of calls) assert.doesNotMatch(JSON.stringify(call), /f{64}|code=|INVITE/);
 });
 
 test("auth callbacks and admin: no page view and nothing loads before a tracked page", () => {

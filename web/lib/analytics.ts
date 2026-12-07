@@ -9,7 +9,11 @@
 //     tracked. GA's page_location, page_referrer and page_title are always set to that sanitized path.
 //   - Events take only the allowlisted parameters below (value, currency, asset, method). No email, username,
 //     wallet address, user id, tx hash or cause id is ever passed.
-//   - GA: Google Signals and ad personalization off, no automatic page_view (sent here, once per navigation).
+//   - GA: Google Signals and ad personalization off. The Google tag always sends one page_view when it starts
+//     (Enhanced measurement "Page loads" is locked on in GA admin, and `send_page_view: false` does not stop it), with
+//     the page fields set before its "js" command; everything after that, including Enhanced measurement events,
+//     uses the fields from the latest "set". So the sanitized page is set before "js": that automatic hit is the
+//     first page view, and each later client navigation sends one page_view here.
 //   - Meta: no advanced matching, autoConfig (automatic button/metadata collection) off, its own history-change
 //     PageView off. fbevents.js reads the address bar itself, so a Meta event is never sent while the address bar
 //     holds a query string, a hash or a personal segment: it waits for the next page view at a clean address.
@@ -133,9 +137,12 @@ export type AnalyticsWindow = {
 export function createAnalytics(config: AnalyticsConfig | null, getWindow: () => AnalyticsWindow | undefined) {
   let consented = config?.consentMode === "granted";
   let started = false;
+  let gaStarted = false;
   let lastPath: string | null = null;
   let lastSent: string | null = null;
   const heldMeta: [AnalyticsEvent, AnalyticsParams][] = [];
+  /** GA conversions before the first page view: GA starts only with a sanitized page (see startGa). */
+  const heldGa: [string, AnalyticsParams][] = [];
   const listeners = new Set<() => void>();
 
   /** fbevents.js sends the address bar itself: only while it holds no query, hash or personal segment. */
@@ -161,7 +168,10 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
     const win = getWindow();
     if (!config || !win || !consented || !start()) return;
     const clean = safeParams(params);
-    if (config.gaId) win.gtag?.("event", GA_EVENT[event], clean);
+    if (config.gaId) {
+      if (gaStarted) win.gtag?.("event", GA_EVENT[event], clean);
+      else if (heldGa.length < 10) heldGa.push([GA_EVENT[event], clean]);
+    }
     if (config.pixelId) {
       if (metaSafe(win)) sendMeta(win, event, clean);
       else if (heldMeta.length < 10) heldMeta.push([event, clean]);
@@ -180,22 +190,32 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
     track(event, params);
   }
 
-  /** Sets up the gtag and fbq queues (no network). Returns whether the scripts may load now. */
+  /**
+   * Sets up the gtag queue (no network) at the first tracked page. The Google tag sends its own page_view when it
+   * starts, with the page fields set before "js" (a "set" after "js", or page_location in "config", does not reach
+   * it, and consent "denied" still sends it as a cookieless ping with the address bar). So `page` is set first, and
+   * that automatic hit is this page's one page view.
+   */
+  function startGa(win: AnalyticsWindow, gaId: string, page: Record<string, string>) {
+    gaStarted = true;
+    win.dataLayer = win.dataLayer || [];
+    const layer = win.dataLayer;
+    // gtag.js reads the Arguments object, not an array.
+    // eslint-disable-next-line prefer-rest-params
+    win.gtag = win.gtag || function gtag() { layer.push(arguments); };
+    win.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" });
+    win.gtag("set", page);
+    win.gtag("js", new Date());
+    win.gtag("config", gaId, { allow_google_signals: false, allow_ad_personalization_signals: false });
+    for (const [name, params] of heldGa.splice(0)) win.gtag("event", name, params);
+  }
+
+  /** Sets up the fbq queue (no network). Returns whether the scripts may load now. */
   function start(): boolean {
     const win = getWindow();
     if (!config || !win || !consented) return false;
     if (started) return true;
     started = true;
-    if (config.gaId) {
-      win.dataLayer = win.dataLayer || [];
-      const layer = win.dataLayer;
-      // gtag.js reads the Arguments object, not an array.
-      // eslint-disable-next-line prefer-rest-params
-      win.gtag = win.gtag || function gtag() { layer.push(arguments); };
-      win.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" });
-      win.gtag("js", new Date());
-      win.gtag("config", config.gaId, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
-    }
     if (config.pixelId && !win.fbq) {
       const fbq = ((...args: unknown[]) => {
         if (fbq.callMethod) fbq.callMethod(...args); else fbq.queue.push(args);
@@ -242,8 +262,11 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
       lastPath = path; lastSent = path;
       if (config.gaId) {
         const page = { page_location: win.location.origin + path, page_referrer: referrer, page_title: path };
-        win.gtag?.("set", page);
-        win.gtag?.("event", "page_view", page);
+        if (!gaStarted) startGa(win, config.gaId, page);
+        else {
+          win.gtag?.("set", page);
+          win.gtag?.("event", "page_view", page);
+        }
       }
       if (config.pixelId && metaSafe(win)) {
         win.fbq?.("track", "PageView");
