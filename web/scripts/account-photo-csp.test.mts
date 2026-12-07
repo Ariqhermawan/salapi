@@ -107,9 +107,24 @@ test("public account photos skip the session refresh and the CSP: no Auth round 
     assert.equal(response.headers.get("Content-Security-Policy"), null, path);
   }
   assert.equal(auth.refreshes, 0);
-  // Every other route still refreshes the session, including look-alike paths.
-  for (const path of ["/settings", "/api/public/account-photosx", "/api/public/campaigns"]) await proxy(request(path));
-  assert.equal(auth.refreshes, 3);
+  // App pages and private APIs still refresh the session, including look-alike paths.
+  for (const path of ["/settings", "/causes", "/cause/v3-4", "/api/publicx", "/api/account/photo.png", "/apiary.png/x"]) await proxy(request(path));
+  assert.equal(auth.refreshes, 6);
+});
+
+test("public guest APIs and static files skip the session refresh; their CSP handling is unchanged", async () => {
+  const auth = { refreshes: 0 };
+  const proxy = loadProxy("https://project.supabase.co", "production", "", auth);
+  for (const path of ["/api/public/cause-campaign-v3/catalog", "/api/public/cause-campaign-v1/catalog", "/api/public/campaigns",
+    "/api/public/account-photosx", "/circles/generated/tino-relief.png", "/home-card-pattern.webp", "/fonts/x.woff2"]) {
+    const response = await proxy(request(path));
+    assert.equal(response.headers.get("Content-Security-Policy"), null, path);
+  }
+  assert.equal(auth.refreshes, 0);
+  // An app page still gets its nonce CSP and its session refresh.
+  const page = await proxy(request("/app"));
+  assert.match(page.headers.get("Content-Security-Policy")!, /script-src 'self' 'nonce-/);
+  assert.equal(auth.refreshes, 1);
 });
 
 const GOOGLE_CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";
