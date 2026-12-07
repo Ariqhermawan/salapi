@@ -256,10 +256,34 @@ export function assignUsdcOrganizers(causes: ReadonlyArray<AssignableCause & { p
   });
 }
 
-/** The v3 run id: `usdc-` and a hash of the cause → organizer list, so the same selection always resumes one run. */
-export function usdcRunId(assignments: readonly Pick<Assignment, "slug" | "organizer">[]) {
+/**
+ * The v3 run id: `usdc-` and a hash of the cause → organizer list, so the same selection always resumes one run.
+ * A --fresh run (new copies of causes already published on v3) is `usdc-fresh-<same hash>`, or `explicit` (--run-id).
+ */
+export function usdcRunId(assignments: readonly Pick<Assignment, "slug" | "organizer">[], fresh = false, explicit: string | null = null) {
   if (!assignments.length) throw new Error("No cause is selected for the USDC run");
-  return `usdc-${createHash("sha256").update(assignments.map(item => `${item.slug}:${item.organizer}`).join(",")).digest("hex").slice(0, 8)}`;
+  if (explicit !== null) {
+    if (!fresh) throw new Error("--run-id needs --fresh");
+    return freshRunId([], explicit);
+  }
+  const hash = createHash("sha256").update(assignments.map(item => `${item.slug}:${item.organizer}`).join(",")).digest("hex").slice(0, 8);
+  return fresh ? `usdc-fresh-${hash}` : `usdc-${hash}`;
+}
+
+/**
+ * `--unlist-v3 <ids>` / `--relist-v3 <ids>`: each v3 campaign id with the organizer the USDC seed log recorded for it.
+ * Only campaigns a seed run published can be changed; an id the log does not hold (a real user's cause) is refused.
+ */
+export function v3CopiesFromLog(log: Pick<SeedLog, "entries">, ids: readonly string[]): Array<{ campaignId: string; organizer: string }> {
+  const unknown: string[] = [];
+  const copies = ids.map(campaignId => {
+    const organizers = new Set(log.entries.filter(entry => entry.campaignId === campaignId
+      && (entry.status === "published" || entry.status === "skipped")).map(entry => entry.organizer));
+    if (organizers.size !== 1) { unknown.push(`v3-${campaignId}`); return null; }
+    return { campaignId, organizer: [...organizers][0] };
+  });
+  if (unknown.length) throw new Error(`Not a campaign the USDC seed log published (or recorded for two organizers): ${unknown.join(", ")}. Nothing was done.`);
+  return copies as Array<{ campaignId: string; organizer: string }>;
 }
 
 /** A USD goal in cents as USDC base units (7 decimals): $1,450.00 → 14,500,000,000. Exact, no quote. */

@@ -113,6 +113,13 @@ NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-st
   without photos that get a v3 copy with their drawn covers (`surabaya-river-cleanup`, the story of v2-54). Each runs
   only when `--only` names it (`--deployment v3 --only surabaya-river-cleanup`), as its own `usdc-<hash>` run, so the
   12-cause run `usdc-9ab022f2` keeps its selection and still reads as done.
+- **Fresh copies at 0** (owner, 2026-12-07): `--deployment v3 --only <slug,slug> --fresh` creates those causes again on
+  v3 (same pack story, photos, category and fixed organizer) as run `usdc-fresh-<hash>` (or `--run-id`); rerunning it
+  resumes that run. `--fresh` needs `--only`. Without `--fresh`, a cause its organizer already has on v3 is skipped
+  whatever run published it, so an `--only` subset can no longer duplicate a published cause.
+- **`--unlist-v3 v3-1,v3-12`** (rollback `--relist-v3`): `set_unlisted` on those v3 campaigns through the Settings path,
+  each signed by the organizer `seed-log-usdc.json` recorded for it after checking the on-chain creator; an id no seed
+  run published is refused. Donations stay refundable on unlisted causes. Log: `v3-visibility-log.json` (git-ignored).
 - **`--owner-waived-72h`**: with `--unlist-xlm-copies --execute`, unlists before the 72 h when the owner chose to;
   `--flipped-at` is still required and the waiver is written to each log entry.
 - **Logs**: `seed-log-usdc.json` (v3 runs) and `xlm-copies-log.json` (unlist/relist), both git-ignored like `seed-log.json`.

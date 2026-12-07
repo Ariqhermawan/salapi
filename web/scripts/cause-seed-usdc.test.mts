@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { CausePack } from "./seed/cause-pack.ts";
 import { USDC_COVER_ORGANIZERS, USDC_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertStableSinceFlip, assignUsdcOrganizers, planXlmCopies, usdcGoalUnits,
-  usdcRunId } from "./seed/plan.ts";
+  usdcRunId, v3CopiesFromLog } from "./seed/plan.ts";
 import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, organizerPhotoState, parseSeedArgs, planCause,
   runOrganizers } from "./seed-cause-v2.mts";
 
@@ -35,6 +35,40 @@ test("the USDC run is the 12 photo causes, one per simulation account, each fixe
   assert.throws(() => assignUsdcOrganizers([{ slug: "new-cause", title: "t", category: "Medical", photos: [{}] }]), /no USDC organizer/);
 });
 
+test("--fresh copies already-published v3 causes on their own usdc-fresh run, so the 12-cause run log stays as it is", () => {
+  const twelve = assignUsdcCauses(pack, null);
+  const two = assignUsdcCauses(pack, ["lombok-solar-lamps", "cianjur-toddler-breakfast"]);
+  assert.deepEqual(two.map(item => item.organizer), ["adityapratama", "yogapratama"], "the same fixed organizers");
+  assert.match(usdcRunId(two, true), /^usdc-fresh-[0-9a-f]{8}$/);
+  assert.equal(usdcRunId(two, true), usdcRunId(two, true), "rerunning the same --fresh command resumes its run");
+  assert.notEqual(usdcRunId(two, true), usdcRunId(two));
+  assert.notEqual(usdcRunId(two, true), usdcRunId(twelve));
+  assert.equal(usdcRunId(two, true, "usdc-fresh-dec"), "usdc-fresh-dec");
+  assert.throws(() => usdcRunId(two, false, "usdc-fresh-dec"), /needs --fresh/);
+});
+
+test("--unlist-v3 / --relist-v3 take v3 ids that a USDC seed run published, each with its logged organizer", () => {
+  const unlist = parseSeedArgs(["--unlist-v3", "v3-1,V3-12", "--execute", "--network", "testnet"]);
+  assert.ok(unlist !== "help" && unlist.v3Visibility?.unlisted === true);
+  assert.deepEqual(unlist.v3Visibility?.ids, ["1", "12"]);
+  const relist = parseSeedArgs(["--relist-v3", "1,12"]);
+  assert.ok(relist !== "help" && relist.v3Visibility?.unlisted === false && relist.mode === "dry-run");
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "v2-1"]), /needs v3 campaign ids/);
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "1,1"]), /twice/);
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "1", "--relist-v3", "2"]), /not both/);
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "1", "--deployment", "v3"]), /takes only/);
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "1", "--flipped-at", "2026-12-07T08:00:00Z"]), /needs --unlist-xlm-copies/);
+  assert.throws(() => parseSeedArgs(["--unlist-v3", "1", "--execute"]), /needs --network testnet/);
+  const entry = (campaignId: string, organizer: string, status: "published" | "skipped" | "failed") =>
+    ({ runId: "usdc-9ab022f2", organizer, organizerWallet: "G", slug: "s", title: "t", status, campaignId, updatedAt: "" });
+  const log = { entries: [entry("1", "adityapratama", "published"), entry("1", "adityapratama", "skipped"), entry("12", "yogapratama", "skipped"),
+    entry("13", "ekofirmanto", "failed"), entry("14", "a", "published"), entry("14", "b", "published")] };
+  assert.deepEqual(v3CopiesFromLog(log, ["1", "12"]), [{ campaignId: "1", organizer: "adityapratama" }, { campaignId: "12", organizer: "yogapratama" }]);
+  assert.throws(() => v3CopiesFromLog(log, ["1", "99"]), /v3-99/, "a cause no seed run published (a real user's) is refused");
+  assert.throws(() => v3CopiesFromLog(log, ["13"]), /v3-13/, "a failed entry is not a publication");
+  assert.throws(() => v3CopiesFromLog(log, ["14"]), /two organizers/);
+});
+
 test("a v2-only story (drawn covers) joins v3 only when --only names it, on its own run id", () => {
   const river = "surabaya-river-cleanup";
   assert.ok(USDC_COVER_ORGANIZERS[river] && Object.isFrozen(USDC_COVER_ORGANIZERS));
@@ -62,7 +96,13 @@ test("--deployment v3 takes no organizers, run ids or quote; the copy commands t
   assert.ok(run !== "help" && run.deployment === "v3" && run.mode === "execute" && run.limit === 1);
   assert.throws(() => parseSeedArgs(["--deployment", "v1"]), /v2 \(XLM\) or v3/);
   assert.throws(() => parseSeedArgs(["--deployment", "v3", "--organizers", "imam"]), /fixed organizer/);
-  assert.throws(() => parseSeedArgs(["--deployment", "v3", "--fresh"]), /fixed organizer/);
+  assert.throws(() => parseSeedArgs(["--deployment", "v3", "--fresh"]), /needs --only/);
+  const copy = parseSeedArgs(["--deployment", "v3", "--only", "lombok-solar-lamps,cianjur-toddler-breakfast", "--fresh", "--execute", "--network", "testnet"]);
+  assert.ok(copy !== "help" && copy.fresh && copy.only?.length === 2 && copy.runId === null);
+  const named = parseSeedArgs(["--deployment", "v3", "--only", "lombok-solar-lamps", "--fresh", "--run-id", "usdc-fresh-dec"]);
+  assert.ok(named !== "help" && named.runId === "usdc-fresh-dec");
+  assert.throws(() => parseSeedArgs(["--deployment", "v3", "--only", "lombok-solar-lamps", "--run-id", "usdc-x"]), /needs --fresh/);
+  assert.throws(() => parseSeedArgs(["--deployment", "v3", "--only", "lombok-solar-lamps", "--fresh", "--run-id", "first"]), /run-id/);
   assert.throws(() => parseSeedArgs(["--deployment", "v3", "--quote", "0.3"]), /fixed organizer/);
   assert.throws(() => parseSeedArgs(["--deployment", "v3", "--execute"]), /needs --network testnet/);
   assert.throws(() => parseSeedArgs(["--deployment", "v3", "--execute", "--network", "testnet", "--offline"]), /dry-run only/);
