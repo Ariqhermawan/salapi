@@ -23,7 +23,7 @@ import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
-import { readPublicCampaigns } from "@/lib/ui/public-read";
+import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
@@ -54,7 +54,6 @@ type ProfileCause = {
 const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Completed" }, { key: "trust", label: "Trust" }] as const;
 // The D4 archive is read a page of 10 at a time; this organizer's legacy causes are gathered from up to 10 pages
 // in the background, so there is no "Load older causes" control (the source has none).
-const LEGACY_PAGES = 10;
 const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>> = {
   rate_limited: "Too many follow changes. Try again in a few minutes.", limit: "You can follow up to 500 organizers.",
 };
@@ -231,20 +230,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     setLegacyLoading(true);
     setLegacyError(false);
     try {
+      // One request for this organizer's D4 causes, answered from the server's shared snapshot (owner request,
+      // 7 Dec 2026), instead of paging the whole D4 list here on every visit.
+      const result = await readPublicCreatorCampaigns(address);
+      if (!result.ok) throw new Error(result.error);
+      if (signal?.aborted) return;
       const found: LegacyCampaign[] = [];
-      let before = "0";
-      let clock = "0";
-      for (let page = 0; page < LEGACY_PAGES; page += 1) {
-        const result = await readPublicCampaigns(before);
-        if (!result.ok) throw new Error(result.error);
-        if (signal?.aborted) return;
-        clock = result.now;
-        found.push(...result.campaigns.filter(item => item.config.creator === address && !found.some(existing => existing.id === item.id)));
-        const last = result.campaigns.at(-1)?.id;
-        if (result.campaigns.length < 10 || !last || last === before) break;
-        before = last;
-      }
-      setLegacyClock(clock);
+      for (const item of result.campaigns) if (item.config.creator === address && !found.some(existing => existing.id === item.id)) found.push(item);
+      setLegacyClock(result.now);
       setLegacy(found);
     } catch {
       if (!signal?.aborted) setLegacyError(true);
