@@ -1,12 +1,14 @@
 # Salapi
 
-**Trustless community money pools on Stellar.** Salapi is a crypto-invisible
-wallet for peso/rupiah transfers, arisan and paluwagan savings circles, goal
-savings, and transparent disaster relief across Southeast Asia.
+**Crowdfunding where doing good can be a living, and cross-border sending by
+`@username`.** Salapi lets anyone raise money for people, animals and nature,
+with every donation and payout on a public Stellar receipt. Organizers set
+their own fee from 0% to 5%. Sending money to someone takes only their
+`@username`, with no wallet addresses or crypto knowledge needed.
 
-> **Status: live Testnet preview.** The PWA and seven Soroban contract packages
-> run on Stellar Testnet. There is no mainnet deployment, no real money, and no
-> live user or revenue metric to report.
+> **Status: live Testnet preview.** The app and its Soroban contracts run on
+> Stellar Testnet. There is no mainnet deployment, no real money, and no live
+> user or revenue metric to report.
 
 | Public entry point | Link |
 |---|---|
@@ -17,46 +19,61 @@ savings, and transparent disaster relief across Southeast Asia.
 
 ## Why Salapi exists
 
-Arisan in Indonesia and paluwagan in the Philippines are familiar ways for
-families and communities to save together. The weak point is usually the same:
-one organizer holds the pot, keeps the ledger, and runs the draw. Late payment,
-missing cash, favoritism, or an organizer disappearing can break the whole
-circle.
+A lot of good work depends on people who organize it: the neighbor who runs a
+medical fundraiser, the volunteer who feeds street animals, the group that
+cleans a river. Today most of them do it unpaid, on top of a full-time job, so
+they burn out or never start. Fewer organizers means fewer people, animals and
+places get help.
 
-Salapi moves the pool rules and accounting into Soroban contracts. A member
-uses a familiar peso or rupiah interface; the underlying contribution, payout,
-or draw produces a public Stellar receipt that anyone can verify.
+Salapi lets an organizer set a fee of 0% to 5% on their cause, shown to every
+donor before they give. That makes organizing a cause something a person can
+earn a living from. The more organizers who can afford to do this work, the
+more causes get run, and the more get helped.
 
-## What is live
+Trust comes from the chain, not from the organizer's word. Donations are held
+in a Soroban contract and released stage by stage after the organizer posts
+proof, and every donation, fee and payout has a Stellar receipt anyone can
+check.
+
+The second half of Salapi is sending money across borders. A family member in
+Manila or Jakarta should be able to send to `@username` the way they send a
+chat message, without knowing what a wallet or a blockchain is. The goal is
+that money goes in and comes out through local channels people already use
+(e-wallets, QR payments, bank transfers), and Salapi handles everything in
+between.
+
+## What you can do today
 
 | Capability | Status |
 |---|---|
-| Send by `@handle` | Shipped on Testnet |
-| Disaster-relief vault + public transparency page | Shipped on Testnet |
-| Prefunded arisan / paluwagan circle with commit-reveal draw | Shipped on Testnet |
-| Goal-based smart savings | Shipped on Testnet |
-| Four locales and USD/PHP/IDR/VND display | Shipped |
-| Exact integer money boundary | Shipped in Week 1 D1 |
-| Disaster 2-of-3 approvals, rolling cap, timelock, pause/unpause | D3 implementation; live cutover tracked in the D3 report |
-| Proof-gated donation campaigns with exact release/full refunds | D4 implemented and Testnet-verified; live acceptance tracked in the D4 report |
-| Recurring staged campaigns with proof-gated 2-of-3 payouts | D5 contract deployed on Testnet; web flow is on `revamp-ui` and awaits coordinated release |
-| Fiat on-ramp (GCash / QRIS / Xendit) | Roadmap |
+| Start a cause for people, animals or nature, with an organizer fee of 0–5% | Live on Testnet |
+| Donate to a cause, see the full split before paying, get a public receipt | Live on Testnet |
+| Staged payouts: each stage is released after the organizer posts proof and at least three donors approve it; if a cause stalls, donors can claim back what has not been released | Live on Testnet |
+| Send money by `@username` | Live on Testnet |
+| Disaster Vault, funded by 1% of every cause donation, with a public transparency page | Live on Testnet |
+| Add money: Testnet USDC faucet, or a transfer from another Stellar wallet | Live on Testnet |
+| Withdraw to another Stellar wallet | Live on Testnet |
+| Add money and cash out through local channels (GCash, QRIS, bank, card) | Goal: shown as "Coming soon", not connected |
+| Four languages (English, Tagalog, Indonesian, Vietnamese) | Live |
+| Arisan / paluwagan savings circles | Closed to new rooms; existing rooms stay open |
 | Mainnet deployment | Roadmap |
 
-In the prefunded circle model, each member locks the full cycle obligation up
-front. The contract can therefore enforce that late payment, default, and an
-organizer absconding cannot drain an otherwise funded room. The draw uses
-participant commitments followed by verified reveals; the transaction caller
-cannot provide the winner or a random index.
+How a cause donation is split, as enforced by the Cause contract: 1% goes to
+the Disaster Vault, 1% to Salapi, and the organizer's chosen fee (0% to 5%, in
+0.5-point steps) to the organizer. The rest counts toward the cause's goal.
+Fees are held in escrow with the donation and paid out only when a stage is
+released, so a refund returns the full amount given for any stage not yet
+released, fees included.
 
 ## Why Stellar
 
-- Low, predictable fees make small community contributions practical.
-- Soroban holds the custody, draw, and accounting rules on-chain.
-- The contracts accept a token address, so Testnet XLM can later be replaced by
-  USDC or a regulated peso/rupiah asset without changing the vault primitive.
-- SEP-24 is the planned standard path for a licensed PHP/IDR anchor; it is not
-  shipped in the current preview.
+- Low, predictable fees make small donations and small transfers practical.
+- Soroban contracts hold the escrow, fee split, review and payout rules, so
+  they don't depend on trusting Salapi or the organizer.
+- The contracts take a token address, so the same rules work with Testnet XLM
+  today, Testnet USDC, and later a regulated stablecoin.
+- Stellar anchors (SEP-24) are the planned path for local cash in and cash
+  out. No anchor is connected in the current preview.
 
 ## Architecture in one view
 
@@ -69,10 +86,12 @@ The application accepts a decimal string and display currency, validates it,
 and converts it once to integer stroops. Contract calls receive only integer
 `i128` token units; display formatting never becomes a contract argument.
 
-The web layer uses `@stellar/stellar-sdk` 15.1.0. The Rust workspace uses
-Soroban SDK 22. The seven contract packages are `base-vault`,
-`username-registry`, `disaster`, `paluwagan`, `smart-savings`, and
-`arisan-rooms`, and `donation-campaign`.
+The web layer is Next.js 16 with `@stellar/stellar-sdk` 17. The Rust
+workspace uses Soroban SDK 22 and has eleven contract packages under
+`contracts/`: `cause-campaign-v2` (the current Cause contract) and
+`cause-campaign`, `username-registry`, `disaster-v4` and `disaster`,
+`arisan_rooms`, `paluwagan`, `smart-savings`, `donation-campaign`,
+`recurring-campaign`, and `base-vault`.
 
 Contract IDs, explorer links, deploy hashes, and the full transaction trail are
 kept in [`docs/operations/deployments.md`](docs/operations/deployments.md) and
@@ -80,7 +99,8 @@ summarized for reviewers at [salapi.app/docs](https://salapi.app/docs).
 
 ## Testnet honesty and security boundaries
 
-- Testnet XLM has no real-world value and is not funds under management.
+- Testnet XLM and Testnet USDC have no real-world value and are not funds
+  under management.
 - User wallets are custodial testnet wallets; secrets are AES-256-GCM encrypted
   at rest. A shared demo wallet is used only when no session is present.
 - Contracts are currently immutable and have no admin rotation or upgrade
@@ -100,8 +120,10 @@ The detailed security model is in [`SECURITY.md`](SECURITY.md).
 
 ## Roadmap
 
-1. Complete D3 operational cutover/evidence and independent security review.
-2. Integrate a SEP-24 anchor sandbox and verify PHP/IDR test transactions.
+1. Connect local cash in and cash out (GCash, QRIS, bank transfer) through a
+   licensed partner or SEP-24 anchor sandbox, and verify PHP/IDR test
+   transactions end to end.
+2. Independent security review of the Cause and Disaster Vault contracts.
 3. Run a deliberately small mainnet pilot after security, custody, and
    compliance review.
 
@@ -130,8 +152,8 @@ Set `DONATION_CAMPAIGN_CONTRACT` only to deliberately override it with another
 compatible deployment. This public ID does not require a new wallet encryption
 key or changes to existing users' wallets.
 
-For contract work, install Rust, the `wasm32-unknown-unknown` target, and the
-Stellar CLI, then run:
+For contract work, install Rust, the `wasm32v1-none` target (what CI builds
+with), and the Stellar CLI, then run:
 
 ```bash
 stellar contract build
