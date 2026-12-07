@@ -8,27 +8,26 @@ import {
   hourBucketMs, marketUsdAtTime, receiptUsdAtTime, windowHours, type FillWindow, type ReceiptQuote,
 } from "@/lib/market-price-history";
 import type { WalletActivityItem, WalletActivityUsdAtTime } from "@/lib/wallet-activity";
-import type { UsdcRolloutPhase } from "./usdcRollout";
 
 /*
  * Historic XLM values for Activity (USDC migration PR-13, DESIGN.md §1.4): reads, the lazy fill and the daily cron.
  * The valuation rules and the bigint math are in lib/market-price-history.ts.
  *
- * Dark until the flip: `activityValuesAtTime` reads and fills nothing unless the rollout phase is `default`, so in `off`
- * and `preview` Activity reads exactly as before. The daily cron (app/api/cron/market-price-history) fills the table in
- * every phase, from public CoinGecko prices only.
+ * Only for a viewer whose money is USDC: `activityValuesAtTime` reads and fills nothing for anyone else (everyone while
+ * the rollout is off, everyone but the owners in `preview`), whose Activity reads exactly as before. The daily cron
+ * (app/api/cron/market-price-history) fills the table in every phase, from public CoinGecko prices only.
  *
  * After the flip, addendum PR-19 removes CoinGecko. The read path below needs only Supabase (receipts and the stored
  * hours); the fill needs COINGECKO_DEMO_API_KEY and does nothing without it. Before removal, the cron must answer
  * `ok: true, backlog: 0` (every window of the readable year already stored); from then on historic XLM Activity rows
- * are read from the table, and an hour it could not price shows XLM only. Totals are not priced here ([C22]).
+ * are read from the table, and an hour it could not price shows "Value unavailable". Totals are not priced here ([C22]).
  */
 
 const TABLE = "market_price_history";
 /** Salapi's own donation receipts that keep the quote of their time (DESIGN.md §1.4, source 1). */
 const RECEIPT_TABLES = ["cause_campaign_v2_operations", "cause_campaign_v1_operations"] as const;
 const RANGE_URL = "https://api.coingecko.com/api/v3/coins/stellar/market_chart/range";
-/** The Activity read is bounded: past this, the page renders with those rows XLM only. */
+/** The Activity read is bounded: past this, the page renders with those rows "Value unavailable". */
 const READ_TIMEOUT_MS = 2_500;
 const PROVIDER_TIMEOUT_MS = 8_000;
 /** 90 days of hourly points is about 230 KB; a five-minute day is far less. */
@@ -74,16 +73,18 @@ function providerKey(): string | null {
 
 /**
  * The dollars of every XLM row on an Activity page at its transaction time ([C16], DESIGN.md §1.4), or undefined unless
- * the rollout phase is `default`: then nothing is read or filled and the page reads exactly as before.
+ * this viewer's money is USDC (`usdcViewer`: usdcForUser, so a preview owner, or everyone once the phase is `default`):
+ * for anyone else nothing is read or filled and the page reads exactly as before. Owner decision (Farrel, 7 Dec 2026):
+ * a USDC viewer sees an earlier XLM movement in these dollars only, never its XLM.
  *
- * In `default`: one batched receipt read (the sent rows' hashes, Cause v1 and v2) and one batched read of the rows'
- * hours, in parallel and time-bounded. Receipt first, then the stored hour, else null (XLM only); today's price is never
- * a fallback. Hours missing from the table are filled after the response ([C29]); those rows show XLM only until then.
- * A failed or slow read never fails the page: the rows it would have valued show XLM only.
+ * For a USDC viewer: one batched receipt read (the sent rows' hashes, Cause v1 and v2) and one batched read of the rows'
+ * hours, in parallel and time-bounded. Receipt first, then the stored hour, else null ("Value unavailable"); today's price is never
+ * a fallback. Hours missing from the table are filled after the response ([C29]); those rows show "Value unavailable" until then.
+ * A failed or slow read never fails the page: the rows it would have valued show "Value unavailable".
  */
 export async function activityValuesAtTime(ownerId: string, address: string, items: readonly WalletActivityItem[],
-  phase: UsdcRolloutPhase, nowMs = Date.now()): Promise<ActivityValues | undefined> {
-  if (phase !== "default") return undefined;
+  usdcViewer: boolean, nowMs = Date.now()): Promise<ActivityValues | undefined> {
+  if (usdcViewer !== true) return undefined;
   const xlm = items.filter(item => item.asset.code === "XLM");
   const values: ActivityValues = new Map(xlm.map(item => [item.id, null]));
   if (!xlm.length || isLocalPreview || !supabaseAdminConfigured()) return values;
@@ -99,7 +100,7 @@ export async function activityValuesAtTime(ownerId: string, address: string, ite
   for (const item of xlm) {
     if (item.direction === "sent") {
       // Receipt first. When the receipts cannot be read, a sent row is not valued from the hour instead: its own
-      // receipt may name another figure, so it shows XLM only until the next read.
+      // receipt may name another figure, so it shows "Value unavailable" until the next read.
       if (receipts === null) continue;
       const receipt = receipts.get(item.hash);
       const value = receipt ? receiptUsdAtTime(item, receipt) : null;
@@ -115,8 +116,8 @@ export async function activityValuesAtTime(ownerId: string, address: string, ite
   return values;
 }
 
-/** The page's rows with their dollars at the time. Unchanged when `values` is undefined (not `default`); every XLM row
- *  XLM only (null) when the valuation failed as a whole. USDC rows are never touched. */
+/** The page's rows with their dollars at the time. Unchanged when `values` is undefined (a viewer on XLM); every XLM row
+ *  null ("Value unavailable") when the valuation failed as a whole. USDC rows are never touched. */
 export function withValuesAtTime<T extends WalletActivityItem>(items: T[], values: ActivityValues | null | undefined): T[] {
   if (values === undefined) return items;
   return items.map(item => item.asset.code === "XLM" ? { ...item, usdAtTime: values?.get(item.id) ?? null } : item);
@@ -176,7 +177,7 @@ const lazyAnswered = new Set<number>();
  * [C29] Fill a page's missing hours of the last 48 hours after the response is sent (`after()`), never inside the
  * request. Throttled per instance (see LAZY_*), batched into windows of 90 days or less, final for every hour a provider
  * answer covered, and a no-op without a CoinGecko key. Returns whether a fill was scheduled. Any failure is swallowed:
- * the rows stay XLM only and the daily cron fills them.
+ * the rows stay "Value unavailable" and the daily cron fills them.
  */
 export function scheduleMarketPriceFill(buckets: readonly number[], nowMs = Date.now()): boolean {
   const key = providerKey();

@@ -494,7 +494,13 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const marketPool = pool?.ok && !usdc ? formatMarketValue(pool.status.balance, prices, currency) : null;
   const marketCap = pool?.ok && !usdc ? formatMarketValue(pool.status.cap, prices, currency) : null;
   const marketShare = equalShares && !usdc ? formatMarketValue(equalShares[0].toString(), prices, currency) : null;
-  const money = (units: string) => usdc ? formatUsdcList(units) : `${formatXlmDisplay(units)} XLM`;
+  // `/vault/legacy-v4` is shown only to a viewer whose vault is the USDC one: owner decision (7 Dec 2026), no XLM amount
+  // for that viewer, so its figures are the "≈ $" estimate, or "Value unavailable" without a quote. The guardian review
+  // and partner payout controls below keep their exact XLM: guardians sign those amounts.
+  const dollarsOnly = archive && !usdc;
+  const money = (units: string) => usdc ? formatUsdcList(units) : dollarsOnly ? marketOnly(formatMarketValue(units, prices, currency))
+    : `${formatXlmDisplay(units)} XLM`;
+  function marketOnly(value: string | null) { return value ? `≈ ${value}` : copy("Value unavailable"); }
   // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
   const unavailableValue = pool ? copy("Unavailable") : <span role="status" aria-busy="true" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
     <SkeletonLine width={96} height={16} /></span>;
@@ -560,12 +566,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
             <p>{copy("Cause donations add a 1% fee to this pool. When a disaster strikes, 20% of it goes to two partners working on that disaster.")}</p>
             <div className={vault.payRows}>
-              <div><span>{copy("In the pool")}</span><strong>{pool?.ok ? <TwoLine main={marketPool ? `≈ ${marketPool}` : money(pool.status.balance)} sub={marketPool ? `${formatXlmDisplay(pool.status.balance)} XLM` : undefined} /> : unavailableValue}</strong></div>
-              <div><span>{copy("Goes to one disaster (20%)")}</span><strong>{pool?.ok ? <TwoLine main={marketCap ? `≈ ${marketCap}` : money(pool.status.cap)} sub={marketCap ? `${formatXlmDisplay(pool.status.cap)} XLM` : undefined} /> : unavailableValue}</strong></div>
+              <div><span>{copy("In the pool")}</span><strong>{pool?.ok ? <TwoLine main={marketPool ? `≈ ${marketPool}` : money(pool.status.balance)} sub={marketPool && !dollarsOnly ? `${formatXlmDisplay(pool.status.balance)} XLM` : undefined} /> : unavailableValue}</strong></div>
+              <div><span>{copy("Goes to one disaster (20%)")}</span><strong>{pool?.ok ? <TwoLine main={marketCap ? `≈ ${marketCap}` : money(pool.status.cap)} sub={marketCap && !dollarsOnly ? `${formatXlmDisplay(pool.status.cap)} XLM` : undefined} /> : unavailableValue}</strong></div>
               {/* Source "Each of its two NGOs": one figure, or "a and b" when the halves read differently at two decimals.
                   The odd stroop to the second wallet stays in the guardian review, which is exact. */}
-              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : vaultShareLabel(equalShares[0], equalShares[1], copy("and"), asset)}
-                sub={marketShare ? vaultShareLabel(equalShares[0], equalShares[1], copy("and")) : undefined} /> : unavailableValue}</strong></div>
+              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : dollarsOnly ? copy("Value unavailable") : vaultShareLabel(equalShares[0], equalShares[1], copy("and"), asset)}
+                sub={marketShare && !dollarsOnly ? vaultShareLabel(equalShares[0], equalShares[1], copy("and")) : undefined} /> : unavailableValue}</strong></div>
             </div>
           </section>
           {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}

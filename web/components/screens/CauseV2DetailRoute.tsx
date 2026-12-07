@@ -3,7 +3,8 @@ import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCam
 import { causeV2Route } from "@/lib/server/causeDeployments";
 import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { causeV2DonationsClosed } from "@/lib/server/legacyCauseV2";
-import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { usdcForUser, usdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { currentUserId } from "@/lib/server/userWallet";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
@@ -30,10 +31,14 @@ export default async function CauseV2DetailRoute({ routeId, initialTab = "Story"
   const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
   const [display, market] = await Promise.all([publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
   // [C17] The same closed state as the cause page once USDC is the default (lib/server/legacyCauseV2.ts).
-  const donationsClosed = causeV2DonationsClosed(route.deployment, (await harnessRolloutPhase()) ?? usdcRolloutPhase());
+  const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
+  const donationsClosed = causeV2DonationsClosed(route.deployment, phase);
+  // As the cause page: a viewer whose money is USDC sees an XLM cause in dollars only (owner decision, 7 Dec 2026).
+  const dollarsOnly = route.deployment.asset !== "USDC" && phase !== "off"
+    && usdcForUser(phase === "preview" ? await currentUserId().catch(() => null) : null, phase);
   // The cause's asset is its deployment's: a USDC cause (v3) shows exact `$` on every sub-route (feedback, report), where
   // donors rate stages, never an XLM estimate.
   return <CauseV2DetailScreen display={display} routeId={route.routeId} contractId={result.contractId} campaign={result.campaign} now={nowSeconds()}
     market={market.status === "unavailable" ? null : market} activity={activity} reviews={reviews} initialTab={initialTab} initialReport={initialReport} feedbackEntry={feedbackEntry}
-    donationsClosed={donationsClosed} {...(route.deployment.asset === "USDC" ? { asset: "USDC" as const } : {})} />;
+    donationsClosed={donationsClosed} dollarsOnly={dollarsOnly} {...(route.deployment.asset === "USDC" ? { asset: "USDC" as const } : {})} />;
 }

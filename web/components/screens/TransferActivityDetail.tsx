@@ -23,7 +23,7 @@ import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { vaultCircleCover } from "@/lib/vault-campaign-cover";
 import {
-  activityAmountText, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, causeDonationSplit,
+  activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
   signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
@@ -126,21 +126,25 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // to the cent (toward zero, never more than moved) on the card and the posters, never an estimate and never an XLM
   // figure. A sub-cent card figure ("< $0.01") takes no sign.
   const native = activityAmountText(receipt, "exact");
-  // PR-13 ([C16]): in the `default` rollout phase the server values an XLM movement at its transaction time. The receipt,
-  // its card and the transfer poster then show those dollars ("≈ −$1.23", "Value on Dec 3, 2026 · CoinGecko") or the
-  // XLM alone, and never read today's quote. Until then (no `usdAtTime`) everything reads exactly as before.
+  // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM movement at its transaction time. The
+  // receipt, its card, the split and the posters then show those dollars ("≈ −$1.23", "Value on Dec 3, 2026 ·
+  // CoinGecko"), never today's quote and never the movement's XLM (owner decision, 7 Dec 2026: for a USDC viewer XLM
+  // appears only as the network fee), or "Value unavailable". For a viewer on XLM (no `usdAtTime`) everything reads
+  // exactly as before.
   const atTime = activityValueAtTime(receipt);
-  const listed = atTime ? `${atTime.xlm.figure} ${atTime.xlm.unit}` : activityAmountText(receipt, "list");
+  const noValue = t("valueUnavailable");
+  const listed = activityAmountText(receipt, "list");
   const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
-  const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : `${sign}${native}`;
-  const cardAmount = marketAmount ? signedAmount : signedAmountFigure(sign, listed);
+  const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
+  const cardAmount = marketAmount || atTime ? signedAmount : signedAmountFigure(sign, listed);
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
   const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
   const gift = kind === "donation";
-  const split = causeDonationSplit(receipt);
+  // A USDC viewer's XLM gift with no dollars from its time shows no split: its parts would only be XLM.
+  const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   const purposeHref = activityContextHref(context);
   const sendAgain = !context && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
@@ -148,11 +152,13 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     ? { href: purposeHref, label: t(kind === "vault" || context?.type === "disaster-payout" ? "viewVault" : context?.type.startsWith("campaign-") ? "viewCause"
       : context?.type.startsWith("savings-") ? "viewSavings" : "viewRoom") }
     : sendAgain ? { href: sendAgain, label: incoming ? t("sendTo", { name: peer }) : t("sendAgain") } : null;
-  // The donation split is in the donation's own asset (the same contract math for XLM and USDC causes).
-  const splitAmount = (units: bigint) => activityAmountText({ amountStroops: units.toString(), asset: receipt.asset }, "exact");
+  // The donation split is in the donation's own asset (the same contract math for XLM and USDC causes). For a USDC
+  // viewer an XLM gift's parts are their share of its dollars at the time ("≈ $1.91"), never XLM.
+  const dollarPart = (units: bigint) => { const share = activityDollarShare(receipt, units); return share ? approximateFigure(share) : noValue; };
+  const splitAmount = (units: bigint) => atTime ? dollarPart(units) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset }, "exact");
   // A poster is a list figure for USDC ("$10.00", formatUsdcList: toward zero, never more than moved); XLM keeps the
-  // receipt's exact figure, as before.
-  const posterAmount = (units: bigint | string) => activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
+  // receipt's exact figure, as before, or, for a USDC viewer, its dollars at the time.
+  const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
   const otherPic: ReactNode = gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
@@ -185,7 +191,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     if (plainTransfer) { setSharing("transfer"); return; }
     if (kind === "vault" && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
     try {
-      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${sign}${native} · Salapi`, ...(hiddenTipper ? {} : { url: stellar }) });
+      if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${atTime ? signedAmount : `${sign}${native}`} · Salapi`, ...(hiddenTipper ? {} : { url: stellar }) });
       else { await navigator.clipboard.writeText(stellar); showToast(t("linkCopied")); }
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== "AbortError") showToast(t("shareFailed"));
@@ -205,8 +211,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
           <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       </div>
-      <p className={styles.amount} title={`${native} · Stellar`}>{signedAmount}</p>
-      {marketAmount ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
+      <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
+      {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
       {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
       <p className={styles.heroLine}>{peer}</p>
       <span className={styles.confirmed}>{t("confirmed")}</span>
@@ -263,9 +269,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         details: split ? [t("giftVault", { amount: posterAmount(split.vault) })] : [],
       }, "story")} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
-      amount={transferShareAmount(receipt, marketAmount)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
+      amount={transferShareAmount(receipt, marketAmount, noValue)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
       at={receipt.createdAt} /> : null}
-    {sharing === "vault" ? <VaultGiftShareSheet amount={native} url={stellar} onClose={() => setSharing(null)} /> : null}
+    {sharing === "vault" ? <VaultGiftShareSheet amount={atTime ? marketAmount ? approximateFigure(marketAmount) : noValue : native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}
     {layer && createPortal(<div className={styles.dock}>
       <button type="button" onClick={goBack}>{t("done")}</button>

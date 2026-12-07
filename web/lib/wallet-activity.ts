@@ -1,6 +1,6 @@
 import type { MarketPriceResult } from "./market-prices";
 import { isLocalPreview } from "./local-preview.ts";
-import { formatUsdcExact, formatUsdcList, formatXlmList } from "./usdc-money.ts";
+import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -24,8 +24,9 @@ export type WalletActivityContext = {
   referenceId: string | null;
   title: string | null;
   circleId?: string;
-  /** Cause v1/v2 deployment of the campaign, from the verified invocation's contract. */
-  causeVersion?: 1 | 2;
+  /** The campaign's Cause deployment, from the verified invocation's contract, and its route prefix (`/cause/v3-1`):
+   *  1 and 2 are the XLM deployments (Cause v1, Cause v2), 3 the USDC one (the Cause v2 WASM, route prefix `v3`). */
+  causeVersion?: 1 | 2 | 3;
   /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). */
   organizerFeeBps?: number;
   /** The campaign's on-chain category, for its mark on the card. */
@@ -88,9 +89,11 @@ export type WalletActivityItem = {
   /** A confirmed organizer tip (organizer_tips, matched to both ends of this movement). `anonymous`: the tipper chose
    *  not to be named, so the organizer's view names and pictures nobody. */
   tip?: { anonymous: boolean };
-  /** An XLM movement's dollars at its transaction time (PR-13, DESIGN.md §1.4), set by the server only while the USDC
-   *  rollout phase is `default`: the value, or null when no price from that time is known (the row shows XLM only).
-   *  Absent in `off` and `preview`, where the row reads exactly as before. Never today's quote ([C16]). */
+  /** An XLM movement's dollars at its transaction time (PR-13, DESIGN.md §1.4), set by the server only when this
+   *  viewer's money is USDC (the server's per-viewer rollout rule: a preview owner, or everyone once the phase is `default`): the value, or null
+   *  when no price from that time is known. Owner decision (Farrel, 7 Dec 2026): such a viewer sees XLM only as the
+   *  network fee, so the row shows its dollars alone, or "Value unavailable", never its XLM. Absent for a viewer still
+   *  on XLM, whose row reads exactly as before. Never today's quote ([C16]). */
   usdAtTime?: WalletActivityUsdAtTime | null;
 };
 
@@ -231,25 +234,48 @@ export function activityAmountText(item: { amountStroops: string; asset: Pick<Wa
 }
 
 /**
- * How an XLM row reads once the server values it at its transaction time (PR-13; `usdAtTime` is present only in the
- * `default` rollout phase). Undefined otherwise (USDC rows, and every row in `off` and `preview`), and the caller keeps
- * today's display. When defined, the caller never reads the current market quote for this row ([C16]):
+ * How an XLM row reads for a viewer whose money is USDC: the server attached `usdAtTime` (PR-13). Undefined otherwise
+ * (USDC rows, and every row of a viewer still on XLM), and the caller keeps today's display. When defined, the caller
+ * shows dollars only: never the current market quote for this row ([C16]), and never the row's XLM (owner decision,
+ * 7 Dec 2026: for a USDC viewer XLM appears only as the network fee).
  * - `usd`: the list figure of the dollars at the time ("$1.23", toward zero; "< $0.01" below a cent), or null when no
- *   price from that time is known, so the row shows XLM only and no "$";
- * - `xlm`: the XLM list figure, two decimals ("12.35" + "XLM", "< 0.01" + "XLM"; every amount on a list has two).
+ *   price from that time is known: the caller then says the value is unavailable, with no "$" and no XLM.
  */
 export function activityValueAtTime(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code">; usdAtTime?: WalletActivityUsdAtTime | null }):
-  { usd: string | null; xlm: ActivityAmountParts } | undefined {
+  { usd: string | null } | undefined {
   if (item.asset.code !== "XLM" || item.usdAtTime === undefined) return undefined;
-  let xlm: ActivityAmountParts = { figure: "0.00", unit: "XLM" };
-  try { xlm = { figure: formatXlmList(item.amountStroops).replace(/ XLM$/, ""), unit: "XLM" }; } catch { /* an unreadable amount reads as nothing moved */ }
-  const value = item.usdAtTime;
-  const units = value && typeof value === "object" && typeof value.usdUnits === "string" && /^(?:0|[1-9]\d{0,38})$/.test(value.usdUnits)
-    ? BigInt(value.usdUnits) : null;
+  const units = activityUsdUnitsAtTime(item);
   let usd: string | null = null;
   // A real movement worth less than half a unit rounds to 0 units; it still reads "< $0.01", never "$0.00".
   try { usd = units === null ? null : formatUsdcList(units === 0n ? 1n : units); } catch { usd = null; }
-  return { usd, xlm };
+  return { usd };
+}
+
+/** The dollars at the time of a valued XLM movement, in seven-decimal units; null when none is known, or for any other
+ *  row. Display only. */
+export function activityUsdUnitsAtTime(item: { asset: Pick<WalletActivityAsset, "code">; usdAtTime?: WalletActivityUsdAtTime | null }): bigint | null {
+  const value = item.usdAtTime;
+  return item.asset.code === "XLM" && value && typeof value === "object" && typeof value.usdUnits === "string"
+    && /^(?:0|[1-9]\d{0,38})$/.test(value.usdUnits) ? BigInt(value.usdUnits) : null;
+}
+
+/**
+ * A part of a valued XLM movement (a Cause donation's split) for a USDC viewer, in that movement's dollars at its time:
+ * the part's share of them, toward zero, as a list figure ("$1.91"). Null when the movement has no dollars from its
+ * time or the part is not a part of it. Display only: the stroops are untouched.
+ */
+export function activityDollarShare(item: { amountStroops: string; asset: Pick<WalletActivityAsset, "code">; usdAtTime?: WalletActivityUsdAtTime | null },
+  part: bigint): string | null {
+  const units = activityUsdUnitsAtTime(item);
+  if (units === null || !/^[1-9]\d{0,39}$/.test(item.amountStroops)) return null;
+  const gross = BigInt(item.amountStroops);
+  if (part < 0n || part > gross) return null;
+  try { return formatUsdcList((units * part) / gross); } catch { return null; }
+}
+
+/** "≈ $1.23" for a dollar figure at the time; a sub-cent figure ("< $0.01") takes no "≈". */
+export function approximateFigure(figure: string): string {
+  return figure.startsWith("<") ? figure : `≈ ${figure}`;
 }
 
 /** "≈ +$1.23" for a dollar figure at the time; a sub-cent figure ("< $0.01") takes neither "≈" nor a sign. */

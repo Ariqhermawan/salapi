@@ -98,6 +98,9 @@ const copy = {
   giftVault: ["Includes {amount} for the Disaster Vault", "Kasama ang {amount} para sa Disaster Vault", "Termasuk {amount} untuk Disaster Vault", "Gồm {amount} cho Disaster Vault"],
   // An XLM receipt's dollars at its transaction time (PR-13, DESIGN.md §1.4), never today's price. CoinGecko is a name.
   valueOnDate: ["Value on {date} · CoinGecko", "Halaga noong {date} · CoinGecko", "Nilai pada {date} · CoinGecko", "Giá trị ngày {date} · CoinGecko"],
+  // A USDC viewer's earlier XLM movement with no dollar price from its time: never its XLM in place of the dollars
+  // (owner decision, 7 Dec 2026: for a USDC viewer XLM appears only as the network fee).
+  valueUnavailable: ["Value unavailable", "Hindi available ang halaga", "Nilai tidak tersedia", "Chưa có giá trị"],
   // Activity guest state (Activity55).
   signInTitle: ["Sign in to see your activity", "Mag-sign in para makita ang activity mo", "Masuk untuk melihat aktivitasmu", "Đăng nhập để xem hoạt động của bạn"],
   signIn: ["Sign in", "Mag-sign in", "Masuk", "Đăng nhập"],

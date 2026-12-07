@@ -33,7 +33,7 @@ import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
-import { formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, usdcUnitsToXlmStroopsEstimate } from "@/lib/usdc-money";
+import { formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
 
@@ -125,17 +125,18 @@ function formatUsdcChipFigure(units: bigint): string {
 
 /**
  * A USDC wallet's figure in the chosen currency (PR-12): USDC is exact, with no "≈"; PHP, IDR and VND are the USDC
- * quote's estimate (formatUsdcLocal, "≈ ₱…"); XLM is an estimate at both quotes. Null while a quote is unavailable.
+ * quote's estimate (formatUsdcLocal, "≈ ₱…"). Never XLM: for a USDC wallet XLM is only the network fee (owner decision,
+ * 7 Dec 2026), so XLM is not offered as its balance currency. Null while a quote is unavailable.
  */
-function usdcDisplay(units: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
+function usdcDisplay(units: bigint, currency: UsdcBalanceCurrency, prices: MarketPriceResult): string | null {
   if (currency === "USDC") return formatUsdcChipFigure(units);
   if (units === 0n) return `≈ ${zeroDisplay(currency)}`;
-  if (currency === "XLM") {
-    const stroops = usdcUnitsToXlmStroopsEstimate(units, prices);
-    return stroops === null ? null : `≈ ${formatXlmDisplay(stroops, 2)}`;
-  }
   return formatUsdcLocal(units, prices, FIAT_LOCALES[currency]);
 }
+
+/** The balance currencies a USDC wallet offers: every one but XLM. */
+type UsdcBalanceCurrency = Exclude<BalanceCurrency, "XLM">;
+const usdcBalanceCurrency = (currency: BalanceCurrency): UsdcBalanceCurrency => currency === "XLM" ? "USDC" : currency;
 
 function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
   // A browse surface never prints more than two XLM decimals (source `xlm(cents, 2)`; lib/format-stroops-display.ts).
@@ -329,8 +330,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}
           <div className={styles.balanceAmount}>
             <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>••••••</strong>
-            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
-              {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
+            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: usdcFirst ? usdcBalanceCurrency(currency) : currency })} onClick={() => setCurrencyOpen(true)}>
+              {usdcFirst ? usdcBalanceCurrency(currency) : currency}<RiArrowDownSLine size={18} aria-hidden="true" />
             </button>
           </div>
           <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
@@ -339,7 +340,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
             liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> :
                 usdcFirst && walletUsdcUnits !== null ? <UsdcFirstBalance units={walletUsdcUnits} xlmAvailable={xlmAvailable} feeLow={feeLow}
-                  currency={currency} prices={checkedPrices} pricesLoading={pricesLoading} empty={emptyWallet}
+                  currency={usdcBalanceCurrency(currency)} prices={checkedPrices} pricesLoading={pricesLoading} empty={emptyWallet}
                   onCurrency={() => setCurrencyOpen(true)} onPrices={() => setPricesOpen(true)} /> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
@@ -453,7 +454,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 
     {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title={entry("Show balance in")} onClose={() => setCurrencyOpen(false)}>
       <div className={styles.currencyOptions} role="radiogroup" aria-label={entry("Balance currency")}>
-        {(liveData ? BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={currency === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
+        {(liveData ? usdcFirst ? BALANCE_CURRENCIES.filter(option => option.id !== "XLM") : BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={(usdcFirst ? usdcBalanceCurrency(currency) : currency) === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
           <span><Image src={`/home-money/${option.id.toLowerCase()}.svg`} alt="" width={24} height={24} className={styles.currencyIcon} />{option.id} · {option.name}</span><i className={styles.radio} />
         </button>)}
       </div>
@@ -477,7 +478,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           </span>
         </a></p>
         <p className={styles.quoteNote}>{entry(usdcFirst
-          ? "Your balance is Circle-issued Testnet USDC, shown exactly. XLM and local currency values are estimates. Stellar network fees are paid in XLM. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible."
+          ? "Your balance is Circle-issued Testnet USDC, shown exactly. Local currency values are estimates. Stellar network fees are paid in XLM. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible."
           : heldUsdc !== null
             ? "The USDC this wallet holds is shown exactly. Other USDC and local currency values are estimates of its Testnet XLM. Testnet XLM and Testnet USDC have no monetary value. Quotes refresh every 60 seconds while this app is visible."
             : "USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.")}</p>
@@ -505,7 +506,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
  * says what pays the network fee: XLM available, a warning below 1 XLM; in another currency it shows the exact USDC.
  */
 function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, pricesLoading, empty, onCurrency, onPrices }: {
-  units: bigint; xlmAvailable: bigint | null; feeLow: boolean; currency: BalanceCurrency; prices: MarketPriceResult; pricesLoading: boolean;
+  units: bigint; xlmAvailable: bigint | null; feeLow: boolean; currency: UsdcBalanceCurrency; prices: MarketPriceResult; pricesLoading: boolean;
   empty: boolean; onCurrency: () => void; onPrices: () => void;
 }) {
   const { locale } = useT();

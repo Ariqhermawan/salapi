@@ -317,6 +317,7 @@ export const CAUSE_V42_COPY = {
   "Donation": ["Donasyon", "Donasi", "Khoản quyên góp"],
   "Amount": ["Halaga", "Jumlah", "Số tiền"],
   "In XLM": ["Sa XLM", "Dalam XLM", "Bằng XLM"],
+  "Value unavailable": ["Hindi available ang halaga", "Nilai tidak tersedia", "Chưa có giá trị"],
   "When": ["Kailan", "Kapan", "Thời gian"],
   "Status": ["Status", "Status", "Trạng thái"],
   "Confirmed": ["Nakumpirma", "Terkonfirmasi", "Đã xác nhận"],

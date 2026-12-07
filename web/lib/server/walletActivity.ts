@@ -10,7 +10,7 @@ import { attachActivityContexts, markArchivedVaultRows, readActivityContextTitle
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { attachOrganizerTips } from "./organizerTips";
 import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
-import { usdcRolloutPhase } from "./usdcRollout";
+import { usdcForUser } from "./usdcRollout";
 import { currentVaultKey } from "./vaultDeployments";
 import { viewerRolloutPhase } from "./vaultViewer";
 import { normalizeMuxedContractActivity } from "./walletActivityMuxed";
@@ -150,18 +150,22 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
     const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
       .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
-    // PR-13: XLM rows valued at their transaction time, read beside the names (no added wait). Only in the `default`
-    // rollout phase; otherwise nothing is read and the rows are returned as they are. A failure here never fails the
-    // page: the XLM rows then show XLM only.
-    const [identities, titled, values, vault] = await Promise.all([
+    // The rollout phase for this request (the dev/CI harness cookie's, else the switch); unreadable reads as `off`, so
+    // every row keeps today's display and links.
+    const phase = await viewerRolloutPhase().catch(() => "off" as const);
+    // PR-13: XLM rows valued at their transaction time, read beside the names (no added wait), for a viewer whose money
+    // is USDC (usdcForUser: a preview owner, or everyone in `default`). Owner decision (Farrel, 7 Dec 2026): that viewer
+    // sees those dollars only, never the rows' XLM. For anyone else nothing is read and the rows are returned as they
+    // are. A failure here never fails the page: the XLM rows then show "Value unavailable".
+    const [identities, titled, values] = await Promise.all([
       readActivityIdentities(page.address, annotated).catch(() => []),
       readActivityContextTitles(annotated, page.address).catch(() => annotated),
-      activityValuesAtTime(userId, page.address, annotated, usdcRolloutPhase()).catch(() => null),
-      // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
-      // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
-      // rows open its archive. An unreadable phase keeps today's links.
-      viewerRolloutPhase().then(phase => currentVaultKey(userId, phase), () => "legacy-v4" as const),
+      activityValuesAtTime(userId, page.address, annotated, usdcForUser(userId, phase)).catch(() => null),
     ]);
+    // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
+    // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
+    // rows open its archive.
+    const vault = currentVaultKey(userId, phase);
     const items = markArchivedVaultRows(titled, vault);
     return { ...page, items: withValuesAtTime(items, values), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
   } catch { return sessionUnavailable(userId); }

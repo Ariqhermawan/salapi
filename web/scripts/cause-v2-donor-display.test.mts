@@ -12,6 +12,7 @@ import * as activity from "../lib/cause-v2-activity.ts";
 import { readCauseV2TickerPage, type CauseV2TickerCampaign } from "../lib/cause-v2-recent-donations.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
+import * as usdcMoney from "../lib/usdc-money.ts";
 import * as causeDate from "../lib/cause-date.ts";
 import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
@@ -573,7 +574,7 @@ const donation = (n: number, donor: string | null, photo?: string) => ({ id: has
   amountUsd: "10.00", confirmedAt: `2026-12-0${n}T02:30:00.000Z`, ...(photo ? { donorPhotoUrl: photo } : {}) });
 
 function causePage(session: ReturnType<typeof sessionStore>, activityRead: activity.CauseV2Activity, donorCount = 0, causeId = "4",
-  viewer: string | null = OWNER) {
+  viewer: string | null = OWNER, extra: Record<string, unknown> = {}) {
   const cells: unknown[] = [];
   const effects = new Map<number, Effect>();
   const scheduled = new Map<number, Effect>();
@@ -608,6 +609,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
         React.createElement("img", { src: photoUrl, "data-avatar": who }) };
       if (name === "@/lib/public-account-photo") return accountPhoto;
       if (name === "@/lib/format-stroops-display") return stroopsDisplay;
+      if (name === "@/lib/usdc-money") return usdcMoney;
       if (name === "@/lib/cause-date") return causeDate;
       if (name === "@/lib/cause-v2-activity") return activity;
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
@@ -618,7 +620,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       throw Error(`Unexpected dependency ${name}`);
     },
   });
-  const props = { causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead };
+  const props = { causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
   function render() {
     cursor = 0;
     const tree = feed.default(props);
@@ -665,6 +667,34 @@ test("the cause Activity feed renders an Anonymous donation as Anonymous with no
   const anonymous = await causePage(sessionStore(), { ...STALE, donations: [donation(3, "@ben_g"), donation(2, null)] }, 2).details(1);
   assert.match(anonymous, />Anonymous</);
   assert.doesNotMatch(anonymous, /stellar\.expert|Transaction/);
+});
+
+// Owner decision (7 Dec 2026): a viewer on USDC sees no XLM amount on a cause's Activity; an XLM viewer's is unchanged.
+test("the cause Activity feed: XLM viewer unchanged, USDC viewer in dollars only, a USDC cause in exact dollars", async () => {
+  const rows = { ...STALE, donations: [donation(3, "@ben_g"), { ...donation(2, null), amountUsd: null }] };
+  // An XLM viewer on an XLM cause: today's display, XLM first with the receipt's dollar value.
+  const xlm = await causePage(sessionStore(), rows, 2).items();
+  assert.match(xlm[0], /40\.00 XLM/);
+  assert.match(xlm[0], /≈ \$10\.00/);
+  assert.match(xlm[1], /40\.00 XLM/);
+  assert.match(await causePage(sessionStore(), rows, 2).details(0), /In XLM/);
+  // A USDC viewer on the same XLM cause: the dollar value at the time, or "Value unavailable", never XLM.
+  const viewer = causePage(sessionStore(), rows, 2, "4", OWNER, { dollarsOnly: true });
+  const dollars = await viewer.items();
+  assert.match(dollars[0], /Donated <b[^>]*>≈ \$10\.00<\/b>/);
+  assert.match(dollars[1], /Donated <b[^>]*>Value unavailable<\/b>/);
+  for (const item of dollars) assert.doesNotMatch(item, /XLM/);
+  const sheet = await causePage(sessionStore(), rows, 2, "4", OWNER, { dollarsOnly: true }).details(0);
+  assert.match(sheet, /≈ \$10\.00/);
+  assert.doesNotMatch(sheet, /XLM/);
+  // A USDC (v3) cause: the units are dollars exactly, for every viewer ($2 is 20,000,000 units, not "2.00 XLM").
+  const usdcRows = { ...STALE, donations: [{ ...donation(3, null), grossStroops: "20000000", amountUsd: "2.00" }] };
+  const usdc = await causePage(sessionStore(), usdcRows, 1, "v3-1", OWNER, { asset: "USDC" }).items();
+  assert.match(usdc[0], /Donated <b[^>]*>\$2\.00<\/b>/);
+  assert.doesNotMatch(usdc[0], /XLM|≈/);
+  const usdcSheet = await causePage(sessionStore(), usdcRows, 1, "v3-1", OWNER, { asset: "USDC" }).details(0);
+  assert.match(usdcSheet, /\$2\.00/);
+  assert.doesNotMatch(usdcSheet, /XLM/);
 });
 
 /** Review → Confirm (mocked) → Success reads the confirmed receipt, in one tab. */

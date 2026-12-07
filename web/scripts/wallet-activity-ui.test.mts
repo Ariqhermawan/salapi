@@ -811,46 +811,52 @@ test("a confirmed Cause v2 donation reads Donated, matches its filter and opens 
   h.unmount();
 });
 
-// PR-13 (DESIGN.md §1.4, [C16]). The server attaches `usdAtTime` to XLM rows only in the `default` rollout phase; every
-// test above has none and reads exactly as before. With it, a row never reads today's quote, even a fresh one.
+// PR-13 (DESIGN.md §1.4, [C16]). The server attaches `usdAtTime` to XLM rows only for a viewer whose money is USDC (a
+// preview owner, everyone in `default`); every test above has none and reads exactly as before (a viewer on XLM). With
+// it, a row never reads today's quote, even a fresh one, and never shows its XLM (owner decision, 7 Dec 2026).
 const valuedAt = (usdUnits: string | null, overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({ ...item(), ...overrides,
   usdAtTime: usdUnits === null ? null : { usdUnits, source: "market", pricedAt: "2026-10-06T13:00:00.000Z" } });
 
-test("value at the time: an XLM row shows its dollars then over two-decimal XLM, and today's fresh quote is not read", async () => {
+test("value at the time: a USDC viewer's XLM row shows only its dollars then, no XLM, and today's fresh quote is not read", async () => {
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
   // 446.1538462 XLM; today's quote would read ≈ $89.23, the hour of the transfer said $0.25 (≈ $111.53).
   h.historyRequests[0].deferred.resolve(pageResult([valuedAt("1115384616"), valuedAt("1", { id: "102:sac-0", direction: "sent", amountStroops: "1" })])); await h.flush();
   const values = nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "at-time");
   assert.deepEqual(values.map(text), ["≈ +$111.53", "< $0.01"]);
   assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"] === "fresh").length, 0);
-  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+446.15 XLM", "< 0.01 XLM"]);
-  assert.doesNotMatch(text(h.tree), /89\.23|446\.1538462/);
-  const card = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "101:sac-0")!;
-  assert.match(String(card.props["aria-label"]), /≈ \+\$111\.53, \+446\.15 XLM\./);
-  assert.match(String(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "102:sac-0")!.props["aria-label"]), /less than \$0\.01, less than 0\.01 XLM/);
+  assert.equal(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).length, 0, "no XLM line under the dollars");
+  for (const id of ["101:sac-0", "102:sac-0"]) {
+    const card = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+    assert.doesNotMatch(text(card) + String(card.props["aria-label"]), /XLM|89\.23|446/, id);
+  }
+  assert.match(String(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "101:sac-0")!.props["aria-label"]), /≈ \+\$111\.53\. Transaction details$/);
+  assert.match(String(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "102:sac-0")!.props["aria-label"]), /less than \$0\.01\. Transaction details$/);
   // The note under the list says what the dollars are, and still credits the source.
   const notes = nodes(h.tree).find(node => node.type === "details" && node.props.className === "historyNotes")!;
   assert.ok(text(notes).includes(activityCopy("en")("valueAtTimeScope")));
-  assert.doesNotMatch(text(notes), /not a historical receipt value/);
+  assert.doesNotMatch(text(notes), /not a historical receipt value|shows XLM only/);
   assert.ok(nodes(notes).some(node => node.props.href === "https://www.coingecko.com"));
-  // Its receipt sheet: the dollars and their day, with no market estimate or quote time.
+  // Its receipt sheet: the dollars and their day, with no market estimate, quote time or XLM amount.
   openReceipt(h.tree, "101:sac-0"); h.render();
   const sheet = text(nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0"));
-  assert.match(sheet, /\+446\.1538462 XLM≈ \$111\.53 · Value on Oct 6, 2026 · CoinGecko/);
-  assert.doesNotMatch(sheet, /Market estimate|Price updated|USDC equivalent unavailable|89\.23/);
+  assert.match(sheet, /≈ \+\$111\.53Value on Oct 6, 2026 · CoinGecko/);
+  assert.doesNotMatch(sheet, /Market estimate|Price updated|USDC equivalent unavailable|89\.23|446\.15|4461538462/);
   h.unmount();
 });
 
-test("value at the time: with no price from that time the row and its sheet show XLM only, never today's quote", async () => {
+test("value at the time: with no price from that time a USDC viewer's row and sheet say Value unavailable, never XLM or today's quote", async () => {
   const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([valuedAt(null)])); await h.flush();
-  assert.equal(nodes(h.tree).filter(node => node.props["data-activity-equivalent"]).length, 0);
-  assert.deepEqual(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).map(text), ["+446.15 XLM"]);
+  const values = nodes(h.tree).filter(node => node.props["data-activity-equivalent"]);
+  assert.deepEqual(values.map(text), ["Value unavailable"]); assert.equal(values[0].props["data-activity-value-unavailable"], "");
+  assert.equal(nodes(h.tree).filter(node => "data-activity-native-amount" in node.props).length, 0);
   const card = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "101:sac-0")!;
-  assert.doesNotMatch(text(card) + String(card.props["aria-label"]), /\$|≈/);
+  assert.doesNotMatch(text(card) + String(card.props["aria-label"]), /\$|≈|XLM|446/);
+  assert.match(String(card.props["aria-label"]), /Value unavailable\. Transaction details$/);
   openReceipt(h.tree, "101:sac-0"); h.render();
   const sheet = nodes(h.tree).find(node => node.props.id === "activity-receipt-101:sac-0");
-  assert.doesNotMatch(text(sheet), /\$|≈|Market estimate|USDC equivalent unavailable/);
+  assert.match(text(sheet), /Value unavailable/);
+  assert.doesNotMatch(text(sheet), /\$|≈|Market estimate|USDC equivalent unavailable|446\.15/);
   assert.equal(nodes(sheet).filter(node => node.props["data-activity-receipt-estimate"]).length, 0);
   h.unmount();
 });

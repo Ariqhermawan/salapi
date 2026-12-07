@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import AccountAvatar from "@/components/AccountAvatar";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { formatUsdcList } from "@/lib/usdc-money";
 import { formatCauseDate } from "@/lib/cause-date";
 import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
@@ -23,7 +24,7 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false }: {
+export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
@@ -32,6 +33,11 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   organizer: string;
   onRefresh: () => void;
   refreshing?: boolean;
+  /** The cause's token. A USDC (v3) donation's units are dollars exactly: "$2.00", never "2.00 XLM". */
+  asset?: "XLM" | "USDC";
+  /** A USDC viewer on an XLM cause (owner decision, 7 Dec 2026): only the dollar value at the time of the donation, or
+   *  "Value unavailable", never its XLM. */
+  dollarsOnly?: boolean;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -62,6 +68,9 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   const { donations, updates } = withJustDonated(activity, justDonated);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
     { hour: "2-digit", minute: "2-digit" });
+  // The amount a donation row and its Details sheet lead with; null keeps the XLM display (an XLM viewer, an XLM cause).
+  const dollars = (row: CauseV2ActivityDonation) => asset === "USDC" ? formatUsdcList(row.grossStroops)
+    : dollarsOnly ? row.amountUsd ? `≈ ${usd(row.amountUsd)}` : t("Value unavailable") : null;
   const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
 
   return <>
@@ -100,8 +109,8 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
               : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
             <div className={styles.caMain}>
               <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt)}</span></p>
-              <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{formatXlmDisplay(row.grossStroops)} XLM</b>
-                {row.amountUsd && <span className={styles.sub}>{` ≈ ${usd(row.amountUsd)}`}</span>}</p>
+              <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{dollars(row) ?? `${formatXlmDisplay(row.grossStroops)} XLM`}</b>
+                {dollars(row) === null && row.amountUsd && <span className={styles.sub}>{` ≈ ${usd(row.amountUsd)}`}</span>}</p>
               <p className={styles.caMeta}>
                 <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{t("Confirmed Testnet")}</span>
                 <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(row)}>
@@ -137,8 +146,9 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={t("Donation")} closeLabel={t("Close")}>
       {detail && <dl className={styles.caRows}>
         <div><dt>{t("From")}</dt><dd>{detail.donor ?? t("Anonymous")}</dd></div>
-        {detail.amountUsd && <div><dt>{t("Amount")}</dt><dd>{usd(detail.amountUsd)}</dd></div>}
-        <div><dt>{t("In XLM")}</dt><dd>{formatXlmDisplay(detail.grossStroops)} XLM</dd></div>
+        {dollars(detail) !== null ? <div><dt>{t("Amount")}</dt><dd>{dollars(detail)}</dd></div> : <>
+          {detail.amountUsd && <div><dt>{t("Amount")}</dt><dd>{usd(detail.amountUsd)}</dd></div>}
+          <div><dt>{t("In XLM")}</dt><dd>{formatXlmDisplay(detail.grossStroops)} XLM</dd></div></>}
         <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
         <div><dt>{t("Status")}</dt><dd>{t("Confirmed")}</dd></div>
         <div><dt>{t("Network")}</dt><dd>Stellar Testnet</dd></div>

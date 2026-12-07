@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
-import { inboxTime } from "@/lib/i18n/activity-receipts";
+import { inboxTime, receiptCopy } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
-import { activityAmountText, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountText, activityValueAtTime, approximateFigure, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
@@ -81,7 +81,7 @@ function validActivityContext(value: unknown): value is WalletActivityContext {
     && (referenceId === null || typeof referenceId === "string" && /^(?:[1-9]\d{0,19}|r[1-9]\d{0,19})$/.test(referenceId))
     && (value.title === null || typeof value.title === "string" && value.title.length <= 160)
     && (value.circleId === undefined || typeof value.circleId === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.circleId) && value.circleId.length <= 80)
-    && (value.causeVersion === undefined || value.causeVersion === 1 || value.causeVersion === 2)
+    && (value.causeVersion === undefined || value.causeVersion === 1 || value.causeVersion === 2 || value.causeVersion === 3)
     && (value.organizerFeeBps === undefined || Number.isInteger(value.organizerFeeBps) && Number(value.organizerFeeBps) >= 0 && Number(value.organizerFeeBps) <= 500)
     && (value.category === undefined || typeof value.category === "string" && value.category.length <= 40);
 }
@@ -192,7 +192,10 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
   const handles = identityHandles(activity);
   for (const item of activity?.items ?? []) {
     // From the movement's own asset, as its Activity row reads: XLM unchanged ("10.5 XLM"), USDC in dollars ("$100.00").
-    const amount = activityAmountText(item, "list");
+    // For a viewer whose money is USDC an XLM movement reads its dollars at the time ("≈ $2.36"), never XLM (owner
+    // decision, 7 Dec 2026), or "Value unavailable".
+    const atTime = activityValueAtTime(item);
+    const amount = atTime ? atTime.usd ? approximateFigure(atTime.usd) : receiptCopy(locale)("valueUnavailable") : activityAmountText(item, "list");
     // Decided per row: an Anonymous tip received never takes a name, even one this page knows from another row.
     const handle = item.counterparty && !item.context && !anonymousTip(item) ? handles.get(item.counterparty) ?? null : null;
     const notice = walletNotice(item, amount, locale, handle, roomName(item, copy));

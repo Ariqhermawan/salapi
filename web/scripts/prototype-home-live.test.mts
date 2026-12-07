@@ -593,7 +593,7 @@ test("a USDC wallet shows exact USDC first, the network-fee XLM under it, and th
   assert.doesNotMatch(nodeText(sheet), /This wallet holds Testnet XLM, not USDC/);
 });
 
-test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and XLM is an estimate at both quotes", () => {
+test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and it is never shown in XLM", () => {
   const prices = quote();
   for (const [currency, locale] of [["PHP", "tl"], ["IDR", "id"], ["VND", "vi"]] as const) {
     const root = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", currency]]) }).render();
@@ -602,9 +602,17 @@ test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, a
     assert.equal(nodeText(findNode(root, node => node.props["data-home-fee-line"] !== undefined)), "100.00 USDC");
   }
   assert.equal(usdcMoney.formatUsdcLocal(1_000_000_000n, prices, "tl"), "≈ ₱5,598.88");
-  const xlm = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", "XLM"]]) }).render();
-  // 100 USDC × $0.9998 ÷ $0.20 per XLM = 499.90 XLM.
-  assert.equal(nodeText(findNode(xlm, node => node.props["data-home-balance"] !== undefined)), "≈ 499.90");
+  // Owner decision (7 Dec 2026): for a USDC wallet XLM is only the network fee. A saved XLM choice (from before the
+  // wallet was USDC) shows the exact USDC instead, and the picker offers no XLM.
+  const xlmChoice = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", "XLM"]]) });
+  const xlm = xlmChoice.render();
+  const figure = findNode(xlm, node => node.props["data-home-balance"] !== undefined);
+  assert.equal(nodeText(figure), "100.00"); assert.equal(figure?.props["data-balance-currency"], "USDC");
+  assert.doesNotMatch(nodeText(findNode(xlm, node => node.props["data-usdc-units"] !== undefined)), /XLM|499/);
+  (findNode(xlm, node => node.type === "button" && node.props["aria-label"] === "Balance shown in USDC. Change")!.props.onClick as () => void)();
+  const options = nodes(xlmChoice.render()).filter(node => node.props.role === "radio");
+  assert.deepEqual(options.map(node => nodeText(node).split(" · ")[0]), ["USDC", "PHP", "IDR", "VND"]);
+  assert.equal(options[0].props["aria-checked"], true);
   // No quote: the estimate says so; the exact USDC never waits for a quote.
   const noQuote = renderInteractive(usdcWallet(), { storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
   assert.equal(nodeText(findNode(noQuote, node => node.props["data-home-balance"] !== undefined)), "Market price unavailable");

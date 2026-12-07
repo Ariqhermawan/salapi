@@ -408,8 +408,8 @@ export default function ActivityScreen() {
                       <p>{h("confirmed")}</p>
                       <p>{h("identityScope")}</p>
                       {personal.items.some(item => item.asset.code === "XLM") ? <p>
-                        {/* PR-13: once the server values XLM rows at their transaction time (`default` phase only),
-                            the note says so; until then it reads exactly as before. */}
+                        {/* PR-13: once the server values XLM rows at their transaction time (a viewer whose money is
+                            USDC), the note says so; for a viewer on XLM it reads exactly as before. */}
                         {h(personal.items.some(item => activityValueAtTime(item) !== undefined) ? "valueAtTimeScope" : "equivalentScope")} {h("attribution")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.
                       </p> : null}
                     </details>
@@ -456,9 +456,10 @@ export default function ActivityScreen() {
                         const counterpartName = hiddenTipper ? r("anonymousTipper") : counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
                           ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
                         const purpose = purposeName(receipt, locale);
-                        // PR-13 ([C16]): in the `default` rollout phase the server values an XLM row at its transaction
-                        // time, and the row never reads today's quote: "≈ −$1.23" then at the time, over "−12.35 XLM", or
-                        // XLM only. Until then (no `usdAtTime`), the row reads exactly as before.
+                        // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM row at its
+                        // transaction time, and the row never reads today's quote. Owner decision (7 Dec 2026): it then
+                        // shows those dollars alone ("≈ −$1.23") or "Value unavailable", never its XLM. For a viewer on
+                        // XLM (no `usdAtTime`), the row reads exactly as before.
                         const atTime = activityValueAtTime(receipt);
                         const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
                         const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
@@ -477,13 +478,16 @@ export default function ActivityScreen() {
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
-                          const amountParts = atTime ? atTime.xlm : activityAmountParts(receipt, "list");
+                          const amountParts = activityAmountParts(receipt, "list");
                           const native = signedAmountFigure(amountSign, amountParts.figure);
                           const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
+                          const spokenUsd = usdLine ? spokenAmountFigure(usdLine, amount => h("lessThan", { amount })) : null;
+                          const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
+                            : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
                           const detailHref = walletActivityDetailHref(receipt);
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${usdLine ? `${spokenAmountFigure(usdLine, amount => h("lessThan", { amount }))}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}. ${h("viewDetails")}`,
+                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": campaignCover ? "" : undefined,
                             style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
@@ -507,7 +511,10 @@ export default function ActivityScreen() {
                                   </span>
                                 </span>
                                 <span className={styles.activityBottom}>
-                                  {usdLine ? <span className={styles.activityAmountGroup}>
+                                  {/* A USDC viewer's XLM row: its dollars at the time alone, or "Value unavailable". */}
+                                  {atTime ? <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent="at-time"
+                                    data-activity-value-unavailable={usdLine ? undefined : ""}>{usdLine ?? r("valueUnavailable")}</strong>
+                                  : usdLine ? <span className={styles.activityAmountGroup}>
                                     <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent={atTime ? "at-time" : "fresh"}>{usdLine}</strong>
                                     {nativeAmount}
                                   </span> : nativeAmount}
