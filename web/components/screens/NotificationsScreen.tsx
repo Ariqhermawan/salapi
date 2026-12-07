@@ -16,7 +16,7 @@ import { ScreenHeader } from "@/components/screens/AccountKit";
 import { causeNoticeEntryId, causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
 import { readInboxCauseNotices } from "@/app/inbox-actions";
 import { inboxCopy } from "@/lib/i18n/inbox";
-import { anonymousTip } from "@/lib/activity-receipt";
+import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
@@ -156,7 +156,7 @@ function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof acti
   if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
-  if (context.title) return context.title;
+  if (context.title) return contextTitle(context, locale);
   if (!context.referenceId) return copy(context.type);
   if (context.type.startsWith("campaign-")) return context.referenceId.startsWith("r")
     ? copy("recurringCampaignName", { id: context.referenceId.slice(1) })

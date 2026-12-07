@@ -79,20 +79,36 @@ test("Tip reads as the owner asked in every language", () => {
     }
 });
 
-test("the tip screen uses Send's amount card and presets, binds the display choice into the review, and defaults it off (Anonymous)", () => {
+test("\"Tip anonymously\" and its lines read in all 4 languages", () => {
+  assert.deepEqual([...ORGANIZER_TIP_COPY["Tip anonymously"]], ["Mag-tip bilang anonymous", "Tip sebagai anonim", "Tặng tip ẩn danh"]);
+  for (const key of ["@{name} and your profile photo show in @{handle}’s public tips.",
+    "Your @username is hidden in @{handle}’s public tips. Stellar transactions are public."] as const)
+    for (const line of ORGANIZER_TIP_COPY[key] as readonly string[]) assert.ok(line.trim() && line !== key, key);
+});
+
+test("the tip screen uses Send's amount card and presets, binds the display choice into the review, and starts with \"Tip anonymously\" unticked", () => {
   const screen = read("../components/screens/TipScreen.tsx");
   assert.match(screen, /const PRESETS = \["2", "5", "10", "20"\];/);
   assert.match(screen, /<AmountCard id="tip-amount"/);
-  assert.match(screen, /const \[showName, setShowName\] = useState\(false\);/);
-  assert.match(screen, /const named = showName && !!mine;/);
+  // Owner decision (7 Dec 2026): unticked by default, so a tipper with a @username is named; ticked is Anonymous.
+  assert.match(screen, /const \[anonymous, setAnonymous\] = useState\(false\);/);
+  assert.match(screen, /const named = !anonymous && !!mine;/);
+  // The first review is prepared with that choice, so an unticked box asks the server for showUsername = true.
+  assert.match(screen, /function reviewTip\(show: boolean = named, replacing: Review \| null = null\)/);
+  assert.match(screen, /prepareOrganizerTip\(handle, [^\n]+, address, show\)/);
+  assert.match(screen, /<strong>\{c\("Tip anonymously"\)\}<\/strong>/);
   // From you with your photo, To @organizer with theirs, the amount, the network fee, the free Salapi fee.
   for (const phrase of ['c("From")', 'c("To")', 'c("You send")', 'c("Network fee")', 'c("Salapi fee")', 'c("Free")', "photoUrl={myPhoto}", "photoUrl={organizerPhoto}"])
     assert.ok(screen.includes(phrase), phrase);
-  // Without a username the toggle is off and disabled, with the claim-username hint back to this tip.
-  assert.match(screen, /checked=\{review\.showUsername\} disabled=\{!mine \|\| pending\}/);
+  // The box is the opposite of the saved review's showUsername; without a username it is disabled, with the
+  // claim-username hint back to this tip.
+  assert.match(screen, /checked=\{mine \? !review\.showUsername : anonymous\} disabled=\{!mine \|\| pending\}/);
   assert.match(screen, /href=\{`\/username\?\$\{new URLSearchParams\(\{ next: `\$\{profile\}\/tip` \}\)\}`\}>\{c\("Claim a username to show it\."\)\}/);
   // Changing the choice prepares the tip again: it is part of the saved review.
-  assert.match(screen, /onChange=\{event => \{ setShowName\(event\.target\.checked\); reviewTip\(event\.target\.checked, review\); \}\}/);
+  // Ticking "Tip anonymously" prepares the review again with showUsername = false; unticking, with true.
+  assert.match(screen, /onChange=\{event => \{ setAnonymous\(event\.target\.checked\); reviewTip\(!event\.target\.checked, review\); \}\}/);
+  // A named line only when the saved review says so; Anonymous wording otherwise.
+  assert.match(screen, /review\.showUsername \? c\("@\{name\} and your profile photo show in @\{handle\}’s public tips\.", \{ name: mine, handle \}\)/);
   // You can't tip yourself.
   assert.match(screen, /const self = mine === handle;/);
   assert.match(screen, /c\("You can't tip yourself\."\)/);

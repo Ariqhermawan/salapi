@@ -2,6 +2,7 @@ import type { Locale } from "./i18n/config";
 import { activityCopy } from "./i18n/wallet-activity.ts";
 import { receiptCopy, type ActivityReceiptKey } from "./i18n/activity-receipts.ts";
 import { circleDisplayTitle } from "./i18n/circles-content.ts";
+import { seedCauseTitle } from "./i18n/cause-seed-content.ts";
 import type { WalletActivityItem } from "./wallet-activity";
 
 // One confirmed movement as the prototype's Activity card and receipt name it (cardFace and
@@ -72,13 +73,20 @@ export function purposeName(receipt: WalletActivityItem, locale: Locale): string
   if (context.type.startsWith("disaster-")) return receiptCopy(locale)("disasterVault");
   const circleTitle = context.circleId && context.type.startsWith("campaign-") ? circleDisplayTitle(context.circleId, locale) : undefined;
   if (circleTitle) return circleTitle;
-  if (context.title) return context.title;
+  if (context.title) return contextTitle(context, locale);
   if (context.referenceId) {
     if (context.type.startsWith("campaign-")) return context.referenceId.startsWith("r")
       ? h("recurringCampaignName", { id: context.referenceId.slice(1) }) : h("campaignName", { id: context.referenceId });
     if (context.type.startsWith("arisan-")) return h("arisanName", { id: context.referenceId });
   }
   return context.type.startsWith("savings-") ? h("savingsPool") : context.type.startsWith("campaign-") ? h("campaign-donation") : h("arisanPool");
+}
+
+/** A movement's on-chain cause or room title as shown: a seeded example cause in the viewer's language, any other as
+ *  written. Activity rows, receipts and Notifications all read it here. */
+export function contextTitle(context: Pick<NonNullable<WalletActivityItem["context"]>, "contractId" | "referenceId" | "title">, locale: Locale): string {
+  const title = context.title ?? "";
+  return context.contractId && context.referenceId ? seedCauseTitle({ contractId: context.contractId, id: context.referenceId }, title, locale) : title;
 }
 
 /** Whether the card says "to" or "from" before the other side. A gift to a cause has no word. */

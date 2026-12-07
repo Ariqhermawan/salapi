@@ -16,6 +16,7 @@ import { openHomeCauses, type HomeCauseCatalog } from "../lib/home-campaigns.ts"
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 
 type HomeLiveData = {
   guest: boolean;
@@ -91,6 +92,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
         { "data-testid": "home-cause-picks" }, causes.map(cause => React.createElement("a", { key: cause.id, href: `/cause-v1/${cause.id}` }, cause.title))) };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -175,6 +177,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/components/GoogleSignIn") return googleSignInModule;
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {

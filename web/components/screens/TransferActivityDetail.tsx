@@ -21,7 +21,8 @@ import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
-import { vaultCircleCover } from "@/lib/vault-campaign-cover";
+import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
+import MediaImg from "@/components/ui/MediaImg";
 import {
   activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
   signedAmountFigure,
@@ -145,7 +146,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const gift = kind === "donation";
   // A USDC viewer's XLM gift with no dollars from its time shows no split: its parts would only be XLM.
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
+  // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
+  // The gift's card, the one Activity lists, sits on its cause's verified cover (source ReceiptView + ActivityCard).
+  const cardCover = gift ? donationRowCover(context) : null;
   const purposeHref = activityContextHref(context);
   const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
   const about = purposeHref
@@ -217,8 +221,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       <span className={styles.confirmed}>{t("confirmed")}</span>
     </section>
     {gift ? <div className={styles.gift}>
-      <Link href={purposeHref ?? "/causes"} className={styles.giftCard} data-cover={cover ? "" : undefined}
-        style={cover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${cover}")` } : undefined}>
+      <Link href={purposeHref ?? "/causes"} className={styles.giftCard} data-cover={cardCover ? "" : undefined}>
+        {cardCover ? <>
+          <MediaImg className={styles.giftCoverPhoto} src={cardCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
+            sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
+          <span className={styles.giftCoverWash} aria-hidden="true" />
+        </> : null}
         <span className={styles.giftIcon} aria-hidden><RiHandHeartLine size={20} /></span>
         <span className={styles.giftTop}>
           <span className={styles.giftKind}>{cardKindLabel(receipt, locale)}</span>

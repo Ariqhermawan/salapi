@@ -473,6 +473,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     "@/components/MarketPricesProvider": {}, "@/lib/market-prices": {}, "@/lib/cause-v2-catalog": causeV2Catalog,
     "@/lib/cause-deployment": routeIds, "@/lib/donate-catalog": {}, "@/lib/ui/cause-amounts": {}, "@/lib/cause-trending": {},
     "@/lib/organizer-rating": {}, "@/lib/ui/usePublicAccountPhotos": {}, "@/components/XlmDisplayProvider": {},
+    "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": {},
   };
   runInNewContext(compile("../components/screens/CauseV1CausesScreen.tsx"), { exports, Error, BigInt, Number, Set, Map,
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },

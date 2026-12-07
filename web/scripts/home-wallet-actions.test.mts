@@ -12,6 +12,7 @@ import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 
 const homeToasts: string[] = [];
 
@@ -73,6 +74,7 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/components/GoogleSignIn") return { default: () => null, googleSignInConfig: () => null };
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

@@ -17,12 +17,14 @@ import * as causeDate from "../lib/cause-date.ts";
 import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
+import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 
 /*
- * How a donor appears on a Cause v2 donation (owner decision, 5 Dec 2026, reversing 4 Dec): Review's "Show @name in
- * this cause's activity" starts OFF (Anonymous) for a donor with a Salapi @username, who may turn it on (claiming a
- * username from Review turns it on), and is OFF (and disabled, with "Claim a username") for a donor without one. An explicit OFF is stored as Anonymous, and every donation already stored as
- * Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
+ * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
+ * rule): Review's "Donate anonymously" starts unticked, so a donor with a Salapi @username is shown by it; ticking it
+ * makes them Anonymous. A donor without a username is Anonymous (the box disabled, with "Claim a username"), and
+ * claiming one from Review never ticks or unticks the box. A ticked box is stored as Anonymous, and every donation
+ * already stored as Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
  *
  * The real Review component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
  * and Supabase boundaries replaced by in-memory doubles. This is not browser or Testnet evidence.
@@ -105,7 +107,8 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
-  organizerPhoto = null as string | null } = {}) {
+  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null } = {}) {
+  const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
   const effects = new Map<number, Effect>();
@@ -157,7 +160,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/app/cause-v2-actions") return {
         async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
         // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
-        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
           grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }),
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd); return account.prepare(amountUsd, prepareResult); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
@@ -188,7 +191,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
       if (name === "@/lib/cause-v2-donation-review") return donationReview;
-      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async () => null };
+      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
@@ -204,14 +207,15 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
       if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
-  const props = { routeId: "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
+  const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
     step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
     display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null },
-    campaign: { id: "4", title: "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
+    campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
       config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
     cursor = 0;
@@ -242,28 +246,29 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters };
 }
 
-test("Review starts OFF (Anonymous) for a donor with a @username; left off, Confirm asks for Anonymous; turned on, for the name", async () => {
+test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
   assert.equal(ui.calls.handleLookups, 1);
   const box = ui.toggle(all);
-  assert.equal(box.props.checked, false, "the donor is Anonymous by default");
-  assert.equal(box.props.disabled, false, "the donor can turn it on");
-  assert.match(text(ui.row(all)), /Show @rina_p in this cause's activity/);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
+  assert.equal(box.props.checked, false, "unticked by default: the donor is shown by @username");
+  assert.equal(box.props.disabled, false, "the donor can tick it");
+  assert.match(text(ui.row(all)), /^Donate anonymously/);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\./);
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
-  const on = review({ handle: "rina_p" });
-  all = await on.settle();
-  (on.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
-  all = await on.settle();
-  assert.equal(on.toggle(all).props.checked, true);
-  assert.match(text(on.row(all)), /On: your @username and profile photo show with this donation\./);
-  assert.deepEqual(plain(await on.confirm()), [INTENT, true]);
-  assert.deepEqual(on.calls.routes, ["/donate/v2-4/success"]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "unticked sends showName = true");
+  const anon = review({ handle: "rina_p" });
+  all = await anon.settle();
+  (anon.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
+  all = await anon.settle();
+  assert.equal(anon.toggle(all).props.checked, true);
+  assert.match(text(anon.row(all)), /Your @username is hidden in this cause's activity\./);
+  assert.doesNotMatch(text(anon.row(all)), /rina_p/, "a ticked box never names the donor");
+  assert.deepEqual(plain(await anon.confirm()), [INTENT, false], "ticked sends the anonymous flag");
+  assert.deepEqual(anon.calls.routes, ["/donate/v2-4/success"]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -272,7 +277,7 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   const ui = review({ handle: lookup.promise });
   let all = await ui.settle();
   assert.match(text(ui.row(all)), /Checking your username…/);
-  assert.doesNotMatch(text(ui.row(all)), /Anonymous|On:/);
+  assert.doesNotMatch(text(ui.row(all)), /Anonymous|rina_p|hidden/);
   assert.equal(ui.claimLink(all), undefined);
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, true);
@@ -281,7 +286,7 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, false);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous/);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
   assert.equal(ui.confirmButton(all)?.props.disabled, false);
   // Without a username the answer brings the Claim link, still without any flip of the toggle.
   const none = deferred<string | null>();
@@ -293,23 +298,25 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   assert.equal(other.toggle(after).props.checked, false);
 });
 
-test("an explicit OFF on Review is sent as Anonymous", async () => {
+test("ticked then unticked again, Review is back to showing the name", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
+  (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  all = await ui.settle();
   (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false], "OFF never asks the server to show the name");
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
 });
 
-test("a donor without a @username is Anonymous: the toggle is OFF and disabled, with Claim a username", async () => {
+test("a donor without a @username is Anonymous: the box is disabled, with Claim a username", async () => {
   const ui = review({ handle: null });
   const all = await ui.settle();
   const box = ui.toggle(all);
   assert.equal(box.props.checked, false);
   assert.equal(box.props.disabled, true);
-  assert.match(text(ui.row(all)), /Show my @username in this cause's activity/);
+  assert.match(text(ui.row(all)), /^Donate anonymously/);
   assert.match(text(ui.row(all)), /You appear as Anonymous\./);
   const link = ui.claimLink(all);
   assert.ok(link, "Claim a username is a button in the row");
@@ -334,7 +341,7 @@ test("Claim a username opens the claim sheet over Review; Cancel with nothing se
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a username registered in the sheet: Review is prepared again, offers @name still OFF, and Confirm goes through Anonymous unless ticked", async () => {
+test("a username registered in the sheet: Review is prepared again, the box stays unticked, and Confirm shows the new @name", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   const sheet = ui.claimForm(all);
@@ -348,11 +355,12 @@ test("a username registered in the sheet: Review is prepared again, offers @name
   assert.deepEqual(ui.account.state.cancelled, [INTENT], "the intent built before the claim is given up");
   assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
   assert.deepEqual(ui.calls.toasts, [ui.t("Review updated after your username claim.")]);
-  assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks the toggle (owner, 5 Dec 2026)");
-  assert.match(text(ui.row(all)), /Show @new_name in this cause's activity/);
+  assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks or unticks the box (owner, 7 Dec 2026)");
+  assert.equal(ui.toggle(all).props.disabled, false);
+  assert.match(text(ui.row(all)), /@new_name and your profile photo show in this cause's activity/);
   assert.equal(ui.claimLink(all), undefined);
   assert.ok(ui.calls.focused.includes("cause-v2-show-username"), "focus returns to the toggle, not the Claim link that is gone");
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", false]);
+  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "accepted on Stellar: Success, not 'did not accept this transaction'");
 });
 
@@ -362,9 +370,9 @@ test("an account that already had its username: nothing was sent, so the reviewe
   ui.claimForm(all).onClaimed("had_name", false);
   all = await ui.settle();
   assert.deepEqual(ui.calls.prepares, []);
-  assert.match(text(ui.row(all)), /Show @had_name/);
+  assert.match(text(ui.row(all)), /@had_name and your profile photo show/);
   assert.equal(ui.toggle(all).props.checked, false);
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -411,8 +419,8 @@ test("the claim sheet cannot be closed while a claim is being written", async ()
 
 test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
   for (const [locale, claim, on] of [
-    ["id", "Klaim username untuk menampilkannya.", "Jika dicentang: @username dan foto profilmu tampil bersama donasi ini."],
-    ["tl", "Kumuha ng username para maipakita ito.", "Kapag naka-on: makikita ang @username at larawan ng profile mo kasama ng donasyong ito."],
+    ["id", "Klaim username untuk menampilkannya.", "@username-mu disembunyikan di aktivitas galang dana ini."],
+    ["tl", "Kumuha ng username para maipakita ito.", "Nakatago ang @username mo sa activity ng fundraiser na ito."],
   ] as const) {
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
@@ -420,6 +428,22 @@ test("Indonesian and Tagalog Review: the toggle's states and Claim read in the a
     const all = await named.settle();
     (named.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     assert.ok(text(named.row(await named.settle())).includes(on), locale);
+  }
+});
+
+test("the Review box reads \"Donate anonymously\" in all 4 languages", async () => {
+  const labels = { en: "Donate anonymously", tl: "Mag-donate bilang anonymous", id: "Donasi sebagai anonim", vi: "Quyên góp ẩn danh" } as const;
+  for (const [locale, label] of Object.entries(labels) as Array<[Locale, string]>) {
+    const t = causeCopy(locale);
+    assert.equal(t("Donate anonymously"), label, locale);
+    for (const key of ["Your @username is hidden in this cause's activity.", "@{name} and your profile photo show in this cause's activity."] as const) {
+      const line = t(key, { name: "rina_p" });
+      assert.ok(line.length > 0 && (locale === "en" || line !== key), `${locale}: ${key}`);
+    }
+    const ui = review({ locale, handle: "rina_p" });
+    const all = await ui.settle();
+    assert.ok(text(ui.row(all)).startsWith(label), locale);
+    assert.match(text(ui.row(all)), /@rina_p/, `${locale}: unticked names the donor`);
   }
 });
 
@@ -503,6 +527,7 @@ function store() {
         photoLookups.push(new Map(named));
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
       } };
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -617,6 +642,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -698,11 +724,35 @@ test("the cause Activity feed: XLM viewer unchanged, USDC viewer in dollars only
 });
 
 /** Review → Confirm (mocked) → Success reads the confirmed receipt, in one tab. */
+test("the share card and its caption name a seeded cause in the donor's language; another cause keeps its own title", async () => {
+  const seeded = { routeId: "v3-12", id: "12", title: "Morning porridge and eggs for 45 toddlers in Cianjur" };
+  const translated = causeSeedContent.SEED_CAUSE_CONTENT["cianjur-toddler-breakfast"].id.title;
+  const ui = review({ locale: "id", step: "success", cause: seeded });
+  const all = await ui.settle();
+  const caption = text(all.find(node => node.type === "figcaption"));
+  assert.match(caption, /^Aku berdonasi /);
+  assert.ok(caption.includes(translated), caption);
+  assert.ok(!caption.includes(seeded.title), "no English title in the Indonesian caption");
+  assert.ok(ui.posters.length > 0, "the share card is drawn");
+  for (const poster of ui.posters) {
+    assert.equal(poster.title, translated);
+    assert.equal(poster.destinationLine, ui.t("to {title}", { title: translated }));
+  }
+  // The same id with other text (a cause created later) keeps its own title, untranslated.
+  const other = review({ locale: "id", step: "success", cause: { ...seeded, title: "Clean water for Sumba" } });
+  const otherAll = await other.settle();
+  assert.ok(text(otherAll.find(node => node.type === "figcaption")).includes("Clean water for Sumba"));
+  assert.ok(other.posters.every(poster => poster.title === "Clean water for Sumba"));
+  // English keeps the on-chain title.
+  const english = review({ locale: "en", step: "success", cause: seeded });
+  assert.ok(text((await english.settle()).find(node => node.type === "figcaption")).includes(seeded.title));
+});
+
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
   const ui = review({ handle, session });
   let all = await ui.settle();
-  // Review starts Anonymous (owner decision, 5 Dec 2026): a donor who wants to be shown turns the toggle on.
-  if (show && handle) {
+  // Review starts named (owner decision, 7 Dec 2026): a donor who wants to be Anonymous ticks "Donate anonymously".
+  if (!show && handle) {
     (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     all = await ui.settle();
   }
@@ -715,7 +765,7 @@ async function donate(session: ReturnType<typeof sessionStore>, { handle, show }
 
 for (const [label, handle, show, donor] of [
   ["a donor shown by @username", "rina_p", true, "@rina_p"],
-  ["a donor who turned the toggle off", "rina_p", false, null],
+  ["a donor who ticked Donate anonymously", "rina_p", false, null],
   ["a donor without a username", null, true, null],
 ] as const) test(`right after donating, the cause page lists the new donation (${label})`, async () => {
   const session = sessionStore();
@@ -828,6 +878,7 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/cause-date") return causeDate;
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
