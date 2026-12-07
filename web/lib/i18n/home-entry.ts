@@ -56,7 +56,7 @@ export const ENTRY_COPY = {
     "Bạn có thể đóng thẻ này và quay lại Salapi.",
   ],
   // Wallet setup (source `Arrive.tsx`, `WalletSetup07`)
-  "Finish wallet setup": ["Tapusin ang wallet setup", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
+  "Finish wallet setup": ["Tapusin ang setup ng wallet", "Selesaikan penyiapan wallet", "Hoàn tất thiết lập ví"],
   "Your account needs a confirmed Stellar wallet before you can transact.": ["Kailangan ng confirmed na Stellar wallet ang account mo bago ka makapag-transact.", "Akun kamu perlu wallet Stellar yang sudah terkonfirmasi sebelum bisa transaksi.", "Tài khoản của bạn cần một ví Stellar đã xác nhận trước khi giao dịch."],
   "Wallet setup is not confirmed yet": ["Hindi pa confirmed ang wallet setup", "Penyiapan wallet belum terkonfirmasi", "Thiết lập ví chưa được xác nhận"],
   "Check your connection and retry, or sign in again. Your saved wallet will not be replaced.": ["I-check ang connection mo at subukan ulit, o mag-sign in ulit. Hindi papalitan ang naka-save mong wallet.", "Cek koneksi kamu lalu coba lagi, atau masuk ulang. Wallet kamu yang tersimpan nggak akan diganti.", "Kiểm tra kết nối rồi thử lại, hoặc đăng nhập lại. Ví đã lưu của bạn sẽ không bị thay thế."],
