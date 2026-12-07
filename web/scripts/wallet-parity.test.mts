@@ -25,7 +25,7 @@ test("wallet copy keeps English keys and complete Tagalog, Indonesian and Vietna
       assert.equal(translated.includes("—"), false, key);
     }
   }
-  assert.equal(walletText("id", "Withdrawal on its way"), "Penarikan sedang dikirim");
+  assert.equal(walletText("id", "Withdrawal on its way"), "Penarikan sedang diproses");
   assert.equal(walletMessage("vi", "custom provider error"), "custom provider error");
 });
 
