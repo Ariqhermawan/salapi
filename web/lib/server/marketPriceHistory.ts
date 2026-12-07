@@ -116,6 +116,36 @@ export async function activityValuesAtTime(ownerId: string, address: string, ite
   return values;
 }
 
+/** At most this many movements are valued in one read for a screen outside Activity (xlmValuesAtTime). */
+export const MAX_SCREEN_VALUES = 120;
+
+/**
+ * The dollars of earlier XLM movements outside Activity (a vault's contributions and payouts, a legacy cause's gifts, an
+ * Arisan room's rounds) at their own time ([C16]): the stored price of the UTC hour each is in, in seven-decimal units, or
+ * null when that hour has no price ("Value unavailable"). Today's price is never used. Display only, for a viewer whose
+ * money is USDC (owner decision, 7 Dec 2026); the caller checks that. Hours missing from the table are filled after the
+ * response ([C29]). A failed or slow read answers every movement null and never throws.
+ */
+export async function xlmValuesAtTime(items: readonly { stroops: string; at: string | number }[], nowMs = Date.now()): Promise<(string | null)[]> {
+  const bounded = items.slice(0, MAX_SCREEN_VALUES);
+  const values: (string | null)[] = bounded.map(() => null);
+  if (!bounded.length || isLocalPreview || !supabaseAdminConfigured()) return values;
+  const buckets = [...new Set(bounded.map(item => hourBucketMs(item.at)).filter((bucket): bucket is number => bucket !== null))];
+  if (!buckets.length) return values;
+  const prices = await readStoredPrices(createSupabaseAdmin(), buckets, AbortSignal.timeout(READ_TIMEOUT_MS)).catch(() => null);
+  if (prices === null) return values;
+  const missing = new Set<number>();
+  bounded.forEach((item, index) => {
+    const bucket = hourBucketMs(item.at);
+    if (bucket === null) return;
+    const value = prices.has(bucket) ? marketUsdAtTime({ amountStroops: item.stroops }, prices.get(bucket), bucket) : null;
+    if (value) values[index] = value.usdUnits;
+    else missing.add(bucket);
+  });
+  if (missing.size) scheduleMarketPriceFill([...missing], nowMs);
+  return values;
+}
+
 /** The page's rows with their dollars at the time. Unchanged when `values` is undefined (a viewer on XLM); every XLM row
  *  null ("Value unavailable") when the valuation failed as a whole. USDC rows are never touched. */
 export function withValuesAtTime<T extends WalletActivityItem>(items: T[], values: ActivityValues | null | undefined): T[] {
