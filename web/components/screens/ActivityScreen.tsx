@@ -315,9 +315,15 @@ export default function ActivityScreen() {
   const personal = owner && history.owner === owner ? history : emptyHistory;
   const filteredItems = filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
+  // The newest movement of the read on screen (its Horizon paging token, the operation id before the ":"), where the
+  // live stream starts: the stream then needs no read of its own when it opens (lib/ui/watchWalletActivity.ts).
+  const newestCursor = useRef<string | null>(null);
+  const headId = personal.status === "ready" ? personal.items[0]?.id.split(":")[0] ?? null : null;
+  useEffect(() => { newestCursor.current = headId; }, [headId]);
   useEffect(() => {
     if (isLocalPreview || !owner || !address || authError || tab !== "personal") return;
-    return watchWalletActivity(address, () => refresh(null, true));
+    // Started right after the first read: the watch reads only when the ledger moves, never again at once.
+    return watchWalletActivity(address, () => refresh(null, true), { cursor: () => newestCursor.current });
   }, [owner, address, authError, tab, refresh]);
   // Each confirmed movement is also a notice: the Home bell keeps its dot until Notifications is opened.
   const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
