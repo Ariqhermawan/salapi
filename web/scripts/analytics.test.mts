@@ -1,0 +1,230 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { randomUUID } from "node:crypto";
+import ts from "typescript";
+import * as adminHost from "../lib/admin-host.ts";
+import { analyticsConfig, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
+
+const ON = { gaId: "G-TEST12345", pixelId: "1234567890", consentMode: "granted" as const };
+
+function fakeWindow(path = "/", search = "", referrer = "") {
+  const storage = new Map<string, string>();
+  const win: AnalyticsWindow & { location: { origin: string; pathname: string; search: string; hash: string } } = {
+    location: { origin: "https://salapi.app", pathname: path, search, hash: "" },
+    document: { referrer },
+    sessionStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v), removeItem: k => void storage.delete(k) },
+  };
+  return win;
+}
+/** gtag pushes Arguments objects; as arrays for assertions. */
+const gaCalls = (win: AnalyticsWindow) => (win.dataLayer ?? []).map(entry => Array.from(entry as ArrayLike<unknown>));
+const metaCalls = (win: AnalyticsWindow) => (win.fbq?.queue ?? []) as unknown[][];
+const pageViews = (win: AnalyticsWindow) => gaCalls(win).filter(call => call[0] === "event" && call[1] === "page_view");
+
+test("disabled when no id is set, or in the local preview: no globals, no queue, no calls", () => {
+  assert.equal(analyticsConfig({}), null);
+  assert.equal(analyticsConfig({ ga: " ", pixel: "" }), null);
+  assert.equal(analyticsConfig({ ga: "not-an-id", pixel: "abc" }), null);
+  assert.equal(analyticsConfig({ ga: "G-TEST12345", localPreview: true }), null);
+  const win = fakeWindow("/causes");
+  const off = createAnalytics(null, () => win);
+  assert.equal(off.enabled, false);
+  assert.equal(off.pageView("/causes"), false);
+  off.track("donate", { value: 5, currency: "USD" });
+  off.trackOnce("x", "send");
+  off.expect("x", "donate");
+  assert.equal(win.dataLayer, undefined);
+  assert.equal(win.gtag, undefined);
+  assert.equal(win.fbq, undefined);
+});
+
+test("config: ids validated, consent defaults to granted and fails closed on other values", () => {
+  assert.deepEqual(analyticsConfig({ ga: "G-ABC1234" }), { gaId: "G-ABC1234", pixelId: "", consentMode: "granted" });
+  assert.deepEqual(analyticsConfig({ pixel: "123456789" }), { gaId: "", pixelId: "123456789", consentMode: "granted" });
+  assert.equal(analyticsConfig({ ga: "G-ABC1234", consent: "denied-until-consent" })?.consentMode, "denied-until-consent");
+  assert.equal(analyticsConfig({ ga: "G-ABC1234", consent: "yes please" })?.consentMode, "denied-until-consent");
+});
+
+test("page paths drop query strings and hashes, and redact personal segments", () => {
+  const cases: [string, string | null][] = [
+    ["/", "/"],
+    ["/causes?category=health", "/causes"],
+    ["/create?draft=abc123&step=2", "/create"],
+    ["/send?to=alice", "/send"],
+    ["/signin?next=%2Fsend%3Fto%3Dalice", "/signin"],
+    ["/cause/v3-12", "/cause/v3-12"],
+    ["/cause/v3-12/donate/review", "/cause/v3-12/donate/review"],
+    ["/donate/v3-4/success?tx=" + "a".repeat(64), "/donate/v3-4/success"],
+    ["/learn/fees#top", "/learn/fees"],
+    ["/tx/" + "b".repeat(64), "/tx/:id"],
+    ["/activity/9f1c2d3e-aaaa-bbbb-cccc-1234567890ab", "/activity/:id"],
+    ["/organizer/alice", "/organizer/:id"],
+    ["/organizer/alice/tip", "/organizer/:id/:id"],
+    ["/r/INVITE42", "/r/:id"],
+    ["/send/success/123", "/send/success/:id"],
+    ["/topup/gcash/amount", "/topup/gcash/:id"],
+    ["/topup/success/77", "/topup/success/:id"],
+    ["/arisan/room-8812", "/arisan/:id"],
+    ["/arisan/new", "/arisan/new"],
+    ["/arisan/scheduled/42", "/arisan/scheduled/:id"],
+    ["/manage/12/stages", "/manage/:id/:id"],
+    ["/create/live/v3-9", "/create/live/:id"],
+    ["/vaults/rooms/5", "/vaults/rooms/:id"],
+    ["/you/verify/preview/approved", "/you/verify/preview/:id"],
+    ["/something/GABCDEFGHIJKLMNOPQRSTUVWXYZ234567", "/something/:id"],
+    ["/something/me@example.com", "/something/:id"],
+    ["/admin", null],
+    ["/auth/google/callback#id_token=x", null],
+    ["/auth/callback?code=abc", null],
+  ];
+  for (const [input, expected] of cases) assert.equal(sanitizePath(input), expected, input);
+});
+
+test("event parameters: only the allowlist passes", () => {
+  const dirty = { value: 12.345, currency: "USD", asset: "USDC", method: "username",
+    email: "a@b.c", username: "alice", wallet: "GABC", user_id: "u1", tx: "f".repeat(64), causeId: "v3-1" } as never;
+  assert.deepEqual(safeParams(dirty), { value: 12.35, currency: "USD", asset: "USDC", method: "username" });
+  assert.deepEqual(safeParams({ currency: "USD" }), {});
+  assert.deepEqual(safeParams({ value: Number.NaN, method: "Bad Method!" }), {});
+  assert.deepEqual(donationParams({ amountUsd: "10.50", asset: "USDC", transactionHash: "x" } as never), { value: 10.5, currency: "USD", asset: "USDC" });
+  assert.deepEqual(donationParams({ amountUsd: "10.50" }), { asset: "XLM" });
+});
+
+test("one page view per client navigation, sanitized, with GA privacy settings", () => {
+  const win = fakeWindow("/causes");
+  const a = createAnalytics(ON, () => win);
+  assert.equal(a.pageView("/causes"), true);
+  assert.equal(a.pageView("/causes"), true); // a re-render or StrictMode re-run of the same navigation
+  win.location.pathname = "/cause/v3-1"; a.pageView("/cause/v3-1");
+  win.location.pathname = "/send"; win.location.search = "?to=alice"; a.pageView("/send");
+  win.location.pathname = "/causes"; win.location.search = ""; a.pageView("/causes");
+  const views = pageViews(win).map(call => (call[2] as { page_location: string }).page_location);
+  assert.deepEqual(views, ["https://salapi.app/causes", "https://salapi.app/cause/v3-1", "https://salapi.app/send", "https://salapi.app/causes"]);
+  const config = gaCalls(win).find(call => call[0] === "config")!;
+  assert.deepEqual(config, ["config", "G-TEST12345", { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false }]);
+  const consent = gaCalls(win).find(call => call[0] === "consent")!;
+  assert.equal((consent[2] as Record<string, string>).ad_personalization, "denied");
+  // Meta: no advanced matching (init takes the id only), autoConfig and its own history PageView off.
+  assert.deepEqual(metaCalls(win).slice(0, 2), [["set", "autoConfig", false, "1234567890"], ["init", "1234567890"]]);
+  assert.equal(win.fbq?.disablePushState, true);
+  assert.equal(win.fbq?.allowDuplicatePageViews, true);
+  // Meta reads the address bar itself: no PageView while it held ?to=alice.
+  assert.equal(metaCalls(win).filter(call => call[1] === "PageView").length, 3);
+  for (const call of [...gaCalls(win), ...metaCalls(win)]) assert.doesNotMatch(JSON.stringify(call), /alice|\?to=/);
+});
+
+test("auth callbacks and admin: no page view and nothing loads before a tracked page", () => {
+  const win = fakeWindow("/auth/google/callback");
+  const a = createAnalytics(ON, () => win);
+  assert.equal(a.pageView("/auth/google/callback"), false);
+  assert.equal(win.dataLayer, undefined);
+  assert.equal(a.pageView("/admin"), false);
+  win.location.pathname = "/";
+  assert.equal(a.pageView("/"), true);
+  win.location.pathname = "/auth/callback"; a.pageView("/auth/callback");
+  win.location.pathname = "/"; a.pageView("/"); // back from an excluded page counts again
+  assert.equal(pageViews(win).length, 2);
+});
+
+test("conversions: GA and Meta names, once per key, held for Meta at a personal address", () => {
+  const win = fakeWindow("/donate/v3-1/review");
+  const a = createAnalytics(ON, () => win);
+  a.pageView("/donate/v3-1/review");
+  const hash = "c".repeat(64);
+  a.trackOnce(hash, "donate", donationParams({ amountUsd: "5.00", asset: "USDC" }));
+  a.trackOnce(hash, "donate", donationParams({ amountUsd: "5.00", asset: "USDC" }));
+  a.expect(hash, "donate");
+  a.trackExpected(hash, "donate", { value: 5, currency: "USD" }); // the Success check of the same donation
+  assert.deepEqual(gaCalls(win).filter(call => call[1] === "donate"), [["event", "donate", { value: 5, currency: "USD", asset: "USDC" }]]);
+  assert.deepEqual(metaCalls(win).filter(call => call[1] === "Donate"), [["track", "Donate", { value: 5, currency: "USD" }]]);
+  // An old receipt opened later, never expected in this tab, is not a conversion.
+  a.trackExpected("d".repeat(64), "donate", { value: 1, currency: "USD" });
+  assert.equal(gaCalls(win).filter(call => call[1] === "donate").length, 1);
+  // A send at /send?to=alice: GA now, Meta after the next clean page view.
+  win.location.pathname = "/send"; win.location.search = "?to=alice"; a.pageView("/send");
+  a.track("send");
+  a.track("sign_up", { method: "username" });
+  a.trackOnce("v3-9:9", "create_cause");
+  assert.deepEqual(gaCalls(win).filter(call => call[0] === "event" && call[1] !== "page_view").map(call => call[1]),
+    ["donate", "send_money", "sign_up", "create_cause"]);
+  assert.equal(metaCalls(win).some(call => call[1] === "SendMoney"), false);
+  win.location.pathname = "/"; win.location.search = ""; a.pageView("/");
+  assert.deepEqual(metaCalls(win).slice(-4), [["track", "PageView"], ["trackCustom", "SendMoney", {}],
+    ["track", "CompleteRegistration", {}], ["track", "SubmitApplication", {}]]);
+  for (const call of [...gaCalls(win), ...metaCalls(win)]) assert.doesNotMatch(JSON.stringify(call), /c{64}|alice|v3-9/);
+});
+
+test("denied-until-consent: nothing until consent is granted", () => {
+  const win = fakeWindow("/causes");
+  const a = createAnalytics({ ...ON, consentMode: "denied-until-consent" }, () => win);
+  let heard = 0;
+  a.onConsent(() => heard++);
+  assert.equal(a.pageView("/causes"), false);
+  a.track("send");
+  assert.equal(win.dataLayer, undefined);
+  assert.equal(win.fbq, undefined);
+  a.grantConsent();
+  assert.equal(heard, 1);
+  assert.equal(a.pageView("/causes"), true);
+  assert.equal(pageViews(win).length, 1);
+});
+
+// The proxy, run as in account-photo-csp.test: the analytics hosts are added only when their id is set.
+const proxyCode = ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+async function csp(env: Record<string, string>) {
+  const exported = {} as { proxy(request: unknown): Promise<{ headers: Headers }> };
+  runInNewContext(proxyCode, {
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: "production", ...env } },
+    require(name: string) {
+      if (name === "next/server") return { NextResponse: { next: (options?: object) => ({ headers: new Headers(), ...options }) } };
+      if (name === "@supabase/ssr") return { createServerClient: () => { throw new Error("Unexpected provider access"); } };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "", SUPABASE_ANON: "", supabaseConfigured: () => false };
+      if (name === "@/lib/local-preview") return { isLocalPreview: true };
+      if (name === "@/lib/admin-host") return adminHost;
+      if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      throw new Error("Unexpected proxy dependency: " + name);
+    },
+  });
+  const response = await exported.proxy({ nextUrl: { pathname: "/causes" }, headers: new Headers(), cookies: { get: () => undefined } });
+  const policy = response.headers.get("Content-Security-Policy")!;
+  return (name: string) => policy.split("; ").find(source => source.startsWith(name + " "))!;
+}
+
+test("CSP: analytics hosts only when their ids are set", async () => {
+  const none = await csp({});
+  assert.doesNotMatch([none("script-src"), none("connect-src"), none("img-src")].join(" "), /googletagmanager|google-analytics|analytics\.google|facebook/);
+  const both = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345", NEXT_PUBLIC_META_PIXEL_ID: "1234567890" });
+  assert.match(both("script-src"), /'strict-dynamic' https:\/\/www\.googletagmanager\.com https:\/\/connect\.facebook\.net$/);
+  assert.match(both("connect-src"), / https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.facebook\.com$/);
+  assert.match(both("img-src"), / https:\/\/www\.google-analytics\.com https:\/\/www\.facebook\.com$/);
+  assert.doesNotMatch(both("script-src"), /unsafe-inline|unsafe-eval|\*/);
+  const gaOnly = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345" });
+  assert.doesNotMatch([gaOnly("script-src"), gaOnly("connect-src"), gaOnly("img-src")].join(" "), /facebook/);
+  const bad = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "x", NEXT_PUBLIC_META_PIXEL_ID: "y" });
+  assert.doesNotMatch(bad("script-src"), /googletagmanager|google-analytics|analytics\.google|facebook/);
+});
+
+test("conversions fire at the confirmed outcome only (source check of the call sites)", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const donate = read("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(donate, /if \(result\.ok\) \{ trackOnce\(result\.hash, "donate", donationParams\(result\)\); toSuccess/);
+  assert.match(donate, /setReceiptState\("confirmed"\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);
+  assert.match(read("../components/screens/SendScreen.tsx"), /if \(r\.ok\) \{\n\s+\/\/[^\n]*\n\s+track\("send"\);/);
+  assert.match(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /function launched\([^)]*\) \{\n\s+\/\/[^\n]*\n\s+trackOnce\(`\$\{routeId \?\? ""\}:\$\{campaignId\}`, "create_cause"\)/);
+  const signUp = read("../components/UsernameOnboarding.tsx").match(/track\("sign_up"/g) ?? [];
+  assert.equal(signUp.length, 2);
+  assert.match(read("../components/UsernameOnboarding.tsx"), /if \(result\.ok && result\.ownerId === expected && normalizedUsername\(result\.handle\)\) \{ track\("sign_up"/);
+  // Mounted only when an id is set; scripts load lazily, never before interaction.
+  const layout = read("../app/layout.tsx");
+  assert.match(layout, /\{ANALYTICS && <ThirdPartyAnalytics \/>\}/);
+  const loader = read("../components/ThirdPartyAnalytics.tsx");
+  // As next/script's lazyOnload: after the load event, in idle time; never inline, never before hydration.
+  assert.match(loader, /document\.readyState === "complete"\) idle\(\);\n\s+else window\.addEventListener\("load", idle, \{ once: true \}\)/);
+  assert.match(loader, /requestIdleCallback\(add/);
+  assert.match(loader, /script\.async = true/);
+  assert.doesNotMatch(loader, /from "next\/script"|dangerouslySetInnerHTML|innerHTML/);
+});

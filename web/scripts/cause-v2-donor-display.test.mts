@@ -194,6 +194,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
+      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
@@ -639,6 +640,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "@/lib/cause-v2-activity") return activity;
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => viewer };
+      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;

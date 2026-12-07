@@ -35,6 +35,7 @@ import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
+import { donationParams, expectConversion, trackExpected, trackOnce } from "@/lib/analytics";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -331,6 +332,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         const confirmed = result.routeId === undefined || result.routeId === routeId ? readReceipt(result.receipt, campaign.id, tx) : null;
         if (confirmed) {
           setReceipt(confirmed); setReceiptState("confirmed");
+          // A donation this tab submitted while it was still settling counts once it confirms (lib/analytics).
+          trackExpected(tx, "donate", donationParams(confirmed));
           // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
           try { confirmCauseV2Donation(sessionStorage, storageId, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
           catch { /* Storage blocked: the cause page's server read still lists it. */ }
@@ -424,6 +427,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   };
 
   const toSuccess = (hash: string) => {
+    // Submitted from this tab: Success counts it once its receipt confirms (once, if it was already counted).
+    expectConversion(hash, "donate");
     try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The hash is now the recovery key. */ }
     // How this donor chose to appear, for the cause page after Success confirms the receipt (lib/cause-v2-just-donated).
     try {
@@ -481,7 +486,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
       const result = await causeV2ConfirmDonation(preview.intentId, showName);
-      if (result.ok) { toSuccess(result.hash); return; }
+      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash); return; }
       if (isUsdcShortfall(result)) {
         // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }

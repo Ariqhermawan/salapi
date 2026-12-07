@@ -34,6 +34,7 @@ import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { trackOnce } from "@/lib/analytics";
 import PrototypeFeeStory, { organizerFeeStory } from "./PrototypeFeeStory";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
@@ -707,6 +708,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }
 
   function launched(campaignId: string, link: string, routeId?: string) {
+    // Published on Stellar (confirm or reconcile answered ok). Counted once per cause in this tab (lib/analytics).
+    trackOnce(`${routeId ?? ""}:${campaignId}`, "create_cause");
     if (version === 2) { router.replace(routeId ? `/create/live/${encodeURIComponent(routeId)}` : causeV2LivePath(campaignId, launchedKey)); return; }
     setCreatedId(campaignId);
     setTransactionLink(link);
