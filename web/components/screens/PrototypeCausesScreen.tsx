@@ -480,9 +480,14 @@ const TOGGLE_TOAST: Partial<Record<SavedCauseToggle, string>> = {
   unverified: "Verify your account email to save causes.",
 };
 
-export default function PrototypeCausesScreen({ initialSavedOnly = false, categorySlugParam, live = false, causes, loading = false, loadError = null, onRetry }: {
+export default function PrototypeCausesScreen({ initialSavedOnly = false, categorySlugParam, live = false, causes, loading = false, loadError = null, onRetry,
+  archiveLinks = true }: {
   initialSavedOnly?: boolean; categorySlugParam?: string; live?: boolean; causes?: PrototypeCause[];
   loading?: boolean; loadError?: string | null; onRetry?: () => void;
+  /** The links to the earlier Testnet (D4) archive. Off once the USDC catalog is the main list (owner decision,
+   *  7 Dec 2026): the archive pages stay reachable by direct link, and each earlier cause from Activity, receipts and
+   *  Notifications. */
+  archiveLinks?: boolean;
 }) {
   const { locale } = useT();
   const copy = (phrase: string) => causesCopy(locale, phrase);
@@ -625,11 +630,11 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       : <NoMatch query={query} status={status} category={pageCategory ? ALL : category}
         onClear={() => updateParams({ q: null, c: null, s: null })} />)}
 
-    {/* Donors with Testnet XLM still in D4 escrow reach their earlier campaign (and its refund) from here.
-        Shown whether the catalog loaded or failed, so a catalog outage never hides the archive. */}
-    {live && !savedOnly && !categorySlugParam &&
+    {/* While XLM is the main list, donors with Testnet XLM still in D4 escrow reach their earlier campaign (and its
+        refund) from here, whether the catalog loaded or failed. Hidden once the USDC catalog is the main list. */}
+    {live && archiveLinks && !savedOnly && !categorySlugParam &&
       <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse} data-archive-link>{copy("View earlier Testnet campaigns")}</Link>}
-    {live && savedOnly && ready && savedReady &&
+    {live && archiveLinks && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
   </div>;
 }

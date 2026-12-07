@@ -236,10 +236,13 @@ async function readCatalogPage(url: string, signal: AbortSignal): Promise<Record
 
 /** True as soon as any listed catalog's browse scope (what "See all" lists: every listed cause that is not closed and
  *  empty) has a cause, false when all have none, and an error when that cannot be told. An unlisted namespace (the USDC
- *  catalog while it is not listed) counts as none; its failure counts only once Cause v2 answers `archive` [C8]. */
+ *  catalog while it is not listed) counts as none; its failure counts only once Cause v2 answers `archive` [C8].
+ *  The USDC catalog is asked first: once it is the listed main list, "See all" lists only it (the earlier causes are
+ *  not listed, owner decision 7 Dec 2026), so Cause v1 and v2 are not requested at all. */
 export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean> {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
   let xlmRole: CauseCatalogListing["role"] | null = null;
+  let usdcMain = false;
   const v1 = async () => {
     let before = "0";
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
@@ -257,6 +260,7 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
       const { page, listing } = await readCatalogPageListing(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal, key);
       if (key === "v2" && pageNumber === 0) xlmRole = listing.role;
+      if (key === "v3" && pageNumber === 0) usdcMain = listing.listed && listing.role === "current";
       if (!listing.listed) return false;
       if ((page.causes as unknown[]).length) return true;
       if (page.nextOffset === null) return false;
@@ -267,7 +271,14 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause v2 catalog has more pages than can be checked");
   };
-  const results = await Promise.allSettled([v1(), v2("v2"), v2("v3")]);
+  const [usdc] = await Promise.allSettled([v2("v3")]);
+  if (usdcMain) {
+    if (usdc.status === "rejected") throw new Error("Cause catalog unavailable");
+    return usdc.value;
+  }
+  const results = [...await Promise.allSettled([v1(), v2("v2")]), usdc];
+  // Cause v2 answering `archive` means the USDC catalog is the main list, so its failure leaves the answer unknown.
+  if (usdc.status === "rejected" && xlmRole === "archive") throw new Error("Cause catalog unavailable");
   if (results.some(result => result.status === "fulfilled" && result.value)) return true;
   // The USDC catalog's failure leaves the answer unknown only once it is the main list.
   if (results.every((result, index) => result.status === "fulfilled" || index === 2 && xlmRole === "current")) return false;
