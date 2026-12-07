@@ -49,6 +49,8 @@ async function mount(page: Page, width = 390) {
       '@/lib/supabase/env': {supabaseConfigured:()=>true},
       '@/lib/local-preview': {isLocalPreview:false},
       '@/components/I18nProvider': {useT:()=>({locale:'en'})},
+      // A viewer still on XLM (the rollout off): the balance card reads as before (lib/server/xlmDisplay.ts).
+      '@/components/XlmDisplayProvider': {useXlmDollarsOnly:()=>false},
       '@/lib/supabase/client': {createSupabaseBrowser:()=>({auth:{onAuthStateChange(cb){
         auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
         return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
