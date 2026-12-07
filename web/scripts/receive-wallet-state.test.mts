@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 const usdc = { STELLAR_TESTNET_USDC: { code: "USDC", issuer: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2)) }, USDC_WITHDRAWAL_FEE_WALLET: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 9)),
   usdcToUnitsExact: () => null, usdcUnitsToAmount: (units: string) => units };
 
@@ -40,6 +41,7 @@ function setup(options: { account?: unknown; accountThrows?: boolean; feeThrows?
       hasNetworkFeeBalance: () => true,
     };
     if (name === "@/lib/server/usdcGrants") return { usdcGrantStatusFor: async () => "none", claimUsdcGrantFor: async () => "none" };
+    if (instantTapStub(name)) return instantTapStub(name);
     // NETWORK_FEE_SPONSOR_MODE off (its default): the wallet's own XLM answers the fee checks (FEE-SPONSORSHIP.md).
     if (name === "@/lib/server/stellar") return { networkFeeSponsored: () => false };
     if (name.startsWith("@/lib/server/")) return {};

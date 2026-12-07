@@ -1,6 +1,7 @@
 import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { readContract } from "@/lib/server/stellar";
+import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicVaultKey, vaultDeployment, type VaultDeployment } from "@/lib/server/vaultDeployments";
 import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -28,6 +29,23 @@ export async function disasterV4Deployment(vault: VaultDeployment | null) {
   return { id, cfg, vault };
 }
 
+/** One verified read per pinned vault (key, contract and token), kept for a minute: the version and config checks are
+ *  public deployment facts, the same for every viewer, never a balance. A failure is never kept. */
+const pinnedVaults = new Map<string, VaultDeployment>();
+const verifiedDeploymentRead = memoizeSuccessByKey(key => disasterV4Deployment(pinnedVaults.get(key) ?? null), 60_000);
+
+/**
+ * disasterV4Deployment for the vault's READ paths (pool, feed, partner assignment, Home's tile), sharing one verified
+ * read for a minute so a vault page no longer pays the version + config simulation before every read (perf round 3).
+ * Guardian and contribution writes keep calling disasterV4Deployment, which reads the chain every time.
+ */
+export function disasterV4DeploymentRead(vault: VaultDeployment | null) {
+  if (!vault?.contractId) return disasterV4Deployment(vault);
+  const key = `${vault.key}:${vault.contractId}:${vault.tokenSac}`;
+  pinnedVaults.set(key, vault);
+  return verifiedDeploymentRead(key);
+}
+
 export function validDisasterV4Status(raw: unknown): raw is DisasterV4Status {
   const value = raw as Partial<DisasterV4Status> | null;
   return !!value && typeof value.balance === "bigint" && value.balance >= 0n
@@ -45,7 +63,7 @@ export function validDisasterV4Status(raw: unknown): raw is DisasterV4Status {
 export async function readDisasterV4PublicBalance(phase?: UsdcRolloutPhase): Promise<{ ok: true; balance: string; asset: VaultDeployment["asset"] } | { ok: false }> {
   if (isLocalPreview) return { ok: false };
   try {
-    const { id, vault } = await disasterV4Deployment(vaultDeployment(publicVaultKey(phase)));
+    const { id, vault } = await disasterV4DeploymentRead(vaultDeployment(publicVaultKey(phase)));
     const raw = await readContract(id, "status");
     if (!validDisasterV4Status(raw)) return { ok: false };
     return { ok: true, balance: raw.balance.toString(), asset: vault.asset };

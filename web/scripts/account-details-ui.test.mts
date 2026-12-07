@@ -178,10 +178,14 @@ test("the actual route exports Account Details, and the photo controls open from
     if (name === "react/jsx-runtime") return jsxRuntime;
     // The account's own recorded signup source, read on the server (You57 "Joined via").
     if (name === "@/lib/server/referrals") return { readSignupSource: async () => signup };
+    // The account's details are read on the server too, beside the signup source (perf round 4).
+    if (name === "@/lib/server/accountDetails") return { readCurrentAccountDetails: async () => details };
     assert.equal(name, "@/components/screens/AccountDetailsScreen"); return { __esModule: true, default: marker };
   } });
+  const details = { ok: true, account: { ownerId: "owner", email: "", address: null, handle: null, identityUnavailable: false } };
   const element = await exports.default();
   assert.equal(element.type, marker); assert.equal((element.props as { signup: unknown }).signup, signup); assert.match(exports.metadata.title, /Account details/);
+  assert.deepEqual(await (element.props as { initialDetails: Promise<unknown> }).initialDetails, details);
   assert.match(readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8"), /<AccountPhotoEditor photo=\{photo\}/);
   assert.doesNotMatch(readFileSync(new URL("../components/screens/AccountDetailsScreen.tsx", import.meta.url), "utf8"), /AccountPhotoEditor|checkbox|consent/i);
 });

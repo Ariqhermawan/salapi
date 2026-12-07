@@ -6,8 +6,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
+import { PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -21,7 +22,8 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import type { Locale } from "@/lib/i18n/config";
-import { vaultCircleCover } from "@/lib/vault-campaign-cover";
+import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
+import MediaImg from "@/components/ui/MediaImg";
 import { formatLocal } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
 import {
@@ -129,6 +131,36 @@ const validAddress = (value: string | null) => value && /^G[A-Z2-7]{55}$/.test(v
 const shortCounterparty = (address: string | null) => address && /^[GC][A-Z2-7]{55}$/.test(address)
   ? `${address.slice(0, 6)}…${address.slice(-6)}` : null;
 
+/** A history page added to what is on screen (the merge every Activity read used before it was kept per owner). */
+function mergeHistory(current: PersonalHistory, result: Extract<WalletActivityResult, { ok: true }>, requestedOwner: string,
+  cursor: string | null, background: boolean): PersonalHistory {
+  const sameWallet = current.owner === requestedOwner && current.address === result.address;
+  // Retain loaded older pages only when the new head overlaps them. If
+  // an entire page arrived meanwhile, reset pagination rather than leave
+  // an invisible gap in the confirmed history.
+  const retainOlder = background && sameWallet && result.items.some(item => current.items.some(previous => previous.id === item.id));
+  const previous = (cursor || retainOlder) && sameWallet ? current.items : [];
+  const items: WalletActivityItem[] = [];
+  const seen = new Set<string>();
+  for (const item of cursor ? [...previous, ...result.items] : [...result.items, ...previous]) {
+    if (!seen.has(item.id)) { items.push(item); seen.add(item.id); }
+  }
+  const identities = new Map(((cursor || retainOlder) && sameWallet ? current.identities : []).map(identity => [identity.address, identity]));
+  const participants = new Set([result.address, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])]);
+  const enrichment: unknown[] = Array.isArray(result.identities) ? result.identities.slice(0, 12) : [];
+  for (const entry of enrichment) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const identity = entry as Partial<WalletActivityIdentity>;
+    if (typeof identity.address !== "string" || !validAddress(identity.address) || !participants.has(identity.address)) continue;
+    identities.set(identity.address, {
+      address: identity.address,
+      handle: typeof identity.handle === "string" && /^[a-z0-9_]{3,32}$/.test(identity.handle) ? identity.handle : null,
+      photoUrl: typeof identity.photoUrl === "string" && identity.photoUrl.length <= 4096 ? identity.photoUrl : null,
+    });
+  }
+  return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
+}
+
 export default function ActivityScreen() {
   const { currency, locale } = useT();
   const m = moneyCopy(locale);
@@ -167,16 +199,24 @@ export default function ActivityScreen() {
     inFlight.current = true;
     controller.current = new AbortController();
     const currentRequest = ++requestId.current;
+    // Stale-while-revalidate: the first page this tab last read for this owner shows at once, and this read replaces it.
+    const kept = !cursor && !background ? readCached<WalletActivityResult>(requestedOwner, PRIVATE_KEYS.activity) : null;
+    const shown = kept && kept.value.ok && kept.value.ownerId === requestedOwner ? kept.value : null;
+    if (shown) background = true;
     setLoadingMore(Boolean(cursor));
     setRefreshing(!cursor);
-    setHistory((current) => ({
+    setHistory((current) => shown ? mergeHistory(emptyHistory, shown, requestedOwner, null, false) : ({
       ...((!cursor && !background) || current.owner !== requestedOwner ? emptyHistory : current),
       owner: requestedOwner,
       status: cursor || background ? "ready" : "loading",
       error: "",
     }));
     try {
-      const result = await readWalletActivity(cursor, AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]));
+      const signal = AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]);
+      // The newest page is shared with a read already in flight (Home's warm-up) and kept for the next visit.
+      const result = cursor ? await readWalletActivity(cursor, signal)
+        : await revalidateCached(requestedOwner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh),
+          value => value.ok && value.ownerId === requestedOwner);
       if (!mounted.current || currentRequest !== requestId.current || ownerRef.current !== requestedOwner) return;
       if (!result.ok && result.code === "unauthenticated") {
         ownerRef.current = null;
@@ -198,33 +238,7 @@ export default function ActivityScreen() {
         setHistory((current) => ({ ...current, address: validAddress(result.address), status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
         return;
       }
-      setHistory((current) => {
-        const sameWallet = current.owner === requestedOwner && current.address === result.address;
-        // Retain loaded older pages only when the new head overlaps them. If
-        // an entire page arrived meanwhile, reset pagination rather than leave
-        // an invisible gap in the confirmed history.
-        const retainOlder = background && sameWallet && result.items.some(item => current.items.some(previous => previous.id === item.id));
-        const previous = (cursor || retainOlder) && sameWallet ? current.items : [];
-        const items: WalletActivityItem[] = [];
-        const seen = new Set<string>();
-        for (const item of cursor ? [...previous, ...result.items] : [...result.items, ...previous]) {
-          if (!seen.has(item.id)) { items.push(item); seen.add(item.id); }
-        }
-        const identities = new Map(((cursor || retainOlder) && sameWallet ? current.identities : []).map(identity => [identity.address, identity]));
-        const participants = new Set([result.address, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])]);
-        const enrichment: unknown[] = Array.isArray(result.identities) ? result.identities.slice(0, 12) : [];
-        for (const entry of enrichment) {
-          if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-          const identity = entry as Partial<WalletActivityIdentity>;
-          if (typeof identity.address !== "string" || !validAddress(identity.address) || !participants.has(identity.address)) continue;
-          identities.set(identity.address, {
-            address: identity.address,
-            handle: typeof identity.handle === "string" && /^[a-z0-9_]{3,32}$/.test(identity.handle) ? identity.handle : null,
-            photoUrl: typeof identity.photoUrl === "string" && identity.photoUrl.length <= 4096 ? identity.photoUrl : null,
-          });
-        }
-        return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
-      });
+      setHistory((current) => mergeHistory(current, result, requestedOwner, cursor, background));
     } catch {
       if (mounted.current && currentRequest === requestId.current && ownerRef.current === requestedOwner)
         setHistory((current) => ({ ...current, status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
@@ -255,6 +269,7 @@ export default function ActivityScreen() {
         pendingRefresh.current = false;
         inFlight.current = false;
         ownerRef.current = nextOwner;
+        rememberOwner(nextOwner);
         setExpanded(null);
         setLoadingMore(false);
         setRefreshing(false);
@@ -297,6 +312,15 @@ export default function ActivityScreen() {
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [owner, refresh]);
+  // A money write dropped the kept page: read it again in place.
+  useEffect(() => {
+    const invalidated = (event: Event) => {
+      const keys = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(keys) && keys.includes(PRIVATE_KEYS.activity)) void refresh(null, true);
+    };
+    window.addEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+    return () => window.removeEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+  }, [refresh]);
   useEffect(() => {
     if (!isLocalPreview) return;
     const syncLocalHistory = () => {
@@ -314,9 +338,15 @@ export default function ActivityScreen() {
   const personal = owner && history.owner === owner ? history : emptyHistory;
   const filteredItems = filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
+  // The newest movement of the read on screen (its Horizon paging token, the operation id before the ":"), where the
+  // live stream starts: the stream then needs no read of its own when it opens (lib/ui/watchWalletActivity.ts).
+  const newestCursor = useRef<string | null>(null);
+  const headId = personal.status === "ready" ? personal.items[0]?.id.split(":")[0] ?? null : null;
+  useEffect(() => { newestCursor.current = headId; }, [headId]);
   useEffect(() => {
     if (isLocalPreview || !owner || !address || authError || tab !== "personal") return;
-    return watchWalletActivity(address, () => refresh(null, true));
+    // Started right after the first read: the watch reads only when the ledger moves, never again at once.
+    return watchWalletActivity(address, () => refresh(null, true), { cursor: () => newestCursor.current });
   }, [owner, address, authError, tab, refresh]);
   // Each confirmed movement is also a notice: the Home bell keeps its dot until Notifications is opened.
   const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
@@ -452,6 +482,9 @@ export default function ActivityScreen() {
                         const kind = receiptKind(receipt);
                         const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
                         const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
+                        // Source ActivityCard: a gift to a cause sits on its cover. Donations only (Cause v1/v2/v3 by the
+                        // server-verified cover, D4 by its verified Circles mapping); every other row stays plain.
+                        const rowCover = donationRowCover(context);
                         const counterparty = shortCounterparty(receipt.counterparty);
                         // A tip from someone who chose Anonymous names and pictures nobody (organizer_tips).
                         const hiddenTipper = anonymousTip(receipt);
@@ -492,13 +525,17 @@ export default function ActivityScreen() {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
                             "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
-                            "data-cover": campaignCover ? "" : undefined,
-                            style: campaignCover ? { backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)), url("${campaignCover}")` } : undefined,
+                            "data-cover": rowCover ? "" : undefined,
                           };
                           const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${usdLine ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
                             {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
                           </strong>;
                           const card = <>
+                                {rowCover ? <>
+                                  <MediaImg className={styles.activityCoverPhoto} src={rowCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
+                                    sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
+                                  <span className={styles.activityCoverWash} aria-hidden="true" />
+                                </> : null}
                                 <span className={styles.activityIcon} aria-hidden="true">
                                   <ActivityIcon size={20} aria-hidden="true" />
                                 </span>
@@ -535,7 +572,7 @@ export default function ActivityScreen() {
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
-                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={campaignCover}
+                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={rowCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>
                           </li>

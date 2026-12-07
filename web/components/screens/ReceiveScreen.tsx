@@ -10,7 +10,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { RiCheckLine, RiDownloadLine, RiFileCopyLine, RiInformationLine, RiShareLine } from "@remixicon/react";
-import { enableWalletUsdc, receiveWalletState, walletUsdcState } from "@/app/usdc-wallet-actions";
+import { enableWalletUsdc, walletUsdcState, type receiveWalletState } from "@/app/usdc-wallet-actions";
+import { invalidateMoneyReads, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
+import { readReceiveState } from "@/lib/ui/private-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
@@ -28,6 +30,10 @@ import styles from "./ReceiveScreen.module.css";
 
 const SITE = "https://salapi.app";
 type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
+type ReceiveRead = { ok: true; ownerId: string } & Awaited<ReturnType<typeof receiveWalletState>>;
+const receiveRead = (owner: string) => (value: unknown): value is ReceiveRead => !!value && typeof value === "object"
+  && (value as { ok?: unknown }).ok === true && (value as { ownerId?: unknown }).ownerId === owner
+  && !!(value as { details?: unknown }).details && typeof (value as { details?: unknown }).details === "object";
 
 export default function ReceiveScreen({ previewUsername }: { previewUsername?: string } = {}) {
   const { t, locale } = useT();
@@ -78,6 +84,10 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
     function applyOwner(nextOwner: string | null) {
       if (!alive || !active.current) return;
+      // The SDK reports one page load's session more than once (SIGNED_IN, INITIAL_SESSION, and getUser below). The same
+      // owner keeps the read already running: a second one queued behind it (Server Actions run one at a time) and the
+      // page waited for both.
+      if (owner.current === nextOwner) return;
       owner.current = nextOwner;
       const request = ++revision.current;
       setIdentity({ address: null, username: null });
@@ -90,38 +100,63 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       setStatus(nextOwner ? "loading" : "guest");
       if (timer.current !== null) clearTimeout(timer.current);
       if (!nextOwner) return;
+      rememberOwner(nextOwner);
       // Auth callbacks stay synchronous; server reads run after the SDK lock.
       queueMicrotask(async () => {
         if (!alive || !active.current || revision.current !== request) return;
+        const current = () => alive && active.current && request === revision.current && owner.current === nextOwner;
+        const valid = receiveRead(nextOwner);
+        // Stale-while-revalidate: what this tab last read for this account shows at once; the read below replaces it.
+        const kept = readCached<unknown>(nextOwner, PRIVATE_KEYS.receive)?.value;
+        const shown = valid(kept) && usable(kept) && apply(kept);
         try {
-          // One request reads the account and its USDC state side by side (app/usdc-wallet-actions.ts).
-          const { details: result, usdc: usdcState } = await receiveWalletState(nextOwner);
-          if (!alive || !active.current || request !== revision.current || owner.current !== nextOwner) return;
-          if (!result.ok || result.account.ownerId !== nextOwner) { unavailable(); return; }
-          const { address, handle: username, identityUnavailable } = result.account;
-          if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) { unavailable(); return; }
-          if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return; }
-          if (!usdcState) { unavailable(); return; }
-          const usdc = usdcState;
-          // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
-          // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
-          if (!usdc.ok && usdc.code === "wallet-not-ready") {
-            setIdentity({ address, username, identityUnavailable });
-            setWalletState(usdc);
-            setStatus("ready");
-            return;
-          }
-          if (!usdc.ok || usdc.address !== address) {
-            setWalletState(usdc);
-            setStatus("error");
-            setShareError(usdc.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : usdc.error);
-            return;
-          }
+          // One GET reads the account and its USDC state side by side (app/api/account/receive), shared with Home's
+          // warm-up when that read is still in flight. Only a usable answer is kept for the next visit.
+          const read = await revalidateCached(nextOwner, PRIVATE_KEYS.receive, fresh => readReceiveState(nextOwner, fresh),
+            (value): value is ReceiveRead => valid(value) && usable(value));
+          if (!current()) return;
+          // A failed refresh leaves the kept answer on screen; without one, the screen says what failed, as before.
+          if (valid(read) && (usable(read) || !shown)) { if (!apply(read)) unavailable(); }
+          else if (!shown) unavailable();
+        } catch { if (current() && !shown) unavailable(); }
+      });
+      /** A read that names this account's wallet and its USDC state (or a wallet Horizon does not know yet). */
+      function usable({ details: result, usdc }: ReceiveRead): boolean {
+        if (!result.ok || result.account.ownerId !== nextOwner) return false;
+        const { address, handle: username, identityUnavailable } = result.account;
+        if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) return false;
+        if (!address) return true;
+        // A wallet still without its @username is sent to claim one: never kept, so the way back reads again.
+        if (!username && !identityUnavailable) return false;
+        return !!usdc && (usdc.ok ? usdc.address === address : usdc.code === "wallet-not-ready");
+      }
+      /** Shows one verified read; false (nothing shown) when it does not name this account's wallet. */
+      function apply({ details: result, usdc: usdcState }: ReceiveRead): boolean {
+        if (!result.ok || result.account.ownerId !== nextOwner) return false;
+        const { address, handle: username, identityUnavailable } = result.account;
+        if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) return false;
+        if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return true; }
+        if (!usdcState) return false;
+        const usdc = usdcState;
+        // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
+        // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
+        if (!usdc.ok && usdc.code === "wallet-not-ready") {
           setIdentity({ address, username, identityUnavailable });
           setWalletState(usdc);
           setStatus("ready");
-        } catch { if (alive && active.current && request === revision.current) unavailable(); }
-      });
+          return true;
+        }
+        if (!usdc.ok || usdc.address !== address) {
+          setWalletState(usdc);
+          setStatus("error");
+          setShareError(usdc.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : usdc.error);
+          return true;
+        }
+        setIdentity({ address, username, identityUnavailable });
+        setWalletState(usdc);
+        setStatus("ready");
+        return true;
+      }
     }
     if (isLocalPreview) {
       Promise.resolve(window.location.origin).then(origin => { if (alive && active.current) setBase(origin); });
@@ -146,6 +181,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     return () => {
       alive = false;
       active.current = false;
+      owner.current = undefined;
       ++sequence.current;
       unsubscribe();
       if (timer.current !== null) clearTimeout(timer.current);
@@ -188,6 +224,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       const result = await enableWalletUsdc();
       if (!active.current || revision.current !== request) return;
       if (!result.ok) { setShareError(result.error); return; }
+      // The trustline's reserve moved XLM: every kept balance (and this screen's kept read) is read again.
+      invalidateMoneyReads();
       const refreshed = await walletUsdcState();
       if (!active.current || revision.current !== request) return;
       if (!refreshed.ok || refreshed.address !== identity.address) {

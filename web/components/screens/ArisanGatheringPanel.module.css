@@ -1,4 +1,4 @@
-.panel { display:grid; gap:14px; padding:21px; border:1px solid #dce5ef; border-radius:23px; color:#142039; background:#fff; min-width:0; }
+.panel { display:grid; gap:14px; padding:21px; border:1px solid #dce5ef; border-radius:23px; color:#142039; background:var(--sl-surface); min-width:0; }
 .panel header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .panel h2 { font-size:22px; line-height:1.2; font-weight:750; margin:5px 0 0; letter-spacing:-.03em; }
 .panel h3 { font-size:18px; line-height:1.4; margin:0; }
@@ -29,7 +29,7 @@
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .attendance { display:grid; gap:9px; border-top:1px solid #e0e7f1; padding-top:12px; font-size:12px; }
 .attendance>div { display:flex; flex-wrap:wrap; gap:8px; }
-.attendance button { min-height:44px; padding:8px 12px; border-radius:12px; border:1px solid #cfdcf1; background:#fff; font-size:12px; color:#365eb4; }
+.attendance button { min-height:44px; padding:8px 12px; border-radius:12px; border:1px solid #cfdcf1; background:var(--sl-surface); font-size:12px; color:#365eb4; }
 .attendance button[aria-pressed=true] { color:#fff; border-color:#4465e8; background:#4465e8; }
 .inbox { border-top:1px solid #e5ebf2; padding-top:10px; }
 .inbox summary { cursor:pointer; min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; font-weight:700; }
@@ -38,3 +38,23 @@
 .inbox li { border-top:1px solid #e8edf4; padding:12px 0; font-size:12px; }
 .inbox p { font-size:12px; }
 @media(max-width:380px) { .panel { padding:18px; } .grid { grid-template-columns:1fr; } .panel h2 { font-size:20px; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .panel { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .panel p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .panel small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .eyebrow { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .icon { color: var(--sl-primary-ink); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .meeting { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .badge { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .links a, :global([data-theme="dark"]) .inbox>a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .quiet { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .panel .notice { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .panel .error { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .form label { color: var(--sl-sub); }
+:global([data-theme="dark"]) .form input, :global([data-theme="dark"]) .form select, :global([data-theme="dark"]) .form textarea { color: var(--sl-ink); background-color: var(--sl-surface); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .attendance { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .attendance button { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .inbox { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .inbox summary span { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .inbox li { border-top-color: var(--sl-line); }

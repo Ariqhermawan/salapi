@@ -6,6 +6,8 @@ import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/cause
 import { causeDeployment, currentCauseDeployment } from "@/lib/server/causeDeployments";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readContract, sc } from "@/lib/server/stellar";
+import { readWalletActivityPage } from "@/lib/server/walletActivity";
+import { donatedCauseV2Ids } from "@/lib/inbox";
 
 /** A Cause v2 notice the inbox shows, read from the chain for the signed-in wallet only (source Notifications12):
  *  "<cause> is live" for causes this wallet created, and "Rate the proof" for a payout stage whose proof this wallet
@@ -25,16 +27,35 @@ const MAX_DONATED = 5;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const iso = (seconds: bigint) => new Date(Number(seconds) * 1000).toISOString();
 
+/** The cause route ids this wallet gave to, from its newest confirmed payments page (the first page Notifications shows),
+ *  read here so the inbox no longer waits for /api/account/activity before asking (perf round 3). Fee receipts are not
+ *  read: a donated id needs only each movement's direction and verified contract context. Unreadable means none. */
+async function donatedFromChain(address: string): Promise<string[]> {
+  const page = await readWalletActivityPage(address, null, { fees: false }).catch(() => null);
+  return page?.ok ? donatedCauseV2Ids(page.items) : [];
+}
+
 /** `donatedIds` are the cause route ids (`v2-5`, `v3-7`) the inbox saw in this account's confirmed donations; a bare id
- *  from an older page means Cause v2 for one grace release [C2]. Each is checked against the chain for this wallet, so
- *  a listed id that this wallet never gave to yields nothing. "Rate" notices come from current **and** archive
- *  deployments (archive payouts still need donor ratings); "live" notices from the deployment this account creates on. */
-export async function readInboxCauseNotices(donatedIds: unknown): Promise<InboxCauseNoticesResult> {
+ *  from an older page means Cause v2 for one grace release [C2]. Without them (the current page sends none) they are
+ *  read from this wallet's own newest payments. Each is checked against the chain for this wallet, so a listed id that
+ *  this wallet never gave to yields nothing. "Rate" notices come from current **and** archive deployments (archive
+ *  payouts still need donor ratings); "live" notices from the deployment this account creates on. */
+export async function readInboxCauseNotices(donatedIds?: unknown): Promise<InboxCauseNoticesResult> {
   let wallet: Awaited<ReturnType<typeof getConfirmationWallet>>;
   try { wallet = await getConfirmationWallet(); }
   catch (error) { return { ok: false, guest: (error as { code?: unknown } | null)?.code === "guest" }; }
+  // Where this account's new causes go (Cause v2 while the USDC rollout is off): its "is live" notices. Started before the
+  // donated ids are known: it does not depend on them.
+  let live: CauseV2RouteKey | null = null;
+  let owned: Promise<ReturnType<typeof parseCauseV2OwnedCampaignPage>["causes"]> = Promise.resolve([]);
+  try {
+    const current = currentCauseDeployment(wallet.ownerId);
+    live = current.wasm === 2 && (current.key === "v2" || current.key === "v3") ? current.key : null;
+    if (live) owned = verifiedCauseDeployment(current).then(contractId => readContract(contractId, "campaigns", [sc.u64(0n), sc.u32(20)]))
+      .then(value => parseCauseV2OwnedCampaignPage(value, wallet.address, "0").causes).catch(() => []);
+  } catch { live = null; }
   const pairs = new Map<string, { key: CauseV2RouteKey; id: string }>();
-  if (Array.isArray(donatedIds)) for (const value of donatedIds) {
+  for (const value of Array.isArray(donatedIds) ? donatedIds : await donatedFromChain(wallet.address)) {
     const route = causeActionRouteId(value);
     if (route && !pairs.has(route.routeId) && pairs.size < MAX_DONATED) pairs.set(route.routeId, { key: route.key, id: route.id });
   }
@@ -47,26 +68,22 @@ export async function readInboxCauseNotices(donatedIds: unknown): Promise<InboxC
     if (campaign.state !== "InReview" || campaign.currentStage >= campaign.stages.length) return null;
     const stage = campaign.stages[campaign.currentStage];
     if (!stage.proofHash) return null;
-    const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)]);
+    // The contribution and the rating are independent reads of the same stage: read them together, judge them in order.
+    const [contribution, rating] = await Promise.all([
+      readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)]),
+      readContract(contractId, "rating", [sc.u64(BigInt(campaign.id)), sc.u32(campaign.currentStage), sc.addr(wallet.address)]),
+    ]);
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.stages)
       || contribution.stages.length !== campaign.stages.length
       || typeof contribution.stages[campaign.currentStage] !== "bigint" || (contribution.stages[campaign.currentStage] as bigint) <= 0n) return null;
-    const rating = await readContract(contractId, "rating", [sc.u64(BigInt(campaign.id)), sc.u32(campaign.currentStage), sc.addr(wallet.address)]);
     const deadline = BigInt(stage.reviewDeadline);
     if (rating !== null || deadline <= REVIEW_WINDOW_SECONDS) return null;
     return { kind: "rate", deployment: key, campaignId: campaign.id, title: campaign.title, at: iso(deadline - REVIEW_WINDOW_SECONDS),
       stage: campaign.currentStage + 1, stages: campaign.stages.length };
   };
   try {
-    // Where this account's new causes go (Cause v2 while the USDC rollout is off): its "is live" notices.
-    const current = currentCauseDeployment(wallet.ownerId);
-    const live = current.wasm === 2 && (current.key === "v2" || current.key === "v3") ? current.key : null;
-    const [owned, ...rated] = await Promise.all([
-      live ? verifiedCauseDeployment(current).then(contractId => readContract(contractId, "campaigns", [sc.u64(0n), sc.u32(20)]))
-        .then(value => parseCauseV2OwnedCampaignPage(value, wallet.address, "0").causes).catch(() => []) : Promise.resolve([]),
-      ...[...pairs.values()].map(pair => rate(pair).catch(() => null)),
-    ]);
-    if (live) for (const cause of owned) if (!cause.unlisted && /^[1-9]\d{0,19}$/.test(cause.createdAt))
+    const [ownedCauses, ...rated] = await Promise.all([owned, ...[...pairs.values()].map(pair => rate(pair).catch(() => null))]);
+    if (live) for (const cause of ownedCauses) if (!cause.unlisted && /^[1-9]\d{0,19}$/.test(cause.createdAt))
       notices.push({ kind: "live", deployment: live, campaignId: cause.id, title: cause.title, at: iso(BigInt(cause.createdAt)) });
     for (const notice of rated) if (notice) notices.push(notice);
   } catch { /* No Cause v2 deployment here: the inbox shows its other notices. */ }

@@ -16,8 +16,10 @@ import { usernameOnboardingCopy } from "@/lib/i18n/username-onboarding";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { showToast } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { track } from "@/lib/analytics";
 import { useT } from "@/components/I18nProvider";
 import styles from "./screens/EntryFlow.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type State = "idle" | "checking" | "ready" | "required" | "wallet_missing" | "unavailable" | "guest";
 type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "unavailable";
@@ -186,9 +188,9 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     submitted.current = true;
     const request = ++version.current;
     try {
-      const result = await completeUsername(expected, valid);
+      const result = await completeUsername(expected, valid).finally(invalidateMoneyReads);
       if (!alive.current || request !== version.current || owner.current !== expected) return;
-      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) finish(result.handle);
+      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) { track("sign_up", { method: "username" }); finish(result.handle); }
       else if (!result.ok && result.code === "pending") { pendingHash.current = result.hash ?? null; setUncertain(true); }
       else if (!result.ok && (result.code === "invalid" || result.code === "taken" || result.code === "failed")) {
         setError(result.code);
@@ -227,7 +229,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
         if (!result.ok && !("pending" in result && result.pending)) { setUncertain(false); pendingHash.current = null; }
       }
       const confirmed = await check(true);
-      if (confirmed?.status === "ready" && alive.current && owner.current === expected) finish(confirmed.handle);
+      if (confirmed?.status === "ready" && alive.current && owner.current === expected) { track("sign_up", { method: "username" }); finish(confirmed.handle); }
     } catch {
       if (alive.current && owner.current === expected) setState("unavailable");
     } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); sheet?.onBusy?.(false); }

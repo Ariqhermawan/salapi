@@ -247,3 +247,18 @@ test("an in-flight identity GET from the previous owner cannot leak email after 
   assert.deepEqual(JSON.parse(JSON.stringify((await hook.settle()).identity)), { status: "guest" });
   hook.dispose();
 });
+
+test("one restored session reads the identity ONCE: the same owner's SIGNED_IN, INITIAL_SESSION and TOKEN_REFRESHED never refetch", async () => {
+  // Perf round 3: Causes fetched /api/account/circles-identity twice on every load (one per Auth event).
+  const hook = hookSetup(); hook.render();
+  hook.emit("SIGNED_IN", ownerId); hook.emit("INITIAL_SESSION", ownerId); await hook.settle();
+  assert.equal(hook.requests.length, 1);
+  hook.requests[0].resolve({ status: "verified", ownerId, email: "a@example.invalid", source: "google" });
+  assert.equal((await hook.settle()).identity.status, "verified");
+  hook.emit("TOKEN_REFRESHED", ownerId); await hook.settle();
+  assert.equal(hook.requests.length, 1, "an answered owner is not read again on a token refresh");
+  // Another owner still reads at once.
+  hook.emit("SIGNED_IN", "owner-b"); await hook.settle();
+  assert.equal(hook.requests.length, 2);
+  hook.dispose();
+});

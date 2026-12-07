@@ -244,7 +244,7 @@
 .incomingIcon { background: #e0f4eb; border-color: #b6dfd1; }
 .incomingAmount strong { color: #00866a; }
 .transactionLink { display: inline-flex; align-items: center; min-height: 44px; color: #1553d6; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
-.loadMore { width: 100%; min-height: 44px; border: 1px solid #d0ddee; background: #fff; border-radius: 11px; font: inherit; font-size: 12px; font-weight: 650; color: #1553d6; cursor: pointer; }
+.loadMore { width: 100%; min-height: 44px; border: 1px solid #d0ddee; background: var(--sl-surface); border-radius: 11px; font: inherit; font-size: 12px; font-weight: 650; color: #1553d6; cursor: pointer; }
 .error button { min-height: 44px; }
 @keyframes activity-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loadingOrbit::before { animation: none; } }
@@ -782,7 +782,14 @@
   align-items: center; gap: 8px 12px; width: 100%; padding: 16px !important; border: 1px solid var(--sl-line) !important;
   border-radius: 20px !important; background-color: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink);
 }
-.activityCard[data-cover] { background-position: center; background-size: cover; }
+/* Source activity-receipts.css `.act-card[data-cover]`: a gift to a cause sits on the cause's cover, washed with the card
+   colour (92% under the words on the left, 78% at the right) so the words read in Light and in Dark. The photo is a lazy
+   <img> under the wash instead of a CSS background, so off-screen rows load no photo; it fills the card, so the row's
+   size never changes when it arrives. */
+.activityCard[data-cover] { position: relative; isolation: isolate; overflow: hidden; }
+.activityCoverPhoto, .activityCoverWash { position: absolute; inset: 0; pointer-events: none; }
+.activityCoverPhoto { z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.activityCard .activityCoverWash { z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)); }
 .activityIcon { grid-column: 1; grid-row: 1 / span 2; align-self: start; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); }
 .activityIncomingIcon { background: var(--sl-success-tint); color: var(--sl-success); }
 .activityTop { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
@@ -860,3 +867,50 @@
 .proofRows li + li { border-top: 1px solid var(--sl-line); }
 /* Source `.link` under the card: "How Salapi works ›" at 16/24 Medium, left, with a 44 px tap area. */
 .proofPanel .projectDocs { justify-content: flex-start; gap: 2px; min-height: 44px; margin-top: 12px; padding: 0 4px; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .screen { color: var(--sl-ink); }
+:global([data-theme="dark"]) .header p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .tabs { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .tab { color: var(--sl-sub); }
+:global([data-theme="dark"]) .creamPanel { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .emptyState p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .proofTeaser { border-top-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .proofTeaser small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .proofTeaser b { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .sectionHeading p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .loadingState p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .loadingOrbit { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .loadingOrbit::before { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .personalTimeline .receiptButton time { color: var(--sl-sub); }
+:global([data-theme="dark"]) .incomingIcon { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .transactionLink { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .loadMore { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .timelineItem:not(:last-child):before { border-left-color: var(--sl-line); }
+:global([data-theme="dark"]) .timelineIcon { color: var(--sl-primary-ink); background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .receiptButton span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receiptAmount small { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .receiptDetails p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receiptDetails dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receiptDetails dd { color: var(--sl-sub); }
+:global([data-theme="dark"]) .proofHeader { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .proofHeader p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .archiveRow p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .archiveNote { background-color: var(--sl-tint); border-color: var(--sl-line); }
+:global([data-theme="dark"]) .archiveNote p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technicalDetails summary { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technicalDetails li { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .technicalDetails code { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technicalDetails span { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .projectDocs { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .error { color: var(--sl-sub); background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .error button { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .historyNotes { color: var(--sl-sub); }
+:global([data-theme="dark"]) .historyNotes summary::before { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .historyNotes a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .counterparty strong { color: var(--sl-sub); }
+:global([data-theme="dark"]) .purposeIcon { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .liveStatus { color: var(--sl-sub); }
+:global([data-theme="dark"]) .personalTimeline .incomingIcon { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .personalTimeline .equivalent { color: var(--sl-sub); }
+:global([data-theme="dark"]) .personalTimeline .receiptToggle { color: var(--sl-primary-ink); }

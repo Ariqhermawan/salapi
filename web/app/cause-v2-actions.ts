@@ -460,6 +460,21 @@ async function ownerHasUsdcCauses(wallet: { ownerId: string; address: string }, 
 }
 
 /**
+ * One page of a deployment's campaigns, used only once the deployment itself verifies. The two Testnet reads do not
+ * depend on each other (the contract id is pinned), so they start together instead of one after the other (perf round
+ * 4); the page is still returned only after the verification succeeds, and a failed verification fails the read.
+ */
+async function verifiedOwnedPage(deployment: Parameters<typeof verifiedCauseDeployment>[0], beforeValue: string) {
+  const verified = verifiedCauseDeployment(deployment);
+  const page = deployment?.contractId
+    ? readContract(deployment.contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]) : null;
+  page?.catch(() => {});
+  const contractId = await verified;
+  if (!page || contractId !== deployment?.contractId) throw new Error("Cause history is unavailable.");
+  return page;
+}
+
+/**
  * Return only campaigns created by the signed-in wallet, with a chain cursor for older causes. `keyValue` names the
  * deployment: `v2` (XLM, the default, as before) or `v3` (USDC, PR-08), so "Your causes" lists both [§1.3].
  */
@@ -472,13 +487,11 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0", keyValu
       const usdc = causeDeployment("v3");
       if (!usdc?.contractId || !(await ownerHasUsdcCauses(wallet, usdc.contractId)))
         return { ok: true as const, causes: [] as CauseV2Campaign[], nextBefore: null };
-      const usdcContract = await verifiedCauseDeployment(usdc);
-      const usdcPage = await readContract(usdcContract, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
+      const usdcPage = await verifiedOwnedPage(usdc, beforeValue);
       return { ok: true as const, ...parseCauseV2OwnedCampaignPage(usdcPage, wallet.address, beforeValue) };
     }
     // The organizer's Cause v2 (XLM) causes.
-    const contractId = await verifiedCauseDeployment(requireCauseDeployment("v2"));
-    const rawValue = await readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]);
+    const rawValue = await verifiedOwnedPage(requireCauseDeployment("v2"), beforeValue);
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
   } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
 }
@@ -612,8 +625,8 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
 }
 
 /**
- * `showUsernameValue` is the Review checkbox "Show @name in this cause's activity". Since 4 Dec 2026 it starts on for a
- * donor with a @username and Review always sends the box's value. Only an explicit `true` shows the name: a missing or
+ * `showUsernameValue` is the opposite of Review's "Donate anonymously" box (owner decision, 7 Dec 2026): unticked by
+ * default, so Review sends `true` for a donor with a @username unless they tick it. Only an explicit `true` shows the name: a missing or
  * any other value (an older client, a malformed call) stays Anonymous, so no request that asked for Anonymous is ever
  * named. It is stored for this donation of the intent's own owner, and never changes what is signed or sent.
  */

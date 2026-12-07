@@ -2,7 +2,7 @@
 
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
-import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { walletUsernameOf } from "@/lib/server/walletUsername";
 import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -36,7 +36,7 @@ export async function settingsHandle(): Promise<{ ok: true; handle: string | nul
       return { ok: false };
 
     try {
-      const handle = await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(data.public_key)]);
+      const handle = await walletUsernameOf(data.public_key);
       // This registry returns a string on success, not an optional value.
       return typeof handle === "string" && handle.length > 0
         ? { ok: true, handle } : { ok: false };

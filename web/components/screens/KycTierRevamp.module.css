@@ -106,3 +106,6 @@
   .primary:hover:not(:disabled) { filter: brightness(0.92); }
   .secondary:hover { background: var(--sl-tint); }
 }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .checkRow[aria-checked="true"] .checkBox::after { border-color: var(--sl-line); }

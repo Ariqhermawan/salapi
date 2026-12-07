@@ -172,35 +172,36 @@ test("Review: a donor without a @username stays Anonymous, with Claim a username
   await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
   await expect(page.getByText("You pay")).toBeVisible();
   await expect(page.getByText("$9.30")).toBeVisible();
-  const optIn = page.getByTestId("cause-v2-show-username").getByRole("checkbox");
+  const optIn = page.getByTestId("cause-v2-show-username").getByRole("checkbox", { name: "Donate anonymously" });
   await expect(optIn).not.toBeChecked();
-  // No signed-in username in the harness: the donor stays Anonymous and cannot switch it on.
+  // No signed-in username in the harness: the donor stays Anonymous and the box is disabled.
   await expect(optIn).toBeDisabled();
   await expect(page.getByTestId("cause-v2-show-username")).toContainText("You appear as Anonymous.");
   await expect(page.getByRole("button", { name: "Claim a username to show it." })).toBeVisible();
 });
 
-for (const show of [false, true]) test(`Review starts Anonymous for a donor with a @username; ${show ? "turned on, Confirm asks for it" : "left off, Confirm asks for Anonymous"}`, async ({ page, baseURL }) => {
+for (const show of [true, false]) test(`Review names a donor with a @username by default; ${show ? "left unticked, Confirm asks for the name" : "Donate anonymously ticked, Confirm asks for Anonymous"}`, async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   const confirms = await mockReviewActions(page, "rina_p");
   await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
   await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
   const row = page.getByTestId("cause-v2-show-username");
-  const optIn = row.getByRole("checkbox", { name: "Show @rina_p in this cause's activity" });
-  // Owner decision (5 Dec 2026): Anonymous until the donor turns this on.
-  await expect(optIn).not.toBeChecked();
-  await expect(optIn).toBeEnabled();
-  await expect(row).toContainText("Off: you appear as Anonymous.");
-  if (show) {
-    await optIn.check();
-    await expect(row).toContainText("On: your @username and profile photo show with this donation.");
+  const anonymous = row.getByRole("checkbox", { name: "Donate anonymously" });
+  // Owner decision (7 Dec 2026): unticked, so the donor is named until they tick it.
+  await expect(anonymous).not.toBeChecked();
+  await expect(anonymous).toBeEnabled();
+  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity.");
+  if (!show) {
+    await anonymous.check();
+    await expect(row).toContainText("Your @username is hidden in this cause's activity.");
+    await expect(row).not.toContainText("rina_p");
   }
   await page.getByTestId("cause-v2-confirm-donation").click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low." })).toBeVisible();
   expect(confirms).toEqual([["intent-1", show]]);
 });
 
-test("while the username lookup answers, Review says it is checking and Confirm waits; then the toggle is offered, off", async ({ page, baseURL }) => {
+test("while the username lookup answers, Review says it is checking and Confirm waits; then Donate anonymously is offered, unticked", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   await mockReviewActions(page, "rina_p", { handleDelayMs: 2_500 });
   await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
@@ -211,9 +212,9 @@ test("while the username lookup answers, Review says it is checking and Confirm 
   await expect(page.getByRole("button", { name: "Claim a username to show it." })).toHaveCount(0);
   await expect(row.getByRole("checkbox")).toBeDisabled();
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
-  await expect(row.getByRole("checkbox", { name: "Show @rina_p in this cause's activity" })).toBeEnabled({ timeout: 10_000 });
-  await expect(row.getByRole("checkbox", { name: "Show @rina_p in this cause's activity" })).not.toBeChecked();
-  await expect(row).toContainText("Off: you appear as Anonymous.");
+  await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).toBeEnabled({ timeout: 10_000 });
+  await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).not.toBeChecked();
+  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity.");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
 });
 
@@ -260,8 +261,7 @@ test("Claim a username opens the claim form in a sheet over Review: focus stays 
 
 // Owner report (4 Dec 2026, iPhone, Indonesian): "Diterima galang dana" ran into "$490.00" and the "Tiba seketika." note sat
 // on the row. Every row's label, sub-line, amount, share and info button must stay apart in long locales and larger text.
-// Light only (CLAUDE.md §2): there is no Dark to lay out.
-for (const locale of ["id", "tl"] as const) for (const theme of ["light"] as const)
+for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"] as const)
   test(`Review rows never overlap at 320-430 px (${locale}, ${theme}, text 100% and 120%)`, async ({ page, baseURL }) => {
     test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL!).origin }]);

@@ -29,7 +29,7 @@
 /* A guest's line is centred in the card, the Sign in button under it (source; Imam, 2026-11-30). */
 .liveGuest { display:grid; justify-items:center; gap:0; min-height:64px; align-content:center; margin-top:10px; text-align:center; }
 .liveGuest strong { font-size:36px; font-weight:500; line-height:44px; letter-spacing:-.01em; }
-.liveGuest a { display:inline-flex; width:fit-content; transition:scale 150ms ease-out; height:36px; min-height:36px; align-items:center; gap:6px; margin-top:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; background:#fff; color:#0e121b; box-shadow:0 2px 8px #0e121b1f; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; letter-spacing:-.006em; text-decoration:none; }
+.liveGuest a { display:inline-flex; width:fit-content; transition:scale 150ms ease-out; height:36px; min-height:36px; align-items:center; gap:6px; margin-top:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; background:var(--sl-surface); color:#0e121b; box-shadow:0 2px 8px #0e121b1f; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; letter-spacing:-.006em; text-decoration:none; }
 .liveGuest a:active { scale:.96; }
 /* PR-12 [C25]: the grant pill stays one line in the fixed 36 px pill on every phone width; a font wider than expected
    ends its words in an ellipsis inside the pill rather than wrapping or spilling out of it. */
@@ -163,7 +163,9 @@
 .refresh:disabled { cursor:wait; opacity:.7; }
 
 .home[data-fit="short"] { height:calc((100cqh - 8px) / var(--home-zoom,1)); }
-.liveHome[data-fit="full"] { height:calc(100cqh + 1px); }
+/* Home fills the scroller's room exactly and never scrolls (source DESIGN.md "Home fits the frame"; ariq-review.css
+   `.screen[data-route='home']`). A box 1 px over 100cqh made #app-content scroll by 1 px and drew a bar in the handset. */
+.liveHome[data-fit="full"] { height:100cqh; }
 .home[data-fit="short"] .greeting { margin-bottom:6px; }
 .home[data-fit="short"] .balance { min-height:108px; padding:10px 16px; }
 .home[data-fit="short"] .balanceAmount { min-height:36px; margin-top:6px; }
@@ -231,13 +233,19 @@
 .liveHome .vaultPig img { height:38px; }
 .home[data-fit="short"] .tile:nth-child(2) > strong { font-size:13px; line-height:16px; }
 
+/* In the 390 x 844 handset the tiles end at 742 and the tab bar starts at 758 (source DESIGN.md: "the tiles from 650 to
+   742 and the tab bar from 758"), so Home keeps 12 px under its last row. */
 @media (min-width:640px) {
-  .liveHome { padding-bottom:13px; }
+  .liveHome { padding-bottom:12px; }
 }
 /* On a phone with no drawn status bar the source screen starts 16 px down and the header 6 px above that (`.screen`, `-mt-1.5`). */
 @media (max-width:639px) {
   .liveHome { padding-top:10px; }
 }
+/* The landing's "Try the App" handset is a 390 px iframe, so the rules above read it as a phone; it draws the status bar
+   (56 px) and lifts the tab bar like the desktop handset, so Home is laid out as there: the header at 56 (source
+   `--statusbar-h` 54 + `--screen-pt` 8 - 6) and the tiles ending at 742. */
+:global(html[data-landing-embed="framed"]) .liveHome { padding-top:0; padding-bottom:12px; }
 /* The short layout's tiles (source `[data-fit='short'] > .home-shortcuts.hc-sm`). */
 .liveHome[data-fit="short"] .tile { gap:0; padding:2px 4px 3px; }
 .liveHome[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
@@ -255,3 +263,11 @@
 .tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }
 /* The Vault tile is dark: its shimmer is a light veil rather than the grey one used on white cards. */
 .tile .tileValueSkeleton { background: linear-gradient(90deg, #ffffff26 0%, #ffffff59 50%, #ffffff26 100%); background-size: 200% 100%; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .notificationDot { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .liveGuest a { color: var(--sl-ink); }
+:global([data-theme="dark"]) .causeTile { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .update button:last-child { color: var(--sl-sub); }
+:global([data-theme="dark"]) .xlmIcon { color: var(--sl-sub); }
+:global([data-theme="dark"]) .priceSource b { color: var(--sl-sub); }

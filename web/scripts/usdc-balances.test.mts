@@ -10,6 +10,7 @@ import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import type { AvailableBalance } from "../lib/available-balance.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const { Asset, Networks, StrKey } = sdk;
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -19,7 +20,7 @@ const compile = (path: string) => ts.transpileModule(source(path), {
 function load<T>(path: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
   const exports = {} as T;
   runInNewContext(compile(path), { exports, BigInt, ...globals, require(name: string) {
-    assert.ok(name in dependencies, `Unexpected dependency ${name} in ${path}`);
+    if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name} in ${path}`);
     return dependencies[name];
   } });
   return exports;

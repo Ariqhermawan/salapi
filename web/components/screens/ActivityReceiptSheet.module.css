@@ -10,7 +10,7 @@
   border: 0;
   border-radius: 24px 24px 0 0;
   overflow: hidden;
-  background: #fff;
+  background: var(--sl-surface);
   color: #162746;
   box-shadow: 0 18px 60px #0c1a3940;
   font-family: var(--font-geist-sans), sans-serif;
@@ -89,8 +89,7 @@
   padding: 0 20px 7px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: #ccd7e8 transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .hero {
@@ -501,3 +500,35 @@
     max-width: 8ch;
   }
 }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .dialog { color: var(--sl-ink); }
+:global([data-theme="dark"]) .header::before { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .close, :global([data-theme="dark"]) .copy { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .close { color: var(--sl-sub); }
+:global([data-theme="dark"]) .copy { color: var(--sl-primary-ink); }
+@media (hover: hover) and (pointer: fine) { :global([data-theme="dark"]) .close:hover, :global([data-theme="dark"]) .copy:hover { background-color: var(--sl-tint); } }
+:global([data-theme="dark"]) .hero { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .received { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .direction, :global([data-theme="dark"]) .contractIcon { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .received .direction { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .network, :global([data-theme="dark"]) .selfBadge { background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .amountLabel, :global([data-theme="dark"]) .quoteTime { color: var(--sl-sub); }
+:global([data-theme="dark"]) .hero .estimate { color: var(--sl-sub); }
+:global([data-theme="dark"]) .recorded { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .recorded time { color: var(--sl-sub); }
+:global([data-theme="dark"]) .participant + .participant { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .participantIdentity > span, :global([data-theme="dark"]) .shortAddress { color: var(--sl-sub); }
+:global([data-theme="dark"]) .fee { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .fee p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .hash { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .hash div > span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .copyStatus { color: var(--sl-sub); }
+:global([data-theme="dark"]) .advanced summary small, :global([data-theme="dark"]) .advanced p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .chevron { color: var(--sl-sub); }
+:global([data-theme="dark"]) .technical { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .technical dt { color: var(--sl-sub); }
+:global([data-theme="dark"]) .footer { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .purposeLink { border-color: var(--sl-line); }
+@media (hover: hover) and (pointer: fine) { :global([data-theme="dark"]) .purposeLink:hover { background-color: var(--sl-tint); } }
+:global([data-theme="dark"]) .footer p { color: var(--sl-sub); }

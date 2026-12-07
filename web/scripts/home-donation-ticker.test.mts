@@ -13,6 +13,7 @@ import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as liveTicker from "../lib/ui/live-ticker.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const transpile = (path: string) => ts.transpileModule(read(path), {
@@ -50,6 +51,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
       if (name === "@/lib/ui/cause-amounts") return amounts;
       if (name === "@/lib/ui/live-ticker") return liveTicker;
       if (name === "./HomeDonationTicker.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw new Error(`Unexpected ticker dependency: ${name}`);
     },
   });
@@ -221,7 +223,7 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(css, /@keyframes liveSlide \{ to \{ transform: translateX\(-50%\); \} \}/);
   assert.match(css, /\.item \{[^}]*height: 48px;[^}]*gap: 8px; padding: 0 0 0 14px;[^}]*font-size: 14px;[^}]*line-height: 20px;[^}]*transition: scale 150ms ease-out;/);
   assert.match(css, /\.item:active \{ scale: \.96; \}/);
-  assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: #ebebeb;/);
+  assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: var\(--sl-fill\);/);
   assert.match(css, /\.thumb \{ flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; \}/);
   assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
   assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
@@ -238,12 +240,14 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(reduced, /\.item \{ transition: none; \}/);
 });
 
-test("Home reads the strip only after its own data has settled, and keeps it with the catalog it was read for", () => {
+test("Home reads the strip as soon as the picks are known, beside the wallet card, and keeps it with its catalog", () => {
   const page = read("../app/page.tsx");
-  const effect = page.slice(page.indexOf("useEffect(() => {\n    if (catalog.status"), page.indexOf("return <PrototypeHomeScreen liveData"));
+  const effect = page.slice(page.indexOf("useEffect(() => {\n    if (catalog.status"), page.indexOf("// Once Home has settled"));
   assert.match(effect, /if \(catalog\.status !== "ready"\) return;/);
-  assert.match(effect, /const cancel = whenScreenSettled\(\(\) => \{\s*readHomeRecentDonations\(open, request\.signal\)/);
-  assert.match(effect, /return \(\) => \{ cancel\(\); request\.abort\(\); \};/);
+  // A public GET: it never waited on the wallet card's Server Action, so it no longer waits for the screen to settle.
+  assert.doesNotMatch(effect, /whenScreenSettled/);
+  assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(open, request\.signal\)/);
+  assert.match(effect, /return \(\) => \{ request\.abort\(\); \};/);
   assert.match(page, /recentDonations: recent\?\.catalog === catalog \? recent\.donations : null,/);
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);

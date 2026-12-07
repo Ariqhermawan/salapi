@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  DEFAULT_THEME_CHOICE, THEME_BOOT_SCRIPT, THEME_CHOICES, THEME_COLOR, THEME_KEY, isOfferedThemeChoice, isThemeChoice, resolveTheme,
+  DEFAULT_THEME_CHOICE, THEME_BOOT_SCRIPT, THEME_CHOICES, THEME_COLOR, THEME_KEY, isThemeChoice, resolveTheme,
   serverTheme, themeChoiceFromCookies, themeChoiceName, themeCookie,
 } from "../lib/ui/theme.ts";
 import {
@@ -13,9 +13,9 @@ import {
   useThemeChoice, watchThemeRoot,
 } from "../lib/ui/theme-store.ts";
 
-// The look in You › Appearance (lib/ui/theme.ts, lib/ui/theme-store.ts), after the v4.2 source's src/state/theme.ts,
-// held to Light only (CLAUDE.md §2, plan-v42.md "Mode visual"): Device and Dark are listed but not offered, a dark phone
-// changes nothing, and a Dark or Device choice kept by an earlier build reads as, and is rewritten to, Light.
+// The look chosen in You › Appearance (lib/ui/theme.ts, lib/ui/theme-store.ts), after the v4.2 source's
+// src/state/theme.ts: Device follows the phone live, Light and Dark hold, the pick is kept in localStorage and in a
+// cookie the server reads, and nobody who never chose sees anything but Light.
 
 type Listener = (event: { matches: boolean }) => void;
 
@@ -110,37 +110,36 @@ beforeEach(() => {
   for (const name of GLOBALS) delete g[name];
 });
 
-test("Light only (CLAUDE.md §2): every choice comes to Light, and only Light is offered", () => {
-  for (const choice of ["device", "light", "dark"] as const) for (const deviceDark of [true, false]) {
-    assert.equal(resolveTheme(choice, deviceDark), "light", `${choice} on a ${deviceDark ? "dark" : "light"} phone`);
-  }
+test("a choice comes to a theme: Device follows the phone, Light and Dark hold", () => {
+  assert.equal(resolveTheme("device", true), "dark");
+  assert.equal(resolveTheme("device", false), "light");
+  assert.equal(resolveTheme("light", true), "light");
+  assert.equal(resolveTheme("dark", false), "dark");
   assert.deepEqual(THEME_CHOICES.map(option => option.id), ["device", "light", "dark"], "the source's order");
-  assert.deepEqual(THEME_CHOICES.filter(option => option.available).map(option => option.id), ["light"]);
-  assert.equal(isOfferedThemeChoice("light"), true);
-  for (const value of ["device", "dark", "", "system", null, undefined]) assert.equal(isOfferedThemeChoice(value), false, String(value));
   assert.equal(themeChoiceName("device"), "themeDevice");
   assert.equal(themeChoiceName("dark"), "themeDark");
-  assert.equal(DEFAULT_THEME_CHOICE, "light");
+  assert.equal(DEFAULT_THEME_CHOICE, "light", "nobody who never chose sees a change");
   for (const value of ["device", "light", "dark"]) assert.ok(isThemeChoice(value));
   for (const value of ["", "Dark", "system", null, undefined, 1]) assert.equal(isThemeChoice(value), false, String(value));
 });
 
-test("the server renders Light whatever the cookie holds", () => {
-  assert.equal(themeChoiceFromCookies("a=1; salapi-theme=light; b=2"), "light");
-  assert.equal(themeChoiceFromCookies("a=1; salapi-theme=dark; b=2"), null, "Dark is not offered");
-  assert.equal(themeChoiceFromCookies("salapi-theme=device"), null, "Device is not offered");
-  assert.equal(themeChoiceFromCookies("xsalapi-theme=light"), null, "only the exact name");
+test("the server reads the choice from the cookie and renders Light for anything else", () => {
+  assert.equal(themeChoiceFromCookies("a=1; salapi-theme=dark; b=2"), "dark");
+  assert.equal(themeChoiceFromCookies("salapi-theme=device"), "device");
+  assert.equal(themeChoiceFromCookies("xsalapi-theme=dark"), null, "only the exact name");
   assert.equal(themeChoiceFromCookies("salapi-theme=midnight"), null);
   assert.equal(themeChoiceFromCookies(""), null);
   assert.equal(themeChoiceFromCookies(null), null);
-  for (const cookie of [undefined, "dark", "light", "device", "<script>"]) {
-    assert.deepEqual(serverTheme(cookie), { choice: "light", theme: "light" }, String(cookie));
-  }
+  assert.deepEqual(serverTheme(undefined), { choice: "light", theme: "light" });
+  assert.deepEqual(serverTheme("dark"), { choice: "dark", theme: "dark" });
+  assert.deepEqual(serverTheme("light"), { choice: "light", theme: "light" });
+  assert.deepEqual(serverTheme("device"), { choice: "device", theme: "light" }, "the server cannot see the phone");
+  assert.deepEqual(serverTheme("<script>"), { choice: "light", theme: "light" });
 });
 
 test("the cookie is a year-long, site-wide preference, Secure on https", () => {
-  assert.equal(themeCookie("light", false), "salapi-theme=light; Path=/; Max-Age=31536000; SameSite=Lax");
-  assert.equal(themeCookie("light", true), "salapi-theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
+  assert.equal(themeCookie("dark", false), "salapi-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax");
+  assert.equal(themeCookie("device", true), "salapi-theme=device; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
   assert.doesNotMatch(themeCookie("light", true), /HttpOnly/, "the boot script reads it before paint");
 });
 
@@ -159,71 +158,86 @@ test("with nothing kept the app is Light, even on a dark phone", () => {
   assert.equal(browser.store.size, 0, "reading never writes");
 });
 
-test("Light is kept in localStorage and the cookie and applied to <html>; Dark and Device are refused", () => {
+test("a pick is kept in localStorage and the cookie, applied to <html> and the metas at once", () => {
   const browser = install(fakeBrowser({ https: true }));
   let calls = 0;
   const stop = subscribeTheme(() => { calls += 1; });
   setThemeChoice("dark");
-  setThemeChoice("device");
-  assert.equal(calls, 0, "a look the app does not offer changes nothing");
-  assert.equal(browser.store.size, 0);
-  assert.equal(browser.setCookies.length, 0);
+  assert.equal(browser.store.get(THEME_KEY), "dark");
+  assert.equal(browser.jar.get(THEME_KEY), "dark");
+  assert.match(browser.setCookies.at(-1)!, /^salapi-theme=dark; Path=\/; Max-Age=31536000; SameSite=Lax; Secure$/);
+  assert.equal(browser.attrs.get("data-theme"), "dark");
+  assert.equal(browser.attrs.get("data-theme-choice"), "dark");
+  assert.equal(browser.attrs.has("data-switching"), false, "transitions come back after the swap");
+  assert.equal(browser.metas[0].get("content"), THEME_COLOR.dark);
+  assert.deepEqual(themeSnapshot(), { choice: "dark", theme: "dark" });
+  assert.equal(calls, 1, "the You row and the picker re-render");
   setThemeChoice("light");
-  assert.equal(browser.store.get(THEME_KEY), "light");
-  assert.match(browser.setCookies.at(-1)!, /^salapi-theme=light; Path=\/; Max-Age=31536000; SameSite=Lax; Secure$/);
   assert.equal(browser.attrs.get("data-theme"), "light");
-  assert.equal(browser.attrs.get("data-theme-choice"), "light");
   assert.equal(browser.metas[0].get("content"), THEME_COLOR.light);
-  assert.deepEqual(themeSnapshot(), { choice: "light", theme: "light" });
-  assert.equal(calls, 1);
   stop();
 });
 
-test("a dark phone never turns the app Dark", () => {
+test("Device follows the phone live, and stops following once Light or Dark is picked", () => {
   const browser = install(fakeBrowser({ dark: false }));
   const stop = subscribeTheme(() => {});
   setThemeChoice("device");
+  assert.equal(browser.attrs.get("data-theme"), "light");
   browser.flip(true);
-  assert.equal(browser.attrs.get("data-theme") ?? "light", "light");
-  assert.deepEqual(themeSnapshot(), { choice: "light", theme: "light" });
+  assert.equal(browser.attrs.get("data-theme"), "dark");
+  assert.deepEqual(themeSnapshot(), { choice: "device", theme: "dark" });
+  assert.equal(browser.metas[0].get("content"), THEME_COLOR.dark);
+  browser.flip(false);
+  assert.equal(browser.attrs.get("data-theme"), "light");
+  setThemeChoice("dark");
+  browser.flip(false);
+  assert.equal(browser.attrs.get("data-theme"), "dark", "Dark holds whatever the phone says");
   stop();
+  assert.equal(browser.media.listeners.size, 0, "the last subscriber lets go of the phone");
 });
 
-test("a Dark or Device choice kept by an earlier build reads as Light", () => {
-  install(fakeBrowser({ kept: "dark", cookie: "salapi-theme=dark" }));
-  assert.equal(readThemeChoice(), "light");
-  install(fakeBrowser({ kept: "device", dark: true }));
-  assert.deepEqual(themeSnapshot(), { choice: "light", theme: "light" });
+test("a kept choice wins over the cookie; the cookie still carries a choice localStorage lost", () => {
+  install(fakeBrowser({ kept: "dark", cookie: "salapi-theme=light" }));
+  assert.equal(readThemeChoice(), "dark");
   install(fakeBrowser({ cookie: "salapi-theme=device" }));
-  assert.equal(readThemeChoice(), "light");
-  install(fakeBrowser({ kept: "light", cookie: "salapi-theme=dark" }));
-  assert.equal(readThemeChoice(), "light");
+  assert.equal(readThemeChoice(), "device");
+  install(fakeBrowser({ kept: "sepia", cookie: "salapi-theme=dark" }));
+  assert.equal(readThemeChoice(), "dark", "a value this build cannot offer is no choice");
 });
 
-test("another tab's Dark does not carry over", () => {
+test("a private window still holds the pick for the visit", () => {
+  const browser = install(fakeBrowser({ storage: false, cookie: "salapi-theme=dark" }));
+  assert.equal(readThemeChoice(), "dark");
+  setThemeChoice("light");
+  assert.equal(browser.jar.get(THEME_KEY), "light");
+  assert.equal(browser.attrs.get("data-theme"), "light");
+  assert.deepEqual(themeSnapshot(), { choice: "light", theme: "light" });
+});
+
+test("another tab's pick carries over", () => {
   const browser = install(fakeBrowser());
   const stop = subscribeTheme(() => {});
   browser.storageEvent(THEME_KEY, "dark");
-  browser.storageEvent(THEME_KEY, "device");
-  assert.equal(browser.attrs.has("data-theme"), false, "nothing applied");
-  browser.storageEvent(THEME_KEY, "light");
-  assert.equal(browser.attrs.get("data-theme"), "light");
+  assert.equal(browser.attrs.get("data-theme"), "dark");
+  browser.storageEvent("other-key", "light");
+  browser.storageEvent(THEME_KEY, "neon");
+  assert.equal(browser.attrs.get("data-theme"), "dark", "only the theme key, only a real choice");
   stop();
 });
 
-test("ThemeController puts <html> and the metas back on Light", () => {
+test("ThemeController keeps <html> and the metas on the theme in effect", () => {
   const browser = install(fakeBrowser({ kept: "dark" }));
-  // As an earlier build left it.
-  browser.attrs.set("data-theme", "dark");
-  browser.attrs.set("data-theme-choice", "dark");
-  browser.metas[0].set("content", THEME_COLOR.dark);
+  // As the server rendered it from a cookie that lagged behind localStorage.
+  browser.attrs.set("data-theme", "light");
+  browser.attrs.set("data-theme-choice", "light");
   const stop = watchThemeRoot();
-  assert.equal(browser.attrs.get("data-theme"), "light");
-  assert.equal(browser.attrs.get("data-theme-choice"), "light");
-  assert.equal(browser.metas[0].get("content"), THEME_COLOR.light);
-  browser.attrs.set("data-theme", "dark");
+  assert.equal(browser.attrs.get("data-theme"), "dark");
+  assert.equal(browser.attrs.get("data-theme-choice"), "dark");
+  assert.equal(browser.metas[0].get("content"), THEME_COLOR.dark, "settled once React owns the metas");
+  // A server re-render of the root layout writes the cookie's theme back.
+  browser.attrs.set("data-theme", "light");
   browser.observers.forEach(callback => callback());
-  assert.equal(browser.attrs.get("data-theme"), "light");
+  assert.equal(browser.attrs.get("data-theme"), "dark");
   stop();
   assert.equal(browser.observers.length, 0);
 });
@@ -236,7 +250,7 @@ function boot(browser: Browser) {
   });
 }
 
-test("the boot script puts <html> on Light before the first paint and clears a kept Dark or Device", () => {
+test("the boot script settles the theme before the first paint", () => {
   let browser = fakeBrowser({ dark: true });
   boot(browser);
   assert.equal(browser.attrs.get("data-theme"), "light", "never chose: Light, even on a dark phone");
@@ -245,23 +259,17 @@ test("the boot script puts <html> on Light before the first paint and clears a k
 
   browser = fakeBrowser({ dark: true, cookie: "salapi-theme=device" });
   boot(browser);
-  assert.equal(browser.attrs.get("data-theme"), "light", "Device on a dark phone stays Light");
-  assert.equal(browser.jar.get(THEME_KEY), "light", "the cookie is turned back to Light");
+  assert.equal(browser.attrs.get("data-theme"), "dark", "Device on a dark phone");
 
   browser = fakeBrowser({ dark: false, kept: "dark", https: true });
   boot(browser);
-  assert.equal(browser.attrs.get("data-theme"), "light");
-  assert.equal(browser.store.get(THEME_KEY), "light", "localStorage is turned back to Light");
-  assert.equal(browser.jar.get(THEME_KEY), "light");
+  assert.equal(browser.attrs.get("data-theme"), "dark");
+  assert.equal(browser.jar.get(THEME_KEY), "dark", "the cookie catches up, so the next server render agrees");
   assert.match(browser.setCookies[0], /; Secure$/);
 
   browser = fakeBrowser({ storage: false, cookie: "salapi-theme=dark" });
   boot(browser);
-  assert.equal(browser.attrs.get("data-theme"), "light", "a private window too");
-
-  browser = fakeBrowser({ kept: "light", cookie: "salapi-theme=light" });
-  boot(browser);
-  assert.equal(browser.setCookies.length, 0, "Light kept: nothing written");
+  assert.equal(browser.attrs.get("data-theme"), "dark", "a private window uses the cookie");
 
   browser = fakeBrowser({ kept: "dark" });
   boot(browser);
@@ -275,14 +283,14 @@ test("the boot script survives a browser without matchMedia or storage", () => {
   assert.doesNotThrow(() => runInNewContext(THEME_BOOT_SCRIPT, {}));
 });
 
-test("the server and hydration render Light in You › Appearance, whatever the cookie held", () => {
+test("the server and hydration render the cookie's choice in You › Appearance", () => {
   function Probe() {
     const { choice, theme } = useThemeChoice();
     return React.createElement("span", null, `${choice}:${theme}`);
   }
   assert.equal(renderToStaticMarkup(React.createElement(Probe)), "<span>light:light</span>");
-  for (const choice of ["dark", "device", "light"] as const) {
-    assert.equal(renderToStaticMarkup(React.createElement(ThemeChoiceProvider, { choice }, React.createElement(Probe))), "<span>light:light</span>");
+  for (const [choice, out] of [["dark", "dark:dark"], ["device", "device:light"], ["light", "light:light"]] as const) {
+    assert.equal(renderToStaticMarkup(React.createElement(ThemeChoiceProvider, { choice }, React.createElement(Probe))), `<span>${out}</span>`);
   }
 });
 

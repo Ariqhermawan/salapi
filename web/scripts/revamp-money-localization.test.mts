@@ -29,6 +29,7 @@ import * as adminHost from "../lib/admin-host.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -38,6 +39,7 @@ const compile = (path: string, jsx = false) => ts.transpileModule(readFileSync(n
 const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
 runInNewContext(compile("../lib/usdc.ts"), { exports: usdcModule, URLSearchParams, require(name: string) {
   if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+  if (instantTapStub(name)) return instantTapStub(name);
   throw Error(`Unexpected USDC helper dependency ${name}`);
 } });
 const { STELLAR_TESTNET_USDC, usdcPaymentRequestUri } = usdcModule;
@@ -144,7 +146,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (dependency === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
-      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
+      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: () => null };
+      if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
@@ -161,6 +164,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
       if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
+      if (dependency === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (dependency === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) };
@@ -205,6 +209,14 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity() { throw Error("Live reads forbidden in local preview"); } };
       if (dependency === "@/lib/ui/watchWalletActivity") return { watchWalletActivity() { throw Error("Live streams forbidden in local preview"); } };
       if (dependency.endsWith(".module.css")) return { default: {} };
+      // Receive's GET (app/api/account/receive) answers what its action answers, as the route wraps it.
+      if (dependency === "@/lib/ui/private-read") return { readReceiveState: async (owner: string) => {
+        calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read");
+        const details = await options.receiveAccount() as { ok: boolean; code?: string; account?: { ownerId: string; address: string | null } };
+        if (details.ok && details.account?.address) throw Error("Unexpected real wallet read");
+        return details.ok ? { ok: true, ownerId: details.account!.ownerId ?? owner, details, usdc: null } : { ok: false, code: details.code };
+      } };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw Error(`Unstubbed screen dependency: ${dependency}`);
     },
   });

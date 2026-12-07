@@ -48,6 +48,18 @@ function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie =
   return !adminHost && (googleWebClientId() !== "" || harness);
 }
 
+// GA4 and the Meta Pixel (lib/analytics, components/ThirdPartyAnalytics): their hosts only when their ids are set.
+function analyticsSources(directive: "script" | "connect" | "img"): string {
+  const ga = /^G-[A-Z0-9]{4,20}$/.test((process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "").trim());
+  const meta = /^\d{6,20}$/.test((process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "").trim());
+  const sources = {
+    script: [ga && "https://www.googletagmanager.com", meta && "https://connect.facebook.net"],
+    connect: [ga && "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com", meta && "https://www.facebook.com"],
+    img: [ga && "https://www.google-analytics.com", meta && "https://www.facebook.com"],
+  }[directive].filter(Boolean);
+  return sources.length ? " " + sources.join(" ") : "";
+}
+
 function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
   const isDev = process.env.NODE_ENV === "development";
   const isKycRoute = pathname === "/you/kyc-tier";
@@ -76,11 +88,11 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
     // is dev-only (React's error overlay uses eval); production never gets it,
     // matching the previous policy.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gis("client")}${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gis("client")}${analyticsSources("script")}${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com${gis("style")}`,
-    `img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com${storageOrigin ? " " + storageOrigin : ""}`,
+    `img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com${storageOrigin ? " " + storageOrigin : ""}${analyticsSources("img")}`,
     "font-src 'self' https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");
@@ -117,6 +129,15 @@ export async function proxy(request: NextRequest) {
   // Public account photos (the image and the batch lookup) read no cookie and render no HTML: no session refresh (an
   // Auth round trip in front of every avatar, even one the edge has cached) and no CSP.
   if (/^\/api\/public\/account-photo(?:s$|\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
+  // The old /profiles directory alias goes straight on from here, before the session refresh and without rendering
+  // the app shell (perf round 4). Same targets as app/profiles/page.tsx, which stays as the fallback; temporary (307).
+  if (request.nextUrl.pathname === "/profiles" && adminRoute !== "admin") {
+    const target = request.nextUrl.clone();
+    const ngo = request.nextUrl.searchParams.get("type") === "ngo";
+    target.pathname = ngo ? "/vault" : "/causes";
+    target.search = ngo ? "?cat=all" : "";
+    return NextResponse.redirect(target, 307);
+  }
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
   const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
@@ -200,8 +221,12 @@ export async function proxy(request: NextRequest) {
   // data only, no session read, some cached at the edge) and static files from
   // public/ need no session either, so they skip the Auth round trip too. Their
   // CSP handling above is unchanged.
+  // getClaims, not getUser: it refreshes an expired session exactly as getUser did (through the cookie session), but
+  // verifies a current access token against the project's cached signing keys instead of an Auth server round trip in
+  // front of every page, prefetch and Server Action. With a symmetric (HS256) key it falls back to getUser itself.
+  // Nothing here authorizes: every server read and write still checks its own owner with getUser.
   if (!request.nextUrl.pathname.startsWith("/auth/") && !skipsSessionRefresh(request.nextUrl.pathname)) {
-    await supabase.auth.getUser();
+    await supabase.auth.getClaims();
   }
   return response;
 }

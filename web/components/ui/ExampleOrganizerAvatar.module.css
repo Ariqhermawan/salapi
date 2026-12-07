@@ -4,3 +4,6 @@
 .person img { object-fit: cover; }
 .logo { border-radius: 13px; background: #fff8e7; }
 .logo img { object-fit: contain; padding: 4px; box-sizing: border-box; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .avatar { color: var(--sl-sub); background-color: var(--sl-tint); border-color: var(--sl-line); }

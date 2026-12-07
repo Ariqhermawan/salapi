@@ -1,4 +1,4 @@
-.feed { margin-top: 16px; border: 1px solid #dfe7f3; border-radius: 22px; padding: 20px 18px 16px; background: #fff; color: #0c1730; }
+.feed { margin-top: 16px; border: 1px solid #dfe7f3; border-radius: 22px; padding: 20px 18px 16px; background: var(--sl-surface); color: #0c1730; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .header h3 { margin: 0; font-size: 22px; font-weight: 750; line-height: 1.2; letter-spacing: -.5px; }
 .feed .header p, .feed .status, .feed .empty p, .feed .error p, .feed .privacy p { margin: 7px 0 0; color: #586985; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -78,3 +78,31 @@
   .feed .comment { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .detailsAction svg { transition: none; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .feed { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .feed .header p, :global([data-theme="dark"]) .feed .status, :global([data-theme="dark"]) .feed .empty p, :global([data-theme="dark"]) .feed .error p, :global([data-theme="dark"]) .feed .privacy p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .refresh { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .refresh:hover { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .feed .count { color: var(--sl-sub); }
+:global([data-theme="dark"]) .dateHeading { background-color: var(--sl-tint); color: var(--sl-sub); }
+:global([data-theme="dark"]) .entry:not(:last-child)::before { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .avatar { color: var(--sl-sub); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .anonymousAvatar { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .anonymousShield { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .identity time, :global([data-theme="dark"]) .timeSeparator { color: var(--sl-sub); }
+:global([data-theme="dark"]) .feed .donation { color: var(--sl-ink); }
+:global([data-theme="dark"]) .estimate { color: var(--sl-sub); }
+:global([data-theme="dark"]) .feed .comment { background-color: var(--sl-tint); color: var(--sl-ink); }
+:global([data-theme="dark"]) .detailsAction { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .detailsContent { border-color: var(--sl-line); background-color: var(--sl-surface); }
+:global([data-theme="dark"]) .feed .marketReference { color: var(--sl-sub); }
+:global([data-theme="dark"]) .identityHidden { color: var(--sl-sub); }
+:global([data-theme="dark"]) .address { color: var(--sl-sub); }
+:global([data-theme="dark"]) .receipt { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .feed .marketNote { border-top-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .empty, :global([data-theme="dark"]) .error { border-color: var(--sl-line); background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .error { border-color: var(--sl-line); background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .error button, :global([data-theme="dark"]) .more { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .privacy { color: var(--sl-sub); }
+:global([data-theme="dark"]) .privacy summary { color: var(--sl-sub); }

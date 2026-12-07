@@ -6,6 +6,7 @@ import ts from "typescript";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -76,6 +77,13 @@ function setup(options: Options = {}) {
           return options.handle === undefined ? "fixture_user" : options.handle;
         },
       };
+      // The @username read through lib/server/walletUsername.ts reaches the same registry stub.
+      if (name === "@/lib/server/walletUsername") return { forgetWalletUsername() {}, async walletUsernameOf(address: string) {
+        calls.handles.push(clone(["readonly-registry", "username_of", [address]]));
+        if (options.handleThrows) throw options.handleThrows;
+        return options.handle === undefined ? "fixture_user" : options.handle;
+      } };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected account-details dependency ${name}`);
     },
   });

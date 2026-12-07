@@ -7,6 +7,7 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
+import { PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
 
 const PHOTO_CHANGED = "salapi:account-photo-changed";
 type PhotoState = { status: "loading" | "ready" | "error"; profile: AccountPhoto | null; code: AccountPhotoCode | null };
@@ -34,6 +35,14 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
     if (!enabled || !active.current || !requestedOwner || ownerTransitionPending.current
       || (inFlight.current && mutationOwner.current === requestedOwner)) return;
     const request = ++version.current;
+    // The profile this tab last read for this owner (memory only, never storage) shows while it is read again.
+    rememberOwner(requestedOwner);
+    const kept = readCached<AccountPhoto>(requestedOwner, PRIVATE_KEYS.photo)?.value;
+    if (kept?.ownerId === requestedOwner) {
+      owner.current = requestedOwner;
+      setState(current => current.status === "ready" && current.profile?.ownerId === requestedOwner ? current
+        : { status: "ready", profile: kept, code: kept.warning ?? null });
+    }
     try {
       const result = await readAccountPhotoClient();
       if (!active.current || request !== version.current || authOwner.current !== requestedOwner) return;
@@ -46,13 +55,15 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
           return;
         }
         owner.current = result.profile.ownerId;
+        writeCached(requestedOwner, PRIVATE_KEYS.photo, result.profile, { persist: false });
         setState({ status: "ready", profile: result.profile, code: result.profile.warning ?? null });
       } else {
         owner.current = null;
         setState({ status: result.code === "unauthenticated" ? "ready" : "error", profile: null, code: result.code });
       }
     } catch {
-      if (!active.current || request !== version.current) return;
+      // A failed refresh keeps the profile already shown for this owner.
+      if (!active.current || request !== version.current || kept?.ownerId === requestedOwner) return;
       owner.current = null;
       setState({ status: "error", profile: null, code: "unavailable" });
     }
@@ -106,7 +117,10 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
             if (window.location.pathname === "/signin") return;
             window.location.reload();
           }, 0);
-        } else if (nextOwner) {
+        } else if (nextOwner && (previousOwner !== nextOwner || event === "USER_UPDATED")) {
+          // The SDK reports one page load's session more than once (SIGNED_IN, then INITIAL_SESSION; a token refresh
+          // later). Only a new owner or a changed user reads again: a second read of the same owner superseded the
+          // first and made the avatar wait for both.
           queueMicrotask(() => { if (active.current && !disposed) void reload(); });
         }
       });
@@ -156,6 +170,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
         setState({ status: "error", profile: null, code: "account_changed" });
         setMessage("account_changed"); return;
       }
+      writeCached(expectedOwner, PRIVATE_KEYS.photo, result.profile, { persist: false });
       setState({ status: "ready", profile: result.profile, code: result.profile.warning ?? null });
       setMessage(kind);
       // Only invalidate other mounted readers. No token, URL or private photo

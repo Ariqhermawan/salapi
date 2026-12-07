@@ -19,14 +19,23 @@
 .sheet { display:grid; gap:11px; width:min(100%,500px); max-height:88dvh; overflow-y:auto; box-sizing:border-box; padding:10px 18px calc(20px + env(safe-area-inset-bottom)); border-radius:26px 26px 0 0; background:#171717; color:#fff; box-shadow:0 -12px 32px #0005; }
 .handle { display:block; width:36px; height:4px; margin:0 auto 4px; border-radius:5px; background:#5c5c5c; }
 .sheet h3 { margin:0; font-size:18px; font-weight:650; }
-.causeName { margin:0; color:#a3a3a3; font-size:12px; }
+.causeName { margin:0; color:var(--sl-soft); font-size:12px; }
 .starsPicker { display:flex; justify-content:center; gap:9px; padding:4px 0; }
 .starsPicker button { padding:2px; border:0; background:transparent; font-size:32px; color:#565656; cursor:pointer; }
 .starsPicker .starSelected { color:#f2b94b; }
-.comment { display:grid; gap:6px; color:#a3a3a3; font-size:11px; font-weight:600; }
+.comment { display:grid; gap:6px; color:var(--sl-soft); font-size:11px; font-weight:600; }
 .comment textarea { min-height:76px; box-sizing:border-box; padding:11px; border:1px solid #333; border-radius:12px; background:#1c1c1c; color:#fff; font:400 13px var(--font-geist-sans),sans-serif; resize:vertical; }
 .comment small { text-align:right; font-size:10px; }
-.sheet .disclosure { color:#a3a3a3; }
+.sheet .disclosure { color:var(--sl-soft); }
 .error { margin:0; color:#ffb4aa; font-size:11px; }
 .close { min-height:44px; border:1px solid #333; border-radius:999px; background:transparent; color:#ccc; font:600 12px inherit; cursor:pointer; }
 @media (prefers-reduced-motion:reduce) { .overlay,.sheet { scroll-behavior:auto; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .review { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .review p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .empty, :global([data-theme="dark"]) .eligibility, :global([data-theme="dark"]) .notice { color: var(--sl-sub); }
+:global([data-theme="dark"]) .eligibility a { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .rateButton { border-color: var(--sl-line); color: var(--sl-sub); }
+:global([data-theme="dark"]) .disclosure { color: var(--sl-sub); }
+:global([data-theme="dark"]) .starsPicker button { color: var(--sl-sub); }

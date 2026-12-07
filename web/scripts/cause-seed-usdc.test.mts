@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { CausePack } from "./seed/cause-pack.ts";
-import { USDC_COVER_ORGANIZERS, USDC_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertStableSinceFlip, assignUsdcOrganizers, planXlmCopies, usdcGoalUnits,
+import { USDC_EXTRA_ORGANIZERS, USDC_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertStableSinceFlip, assignUsdcOrganizers, planXlmCopies, usdcGoalUnits,
   usdcRunId, v3CopiesFromLog } from "./seed/plan.ts";
 import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, organizerPhotoState, parseSeedArgs, planCause,
   runOrganizers } from "./seed-cause-v2.mts";
@@ -12,27 +12,26 @@ import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, org
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
 const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const v3 = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
-const photoSlugs = pack.causes.filter(cause => cause.photos?.length).map(cause => cause.slug);
+const runSlugs = pack.causes.filter(cause => Object.hasOwn(USDC_ORGANIZERS, cause.slug)).map(cause => cause.slug);
 
-test("the USDC run is the 12 photo causes, one per simulation account, each fixed to its v2-55..66 organizer", () => {
-  assert.equal(photoSlugs.length, 12);
-  assert.deepEqual(Object.keys(USDC_ORGANIZERS).sort(), [...photoSlugs].sort());
+test("the USDC run is the 12 USDC_ORGANIZERS causes, one per simulation account, each fixed to its v2-55..66 organizer", () => {
+  assert.equal(runSlugs.length, 12);
+  assert.equal(Object.keys(USDC_ORGANIZERS).length, 12);
   const chosen = assignUsdcCauses(pack, null);
-  assert.deepEqual(chosen.map(item => item.slug), photoSlugs, "pack order, photo causes only");
+  assert.deepEqual(chosen.map(item => item.slug), runSlugs, "pack order, USDC_ORGANIZERS causes only");
   assert.equal(new Set(runOrganizers(chosen)).size, 12, "one cause per organizer");
   assert.equal(chosen.find(item => item.slug === "hue-physiotherapy")?.organizer, "patriciaaquino");
   // The XLM copy v2-55..66 of each cause has the same organizer as its USDC cause.
   for (const copy of XLM_COPIES.filter(item => Number(item.campaignId) >= 55))
     assert.ok(Object.values(USDC_ORGANIZERS).includes(copy.organizer), `${copy.organizer} organizes a USDC cause`);
-  // --only narrows the run; a cause without photos is never part of it; the run id follows the selection.
+  // --only narrows the run; a cause with no fixed v3 organizer is never part of it; the run id follows the selection.
   const two = assignUsdcCauses(pack, ["hue-physiotherapy", "garut-flood-cleanup"]);
   assert.deepEqual(two.map(item => item.organizer), ["patriciaaquino", "sintamaharani"]);
-  const drawnOnly = pack.causes.find(cause => !cause.photos?.length)!.slug;
-  assert.throws(() => assignUsdcCauses(pack, [drawnOnly]), /only causes with photos/);
+  assert.throws(() => assignUsdcCauses(pack, ["davao-first-aid-volunteers"]), /only causes with a fixed v3 organizer/);
   assert.match(usdcRunId(chosen), /^usdc-[0-9a-f]{8}$/);
   assert.equal(usdcRunId(chosen), usdcRunId(assignUsdcCauses(pack, null)));
   assert.notEqual(usdcRunId(chosen), usdcRunId(two));
-  assert.throws(() => assignUsdcOrganizers([{ slug: "new-cause", title: "t", category: "Medical", photos: [{}] }]), /no USDC organizer/);
+  assert.deepEqual(assignUsdcOrganizers([{ slug: "new-cause", title: "t", category: "Medical" }]), [], "a cause with no fixed organizer is left out");
 });
 
 test("--fresh copies already-published v3 causes on their own usdc-fresh run, so the 12-cause run log stays as it is", () => {
@@ -69,16 +68,17 @@ test("--unlist-v3 / --relist-v3 take v3 ids that a USDC seed run published, each
   assert.throws(() => v3CopiesFromLog(log, ["14"]), /two organizers/);
 });
 
-test("a v2-only story (drawn covers) joins v3 only when --only names it, on its own run id", () => {
+test("a v2-only story joins v3 only when --only names it, on its own run id, with its Gemini photos", () => {
   const river = "surabaya-river-cleanup";
-  assert.ok(USDC_COVER_ORGANIZERS[river] && Object.isFrozen(USDC_COVER_ORGANIZERS));
-  assert.ok(!pack.causes.find(cause => cause.slug === river)!.photos?.length, "a cover cause has no Gemini photos");
+  assert.ok(USDC_EXTRA_ORGANIZERS[river] && Object.isFrozen(USDC_EXTRA_ORGANIZERS));
+  assert.deepEqual(pack.causes.find(cause => cause.slug === river)!.photos.map(photo => photo.file),
+    [1, 2, 3].map(n => `photos/${river}-${n}.jpg`), "realistic photos, never drawn covers");
   // Without --only (and with --only naming photo causes) the 12-cause run is unchanged, so usdc-9ab022f2 resumes.
   const twelve = assignUsdcCauses(pack, null);
   assert.ok(!twelve.some(item => item.slug === river));
   assert.ok(!assignUsdcCauses(pack, ["hue-physiotherapy"]).some(item => item.slug === river));
   const only = assignUsdcCauses(pack, [river]);
-  assert.deepEqual(only.map(item => [item.slug, item.organizer]), [[river, USDC_COVER_ORGANIZERS[river]]]);
+  assert.deepEqual(only.map(item => [item.slug, item.organizer]), [[river, USDC_EXTRA_ORGANIZERS[river]]]);
   assert.notEqual(usdcRunId(only), usdcRunId(twelve));
 });
 
@@ -209,7 +209,7 @@ test("a v3 dry run goes through the app's own create path: v3 contract, USDC tok
     assert.match(plan.metadataUri, /^https:\/\/salapi\.app\/api\/public\/cause-campaign-v3\/metadata\//);
     assert.equal(plan.catalogAccepted, true);
     assert.equal(plan.create.photoCount, 3);
-    assert.equal(plan.imageSource, "photos");
+    assert.deepEqual(plan.uploads.map(file => file.file), [1, 2, 3].map(n => `photos/${cause.slug}-${n}.jpg`));
     // No "example" label anywhere a donor sees it: the on-chain title and summary are the pack's own text.
     assert.equal(plan.create.title, cause.title);
     assert.doesNotMatch(`${plan.create.title} ${plan.create.summary} ${plan.metadataJson}`, /\b(example|contoh|AI concept)\b/i);

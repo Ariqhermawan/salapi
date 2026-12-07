@@ -27,6 +27,7 @@ import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
 type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
@@ -123,7 +124,9 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/app/actions") return { walletState: mounted?.walletState ?? forbidden, myHandle: forbidden, topUpSandbox: forbidden, withdrawSandbox: forbidden, renameUsername: forbidden, registerUsername: forbidden };
       if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: mounted?.walletState ?? forbidden, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden };
       if (dependency === "@/app/account-actions") return { settingsHandle: forbidden };
+      if (dependency === "@/app/you-read-actions") return { youOverview: forbidden };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency: ${dependency}`);
     },
   });
@@ -173,15 +176,11 @@ for (const locale of LOCALES) {
     const appearance = render("AppearancePickerScreen", locale);
     // renderToStaticMarkup escapes the apostrophes these sentences contain.
     for (const key of ["appearance", "themeDevice", "themeDeviceSub", "themeLight", "themeDark"] as const) assert.ok(appearance.includes(c[key].replaceAll("'", "&#x27;")), key);
-    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark stay listed in the source's order");
-    // Light only (CLAUDE.md §2): Device and Dark are disabled and marked not available; Light is the one pick.
-    assert.match(appearance, /data-theme-option="device" disabled="" aria-disabled="true"/);
-    assert.match(appearance, /data-theme-option="dark" disabled="" aria-disabled="true"/);
-    assert.doesNotMatch(appearance, /data-theme-option="light" disabled/);
+    assert.equal([...appearance.matchAll(/<button[^>]*role="radio"/g)].length, 3, "Device, Light and Dark can all be picked");
     // Server render and hydration show the default, Light, as chosen; the kept choice follows after hydration.
     assert.match(appearance, /role="radio" aria-checked="true"[^>]*data-theme-option="light"/);
     assert.equal([...appearance.matchAll(/aria-checked="true"/g)].length, 1);
-    assert.equal(appearance.split(c.notAvailable).length - 1, 2, "Device and Dark are marked not available");
+    assert.ok(!appearance.includes(c.notAvailable), "no look is marked not available");
     const languages = render("LanguagePickerScreen", locale);
     for (const language of LOCALES) assert.ok(languages.includes(accountLanguageName(locale, language)));
     const currencies = render("CurrencyPickerScreen", locale);

@@ -23,7 +23,7 @@ import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
-import { readPublicCampaigns } from "@/lib/ui/public-read";
+import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
@@ -34,6 +34,7 @@ import { d4CardStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import { useT } from "@/components/I18nProvider";
+import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
@@ -53,7 +54,6 @@ type ProfileCause = {
 const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Completed" }, { key: "trust", label: "Trust" }] as const;
 // The D4 archive is read a page of 10 at a time; this organizer's legacy causes are gathered from up to 10 pages
 // in the background, so there is no "Load older causes" control (the source has none).
-const LEGACY_PAGES = 10;
 const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>> = {
   rate_limited: "Too many follow changes. Try again in a few minutes.", limit: "You can follow up to 500 organizers.",
 };
@@ -77,9 +77,11 @@ const amount = (stroops: bigint, prices: MarketPriceResult | null, unavailable: 
 const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)), estimate: false });
 
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en"): ProfileCause {
   const status = causeBrowseStatus(cause, now);
   const id = cause.version === "v1" ? cause.id : `v2-${cause.id}`;
+  // A seeded example cause reads in the viewer's language; any other cause as written.
+  const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location }, locale);
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
@@ -90,7 +92,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
     version: cause.version, href, raised, finished, proofDocumented: cause.proofDocumented,
     reportId: cause.version === "v2" ? `v2-${cause.id}` : cause.version === "v1" ? cause.id : undefined,
     card: {
-      id, title: cause.title, category: cause.category, organizer: `@${handle}`, place: cause.location, avatar: avatar ?? undefined,
+      id, title: text.title, category: cause.category, organizer: `@${handle}`, place: text.location, avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
       image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
@@ -228,20 +230,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     setLegacyLoading(true);
     setLegacyError(false);
     try {
+      // One request for this organizer's D4 causes, answered from the server's shared snapshot (owner request,
+      // 7 Dec 2026), instead of paging the whole D4 list here on every visit.
+      const result = await readPublicCreatorCampaigns(address);
+      if (!result.ok) throw new Error(result.error);
+      if (signal?.aborted) return;
       const found: LegacyCampaign[] = [];
-      let before = "0";
-      let clock = "0";
-      for (let page = 0; page < LEGACY_PAGES; page += 1) {
-        const result = await readPublicCampaigns(before);
-        if (!result.ok) throw new Error(result.error);
-        if (signal?.aborted) return;
-        clock = result.now;
-        found.push(...result.campaigns.filter(item => item.config.creator === address && !found.some(existing => existing.id === item.id)));
-        const last = result.campaigns.at(-1)?.id;
-        if (result.campaigns.length < 10 || !last || last === before) break;
-        before = last;
-      }
-      setLegacyClock(clock);
+      for (const item of result.campaigns) if (item.config.creator === address && !found.some(existing => existing.id === item.id)) found.push(item);
+      setLegacyClock(result.now);
       setLegacy(found);
     } catch {
       if (!signal?.aborted) setLegacyError(true);
@@ -290,7 +286,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
-    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl, dollarsOnly)) ?? []),
+    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl, dollarsOnly, locale)) ?? []),
     ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl, donationsClosed, dollarsOnly)),
   ];
   const running = causes.filter(cause => !cause.finished);
@@ -315,8 +311,10 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     ...(v2Reviews ?? []).map(review => ({ review, version: "v2" as const }))]
     .sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt));
   const reviewCount = writtenReviews.length + ratedCauses.length;
-  const reviewTitle = ({ review, version }: { review: OrganizerReview; version: "v1" | "v2" }) =>
-    profile?.causes.find(cause => cause.version === version && cause.id === review.causeId)?.title;
+  const reviewTitle = ({ review, version }: { review: OrganizerReview; version: "v1" | "v2" }) => {
+    const title = profile?.causes.find(cause => cause.version === version && cause.id === review.causeId)?.title;
+    return title && version === "v2" ? seedCauseTitle({ routeId: `v2-${review.causeId}` }, title, locale) : title;
+  };
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   const loading = Boolean(address) && organizer === null;
   const tally = { "": running.length, completed: completed.length, trust: 0 };
@@ -561,7 +559,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             {written ? <header><strong>{c(rest === 1 ? "{count} more confirmed donor rating" : "{count} more confirmed donor ratings", { count: rest })}</strong></header>
               : <header><strong>{c(cause.ratings.count === 1 ? "{count} confirmed donor rating" : "{count} confirmed donor ratings", { count: cause.ratings.count })}</strong>
                 <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>}
-            <Link href={`/cause/v2-${cause.id}?tab=reviews`}>{cause.title}</Link>
+            <Link href={`/cause/v2-${cause.id}?tab=reviews`}>{seedCauseTitle({ routeId: `v2-${cause.id}` }, cause.title, locale)}</Link>
           </article>)}
           {!reviewCount && profile?.reviews !== null && (loading ? <SkeletonRows label={c("Loading reviews…")} rows={1} />
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}

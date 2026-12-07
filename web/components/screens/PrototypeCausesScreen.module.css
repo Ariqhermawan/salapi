@@ -106,7 +106,7 @@
   flex: 1 1 0;
   padding: 0 4px;
   border-radius: 6px;
-  color: #a3a3a3;
+  color: var(--sl-soft);
   font-size: 16px;
   font-weight: 500;
   line-height: 24px;
@@ -148,7 +148,7 @@
   place-items: center;
   padding: 0;
   border-radius: 999px;
-  background: #fff;
+  background: var(--sl-surface);
   color: #0b0b0f;
   box-shadow: 0 1px 4px #00000040;
 }
@@ -357,3 +357,6 @@
 .skeletonArt { display: block; width: 32px; height: 32px; flex: none; border-radius: 50%; }
 .skeletonStrip { overflow: hidden; }
 .skeletonStrip > .smallCard { width: 166px; flex: none; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .save { color: var(--sl-ink); }

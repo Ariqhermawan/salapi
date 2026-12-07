@@ -13,12 +13,17 @@ import { formatLocal } from "../lib/ui/currency.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-activity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 function compileScreen(name: string) {
   const source = readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8");
   return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 }
 const compiled = compileScreen("ActivityScreen");
+// The real donation-cover rule (lib/vault-campaign-cover.ts), with an empty Circles catalog like the vaultCircleCover fixture.
+const coverRule = {} as { donationRowCover(context: unknown): string | null };
+runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-cover.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: coverRule, URL, require(name: string) { assert.equal(name, "./circles/seed"); return { SEED_CIRCLES: [] }; } });
 const compiledSheet = compileScreen("ActivityReceiptSheet");
 const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
@@ -142,7 +147,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
-      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null };
+      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
+      if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
       if (dependency === "@/lib/activity-receipt") return activityReceipt;
       if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
@@ -150,6 +156,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, localPreviewUsername: () => PREVIEW_WALLET.handle };
       if (dependency === "@/lib/local-preview-history") return { listPreviewTransfers: () => previewTransfers };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw Error(`Unexpected dependency: ${dependency}`);
     },
   });
@@ -955,4 +962,54 @@ test("value at the time: its words ship in en/tl/id/vi, and the row figure is th
     assert.ok(text(h.tree).includes(scope));
     h.unmount();
   }
+});
+
+// Source ActivityCard: only a donation sits on its cause's cover, and only the cover the server verified (context.coverSrc).
+const verifiedCover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
+const coverOf = (tree: Element, id: string) => {
+  const row = nodes(tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  return { cover: row.props["data-cover"], photos: nodes(row).filter(node => node.type === "MediaImg"), style: row.props.style };
+};
+test("a donation with a verified cover sits on it: a lazy photo under the card-colour wash, no CSS background", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const donation: WalletActivityItem = { ...item("25791987282128897:sac-0", "sent", "50000000"), context: {
+    type: "campaign-donation", contractId: "C" + "D".repeat(55), referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2, coverSrc: verifiedCover } };
+  h.historyRequests[0].deferred.resolve(pageResult([donation])); await h.flush();
+  const { cover, photos, style } = coverOf(h.tree, donation.id);
+  assert.equal(cover, ""); assert.equal(style, undefined);
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].props.src, verifiedCover); assert.equal(photos[0].props.loading, "lazy"); assert.equal(photos[0].props.alt, "");
+  assert.match(String(photos[0].props.sizes), /408px/);
+  const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
+  assert.ok(nodes(row).some(node => node.props.className === "activityCoverWash"));
+  assert.match(text(row), /^DonatedClean water for Barangay 7/);
+  h.unmount();
+});
+
+test("a donation without a verified cover stays plain, even when its title matches a cause", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const plain: WalletActivityItem = { ...item("25791987282128898:sac-0", "sent", "50000000"), context: {
+    type: "campaign-donation", contractId: "C" + "D".repeat(55), referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2 } };
+  h.historyRequests[0].deferred.resolve(pageResult([plain])); await h.flush();
+  assert.deepEqual(coverOf(h.tree, plain.id), { cover: undefined, photos: [], style: undefined });
+  h.unmount();
+});
+
+test("only donation rows get a cover, and only a safe https or site URL is drawn", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const contractId = "C" + "D".repeat(55);
+  const others = (["campaign-refund", "campaign-payout", "arisan-win", "disaster-contribution"] as const).map((type, index) => ({
+    ...item(`2579198728212890${index}:sac-0`, type === "disaster-contribution" ? "sent" as const : "received" as const),
+    context: { type, contractId, referenceId: type === "disaster-contribution" ? null : "4", title: "Clean water for Barangay 7", causeVersion: 2 as const, coverSrc: verifiedCover } } as WalletActivityItem));
+  const transfer = { ...item("25791987282128910:payment", "sent"), context: undefined };
+  h.historyRequests[0].deferred.resolve(pageResult([...others, transfer])); await h.flush();
+  for (const row of [...others, transfer]) assert.deepEqual(coverOf(h.tree, row.id), { cover: undefined, photos: [], style: undefined }, row.context?.type ?? "transfer");
+  h.unmount();
+  const gift = (coverSrc: unknown) => ({ type: "campaign-donation", contractId, referenceId: "4", title: "Clean water", causeVersion: 2, coverSrc });
+  for (const unsafe of ["javascript:alert(1)", "http://example.com/a.png", "//evil.example/a.png", "https://user:pw@example.com/a.png", 'https://example.com/a.png") , url("x', "https://example.com/a b.png", "", 7])
+    assert.equal(coverRule.donationRowCover(gift(unsafe)), null, String(unsafe));
+  assert.equal(coverRule.donationRowCover(gift(verifiedCover)), verifiedCover);
+  assert.equal(coverRule.donationRowCover(gift("/circles/generated/tino-relief.png")), "/circles/generated/tino-relief.png");
+  assert.equal(coverRule.donationRowCover({ type: "campaign-donation", contractId, referenceId: "7", title: "Tino relief", circleId: "unknown-cause" }), null);
+  assert.equal(coverRule.donationRowCover(null), null);
 });

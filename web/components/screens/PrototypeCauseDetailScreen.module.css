@@ -86,14 +86,14 @@
 .stageIntro { margin:-3px 0 8px; color:var(--sl-sub); font-size:12px; line-height:18px; }
 .stageProofList { display:grid; gap:8px; margin:0; padding:0; list-style:none; counter-reset:stage; }
 .stageProofRow { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:start; gap:12px; min-width:0; padding:4px 0; counter-increment:stage; }
-.stageNumber { display:grid; width:20px; height:20px; place-items:center; border-radius:50%; background:#e8edff; color:#335cff; font-size:12px; line-height:16px; }
+.stageNumber { display:grid; width:20px; height:20px; place-items:center; border-radius:50%; background:#e8edff; color:var(--sl-primary-ink); font-size:12px; line-height:16px; }
 .stageProofCopy { display:grid; min-width:0; gap:4px; }
 .stageProofTop { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:22px; }
 .stageProofCopy strong { min-width:0; color:var(--sl-ink); font-size:12px; font-weight:600; line-height:18px; }
 .stageProofCopy small { color:var(--sl-sub); font-size:10px; line-height:14px; }
 .stageProofRow em { flex:none; max-width:120px; padding:3px 8px; border-radius:999px; background:#eff0f3; color:#737985; font-size:10px; font-style:normal; line-height:14px; text-align:center; }
 .stageProofRow em[data-status="paid"] { background:#e6f7ed; color:#168b4a; }
-.stageProofRow em[data-status="in-review"] { background:#eef1ff; color:#335cff; }
+.stageProofRow em[data-status="in-review"] { background:#eef1ff; color:var(--sl-primary-ink); }
 [data-theme="dark"] .stageNumber { background:#222b50; color:#9eb0ff; }
 [data-theme="dark"] .stageProofRow em { background:#292929; color:#c4c7ce; }
 [data-theme="dark"] .stageProofRow em[data-status="paid"] { background:#123a28; color:#7dd6a3; }
@@ -102,7 +102,7 @@
 .payoutStepList { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
 .payoutStepList li { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:32px; border:0; font-size:12px; }
 .payoutStepName { display:flex; align-items:center; gap:12px; }
-.payoutStepName i { display:grid; width:20px; height:20px; flex:none; place-items:center; border-radius:50%; background:#e8edff; color:#335cff; font-size:12px; font-style:normal; }
+.payoutStepName i { display:grid; width:20px; height:20px; flex:none; place-items:center; border-radius:50%; background:#e8edff; color:var(--sl-primary-ink); font-size:12px; font-style:normal; }
 .payoutStepList li small { color:var(--sl-sub); font-size:11px; }
 .payoutStepList li[data-complete] small { color:#168b4a; }
 .proofTimelineHead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -192,7 +192,7 @@
 .ratingStars button[data-on="true"] { color:#eba900; }
 .ratingWord { margin:0 !important; color:var(--sl-ink) !important; font-size:14px !important; font-weight:550; text-align:center; }
 .ratingTimeline { min-width:0; overflow:hidden; }
-.ratingTimeline ol { display:flex; gap:12px; overflow-x:auto; margin:0; padding:0 0 8px; list-style:none; scrollbar-width:thin; }
+.ratingTimeline ol { display:flex; gap:12px; overflow-x:auto; margin:0; padding:0 0 8px; list-style:none; scrollbar-width:none; }
 .ratingTimeline li { display:grid; flex:0 0 min(188px,72vw); align-content:start; gap:5px; padding-right:12px; border-right:1px solid var(--sl-line); }
 .ratingTimeline li > small { color:var(--sl-sub); font-size:10px; line-height:14px; }
 .ratingTimeline li > strong { color:var(--sl-ink); font-size:13px; font-weight:550; line-height:18px; }
@@ -209,3 +209,16 @@
 @media (prefers-reduced-motion: reduce) { .hero, .actionBar { scroll-behavior: auto; } }
 .organizer .organizerByline { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
 .organizerByline > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .hero { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .thumbs button { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .organizer > img, :global([data-theme="dark"]) .organizer > svg { color: var(--sl-sub); }
+:global([data-theme="dark"]) .verified { background-color: var(--sl-success-tint); }
+:global([data-theme="dark"]) .chevron { color: var(--sl-sub); }
+:global([data-theme="dark"]) .progress { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .donorAvatar { background-color: var(--sl-surface-alt); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .stageProofRow em[data-status="in-review"] { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .payoutStepName i { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) .reportHandle { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .reportAdd { border-color: var(--sl-line); }

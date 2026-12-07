@@ -9,6 +9,7 @@ import * as scheduleDomain from "../lib/arisan-schedule.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
 import * as xlmDollars from "../lib/xlm-dollars.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 // These tests execute the actual screen, status panel, hook and storage helper.
 // React scheduling, browser storage and server action transports are isolated
@@ -85,7 +86,7 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false, ro
   function load<T>(source: string, dependencies: Record<string, unknown>): T {
     const sandboxModule = { exports: {} as T };
     runInNewContext(source, { ...globals, module: sandboxModule, exports: sandboxModule.exports, require(name: string) {
-      assert.ok(name in dependencies, `Unexpected screen dependency: ${name}`);
+      if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected screen dependency: ${name}`);
       return dependencies[name];
     } });
     return sandboxModule.exports;

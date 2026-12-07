@@ -33,12 +33,14 @@ import { RiCheckLine, RiExternalLinkLine } from "@remixicon/react";
 import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { track } from "@/lib/analytics";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -87,7 +89,7 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   } catch { return null; }
 }
 
-export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false }: {
+export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false, initialSpending = null }: {
   initialTo?: string;
   /** USDC Send while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md; app/send/page.tsx):
    *  the fee is not checked against the wallet's XLM, and the fee row reads "Network fee · Paid by Salapi". */
@@ -99,6 +101,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   sendAsset?: SendAsset;
   /** Dev/CI E2E harness only: a set Circle USDC line for USDC Send (null in production). */
   harnessUsdc?: UsdcSpendingBalance | null;
+  /** The spendable-balance read the page started while it rendered (app/send/page.tsx); the balance card checks it. */
+  initialSpending?: Promise<unknown> | null;
 }) {
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
@@ -487,8 +491,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         }
         if (!recipient.intentId) throw new Error("Review the transfer again before confirming.");
         // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
-        const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC") : await confirmUsernameSend(recipient.intentId);
+        const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC").finally(invalidateMoneyReads) : await confirmUsernameSend(recipient.intentId).finally(invalidateMoneyReads);
         if (r.ok) {
+          // Confirmed on Stellar. No amount, asset or recipient is sent (lib/analytics).
+          track("send");
           clearUnresolved();
           rememberRecentSendRecipient(mine, recipient.username, recipient.address);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
@@ -735,8 +741,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            {usdcMode ? !harnessBalance && !harnessUsdc ? <AvailableWalletBalance headless asset="USDC" onBalance={captureAvailableBalance} onUsdc={captureUsdc} /> : null
-              : !harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} /> : null}
+            {usdcMode ? !harnessBalance && !harnessUsdc ? <AvailableWalletBalance headless asset="USDC" onBalance={captureAvailableBalance} onUsdc={captureUsdc} initial={initialSpending} /> : null
+              : !harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} initial={initialSpending} /> : null}
             {walletBelowMinimum ? <Card>
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
               <EmptyState art="wallet" small title={walletEmpty ? m("Your wallet is empty") : m("Your balance is under $1")}

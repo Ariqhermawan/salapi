@@ -14,10 +14,9 @@ import {
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
-import {
-  walletState,
-} from "@/app/actions";
-import { settingsHandle } from "@/app/account-actions";
+import { youOverview, type YouCounts } from "@/app/you-read-actions";
+import { clearPrivateCache, PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
+import { privateCacheOwner } from "@/lib/ui/private-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { useT } from "@/components/I18nProvider";
@@ -92,6 +91,9 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
   );
 }
 
+/** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts };
+
 export default function SettingsScreen({ version }: { version?: string } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
@@ -114,28 +116,62 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [photoOpen, setPhotoOpen] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
-  const counts = useAccountCounts(photo.profile?.ownerId ?? null);
+  // From You's one read (youOverview), shown only for the account the photo read verified too.
+  const [ownedCounts, setOwnedCounts] = useState<YouCounts | null>(null);
+  const counts = useAccountCounts(photo.profile?.ownerId ?? null, ownedCounts);
   const [toast, showToast] = useToast();
   const theme = useThemeChoice();
 
   useEffect(() => {
     let active = true;
+    // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
+    // address, email and counts) fills each part that has not arrived yet; every part is still read below.
+    const arrived = { handle: false, wallet: false, counts: false, email: false };
+    const fresh: Partial<YouKept> = {};
+    const keep = () => {
+      if (!arrived.handle || !arrived.wallet || !arrived.counts || !arrived.email || !fresh.counts?.ownerId) return;
+      void privateCacheOwner().then(owner => {
+        if (active && !signOutInFlight.current && owner && fresh.counts?.ownerId === owner && fresh.handle !== undefined && fresh.address && fresh.email)
+          writeCached(owner, PRIVATE_KEYS.you, { ...fresh, ownerId: owner });
+      }).catch(() => {});
+    };
     if (!isLocalPreview) {
-      settingsHandle().then((result) => {
+      if (configured) void privateCacheOwner().then(owner => {
+        const kept = owner ? readCached<YouKept>(owner, PRIVATE_KEYS.you)?.value : null;
+        if (!active || signOutInFlight.current || !kept || kept.ownerId !== owner) return;
+        if (!arrived.handle) { setName(kept.handle); setNameStatus("ready"); }
+        if (!arrived.wallet) setAddr(kept.address);
+        if (!arrived.counts) setOwnedCounts(kept.counts);
+        if (!arrived.email) { setSupaEmail(kept.email); setAuthFailed(false); setAuthChecked(true); }
+      }).catch(() => {});
+      // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
+      // arrives on its own, so the @username does not wait for the wallet or the counts.
+      const overview = youOverview();
+      overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
+        arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
+      }).catch(() => {});
+      overview.then(read => read.handle).then((result) => {
+        if (!active || signOutInFlight.current) return;
+        arrived.handle = true;
         if (!result.ok) {
           setNameStatus("error");
           setLoadError("usernameLoad");
           return;
         }
+        fresh.handle = result.handle;
         setName(result.handle);
         setNameStatus("ready");
+        keep();
       }).catch(() => {
         if (!active || signOutInFlight.current) return;
         setNameStatus("error");
         setLoadError("usernameLoad");
       });
-      walletState().then(requireWalletState).then((w) => { if (active && !signOutInFlight.current) setAddr(w.address); }).catch(() => { if (active && !signOutInFlight.current) setLoadError("settingsWalletLoad"); });
+      overview.then(read => read.wallet).then(requireWalletState).then((w) => {
+        if (!active || signOutInFlight.current) return;
+        arrived.wallet = true; fresh.address = w.address; setAddr(w.address); keep();
+      }).catch(() => { if (active && !signOutInFlight.current) setLoadError("settingsWalletLoad"); });
     }
     if (configured) {
       // Only use the Auth server's getUser response, not a cached session or
@@ -147,6 +183,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           authRequestStarted = true;
           const { data, error } = await supabase.auth.getUser();
           if (!active || signOutInFlight.current) return;
+          arrived.email = true;
           if (error && !(isAuthSessionMissingError(error) && data.user === null)) {
             setSupaEmail(null);
             setAuthFailed(true);
@@ -158,10 +195,13 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             setAuthFailed(true);
             return;
           }
+          arrived.email = true; fresh.email = email?.trim() || undefined;
           setSupaEmail(email?.trim() ?? null);
           setAuthFailed(false);
+          keep();
         } catch (error) {
           if (!active || signOutInFlight.current) return;
+          arrived.email = true;
           setSupaEmail(null);
           setAuthFailed(!authRequestStarted || !isAuthSessionMissingError(error));
         } finally {
@@ -200,6 +240,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         return;
       }
       try { window.sessionStorage?.setItem("salapi.signed-out", "1"); } catch { /* Only the toast depends on it. */ }
+      // Every private read this tab kept for the account (lib/ui/private-cache.ts), in memory and in sessionStorage.
+      try { clearPrivateCache(); } catch { /* The reload below drops memory; storage is checked by owner. */ }
       // The donation this tab just made belongs to this account (lib/cause-v2-just-donated.ts JUST_DONATED_KEY).
       try { window.sessionStorage?.removeItem("salapi.cause-v2-just-donated.v1"); } catch { /* Nothing kept. */ }
       // So does the tip it just made (lib/organizer-tip.ts JUST_TIPPED_KEY).

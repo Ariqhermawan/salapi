@@ -18,6 +18,7 @@ import { requireWalletState } from "../lib/wallet-state.ts";
 import { themeChoiceName } from "../lib/ui/theme.ts";
 import { useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
@@ -122,9 +123,13 @@ function loadScreen({
         if (clientThrows) throw new AuthSessionMissingError();
         return { auth: { getUser, signOut: forbidden } };
       } };
-      if (dependency === "@/app/actions") return { walletState, renameUsername: forbidden, registerUsername: forbidden };
-      if (dependency === "@/app/account-actions") return { settingsHandle };
+      // You reads everything in one Server Action; each part arrives on its own (the fixture keeps them separate).
+      if (dependency === "@/app/you-read-actions") return { youOverview: () => {
+        const handle = settingsHandle(), wallet = walletState();
+        return Promise.resolve({ handle, wallet, counts: Promise.resolve(null) });
+      } };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency: ${dependency}`);
     },
   });

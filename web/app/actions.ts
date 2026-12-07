@@ -28,6 +28,7 @@ import {
   type MoneyInput,
 } from "@/lib/money";
 import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
+import { forgetWalletUsername, walletUsernameOf } from "@/lib/server/walletUsername";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
@@ -178,7 +179,7 @@ export async function registerUsername(name: string) {
     sc.addr(s.publicKey),
     sc.str(clean),
   ]);
-  if (r.ok) await cacheVerifiedWalletUsername(s.publicKey, clean);
+  if (r.ok) { forgetWalletUsername(s.publicKey); await cacheVerifiedWalletUsername(s.publicKey, clean); }
   return r.ok
     ? { ok: true as const, name: clean, hash: r.hash, link: txLink(r.hash) }
     : failedTransaction(r);
@@ -197,6 +198,7 @@ export async function renameUsername(name: string) {
     sc.str(clean),
   ]);
   if (r.ok) {
+    forgetWalletUsername(s.publicKey);
     await cacheVerifiedWalletUsername(s.publicKey, clean);
     return { ok: true as const, name: clean, hash: r.hash, link: txLink(r.hash) };
   }
@@ -225,16 +227,16 @@ export async function myUsername() {
  * a wallet). Returns null for anonymous/demo visitors and for users with no
  * wallet or no registered username, so the UI falls back to its brand label.
  */
-export async function myHandle(): Promise<string | null> {
+export async function myHandle(fresh?: boolean): Promise<string | null> {
   if (isLocalPreview) return PREVIEW_WALLET.handle;
   try {
     const publicKey = await currentWalletPublicKey();
     if (!publicKey) return null;
-    const u = await readContract(CONTRACTS.usernameRegistry, "username_of", [
-      sc.addr(publicKey),
-    ]);
+    const u = await walletUsernameOf(publicKey, fresh === true);
     if (typeof u === "string" && u.length > 0) {
-      await cacheVerifiedWalletUsername(publicKey, u);
+      // A best-effort repair of the directory's copy (it never throws, and register/rename write it themselves): not
+      // awaited, so Home and Send do not wait for a second Auth check and a database write before showing the @username.
+      void cacheVerifiedWalletUsername(publicKey, u);
       return u;
     }
     return null;

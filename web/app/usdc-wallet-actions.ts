@@ -6,6 +6,7 @@ import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usd
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { readAccountDetails } from "@/lib/server/accountDetails";
 import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTestnetFeeParameters, testnetUsdcBalance } from "@/lib/server/usdcWallet";
+import { cachedRead, READ_TTL } from "@/lib/server/shortReadCache";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
 import { networkFeeSponsored, prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
@@ -61,7 +62,14 @@ function withdrawalFeeWallet(): string | null {
 }
 
 /** Read the signed-in wallet and only its exact Circle-issued Testnet USDC balance. */
-export async function walletUsdcState() {
+export async function walletUsdcState() { return readWalletUsdcState(false, false); }
+
+/**
+ * `walletUsdcState`'s read. `display` (Receive only) reads the public Horizon answers through the server's few-second
+ * copy (lib/server/shortReadCache.ts): the network check, the fee parameters and the fee wallet for longer, this wallet's
+ * account for a few seconds and never when `fresh`. Withdraw and Top up keep the direct reads.
+ */
+async function readWalletUsdcState(display: boolean, fresh: boolean) {
   if (isLocalPreview) return { ok: false as const, code: "local-preview" as const, error: "USDC wallet reads are unavailable in local preview." };
   const wallet = await readAccountWallet();
   if (!wallet.ok) {
@@ -76,10 +84,13 @@ export async function walletUsdcState() {
   // so they start together; each answer is still checked in the original order below. Every promise has a handler
   // attached at once, so a read that is not needed (or fails after an earlier one) is never an unhandled rejection.
   const feeWallet = withdrawalFeeWallet();
-  const network = assertStellarTestnet();
-  const accountRead = readTestnetAccount(wallet.address);
-  const feeParametersRead = readTestnetFeeParameters();
-  const feeAccountRead = feeWallet && feeWallet !== wallet.address ? readTestnetAccount(feeWallet).catch(() => null) : Promise.resolve(null);
+  const kept = <T,>(key: string, ttl: number, read: () => Promise<T>, skip = false) =>
+    display ? cachedRead(key, ttl, read, { fresh: skip }) : read();
+  const network = kept("horizon:network", READ_TTL.network, assertStellarTestnet);
+  const accountRead = kept(`account:${wallet.address}`, READ_TTL.account, () => readTestnetAccount(wallet.address), fresh);
+  const feeParametersRead = kept("horizon:fees", READ_TTL.ledger, readTestnetFeeParameters);
+  const feeAccountRead = feeWallet && feeWallet !== wallet.address
+    ? kept(`fee-wallet:${feeWallet}`, READ_TTL.ledger, () => readTestnetAccount(feeWallet)).catch(() => null) : Promise.resolve(null);
   for (const read of [network, accountRead, feeParametersRead]) read.catch(() => {});
   try {
     await network;
@@ -122,8 +133,8 @@ export async function walletUsdcState() {
  * runs a page's server actions one after another, so two separate calls cost two full round trips. The USDC state is
  * returned only when the details name a wallet; the screen still checks that both name the same one.
  */
-export async function receiveWalletState(ownerId: string) {
-  const usdcRead = walletUsdcState();
+export async function receiveWalletState(ownerId: string, fresh?: boolean) {
+  const usdcRead = readWalletUsdcState(true, fresh === true);
   usdcRead.catch(() => {});
   const details = await readAccountDetails(ownerId);
   if (!details.ok || !details.account.address) return { details, usdc: null };

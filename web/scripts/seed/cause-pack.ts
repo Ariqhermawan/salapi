@@ -60,17 +60,16 @@ export type SeedCause = {
   organizerFeeBps: number;
   recurring: boolean;
   stages?: SeedStage[];
-  /** Paths relative to scripts/seed/. The first image is the cover. Code-drawn fallback when there are no photos. */
-  images: string[];
-  /** Gemini concept photos (photos/<slug>-{1,2,3}.jpg, 1500x1000 JPEG ≤ 400 KB) with their alt text. When present
-   *  the seed uploads these instead of `images`. Cause metadata has no alt field, so alt stays in the pack. */
-  photos?: SeedPhoto[];
+  /** Gemini concept photos (photos/<slug>-{1,2,3}.jpg, 1500x1000 JPEG ≤ 400 KB) with their alt text; the first is the
+   *  cover. Every cause has them: a cause cover is a realistic photo, never a drawing (owner, 2026-12-07). Cause
+   *  metadata has no alt field, so alt stays in the pack. */
+  photos: SeedPhoto[];
 };
 export type SeedPhoto = { file: string; alt: string };
 
-/** The files the seed uploads for a cause, cover first: its photos when it has them, else the drawn covers. */
-export function causeImageFiles(cause: Pick<SeedCause, "images" | "photos">): string[] {
-  return cause.photos?.length ? cause.photos.map(photo => photo.file) : cause.images;
+/** The files the seed uploads for a cause, cover first: its photos. */
+export function causeImageFiles(cause: Pick<SeedCause, "photos">): string[] {
+  return cause.photos.map(photo => photo.file);
 }
 /** Seed rule for photos (stricter than the app's 10 MB upload limit). */
 export const SEED_PHOTO_MAX_BYTES = 400 * 1024;
@@ -175,18 +174,14 @@ export function validateCause(cause: SeedCause): string[] {
       });
     }
   } else if (cause.stages !== undefined) at("a one-time cause has no stages (the wizard adds the one-time payout itself)");
-  if (!Array.isArray(cause.images) || cause.images.length !== SEED_LIMITS.imagesPerCause
-    || cause.images.some((image, index) => image !== `covers/${cause.slug}-${index + 1}.webp`))
-    at("images must be covers/<slug>-1.webp (cover), -2.webp and -3.webp");
-  if (cause.photos !== undefined) {
-    if (!Array.isArray(cause.photos) || cause.photos.length !== SEED_LIMITS.imagesPerCause
-      || cause.photos.some((photo, index) => photo?.file !== `photos/${cause.slug}-${index + 1}.jpg`))
-      at("photos must be photos/<slug>-1.jpg (cover), -2.jpg and -3.jpg");
-    else cause.photos.forEach((photo, index) => {
-      if (typeof photo.alt !== "string" || photo.alt.length < 40 || photo.alt.length > 400 || !photo.alt.endsWith(" AI concept scene."))
-        at(`photo ${index + 1} needs alt text (40-400 characters) ending "AI concept scene."`);
-    });
-  }
+  if ("images" in cause) at("drawn covers are gone: a cause has photos only");
+  if (!Array.isArray(cause.photos) || cause.photos.length !== SEED_LIMITS.imagesPerCause
+    || cause.photos.some((photo, index) => photo?.file !== `photos/${cause.slug}-${index + 1}.jpg`))
+    at("photos must be photos/<slug>-1.jpg (cover), -2.jpg and -3.jpg");
+  else cause.photos.forEach((photo, index) => {
+    if (typeof photo.alt !== "string" || photo.alt.length < 40 || photo.alt.length > 400 || !photo.alt.endsWith(" AI concept scene."))
+      at(`photo ${index + 1} needs alt text (40-400 characters) ending "AI concept scene."`);
+  });
   const text = JSON.stringify(cause);
   if (URL_LIKE.test(text)) at("the cause contains something that looks like a URL or domain");
   return p;

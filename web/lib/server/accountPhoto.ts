@@ -5,7 +5,6 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { processAccountPhoto } from "@/lib/server/accountPhotoImage";
 import {
   ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY,
   accountPhotoFileAllowed, accountPhotoSource, googleAccountPhoto, ownedAccountPhotoPath,
@@ -37,6 +36,24 @@ function baseProfile(user: User): AccountPhoto {
     photoUrl: googlePhotoUrl, googlePhotoUrl, source: googlePhotoUrl ? "google" : "initials" };
 }
 
+/** Signed URLs for owner-verified photo paths, kept for half of their one-hour life (perf round 3). A path is
+ *  owner-prefixed and new for every upload (ownedAccountPhotoPath), so a kept URL is only ever returned for that same
+ *  owner's same file; the stable URL also lets the browser reuse the image it already downloaded. */
+const SIGNED_URL_SECONDS = 3600;
+const SIGNED_URL_REUSE_MS = 30 * 60_000;
+const MAX_SIGNED_URLS = 256;
+const signedUrls = new Map<string, { url: string; until: number }>();
+
+async function signedPhotoUrl(path: string): Promise<string | null> {
+  const kept = signedUrls.get(path);
+  if (kept && kept.until > Date.now()) return kept.url;
+  const { data, error } = await createSupabaseAdmin().storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(path, SIGNED_URL_SECONDS);
+  if (error || !data?.signedUrl) { signedUrls.delete(path); return null; }
+  if (signedUrls.size >= MAX_SIGNED_URLS) signedUrls.delete(signedUrls.keys().next().value as string);
+  signedUrls.set(path, { url: data.signedUrl, until: Date.now() + SIGNED_URL_REUSE_MS });
+  return data.signedUrl;
+}
+
 async function profileFor(user: User): Promise<AccountPhoto> {
   const profile = baseProfile(user);
   const source = accountPhotoSource(user);
@@ -48,9 +65,9 @@ async function profileFor(user: User): Promise<AccountPhoto> {
   try {
     // Private, server-managed storage. The session and exact owner-prefixed
     // path are verified before privileged storage is accessed.
-    const { data, error } = await createSupabaseAdmin().storage.from(ACCOUNT_AVATAR_BUCKET).createSignedUrl(path, 3600);
-    if (error || !data?.signedUrl) return { ...profile, warning: "storage_unavailable" };
-    return { ...profile, photoUrl: data.signedUrl, source: "custom" };
+    const signedUrl = await signedPhotoUrl(path);
+    if (!signedUrl) return { ...profile, warning: "storage_unavailable" };
+    return { ...profile, photoUrl: signedUrl, source: "custom" };
   } catch { return { ...profile, warning: "storage_unavailable" }; }
 }
 
@@ -78,6 +95,8 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
   try {
     // Decode, constrain pixels and re-encode raster data (lib/server/accountPhotoImage.ts, shared with the admin
     // script). No SVG, animation, executable payload or embedded EXIF/GPS metadata is retained.
+    // Loaded only when a photo is uploaded: sharp's native binary no longer slows every cold photo READ (perf round 3).
+    const { processAccountPhoto } = await import("@/lib/server/accountPhotoImage");
     image = await processAccountPhoto(Buffer.from(await file.arrayBuffer()));
   } catch { image = null; }
   if (!image) return { ok: false, code: "invalid_file" };

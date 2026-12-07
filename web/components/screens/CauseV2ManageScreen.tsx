@@ -37,6 +37,7 @@ import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAc
 import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
 import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
 import styles from "./CauseV2ManageScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 export type Section = "hub" | "payout" | "proof" | "claim" | "refund" | "settings";
 type ManageAction = "pause" | "unlist" | "end";
@@ -341,7 +342,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     try {
       const prepared = await causeV2PrepareManageAction(routeId, action, value);
       if (!prepared.ok) { setError(prepared.error); return; }
-      const submitted = await causeV2ConfirmManageAction(prepared.intentId, action);
+      const submitted = await causeV2ConfirmManageAction(prepared.intentId, action).finally(invalidateMoneyReads);
       if (submitted.ok) {
         toast(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
           : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));
@@ -380,9 +381,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   async function confirm() {
     if (!review) return;
     setLoading(true); setError(null);
-    const result = review.kind === "proof" ? await causeV2ConfirmProof(review.value.intentId)
-      : review.kind === "release" ? await causeV2ConfirmRelease(review.value.intentId)
-        : await causeV2ConfirmRefund(review.value.intentId);
+    const result = await (review.kind === "proof" ? causeV2ConfirmProof(review.value.intentId)
+      : review.kind === "release" ? causeV2ConfirmRelease(review.value.intentId)
+        : causeV2ConfirmRefund(review.value.intentId)).finally(invalidateMoneyReads);
     setLoading(false);
     if (!result.ok) {
       const hash = "hash" in result && typeof result.hash === "string" ? result.hash : "";

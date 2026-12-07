@@ -10,6 +10,7 @@ import * as photoHelpers from "../lib/account-photo.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -79,6 +80,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
         removePhoto(owner: string) { calls.removes.push(owner); return remove.promise; },
       };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });
@@ -100,6 +102,17 @@ test("hook starts neutral, reads the verified owner, and uploads once even with 
   h.upload.resolve({ ok: true, profile: { ...profile(), source: "custom", photoUrl: "https://project.supabase.co/owned.jpg" } }); await Promise.all([first, duplicate]);
   assert.equal(h.render().pending, false); assert.equal(h.render().message, "saved"); assert.equal(h.render().profile?.source, "custom");
   h.cleanup?.();
+});
+
+test("one page load reads the photo once: the same owner's SIGNED_IN/TOKEN_REFRESHED never start a second read", async () => {
+  // supabase-js reports a restored session as SIGNED_IN beside INITIAL_SESSION. Each used to start a read that
+  // superseded the last one, so Home and You fetched /api/account/photo twice and showed the slower answer.
+  const h = hookHarness(); h.auth("SIGNED_IN"); await flush(); h.auth("TOKEN_REFRESHED"); await flush();
+  assert.equal(h.reads.length, 1);
+  h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
+  assert.equal(h.render().profile?.ownerId, ownerId, "the first read is the one shown, never discarded");
+  // A changed user (a new photo or email) still reads again.
+  h.auth("USER_UPDATED"); await flush(); assert.equal(h.reads.length, 2); h.cleanup?.();
 });
 
 test("Storage error keeps the previous verified photo and presents no success message", async () => {
@@ -275,6 +288,7 @@ for (const locale of LOCALES) {
         if (dependency === "./AccountAvatar") return { __esModule: true, default: () => React.createElement("span", { "data-photo": "fixture" }) };
         if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
         if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+        if (instantTapStub(dependency)) return instantTapStub(dependency);
         throw new Error(`Unexpected dependency ${dependency}`);
       },
     });
@@ -320,6 +334,7 @@ test("actual avatar renders provider photo without leaking a referrer, then fall
       if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; width: number; height: number; referrerPolicy: string }) => React.createElement("img", { src: props.src, alt: props.alt, width: props.width, height: props.height, referrerPolicy: props.referrerPolicy }) };
       if (dependency === "@/components/ui/kit") return { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });

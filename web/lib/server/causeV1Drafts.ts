@@ -1153,6 +1153,23 @@ function publicCatalogPublication(row: unknown, contractId: string, origin: stri
   return media ? { ...metadata, media } : null;
 }
 
+/** The published rows of a few campaigns of one Cause deployment (v1, v2 or v3), by campaign id. Activity reads them
+ *  to put a donation's verified cover behind its row; callers still verify each row against the campaign on-chain. */
+export async function readPublishedCausesByCampaign(contractId: string, campaignIds: string[]) {
+  if (!causeDeploymentByContract(contractId) || !campaignIds.length || campaignIds.length > 20
+    || campaignIds.some(id => !/^[1-9]\d{0,19}$/.test(id))) throw new Error("Invalid Cause publication scope.");
+  const { admin, origin } = adminOrThrow();
+  const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media`)
+    .eq("contract_id", contractId).eq("status", "published").in("campaign_id", campaignIds)
+    .limit(campaignIds.length).abortSignal(AbortSignal.timeout(3_000));
+  if (error || !Array.isArray(data)) throw new Error("Published Cause data is unavailable.");
+  const requested = new Set(campaignIds);
+  return data.flatMap(row => {
+    const publication = publicCatalogPublication(row, contractId, origin);
+    return publication && requested.has(publication.campaignId) ? [publication] : [];
+  });
+}
+
 export async function readPublishedOrganizerCauses(contractId: string, creatorWallet: string, limit: number) {
   const { admin, origin } = adminOrThrow();
   const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media,published_at`)

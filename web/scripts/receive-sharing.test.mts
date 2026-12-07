@@ -16,6 +16,7 @@ import { walletCopy, walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -28,6 +29,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/usdc.ts", import
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: usdcModule, URLSearchParams, require(name: string) {
   if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+  if (instantTapStub(name)) return instantTapStub(name);
   throw Error(`Unexpected USDC helper dependency ${name}`);
 } });
 const { STELLAR_TESTNET_USDC, usdcPaymentRequestUri } = usdcModule;
@@ -54,6 +56,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
   const calls = { shares: [] as ShareData[], copies: [] as string[], focuses: [] as string[], auth: 0, unsubscribed: 0, usdcReads: 0, navigations: [] as string[] };
   let trustlineEnabled = options.trustlineEnabled ?? true;
   let activeAddress = address;
+  let receiveActions: { receiveWalletState(owner: string): Promise<{ details: AccountDetailsResult; usdc: unknown }>; [action: string]: unknown } | null = null;
   let listener: AuthListener = () => {};
   let cursor = 0;
   const hooks = {
@@ -101,7 +104,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
           if (options.usdcState) return options.usdcState;
           return { ok: true as const, address: activeAddress, trustlineEnabled, trustlineAuthorizationBlocked: options.trustlineAuthorizationBlocked ?? false, balance: "12.5", balanceUnits: "125000000", networkFeeReady: true, trustlineSetupReady: options.trustlineSetupReady ?? true, withdrawalAvailable: true, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" };
         };
-        return {
+        return receiveActions = {
           walletUsdcState,
           // The server action reads both side by side; here the account read is the test's deferred, and the USDC state
           // is answered once the account names a wallet, as the action returns it.
@@ -115,6 +118,11 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
           enableWalletUsdc: async () => { trustlineEnabled = true; return { ok: true as const, alreadyEnabled: false as const }; },
         };
       }
+      // The screen's GET (app/api/account/receive) answers what the action answers, as the route wraps it.
+      if (name === "@/lib/ui/private-read") return { readReceiveState: async (owner: string) => {
+        const { details, usdc } = await receiveActions!.receiveWalletState(owner);
+        return details.ok ? { ok: true, ownerId: details.account.ownerId, details, usdc } : { ok: false, code: details.code };
+      } };
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
       if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { calls.auth++; return { auth: {
         getUser: () => user.promise,
@@ -146,6 +154,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
         WalletSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("dialog", { open: true }, React.createElement("h2", {}, props.title), props.children) : null,
       };
       if (name.endsWith(".module.css")) return {};
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected Receive dependency ${name}`);
     },
   });

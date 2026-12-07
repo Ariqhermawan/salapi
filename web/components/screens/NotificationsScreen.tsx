@@ -13,10 +13,12 @@ import { activityAmountText, activityValueAtTime, approximateFigure, isWalletAct
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
-import { causeNoticeEntryId, causeNoticeRow, donatedCauseV2Ids, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
+import { causeNoticeEntryId, causeNoticeRow, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
 import { readInboxCauseNotices } from "@/app/inbox-actions";
+import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
+import { privateCacheOwner } from "@/lib/ui/private-read";
 import { inboxCopy } from "@/lib/i18n/inbox";
-import { anonymousTip } from "@/lib/activity-receipt";
+import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
@@ -156,7 +158,7 @@ function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof acti
   if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
-  if (context.title) return context.title;
+  if (context.title) return contextTitle(context, locale);
   if (!context.referenceId) return copy(context.type);
   if (context.type.startsWith("campaign-")) return context.referenceId.startsWith("r")
     ? copy("recurringCampaignName", { id: context.referenceId.slice(1) })
@@ -243,17 +245,34 @@ export default function NotificationsScreen() {
   const arisanInbox = useOwnedAccountRead("/api/arisan/gatherings/inbox", validArisanInbox);
   const arisanStatus = arisanInbox.status;
   // Cause v2 news for this wallet (source Notifications12): "Rate the proof" on a stage it gave to, "<cause> is live"
-  // for a cause it created. Read from the chain once the account's donations are known.
+  // for a cause it created. Read from the chain at once, beside the three account reads (perf round 3): the server finds
+  // the account's donations itself, so this no longer waits for /api/account/activity. Read again only when Activity
+  // later names a different owner than the notices were read for (an account switch); the owner check below hides
+  // another owner's notices meanwhile.
   const [causeNotices, setCauseNotices] = useState<{ ownerId: string; notices: CauseNotice[] } | null>(null);
-  const donatedKey = walletActivity.status === "ready" && walletActivity.value ? donatedCauseV2Ids(walletActivity.value.items).join(",") : null;
+  const activityOwner = walletActivity.status === "ready" ? walletActivity.value?.ownerId ?? null : null;
+  const noticesRead = useRef<{ owner: string | null } | null>(null);
   useEffect(() => {
-    if (donatedKey === null) return;
-    let alive = true;
-    void readInboxCauseNotices(donatedKey ? donatedKey.split(",") : []).then(result => {
-      if (alive && result.ok) setCauseNotices({ ownerId: result.ownerId, notices: result.notices });
+    const started = noticesRead.current;
+    if (started && (activityOwner === null || started.owner === null || started.owner === activityOwner)) return;
+    const read = { owner: null as string | null };
+    noticesRead.current = read;
+    // The notices this tab last read for this account show while they are read again (lib/ui/private-cache.ts).
+    void privateCacheOwner().then(owner => {
+      const kept = readCached<{ ownerId: string; notices: CauseNotice[] }>(owner, PRIVATE_KEYS.causeNotices)?.value;
+      if (noticesRead.current === read && read.owner === null && kept?.ownerId === owner && Array.isArray(kept.notices))
+        setCauseNotices(current => current ?? kept);
     }).catch(() => {});
-    return () => { alive = false; };
-  }, [donatedKey]);
+    void readInboxCauseNotices().then(result => {
+      if (noticesRead.current !== read) return;
+      read.owner = result.ok ? result.ownerId : "";
+      if (result.ok) {
+        const notices = { ownerId: result.ownerId, notices: result.notices };
+        writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices);
+        setCauseNotices(notices);
+      }
+    }).catch(() => { if (noticesRead.current === read) read.owner = ""; });
+  }, [activityOwner]);
   const arisanValue = arisanInbox.value;
   const refreshArisan = arisanInbox.refresh;
   const handledArisanOwner = useRef<string | null>(null);
