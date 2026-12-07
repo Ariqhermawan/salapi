@@ -598,7 +598,8 @@ test("dark for a viewer on XLM: nothing is read, filled or attached, and the row
   // The page wires it beside the identity reads and passes this viewer's verdict (usdcForUser for the request's phase); the UI
   // never reads the switch itself.
   const activity = read("../lib/server/walletActivity.ts");
-  assert.match(activity, /activityValuesAtTime\(userId, page\.address, annotated, usdcForUser\(userId, phase\)\)\.catch\(\(\) => null\)/);
+  // Read as soon as the page is known (the values depend only on its movements), once the request's phase is read.
+  assert.match(activity, /phaseRead\.then\(phase => activityValuesAtTime\(userId, page\.address, page\.items, usdcForUser\(userId, phase\)\)\)\.catch\(\(\) => null\)/);
   assert.match(activity, /items: markSalapiGrants\(withValuesAtTime\(items, values\), grants\)/);
   for (const path of ["../components/screens/ActivityScreen.tsx", "../components/screens/TransferActivityDetail.tsx",
     "../components/screens/ActivityReceiptSheet.tsx", "../components/screens/WalletSuccessScreen.tsx"])

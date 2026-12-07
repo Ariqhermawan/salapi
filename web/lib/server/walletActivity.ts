@@ -6,7 +6,7 @@ import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env"
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readActivityIdentities } from "./walletActivityIdentity";
-import { attachActivityContexts, markArchivedVaultRows, readActivityContextTitles } from "./walletActivityContext";
+import { attachActivityContexts, markArchivedVaultRows, resolveActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { markSalapiGrants, readSalapiGrantTransactions } from "./walletActivityGrant";
 import { attachOrganizerTips } from "./organizerTips";
@@ -21,6 +21,23 @@ const HORIZON_ACTIVITY = "https://horizon-testnet.stellar.org";
 // Joined receipts contain XDR, so keep a bounded larger page envelope.
 const MAX_RESPONSE_BYTES = 2_000_000;
 const MAX_FEE_BUMP_READS = 8;
+// Fee-bump receipts are optional detail (a row without one says "unavailable"), so they get a shorter wait than the
+// history page itself.
+const FEE_BUMP_DEADLINE_MS = 2_000;
+const MAX_FEE_RECEIPTS = 512;
+/** Outer (fee-bump) transaction hash → the fields of its confirmed receipt that normalizeWalletActivityFee reads. A
+ *  successful Stellar transaction never changes, and the receipt is public, so it is kept per instance. */
+const feeReceipts = new Map<string, Record<string, unknown>>();
+function keepFeeReceipt(hash: string, receipt: unknown) {
+  if (!receipt || typeof receipt !== "object") return;
+  const raw = receipt as Record<string, unknown>;
+  if (raw.successful !== true) return;
+  const hashOnly = (value: unknown) => value && typeof value === "object" && "hash" in value ? { hash: (value as { hash: unknown }).hash } : value;
+  if (feeReceipts.size >= MAX_FEE_RECEIPTS) feeReceipts.delete(feeReceipts.keys().next().value as string);
+  feeReceipts.set(hash, { successful: true, hash: raw.hash, fee_charged: raw.fee_charged, fee_account: raw.fee_account,
+    ...(raw.inner_transaction !== undefined ? { inner_transaction: hashOnly(raw.inner_transaction) } : {}),
+    ...(raw.fee_bump_transaction !== undefined ? { fee_bump_transaction: hashOnly(raw.fee_bump_transaction) } : {}) });
+}
 const unavailable = (address: string | null): Extract<WalletActivityPageResult, { ok: false }> => ({ ok: false, address, code: "unavailable", error: "Wallet history is unavailable. Try again." });
 const sessionUnavailable = (ownerId: string | null = null): WalletActivityResult => ({ ...unavailable(null), ownerId });
 const unauthenticated = (): WalletActivityResult => ({ ok: false, ownerId: null, address: null, code: "unauthenticated", error: "Sign in to load your wallet history." });
@@ -52,15 +69,21 @@ async function attachOuterFees(items: WalletActivityItem[], records: Record<stri
   }
   const required = [...new Set(items.filter(item => item.fee.status === "unavailable").map(item => outerByInner.get(item.hash)).filter((hash): hash is string => !!hash))].slice(0, MAX_FEE_BUMP_READS);
   const receipts = new Map<string, unknown>();
+  // A confirmed fee-bump receipt is public and never changes: one already read is answered from this instance.
+  const unread = required.filter(hash => {
+    const kept = feeReceipts.get(hash);
+    if (kept) receipts.set(hash, kept);
+    return !kept;
+  });
   // Parallel independent reads, one shared deadline, fixed host, no _links.
   // Missing/limited fee reads never erase otherwise confirmed movements.
-  const signal = AbortSignal.timeout(4_000);
-  await Promise.all(required.map(async hash => {
+  const signal = AbortSignal.timeout(FEE_BUMP_DEADLINE_MS);
+  await Promise.all(unread.map(async hash => {
     try {
       const response = await fetch(new URL(`/transactions/${hash}`, HORIZON_ACTIVITY), { method: "GET", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" } });
       if (!response.ok) return;
       const receipt = await limitedJson(response, 512_000) as { hash?: unknown };
-      if (receipt?.hash === hash) receipts.set(hash, receipt);
+      if (receipt?.hash === hash) { receipts.set(hash, receipt); keepFeeReceipt(hash, receipt); }
     } catch { /* The row explicitly reports unavailable, never a zero fee. */ }
   }));
   return items.map(item => {
@@ -144,28 +167,35 @@ export async function currentWalletActivity(cursor: unknown = null, detail?: Non
     if (error) return sessionUnavailable(userId);
     if (data === null) return { ok: true, ownerId: userId, address: null, items: [], nextCursor: null };
     if (typeof data?.public_key !== "string" || !StrKey.isValidEd25519PublicKey(data.public_key)) return { ok: false, ownerId: userId, address: null, code: "invalid-wallet", error: "Your saved wallet address is invalid." };
+    // The rollout phase for this request (the dev/CI harness cookie's, else the switch); unreadable reads as `off`, so
+    // every row keeps today's display and links. Read beside the history page: it does not depend on it.
+    const phaseRead = viewerRolloutPhase().catch(() => "off" as const);
     const page = detail ? await readWalletActivityDetail(data.public_key, detail) : await readWalletActivityPage(data.public_key, cursor as string | null ?? null);
     if (!page.ok) return { ...page, ownerId: userId };
-    const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
-    // Organizer tips: "Tip to @organizer" / "Tip from @x". A received Anonymous tip comes back with no sender wallet, so
-    // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
-    const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
-      .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
-    // The rollout phase for this request (the dev/CI harness cookie's, else the switch); unreadable reads as `off`, so
-    // every row keeps today's display and links.
-    const phase = await viewerRolloutPhase().catch(() => "off" as const);
+    // Every lookup below starts as soon as the page is known. Names, photos, titles, values and grants depend only on
+    // the page's own movements (counterparties, hashes, amounts, campaign/room contexts), never on the withdrawal or tip
+    // labels, which only mark rows that have no campaign or room context.
     // PR-13: XLM rows valued at their transaction time, read beside the names (no added wait), for a viewer whose money
     // is USDC (usdcForUser: a preview owner, or everyone in `default`). Owner decision (Farrel, 7 Dec 2026): that viewer
     // sees those dollars only, never the rows' XLM. For anyone else nothing is read and the rows are returned as they
     // are. A failure here never fails the page: the XLM rows then show "Value unavailable".
     // Salapi's USDC sign-up grant names itself ("Welcome USDC" from Salapi) by this owner's own usdc_grants rows, read
     // beside the rest; an unreadable table leaves the row as a plain "Received".
-    const [identities, titled, values, grants] = await Promise.all([
-      readActivityIdentities(page.address, annotated).catch(() => []),
-      readActivityContextTitles(annotated, page.address).catch(() => annotated),
-      activityValuesAtTime(userId, page.address, annotated, usdcForUser(userId, phase)).catch(() => null),
-      readSalapiGrantTransactions(userId, page.address, annotated).catch(() => new Map<string, string>()),
+    const lookups = Promise.all([
+      readActivityIdentities(page.address, page.items).catch(() => []),
+      resolveActivityContextTitles(page.items, page.address).catch(() => (rows: WalletActivityItem[]) => rows),
+      phaseRead.then(phase => activityValuesAtTime(userId, page.address, page.items, usdcForUser(userId, phase))).catch(() => null),
+      readSalapiGrantTransactions(userId, page.address, page.items).catch(() => new Map<string, string>()),
     ]);
+    // Keep a rejected lookup from being reported unhandled while the labels below are read (each one already falls back).
+    lookups.catch(() => {});
+    const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
+    // Organizer tips: "Tip to @organizer" / "Tip from @x". A received Anonymous tip comes back with no sender wallet, so
+    // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
+    const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
+      .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
+    const [[identities, applyTitles, values, grants], phase] = await Promise.all([lookups, phaseRead]);
+    const titled = applyTitles(annotated);
     // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
     // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
     // rows open its archive.

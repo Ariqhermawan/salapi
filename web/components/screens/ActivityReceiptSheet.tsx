@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import AccountAvatar from "@/components/AccountAvatar";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { Ico } from "@/components/ui/icons";
 import type { Locale } from "@/lib/i18n/config";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
@@ -55,6 +56,10 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const h = activityCopy(locale);
   const m = moneyCopy(locale);
+  // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026), and the network fee is always XLM, so their
+  // receipt has no network-fee line, payer or fee receipt (as the USDC Send receipt). A viewer on XLM reads as before.
+  const usdcViewer = useXlmDollarsOnly();
+  const showFee = !usdcViewer;
 
   useEffect(() => {
     const node = dialog.current;
@@ -92,7 +97,9 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
   // Salapi's USDC sign-up grant names itself.
-  const title = context ? h(context.type) : receipt.grant ? receiptCopy(locale)("kindGrant") : h(received ? "received" : "sent", { asset: asset.code });
+  // A USDC viewer's earlier XLM movement is "Received" or "Sent", never "Received XLM".
+  const title = context ? h(context.type) : receipt.grant ? receiptCopy(locale)("kindGrant")
+    : usdcViewer && asset.code === "XLM" ? h(received ? "filterReceived" : "filterSent") : h(received ? "received" : "sent", { asset: asset.code });
   // The receipt keeps every unit, in the movement's own asset: "12.5 XLM", or "$12.50" for USDC (no unit, no estimate).
   const amount = activityAmountParts(receipt, "exact");
   // PR-13 ([C16]): an XLM movement the server valued at its transaction time (`default` rollout phase) shows those dollars
@@ -187,13 +194,13 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
           {participant(recipient, h("toLabel"))}
         </div>
 
-        <div className={styles.fee}>
+        {showFee ? <div className={styles.fee}>
           <div>
             <strong>{h("fee")}</strong>
             <p>{h(fee.status === "available" ? fee.paidByWallet ? "paidByYou" : "paidByOther" : "feeUnavailable")}</p>
           </div>
           {feeAmount ? <strong className={styles.feeAmount}><bdi>{feeAmount.figure}{` ${feeAmount.unit}`}</bdi></strong> : null}
-        </div>
+        </div> : null}
 
         {!hiddenTipper ? <div className={styles.hash}>
           <div>
@@ -221,11 +228,13 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             {!hiddenTipper ? <><dt>{m("Transaction hash")}</dt><dd><bdi>{receipt.hash}</bdi></dd></> : null}
             {asset.issuer ? <><dt>{h("issuer")}</dt><dd><bdi>{asset.issuer}</bdi></dd></> : null}
             {asset.contractId ? <><dt>{h("contract")}</dt><dd><bdi>{asset.contractId}</bdi></dd></> : null}
-            {fee.status === "available" ? <><dt>{h("feePayer")}</dt><dd><bdi>{fee.payer}</bdi></dd></> : null}
+            {showFee && fee.status === "available" ? <><dt>{h("feePayer")}</dt><dd><bdi>{fee.payer}</bdi></dd></> : null}
           </dl>
-          <p>{h(fee.status === "available" ? "feeScope" : "feeMissing")}</p>
-          {fee.status === "available" && fee.feeBump ? <p>{h("feeBump")}</p> : null}
-          {feeHref ? <a href={feeHref} target="_blank" rel="noopener noreferrer">{h("feeReceipt")}</a> : null}
+          {showFee ? <>
+            <p>{h(fee.status === "available" ? "feeScope" : "feeMissing")}</p>
+            {fee.status === "available" && fee.feeBump ? <p>{h("feeBump")}</p> : null}
+            {feeHref ? <a href={feeHref} target="_blank" rel="noopener noreferrer">{h("feeReceipt")}</a> : null}
+          </> : null}
         </details>
         {stellarHref ? <a className={styles.stellar} href={stellarHref} target="_blank" rel="noopener noreferrer">
           {m("View transaction on Stellar ↗")}
