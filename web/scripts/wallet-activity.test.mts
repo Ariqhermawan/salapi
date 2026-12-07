@@ -119,10 +119,17 @@ test("malformed provider receipts are errors, not an apparently empty wallet", (
 type Options = { preview?: boolean; configured?: boolean; adminConfigured?: boolean; authResult?: unknown; authThrow?: unknown;
   clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown>;
   phase?: "off" | "preview" | "default"; valuationThrow?: unknown;
+  /** This owner's usdc_grants transactions (hash → treasury), as readSalapiGrantTransactions answers them; a read that
+   *  fails. The real reader has its own suite (wallet-activity-grant.test.mts). */
+  grants?: Map<string, string>; grantsThrow?: unknown;
   /** SALAPI_USDC_ROLLOUT_OWNERS for `phase` (the vault this viewer's `/vault` shows), the dev/CI harness phase cookie, or a
    *  phase read that fails. */
   owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown };
 const serverCode = code("../lib/server/walletActivity.ts");
+/** The real grant marking (lib/server/walletActivityGrant.ts); its database read is replaced per test in setup. */
+const grantMarking = isolated<{ markSalapiGrants(items: WalletActivityItem[], grants: Map<string, string>): WalletActivityItem[] }>(
+  code("../lib/server/walletActivityGrant.ts"), { "server-only": {}, "@/lib/supabase/admin": { createSupabaseAdmin() { throw Error("Forbidden grant read"); } } },
+  { Map, RegExp });
 /** The real PR-13 valuation module, with its own Supabase admin unconfigured (no price or receipt read is reachable
  *  here; lib/server/marketPriceHistory.ts has its own suite in market-price-history.test.mts). */
 function valuationModule(calls: { valuations: unknown[] }, options: Options) {
@@ -142,7 +149,7 @@ function valuationModule(calls: { valuations: unknown[] }, options: Options) {
 function setup(options: Options = {}) {
   const verifiedOwner = (options.authResult as { data?: { user?: { id?: string } } } | undefined)?.data?.user?.id ?? "authenticated-a";
   const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[],
-    vaults: [] as unknown[] };
+    vaults: [] as unknown[], grantReads: [] as unknown[] };
   // The real vault registry and rollout switch (lib/server/vaultDeployments.ts currentVaultKey) for the same phase; the
   // phase is read as lib/server/vaultViewer.ts viewerRolloutPhase reads it (the harness cookie, else the switch).
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: options.phase ?? "off", SALAPI_USDC_ROLLOUT_OWNERS: options.owners ?? "" } });
@@ -152,7 +159,7 @@ function setup(options: Options = {}) {
   } });
   const query = guard({ select(columns: string) { calls.columns.push(columns); return query; }, eq(column: string, value: unknown) { calls.filters.push({ column, value }); return query; },
     async maybeSingle() { if ("dbThrow" in options) throw options.dbThrow; return "dbResult" in options ? options.dbResult : { data: { public_key: address }, error: null }; } }, "query");
-  const api = isolated<{ currentWalletActivity(cursor?: unknown): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
+  const api = isolated<{ currentWalletActivity(cursor?: unknown, detail?: { hash: string; operationId: string; itemId: string }): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
     "./walletActivityIdentity": { readActivityIdentities: async () => [] },
     "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
@@ -165,6 +172,8 @@ function setup(options: Options = {}) {
       return options.harnessPhase ?? registry.rollout.usdcRolloutPhase(); } },
     "./walletActivityMuxed": muxedActivity,
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
+    "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
+      calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
     "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcForUser: registry.rollout.usdcForUser },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
@@ -230,6 +239,57 @@ test("PR-13 values XLM rows only for a USDC viewer (a preview owner, everyone in
   const failing = setup({ phase: "default", valuationThrow: Error("price history offline") }); const fallback = await failing.invoke();
   assert.equal(fallback.ok, true); if (fallback.ok) assert.deepEqual(fallback.items.map(item => item.usdAtTime), [null]);
   assert.ok(failing.calls.tables.every(table => table === "wallets"));
+});
+
+test("the sign-up grant is named by this owner's usdc_grants hash and treasury; a USDC viewer never sees Friendbot's XLM row", async () => {
+  const treasury = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 10));
+  const grantHash = "b".repeat(64), laterHash = "c".repeat(64);
+  const usdc = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER };
+  // Newest first: a later USDC payment from the same treasury (a referral reward, say), the grant, then Friendbot's
+  // create_account that opened the wallet.
+  const records = [
+    record({ id: "103", paging_token: "103", transaction_hash: laterHash, ...usdc, from: treasury, to: address, amount: "5.0000000" }),
+    record({ id: "102", paging_token: "102", transaction_hash: grantHash, ...usdc, from: treasury, to: address, amount: "100.0000000" }),
+    record({ id: "101", paging_token: "101", type: "create_account", funder: other, account: address, starting_balance: "10000.0000000" }),
+  ];
+  const grants = new Map([[grantHash, treasury]]);
+  const shape = (items: WalletActivityItem[]) => items.map(item => ({ kind: item.kind, asset: item.asset.code, grant: item.grant,
+    valued: "usdAtTime" in item }));
+
+  // A USDC viewer (a preview owner, everyone in default): the grant (its own hash, its own treasury) is marked; the later
+  // payment from that treasury is not; Friendbot's XLM row is gone (owner decision, 7 Dec 2026: no XLM at all).
+  for (const options of [{ phase: "default" as const }, { phase: "preview" as const, owners: "authenticated-a" }]) {
+    const usdcViewer = setup({ ...options, records, grants }); const result = await usdcViewer.invoke();
+    assert.equal(result.ok, true); if (!result.ok) return;
+    assert.deepEqual(shape(result.items), [
+      { kind: "payment", asset: "USDC", grant: undefined, valued: false },
+      { kind: "payment", asset: "USDC", grant: true, valued: false },
+    ], JSON.stringify(options));
+    assert.deepEqual(usdcViewer.calls.grantReads, [["authenticated-a", address]]);
+  }
+  // Its receipt page (/activity/<id>) reads the same way: the Friendbot row's own receipt is not there for this viewer.
+  const detail = { hash: "a".repeat(64), operationId: "101", itemId: "101:creation" };
+  const receiptPage = (phase: "off" | "default") => setup({ phase, grants, response: new Response(JSON.stringify(records[2]), { status: 200 }) })
+    .api.currentWalletActivity(null, detail);
+  const hidden = await receiptPage("default");
+  assert.equal(hidden.ok, true); if (hidden.ok) assert.deepEqual(hidden.items, []);
+  const shown = await receiptPage("off");
+  assert.equal(shown.ok, true); if (shown.ok) assert.deepEqual(shown.items.map(item => item.kind), ["account-created"]);
+
+  // A viewer still on XLM (off, or preview but not an owner): the Friendbot row reads exactly as before (no dollars);
+  // the grant keeps its name.
+  for (const options of [{ phase: "off" as const }, { phase: "preview" as const, owners: "someone-else" }]) {
+    const xlmViewer = setup({ ...options, records, grants }); const before = await xlmViewer.invoke();
+    assert.equal(before.ok, true); if (!before.ok) return;
+    assert.deepEqual(shape(before.items).map(row => [row.kind, row.grant, row.valued]),
+      [["payment", undefined, false], ["payment", true, false], ["account-created", undefined, false]], JSON.stringify(options));
+  }
+
+  // A grant hash sent by another wallet is not the grant; an unreadable grants table never fails the page.
+  for (const options of [{ grants: new Map([[grantHash, other]]) }, { grantsThrow: Error("usdc_grants offline") }]) {
+    const screen = setup({ phase: "default", records, ...options }); const page = await screen.invoke();
+    assert.equal(page.ok, true); if (page.ok) assert.ok(page.items.every(item => item.grant === undefined), JSON.stringify(Object.keys(options)));
+  }
 });
 
 test("CB76 vault rows are marked for the archive link only for a viewer whose /vault is the USDC vault; off returns the rows untouched", async () => {

@@ -861,6 +861,41 @@ test("value at the time: with no price from that time a USDC viewer's row and sh
   h.unmount();
 });
 
+test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has no Friendbot XLM row at all", async () => {
+  const h = mount({ prices: marketQuote() }); h.emitAuth("owner-a"); await h.flush();
+  // The server marks the grant (lib/server/walletActivityGrant.ts) and, for a USDC viewer, drops Friendbot's account
+  // creation (marketPriceHistory.ts withValuesAtTime), so the page carries the grant alone.
+  const grant: WalletActivityItem = { ...item("101:payment"), kind: "payment", asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", grant: true };
+  h.historyRequests[0].deferred.resolve(pageResult([grant])); await h.flush();
+  const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  assert.match(text(card(grant.id)), /^Welcome USDCfromSalapi\+\$100\.00/);
+  assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
+  assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
+  const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
+  // The grant is the only card, and no card carries an XLM figure.
+  assert.deepEqual(ids(), [grant.id]);
+  assert.ok(nodes(h.tree).filter(node => node.props["data-activity-receipt-trigger"]).every(node => !/XLM/.test(text(node) + String(node.props["aria-label"]))));
+  h.click("Received"); assert.deepEqual(ids(), [grant.id]);
+  // Top up is empty: no XLM funding row is there to list.
+  h.click("Top up"); assert.deepEqual(ids(), []); assert.ok(text(h.tree).includes(activityCopy("en")("noTopups")));
+  h.click("All");
+  openReceipt(h.tree, grant.id); h.render();
+  const grantSheet = text(nodes(h.tree).find(node => node.props.id === `activity-receipt-${grant.id}`));
+  assert.match(grantSheet, /Welcome USDC/); assert.match(grantSheet, /FromSalapi/);
+  assert.doesNotMatch(grantSheet, /Received USDC/);
+  h.unmount();
+
+  // A viewer still on XLM: the Friendbot row is the Top up it always was.
+  const funding: WalletActivityItem = { ...item("100:creation"), kind: "account-created", amountStroops: "100000000000" };
+  const before = mount(); before.emitAuth("owner-a"); await before.flush();
+  before.historyRequests[0].deferred.resolve(pageResult([funding])); await before.flush();
+  assert.match(text(nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)), /^Top upfromStellar wallet\+10000 XLM/);
+  before.unmount();
+
+  // The grant's words ship in en/tl/id/vi.
+  assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => receiptCopyModule.receiptCopy(locale)("kindGrant"))).size, 3);
+});
+
 test("value at the time: its words ship in en/tl/id/vi, and the row figure is the same in every language", async () => {
   const english = { scope: activityCopy("en")("valueAtTimeScope"), line: receiptCopyModule.receiptCopy("en")("valueOnDate", { date: "x" }) };
   for (const locale of ["en", "tl", "id", "vi"] as const) {

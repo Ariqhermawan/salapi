@@ -200,6 +200,27 @@ test("for a USDC viewer an XLM notice reads its dollars at the time, or Value un
   assert.doesNotMatch(rendered, /XLM|12\.34/);
 });
 
+test("the sign-up grant's notice names Salapi, never a wallet", () => {
+  const at = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+  const item = (id: number, extra: Record<string, unknown> = {}) => ({
+    ...activity.items[0], id: `${25791987282128897 + id}:payment`, createdAt: at(id), direction: "received", ...extra,
+  });
+  // A USDC viewer's page never carries Friendbot's account creation: the server drops it (marketPriceHistory.ts
+  // withValuesAtTime), so only the grant reaches the inbox.
+  const value = { ...activity, items: [
+    item(1, { asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", counterparty: `G${"T".repeat(55)}`, grant: true }),
+  ] };
+  const empty = { reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } };
+  const rendered = text(setup({ activityValue: value, ...empty }));
+  assert.ok(rendered.includes("Salapi added $100.00 to your wallet"), rendered);
+  assert.ok(rendered.includes("Welcome USDC"), rendered);
+  assert.doesNotMatch(rendered, /You received \$100|XLM|≈/);
+  // A flag that is not exactly `true` is not trusted: the response is refused as a whole.
+  assert.doesNotMatch(text(setup({ activityValue: { ...value, items: [item(1, { grant: "yes" })] }, ...empty })), /Salapi added/);
+  const indonesian = text(setup({ locale: "id", activityValue: value, ...empty }));
+  assert.ok(indonesian.includes("Salapi menambahkan $100.00 ke wallet kamu"), indonesian);
+});
+
 test("inbox read state: a notice since the last visit is new, and the bell keeps its dot until the inbox is opened", () => {
   const store = new Map<string, string>();
   const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };

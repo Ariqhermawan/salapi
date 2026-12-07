@@ -2,7 +2,7 @@
 
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
-  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
+  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGift2Line, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
   RiHome4Line, RiLeafLine, RiParentLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -147,7 +147,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   const purposeHref = activityContextHref(context);
-  const sendAgain = !context && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
+  const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
   const about = purposeHref
     ? { href: purposeHref, label: t(kind === "vault" || context?.type === "disaster-payout" ? "viewVault" : context?.type.startsWith("campaign-") ? "viewCause"
       : context?.type.startsWith("savings-") ? "viewSavings" : "viewRoom") }
@@ -161,7 +161,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
+  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span> : gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
       : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
@@ -185,7 +185,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
 
   // A plain transfer, sent or received, shares its own poster with the sender's invite link: never this receipt's
   // address, hash or a public receipt page (TransferShareSheet).
-  const plainTransfer = kind === "transfer" && !context;
+  const plainTransfer = kind === "transfer" && !context && !receipt.grant;
   async function share() {
     if (gift && context) { setSharing("poster"); return; }
     if (plainTransfer) { setSharing("transfer"); return; }
@@ -213,8 +213,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div>
       <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
       {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
-      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
-      <p className={styles.heroLine}>{peer}</p>
+      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}      <p className={styles.heroLine}>{peer}</p>
       <span className={styles.confirmed}>{t("confirmed")}</span>
     </section>
     {gift ? <div className={styles.gift}>
