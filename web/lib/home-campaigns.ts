@@ -95,6 +95,15 @@ function homeCause(value: unknown): value is HomeCause {
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0);
 }
 
+/**
+ * The open-only scope's own rule (lib/server/causeCampaignV2.ts `publicCauseV2Catalog`): Funding, not paused, and its
+ * deadline after the page's ledger clock. Home reads the browse scope (a superset) and keeps exactly these rows.
+ */
+export function homeOpenRow(value: HomeCause & { state?: unknown; paused?: unknown }, now: string): boolean {
+  return (value.state === undefined || value.state === "Funding") && value.paused !== true
+    && BigInt(value.fundingDeadline) > BigInt(now);
+}
+
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /** The optional Trending and state fields a row may carry, each kept only when well formed. */
@@ -188,8 +197,14 @@ export function homeListedCatalogs(v1: HomeNamespaceCatalog, v2: HomeNamespaceCa
   return [v1, v2, ...("error" in v3 ? [] : [v3])].filter(catalog => catalog.listing.listed);
 }
 
-export function readPublicHomeCauses(abort: AbortSignal) {
+export async function readPublicHomeCauses(abort: AbortSignal) {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
+  // [C8] The USDC catalog first: once it answers as the listed main list, Cause v1 and v2 can only be earlier causes
+  // (a listed v3 means the phase lists USDC, which makes both `archive`), and Home keeps only the main list, so they
+  // are not read at all. Otherwise (the rollout off, or v3 failing) every namespace is read exactly as before.
+  const v3 = await readHomeCauseV2Pages(signal, "v3").catch((error: unknown) => ({ error }));
+  if (!("error" in v3) && v3.listing.listed && v3.listing.role === "current")
+    return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now };
   const v1 = readHomeCausePages(async before => {
     const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
@@ -198,9 +213,8 @@ export function readPublicHomeCauses(abort: AbortSignal) {
     return response.json();
   });
   const v2 = readHomeCauseV2Pages(signal, "v2");
-  const v3 = readHomeCauseV2Pages(signal, "v3").catch((error: unknown) => ({ error }));
-  return Promise.all([v1, v2, v3]).then(([legacy, xlm, usdc]) => {
-    const listed = homeListedCatalogs(legacy, xlm, usdc);
+  return Promise.all([v1, v2]).then(([legacy, xlm]) => {
+    const listed = homeListedCatalogs(legacy, xlm, v3);
     const current = listed.filter(catalog => catalog.listing.role === "current");
     return {
       causes: current.flatMap(catalog => catalog.causes).sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
@@ -222,10 +236,13 @@ async function readCatalogPage(url: string, signal: AbortSignal): Promise<Record
 
 /** True as soon as any listed catalog's browse scope (what "See all" lists: every listed cause that is not closed and
  *  empty) has a cause, false when all have none, and an error when that cannot be told. An unlisted namespace (the USDC
- *  catalog while it is not listed) counts as none; its failure counts only once Cause v2 answers `archive` [C8]. */
+ *  catalog while it is not listed) counts as none; its failure counts only once Cause v2 answers `archive` [C8].
+ *  The USDC catalog is asked first: once it is the listed main list, "See all" lists only it (the earlier causes are
+ *  not listed, owner decision 7 Dec 2026), so Cause v1 and v2 are not requested at all. */
 export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean> {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
   let xlmRole: CauseCatalogListing["role"] | null = null;
+  let usdcMain = false;
   const v1 = async () => {
     let before = "0";
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
@@ -243,6 +260,7 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
       const { page, listing } = await readCatalogPageListing(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal, key);
       if (key === "v2" && pageNumber === 0) xlmRole = listing.role;
+      if (key === "v3" && pageNumber === 0) usdcMain = listing.listed && listing.role === "current";
       if (!listing.listed) return false;
       if ((page.causes as unknown[]).length) return true;
       if (page.nextOffset === null) return false;
@@ -253,7 +271,14 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause v2 catalog has more pages than can be checked");
   };
-  const results = await Promise.allSettled([v1(), v2("v2"), v2("v3")]);
+  const [usdc] = await Promise.allSettled([v2("v3")]);
+  if (usdcMain) {
+    if (usdc.status === "rejected") throw new Error("Cause catalog unavailable");
+    return usdc.value;
+  }
+  const results = [...await Promise.allSettled([v1(), v2("v2")]), usdc];
+  // Cause v2 answering `archive` means the USDC catalog is the main list, so its failure leaves the answer unknown.
+  if (usdc.status === "rejected" && xlmRole === "archive") throw new Error("Cause catalog unavailable");
   if (results.some(result => result.status === "fulfilled" && result.value)) return true;
   // The USDC catalog's failure leaves the answer unknown only once it is the main list.
   if (results.every((result, index) => result.status === "fulfilled" || index === 2 && xlmRole === "current")) return false;
@@ -278,7 +303,9 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): 
   let offset = 0;
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}`, {
+    // The browse scope, the very URL the Causes page asks, so both screens share one edge copy; Home keeps the open
+    // causes from it below, exactly the rows the open-only scope answers.
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Cause v2 catalog unavailable");
@@ -297,7 +324,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): 
     const rows = page.causes.map(value => record(value) && typeof value.id === "string"
       ? { ...value, id: `${key}-${value.id}` } : value);
     if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
-    for (const cause of rows) {
+    for (const cause of rows.filter(row => homeOpenRow(row, now))) {
       if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
       // The v2 catalog projects no donations (the LIVE strip reads them later, `readHomeRecentDonations`); any it
       // ever sends pass the same check as v1's.

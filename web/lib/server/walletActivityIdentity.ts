@@ -9,6 +9,8 @@ import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activ
 
 const MAX_IDENTITIES = 12;
 const WORKERS = 3;
+// One Auth read per mapped participant (at most twelve): six at a time is two rounds instead of four.
+const PHOTO_WORKERS = 6;
 const DEADLINE_MS = 4_000;
 const DONATION_IDENTITY_DEADLINE_MS = 12_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,7 +121,9 @@ export function readRegistryHandles(addresses: string[], deadline: number): Prom
 export async function readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]> {
   if (!validAddress(viewer)) return [];
   const addresses = [...new Set([viewer, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])].filter(validAddress))].slice(0, MAX_IDENTITIES);
-  return readVerifiedIdentities(addresses, MAX_IDENTITIES, true, donationPhotoOwners, false, true);
+  // Up to twelve participants: one reverse and one forward registry batch (the donor list's read), not two
+  // simulations per wallet behind three workers.
+  return readVerifiedIdentities(addresses, MAX_IDENTITIES, true, donationPhotoOwners, false, true, true);
 }
 
 /** Addresses must be derived from a validated contract membership read, never
@@ -139,7 +143,7 @@ export async function readTransferWalletIdentity(address: string): Promise<Walle
   return (await readVerifiedIdentities([address], 1, true, undefined, true, true))[0] ?? null;
 }
 
-async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false): Promise<WalletActivityIdentity[]> {
+async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false, batchHandles = false): Promise<WalletActivityIdentity[]> {
   const result = addresses.map(address => ({ address, handle: null, photoUrl: null } as WalletActivityIdentity));
   const deadline = Date.now() + (donationPhotoOwners !== undefined ? DONATION_IDENTITY_DEADLINE_MS : DEADLINE_MS);
   const owners = new Map<string, string>();
@@ -172,13 +176,13 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
   // In particular, a slow DB must not consume their entire shared deadline.
   if (!publicFallbackOnPhotoFailure) await ownersRead;
   if (photoDatabaseFailed && !publicFallbackOnPhotoFailure) return result;
-  const workers = async (read: (identity: WalletActivityIdentity) => Promise<void>) => {
+  const workers = async (read: (identity: WalletActivityIdentity) => Promise<void>, count = WORKERS) => {
     let next = 0;
-    await Promise.all(Array.from({ length: Math.min(WORKERS, addresses.length) }, async () => {
+    await Promise.all(Array.from({ length: Math.min(count, addresses.length) }, async () => {
       while (next < result.length && Date.now() < deadline) await read(result[next++]);
     }));
   };
-  const handlesRead = donationPhotoOwners !== undefined
+  const handlesRead = batchHandles || donationPhotoOwners !== undefined
     ? publicDonationHandles(addresses, deadline).then(handles => { for (const identity of result) identity.handle = handles.get(identity.address) ?? null; })
     : workers(async identity => { identity.handle = await publicHandle(identity.address, deadline); });
   const photosRead = (async () => {
@@ -200,7 +204,7 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
           if (source.kind === "initials" || user.is_anonymous !== false) return;
           identity.photoUrl = publicAccountPhotoPath(identity.address, accountPhotoVersion(source));
         } catch { /* No readable photo means initials, never a fake face. */ }
-    });
+    }, PHOTO_WORKERS);
   })();
   // Separate bounded queues: a slow photo service cannot hold up registry
   // verification for the remaining receipt participants.

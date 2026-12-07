@@ -446,55 +446,44 @@ test.describe("app theme on desktop", () => {
   });
 });
 
-// The look is the person's choice (You › Appearance, lib/ui/theme.ts): Light for anyone who never chose, whatever the
-// phone says; Dark once picked, from the first byte (the cookie) with no flash; Device follows the phone.
-test("Home opens Light for someone who never chose, and in the kept look once one is picked", async ({ page }) => {
+// Light only (CLAUDE.md §2, lib/ui/theme.ts): neither a dark phone nor a Dark or Device choice kept by an earlier build
+// turns the app Dark, from the first byte (the server reads the cookie) to after hydration.
+test("Home stays Light on a dark phone and with a kept Dark or Device look", async ({ page }) => {
   await page.context().clearCookies();
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f7f7");
   await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light");
-  await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: page.url() }]);
-  await page.evaluate(() => localStorage.setItem("salapi-theme", "dark"));
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#171717");
-  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "dark");
-  expect(await page.locator(".sl-app-frame").evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(23, 23, 23)");
-  // The server already rendered Dark: the response itself carries it, so nothing flashes Light first.
-  const html = await (await page.request.get("/", { headers: { cookie: "salapi-theme=dark" } })).text();
-  expect(html).toMatch(/<html[^>]*data-theme="dark"/);
-  await page.context().addCookies([{ name: "salapi-theme", value: "device", url: page.url() }]);
-  await page.evaluate(() => localStorage.setItem("salapi-theme", "device"));
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.emulateMedia({ colorScheme: "light" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  for (const kept of ["dark", "device"]) {
+    await page.context().addCookies([{ name: "salapi-theme", value: kept, url: page.url() }]);
+    await page.evaluate(look => localStorage.setItem("salapi-theme", look), kept);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f7f7");
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light");
+    expect(await page.locator(".sl-app-frame").evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
+    // The boot script turns the kept look back into Light.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("salapi-theme"))).toBe("light");
+    const html = await (await page.request.get("/", { headers: { cookie: `salapi-theme=${kept}` } })).text();
+    expect(html).toMatch(/<html[^>]*data-theme="light"/);
+  }
 });
 
-test("Appearance offers Device, Light and Dark, and a tap applies at once", async ({ page }) => {
+test("Appearance lists Device, Light and Dark, and only Light can be picked", async ({ page }) => {
   await page.context().clearCookies();
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/settings/appearance", { waitUntil: "domcontentloaded", timeout: 45000 });
   const options = page.getByRole("radiogroup", { name: "Appearance", exact: true }).getByRole("radio");
   await expect(options).toHaveText([/Device/, /Light/, /Dark/]);
-  await expect(page.getByText("Not available")).toHaveCount(0);
   await expect(options.nth(1)).toHaveAttribute("aria-checked", "true");
-  // A tap before hydration does nothing, so tap until the app is live.
-  await expect(async () => {
-    await options.nth(2).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", { timeout: 1000 });
-  }).toPass({ timeout: 20000 });
-  await expect(options.nth(2)).toHaveAttribute("aria-checked", "true");
-  expect(await page.evaluate(() => localStorage.getItem("salapi-theme"))).toBe("dark");
-  expect((await page.context().cookies()).find(cookie => cookie.name === "salapi-theme")?.value).toBe("dark");
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(options.nth(2)).toHaveAttribute("aria-checked", "true");
-  await expect(async () => {
-    await options.nth(1).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light", { timeout: 1000 });
-  }).toPass({ timeout: 20000 });
+  await expect(options.nth(0)).toBeDisabled();
+  await expect(options.nth(2)).toBeDisabled();
+  await expect(options.nth(1)).toBeEnabled();
+  await expect(page.getByText("Not available")).toHaveCount(2);
+  await options.nth(2).click({ force: true });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(options.nth(1)).toHaveAttribute("aria-checked", "true");
 });
 
 for (const viewport of [
@@ -503,7 +492,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
 ]) {
-  test(`You/Preferences keeps the kept Dark look and names it, without a dark-mode switch, at ${viewport.width}px`, async ({ page }) => {
+  test(`You/Preferences names Light with a kept Dark look, without a dark-mode switch, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -513,10 +502,10 @@ for (const viewport of [
     const preferences = page.getByRole("region", { name: "Preferences", exact: true });
     await expect(preferences).toBeVisible();
     await expect(preferences.getByRole("switch", { name: "Dark mode", exact: true })).toHaveCount(0);
-    await expect(preferences.getByRole("button", { name: /Appearance/ })).toContainText("Dark");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#171717");
-    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "dark");
+    await expect(preferences.getByRole("button", { name: /Appearance/ })).toContainText("Light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f7f7");
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light");
     const geometry = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
       frame: document.querySelector(".sl-app-frame")!.getBoundingClientRect().toJSON(),

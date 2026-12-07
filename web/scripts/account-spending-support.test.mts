@@ -181,9 +181,9 @@ test("expanded wallet balance keeps the real network reserve visible for payment
 
 for (const [locale, longNote, compactNote] of [
   ["en", "Testnet XLM, after reserve and liabilities. Leave room for network fees.", "After reserve and liabilities. Network fees extra."],
-  ["id", "XLM Testnet, setelah cadangan dan kewajiban. Sisakan saldo untuk biaya jaringan.", "Setelah cadangan dan kewajiban. Biaya jaringan terpisah."],
-  ["tl", "Testnet XLM, matapos ang reserve at liabilities. Magtira para sa network fees.", "Matapos ang reserve at liabilities. Hiwalay ang network fees."],
-  ["vi", "XLM Testnet sau dự trữ và nghĩa vụ. Giữ lại tiền cho phí mạng.", "Sau dự trữ và nghĩa vụ. Phí mạng tính riêng."],
+  ["id", "XLM Testnet, setelah dikurangi cadangan dan kewajiban. Sisakan sedikit untuk biaya jaringan.", "Setelah cadangan dan kewajiban. Biaya jaringan terpisah."],
+  ["tl", "Testnet XLM, bawas na ang reserve at liabilities. Magtira para sa network fees.", "Bawas na ang reserve at liabilities. Hiwalay ang network fees."],
+  ["vi", "XLM Testnet, đã trừ dự trữ và các khoản đang giữ. Nhớ chừa lại một ít cho phí mạng.", "Đã trừ dự trữ và các khoản đang giữ. Phí mạng tính riêng."],
 ] as const) test(`${locale}: compact wallet balance shortens only its note and keeps exact available XLM`, () => {
   const h = balanceUi({ locale }), normal = h.html(), compact = h.html(true);
   assert.ok(normal.includes(longNote)); assert.ok(!normal.includes(compactNote));
@@ -243,8 +243,8 @@ test("USDC mode shows the USDC available as exact dollars, floored to the cent, 
   assert.match(html, /data-balance-asset="USDC"/); assert.match(html, /Available balance/); assert.match(html, /\$12\.34/);
   assert.match(html, /Testnet USDC you can send\./);
   assert.doesNotMatch(html, /99\.1234567|Network reserve|XLM/);
-  for (const [locale, note] of [["id", "Testnet USDC yang bisa kamu kirim."], ["tl", "Testnet USDC na maipapadala mo."],
-    ["vi", "Testnet USDC bạn có thể gửi."]] as const) {
+  for (const [locale, note] of [["id", "USDC Testnet yang bisa kamu kirim."], ["tl", "Testnet USDC na maipapadala mo."],
+    ["vi", "USDC Testnet bạn có thể gửi."]] as const) {
     const localized = usdcBalanceUi({ locale, usdc: { trustline: true, authorized: true, availableUnits: "1" } }).html();
     assert.ok(localized.includes(note), locale); assert.doesNotMatch(localized, /XLM/, locale);
   }

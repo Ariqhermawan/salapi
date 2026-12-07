@@ -189,14 +189,24 @@ export async function scanCauseV1DonationWindow(provider: Provider, contractId: 
 }
 
 const recent = new Map<string, { expiresAt: number; result: Promise<DonationWindow | null> }>();
+/** The last window that was read in full, per contract: answered at once while a newer one is read. */
+const lastGood = new Map<string, { asOfMs: number; window: DonationWindow }>();
+const STALE_LIMIT_MS = 10 * 60_000;
 
 // shortcut: bounded RPC replay for Testnet volume. Use a durable event index if history/traffic outgrows the scan budget.
 export function readCauseV1Trending(contractId: string): Promise<DonationWindow | null> {
   const now = Date.now();
   const cached = recent.get(contractId);
   if (cached && cached.expiresAt > now) return cached.result;
-  const result = scanCauseV1DonationWindow(new rpc.Server(RPC_URL, { timeout: 1_500 }), contractId).catch(() => null);
+  const result = scanCauseV1DonationWindow(new rpc.Server(RPC_URL, { timeout: 1_500 }), contractId).then(window => {
+    lastGood.set(contractId, { asOfMs: Date.now(), window });
+    return window;
+  }, () => null);
   recent.set(contractId, { expiresAt: now + CATALOG_CACHE_MS, result });
-  return result;
+  // Stale-while-revalidate: a window read in the last ten minutes answers now (its own `asOf` keeps the figures exact
+  // for that moment), and the newer read replaces it for the next caller. Only a first read, or one after a long gap,
+  // waits on the scan.
+  const previous = lastGood.get(contractId);
+  return previous && now - previous.asOfMs < STALE_LIMIT_MS ? Promise.resolve(previous.window) : result;
 }
 

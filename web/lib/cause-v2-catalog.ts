@@ -30,3 +30,14 @@ export function causeCatalogListing(body: unknown, key: "v1" | "v2" | "v3"): Cau
   const value = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   return { role: value.role === "archive" ? "archive" : "current", listed: key === "v3" ? value.listed === true : value.listed !== false };
 }
+
+/**
+ * Whether the Causes browse reader stops after this page. The cursor's end always stops it. An archive namespace
+ * (Cause v1 or v2 once the USDC catalog is the main list) takes no new causes, and its pages run newest first, so a page
+ * with nothing to show (every cause on it unlisted, or closed with nothing raised) ends that list too: on Production the
+ * pages after it held only more hidden causes, each one a wasted cold read. The main list always follows its cursor.
+ */
+export function catalogBrowseDone(page: { causes: readonly unknown[] }, nextCursor: string | null,
+  listing: CauseCatalogListing): boolean {
+  return nextCursor === null || listing.role === "archive" && page.causes.length === 0;
+}

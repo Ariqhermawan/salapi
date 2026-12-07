@@ -131,10 +131,39 @@ export function attachActivityContexts(items: WalletActivityItem[], records: unk
   });
 }
 
+// A campaign's or room's public on-chain record, kept per instance for a few minutes. Only the parts that never change
+// after launch are read from it (title or room name, the cause's locked organizer fee and category, and the legacy
+// Circles linkage that validatedCircleTestnetCampaign checks). It holds nothing about the viewer (the simulation's
+// source account does not change the answer), and a failed read is never kept: the next request asks again.
+const CONTEXT_SNAPSHOT_TTL_MS = 10 * 60_000;
+const CONTEXT_SNAPSHOT_MAX = 256;
+const contextSnapshots = new Map<string, { at: number; value: Promise<unknown> }>();
+function cachedContextSnapshot(key: string, read: () => Promise<unknown>): Promise<unknown> {
+  const now = Date.now();
+  const cached = contextSnapshots.get(key);
+  if (cached && now - cached.at < CONTEXT_SNAPSHOT_TTL_MS) return cached.value;
+  const entry = { at: now, value: read() };
+  entry.value.catch(() => { if (contextSnapshots.get(key) === entry) contextSnapshots.delete(key); });
+  contextSnapshots.delete(key);
+  if (contextSnapshots.size >= CONTEXT_SNAPSHOT_MAX) contextSnapshots.delete(contextSnapshots.keys().next().value as string);
+  contextSnapshots.set(key, entry);
+  return entry.value;
+}
+
 /** Public titles only. Independent from registry/photos, capped and parallel,
  * with one 2-second deadline. No extra getAccount call, signing or submission.
- * An unavailable title still displays the receipt-derived campaign/room ID. */
+ * An unavailable title still displays the receipt-derived campaign/room ID.
+ * Repeat reads of one campaign or room are answered from cachedContextSnapshot. */
 export async function readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]> {
+  return (await resolveActivityContextTitles(items, viewer))(items);
+}
+
+/**
+ * readActivityContextTitles in two steps: read the titles of these items' contexts, then apply them to any later
+ * version of the same rows. Activity reads the titles beside its withdrawal and tip lookups; those only label rows that
+ * have no campaign or room context, so the titles read here apply unchanged to their output.
+ */
+export async function resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]> {
   const candidates = new Map<string, Extract<WalletActivityContext, { type: Exclude<WalletActivityContext["type"], "wallet-withdrawal"> }>>();
   for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type)) candidates.set(`${context.contractId}:${context.referenceId}`, context);
   const names = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
@@ -159,14 +188,18 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
         if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
-        const transaction = new TransactionBuilder(new Account(viewer, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-          .addOperation(new Contract(context.contractId).call(campaign ? "campaign" : "get_room", argument)).setTimeout(30).build();
         const remaining = Math.max(1, deadline - Date.now());
-        const response = await Promise.race([new rpc.Server(RPC_URL, { timeout: remaining }).simulateTransaction(transaction), new Promise<never>((_, reject) => {
+        const snapshot = cachedContextSnapshot(`${campaign ? "campaign" : "room"}:${key}`, async () => {
+          const transaction = new TransactionBuilder(new Account(viewer, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+            .addOperation(new Contract(context.contractId).call(campaign ? "campaign" : "get_room", argument)).setTimeout(30).build();
+          const response = await new rpc.Server(RPC_URL, { timeout: remaining }).simulateTransaction(transaction);
+          if (!rpc.Api.isSimulationSuccess(response) || !response.result) throw Error("Context unavailable");
+          return scValToNative(response.result.retval);
+        });
+        const raw = await Promise.race([snapshot, new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(Error("Context deadline")), remaining);
         })]);
-        if (!rpc.Api.isSimulationSuccess(response) || !response.result || Date.now() >= deadline) continue;
-        const raw = scValToNative(response.result.retval);
+        if (Date.now() >= deadline) continue;
         snapshots.set(key, raw);
         const matches = object(raw) && (campaign ? String(raw.id) === campaignId : typeof raw.host === "string" && StrKey.isValidEd25519PublicKey(raw.host));
         const name = matches ? title(raw[campaign ? "title" : "name"]) : null;
@@ -189,7 +222,7 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
     const circle = SEED_CIRCLES.find(circle => circle.id === mapping.circleId);
     if (circle) linked.set(key, { name: circle.title, circleId: circle.id });
   }
-  return items.map(item => {
+  return rows => rows.map(item => {
     if (!item.context || item.context.type === "wallet-withdrawal") return item;
     const key = `${item.context.contractId}:${item.context.referenceId}`, circle = linked.get(key);
     return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key) } };

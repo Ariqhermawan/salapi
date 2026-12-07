@@ -109,8 +109,8 @@ test("real component renders exact XLM, safe username/address and confirmed badg
 for (const [locale, publicLabel, anonymousLabel] of [
   ["en", "Public donor", "Anonymous"],
   ["id", "Donatur publik", "Anonim"],
-  ["tl", "Pampublikong donor", "Anonymous"],
-  ["vi", "Nhà tài trợ công khai", "Ẩn danh"],
+  ["tl", "Public na donor", "Anonymous"],
+  ["vi", "Người quyên góp công khai", "Ẩn danh"],
 ] as const) test(`${locale}: a public donor without a username is distinct from an anonymous donor`, async () => {
   const h = setup(locale), publicEntry = entry("10"), anonymousEntry = entry("9", true);
   publicEntry.donor = { ...publicEntry.donor!, handle: null };
