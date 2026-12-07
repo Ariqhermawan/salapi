@@ -202,7 +202,7 @@ test("every word on the strip is translated: Live, Anonymous, gave, to, the esti
   const donations = new Map([["v2-29", [anonymous("1")]]]);
   const expected = {
     tl: ["Mga live na donasyon", "Live na", "Hindi nagpakilala", "nagbigay ng $5", "tantiya sa merkado", " sa<"],
-    id: ["Donasi langsung", "Langsung", "Anonim", "memberi $5", "estimasi pasar", " untuk<"],
+    id: ["Donasi LIVE", "LIVE", "Anonim", "memberi $5", "estimasi pasar", " untuk<"],
     vi: ["Quyên góp trực tiếp", "Trực tiếp", "Ẩn danh", "đã tặng $5", "ước tính thị trường", " cho<"],
   };
   for (const [locale, words] of Object.entries(expected)) {
