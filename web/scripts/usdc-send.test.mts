@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sendAsset from "../lib/send-asset.ts";
 import { REVAMP_MONEY_COPY, moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const compile = (path: string) => ts.transpileModule(source(path), {
@@ -16,7 +17,7 @@ const compile = (path: string) => ts.transpileModule(source(path), {
 function load<T>(path: string, dependencies: Record<string, unknown>, env: Record<string, string> = {}): T {
   const sandbox = { exports: {} as T };
   runInNewContext(compile(path), { module: sandbox, exports: sandbox.exports, process: { env }, require(name: string) {
-    assert.ok(name in dependencies, `Unexpected ${name}`);
+    if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected ${name}`);
     return dependencies[name];
   } });
   return sandbox.exports;
@@ -133,7 +134,7 @@ test("the recipient's USDC line carries the room left under its limit, read with
   const run = <T,>(path: string, dependencies: Record<string, unknown>): T => {
     const exports = {} as T;
     runInNewContext(compile(path), { exports, URLSearchParams, require(name: string) {
-      assert.ok(name in dependencies, `Unexpected ${name}`);
+      if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected ${name}`);
       return dependencies[name];
     } });
     return exports;
@@ -165,8 +166,10 @@ test("the recipient's USDC line carries the room left under its limit, read with
 
 test("the /send page passes the asset only for USDC, so the XLM screen renders with exactly its old props", () => {
   const page = source("../app/send/page.tsx");
-  assert.match(page, /if \(await viewerSendAsset\(\) === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\} \/>;/);
-  assert.match(page, /\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} \/>;\n\}/);
+  // The asset check starts beside the session gate; the spendable balance read the page starts streams to both screens.
+  assert.match(page, /const asset = viewerSendAsset\(\);/);
+  assert.match(page, /if \(await asset === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\} initialSpending=\{initialSpending\} \/>;/);
+  assert.match(page, /\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} initialSpending=\{initialSpending\} \/>;\n\}/);
   // The screen never reads the switch: no environment, no rollout module, no NEXT_PUBLIC flag.
   const screen = source("../components/screens/SendScreen.tsx");
   assert.doesNotMatch(screen, /process\.env|usdcRollout|usdcForUser|NEXT_PUBLIC/);

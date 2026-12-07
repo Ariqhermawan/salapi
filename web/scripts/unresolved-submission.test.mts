@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type RecordValue = { version: 1; id: string; hash: string | null };
 type State = { kind: "clear" | "unavailable" } | { kind: "locked"; record: RecordValue };
@@ -36,7 +37,7 @@ function setup(options: { preview?: boolean; server?: boolean; mode?: "get" | "s
     fetch: () => { throw new Error("No network request is authorized"); } };
   function load<T>(code: string, dependencies: Record<string, unknown>): T {
     const sandboxModule = { exports: {} as T };
-    runInNewContext(code, { ...globals, module: sandboxModule, exports: sandboxModule.exports, require: (name: string) => { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
+    runInNewContext(code, { ...globals, module: sandboxModule, exports: sandboxModule.exports, require: (name: string) => { if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
     return sandboxModule.exports;
   }
   const preview = { isLocalPreview: options.preview ?? false };

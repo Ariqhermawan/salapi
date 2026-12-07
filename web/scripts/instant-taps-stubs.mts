@@ -1,0 +1,44 @@
+// Test stand-ins for the instant-taps caches (lib/ui/private-cache.ts, lib/ui/private-read.ts,
+// lib/server/shortReadCache.ts) in the isolated-module tests that compile one file with a fixed dependency map. They
+// keep nothing, so every read goes through as it did before the caches; scripts/private-cache.test.mts tests the real
+// modules.
+const PRIVATE_KEYS = {
+  homeWallet: "home-wallet", activity: "/api/account/activity", spending: "/api/account/spending",
+  receive: "/api/account/receive", you: "you-overview", photo: "account-photo", causeNotices: "inbox-cause-notices",
+};
+const privateCache = {
+  PRIVATE_KEYS, PRIVATE_CACHE_INVALIDATED: "salapi:private-read-invalidated", FRESH_READ_HEADER: "x-salapi-fresh",
+  PRIVATE_CACHE_MAX_AGE_MS: 30 * 60_000,
+  isMoneyKey: () => false,
+  rememberOwner() {}, knownOwner: () => null, readCached: () => null, writeCached() {},
+  revalidateCached: (_owner: string, _key: string, read: (fresh: boolean) => Promise<unknown>) => read(false),
+  cacheGeneration: () => "0", invalidateCached() {}, invalidateMoneyReads() {}, clearPrivateCache() {},
+  freshHeaders: () => ({}),
+};
+const privateRead = {
+  ...privateCache,
+  privateCacheOwner: async () => null,
+  warmPrivateReads: async () => {},
+  readReceiveState: async () => { throw new Error("Receive reads are not part of this test"); },
+};
+const shortReadCache = {
+  cachedRead: (_key: string, _ttl: number, read: () => Promise<unknown>) => read(),
+  forgetReads() {}, freshRequested: () => false,
+  READ_TTL: { account: 4_000, ledger: 15_000, network: 600_000, username: 60_000, activity: 5_000 },
+};
+
+/** The stand-in for one of the cache modules, or undefined for any other dependency. `resolve` gives the test's own
+ *  stand-in for another module: the @username read (lib/server/walletUsername.ts) goes to its "@/lib/server/stellar". */
+export function instantTapStub(name: string, resolve?: (name: string) => unknown): unknown {
+  if (name === "@/lib/server/walletUsername" && resolve) return {
+    walletUsernameOf(address: string) {
+      const stellar = resolve("@/lib/server/stellar") as { CONTRACTS: { usernameRegistry: string }; readContract(...args: unknown[]): Promise<unknown>; sc: { addr(value: string): unknown } };
+      return stellar.readContract(stellar.CONTRACTS.usernameRegistry, "username_of", [stellar.sc.addr(address)]);
+    },
+    forgetWalletUsername() {},
+  };
+  if (name === "@/lib/ui/private-cache" || name === "./private-cache") return privateCache;
+  if (name === "@/lib/ui/private-read") return privateRead;
+  if (name === "@/lib/server/shortReadCache" || name === "./shortReadCache") return shortReadCache;
+  return undefined;
+}

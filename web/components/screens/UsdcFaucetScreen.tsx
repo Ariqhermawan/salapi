@@ -12,6 +12,7 @@ import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { Card, FieldHint, MethodCard, SwapIcon, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./PrototypeTopUpScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 
@@ -62,7 +63,7 @@ function LiveUsdcFaucetScreen() {
   async function enable() {
     setSettingUp(true); setError(""); setCopied(false);
     try {
-      const result = await enableWalletUsdc();
+      const result = await enableWalletUsdc().finally(invalidateMoneyReads);
       if (!result.ok) setError(result.error);
       await refresh();
     } catch { setError("USDC setup could not be confirmed. Refresh the wallet state before trying again."); }
@@ -72,7 +73,7 @@ function LiveUsdcFaucetScreen() {
   // The 100 Testnet USDC grant. Nothing shows unless the server reports one for this wallet (never while grants are off).
   async function checkGrant() {
     setCheckingGrant(true); setError("");
-    try { await claimUsdcGrant(); await refresh(); }
+    try { await claimUsdcGrant().finally(invalidateMoneyReads); await refresh(); }
     catch { await refresh(); }
     finally { setCheckingGrant(false); }
   }

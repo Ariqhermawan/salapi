@@ -13,6 +13,7 @@ import { formatLocal } from "../lib/ui/currency.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-activity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 function compileScreen(name: string) {
   const source = readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8");
@@ -155,6 +156,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, localPreviewUsername: () => PREVIEW_WALLET.handle };
       if (dependency === "@/lib/local-preview-history") return { listPreviewTransfers: () => previewTransfers };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw Error(`Unexpected dependency: ${dependency}`);
     },
   });

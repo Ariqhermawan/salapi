@@ -10,6 +10,7 @@ import * as money from "../lib/money.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as spendCheck from "../lib/spend-check.ts";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 // Deterministic isolated fixtures only. No request below may use the network.
 const saved = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1));
@@ -35,7 +36,7 @@ function load<T>(path: string, dependencies: Record<string, unknown>, globals: R
     process: { env: {} }, AbortController, setTimeout, clearTimeout,
     fetch: () => { throw new Error("External requests are prohibited in readiness tests"); },
     require: (name: string) => {
-      if (!(name in dependencies)) throw new Error(`Unstubbed dependency: ${name}`);
+      if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw new Error(`Unstubbed dependency: ${name}`);
       return dependencies[name];
     }, ...globals });
   return sandboxModule.exports;
@@ -778,7 +779,8 @@ test("[C25] the root layout decides the offer per request and Home reads it from
   const api = load<{ homeWalletOverview(): Promise<Record<string, unknown>> }>("../app/home-read-actions.ts", {
     "./actions": { walletState: async (options: unknown) => { calls.push(options); return { ok: false, error: "Your wallet balance is unavailable." }; },
       myHandle: async () => null },
+    "@/lib/server/userWallet": { currentUserId: async () => null },
   });
-  assert.deepEqual(json(await api.homeWalletOverview()), { wallet: { ok: false, error: "Your wallet balance is unavailable." }, handle: null });
+  assert.deepEqual(json(await api.homeWalletOverview()), { wallet: { ok: false, error: "Your wallet balance is unavailable." }, handle: null, ownerId: null });
   assert.deepEqual(json(calls), [{ networkFee: true }]);
 });

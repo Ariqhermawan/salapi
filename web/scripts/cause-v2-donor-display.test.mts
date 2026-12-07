@@ -18,6 +18,7 @@ import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
@@ -208,6 +209,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -528,6 +530,7 @@ function store() {
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
       } };
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -643,6 +646,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -879,6 +883,7 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       if (name === "@/lib/cause-date") return causeDate;
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
   });

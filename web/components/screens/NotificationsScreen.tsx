@@ -15,6 +15,8 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader } from "@/components/screens/AccountKit";
 import { causeNoticeEntryId, causeNoticeRow, isNewNotice, markInboxSeen, newestNotice, readInboxMark, walletNotice, type CauseNotice, type InboxKind } from "@/lib/inbox";
 import { readInboxCauseNotices } from "@/app/inbox-actions";
+import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
+import { privateCacheOwner } from "@/lib/ui/private-read";
 import { inboxCopy } from "@/lib/i18n/inbox";
 import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
@@ -255,10 +257,20 @@ export default function NotificationsScreen() {
     if (started && (activityOwner === null || started.owner === null || started.owner === activityOwner)) return;
     const read = { owner: null as string | null };
     noticesRead.current = read;
+    // The notices this tab last read for this account show while they are read again (lib/ui/private-cache.ts).
+    void privateCacheOwner().then(owner => {
+      const kept = readCached<{ ownerId: string; notices: CauseNotice[] }>(owner, PRIVATE_KEYS.causeNotices)?.value;
+      if (noticesRead.current === read && read.owner === null && kept?.ownerId === owner && Array.isArray(kept.notices))
+        setCauseNotices(current => current ?? kept);
+    }).catch(() => {});
     void readInboxCauseNotices().then(result => {
       if (noticesRead.current !== read) return;
       read.owner = result.ok ? result.ownerId : "";
-      if (result.ok) setCauseNotices({ ownerId: result.ownerId, notices: result.notices });
+      if (result.ok) {
+        const notices = { ownerId: result.ownerId, notices: result.notices };
+        writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices);
+        setCauseNotices(notices);
+      }
     }).catch(() => { if (noticesRead.current === read) read.owner = ""; });
   }, [activityOwner]);
   const arisanValue = arisanInbox.value;

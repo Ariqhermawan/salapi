@@ -39,6 +39,7 @@ import { shortfallLine, usdcShortfallLine, type ShortfallFigures, type UsdcShort
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import styles from "./TipScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 const PRESETS = ["2", "5", "10", "20"];
 const MAX_XLM_STROOPS = 10_000_000_000_000_000n; // ₱1,000,000,000 at 10,000,000 stroops per XLM: Send's anti-abuse bound.
@@ -250,7 +251,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     keepUnresolved({ intentId: reviewed.intentId, hash: null });
     start(async () => {
       try {
-        const result = await confirmOrganizerTip(reviewed.intentId, reviewed.asset, address, reviewed.showUsername);
+        const result = await confirmOrganizerTip(reviewed.intentId, reviewed.asset, address, reviewed.showUsername).finally(invalidateMoneyReads);
         setReview(null);
         if (!("pending" in result && result.pending === true)) clearUnresolved();
         if (result.ok) finish(result, reviewed);

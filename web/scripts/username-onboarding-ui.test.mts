@@ -10,6 +10,7 @@ import { normalizedUsername, usernameNextPath, type UsernameStatus, type Usernam
 import { usernameOnboardingCopy } from "../lib/i18n/username-onboarding.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -81,6 +82,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
   });

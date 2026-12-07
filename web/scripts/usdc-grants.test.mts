@@ -18,6 +18,7 @@ import * as money from "../lib/money.ts";
 import {
   createMemorySupabase, createTestnet, FRIENDBOT, loadModule, plain, UNITS, USDC_ISSUER, USDC_SAC,
 } from "./usdc-treasury-fixture.mts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type GrantResult = { status: string; hash?: string | null; skipReason?: string };
 type GrantsModule = {
@@ -800,6 +801,7 @@ function faucetScreen(state: Record<string, unknown>, locale: Locale) {
       walletStyles: new Proxy({}, { get: (_, key) => String(key) }),
     };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
+    if (instantTapStub(name)) return instantTapStub(name);
     throw new Error(`Unexpected faucet dependency ${name}`);
   } });
   // UsdcFaucetScreen returns <LiveUsdcFaucetScreen />; run that component here, so its hooks are these fakes.

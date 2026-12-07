@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { checkSubmittedTransaction } from "@/app/actions";
 import { isLocalPreview } from "@/lib/local-preview";
 import { beginSubmission, readSubmissionState, resolveSubmission, SUBMISSION_EVENT, type SubmissionResult, type SubmissionState } from "./unresolved-submission";
+import { invalidateMoneyReads } from "./private-cache";
 
 export function useUnresolvedSubmission(context: string, options?: { keepSuccessLocked?: boolean }) {
   const [state, setState] = useState<SubmissionState>({ kind: "clear" });
@@ -39,7 +40,11 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
       setState(readSubmissionState(context));
       setNotice("The connection ended without a definitive result. Do not submit this operation again.");
       return null;
-    } finally { inFlight.current = false; }
+    } finally {
+      inFlight.current = false;
+      // Whatever the outcome, a submitted write may have moved money: kept balances and movements read again.
+      invalidateMoneyReads();
+    }
   }
 
   async function check(): Promise<boolean> {

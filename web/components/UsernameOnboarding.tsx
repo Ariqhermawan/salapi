@@ -18,6 +18,7 @@ import { showToast } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useT } from "@/components/I18nProvider";
 import styles from "./screens/EntryFlow.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type State = "idle" | "checking" | "ready" | "required" | "wallet_missing" | "unavailable" | "guest";
 type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "unavailable";
@@ -186,7 +187,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     submitted.current = true;
     const request = ++version.current;
     try {
-      const result = await completeUsername(expected, valid);
+      const result = await completeUsername(expected, valid).finally(invalidateMoneyReads);
       if (!alive.current || request !== version.current || owner.current !== expected) return;
       if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) finish(result.handle);
       else if (!result.ok && result.code === "pending") { pendingHash.current = result.hash ?? null; setUncertain(true); }

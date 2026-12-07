@@ -10,6 +10,7 @@ import * as photoHelpers from "../lib/account-photo.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -79,6 +80,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
         removePhoto(owner: string) { calls.removes.push(owner); return remove.promise; },
       };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });
@@ -286,6 +288,7 @@ for (const locale of LOCALES) {
         if (dependency === "./AccountAvatar") return { __esModule: true, default: () => React.createElement("span", { "data-photo": "fixture" }) };
         if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
         if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+        if (instantTapStub(dependency)) return instantTapStub(dependency);
         throw new Error(`Unexpected dependency ${dependency}`);
       },
     });
@@ -331,6 +334,7 @@ test("actual avatar renders provider photo without leaking a referrer, then fall
       if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; width: number; height: number; referrerPolicy: string }) => React.createElement("img", { src: props.src, alt: props.alt, width: props.width, height: props.height, referrerPolicy: props.referrerPolicy }) };
       if (dependency === "@/components/ui/kit") return { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });

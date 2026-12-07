@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = readFileSync(new URL("../app/account-actions.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
@@ -106,7 +107,7 @@ function setup(options: Options = {}) {
   const actionModule = { exports: {} as { settingsHandle?: () => Promise<Result> } };
   runInNewContext(compiled, {
     module: actionModule, exports: actionModule.exports, Error,
-    require(name: string) { return dependencies[name] ?? forbid(name); },
+    require(name: string) { return dependencies[name] ?? (instantTapStub(name, key => dependencies[key]) || forbid(name)); },
   });
   assert.equal(typeof actionModule.exports.settingsHandle, "function");
   const action = actionModule.exports.settingsHandle!;
