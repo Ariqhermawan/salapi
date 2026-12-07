@@ -5,7 +5,7 @@ const translations = [
   { locale: "en", title: "How Salapi works", link: "Browse causes", ratings: "three different donors rate it" },
   { locale: "tl", title: "Paano gumagana ang Salapi", link: "Tingnan ang mga cause", ratings: "tatlong magkakaibang donor" },
   { locale: "id", title: "Cara kerja Salapi", link: "Lihat galang dana", ratings: "tiga donatur berbeda" },
-  { locale: "vi", title: "Cách Salapi hoạt động", link: "Xem các mục đích gây quỹ", ratings: "ba nhà tài trợ khác nhau" },
+  { locale: "vi", title: "Cách Salapi hoạt động", link: "Xem các mục đích gây quỹ", ratings: "ba người quyên góp khác nhau" },
 ];
 
 test.beforeEach(({ baseURL }) => {

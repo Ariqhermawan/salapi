@@ -93,7 +93,7 @@ test("offline, update and not-found lines exist in all four languages", () => {
     for (const text of row) { assert.ok(text.trim().length > 0, en); assert.equal(holes(text), holes(en), `${en} → ${text}`); }
   }
   assert.equal(shellCopy("tl", "You're offline"), "Offline ka");
-  assert.equal(shellCopy("id", "Updated to version {version}", { version: "4.2.0" }), "Diperbarui ke versi 4.2.0");
+  assert.equal(shellCopy("id", "Updated to version {version}", { version: "4.2.0" }), "Sudah update ke versi 4.2.0");
   assert.match(read("../app/not-found.tsx"), /NotFoundScreen/, "an unknown path gets the translated page, not Next's English default");
 });
 
