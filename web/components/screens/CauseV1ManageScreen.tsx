@@ -34,6 +34,7 @@ import {
 } from "@/app/cause-v1-actions";
 import { readOwnedCausePages } from "@/app/owned-causes-actions";
 import styles from "./PrototypeManageScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type Mode = "list" | "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
@@ -326,7 +327,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     try {
       const prepared = await causeV1PrepareManageAction(id, action, value);
       if (!prepared.ok) { setError(prepared.error); return; }
-      const submitted = await causeV1ConfirmManageAction(prepared.intentId, action);
+      const submitted = await causeV1ConfirmManageAction(prepared.intentId, action).finally(invalidateMoneyReads);
       if (submitted.ok) {
         setNotice(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
           : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));

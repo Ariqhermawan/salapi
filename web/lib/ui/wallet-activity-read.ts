@@ -1,10 +1,11 @@
 import type { WalletActivityResult } from "@/lib/wallet-activity";
+import { freshHeaders } from "@/lib/ui/private-cache";
 
 /** Private display GETs must not queue behind financial Server Actions. */
-export async function readWalletActivity(cursor: string | null, signal: AbortSignal): Promise<WalletActivityResult> {
+export async function readWalletActivity(cursor: string | null, signal: AbortSignal, fresh = false): Promise<WalletActivityResult> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   const response = await fetch(`/api/account/activity${query}`, {
-    credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: freshHeaders(fresh),
   });
   if (!response.ok) throw Error("Activity unavailable");
   const result = await response.json();

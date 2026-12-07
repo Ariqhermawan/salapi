@@ -8,6 +8,7 @@ import * as money from "../lib/money.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { arisanRoomPage } from "../lib/arisan-list.ts";
 import * as spendCheck from "../lib/spend-check.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const caller = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 31)).publicKey();
 const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 32)).publicKey();
@@ -51,7 +52,7 @@ function load<T>(code: string, dependencies: Record<string, unknown>, globals: R
     module: sandboxModule, exports: sandboxModule.exports, Buffer, console, process: { env: {} },
     fetch: () => { throw new Error("No external operation is authorized by this test."); },
     require(name: string) {
-      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     }, ...globals,
   });

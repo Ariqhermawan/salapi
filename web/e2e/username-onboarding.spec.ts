@@ -25,6 +25,7 @@ const sources: Record<string, string> = {
   "@/lib/username-onboarding-client": compile("../lib/username-onboarding-client.ts"),
   "@/lib/i18n/username-onboarding": compile("../lib/i18n/username-onboarding.ts"),
   "@/lib/i18n/home-entry": compile("../lib/i18n/home-entry.ts"),
+  "@/lib/ui/private-cache": compile("../lib/ui/private-cache.ts"),
   component: compile("../components/UsernameOnboarding.tsx"),
 };
 const styles = readFileSync(join(process.cwd(), "components/screens/EntryFlow.module.css"), "utf8");

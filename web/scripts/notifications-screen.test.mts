@@ -10,6 +10,7 @@ import { activityCopy } from "../lib/i18n/wallet-activity.ts";
 import * as inbox from "../lib/inbox.ts";
 import * as inboxI18n from "../lib/i18n/inbox.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Node = { type: string; props: Record<string, unknown> };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Array<Record<string, unknown>> };
@@ -77,6 +78,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       if (name === "@/app/inbox-actions") return { readInboxCauseNotices: () => { throw Error("No server action in the isolated render"); } };
       if (name.endsWith(".module.css")) return { default: {} };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected notifications dependency ${name}`);
     },
   });

@@ -16,6 +16,7 @@ import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { causeV1DetailPath, causeV1DonationPath, type CauseV1DonationStep } from "@/lib/cause-v1-route";
 import PrototypeFeeStory, { donorStoryStart, type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV1PrepareDonation>>, { ok: true }>;
 type DonationReceipt = {
@@ -361,7 +362,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
     if (auth !== "signedIn") return;
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
-      const result = await causeV1ConfirmDonation(preview.intentId);
+      const result = await causeV1ConfirmDonation(preview.intentId).finally(invalidateMoneyReads);
       if (result.ok) {
         try { sessionStorage.removeItem(previewKey(campaign.id)); } catch { /* Confirmation is already stored server-side. */ }
         router.replace(causeV1DonationPath(campaign.id, "success", { tx: result.hash }));

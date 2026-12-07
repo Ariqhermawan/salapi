@@ -11,6 +11,7 @@ import * as stroops from "../lib/format-stroops.ts";
 import * as recipientReview from "../lib/recipient-review.ts";
 import { walletUiModules, walletUiState } from "./wallet-ui-test-stubs.mts";
 import type { PreviewTransferInput } from "../lib/local-preview-history.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type History = { recordPreviewTransfer(input: PreviewTransferInput): unknown };
@@ -170,6 +171,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
         },
         cancelUsernameSend: async () => { log.cancels++; return { ok: true }; },
       };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });

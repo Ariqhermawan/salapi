@@ -19,6 +19,7 @@ import AmountCard from "@/components/wallet/AmountCard";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./PrototypeWithdrawScreen.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type Currency = "IDR" | "PHP" | "USDC";
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
@@ -131,7 +132,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     setSentTo(prepared.recipient);
     setSentMemo(memoValue);
     try {
-      const result = await confirmWalletUsdcWithdrawal(prepared.intentId);
+      const result = await confirmWalletUsdcWithdrawal(prepared.intentId).finally(invalidateMoneyReads);
       setReceipt(result);
       if (result.ok) { setConfirmedAt(Date.now()); void refresh(); }
     } catch {

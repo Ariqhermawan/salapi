@@ -23,6 +23,9 @@ function ownedRead() {
   let auth: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   let state: unknown; let effect: (() => () => void) | undefined; const refs: { current: unknown }[] = []; let refAt = 0;
   const exports = {} as { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown } };
+  // The real stale-while-revalidate cache (lib/ui/private-cache.ts), one per page load, without sessionStorage.
+  const privateCache = {} as Record<string, unknown>;
+  runInNewContext(compile("../lib/ui/private-cache.ts"), { exports: privateCache });
   runInNewContext(compile("../lib/ui/useOwnedAccountRead.ts"), {
     exports, queueMicrotask, AbortController, AbortSignal,
     window: { addEventListener() {}, removeEventListener() {} },
@@ -41,6 +44,7 @@ function ownedRead() {
       } } }) };
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
       if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/ui/private-cache") return privateCache;
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
@@ -62,7 +66,9 @@ test("an account read fires once per page load: the same owner's repeated Auth e
   h.emit("SIGNED_IN", ownerB); await flush();
   assert.equal(h.fetches.length, 2); assert.equal(h.render().status, "loading");
   h.emit("SIGNED_OUT", null); await flush();
-  assert.equal(h.fetches.length, 2); assert.equal(h.fetches[1].signal.aborted, true); assert.equal(h.render().status, "guest");
+  // The other owner's read may finish (it can be shared with a warm-up), but its answer is never shown to a guest.
+  assert.equal(h.fetches.length, 2); h.fetches[1].reply({ ok: true, ownerId: ownerB }); await flush();
+  assert.equal(h.render().status, "guest");
 });
 
 test("You reads everything in ONE Server Action, every part started at once, each part arriving on its own", async () => {
@@ -137,7 +143,7 @@ test("Receive reads its wallet once per owner, however many times the SDK report
 
 test("the @username read does not wait for its directory-cache write", () => {
   const actions = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8");
-  const handle = actions.slice(actions.indexOf("export async function myHandle()"), actions.indexOf("export async function lookupRecipient("));
+  const handle = actions.slice(actions.indexOf("export async function myHandle("), actions.indexOf("export async function lookupRecipient("));
   assert.match(handle, /void cacheVerifiedWalletUsername\(publicKey, u\);/);
   assert.doesNotMatch(handle, /await cacheVerifiedWalletUsername/);
 });

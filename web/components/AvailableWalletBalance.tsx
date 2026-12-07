@@ -23,13 +23,15 @@ function valid(value: unknown): value is Response {
   const v = value as Response;
   return v.ok === true && typeof v.ownerId === "string" && !!v.balance && [v.balance.availableStroops, v.balance.nativeStroops, v.balance.reserveStroops, v.balance.liabilitiesStroops].every(x => typeof x === "string" && /^\d{1,20}$/.test(x));
 }
-export default function AvailableWalletBalance({ headless = false, amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance, asset = "XLM", onUsdc }: { headless?: boolean; amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void;
+export default function AvailableWalletBalance({ headless = false, amountStroops, compact = false, detailsOpen = false, marketPrices, sendForm = false, showUsdEstimate = false, review = false, showAmountEstimate = true, hideRefresh = false, onBalance, asset = "XLM", onUsdc, initial = null }: { headless?: boolean; amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; sendForm?: boolean; showUsdEstimate?: boolean; review?: boolean; showAmountEstimate?: boolean; hideRefresh?: boolean; onBalance?: (balance: AvailableBalance | null) => void;
   /** "USDC" (USDC Send): the same read's Circle USDC line is reported to `onUsdc` and shown as exact dollars. The XLM
    *  callers leave it out and keep the default, unchanged. */
-  asset?: "XLM" | "USDC"; onUsdc?: (usdc: UsdcSpendingBalance | null) => void }) {
+  asset?: "XLM" | "USDC"; onUsdc?: (usdc: UsdcSpendingBalance | null) => void;
+  /** The same read a page started on the server while it rendered (app/send/page.tsx), used for the first read only. */
+  initial?: Promise<unknown> | null }) {
   const { locale } = useT(), c = COPY[locale];
   const dollarsOnly = useXlmDollarsOnly();
-  const state = useOwnedAccountRead("/api/account/spending", valid);
+  const state = useOwnedAccountRead("/api/account/spending", valid, initial);
   useEffect(() => { onBalance?.(state.value?.balance ?? null); }, [onBalance, state.value?.balance]);
   // A missing or malformed USDC line is reported as null ("could not be confirmed"), never as "no trustline".
   useEffect(() => { if (asset === "USDC") onUsdc?.(usdcSpendingFromResponse(state.value)); }, [asset, onUsdc, state.value]);

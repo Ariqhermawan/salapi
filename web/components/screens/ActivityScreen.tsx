@@ -6,8 +6,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
+import { PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem } from "@/lib/wallet-activity";
+import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -130,6 +131,36 @@ const validAddress = (value: string | null) => value && /^G[A-Z2-7]{55}$/.test(v
 const shortCounterparty = (address: string | null) => address && /^[GC][A-Z2-7]{55}$/.test(address)
   ? `${address.slice(0, 6)}…${address.slice(-6)}` : null;
 
+/** A history page added to what is on screen (the merge every Activity read used before it was kept per owner). */
+function mergeHistory(current: PersonalHistory, result: Extract<WalletActivityResult, { ok: true }>, requestedOwner: string,
+  cursor: string | null, background: boolean): PersonalHistory {
+  const sameWallet = current.owner === requestedOwner && current.address === result.address;
+  // Retain loaded older pages only when the new head overlaps them. If
+  // an entire page arrived meanwhile, reset pagination rather than leave
+  // an invisible gap in the confirmed history.
+  const retainOlder = background && sameWallet && result.items.some(item => current.items.some(previous => previous.id === item.id));
+  const previous = (cursor || retainOlder) && sameWallet ? current.items : [];
+  const items: WalletActivityItem[] = [];
+  const seen = new Set<string>();
+  for (const item of cursor ? [...previous, ...result.items] : [...result.items, ...previous]) {
+    if (!seen.has(item.id)) { items.push(item); seen.add(item.id); }
+  }
+  const identities = new Map(((cursor || retainOlder) && sameWallet ? current.identities : []).map(identity => [identity.address, identity]));
+  const participants = new Set([result.address, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])]);
+  const enrichment: unknown[] = Array.isArray(result.identities) ? result.identities.slice(0, 12) : [];
+  for (const entry of enrichment) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const identity = entry as Partial<WalletActivityIdentity>;
+    if (typeof identity.address !== "string" || !validAddress(identity.address) || !participants.has(identity.address)) continue;
+    identities.set(identity.address, {
+      address: identity.address,
+      handle: typeof identity.handle === "string" && /^[a-z0-9_]{3,32}$/.test(identity.handle) ? identity.handle : null,
+      photoUrl: typeof identity.photoUrl === "string" && identity.photoUrl.length <= 4096 ? identity.photoUrl : null,
+    });
+  }
+  return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
+}
+
 export default function ActivityScreen() {
   const { currency, locale } = useT();
   const m = moneyCopy(locale);
@@ -168,16 +199,24 @@ export default function ActivityScreen() {
     inFlight.current = true;
     controller.current = new AbortController();
     const currentRequest = ++requestId.current;
+    // Stale-while-revalidate: the first page this tab last read for this owner shows at once, and this read replaces it.
+    const kept = !cursor && !background ? readCached<WalletActivityResult>(requestedOwner, PRIVATE_KEYS.activity) : null;
+    const shown = kept && kept.value.ok && kept.value.ownerId === requestedOwner ? kept.value : null;
+    if (shown) background = true;
     setLoadingMore(Boolean(cursor));
     setRefreshing(!cursor);
-    setHistory((current) => ({
+    setHistory((current) => shown ? mergeHistory(emptyHistory, shown, requestedOwner, null, false) : ({
       ...((!cursor && !background) || current.owner !== requestedOwner ? emptyHistory : current),
       owner: requestedOwner,
       status: cursor || background ? "ready" : "loading",
       error: "",
     }));
     try {
-      const result = await readWalletActivity(cursor, AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]));
+      const signal = AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]);
+      // The newest page is shared with a read already in flight (Home's warm-up) and kept for the next visit.
+      const result = cursor ? await readWalletActivity(cursor, signal)
+        : await revalidateCached(requestedOwner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh),
+          value => value.ok && value.ownerId === requestedOwner);
       if (!mounted.current || currentRequest !== requestId.current || ownerRef.current !== requestedOwner) return;
       if (!result.ok && result.code === "unauthenticated") {
         ownerRef.current = null;
@@ -199,33 +238,7 @@ export default function ActivityScreen() {
         setHistory((current) => ({ ...current, address: validAddress(result.address), status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
         return;
       }
-      setHistory((current) => {
-        const sameWallet = current.owner === requestedOwner && current.address === result.address;
-        // Retain loaded older pages only when the new head overlaps them. If
-        // an entire page arrived meanwhile, reset pagination rather than leave
-        // an invisible gap in the confirmed history.
-        const retainOlder = background && sameWallet && result.items.some(item => current.items.some(previous => previous.id === item.id));
-        const previous = (cursor || retainOlder) && sameWallet ? current.items : [];
-        const items: WalletActivityItem[] = [];
-        const seen = new Set<string>();
-        for (const item of cursor ? [...previous, ...result.items] : [...result.items, ...previous]) {
-          if (!seen.has(item.id)) { items.push(item); seen.add(item.id); }
-        }
-        const identities = new Map(((cursor || retainOlder) && sameWallet ? current.identities : []).map(identity => [identity.address, identity]));
-        const participants = new Set([result.address, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])]);
-        const enrichment: unknown[] = Array.isArray(result.identities) ? result.identities.slice(0, 12) : [];
-        for (const entry of enrichment) {
-          if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-          const identity = entry as Partial<WalletActivityIdentity>;
-          if (typeof identity.address !== "string" || !validAddress(identity.address) || !participants.has(identity.address)) continue;
-          identities.set(identity.address, {
-            address: identity.address,
-            handle: typeof identity.handle === "string" && /^[a-z0-9_]{3,32}$/.test(identity.handle) ? identity.handle : null,
-            photoUrl: typeof identity.photoUrl === "string" && identity.photoUrl.length <= 4096 ? identity.photoUrl : null,
-          });
-        }
-        return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
-      });
+      setHistory((current) => mergeHistory(current, result, requestedOwner, cursor, background));
     } catch {
       if (mounted.current && currentRequest === requestId.current && ownerRef.current === requestedOwner)
         setHistory((current) => ({ ...current, status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
@@ -256,6 +269,7 @@ export default function ActivityScreen() {
         pendingRefresh.current = false;
         inFlight.current = false;
         ownerRef.current = nextOwner;
+        rememberOwner(nextOwner);
         setExpanded(null);
         setLoadingMore(false);
         setRefreshing(false);
@@ -298,6 +312,15 @@ export default function ActivityScreen() {
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [owner, refresh]);
+  // A money write dropped the kept page: read it again in place.
+  useEffect(() => {
+    const invalidated = (event: Event) => {
+      const keys = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(keys) && keys.includes(PRIVATE_KEYS.activity)) void refresh(null, true);
+    };
+    window.addEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+    return () => window.removeEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+  }, [refresh]);
   useEffect(() => {
     if (!isLocalPreview) return;
     const syncLocalHistory = () => {

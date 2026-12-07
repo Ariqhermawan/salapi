@@ -47,6 +47,7 @@ import type { CauseV2Display } from "./CauseV2DetailScreen";
 import PrototypeFeeStory, { type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
 type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: string; vaultFeeStroops: string;
@@ -486,7 +487,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending) return;
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
-      const result = await causeV2ConfirmDonation(preview.intentId, showName);
+      const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
       if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash); return; }
       if (isUsdcShortfall(result)) {
         // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.

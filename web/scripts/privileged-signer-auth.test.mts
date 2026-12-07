@@ -8,6 +8,7 @@ import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import * as money from "../lib/money.ts";
 import * as spendCheck from "../lib/spend-check.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const publicKey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
@@ -24,7 +25,7 @@ function load<T>(code: string, dependencies: Record<string, unknown>): T {
   const container = { exports: {} as T };
   runInNewContext(code, { module: container, exports: container.exports, Buffer, process: { env: {} }, console,
     fetch: () => { throw Error("No network allowed"); },
-    require: (name: string) => { assert.ok(name in dependencies, `Unexpected import ${name}`); return dependencies[name]; },
+    require: (name: string) => { if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); assert.ok(name in dependencies, `Unexpected import ${name}`); return dependencies[name]; },
   });
   return container.exports;
 }

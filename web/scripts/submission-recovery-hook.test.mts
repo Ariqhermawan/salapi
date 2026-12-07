@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type SubmissionRecord = { version: 1; id: string; hash: string | null };
 type SubmissionState = { kind: "clear" | "unavailable" } | { kind: "locked"; record: SubmissionRecord };
@@ -60,7 +61,7 @@ function setup({ preview = false, initialMode }: { preview?: boolean; initialMod
   function load<T>(code: string, dependencies: Record<string, unknown>): T {
     const exports = {} as T;
     runInNewContext(code, { ...globals, exports, require(name: string) {
-      assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
+      if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
       return dependencies[name];
     } });
     return exports;

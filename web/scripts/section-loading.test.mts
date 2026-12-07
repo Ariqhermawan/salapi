@@ -9,6 +9,7 @@ import { homeVaultBalance } from "../lib/home-vault.ts";
 import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 // Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
 // read-path pieces behind that: shared deployment checks, public GETs beside Server Actions, edge caching that never
@@ -35,6 +36,7 @@ function snapshotModule(keep?: Map<string, unknown>) {
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "next/cache") return { unstable_cache };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -225,13 +227,15 @@ test("the featured disaster and the pool balance are accepted only in their veri
 
 test("Home reads its wallet in one Server Action and its Vault tile with a GET, never three queued actions", () => {
   const home = source("../app/page.tsx");
-  assert.match(home, /await homeWalletOverview\(\)/);
+  assert.match(home, /fresh => homeWalletOverview\(fresh\)/);
+  assert.match(home, /: await homeWalletOverview\(\);/);
   assert.match(home, /readHomeVaultBalance\(request\.signal\)/);
   assert.doesNotMatch(home, /disasterV4State|walletState\(\)|myHandle\(\)/);
   const action = source("../app/home-read-actions.ts");
   assert.match(action, /^"use server";/);
   // Both reads in one action, side by side; Home asks for a USDC wallet's network-fee figure (Settings does not, PR-12).
-  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(\)\]\)/);
+  // The verified owner comes back with them, so the browser keeps the card for that account only (instant taps).
+  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(fresh === true\), currentUserId\(\)\]\)/);
   const vault = source("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /readFeaturedDisaster\(causeKey\)\.then\(setFeaturedResponse/);
   assert.doesNotMatch(vault, /disasterV4FeaturedResponse/);

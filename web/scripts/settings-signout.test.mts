@@ -35,7 +35,7 @@ type AuthCall = (...args: unknown[]) => Promise<AuthResult>;
 function setup(authCall: AuthCall, options: { preview?: boolean; factoryThrows?: boolean; navigationThrows?: boolean } = {}) {
   const state = { pending: false, error: false };
   const signOutInFlight = { current: false };
-  const calls = { factories: 0, auth: [] as unknown[][], redirects: [] as string[], pushes: [] as string[] };
+  const calls = { factories: 0, auth: [] as unknown[][], redirects: [] as string[], pushes: [] as string[], cacheClears: 0 };
   const location = { origin: "https://salapi.example" };
   Object.defineProperty(location, "href", {
     set(value: string) {
@@ -51,6 +51,7 @@ function setup(authCall: AuthCall, options: { preview?: boolean; factoryThrows?:
     router: { push(value: string) { calls.pushes.push(value); } },
     window: { location },
     URL,
+    clearPrivateCache() { calls.cacheClears++; },
     createSupabaseBrowser() {
       calls.factories++;
       if (options.factoryThrows) throw new Error("Isolated client setup failure");
@@ -69,6 +70,7 @@ function deferred<T>() {
 test("a resolved provider error stays on Settings and permits retry", async () => {
   const screen = setup(async () => ({ error: { status: 503 } }));
   await screen.signOut();
+  assert.equal(screen.calls.cacheClears, 0, "a failed sign-out keeps the signed-in account's kept reads");
   assert.equal(screen.calls.auth.length, 1);
   assert.deepEqual(screen.calls.redirects, []);
   assert.deepEqual(screen.calls.pushes, []);
@@ -98,6 +100,7 @@ test("only successful global sign out reloads to the guest You page and holds th
   await screen.signOut();
   assert.deepEqual(screen.calls.auth, [[]], "Keep the existing SDK default global scope, without substituting local scope");
   assert.deepEqual(screen.calls.redirects, ["https://salapi.example/you"]);
+  assert.equal(screen.calls.cacheClears, 1, "the private read cache (memory and sessionStorage) is cleared before the reload");
   assert.deepEqual(screen.calls.pushes, []);
   assert.deepEqual(screen.state, { pending: true, error: false });
   await screen.signOut();

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { isWalletActivityCursor } from "../lib/wallet-activity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -89,6 +90,7 @@ test("private history GET omits wallet hints, cookies stay same-origin and reads
   const exports = {} as { readWalletActivity(cursor: string | null, signal: AbortSignal): Promise<unknown> };
   const requests: { url: string; options: RequestInit }[] = [];
   runInNewContext(compile("../lib/ui/wallet-activity-read.ts"), { exports, encodeURIComponent,
+    require: (name: string) => instantTapStub(name) ?? assert.fail(`Unexpected dependency ${name}`),
     fetch: async (url: string, options: RequestInit) => { requests.push({ url, options }); return { ok: true, json: async () => ({ ok: true, ownerId: "verified-owner", items: [] }) }; },
   });
   const controller = new AbortController(); await exports.readWalletActivity(null, controller.signal); await exports.readWalletActivity("123", controller.signal);
@@ -101,6 +103,7 @@ test("history API accepts only one bounded cursor and delegates ownership to ver
   runInNewContext(compile("../app/api/account/activity/route.ts"), { exports, URL, Response,
     require(name: string) { if (name === "@/lib/wallet-activity") return { isWalletActivityCursor };
       if (name === "@/lib/server/walletActivity") return { currentWalletActivity: async (cursor: unknown) => { calls.push(cursor); return { ok: true, ownerId: "verified-owner", items: [] }; } };
+      if (instantTapStub(name)) return instantTapStub(name);
       throw Error("Unexpected dependency"); },
   });
   assert.equal(exports.dynamic, "force-dynamic");

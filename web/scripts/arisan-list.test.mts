@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as money from "../lib/money.ts";
 import * as spendCheck from "../lib/spend-check.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 test("Arisan discovery includes newest IDs beyond the 50 room cap", () => {
   const ids = newestRoomIds(73);
@@ -55,7 +56,7 @@ function loadModule<T>(code: string, dependencies: Record<string, unknown>, glob
   const sandboxModule = { exports: {} as T };
   runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, process: { env: {} }, console, Buffer,
     setTimeout: (fn: () => void) => { fn(); return 1; }, fetch: () => { throw new Error("No network request is authorized"); },
-    require: (name: string) => { if (!(name in dependencies)) throw new Error(`Unstubbed ${name}`); return dependencies[name]; }, ...globals });
+    require: (name: string) => { if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw new Error(`Unstubbed ${name}`); return dependencies[name]; }, ...globals });
   return sandboxModule.exports;
 }
 type Room = { id: number; name: string; status: string; memberCount: number; memberTarget: number; sharePesos: number; potPesos: number; cadence: string; isHost: boolean };
@@ -77,6 +78,7 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
           return { host: me, name: `Room ${id}`, code: "234567", member_target: 3, share: id === options.zeroId ? 0n : 10000000n, cadence: "Weekly", first_kocok: 1, join_deadline: 1, status: "Open", member_count: 1, round: 0 };
         }
         if (method === "get_members") { calls.members.push(id); return (options.memberIds ?? [6]).includes(id) ? [me] : []; }
+        if (instantTapStub(method)) return instantTapStub(method);
         throw new Error(`Unexpected read ${method}`);
       },
     },

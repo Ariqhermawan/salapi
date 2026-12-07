@@ -27,6 +27,7 @@ import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
+import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
 type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
@@ -125,6 +126,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/app/account-actions") return { settingsHandle: forbidden };
       if (dependency === "@/app/you-read-actions") return { youOverview: forbidden };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw new Error(`Unexpected dependency: ${dependency}`);
     },
   });
