@@ -284,7 +284,7 @@ test("every USDC line has Tagalog, Indonesian and Vietnamese with the same place
     }
   }
   assert.equal(balanceText("id", USDC_BALANCE_MESSAGES.recipient, { user: "maria" }), "@maria belum bisa menerima USDC.");
-  assert.equal(balanceText("vi", USDC_BALANCE_MESSAGES.balance, { balance: "$12.49" }), "Số tiền này vượt quá số dư USDC của bạn là $12.49.");
+  assert.equal(balanceText("vi", USDC_BALANCE_MESSAGES.balance, { balance: "$12.49" }), "Số tiền này vượt quá số dư USDC hiện có ($12.49).");
 });
 
 // lib/ui/shortfall-line.ts imports through the "@/" alias, so it runs in a VM against the real modules.
@@ -305,17 +305,17 @@ test("the USDC shortfall line: limit in exact dollars with no ≈ XLM, the fee i
       fee: "Network fees are running low. Contact Salapi support.",
       no_trustline: "Enable USDC for this wallet first.", unauthorized: "Circle has not authorized this wallet's USDC.",
       recipient: "@maria can't receive USDC yet.", recipientFull: "@maria can't receive that much USDC right now. Their USDC limit is full." },
-    tl: { balance: "Higit ito sa USDC balance mo na $12.49.",
-      fee: "Paubos na ang pambayad sa network fee. Kontakin ang Salapi support.",
-      no_trustline: "I-enable muna ang USDC para sa wallet na ito.", unauthorized: "Hindi pa inaawtorisa ng Circle ang USDC ng wallet na ito.",
+    tl: { balance: "Lampas ito sa USDC balance mo na $12.49.",
+      fee: "Paubos na ang pambayad sa network fee. I-contact ang Salapi support.",
+      no_trustline: "I-enable muna ang USDC para sa wallet na ito.", unauthorized: "Hindi pa authorized ng Circle ang USDC ng wallet na ito.",
       recipient: "Hindi pa makakatanggap ng USDC si @maria.",
-      recipientFull: "Hindi makakatanggap si @maria ng ganoon kalaking USDC ngayon. Puno na ang USDC limit niya." },
-    id: { balance: "Nominal ini melebihi saldo USDC kamu sebesar $12.49.",
-      fee: "Biaya jaringan hampir habis. Hubungi dukungan Salapi.",
-      no_trustline: "Aktifkan USDC untuk wallet ini terlebih dahulu.", unauthorized: "Circle belum mengotorisasi USDC di wallet ini.",
-      recipient: "@maria belum bisa menerima USDC.", recipientFull: "@maria tidak bisa menerima USDC sebanyak itu saat ini. Batas USDC-nya sudah penuh." },
-    vi: { balance: "Số tiền này vượt quá số dư USDC của bạn là $12.49.",
-      fee: "Phí mạng sắp hết. Hãy liên hệ hỗ trợ Salapi.",
+      recipientFull: "Hindi pa makakatanggap si @maria ng ganito kalaking USDC ngayon. Puno na ang USDC limit niya." },
+    id: { balance: "Nominal ini lebih besar dari saldo USDC kamu ($12.49).",
+      fee: "Dana untuk biaya jaringan hampir habis. Hubungi tim support Salapi.",
+      no_trustline: "Aktifkan USDC di wallet ini dulu.", unauthorized: "Circle belum mengotorisasi USDC di wallet ini.",
+      recipient: "@maria belum bisa menerima USDC.", recipientFull: "@maria belum bisa menerima USDC sebanyak itu sekarang. Limit USDC-nya sudah penuh." },
+    vi: { balance: "Số tiền này vượt quá số dư USDC hiện có ($12.49).",
+      fee: "Quỹ trả phí mạng sắp hết. Vui lòng liên hệ bộ phận hỗ trợ Salapi.",
       no_trustline: "Hãy bật USDC cho ví này trước.", unauthorized: "Circle chưa cấp quyền USDC cho ví này.",
       recipient: "@maria chưa thể nhận USDC.", recipientFull: "@maria hiện không thể nhận số USDC lớn như vậy. Hạn mức USDC của họ đã đầy." },
   };

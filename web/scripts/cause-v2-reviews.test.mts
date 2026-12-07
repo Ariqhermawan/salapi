@@ -377,11 +377,11 @@ test("the organizer profile lists written comments and keeps the on-chain line f
 
 test("Privacy says exactly what follows and review comments make public, in every language", () => {
   const legal = read("../lib/i18n/legal.ts");
-  for (const text of ["Only the number of followers is public", "Ang bilang lang ng tagasunod ang pampubliko", "Hanya jumlah pengikut yang tampil publik",
-    "Chỉ số người theo dõi được hiển thị công khai",
+  for (const text of ["Only the number of followers is public", "Bilang lang ng followers ang public", "Hanya jumlah pengikut yang tampil publik",
+    "Chỉ có số lượng người theo dõi được hiển thị công khai",
     "a rating without a comment is only counted in the cause's totals",
     "unless you gave to that cause anonymously (or have no username), in which case they show as Anonymous, with no name or photo",
-    "ang rating na walang komento ay binibilang lang sa kabuuan", "penilaian tanpa komentar hanya dihitung dalam total galang dana",
+    "ang rating na walang comment ay kasama lang sa kabuuang rating", "penilaian tanpa komentar hanya dihitung dalam total galang dana",
     "đánh giá không kèm bình luận chỉ được tính vào tổng", "A comment can't be edited, and Salapi can hide one that breaks the rules."])
     assert.ok(legal.includes(text), text);
   assert.doesNotMatch(legal, /under the same name your donation to that cause shows/);

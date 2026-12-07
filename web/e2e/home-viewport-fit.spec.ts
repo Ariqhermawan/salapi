@@ -402,6 +402,33 @@ test("landing handset fits beside the copy and opens the live Salapi app from th
   await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
 });
 
+// Owner, 7 Dec 2026: in this handset Home scrolled and a bar ran down its right edge. Home fits the 390 x 844 frame as
+// the source does (header at 56, tiles ending at 742 over the tab bar at 758), and no bar is drawn.
+test("landing handset shows Home whole, with no scroll and no scrollbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
+  await page.goto("/landing?view=app", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const app = page.frameLocator("iframe.live-app");
+  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
+  const home = app.locator('[data-testid="home-dashboard"]');
+  await expect(home).toHaveAttribute("data-fit", "full", { timeout: 20000 });
+  await expect(app.getByTestId("home-cause-pick")).toHaveCount(1);
+  const main = app.locator("#app-content");
+  await expect(main).toHaveCSS("scrollbar-width", "none");
+  await expect.poll(() => main.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+  const geometry = await home.evaluate(element => {
+    const frame = element.closest<HTMLElement>(".sl-app-frame")!.getBoundingClientRect();
+    const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    return {
+      header: Math.round(element.querySelector("header")!.getBoundingClientRect().top - frame.top),
+      tilesBottom: Math.round(element.querySelector('[aria-label="More from Salapi"]')!.getBoundingClientRect().bottom - frame.top),
+      tabBar: Math.round(top(".sl-tabbar").top - frame.top),
+    };
+  });
+  expect(geometry).toEqual({ header: 56, tilesBottom: 742, tabBar: 758 });
+});
+
 test.describe("app theme on desktop", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
 

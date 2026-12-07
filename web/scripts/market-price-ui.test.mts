@@ -493,7 +493,7 @@ test("Home dashboard slots keep Testnet framing beside exact XLM in every wallet
     assert.equal(elements.some(node => node.type === "p" && node.props.className === "caption"), false, "The old separate footer warning is removed");
     assert.equal(elements.some(node => node.props.className === "detailSpace"), false, "No invisible footer spacer keeps an extra row alive");
   }
-  const defaultCaptions = { en: "Testnet tokens have no monetary value.", tl: "Walang halagang pera ang mga Testnet token.", id: "Token Testnet tidak memiliki nilai uang nyata.", vi: "Token Testnet không có giá trị tiền thật." };
+  const defaultCaptions = { en: "Testnet tokens have no monetary value.", tl: "Walang totoong value ang Testnet tokens.", id: "Token Testnet bukan uang sungguhan.", vi: "Token Testnet không phải tiền thật." };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
     const pending = widget({ locale, dashboard: true, balanceLoading: true });
     assert.equal(text(nodes(pending.tree).find(node => node.props["data-wallet-testnet"] !== undefined)), defaultCaptions[locale], "The default localized warning remains visible while the wallet loads");
@@ -532,7 +532,7 @@ test("Home native balance remains exact during unavailable or loading quotes, bu
 });
 
 test("Home stale fiat reference is labelled before expanding details, with the native amount unchanged", () => {
-  const labels = { en: "Last known price", tl: "Huling kilalang presyo", id: "Harga terakhir diketahui", vi: "Giá gần nhất" };
+  const labels = { en: "Last known price", tl: "Huling alam na presyo", id: "Harga terakhir yang tercatat", vi: "Giá gần nhất" };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
     const stalePrices: MarketPriceResult = { ...quote(Date.now()), status: "stale" } as MarketPriceResult;
     const h = widget({ prices: stalePrices, nativeStroops: "54502084464", locale, dashboard: true });
@@ -548,7 +548,7 @@ test("Home stale fiat reference is labelled before expanding details, with the n
 
 test("dashboard rechecks the quote timestamp before displaying live, stale or unavailable status", () => {
   const nativeStroops = "54502084464";
-  const unavailableLabels = { en: "Market price unavailable", tl: "Hindi available ang presyo", id: "Harga pasar tidak tersedia", vi: "Không có giá thị trường" };
+  const unavailableLabels = { en: "Market price unavailable", tl: "Hindi available ang presyo", id: "Harga pasar tidak tersedia", vi: "Chưa tải được giá thị trường" };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
     const freshPrices = quote(Date.now());
     const fresh = widget({ prices: freshPrices, nativeStroops, locale, currency: "id", dashboard: true });

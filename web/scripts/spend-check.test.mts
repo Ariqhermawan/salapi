@@ -233,7 +233,7 @@ test("every balance line has Tagalog, Indonesian and Vietnamese with the same pl
       assert.equal(text.includes("—"), false);
     }
   }
-  assert.equal(balanceMessage("id", BALANCE_MESSAGES.unavailable), "Saldo yang tersedia tidak dapat dikonfirmasi. Tidak ada transfer yang disiapkan.");
+  assert.equal(balanceMessage("id", BALANCE_MESSAGES.unavailable), "Saldo kamu yang tersedia belum bisa dipastikan. Transfer tidak disiapkan.");
   assert.equal(balanceMessage("tl", "custom"), "custom");
   assert.equal(balanceText("tl", "With the Stellar network fee of up to {fee} XLM, you can use up to {limit}.", { fee: "0.02", limit: "$4.99 (≈ 19.98 XLM)" }),
     "Kasama ang Stellar network fee na hanggang 0.02 XLM, hanggang $4.99 (≈ 19.98 XLM) lang ang magagamit mo.");
