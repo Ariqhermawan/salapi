@@ -215,6 +215,7 @@ test("actual mode navigation has explicit links, one current page, and truthful 
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "next/link") return { default: "Link" };
       if (name === "./I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "./XlmDisplayProvider") return { useCatalogDollarsOnly: () => false };
       if (name === "@/lib/i18n/revamp-campaign-discovery") return discoveryCopy;
       if (name.endsWith(".module.css")) return { default: {} };
       throw Error(`Unexpected navigation dependency: ${name}`);
@@ -379,6 +380,7 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
       if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity: () => ({ identity: { status: "guest" }, refresh: () => {}, captureOwnerRevision: () => 0, isCurrentOwner: () => true }) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => forbidden("action") };
+      if (name === "@/lib/ui/useLegacyXlmDollars") return { useLegacyXlmDollars: () => ({ dollarsOnly: false, now: (stroops: string | bigint) => String(stroops) }) };
       if (["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge"].includes(name)) return { __esModule: true, default: () => null };
       if (name === "@/app/campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
       if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden("action") };
@@ -557,4 +559,22 @@ test("confirmed donor labels are four-locale and a pending action does not subst
   assert.equal(nodes(awaitingRead.tree).some(node => node.props["data-testid"] === "campaign-donor-badge"), false);
   const source = readFileSync(new URL("../app/campaign-actions.ts", import.meta.url), "utf8");
   assert.match(source, /readContract\(contractId, "contribution", \[sc\.u64\(c\.id\), sc\.addr\(viewer\)\]\)/);
+});
+
+test("once the phase is `default` the earlier D4 list's note names no XLM, in every language (owner decision, 7 Dec 2026)", () => {
+  for (const locale of LOCALES) for (const dollarsOnly of [false, true]) {
+    const exports = {} as { default(props: unknown): Element };
+    runInNewContext(compile("../components/CampaignDiscoveryNav.tsx", true), { exports, require(name: string) {
+      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name === "next/link") return { default: "Link" };
+      if (name === "./I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "./XlmDisplayProvider") return { useCatalogDollarsOnly: () => dollarsOnly };
+      if (name === "@/lib/i18n/revamp-campaign-discovery") return discoveryCopy;
+      if (name.endsWith(".module.css")) return { default: {} };
+      throw Error(`Unexpected navigation dependency: ${name}`);
+    } });
+    const shown = text(exports.default({ view: "testnet", examples: false }));
+    // `off` and a preview reads exactly as before; `default` drops the asset name.
+    assert.equal(shown.includes("XLM"), !dollarsOnly, `${locale} ${dollarsOnly}`);
+  }
 });

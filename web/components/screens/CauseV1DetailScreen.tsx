@@ -19,6 +19,7 @@ import { causeV1CancelRating, causeV1CheckRating, causeV1ConfirmRating, causeV1P
   causeV1PendingRating, causeV1PrepareRating, causeV1SignedInState, causeV1ViewerState } from "@/app/cause-v1-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import styles from "./CauseV1DetailSource.module.css";
 
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
@@ -65,6 +66,9 @@ function xlm(stroops: string, digits = 2) {
   const amount = Number(BigInt(stroops)) / 10_000_000;
   return `${amount.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits })} XLM`;
 }
+
+/** A viewer whose money is USDC (owner decision, 7 Dec 2026): a figure with no USD estimate reads this, never its XLM. */
+const NO_VALUE = "Value unavailable";
 
 function shortened(address: string) { return `${address.slice(0, 7)}…${address.slice(-5)}`; }
 
@@ -234,6 +238,9 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
     initialReport?: boolean; xlmPriceUsd: number | null; onSubmitReport?: CauseV1ReportSubmit }) {
   const metadata = metaObject(metadataValue);
   const router = useRouter();
+  // A viewer whose money is USDC sees this XLM cause's figures as today's "≈" USD estimate, or "Value unavailable"
+  // without a quote; never XLM. A viewer on XLM reads exactly as before.
+  const dollarsOnly = useXlmDollarsOnly();
   const back = useGoBack("/causes");
   const [requestedTab, setTab] = useState<DetailTab>(initialTab);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
@@ -566,8 +573,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
 
       <section className={styles.card} aria-label="Cause funding">
         <div className={styles.fundingAmounts}>
-          <strong>{raisedUsd ? `≈${raisedUsd} raised` : `${xlm(campaign.netTotal)} raised`}</strong>
-          <span>{goalUsd ? `of ≈${goalUsd} USD` : `of ${xlm(campaign.goal)}`}</span>
+          <strong>{raisedUsd ? `≈${raisedUsd} raised` : dollarsOnly ? NO_VALUE : `${xlm(campaign.netTotal)} raised`}</strong>
+          {goalUsd ? <span>{`of ≈${goalUsd} USD`}</span> : dollarsOnly ? null : <span>{`of ${xlm(campaign.goal)}`}</span>}
         </div>
         <span className={styles.progress} role="img" aria-label={`${progress}% of goal`}><span style={{ width: `${progress}%` }} /></span>
         <p className={styles.reach}>
@@ -635,16 +642,17 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
                   <button type="button" className={styles.info} aria-label={item.info === "escrow" ? "What is escrow?" : "What is a confirmed contribution?"}
                     onClick={() => setInfoType(item.info)}><Info size={16} /></button>
                 </p>
-                <strong>{estimate ? `≈${estimate}` : xlm(item.amount)} <small>{estimate ? "USD" : ""}</small></strong>
-                <span>{xlm(item.amount)}</span>
+                {dollarsOnly ? <strong>{estimate ? `≈${estimate}` : NO_VALUE} <small>{estimate ? "USD" : ""}</small></strong>
+                  : <><strong>{estimate ? `≈${estimate}` : xlm(item.amount)} <small>{estimate ? "USD" : ""}</small></strong>
+                    <span>{xlm(item.amount)}</span></>}
                 {item.info === "confirmed" && BigInt(organizerFee) > 0n && <em>
-                  {`Organizer fee (${campaign.config.organizerFeeBps / 100}%) · ${usd(organizerFee, xlmPriceUsd) ?? xlm(organizerFee)}`}
+                  {`Organizer fee (${campaign.config.organizerFeeBps / 100}%) · ${usd(organizerFee, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(organizerFee))}`}
                 </em>}
                 {item.info === "escrow" && BigInt(campaign.total) > 0n && <em>{`${Number((BigInt(campaign.escrow) * 10_000n) / BigInt(campaign.total)) / 100}% of gross donations`}</em>}
               </div>;
             })}
           </div>
-          {xlmPriceUsd !== null && (BigInt(campaign.total) > 0n || BigInt(campaign.escrow) > 0n) && <p className={styles.priceNote}>USD estimates use the latest available XLM price.</p>}
+          {xlmPriceUsd !== null && (BigInt(campaign.total) > 0n || BigInt(campaign.escrow) > 0n) && <p className={styles.priceNote}>{dollarsOnly ? "USD estimates use the latest available price." : "USD estimates use the latest available XLM price."}</p>}
         </section>
 
         {campaign.config.recurring && <section className={`${styles.card} ${styles.activity}`}>
@@ -657,7 +665,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
               <span className={styles.stageNumber}>{index + 1}</span>
               <span className={styles.stageCopy}>
                 <span className={styles.stageTop}><strong>{stage.title}</strong><em data-status={stage.released ? "paid" : stage.proofHash ? "in-review" : "waiting"}>{stageStatus}</em></span>
-                <small>{`Net goal ${usd(stage.amount, xlmPriceUsd) ?? xlm(stage.amount)} · due ${due}`}</small>
+                <small>{`Net goal ${usd(stage.amount, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(stage.amount))} · due ${due}`}</small>
                 {stage.proofUri && <a className={styles.proofLink} href={stage.proofUri} target="_blank" rel="noreferrer">Open payout proof</a>}
               </span>
             </li>;
@@ -801,7 +809,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       </> : <>
         <div className={styles.ratingContext}>
           <strong className="sl-cause-title">{campaign.title}</strong>
-          <span>{`${shortened(campaign.config.creator)} · ${xlm(campaign.netTotal)} raised`}</span>
+          <span>{dollarsOnly ? raisedUsd ? `${shortened(campaign.config.creator)} · ≈${raisedUsd} raised` : shortened(campaign.config.creator)
+            : `${shortened(campaign.config.creator)} · ${xlm(campaign.netTotal)} raised`}</span>
           <p>{currentStage?.title || "Current payout"} · Your rating is recorded on chain and helps approve this proof.</p>
           {currentStage?.proofUri && <a className={styles.proofLink} href={currentStage.proofUri} target="_blank" rel="noreferrer">View submitted proof</a>}
         </div>

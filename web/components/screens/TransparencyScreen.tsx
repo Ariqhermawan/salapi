@@ -41,6 +41,7 @@ import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
 // feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with
@@ -75,9 +76,9 @@ const TRAIL = [
   { step: "Deploy disaster vault", hash: "1bed6a16e6b6b2a8fddf3c8e247764f77f80bc18f58cd019bec225e60d891d12" },
   { step: "Register @juandelacruz", hash: "00d0861463b124d7ec83b1cb5ef65f4b13579167127b8acede5c01362f8bf913" },
   { step: "Initialize(admin, token)", hash: "f49b815b47b052ba12f288c64c1e11e336b9a6a1afaf5d359db08b928e20beb1" },
-  { step: "Contribute 5 XLM", hash: "618dedd72dd1ba49f7432dc33e237007da5280c857d00e4eff6164247ad0cd66" },
+  { step: "Contribute 5 XLM", plain: "Contribute", hash: "618dedd72dd1ba49f7432dc33e237007da5280c857d00e4eff6164247ad0cd66" },
   { step: "set_disaster(true)", hash: "7ecdeaf152745257b1d0f619503f6f59971068ad1a3bf7dd8499a08295608d0a" },
-  { step: "Disburse 2 XLM", hash: "1115f685287faf7b508e97d378df5f4ccb1ccc302d007b2190776ad0c986a837" },
+  { step: "Disburse 2 XLM", plain: "Disburse", hash: "1115f685287faf7b508e97d378df5f4ccb1ccc302d007b2190776ad0c986a837" },
 ];
 /** Source presets: $2, $5, $10 and $20. The amount starts empty. */
 const PRESETS = ["2", "5", "10", "20"];
@@ -151,6 +152,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // What this vault is in, and whose causes fund it (lib/vault-key.ts; the server registry agrees, a test checks it).
   const { asset, causeKey } = VAULT_FACTS[vaultKey];
   const usdc = asset === "USDC";
+  // Owner decision (7 Dec 2026): a viewer whose money is USDC sees no XLM amount, only the network fee. `/vault/legacy-v4`
+  // is shown only to such a viewer, and the XLM vault anywhere else follows the viewer (lib/server/xlmDisplay.ts).
+  const viewerDollarsOnly = useXlmDollarsOnly();
   const basePath = archive ? "/vault/legacy-v4" : "/vault";
   // #209 → PR-10: "Cause #N" under the rollout, and always on the USDC vault (users never see "v3").
   const plainCauseLabel = rollout || usdc;
@@ -432,10 +436,10 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           Only where the USDC vault is the viewer's current vault: a guardian or partner who opened it by its key still
           has CB76 as their current vault, so it is not "earlier" for them. */}
       {vaultKey === "usdc-v4" && contributeOffered ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
-        <h2 id="legacy-v4-title" style={{ fontSize: 14 }}>{copy("Earlier Disaster Vault · Testnet XLM")}</h2>
-        <p>{copy("Its pool, proposals, partner payouts and history stay on the Testnet XLM contract. Nothing moves to the USDC vault.")}</p>
+        <h2 id="legacy-v4-title" style={{ fontSize: 14 }}>{copy("Earlier Disaster Vault · Testnet")}</h2>
+        <p>{copy("Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.")}</p>
         <Link className={styles.receiptLink} href="/vault/legacy-v4">
-          <div><strong>{copy("Review the earlier XLM vault, its proposals and guardian controls")}</strong><span>{copy("Separate pool · Testnet XLM · archived")}</span></div>
+          <div><strong>{copy("Review the earlier vault, its proposals and guardian controls")}</strong><span>{copy("Separate pool · Testnet · archived")}</span></div>
           {Ico.link({ size: 17, c: "var(--sl-primary)" })}
         </Link>
       </section> : null}
@@ -453,7 +457,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           <p>{copy("This trail belongs to the legacy single-admin deployment. Its funds and transactions are separate from the current v4 pool.")}</p>
           {TRAIL.map((tx) => (
             <a key={tx.hash} href={`${EXPLORER}/tx/${tx.hash}`} target="_blank" rel="noopener noreferrer" className={styles.eventLink}>
-              <span>{tx.step}</span>
+              <span>{viewerDollarsOnly && "plain" in tx ? tx.plain : tx.step}</span>
               {Ico.link({ size: 13, c: "var(--sl-primary)" })}
             </a>
           ))}
@@ -480,7 +484,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       </DeferredDetails>
       <details className={styles.evidenceAppendix}>
         <summary>{copy("Recurring cause rules · D5")}</summary>
-        <p className={styles.amountNote}>{copy("Testnet XLM contributions fill scheduled stage targets in order. Each fully funded stage can be released after its due date when public proof has two approvals from its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The creator share is fixed at creation and is not a platform fee. Testnet receipts do not prove real-world delivery.")}</p>
+        <p className={styles.amountNote}>{copy(viewerDollarsOnly ? "Testnet contributions fill scheduled stage targets in order. Each fully funded stage can be released after its due date when public proof has two approvals from its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The creator share is fixed at creation and is not a platform fee. Testnet receipts do not prove real-world delivery." : "Testnet XLM contributions fill scheduled stage targets in order. Each fully funded stage can be released after its due date when public proof has two approvals from its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The creator share is fixed at creation and is not a platform fee. Testnet receipts do not prove real-world delivery.")}</p>
         <section className={styles.detailCard}>
           <a className={styles.eventLink} href={`${EXPLORER}/contract/CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24`} target="_blank" rel="noopener noreferrer">
             <span>{copy("Recurring-campaign v5 · Testnet contract")}</span>
@@ -500,7 +504,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // `/vault/legacy-v4` is shown only to a viewer whose vault is the USDC one: owner decision (7 Dec 2026), no XLM amount
   // for that viewer, so its figures are the "≈ $" estimate, or "Value unavailable" without a quote. The guardian review
   // and partner payout controls below keep their exact XLM: guardians sign those amounts.
-  const dollarsOnly = archive && !usdc;
+  const dollarsOnly = (archive || viewerDollarsOnly) && !usdc;
   const money = (units: string) => usdc ? formatUsdcList(units) : dollarsOnly ? marketOnly(formatMarketValue(units, prices, currency))
     : `${formatXlmDisplay(units)} XLM`;
   function marketOnly(value: string | null) { return value ? `≈ ${value}` : copy("Value unavailable"); }
@@ -516,7 +520,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         {archive ? <h1>{copy("Earlier Disaster Vault")}</h1> : <h1>Disaster Vault</h1>}
         <span className={styles.headerSpacer} aria-hidden="true" />
       </div>
-      {archive ? <p className={styles.amountNote} role="note" data-testid="vault-archive-note">{copy("This vault ran on Testnet XLM. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.")}</p> : null}
+      {archive ? <p className={styles.amountNote} role="note" data-testid="vault-archive-note">{copy("This vault ran on an earlier Testnet contract. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.")}</p> : null}
       <div className={vault.segmented} role="tablist" aria-label={copy("Disaster Vault sections")}>
         {(["vault", "activity"] as const).map(tab => (
           <button

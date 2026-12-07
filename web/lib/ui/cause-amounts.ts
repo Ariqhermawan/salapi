@@ -87,7 +87,8 @@ function cardFigure(cents: number): string {
  * chose its look (3 Dec 2026), so the card states the estimate to assistive technology instead (`raisedEstimate`).
  * Display only: stroops stay untouched for donation, refund and payout.
  */
-export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null) {
+export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null, dollarsOnly = false) {
+  if (dollarsOnly && cause.asset !== "USDC") return causeCardDollars(cause, prices);
   if (cause.asset === "USDC") {
     // The prototype's own cards are USDC causes, so a USDC cause reads exactly as they do ("862.07 USDC", "1,540.00"),
     // now exact: to the cent, toward zero (never more than raised), "< 0.01 USDC" below a cent, and no estimate to announce.
@@ -117,6 +118,35 @@ export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult 
 }
 
 /**
+ * An earlier XLM cause's card once public lists read in dollars (`default`, owner decision 7 Dec 2026; phase only,
+ * [C8]): never an XLM figure. Raised is the USDC market estimate ("862.07 USDC", announced as an estimate) and the goal
+ * its recorded USD goal, else the goal's estimate. Without a usable quote the raised figure is unknown
+ * (`raisedUnavailable`: the card says "Value unavailable"), and the goal stays only when it was recorded in USD.
+ * Nothing raised still reads "0 USDC". Display only: the stroops are untouched.
+ */
+function causeCardDollars(cause: CauseAmounts, prices: MarketPriceResult | null) {
+  const cents = (stroops: string) => {
+    const estimate = prices && UNITS.test(stroops) ? estimateUsdc(stroops, prices) : null;
+    return estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : null;
+  };
+  const raisedNothing = !UNITS.test(cause.netTotal) || BigInt(cause.netTotal) === 0n;
+  const raised = cents(cause.netTotal);
+  const recordedGoal = typeof cause.goalUsdCents === "number" && Number.isSafeInteger(cause.goalUsdCents)
+    && cause.goalUsdCents > 0 ? cause.goalUsdCents : null;
+  const estimatedGoal = UNITS.test(cause.goal) && BigInt(cause.goal) > 0n ? cents(cause.goal) : null;
+  const goal = recordedGoal ?? (estimatedGoal !== null && estimatedGoal > 0 ? estimatedGoal : null);
+  const unknown = !raisedNothing && raised === null;
+  return {
+    raisedCents: raised ?? 0,
+    targetCents: goal ?? 0,
+    raisedDisplay: raisedNothing || raised === 0 ? "0 USDC" : unknown ? "" : `${cardFigure(raised!)} USDC`,
+    targetDisplay: goal !== null ? cardFigure(goal) : undefined,
+    raisedEstimate: !raisedNothing && !unknown,
+    raisedUnavailable: unknown,
+  };
+}
+
+/**
  * A donation's figure on Home's LIVE strip. The prototype writes it `usdShort`: "$5" for whole dollars, "$5.25"
  * otherwise. A live gift is XLM, so the dollars are the USDC market estimate, by the cards' rule above: shown only
  * while the shared quote is usable, never as "≈", and stated to assistive technology (`estimate`). Without a quote
@@ -130,4 +160,23 @@ export function causeTickerAmount(stroops: string, prices: MarketPriceResult | n
   if (cents > 0) return { estimate: true, text: cents % 100 === 0
     ? `$${(cents / 100).toLocaleString("en-US")}` : formatUsdCents(cents) };
   return { estimate: false, text: `${formatXlmDisplay(stroops)} XLM` };
+}
+
+/**
+ * The Home cause peek's raised and goal figures. A v3 cause is USDC, exactly ("$12.50"). An earlier XLM cause reads as
+ * before ("12.50" beside "XLM") unless the phase is `default` (`dollarsOnly`, phase only, [C8]; owner decision 7 Dec
+ * 2026): then it is the "≈ $" market estimate, and null without a usable quote (the peek says "Value unavailable" and
+ * leaves the goal out). Display only: the stroops are untouched.
+ */
+export function causePeekAmounts(cause: { id: string; netTotal: string; goal: string }, prices: MarketPriceResult | null,
+  dollarsOnly = false): { unit: "XLM"; raised: string; goal: string } | { unit: "USD"; raised: string | null; goal: string | null } {
+  if (cause.id.startsWith("v3-")) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
+  if (!dollarsOnly) return { unit: "XLM", raised: formatXlmDisplay(cause.netTotal, 2), goal: formatXlmDisplay(cause.goal, 2) };
+  const estimate = (stroops: string) => {
+    if (!UNITS.test(stroops)) return null;
+    if (BigInt(stroops) === 0n) return formatUsdCents(0);
+    const value = prices ? estimateUsdc(stroops, prices) : null;
+    return value !== null && Number.isFinite(value * 100) ? `≈ ${formatUsdCents(Math.round(value * 100))}` : null;
+  };
+  return { unit: "USD", raised: estimate(cause.netTotal), goal: estimate(cause.goal) };
 }

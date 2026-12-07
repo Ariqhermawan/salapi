@@ -111,6 +111,7 @@ function screen(mode: Mode, mockedTestnet = false, stateOverride?: {
     if (name === "@/components/D4CampaignGallery") return { default: "D4CampaignGallery" };
     if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
     if (name === "@/components/ui/SuccessMotion") return { default: "SuccessMotion" };
+    if (name === "@/lib/ui/useLegacyXlmDollars") return { useLegacyXlmDollars: () => ({ dollarsOnly: false, now: (stroops: string | bigint) => String(stroops) }) };
     if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({
       locked: false, run: isTestnet ? (action: () => Promise<unknown>) => action() : forbidden,
     }) };

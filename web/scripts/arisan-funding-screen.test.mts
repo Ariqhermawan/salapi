@@ -7,6 +7,8 @@ import * as domain from "../lib/arisan-funding.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as scheduleDomain from "../lib/arisan-schedule.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as xlmDollars from "../lib/xlm-dollars.ts";
+import type { MarketPriceResult } from "../lib/market-prices.ts";
 
 // These tests execute the actual screen, status panel, hook and storage helper.
 // React scheduling, browser storage and server action transports are isolated
@@ -52,7 +54,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup({ lockedHash, storageRemovalDenied = false, scheduled = false }: { lockedHash?: string | null; storageRemovalDenied?: boolean; scheduled?: boolean } = {}) {
+function setup({ lockedHash, storageRemovalDenied = false, scheduled = false, roomId, roomState, dollarsOnly = false, prices }: { lockedHash?: string | null; storageRemovalDenied?: boolean; scheduled?: boolean;
+  roomId?: number; roomState?: Record<string, unknown>; dollarsOnly?: boolean; prices?: MarketPriceResult } = {}) {
   const data = new Map<string, string>(), cells: unknown[] = [];
   const effects = new Map<number, Effect>(), queuedEffects = new Map<number, Effect>();
   const timers = new Map<number, () => void>(), intervals = new Map<number, () => void>();
@@ -137,9 +140,13 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false }: 
     actions[name] = async (...args: unknown[]) => { calls.mutations.push({ method: name, args }); throw Error(`Unexpected mutation ${name}`); };
   }
   actions.fundingResolveCode = async () => invitationResult;
+  if (roomState) actions.fundingState = async () => roomState;
   const screen = load<{ default(props: { roomId?: number; scheduled?: boolean }): unknown }>(sources.screen, {
     react, "react/jsx-runtime": jsxRuntime,
-    "@/components/I18nProvider": { useT: () => ({ locale: "en" }) },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "en" }) },
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) },
+    "@/lib/xlm-dollars": xlmDollars,
     "next/link": { default: (props: Record<string, unknown>) => jsx("a", props) },
     "next/navigation": { useRouter: () => ({ push: (path: string) => { calls.paths.push(path); } }) },
     "@/components/ui/kit": { AppBar: (props: Record<string, unknown>) => jsx("header", props), Btn: (props: Record<string, unknown>) => jsx("button", props),
@@ -166,7 +173,7 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false }: 
   }
   function render() {
     dirty = false; cursor = 0;
-    tree = screen.default({ scheduled });
+    tree = screen.default({ scheduled, roomId });
     for (const [index, effect] of queuedEffects) {
       effects.get(index)?.cleanup?.();
       effects.set(index, { ...effect, cleanup: effect.callback() || undefined });
@@ -370,4 +377,50 @@ test("custom intervals and funding cutoff errors cannot be reviewed or submitted
   const ui = await scheduledForm("366"); assert.equal(ui.button("Review room terms").props.disabled, true);
   ui.input("Days between draws", "1"); ui.input("Funding closes on", futureDate(5)); await ui.settle();
   assert.equal(ui.button("Review room terms").props.disabled, true); assert.deepEqual(ui.calls.mutations, []); ui.unmount();
+});
+
+/** An Open installment room the viewer belongs to: 1 of 3 XLM paid, 6 XLM pooled across members, one past payout. */
+function fundingRoom(): Record<string, unknown> {
+  return { ready: true, contractId, id: 7, name: "Funding circle", status: "Open", code: "ABC234", viewer, viewerIdentity: "personal", host: viewer,
+    isHost: true, isMember: true, memberTarget: 3, memberCount: 2, shareStroops: "10000000", obligationStroops: "30000000", pooledStroops: "60000000",
+    fullyFundedCount: 1, fundingDeadline: Math.floor(Date.now() / 1000) + 86_400, firstKocok: Math.floor(Date.now() / 1000) + 172_800, cadence: "Weekly",
+    cadenceSecs: 60, round: 1, seats: [
+      { addr: viewer, isYou: true, paidStroops: "10000000", remainingStroops: "20000000", fullyFunded: false, won: false, committed: false, revealed: false },
+      { addr: otherViewer, isYou: false, paidStroops: "50000000", remainingStroops: "0", fullyFunded: true, won: false, committed: false, revealed: false }],
+    winners: [{ round: 1, addr: otherViewer }], drawPhase: null, commitAt: 0, revealAt: 0, commitCount: 0, revealCount: 0, canJoin: false,
+    canDeposit: true, readyToStart: false, canLeave: true, canCancel: true, canCommit: false, canReveal: false, canFinalize: false };
+}
+function fundingQuote(): MarketPriceResult {
+  const at = Math.floor(Date.now() / 1000);
+  return { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: { prices: { usd: 0.5, php: 0.5, idr: 0.5, vnd: 0.5 }, updatedAt: at },
+    usdc: { prices: { usd: 1, php: 1, idr: 1, vnd: 1 }, updatedAt: at } } } as unknown as MarketPriceResult;
+}
+function section(ui: ReturnType<typeof setup>, heading: string): string {
+  const card = nodes(ui.tree).find(node => node.type === "section" && nodes(node).some(child => child.type === "h2" && content(child) === heading));
+  assert.ok(card, heading);
+  return content(card);
+}
+
+test("a viewer whose money is USDC sees an installment room in dollars; only the XLM contribution they sign stays exact", async () => {
+  const ui = setup({ roomId: 7, roomState: fundingRoom(), dollarsOnly: true, prices: fundingQuote() });
+  await ui.settle();
+  const progress = section(ui, "Funding progress"), members = section(ui, "Members and funding"), payouts = section(ui, "Payout history");
+  for (const figures of [progress, members, payouts]) assert.doesNotMatch(figures, /XLM/);
+  assert.match(progress, /Total obligation per member≈ \$1\.50/);
+  assert.match(progress, /Room pool remaining≈ \$3\.00/);
+  assert.match(members, /≈ \$0\.50 deposited/); assert.match(members, /≈ \$1\.00 remaining/);
+  // A past payout has no time on record, so it has no dollars from its time: never today's quote.
+  assert.match(payouts, /Paid Value unavailable/);
+  // The contribution the member types and signs is in exact XLM.
+  assert.match(section(ui, "Your contribution"), /1 XLM/);
+});
+
+test("a viewer still on XLM sees the installment room in exact XLM, as before", async () => {
+  const ui = setup({ roomId: 7, roomState: fundingRoom(), prices: fundingQuote() });
+  await ui.settle();
+  assert.match(section(ui, "Funding progress"), /Total obligation per member3 XLM/);
+  assert.match(section(ui, "Funding progress"), /Room pool remaining6 XLM/);
+  assert.match(section(ui, "Members and funding"), /1 XLM deposited/);
+  assert.match(section(ui, "Payout history"), /Paid 3 XLM/);
+  assert.doesNotMatch(content(ui.tree), /≈|Value unavailable/);
 });

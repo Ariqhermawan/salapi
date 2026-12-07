@@ -11,6 +11,7 @@ import type { CampaignDonorEntry, CampaignDonorFeedResult } from "../lib/campaig
 import type { Locale } from "../lib/i18n/config.ts";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
+import * as xlmDollars from "../lib/xlm-dollars.ts";
 
 const unavailablePrices: MarketPriceResult = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
 function prices(xlmUsd = .25, status: "fresh" | "stale" = "fresh", age = 0): MarketPriceResult {
@@ -39,7 +40,10 @@ const compiled = ts.transpileModule(readFileSync(new URL("../components/Campaign
 }).outputText;
 // Executes the real component's hooks, handlers and JSX with isolated server
 // actions. This is not browser/Gmail/Supabase E2E evidence.
-function setup(locale: Locale = "en", initialPrices: MarketPriceResult = unavailablePrices) {
+/** `dollarsOnly`: the viewer's money is USDC (owner decision, 7 Dec 2026); `atTime`: each gift's dollars at its time by
+ *  entry id (null: no price from then; absent: still reading). `valued` records what the feed asked to value. */
+function setup(locale: Locale = "en", initialPrices: MarketPriceResult = unavailablePrices, dollarsOnly = false,
+  atTime: Record<string, string | null> = {}, valued: { stroops: string; at: unknown; enabled: boolean }[] = []) {
   const cells: unknown[] = [], effects = new Map<number, Effect>(), waiting = new Map<number, Effect>();
   const calls: { id: string; cursor: string | undefined; result: ReturnType<typeof deferred<CampaignDonorFeedResult>> }[] = [];
   let index = 0, props: FeedProps = { campaignId: "1" };
@@ -63,6 +67,12 @@ function setup(locale: Locale = "en", initialPrices: MarketPriceResult = unavail
       if (name === "@/lib/market-prices") return { estimateUsdc, validateMarketPrices };
       if (name === "@/lib/money") return { formatIllustrativeUsd };
       if (name === "@/lib/wallet-activity") return { activityStroopsToXlm };
+      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => dollarsOnly };
+      if (name === "@/lib/xlm-dollars") return xlmDollars;
+      if (name === "@/lib/ui/useXlmValuesAtTime") return { useXlmValuesAtTime(movements: { key: string; stroops: string; at: unknown }[], enabled: boolean) {
+        for (const item of movements) valued.push({ stroops: item.stroops, at: item.at, enabled });
+        return { figure: (key: string) => key in atTime ? atTime[key] : undefined };
+      } };
       if (name === "@/lib/ui/public-read") return { readPublicCampaignDonors(id: string, cursor?: string) { const result = deferred<CampaignDonorFeedResult>(); calls.push({ id, cursor, result }); return result.promise; } };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       throw Error(`Unexpected import ${name}`);
@@ -220,4 +230,35 @@ test("UI has bounded pages and selectable wrapping addresses", () => {
   const source = readFileSync(new URL("../components/CampaignDonorActivity.tsx", import.meta.url), "utf8"), css = readFileSync(new URL("../components/CampaignDonorActivity.module.css", import.meta.url), "utf8");
   assert.match(source, /MAX_VISIBLE = 50/); assert.match(source, /slice\(0, MAX_VISIBLE\)/); assert.match(css, /overflow-wrap: anywhere/);
   assert.match(css, /max-width: 370px/); assert.match(source, /scope === requestedScope/);
+});
+
+test("a viewer whose money is USDC sees each gift in its dollars at its time, never XLM or today's quote", async () => {
+  const valued: { stroops: string; at: unknown; enabled: boolean }[] = [];
+  const h = setup("en", prices(), true, { "10": "≈ $0.26", "9": null }, valued);
+  await ready(h, response([entry("10"), entry("9", true), entry("8")]));
+  const html = h.html();
+  assert.doesNotMatch(html, /XLM/);
+  assert.match(html, /Donated <span class="amount">≈ \$0\.26<\/span>/);
+  assert.match(html, /Value unavailable/);
+  assert.match(html, /…/, "a gift still being valued shows a placeholder, never a figure");
+  // Today's quote is never shown for a past gift, and the fixed illustrative rate is gone.
+  assert.doesNotMatch(html, /Market reference|USDC estimate|\$0\.11/);
+  assert.match(html, /Each donation shows its dollar value at the time it was made/);
+  assert.ok(valued.some(item => item.stroops === "10000001" && item.at === "2026-10-06T02:00:00Z" && item.enabled));
+});
+for (const locale of ["en", "id", "tl", "vi"] as const) test(`${locale}: the dollars-only feed note is translated and names no XLM`, async () => {
+  const h = setup(locale, unavailablePrices, true, { "10": null });
+  await ready(h);
+  const html = h.html();
+  assert.doesNotMatch(html, /XLM/);
+  assert.ok(html.includes(xlmDollars.VALUE_UNAVAILABLE[locale]));
+});
+test("a viewer on XLM keeps the exact XLM and the illustrative estimate, and nothing is valued", async () => {
+  const valued: { stroops: string; at: unknown; enabled: boolean }[] = [];
+  const h = setup("en", prices(), false, {}, valued);
+  await ready(h);
+  const html = h.html();
+  assert.match(html, /1\.0000001 XLM/);
+  assert.match(html, /Market reference/);
+  assert.ok(valued.every(item => !item.enabled));
 });

@@ -5,6 +5,7 @@ import { countLandingDonors, summarizeLandingCauses, type LandingDonation, type 
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
 import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { usdcListedPublicly } from "@/lib/server/usdcRollout";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 
@@ -17,11 +18,10 @@ const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null
 
 let cached: { expires: number; value: Promise<LandingStats> } | null = null;
 
-/** The Cause v2-WASM catalogs the landing counts: pinned and publicly listed (phase only, [C8]), in XLM. A USDC
- *  catalog joins with `raisedByAsset` (PR-07), so its units are never added to an XLM figure. */
+/** The Cause v2-WASM catalogs the landing counts: pinned and publicly listed (phase only, [C8]). The USDC catalog is
+ *  listed only in `default`; its units are counted apart (`asset`), never added to an XLM figure. */
 function landingCauseV2Deployments() {
-  const deployments = pinnedCauseDeployments().filter(deployment => deployment.wasm === 2 && deployment.asset === "XLM"
-    && causeDeploymentListed(deployment));
+  const deployments = pinnedCauseDeployments().filter(deployment => deployment.wasm === 2 && causeDeploymentListed(deployment));
   if (!deployments.length) throw new Error("Cause v2 catalog unavailable.");
   return deployments;
 }
@@ -47,7 +47,8 @@ async function readPublicCauses(): Promise<LandingStatsCause[]> {
       const result = await publicCauseV2Catalog(offset, true, deployment);
       if (!result.ok) throw new Error("Cause v2 catalog unavailable.");
       for (const cause of result.page.causes) causes.push({ contractId: result.page.contractId, id: cause.id,
-        creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount });
+        creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount,
+        ...(deployment.asset === "USDC" ? { asset: "USDC" as const } : {}) });
       if (result.page.nextOffset === null) break;
       const next = Number(result.page.nextOffset);
       if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Cause v2 catalog cursor did not advance.");
@@ -80,11 +81,16 @@ async function computeLandingStats(): Promise<LandingStats> {
   const [causes, donations] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations()]);
   if (!causes) return NONE;
   const summary = summarizeLandingCauses(causes);
+  const donors = donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null;
+  // Owner decision (7 Dec 2026): once the phase is `default` no figure is in XLM. The raised figure is then the USDC the
+  // listed USDC causes raised, exact; the earlier XLM gifts are not converted into it. Phase only [C8].
+  if (usdcListedPublicly())
+    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", donors };
   return {
     organizers: summary.organizers,
     causes: summary.causes,
     raisedStroops: summary.raisedStroops,
-    donors: donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null,
+    donors,
   };
 }
 

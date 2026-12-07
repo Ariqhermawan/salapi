@@ -604,10 +604,17 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
 
 test("every new Disaster Vault line ships in tl, id and vi", () => {
   const keys = [vaultUsdc.VAULT_CHANGED, ...Object.values(vaultUsdc.VAULT_USDC_LINE_MESSAGES),
-    "Network fee up to {fee} XLM, paid from your XLM balance.", "Enable USDC", "Earlier Disaster Vault", "Earlier Disaster Vault · Testnet XLM",
-    "Its pool, proposals, partner payouts and history stay on the Testnet XLM contract. Nothing moves to the USDC vault.",
-    "Review the earlier XLM vault, its proposals and guardian controls", "Separate pool · Testnet XLM · archived",
-    "This vault ran on Testnet XLM. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.",
+    "Network fee up to {fee} XLM, paid from your XLM balance.", "Enable USDC", "Earlier Disaster Vault", "Earlier Disaster Vault · Testnet",
+    "Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.",
+    "Review the earlier vault, its proposals and guardian controls", "Separate pool · Testnet · archived",
+    "This vault ran on an earlier Testnet contract. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.",
+    // A viewer whose money is USDC sees no XLM amount on the XLM vault (owner decision, 7 Dec 2026).
+    "Sent to the assigned partner wallets", "Earlier Testnet vault", "20% of the pool when proposed", "Half", "Value unavailable",
+    "Proposal #{id}: release 20% of the pool as it stood when proposed ({amount}) for {reference} to {first} and {second}.",
+    "Latest pool estimate at ledger {ledger}: 20% of the pool, {total} today. The contract fixes the final amount when you submit the proposal.",
+    "Amounts are dollar estimates: the pool at today's price, each past movement at its own time. Testnet tokens have no cash value.",
+    "Also {amount} from the earlier Testnet vault",
+    "Testnet contributions fill scheduled stage targets in order. Each fully funded stage can be released after its due date when public proof has two approvals from its three configured reviewer wallets. After final review, donors can reclaim allocations to stages that have not released; released stages stay paid. The creator share is fixed at creation and is not a platform fee. Testnet receipts do not prove real-world delivery.",
     "Testnet USDC sent to the assigned partner wallets", "Direct deposits and cause fees", "Testnet USDC",
     "Proposal #{id}: release {amount} for {reference} to {first} and {second}.", "Partner {n} · {wallet} · {amount}", "Cause #{id}",
     "Cause donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.",

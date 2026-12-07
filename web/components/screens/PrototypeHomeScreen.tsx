@@ -466,7 +466,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           {entry(pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices")}
         </p>
         <dl className={styles.priceRows}>
-          <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>
+          {/* A USDC wallet sees no XLM price (owner decision, 7 Dec 2026): XLM is only its network fee, below. */}
+          {usdcFirst ? null : <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>}
           <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
           <div><dt>{entry("Updated")}</dt><dd>{quoteTimeText ?? entry("Unavailable")}</dd></div>
           {usdcFirst ? <div data-home-fee-balance><dt>{entry("Network fee balance")}</dt><dd>{xlmAvailable === null ? entry("Unavailable") : `${formatXlmAvailableAmount(xlmAvailable)} XLM`}</dd></div> : null}

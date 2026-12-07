@@ -46,3 +46,16 @@ export function vaultShareLabel(first: bigint, second: bigint, and: string, asse
   const b = rowFigure(second, asset);
   return a === b ? a : `${a} ${and} ${b}`;
 }
+
+/**
+ * An earlier XLM vault row for a viewer whose money is USDC (owner decision, 7 Dec 2026): its dollars at its own time
+ * with the row's sign ("≈ +$1.23", "≈ −$2.00"; "< $0.01" takes no sign), never its XLM. `figure` is what
+ * useXlmValuesAtTime gives ("≈ $1.23", "< $0.01", null when no price from then is known, undefined while it is read);
+ * `unavailable` is "Value unavailable" in the viewer's language. Display only.
+ */
+export function vaultDollarRow(figure: string | null | undefined, direction: "in" | "out", unavailable: string): string {
+  if (figure === undefined) return "…";
+  if (figure === null) return unavailable;
+  const sign = direction === "in" ? "+" : "−";
+  return figure.startsWith("≈ ") ? `≈ ${sign}${figure.slice(2)}` : figure;
+}

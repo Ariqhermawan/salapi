@@ -21,6 +21,8 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
@@ -96,6 +98,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
 }) {
   const router = useRouter();
   const { locale } = useT();
+  const dollarsOnly = useXlmDollarsOnly() && asset !== "USDC";
   const c: CauseOrganizerCopy = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const tag = causeDateTag(locale);
   const { prices } = useMarketPrices();
@@ -148,6 +151,11 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     // A USDC cause's amounts are exact dollars (toward zero on lists), never an estimate and never "XLM".
     if (asset === "USDC") return { primary: formatUsdcList(stroops), secondary: null };
     const usd = estimateUsdc(stroops, prices);
+    // An XLM cause for a viewer whose money is USDC (owner decision, 7 Dec 2026): the "≈" estimate alone, or "Value
+    // unavailable" without a quote; never its XLM. Every amount here is fixed by the contract (a stage, a claim, the
+    // escrow), so the estimate is enough to know what a claim does; the network fee stays in XLM.
+    if (dollarsOnly) return usd === null ? { primary: VALUE_UNAVAILABLE[locale], secondary: null, unknown: true }
+      : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: null };
     const exact = `${formatStroops(stroops)} XLM`;
     return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
   };
@@ -415,7 +423,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
   const inEscrow = amount(campaign.escrow);
-  const exactAmount = (stroops: string) => asset === "USDC" ? formatUsdcExact(stroops) : `${formatStroops(stroops)} XLM`;
+  const exactAmount = (stroops: string) => asset === "USDC" ? formatUsdcExact(stroops) : dollarsOnly ? amount(stroops).primary : `${formatStroops(stroops)} XLM`;
   const reviewAmount = review?.kind === "release" ? exactAmount(review.value.amountStroops)
     : review?.kind === "refund" ? exactAmount(review.value.amountStroops) : null;
   const reviewFee = review?.kind === "proof" ? review.value.feeStroops
@@ -448,10 +456,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <h2 className={`${styles.hubTitle} sl-cause-title`}>{campaign.title}</h2>
           <p className={styles.standing}>{c(standing(campaign))}</p>
           <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC`
-            : asset === "USDC" ? `${formatUsdcExact(campaign.goal).slice(1)} USDC` : `${formatStroops(campaign.goal)} XLM`}</span></div>
+            : asset === "USDC" ? `${formatUsdcExact(campaign.goal).slice(1)} USDC` : dollarsOnly ? amount(campaign.goal).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
           <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${goalPercent.toFixed(2)}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
           <p className={styles.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
-            : c("{percent} of goal · {raised} raised", { percent: `${goalPercent.toFixed(2)}%`, raised: raised.primary })}</p>
+            : "unknown" in raised ? raised.primary : c("{percent} of goal · {raised} raised", { percent: `${goalPercent.toFixed(2)}%`, raised: raised.primary })}</p>
           {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
         {usdcWarning}
@@ -669,7 +677,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     <CauseSheet open={!!review} onClose={() => { if (!loading) { setReview(null); setReceipt(null); } }}
       title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : c("Review refund")} closeLabel={c("Close")}>
       {review?.kind === "proof" ? <p className={styles.sheetLine}>{c("{title} · stage {n}. The photo hash and note will be anchored on Stellar.", { title: review.value.title, n: review.value.stageIndex + 1 })}</p>
-        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: `${formatStroops(toYouStroops)} XLM`, to: payTo, service: `${formatStroops(serviceStroops)} XLM` })}</p>
+        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: dollarsOnly ? amount(toYouStroops).primary : `${formatStroops(toYouStroops)} XLM`, to: payTo, service: dollarsOnly ? amount(serviceStroops).primary : `${formatStroops(serviceStroops)} XLM` })}</p>
           : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
       {review?.kind === "release" && review.value.kycMode === "testnet_waiver" &&
         <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.")}</p>}

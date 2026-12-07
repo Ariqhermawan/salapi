@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
-import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
+import { causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_TITLE_MAX } from "@/lib/cause-v2-updates";
@@ -19,6 +19,10 @@ import { PoweredByStellar } from "@/components/ui/kit";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { formatUsdcList } from "@/lib/usdc-money";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
+import { VALUE_UNAVAILABLE, dollarsOrUnavailable } from "@/lib/xlm-dollars";
 import { shareCauseText } from "@/lib/cause-poster";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
@@ -58,6 +62,12 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   const ready = useClientReady();
   const { prices } = useMarketPrices();
   const routeId = causeV2LinkId(routeIdProp);
+  const usdcCause = causeV2RouteId(routeId)?.key === "v3";
+  // An XLM cause for a viewer whose money is USDC (owner decision, 7 Dec 2026): a gift reads its receipt dollars, else
+  // its dollars at its own time ([C16]), else "Value unavailable"; never its XLM. A viewer on XLM reads as before.
+  const dollarsOnly = useXlmDollarsOnly() && !usdcCause;
+  const atTime = useXlmValuesAtTime(dollarsOnly ? donations.filter(row => !row.amountUsd)
+    .map(row => ({ key: row.id, stroops: row.grossStroops, at: row.confirmedAt })) : [], dollarsOnly);
   const storageId = causeStorageId(routeId);
   const hubPath = `/manage/${routeId}`;
   const listPath = `${hubPath}/updates`;
@@ -85,7 +95,11 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   }, [storageId, toast]);
 
   const amount = (stroops: string) => {
+    // A USDC cause (v3) is dollars exactly, never an XLM estimate.
+    if (usdcCause) return { primary: formatUsdcList(stroops), secondary: null };
     const usd = estimateUsdc(stroops, prices);
+    // An XLM cause for a viewer whose money is USDC (owner decision, 7 Dec 2026): the "≈" estimate or "Value unavailable".
+    if (dollarsOnly) return { primary: usd === null ? VALUE_UNAVAILABLE[locale] : `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: null };
     const exact = `${formatStroops(stroops)} XLM`;
     return usd === null ? { primary: exact, secondary: null } : { primary: `≈ ${formatUsdCents(Math.round(usd * 100))}`, secondary: exact };
   };
@@ -254,8 +268,10 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
           {group.rows.map(row => <div key={row.id} className={styles.feedRow}>
             <span className={styles.feedIcon} aria-hidden="true"><RiArrowLeftDownLine size={20} /></span>
             <span className={styles.feedCopy}><strong>{row.donor ?? c("Anonymous")}</strong><small>{time(row.confirmedAt)}</small></span>
-            <span className={styles.feedAmount}>{row.amountUsd ? `+${formatUsdCents(usdTextCents(row.amountUsd))}` : `+${formatStroops(row.grossStroops)} XLM`}
-              {row.amountUsd && <small>{formatStroops(row.grossStroops)} XLM</small>}</span>
+            {usdcCause ? <span className={styles.feedAmount}>{`+${formatUsdcList(row.grossStroops)}`}</span>
+              : dollarsOnly ? <span className={styles.feedAmount}>{row.amountUsd ? `+${formatUsdCents(usdTextCents(row.amountUsd))}` : dollarsOrUnavailable(atTime.figure(row.id), locale)}</span>
+              : <span className={styles.feedAmount}>{row.amountUsd ? `+${formatUsdCents(usdTextCents(row.amountUsd))}` : `+${formatStroops(row.grossStroops)} XLM`}
+              {row.amountUsd && <small>{formatStroops(row.grossStroops)} XLM</small>}</span>}
           </div>)}
         </div>
       </section>)}

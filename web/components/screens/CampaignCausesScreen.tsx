@@ -20,6 +20,7 @@ import { d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresenta
 import { formatStroops } from "@/lib/format-stroops";
 import { formatIllustrativeUsd } from "@/lib/money";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
 import { useNavigationViewState } from "@/lib/ui/useNavigationViewState";
 import { getNavigationViewStateSnapshot, writeNavigationViewState } from "@/lib/ui/app-navigation";
 import { vaultCampaignMedia } from "@/lib/vault-campaign-media";
@@ -97,6 +98,8 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
   const categoryId = category.toLowerCase().replace(/[^a-z]+/g, "-");
   const raised = formatIllustrativeUsd(campaign.total);
   const amount = formatStroops(campaign.total);
+  // A viewer whose money is USDC (owner decision, 7 Dec 2026): the "≈" market estimate alone, never the XLM.
+  const xlm = useLegacyXlmDollars();
   const media = vaultCampaignMedia(campaign, localPreview);
   const coverSrc = media?.coverSrc;
   return <span className={styles.cardWrap} data-featured={featured || undefined} data-short={featured || undefined}>
@@ -118,7 +121,8 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
         </>}
         <CampaignStatusSummary campaign={campaign} now={now} donationsClosed={donationsClosed} />
         <span className={styles.amountRow}>
-          <span><strong>{raised}</strong><small> raised · {amount} XLM total</small></span>
+          {xlm.dollarsOnly ? <span><strong>{xlm.now(campaign.total)}</strong><small> raised</small></span>
+            : <span><strong>{raised}</strong><small> raised · {amount} XLM total</small></span>}
           {!featured && <span className={styles.openIcon} aria-hidden="true">↗</span>}
         </span>
       </span>

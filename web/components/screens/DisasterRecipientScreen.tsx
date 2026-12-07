@@ -22,6 +22,9 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { formatStroops } from "@/lib/format-stroops";
 import { DISASTER_NGO_CATEGORIES, findDisasterNgo } from "@/lib/disaster-ngos";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
+import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
+import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 import styles from "./DisasterRecipientScreen.module.css";
 
 /** `amount` is in the paying vault's own units: stroops for XLM, USDC units for the USDC vault. */
@@ -104,6 +107,11 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
   }, [address, vaultKey]);
 
   const payouts = feed?.ok ? feed.payouts : [];
+  // Owner decision (7 Dec 2026): for a viewer whose money is USDC an earlier XLM payout reads its dollars at its time, or
+  // "Value unavailable", and the XLM total today's "≈" estimate; never an XLM amount. Nothing is read for anyone else.
+  const dollarsOnly = useXlmDollarsOnly();
+  const valued = useXlmValuesAtTime(dollarsOnly ? payouts.filter(event => event.asset === "XLM")
+    .map(event => ({ key: event.id, stroops: event.amount, at: event.time })) : [], dollarsOnly);
 
   const previewNgo = findDisasterNgo(slug);
 
@@ -171,7 +179,9 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       <div className={styles.ogFigs}>
         {hasUsdc
           ? <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{formatUsdcList(receivedUsdc)}</strong>
-            {received > 0n ? <small>{copy("Also {amount} in Testnet XLM").replace("{amount}", `${formatXlmDisplay(received.toString())} XLM`)}</small> : null}</div>
+            {received > 0n ? <small>{dollarsOnly ? copy("Also {amount} from the earlier Testnet vault").replace("{amount}", xlmNowFigure(received, prices, currency) ?? copy("Value unavailable"))
+              : copy("Also {amount} in Testnet XLM").replace("{amount}", `${formatXlmDisplay(received.toString())} XLM`)}</small> : null}</div>
+          : dollarsOnly ? <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{feed === null ? "…" : xlmNowFigure(received, prices, currency) ?? copy("Value unavailable")}</strong></div>
           : <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{feed === null ? "…" : receivedEstimate ? `≈ ${receivedEstimate}` : `${formatXlmDisplay(received.toString())} XLM`}</strong>{receivedEstimate ? <small>{formatStroops(received.toString())} XLM</small> : null}</div>}
         <div><span>{copy("Payouts")}</span><strong>{feed === null ? "…" : payouts.length}</strong></div>
         <div><span>{copy("People reached")}</span><strong className={styles.ogNotTracked}>{copy("Not tracked")}</strong></div>
@@ -191,7 +201,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
               <span><strong>{copy("Pair payout")}</strong><small>{[event.reference ? c("Release {reference}", { reference: event.reference }) : null,
                 event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : null]
                 .filter(Boolean).join(" · ") || copy("Paid from the Disaster Vault")}</small></span>
-              <b>{event.asset === "USDC" ? formatUsdcExact(event.amount) : `${formatStroops(event.amount)} XLM`}</b>
+              <b>{event.asset === "USDC" ? formatUsdcExact(event.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(event.id), locale) : `${formatStroops(event.amount)} XLM`}</b>
             </a>
           </li>)}</ul>}
     <p className={styles.note}>{feed?.ok && feed.complete

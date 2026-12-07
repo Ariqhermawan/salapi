@@ -25,7 +25,7 @@ const tickerCode = transpile("../components/HomeDonationTicker.tsx");
 const css = read("../components/HomeDonationTicker.module.css");
 const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };
 
-function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null } = {}) {
+function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null, dollarsOnly = false } = {}) {
   const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null }> };
   runInNewContext(tickerCode, {
     exports: ticker,
@@ -43,6 +43,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
       } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) };
+      if (name === "@/components/XlmDisplayProvider") return { useCatalogDollarsOnly: () => dollarsOnly };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
       if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerCauses };
       if (name === "@/lib/market-prices") return { validateMarketPrices };
@@ -247,4 +248,20 @@ test("Home reads the strip only after its own data has settled, and keeps it wit
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} \/>/);
+});
+
+test("a v3 gift is USDC, exactly; once the phase is `default` the strip shows no XLM at all (owner decision, 7 Dec 2026)", () => {
+  const causes = [cause("v3-4", "Clean water"), cause("v2-29", "A water tank")];
+  const donations = new Map([["v3-4", [anonymous("1", "20000000")]], ["v2-29", [anonymous("1")]]]);
+  // `off` (and a preview): unchanged, and a v3 gift (never on Home before `default`) would read as dollars, not XLM.
+  const off = render(causes, donations);
+  assert.match(items(off)[0], /<span>gave \$2\.00 to<\/span>/);
+  assert.match(items(off)[1], /<span>gave 25\.00 XLM to<\/span>/);
+  for (const prices of [null, quote()]) {
+    const html = render(causes, donations, { prices, dollarsOnly: true });
+    assert.equal(items(html).length, 2, "only the v3 gift, drawn twice");
+    assert.match(items(html)[0], /<span>gave \$2\.00 to<\/span>/);
+    assert.doesNotMatch(html, /XLM|market estimate/);
+  }
+  assert.equal(render([cause("v2-29", "A water tank")], new Map([["v2-29", [anonymous("1")]]]), { prices: quote(), dollarsOnly: true }), "");
 });
