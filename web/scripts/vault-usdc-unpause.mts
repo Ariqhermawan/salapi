@@ -25,7 +25,7 @@ type Stellar = typeof StellarModule;
 export const VAULT_KEY = "usdc-v4";
 /** Guardian A proposes, approves and executes; guardian B approves. Any two of the three signers work. */
 export const DEFAULT_GUARDIANS = Object.freeze(["qa_dini_d6ed4b", "qa_carlo_818aa1"] as const);
-const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY"] as const;
+export const EXECUTE_ENV = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "WALLET_ENC_KEY"] as const;
 const USERNAME = /^[a-z0-9_]{3,32}$/;
 
 export type UnpauseOptions = { execute: boolean; guardians: [string, string] };
@@ -101,7 +101,7 @@ async function readVault(stellar: Stellar, contractId: string) {
   return { paused: status.paused, epoch: status.epoch, proposals, open: openUnpause(proposals, status.epoch) };
 }
 
-function custodyFrom(loader: ReturnType<typeof createAppModuleLoader>) {
+export function custodyFrom(loader: ReturnType<typeof createAppModuleLoader>) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = loader.load<{ createSupabaseAdmin(): any }>("lib/supabase/admin").createSupabaseAdmin();
   const walletCrypto = loader.load<{ decryptSecret(blob: string): string }>("lib/server/walletCrypto");
@@ -109,12 +109,14 @@ function custodyFrom(loader: ReturnType<typeof createAppModuleLoader>) {
   return { admin, decryptSecret: (blob: string) => walletCrypto.decryptSecret(blob), photoSource: (user: unknown) => photos.accountPhotoSource(user) };
 }
 
-/** The app's guardian actions, signed by one guardian's custodial wallet. */
-function actionsAs(guardian: ResolvedOrganizer): GuardianActions {
-  const signer = guardian.signer ?? (async () => { throw new Error("Dry run never signs."); });
-  const identity = createSeedIdentity({ ownerId: guardian.ownerId, address: guardian.address, username: guardian.username }, signer);
-  return createAppModuleLoader(WEB_ROOT, identity.overrides).load<GuardianActions>("app/disaster-v4-actions");
+/** An app module (e.g. "app/disaster-v4-actions") whose request identity is this account's custodial wallet. */
+export function appModuleAs<T>(account: ResolvedOrganizer, spec: string): T {
+  const signer = account.signer ?? (async () => { throw new Error("Dry run never signs."); });
+  const identity = createSeedIdentity({ ownerId: account.ownerId, address: account.address, username: account.username }, signer);
+  return createAppModuleLoader(WEB_ROOT, identity.overrides).load<T>(spec);
 }
+/** The app's guardian actions, signed by one guardian's custodial wallet. */
+const actionsAs = (guardian: ResolvedOrganizer) => appModuleAs<GuardianActions>(guardian, "app/disaster-v4-actions");
 
 const describe = (step: Step, names: readonly [string, string], id: string) =>
   step.kind === "propose" ? `@${names[0]} proposes Unpause`
