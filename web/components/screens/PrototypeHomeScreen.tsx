@@ -20,8 +20,7 @@ import {
 } from "@remixicon/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
-import { seedCauseText } from "@/lib/i18n/cause-seed-content";
-import { causeTranslation } from "@/lib/cause-translations";
+import { localizeSeedCause, seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -599,9 +598,7 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
  *  machine-translated title (lib/cause-translations.ts); any other row as read. */
 function localizeHomeCause(cause: HomeCause, locale: string): HomeCause {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
-  if (!text) {
-    const translated = causeTranslation(cause.translations, locale);
-    return translated ? { ...cause, title: translated.title } : cause;
-  }
+  // Not seeded: the organizer's translated title, or the row itself when it has none for this language.
+  if (!text) return localizeSeedCause({ routeId: cause.id }, cause, locale);
   return { ...cause, title: text.title, ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }
