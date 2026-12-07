@@ -114,3 +114,29 @@ test("the shell mounts the offline screen, the update strip and the top fade in 
   assert.match(css, /\.sl-btn:active:not\(:disabled\) \{ scale:\.96; \}/);
   assert.match(css, /\.sl-row\[role=button\]:active \{ opacity:\.7; \}/);
 });
+
+// Tab label colours, held to the v4.2 source (sawargy/salapi-app@ffc854b, src/index.css:143-151): an idle tab's word is
+// the sub grey, the lit tab's word is primary on the 10% primary pill, and the centre (+) word is primary whether lit or
+// not, with no pill when lit (`.tab-campaign { color: var(--primary-base) }`, `.tab-campaign[aria-current='page']
+// { background: none }`). The centre word stays on one line (`white-space: nowrap`). Owner report (7 Dec 2026): the blue
+// "Galang dana" under the + matches the source, so it is kept until a decision in plan-v42.md says otherwise.
+test("the tab bar's labels take the source's idle, lit and centre colours", () => {
+  const css = read("../app/globals.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (selector: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = css.match(new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`));
+    assert.ok(match, selector);
+    return match[1];
+  };
+  assert.match(rule(".sl-tabbar-tab"), /color:var\(--sl-sub\)/, "an idle tab is grey");
+  const lit = rule('.sl-tabbar-tab[aria-current="page"]');
+  assert.match(lit, /color:var\(--sl-primary\)/, "the lit tab is primary");
+  assert.match(lit, /background:var\(--sl-primary-10\)/, "on the 10% primary pill");
+  const centre = rule(".sl-tabbar-tab[data-create]");
+  assert.match(centre, /color:var\(--sl-primary\)/, "the centre word is primary, lit or not");
+  assert.match(centre, /background:none/, "no pill under the centre word");
+  assert.match(centre, /white-space:nowrap/, "one line");
+  assert.ok(css.indexOf(".sl-tabbar-tab[data-create] {") > css.indexOf('.sl-tabbar-tab[aria-current="page"] {'), "the centre rule wins over the lit pill");
+  const kit = read("../components/ui/kit.tsx");
+  assert.match(kit, /className="sl-tabbar-tab" data-create=\{it\.fab \|\| undefined\} aria-current=\{isActive \? "page" : undefined\}/);
+});

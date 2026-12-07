@@ -1,9 +1,9 @@
 "use client";
 
 // Appearance, after the prototype's Appearance62b (src/screens/You57.tsx): the pushed-screen top bar, then one card
-// of plain radio rows (Device, Light, Dark) with a check on the chosen one. A tap applies at once (DESIGN.md, "The
-// look is the person's choice"): lib/ui/theme-store.ts keeps the pick in localStorage and a cookie and sets it on <html>.
-// Device follows the phone's own light or dark setting, live.
+// of plain radio rows (Device, Light, Dark) with a check on the chosen one. The app is Light only (CLAUDE.md §2), so
+// Light is the one row that can be picked; Device and Dark stay listed in the source's order, disabled and marked
+// "Not available", the way Security lists a control it cannot offer yet. lib/ui/theme-store.ts keeps the pick.
 
 import { RiCheckLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -24,14 +24,16 @@ export default function AppearancePickerScreen() {
     <ScreenHeader title={c.appearance} onBack={goBack} backLabel={c.back} />
     <section className={kit.rows} role="radiogroup" aria-label={c.appearance}>
       {THEME_CHOICES.map(option => {
-        const active = option.id === choice;
+        const active = option.available && option.id === choice;
         return <button key={option.id} type="button" role="radio" aria-checked={active} className={styles.option}
-          data-theme-option={option.id} onClick={() => setThemeChoice(option.id)}>
+          data-theme-option={option.id} disabled={!option.available} aria-disabled={!option.available || undefined}
+          onClick={option.available ? () => setThemeChoice(option.id) : undefined}>
           <span className={styles.copy}>
             <span className={styles.title}>{c[option.name]}</span>
             {option.line ? <span className={styles.sub}>{c[option.line]}</span> : null}
           </span>
-          {active ? <RiCheckLine size={20} className={styles.check} aria-hidden="true" /> : null}
+          {active ? <RiCheckLine size={20} className={styles.check} aria-hidden="true" />
+            : option.available ? null : <span className={styles.sub}>{c.notAvailable}</span>}
         </button>;
       })}
     </section>

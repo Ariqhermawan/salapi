@@ -99,6 +99,19 @@ test("signed-in empty state appears only when both real reads succeed empty", ()
   assert.doesNotMatch(text(partial), /No notifications yet/);
 });
 
+test("each section renders as its read arrives: rows show while slower reads are still loading, with no early empty state", () => {
+  const waiting = setup({ activityStatus: "loading", reportStatus: "loading", arisanStatus: "loading", activityValue: null, reportValue: null, arisanValue: null });
+  assert.match(text(waiting), /Checking your notifications/);
+  const partial = setup({ activityStatus: "loading", activityValue: null, arisanStatus: "loading", arisanValue: null });
+  assert.match(text(partial), /Your report is under review/, "the cause reports show before the slower wallet history");
+  assert.match(text(partial), /Checking your notifications/, "the loading line stays under the rows");
+  assert.doesNotMatch(text(partial), /No notifications yet|could not be verified/);
+  const emptySoFar = setup({ reportValue: { ...reports, reports: [] }, activityStatus: "loading", activityValue: null, arisanStatus: "loading", arisanValue: null });
+  assert.doesNotMatch(text(emptySoFar), /No notifications yet/, "empty only once every read is in");
+  const done = setup();
+  assert.doesNotMatch(text(done), /Checking your notifications/);
+});
+
 test("inbox groups owner-bound Arisan room updates with reports and confirmed wallet rows", () => {
   const tree = setup();
   const rendered = text(tree);

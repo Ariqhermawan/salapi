@@ -268,6 +268,9 @@ test("catalog route accepts only a single bounded cursor and opts out of caching
     // [C8] The page's section from the phase only: Cause v1 stays in the main list while the USDC catalog is unlisted.
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }),
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
+    // The shared snapshot (tested in cause-v3-routes.test.mts) passes straight through here.
+    "@/lib/server/publicCatalogSnapshot": { CATALOG_EDGE_CACHE: "max-age=60, stale-while-revalidate=86400",
+      publicCatalogSnapshot: (_key: string[], read: unknown) => read },
   });
   for (const suffix of ["?before=1&before=2", "?wallet=1", "?scope=browse&scope=browse", "?scope=private", "?before=18446744073709551616"]) {
     assert.equal((await api.GET(new Request(`${site}/${suffix}`))).status, 400);
@@ -279,6 +282,7 @@ test("catalog route accepts only a single bounded cursor and opts out of caching
   assert.deepEqual(browseArgs, [false, true]);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.headers.get("Vercel-CDN-Cache-Control"), "max-age=60, stale-while-revalidate=86400");
 });
 
 function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
