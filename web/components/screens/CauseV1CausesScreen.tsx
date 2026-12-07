@@ -15,6 +15,8 @@ import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useT } from "@/components/I18nProvider";
+import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -233,7 +235,10 @@ async function readCatalogWithArchive(signal: AbortSignal, { onUsdcMain, onMain 
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
 
 function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPriceResult | null,
-  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string, dollarsOnly = false): PrototypeCause {
+  source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string, dollarsOnly = false,
+  locale = "en"): PrototypeCause {
+  // A seeded example cause reads in the viewer's language (title, summary, place); any other cause as written.
+  const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location }, locale);
   // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
   const amounts = causeCardAmounts(source === "v3" ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
@@ -245,18 +250,18 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   return {
     // Cause v1 keeps its bare catalog id (saved causes [C18]); v2 and v3 carry their route prefix.
     id: source === "v1" ? cause.id : causeRouteId(source, cause.id),
-    title: cause.title,
+    title: text.title,
     category: cause.category,
     image: cause.coverSrc,
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
     // The organizer's public profile photo once it is read (initials until then, or for none).
     avatar,
-    place: cause.location,
+    place: text.location,
     organizerRating: rating?.figure,
     organizerRatingCount: rating?.count,
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
       recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null, fundingDeadline: cause.fundingDeadline },
-    summary: cause.summary,
+    summary: text.summary,
     raised: amounts.raisedCents,
     target: amounts.targetCents,
     raisedDisplay: amounts.raisedDisplay,
@@ -277,7 +282,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
 /** Card views from the verified catalog rows at the current quote; the organizer rating sums all of an organizer's causes,
  *  and `photos` (wallet → public photo URL) puts each organizer's profile photo on their cards. */
 export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }, prices: MarketPriceResult | null,
-  photos: ReadonlyMap<string, string> = new Map(), dollarsOnly = false): PrototypeCause[] {
+  photos: ReadonlyMap<string, string> = new Map(), dollarsOnly = false, locale = "en"): PrototypeCause[] {
   const ratings = new Map<string, RatingTotals[]>();
   for (const { cause } of catalog.causes) {
     if (!cause.ratings) continue;
@@ -287,7 +292,7 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
   }
   const figures = new Map(Array.from(ratings, ([wallet, totals]) => [wallet, organizerRating(totals)]));
   return catalog.causes.map(({ cause, source }) => toCauseView(cause, catalog.now, prices, source, figures.get(cause.creatorWallet) ?? null,
-    photos.get(cause.creatorWallet), dollarsOnly));
+    photos.get(cause.creatorWallet), dollarsOnly, locale));
 }
 
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
@@ -314,7 +319,8 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // from XLM) still waits for the quote's first answer, so its figure never switches unit under the reader.
   const shown = useMemo(() => !catalog || quoteSettled ? catalog
     : { ...catalog, causes: catalog.causes.filter(row => row.source === "v3") }, [catalog, quoteSettled]);
-  const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly) : [], [shown, prices, photos, dollarsOnly]);
+  const { locale } = useT();
+  const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly, locale) : [], [shown, prices, photos, dollarsOnly, locale]);
   const loading = !error && (catalog === null || !shown?.causes.length && catalog.causes.length > 0);
 
   const refresh = useCallback(async (signal: AbortSignal) => {

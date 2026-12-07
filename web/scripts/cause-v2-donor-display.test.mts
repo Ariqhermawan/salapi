@@ -17,6 +17,7 @@ import * as causeDate from "../lib/cause-date.ts";
 import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
+import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
@@ -106,7 +107,8 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
-  organizerPhoto = null as string | null } = {}) {
+  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null } = {}) {
+  const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
   const effects = new Map<number, Effect>();
@@ -158,7 +160,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/app/cause-v2-actions") return {
         async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
         // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
-        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
           grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }),
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd); return account.prepare(amountUsd, prepareResult); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
@@ -189,7 +191,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
       if (name === "@/lib/cause-v2-donation-review") return donationReview;
-      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async () => null };
+      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
       if (name === "@/lib/cause-v2-just-donated") return justDonated;
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
@@ -205,14 +207,15 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
       if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
-  const props = { routeId: "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
+  const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
     step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
     display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null },
-    campaign: { id: "4", title: "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
+    campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
       config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
     cursor = 0;
@@ -243,7 +246,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters };
 }
 
 test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
@@ -524,6 +527,7 @@ function store() {
         photoLookups.push(new Map(named));
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
       } };
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -638,6 +642,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -719,6 +724,30 @@ test("the cause Activity feed: XLM viewer unchanged, USDC viewer in dollars only
 });
 
 /** Review → Confirm (mocked) → Success reads the confirmed receipt, in one tab. */
+test("the share card and its caption name a seeded cause in the donor's language; another cause keeps its own title", async () => {
+  const seeded = { routeId: "v3-12", id: "12", title: "Morning porridge and eggs for 45 toddlers in Cianjur" };
+  const translated = causeSeedContent.SEED_CAUSE_CONTENT["cianjur-toddler-breakfast"].id.title;
+  const ui = review({ locale: "id", step: "success", cause: seeded });
+  const all = await ui.settle();
+  const caption = text(all.find(node => node.type === "figcaption"));
+  assert.match(caption, /^Aku berdonasi /);
+  assert.ok(caption.includes(translated), caption);
+  assert.ok(!caption.includes(seeded.title), "no English title in the Indonesian caption");
+  assert.ok(ui.posters.length > 0, "the share card is drawn");
+  for (const poster of ui.posters) {
+    assert.equal(poster.title, translated);
+    assert.equal(poster.destinationLine, ui.t("to {title}", { title: translated }));
+  }
+  // The same id with other text (a cause created later) keeps its own title, untranslated.
+  const other = review({ locale: "id", step: "success", cause: { ...seeded, title: "Clean water for Sumba" } });
+  const otherAll = await other.settle();
+  assert.ok(text(otherAll.find(node => node.type === "figcaption")).includes("Clean water for Sumba"));
+  assert.ok(other.posters.every(poster => poster.title === "Clean water for Sumba"));
+  // English keeps the on-chain title.
+  const english = review({ locale: "en", step: "success", cause: seeded });
+  assert.ok(text((await english.settle()).find(node => node.type === "figcaption")).includes(seeded.title));
+});
+
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
   const ui = review({ handle, session });
   let all = await ui.settle();
@@ -849,6 +878,7 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/cause-date") return causeDate;
       if (name.endsWith(".module.css")) return cssModule;
+      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       throw Error(`Unexpected dependency ${name}`);
     },
   });
