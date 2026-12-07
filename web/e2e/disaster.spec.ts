@@ -59,6 +59,12 @@ async function fixture(page: Page, options: { viewer?: string; unavailable?: boo
     // The running response's partners are a GET too, read beside the pool (DisasterPartnersV4 keeps the Server Action).
     if (new URL(request.url()).pathname === "/api/vault/partner-assignment")
       return route.fulfill({ json: { ok: true, assignment: options.assignment ?? null, viewer: options.viewer ?? null, released: false } });
+    // The vault feed is a public GET too, started beside the pool (perf round 3).
+    if (new URL(request.url()).pathname === "/api/public/disaster-vault/events") {
+      const events = options.events ?? [];
+      return route.fulfill({ json: { ok: true, events: events.filter(event => event.kind !== "other"), complete: true, windowDays: 7,
+        counts: { contributions: events.filter(event => event.kind === "contribution").length, payouts: events.filter(event => event.kind === "payout").length } } });
+    }
     const name = names.get(request.headers()["next-action"]);
     if (!name?.startsWith("disaster")) return route.continue();
     let value: unknown;

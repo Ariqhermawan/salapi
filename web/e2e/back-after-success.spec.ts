@@ -144,6 +144,8 @@ async function vaultFixture(page: Page) {
   const writes: string[] = [];
   await page.route("**/*", async route => {
     const request = route.request();
+    if (new URL(request.url()).pathname === "/api/public/disaster-vault/events")
+      return route.fulfill({ json: { ok: true, events: [], complete: true, windowDays: 7, counts: { contributions: 0, payouts: 0 } } });
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
     const name = names.get(request.headers()["next-action"]) ?? "unknown";
     let value: unknown = { ok: false, error: `Unexpected Server Action ${name}` };
