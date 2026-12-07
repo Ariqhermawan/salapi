@@ -14,8 +14,10 @@
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-old [--from-run <runId>] --organizer imam [--execute --network testnet]
 //   USDC (DESIGN.md PR-16): the 12 photo causes on the USDC deployment (route prefix v3), each by its fixed organizer:
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --deployment v3 [--execute --network testnet]
-//   After the flip has been stable for 72 h, hide the XLM copies v2-42..66 (--relist-xlm-copies is the rollback):
-//     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-xlm-copies [--execute --network testnet --flipped-at <ISO>]
+//   A story listed only on Cause v2 (USDC_COVER_ORGANIZERS, drawn covers), on its own run:
+//     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --deployment v3 --only surabaya-river-cleanup [--execute --network testnet]
+//   After the flip has been stable for 72 h (or sooner, with --owner-waived-72h), hide the XLM copies v2-42..66 (--relist-xlm-copies is the rollback):
+//     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-xlm-copies [--execute --network testnet --flipped-at <ISO> [--owner-waived-72h]]
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -32,7 +34,7 @@ import { createAppModuleLoader } from "./seed/app-modules.ts";
 import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
 import { createMemorySupabase, type MemorySupabase } from "./seed/memory-supabase.ts";
-import { FIRST_RUN_ID, RUN_ID_PATTERN, XLM_COPIES, assertLoggedRun, assertLogWallets, assertStableSinceFlip, assignOrganizers, assignUsdcOrganizers, emptyLog,
+import { FIRST_RUN_ID, RUN_ID_PATTERN, USDC_COVER_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertLoggedRun, assertLogWallets, assertStableSinceFlip, assignOrganizers, assignUsdcOrganizers, emptyLog,
   ensureRun, finishedInRun, freshRunId, migrateLog, planUnlist, planXlmCopies, repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, usdcGoalUnits,
   usdcRunId, type Assignment, type ChainState, type SeedLog } from "./seed/plan.ts";
 
@@ -77,6 +79,8 @@ export type SeedOptions = {
   deployment: "v2" | "v3";
   /** --unlist-xlm-copies (true) or --relist-xlm-copies (false) on XLM_COPIES; null when neither. */ xlmCopies: boolean | null;
   /** --flipped-at: when Production switched to `default`; --unlist-xlm-copies --execute needs 72 h since. */ flippedAt: string | null;
+  /** --owner-waived-72h: the owner chose to unlist before the 72 h (the fresh start, 2026-12-07); --flipped-at is still required. */
+  waiveStableWait: boolean;
 };
 
 const HELP = `Cause v2 seed pack (Stellar Testnet only)
@@ -93,9 +97,11 @@ const HELP = `Cause v2 seed pack (Stellar Testnet only)
                             the seed log does not hold is refused
   --deployment v3           the USDC deployment (route prefix v3): the 12 causes with photos, each by its fixed organizer
                             (the simulation account of its v2-55..66 copy); exact USDC goals, no quote; log seed-log-usdc.json.
+                            A cause in USDC_COVER_ORGANIZERS (drawn covers) joins only when --only names it.
                             The run sets SALAPI_USDC_ROLLOUT=preview with the organizers' user ids in this process only.
   --unlist-xlm-copies       set_unlisted(id, true) on the XLM seed copies v2-42..66, each signed by its organizer through
                             the app's Settings path. Execute needs --flipped-at at least 72 h ago.
+  --owner-waived-72h        with --unlist-xlm-copies: the owner waived the 72 h wait; --flipped-at is still required and logged
   --relist-xlm-copies       the rollback: set_unlisted(id, false) on the same list
   --flipped-at <ISO time>   when Production's SALAPI_USDC_ROLLOUT became default
   --friendbot-if-needed     execute: fund an organizer through Testnet Friendbot when its balance is short
@@ -117,7 +123,7 @@ const username = (value: string) => value.trim().replace(/^@/, "").toLowerCase()
 export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
   const options: SeedOptions = { mode: "dry-run", organizer: null, organizers: null, network: null, limit: null, only: null,
     delayMs: DEFAULT_DELAY_MS, json: false, offline: false, quoteUsdPerXlm: DRY_RUN_QUOTE_USD_PER_XLM,
-    fresh: false, runId: null, friendbotIfNeeded: false, unlistOld: false, fromRunId: FIRST_RUN_ID, deployment: "v2", xlmCopies: null, flippedAt: null };
+    fresh: false, runId: null, friendbotIfNeeded: false, unlistOld: false, fromRunId: FIRST_RUN_ID, deployment: "v2", xlmCopies: null, flippedAt: null, waiveStableWait: false };
   const seen = new Set<string>();
   const value = (index: number, flag: string) => {
     const next = argv[index + 1];
@@ -140,6 +146,7 @@ export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
     else if (flag === "--unlist-xlm-copies") options.xlmCopies = true;
     else if (flag === "--relist-xlm-copies") options.xlmCopies = false;
     else if (flag === "--flipped-at") options.flippedAt = value(index++, flag).trim();
+    else if (flag === "--owner-waived-72h") options.waiveStableWait = true;
     else if (flag === "--deployment") {
       const key = value(index++, flag).trim().toLowerCase();
       if (key !== "v2" && key !== "v3") throw new Error("--deployment must be v2 (XLM) or v3 (USDC)");
@@ -185,8 +192,9 @@ export function parseSeedArgs(argv: string[]): SeedOptions | "help" {
   }
   if (seen.has("--unlist-xlm-copies") && seen.has("--relist-xlm-copies")) throw new Error("Choose --unlist-xlm-copies or --relist-xlm-copies, not both");
   if (options.flippedAt !== null && options.xlmCopies !== true) throw new Error("--flipped-at needs --unlist-xlm-copies");
+  if (options.waiveStableWait && options.xlmCopies !== true) throw new Error("--owner-waived-72h needs --unlist-xlm-copies");
   if (options.xlmCopies !== null) {
-    const allowed = new Set(["--unlist-xlm-copies", "--relist-xlm-copies", "--flipped-at", "--limit", "--delay-ms", "--json", "--execute", "--dry-run", "--network"]);
+    const allowed = new Set(["--unlist-xlm-copies", "--relist-xlm-copies", "--flipped-at", "--owner-waived-72h", "--limit", "--delay-ms", "--json", "--execute", "--dry-run", "--network"]);
     const extra = [...seen].filter(flag => !allowed.has(flag));
     if (extra.length) throw new Error(`--${options.xlmCopies ? "unlist" : "relist"}-xlm-copies takes only --flipped-at, --limit, --delay-ms, --json, --execute and --network (not ${extra.join(", ")})`);
     if (options.mode === "execute" && options.network !== "testnet") throw new Error("--execute needs --network testnet");
@@ -224,10 +232,12 @@ export function selectCauses(pack: CausePack, only: string[] | null): SeedCause[
   return pack.causes.filter(cause => only.includes(cause.slug));
 }
 
-/** The v3 run's causes: the selected causes (--only) that have photos, each with its fixed organizer, in pack order. */
+/** The v3 run's causes: the selected causes (--only) that have photos, and the USDC_COVER_ORGANIZERS causes that --only
+ *  names, each with its fixed organizer, in pack order. Without --only the run stays the 12 photo causes. */
 export function assignUsdcCauses(pack: CausePack, only: string[] | null): Assignment[] {
   const selected = new Set(selectCauses(pack, only).map(cause => cause.slug));
-  const chosen = assignUsdcOrganizers(pack.causes).filter(item => selected.has(item.slug));
+  const covers = Object.fromEntries(Object.entries(USDC_COVER_ORGANIZERS).filter(([slug]) => only?.includes(slug)));
+  const chosen = assignUsdcOrganizers(pack.causes, undefined, covers).filter(item => selected.has(item.slug));
   if (!chosen.length) throw new Error("--deployment v3 seeds only causes with photos; --only selected none");
   return chosen;
 }
@@ -1016,7 +1026,7 @@ async function unlistOld(options: SeedOptions) {
 
 export const XLM_COPIES_LOG_PATH = resolve(here, "seed/xlm-copies-log.json");
 type CopiesLog = { network: "testnet"; contractId: string; actions: Array<{ campaignId: string; organizer: string; wallet: string; unlisted: boolean;
-  status: "submitted" | "done" | "failed"; transactionHash?: string; transactionLink?: string; note?: string; flippedAt?: string | null; updatedAt: string }> };
+  status: "submitted" | "done" | "failed"; transactionHash?: string; transactionLink?: string; note?: string; flippedAt?: string | null; stableWaitWaived?: boolean; updatedAt: string }> };
 
 /** --unlist-xlm-copies / --relist-xlm-copies: set_unlisted on XLM_COPIES (v2-42..66), each through the app's Settings
  *  manage path and signed by the account that created it. Unlist after the flip has been stable for 72 h; relist is
@@ -1029,7 +1039,7 @@ async function xlmCopies(options: SeedOptions) {
   if (executing) {
     console.log(`Env: ${[...EXECUTE_ENV, "NEXT_PUBLIC_SITE_URL", "STELLAR_RPC_URL"].map(env => `${env}=${process.env[env]?.trim() ? "set" : "unset"}`).join(" ")}`);
     if (!envSet) throw new Error(`Missing env: ${EXECUTE_ENV.join(", ")} are required (NEXT_PUBLIC_LOCAL_PREVIEW must not be 1).`);
-    if (unlisted) assertStableSinceFlip(options.flippedAt);
+    if (unlisted) assertStableSinceFlip(options.flippedAt, new Date(), options.waiveStableWait ? 0 : XLM_COPIES_STABLE_MS);
   }
   process.env.NEXT_PUBLIC_SITE_URL = siteOrigin();
   const base = createAppModuleLoader(WEB_ROOT, {});
@@ -1094,7 +1104,8 @@ async function xlmCopies(options: SeedOptions) {
   for (const row of todo) {
     if (done > 0) await new Promise(next => setTimeout(next, options.delayMs));
     const manage = runtimeFor.get(row.organizer)!.manage();
-    const who = { campaignId: row.campaignId, organizer: row.organizer, wallet: wallets.get(row.organizer)!, unlisted, flippedAt: options.flippedAt };
+    const who = { campaignId: row.campaignId, organizer: row.organizer, wallet: wallets.get(row.organizer)!, unlisted, flippedAt: options.flippedAt,
+      ...(options.waiveStableWait ? { stableWaitWaived: true } : {}) };
     try {
       const prepared = await manage.causeV2PrepareManageAction(`v2-${row.campaignId}`, "unlist", unlisted);
       if (!prepared.ok) throw new Error(prepared.error);

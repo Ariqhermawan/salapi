@@ -230,11 +230,26 @@ export const XLM_COPIES: ReadonlyArray<{ campaignId: string; organizer: string }
   ["62", "migueldominguez"], ["63", "biancacruz"], ["64", "joaquinrivera"], ["65", "sofiaramos"], ["66", "patriciaaquino"],
 ].map(([campaignId, organizer]) => Object.freeze({ campaignId, organizer })));
 
-/** The v3 assignment over the selected causes: only causes with photos, each to its fixed organizer, in pack order. */
+/**
+ * Stories listed only on Cause v2 that the fresh start (owner, 2026-12-07) puts on v3 with their drawn covers, the
+ * same images their XLM copy uploaded. Each runs only when `--only` names it, so the 12-cause run (`usdc-9ab022f2`)
+ * keeps its selection and run id. surabaya-river-cleanup: the organizer of its XLM copy v2-54 (OWNER TO CONFIRM).
+ */
+export const USDC_COVER_ORGANIZERS: Readonly<Record<string, string>> = Object.freeze({
+  "surabaya-river-cleanup": "ekofirmanto",
+});
+
+/**
+ * The v3 assignment over the selected causes, each to its fixed organizer, in pack order: the causes with photos, and
+ * a cause without photos only when it is in `covers` (the caller passes only the ones `--only` names).
+ */
 export function assignUsdcOrganizers(causes: ReadonlyArray<AssignableCause & { photos?: unknown[] }>,
-  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS): Assignment[] {
+  organizers: Readonly<Record<string, string>> = USDC_ORGANIZERS, covers: Readonly<Record<string, string>> = {}): Assignment[] {
   return causes.flatMap((cause, packIndex) => {
-    if (!cause.photos?.length) return [];
+    if (!cause.photos?.length) {
+      const organizer = covers[cause.slug];
+      return organizer ? [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }] : [];
+    }
     const organizer = organizers[cause.slug];
     if (!organizer) throw new Error(`${cause.slug} has photos but no USDC organizer`);
     return [{ slug: cause.slug, title: cause.title, category: cause.category, organizer, packIndex }];
@@ -277,11 +292,11 @@ export function planXlmCopies(copies: ReadonlyArray<{ campaignId: string; organi
 
 /** `--unlist-xlm-copies --execute` needs the flip time; it runs only once the flip has been stable for 72 h ([C10]). */
 export const XLM_COPIES_STABLE_MS = 72 * 60 * 60 * 1000;
-export function assertStableSinceFlip(flippedAt: string | null, now = new Date()) {
+export function assertStableSinceFlip(flippedAt: string | null, now = new Date(), stableMs = XLM_COPIES_STABLE_MS) {
   const at = flippedAt === null ? NaN : Date.parse(flippedAt);
   if (!flippedAt || !/^\d{4}-\d{2}-\d{2}T/.test(flippedAt) || !Number.isFinite(at))
     throw new Error("--unlist-xlm-copies --execute needs --flipped-at <ISO time of the switch to default>");
   if (at > now.getTime()) throw new Error("--flipped-at is in the future");
-  if (now.getTime() - at < XLM_COPIES_STABLE_MS)
-    throw new Error(`The flip at ${new Date(at).toISOString()} has not been stable for 72 h yet (until ${new Date(at + XLM_COPIES_STABLE_MS).toISOString()}). Nothing was done.`);
+  if (now.getTime() - at < stableMs)
+    throw new Error(`The flip at ${new Date(at).toISOString()} has not been stable for 72 h yet (until ${new Date(at + stableMs).toISOString()}). Nothing was done.`);
 }

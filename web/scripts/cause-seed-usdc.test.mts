@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { CausePack } from "./seed/cause-pack.ts";
-import { USDC_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertStableSinceFlip, assignUsdcOrganizers, planXlmCopies, usdcGoalUnits,
+import { USDC_COVER_ORGANIZERS, USDC_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertStableSinceFlip, assignUsdcOrganizers, planXlmCopies, usdcGoalUnits,
   usdcRunId } from "./seed/plan.ts";
 import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, organizerPhotoState, parseSeedArgs, planCause,
   runOrganizers } from "./seed-cause-v2.mts";
@@ -35,6 +35,19 @@ test("the USDC run is the 12 photo causes, one per simulation account, each fixe
   assert.throws(() => assignUsdcOrganizers([{ slug: "new-cause", title: "t", category: "Medical", photos: [{}] }]), /no USDC organizer/);
 });
 
+test("a v2-only story (drawn covers) joins v3 only when --only names it, on its own run id", () => {
+  const river = "surabaya-river-cleanup";
+  assert.ok(USDC_COVER_ORGANIZERS[river] && Object.isFrozen(USDC_COVER_ORGANIZERS));
+  assert.ok(!pack.causes.find(cause => cause.slug === river)!.photos?.length, "a cover cause has no Gemini photos");
+  // Without --only (and with --only naming photo causes) the 12-cause run is unchanged, so usdc-9ab022f2 resumes.
+  const twelve = assignUsdcCauses(pack, null);
+  assert.ok(!twelve.some(item => item.slug === river));
+  assert.ok(!assignUsdcCauses(pack, ["hue-physiotherapy"]).some(item => item.slug === river));
+  const only = assignUsdcCauses(pack, [river]);
+  assert.deepEqual(only.map(item => [item.slug, item.organizer]), [[river, USDC_COVER_ORGANIZERS[river]]]);
+  assert.notEqual(usdcRunId(only), usdcRunId(twelve));
+});
+
 test("a USDC goal is the USD goal exactly: cents x 100,000 base units, never through a quote", () => {
   assert.equal(usdcGoalUnits(145_000), 14_500_000_000n);
   assert.equal(usdcGoalUnits(1), 100_000n);
@@ -61,6 +74,10 @@ test("--deployment v3 takes no organizers, run ids or quote; the copy commands t
   assert.throws(() => parseSeedArgs(["--relist-xlm-copies", "--flipped-at", "2026-12-20T03:00:00Z"]), /needs --unlist-xlm-copies/);
   assert.throws(() => parseSeedArgs(["--unlist-xlm-copies", "--organizer", "imam"]), /takes only/);
   assert.throws(() => parseSeedArgs(["--unlist-xlm-copies", "--execute"]), /needs --network testnet/);
+  const waived = parseSeedArgs(["--unlist-xlm-copies", "--execute", "--network", "testnet", "--flipped-at", "2026-12-07T08:00:00Z", "--owner-waived-72h"]);
+  assert.ok(waived !== "help" && waived.waiveStableWait === true);
+  assert.throws(() => parseSeedArgs(["--relist-xlm-copies", "--owner-waived-72h"]), /needs --unlist-xlm-copies/);
+  assert.throws(() => parseSeedArgs(["--deployment", "v3", "--owner-waived-72h"]), /needs --unlist-xlm-copies/);
 });
 
 test("the copy list is exactly the 25 XLM seed causes v2-42..66, each with the account that created it", () => {
@@ -103,6 +120,10 @@ test("unlisting the copies needs the flip time and 72 h stable since it", () => 
   assert.throws(() => assertStableSinceFlip("2026-12-24T00:00:00Z", now), /future/);
   assert.throws(() => assertStableSinceFlip("2026-12-21T12:00:00Z", now), /not been stable for 72 h/);
   assert.doesNotThrow(() => assertStableSinceFlip(new Date(now.getTime() - XLM_COPIES_STABLE_MS).toISOString(), now));
+  // --owner-waived-72h: no wait, but the flip time must still be a real past time.
+  assert.doesNotThrow(() => assertStableSinceFlip("2026-12-21T12:00:00Z", now, 0));
+  assert.throws(() => assertStableSinceFlip(null, now, 0), /needs --flipped-at/);
+  assert.throws(() => assertStableSinceFlip("2026-12-24T00:00:00Z", now, 0), /future/);
 });
 
 test("the run enters the USDC preview for its organizers in this process only, and never overrides default", () => {
