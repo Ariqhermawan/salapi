@@ -43,7 +43,7 @@ test("a malformed handle or a photo URL of another shape is never shown", () => 
 });
 
 test("the Vault feed resolves contributors on the server and the row renders @username with the photo", () => {
-  const actions = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
+  const actions = readFileSync(new URL("../lib/server/disasterV4Events.ts", import.meta.url), "utf8");
   const server = readFileSync(new URL("../lib/server/vaultContributors.ts", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
   assert.match(actions, /const events = await withVaultContributorIdentities\(activity\.events\);/);

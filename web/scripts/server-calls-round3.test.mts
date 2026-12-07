@@ -1,0 +1,260 @@
+// Perf round 3: each slow server call makes fewer round trips. One getUser per request (never shared between requests
+// or sessions), the vault feed as a GET beside the pool, the vault's deployment check kept for reads only, the inbox
+// reading its own donations instead of waiting for Activity, and photo URLs reused per owner-verified path.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
+import * as causeDeploymentModule from "../lib/cause-deployment.ts";
+import * as photo from "../lib/account-photo.ts";
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const compile = (path: string) => ts.transpileModule(source(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText;
+function load<T>(path: string, modules: Record<string, unknown>, extra: Record<string, unknown> = {}): T {
+  const exports = {} as T;
+  runInNewContext(compile(path), { exports, URL, Response, Promise, Date, ...extra, require(name: string) {
+    if (name === "server-only") return {};
+    if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`);
+    return modules[name];
+  } });
+  return exports;
+}
+const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+function deferred<T>() {
+  let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+const ownerA = "11111111-1111-4111-8111-111111111111", ownerB = "22222222-2222-4222-8222-222222222222";
+
+/** lib/supabase/server.ts with a fake request: `cookies()` answers the current request's store, as Next does. */
+function supabaseServer() {
+  const reads: { cookies: string; jwt?: string }[] = [];
+  let request: { getAll(): { name: string; value: string }[]; set(): void } | null = null;
+  const answers = new Map<string, { data: { user: { id: string } | null }; error: unknown }>();
+  const mod = load<{ createSupabaseServer(): Promise<{ auth: { getUser(jwt?: string): Promise<{ data: { user: { id: string } | null }; error: unknown }> } }> }>(
+    "../lib/supabase/server.ts", {
+      "next/headers": { cookies: async () => request },
+      "./env": { SUPABASE_URL: "https://project.supabase.invalid", SUPABASE_ANON: "anon" },
+      "@supabase/ssr": { createServerClient(_url: string, _key: string, options: { cookies: { getAll(): { name: string; value: string }[] } }) {
+        return { auth: { async getUser(jwt?: string) {
+          const cookies = options.cookies.getAll().map(cookie => `${cookie.name}=${cookie.value}`).join(";");
+          reads.push({ cookies, ...(jwt ? { jwt } : {}) });
+          await flush();
+          return answers.get(cookies) ?? { data: { user: null }, error: { name: "AuthSessionMissingError" } };
+        } } };
+      } },
+    });
+  const newRequest = (session: string, extra: { name: string; value: string }[] = []) => {
+    const jar = [{ name: "sb-project-auth-token", value: session }, ...extra];
+    request = { getAll: () => jar.map(cookie => ({ ...cookie })), set() {} };
+    return { jar, store: request };
+  };
+  return { mod, reads, answers, newRequest, useRequest(store: typeof request) { request = store; } };
+}
+
+test("one request calls Supabase getUser ONCE, however many helpers ask, and shares one client", async () => {
+  const h = supabaseServer();
+  h.answers.set("sb-project-auth-token=session-a;theme=light", { data: { user: { id: ownerA } }, error: null });
+  h.newRequest("session-a", [{ name: "theme", value: "light" }]);
+  // You's helpers (handle, wallet, three cause histories, saved causes) all ask at once, then one asks again later.
+  const clients = await Promise.all(Array.from({ length: 7 }, () => h.mod.createSupabaseServer()));
+  assert.ok(clients.every(client => client === clients[0]), "one client per request");
+  const users = await Promise.all(clients.map(client => client.auth.getUser()));
+  assert.deepEqual(users.map(user => user.data.user?.id), Array(7).fill(ownerA));
+  assert.equal((await (await h.mod.createSupabaseServer()).auth.getUser()).data.user?.id, ownerA);
+  assert.equal(h.reads.length, 1, "seven helpers plus a later one: one Auth round trip");
+});
+
+test("getUser is never shared between requests, sessions or users, and a failed read is never kept", async () => {
+  const h = supabaseServer();
+  h.answers.set("sb-project-auth-token=session-a", { data: { user: { id: ownerA } }, error: null });
+  h.answers.set("sb-project-auth-token=session-b", { data: { user: { id: ownerB } }, error: null });
+  const first = h.newRequest("session-a");
+  const a = await h.mod.createSupabaseServer();
+  assert.equal((await a.auth.getUser()).data.user?.id, ownerA);
+  // Another request (another cookie store), for another user: its own client and its own Auth read.
+  h.newRequest("session-b");
+  const b = await h.mod.createSupabaseServer();
+  assert.notEqual(a, b);
+  assert.equal((await b.auth.getUser()).data.user?.id, ownerB);
+  // The same user's next request reads Auth again: nothing outlives a request.
+  h.newRequest("session-a");
+  assert.equal((await (await h.mod.createSupabaseServer()).auth.getUser()).data.user?.id, ownerA);
+  assert.equal(h.reads.length, 3);
+  // Within one request, a session that changes (sign-in, sign-out, refresh) is read again.
+  h.useRequest(first.store);
+  first.jar[0].value = "session-b";
+  assert.equal((await a.auth.getUser()).data.user?.id, ownerB);
+  assert.equal(h.reads.length, 4);
+  // An errored read (an unknown session) is not shared: the next caller asks Auth again.
+  first.jar[0].value = "unknown";
+  assert.ok((await a.auth.getUser()).error);
+  assert.ok((await a.auth.getUser()).error);
+  assert.equal(h.reads.length, 6);
+  // An explicit token is always its own read.
+  await a.auth.getUser("explicit-jwt"); await a.auth.getUser("explicit-jwt");
+  assert.equal(h.reads.filter(read => read.jwt).length, 2);
+});
+
+test("the Supabase server client keys its request scope on the request's cookie store, never a module-wide value", () => {
+  const server = source("../lib/supabase/server.ts");
+  assert.match(server, /const requestClients = new WeakMap<object, ServerClient>\(\);/);
+  assert.match(server, /const existing = requestClients\.get\(cookieStore\);/);
+  assert.match(server, /if \(last && last\.key === key\) return last\.read;/);
+  assert.match(server, /entry\.read\.then\(\(result: UserRead\) => \{ if \(result\.error\) forget\(\); \}, forget\);/);
+});
+
+test("the vault's deployment check is kept for its reads (one version + config read), never for its writes", async () => {
+  const reads: string[] = [];
+  const signers = ["GAAA", "GBBB", "GCCC"].map(prefix => prefix + "A".repeat(52));
+  const strKey = { isValidEd25519PublicKey: (value: string) => signers.includes(value) };
+  const pool = load<{ disasterV4DeploymentRead(vault: unknown): Promise<{ id: string }>; disasterV4Deployment(vault: unknown): Promise<{ id: string }> }>(
+    "../lib/server/disasterV4Pool.ts", {
+      "@stellar/stellar-sdk": { StrKey: strKey },
+      "@/lib/server/stellar": { async readContract(id: string, method: string) {
+        reads.push(`${id}:${method}`);
+        return method === "version" ? 4 : { signers, token: "SAC", cap_bps: 2000, timelock_ledgers: 20 };
+      } },
+      "@/lib/local-preview": { isLocalPreview: false },
+      "@/lib/server/vaultDeployments": {},
+      "@/lib/server/memoize-success": memoizeSuccessModule,
+    });
+  const vault = { key: "legacy-v4", contractId: "CVAULT", tokenSac: "SAC", asset: "XLM", causeKey: "v2" };
+  await Promise.all([pool.disasterV4DeploymentRead(vault), pool.disasterV4DeploymentRead(vault)]);
+  await pool.disasterV4DeploymentRead(vault);
+  assert.deepEqual(reads.sort(), ["CVAULT:config", "CVAULT:version"], "pool, feed and partner reads share one check");
+  await pool.disasterV4Deployment(vault); await pool.disasterV4Deployment(vault);
+  assert.equal(reads.length, 6, "the write path reads the chain every time");
+  // Another pinned vault is its own entry.
+  await pool.disasterV4DeploymentRead({ ...vault, key: "usdc-v4", contractId: "CUSDC" });
+  assert.equal(reads.filter(read => read.startsWith("CUSDC")).length, 2);
+  const actions = source("../app/disaster-v4-actions.ts");
+  for (const read of ["disasterV4State", "disasterV4Proposals", "disasterV4PartnerAssignment"])
+    assert.match(actions, new RegExp(`export async function ${read}\\([\\s\\S]*?await readDeployment\\(vaultKey\\)`), read);
+  for (const write of ["disasterV4Contribute", "disasterV4ContributionReceipt", "disasterV4ProposeAssignment", "disasterV4ProposeRelease",
+    "disasterV4Control", "disasterV4Approve", "disasterV4Execute", "disasterV4AcceptPartner"]) {
+    const start = actions.indexOf(`export async function ${write}(`);
+    assert.ok(start >= 0, write);
+    const next = actions.indexOf("export async function", start + 10);
+    assert.doesNotMatch(actions.slice(start, next < 0 ? undefined : next), /readDeployment\(/, `${write} keeps the fresh check`);
+  }
+});
+
+test("the vault feed is a public GET: one vault key, the edge keeps only a good answer", async () => {
+  const asked: unknown[] = [];
+  let answer: Record<string, unknown> = { ok: true, events: [], counts: { contributions: 0, payouts: 0 }, complete: true, windowDays: 7 };
+  const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/disaster-vault/events/route.ts", {
+    "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown) { asked.push(key); return answer; } },
+    "@/lib/vault-key": { isVaultKey: (value: unknown) => value === "legacy-v4" || value === "usdc-v4" },
+  });
+  for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me"])
+    assert.equal((await route.GET(new Request(`https://salapi.invalid/api/public/disaster-vault/events${query}`))).status, 400, query);
+  assert.deepEqual(asked, []);
+  const ok = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=legacy-v4"));
+  assert.equal(ok.status, 200); assert.deepEqual(asked, ["legacy-v4"]);
+  assert.equal(ok.headers.get("Cache-Control"), "no-store");
+  assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  answer = { ok: false, error: "Recent event feed is unavailable." };
+  const failed = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=usdc-v4"));
+  assert.equal(failed.status, 503); assert.equal(failed.headers.get("Vercel-CDN-Cache-Control"), null);
+  // The shared reader names no viewer: no session, no per-user vault choice [C8].
+  const reader = source("../lib/server/disasterV4Events.ts");
+  assert.doesNotMatch(reader, /userWallet|currentWalletPublicKey|getUser|viewerVaultKey|currentVaultKey|usdcForUser/);
+});
+
+function inbox(options: { page?: Promise<unknown> } = {}) {
+  const started: string[] = [];
+  const page = options.page ?? Promise.resolve({ ok: true, items: [] });
+  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+    "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: () => ({ causes: [] }) },
+    "@/lib/cause-deployment": causeDeploymentModule,
+    "@/lib/server/causeCampaignV2": {
+      async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
+      async readCauseV2Campaign(_deployment: unknown, id: string) { started.push(`campaign:${id}`); return { campaign: { state: "Funding", stages: [], currentStage: 0, id } }; },
+    },
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2 }), currentCauseDeployment: () => ({ key: "v2", wasm: 2 }) },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: ownerA, address: "GWALLET" }) },
+    "@/lib/server/stellar": { async readContract(_id: string, method: string) { started.push(`read:${method}`); return []; }, sc: { u64: (v: unknown) => v, u32: (v: unknown) => v, addr: (v: unknown) => v } },
+    "@/lib/server/walletActivity": { readWalletActivityPage(address: string, cursor: unknown, opts: unknown) {
+      started.push(`page:${address}:${String(cursor)}:${JSON.stringify(opts)}`); return page;
+    } },
+    "@/lib/inbox": { donatedCauseV2Ids: (items: { id: string }[]) => items.map(item => item.id) },
+  });
+  return { mod, started };
+}
+
+test("the inbox reads the account's donations itself, without fee receipts, beside its own-causes read", async () => {
+  const page = deferred<unknown>();
+  const h = inbox({ page: page.promise });
+  const result = h.mod.readInboxCauseNotices();
+  await flush();
+  assert.ok(h.started.includes("page:GWALLET:null:{\"fees\":false}"), "one Horizon page, no fee-bump reads");
+  assert.ok(h.started.includes("deployment:v2"), "the own-causes read starts before the donations are known");
+  page.resolve({ ok: true, items: [{ id: "v2-5" }, { id: "v3-7" }] });
+  assert.equal((await result).ok, true);
+  assert.ok(h.started.includes("campaign:5") && h.started.includes("campaign:7"), "each donated cause is checked on chain");
+  // An older page that still sends its ids is answered from them, with no page read.
+  const legacy = inbox();
+  await legacy.mod.readInboxCauseNotices(["v2-9"]);
+  assert.ok(!legacy.started.some(step => step.startsWith("page:")));
+  assert.ok(legacy.started.includes("campaign:9"));
+});
+
+test("Notifications asks for cause notices at once, not after /api/account/activity", () => {
+  const screen = source("../components/screens/NotificationsScreen.tsx");
+  assert.match(screen, /void readInboxCauseNotices\(\)\.then\(/);
+  assert.doesNotMatch(screen, /donatedCauseV2Ids\(walletActivity/);
+  assert.match(screen, /if \(started && \(activityOwner === null \|\| started\.owner === null \|\| started\.owner === activityOwner\)\) return;/);
+  const action = source("../app/inbox-actions.ts");
+  assert.match(action, /readContract\(contractId, "contribution"[\s\S]*readContract\(contractId, "rating"[\s\S]*\]\);/, "contribution and rating read together");
+});
+
+function photoHarness() {
+  let current: { id: string; email: string; identities: unknown[]; user_metadata: Record<string, unknown> } = { id: ownerA, email: "a@example.invalid", identities: [], user_metadata: {} };
+  const signed: string[] = [];
+  const bucket = { async createSignedUrl(path: string) { signed.push(path); return { data: { signedUrl: `https://storage.invalid/${path}?token=${signed.length}` }, error: null }; } };
+  const mod = load<{ readAccountPhoto(): Promise<{ ok: boolean; profile?: { photoUrl: string | null; ownerId: string } }> }>("../lib/server/accountPhoto.ts", {
+    "node:crypto": { randomUUID: () => "00000000-0000-4000-8000-000000000099" },
+    "@supabase/supabase-js": { isAuthSessionMissingError: () => false },
+    "@/lib/account-photo": photo,
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: current }, error: null }) } }) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ storage: { from: () => bucket } }) },
+  });
+  return { mod, signed, as(id: string, path: string | null) {
+    current = { id, email: "x@example.invalid", identities: [], user_metadata: path ? { [photo.ACCOUNT_AVATAR_METADATA_KEY]: path } : {} };
+  } };
+}
+
+test("the photo read loads no image library and reuses a signed URL per owner-verified path, never across owners", async () => {
+  const accountPhoto = source("../lib/server/accountPhoto.ts");
+  assert.doesNotMatch(accountPhoto, /^import .*accountPhotoImage/m, "sharp loads only when a photo is uploaded");
+  assert.match(accountPhoto, /await import\("@\/lib\/server\/accountPhotoImage"\)/);
+  const h = photoHarness();
+  const pathA = `${ownerA}/00000000-0000-4000-8000-000000000010.jpg`, pathB = `${ownerB}/00000000-0000-4000-8000-000000000010.jpg`;
+  h.as(ownerA, pathA);
+  const first = await h.mod.readAccountPhoto(), again = await h.mod.readAccountPhoto();
+  assert.equal(first.profile?.photoUrl, again.profile?.photoUrl, "a stable URL the browser can reuse");
+  assert.deepEqual(h.signed, [pathA]);
+  // Owner B's read signs B's own path; it never receives A's URL.
+  h.as(ownerB, pathB);
+  const other = await h.mod.readAccountPhoto();
+  assert.equal(other.profile?.ownerId, ownerB);
+  assert.notEqual(other.profile?.photoUrl, first.profile?.photoUrl);
+  assert.deepEqual(h.signed, [pathA, pathB]);
+  // A path that is not B's own is never followed, kept URL or not.
+  h.as(ownerB, pathA);
+  const foreign = await h.mod.readAccountPhoto();
+  assert.notEqual(foreign.profile?.photoUrl, first.profile?.photoUrl);
+  assert.deepEqual(h.signed, [pathA, pathB]);
+});
+
+test("Vercel runs the functions in Singapore, beside Supabase (ap-southeast-1)", () => {
+  const config = JSON.parse(source("../vercel.json")) as { regions?: string[] };
+  assert.deepEqual(config.regions, ["sin1"]);
+});

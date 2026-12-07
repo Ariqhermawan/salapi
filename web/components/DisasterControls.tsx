@@ -6,7 +6,7 @@ import { RiArrowRightSLine, RiBankLine, RiHandHeartLine, RiInformationFill, RiUs
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   disasterV4Approve,
-  disasterV4Events,
+  type disasterV4Events,
   disasterV4Execute,
   disasterV4Proposals,
   disasterV4Control,
@@ -47,6 +47,17 @@ type ActivityFilter = "all" | "in" | "out";
 const REPORT =
   "https://github.com/Ariqhermawan/salapi/blob/98a4a701b3fbd6d71a55c346c06d76c0001bc37e/docs/instawards/week-3-d3.md";
 const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52, 45];
+
+/** The vault's public event feed (app/api/public/disaster-vault/events), the same answer the Server Action gave. */
+async function readVaultEvents(vaultKey: VaultKey): Promise<EventFeed> {
+  const response = await fetch(`/api/public/disaster-vault/events?vault=${encodeURIComponent(vaultKey)}`, {
+    method: "GET", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
+    headers: { Accept: "application/json" },
+  });
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("Recent transactions are temporarily unavailable.");
+  return result as EventFeed;
+}
 
 function shortAddress(address: string | null) {
   return address ? `${address.slice(0, 8)}…${address.slice(-5)}` : null;
@@ -127,13 +138,17 @@ export default function DisasterControls({
     const query = params.toString();
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   }
+  // Proposals wait for the pool (guardian controls need it); the Activity feed does not, so on Activity the pool's
+  // arrival never restarts this read.
+  const proposalsGate = tab === "vault" ? contractId : "activity";
   const refresh = useCallback(async () => {
-    if (!contractId) return;
+    if (!proposalsGate) return;
     try {
-      // Read only what this tab shows: proposals on the guardian Vault tab, the feed on Activity.
+      // Read only what this tab shows: proposals on the guardian Vault tab, the feed on Activity. The feed is a GET
+      // (perf round 3), so it starts at once beside the pool's Server Action instead of queueing behind it.
       const results = await Promise.allSettled([
         tab === "vault" ? disasterV4Proposals(before, vaultKey) : Promise.resolve(null),
-        tab === "activity" ? disasterV4Events(vaultKey) : Promise.resolve(null),
+        tab === "activity" ? readVaultEvents(vaultKey) : Promise.resolve(null),
       ]);
       if (tab === "vault") setList(
         results[0].status === "fulfilled" && results[0].value
@@ -148,7 +163,7 @@ export default function DisasterControls({
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
-  }, [contractId, before, tab, vaultKey]);
+  }, [proposalsGate, before, tab, vaultKey]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     const interval = setInterval(() => {
