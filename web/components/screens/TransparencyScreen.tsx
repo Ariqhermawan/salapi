@@ -25,7 +25,7 @@ import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/split-stroops";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
-import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, xlmCeil2 } from "@/lib/spend-check";
+import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatUsdcAvailable, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
@@ -365,7 +365,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const shownError = usdc ? usdcAmountError : amountError;
     const shownReason = usdc ? usdcGap?.reason : shortfall?.reason;
     const shownLine = usdc ? usdcLineText : shortfallLine;
-    // Add money tops up what the amount draws on; a fee shortfall needs XLM, and a missing line needs Enable USDC.
+    // Add money tops up what the amount draws on; a fee shortfall points to Salapi support, and a missing line needs Enable USDC.
     const offerAddMoney = shownError === "insufficient" && (!usdc || usdcGap?.reason === "balance");
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
@@ -391,8 +391,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             </AmountTapArea>
             <span className={parts.amountSub}>
               {!usdc && amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
-              {usdc && !shownError ? <span data-testid="vault-usdc-fee-hint">{feeSponsored ? copy("Network fee · Paid by Salapi")
-                : copy("Network fee up to {fee} XLM, paid from your XLM balance.").replace("{fee}", xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS))}</span> : null}
+              {/* A USDC contributor sees no XLM (owner decision, 7 Dec 2026); "Paid by Salapi" only while Salapi pays the fee. */}
+              {feeSponsored && !shownError ? <span data-testid="vault-usdc-fee-sponsored">{copy("Network fee · Paid by Salapi")}</span> : null}
               {shownError ? <span className={parts.amountError} role="status" data-shortfall={shownReason}>{shownError === "insufficient"
                 ? shownLine : copy("Enter $1 or more.")}</span> : null}
               {offerAddMoney ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}

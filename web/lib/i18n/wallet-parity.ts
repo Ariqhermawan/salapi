@@ -122,7 +122,8 @@ export const WALLET_PARITY_COPY = {
   "Enable USDC for this wallet": ["I-enable ang USDC para sa wallet na ito", "Aktifkan USDC untuk wallet ini", "Bật USDC cho ví này"],
   "This adds Circle-issued USDC support to your wallet. It does not move funds.": ["Nagdadagdag ito ng suporta sa Circle-issued USDC sa wallet mo. Walang inililipat na pondo.", "Ini menambah dukungan USDC dari Circle ke wallet kamu. Tidak ada dana yang dipindahkan.", "Thao tác này thêm hỗ trợ USDC do Circle phát hành vào ví. Không chuyển tiền."],
   "Enable USDC": ["I-enable ang USDC", "Aktifkan USDC", "Bật USDC"],
-  "Your wallet needs enough Testnet balance to cover Stellar’s minimum reserve and the two-payment network fee.": ["Kailangan ng wallet mo ng sapat na Testnet balance para sa minimum reserve ng Stellar at sa network fee ng dalawang payment.", "Wallet kamu perlu saldo Testnet cukup untuk cadangan minimum Stellar dan biaya jaringan dua pembayaran.", "Ví cần đủ số dư Testnet cho khoản dự trữ tối thiểu của Stellar và phí mạng của hai khoản thanh toán."],
+  // A USDC user sees no XLM (owner decision, 7 Dec 2026): a network-fee shortfall sends them to support, not to top up.
+  "Network fees are running low. Contact Salapi support.": ["Paubos na ang pambayad sa network fee. Kontakin ang Salapi support.", "Biaya jaringan hampir habis. Hubungi dukungan Salapi.", "Phí mạng sắp hết. Hãy liên hệ hỗ trợ Salapi."],
   "Wallet address": ["Address ng wallet", "Alamat wallet", "Địa chỉ ví"],
   "Starts with G, 56 characters": ["Nagsisimula sa G, 56 na character", "Diawali G, 56 karakter", "Bắt đầu bằng G, 56 ký tự"],
   "Choose a wallet other than your own.": ["Pumili ng wallet na hindi sa iyo.", "Pilih wallet selain milik kamu sendiri.", "Chọn một ví khác ví của bạn."],

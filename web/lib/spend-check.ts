@@ -81,7 +81,7 @@ export const BALANCE_MESSAGES = {
   unavailable: "Your available balance could not be confirmed. No transfer was prepared.",
   trustline: "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.",
   usdcBalance: "Your USDC balance was too low when this was submitted. Nothing was moved.",
-  usdcFee: "Your XLM did not cover the Stellar network fee when this was submitted. Nothing was moved. Add XLM to continue.",
+  usdcFee: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support.",
 } as const;
 const REASON_MESSAGE: Record<ShortfallReason, string> = { balance: BALANCE_MESSAGES.balance, reserve: BALANCE_MESSAGES.reserve, fee: BALANCE_MESSAGES.feeShort };
 

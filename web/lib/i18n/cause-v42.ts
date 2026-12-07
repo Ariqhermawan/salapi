@@ -177,9 +177,8 @@ export const CAUSE_V42_COPY = {
   "Cause receives": ["Matatanggap ng fundraiser", "Diterima galang dana", "Mục đích nhận được"],
   "What does the cause receive?": ["Ano ang matatanggap ng fundraiser?", "Apa yang diterima galang dana?", "Mục đích nhận được gì?"],
   "You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.": ["Magpapadala ka ng {xlm} XLM sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {xlm} XLM di Stellar Testnet. Biaya jaringan hingga {fee} XLM.", "Bạn gửi {xlm} XLM trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
-  // A USDC cause (DESIGN.md PR-09): the gift is exact Testnet USDC; the Stellar network fee is paid apart, in XLM.
-  "You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan hingga {fee} XLM.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
-  "Network fee up to {fee} XLM, paid from your XLM balance.": ["Network fee hanggang {fee} XLM, babayaran mula sa XLM balance mo.", "Biaya jaringan hingga {fee} XLM, dibayar dari saldo XLM kamu.", "Phí mạng tối đa {fee} XLM, trả từ số dư XLM của bạn."],
+  // A USDC cause (DESIGN.md PR-09): the gift is exact Testnet USDC. A USDC donor sees no XLM (owner decision, 7 Dec 2026).
+  "You send {usdc} USDC on Stellar Testnet.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet.", "Kamu mengirim {usdc} USDC di Stellar Testnet.", "Bạn gửi {usdc} USDC trên Stellar Testnet."],
   // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee, so the donor's wallet pays none.
   "Network fee · Paid by Salapi": ["Network fee · Babayaran ng Salapi", "Biaya jaringan · Dibayar Salapi", "Phí mạng · Salapi trả"],
   "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.": ["Magpapadala ka ng {usdc} USDC sa Stellar Testnet. Network fee · Babayaran ng Salapi.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan · Dibayar Salapi.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng · Salapi trả."],

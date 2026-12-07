@@ -1,7 +1,6 @@
 import "server-only";
 
 import { CAUSE_USDC_NOTES } from "@/lib/cause-usdc-lines";
-import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 
@@ -40,9 +39,9 @@ export async function usdcPayoutNote(payoutWallet: string): Promise<string | nul
   } catch { return null; }
 }
 
-/** The English launch line (screens word it in the reader's language from the structured `launch`). No quote, no stroops. */
-export function usdcLaunchSummary(input: { title: string; payout: string; goalCents: number; organizerFeeBps: number; feeStroops: string }) {
+/** The English launch line (screens word it in the reader's language from the structured `launch`). No quote, no stroops,
+ *  and no XLM network fee: a USDC organizer sees no XLM (owner decision, 7 Dec 2026). */
+export function usdcLaunchSummary(input: { title: string; payout: string; goalCents: number; organizerFeeBps: number }) {
   const goal = `$${Math.floor(input.goalCents / 100)}.${String(input.goalCents % 100).padStart(2, "0")}`;
-  return `Launch “${input.title}” for @${input.payout}. Goal: ${goal} net to the cause, in USDC. Organizer fee: ${input.organizerFeeBps / 100}%. `
-    + `Network fee: up to ${formatXlmDisplay(input.feeStroops, 7)} XLM.`;
+  return `Launch “${input.title}” for @${input.payout}. Goal: ${goal} net to the cause, in USDC. Organizer fee: ${input.organizerFeeBps / 100}%.`;
 }

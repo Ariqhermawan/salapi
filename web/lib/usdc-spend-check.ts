@@ -4,7 +4,7 @@
 // Figures are integer units (USDC units, XLM stroops); nothing here is a float (scripts/check-money-path.mjs).
 
 import type { AvailableBalance } from "./available-balance.ts";
-import { BALANCE_MESSAGES, directSacFailure, stellarBalanceFailure, stellarFailure, USDC_BALANCE_REFUSED, xlmCeil2, xlmFloor2,
+import { BALANCE_MESSAGES, directSacFailure, stellarBalanceFailure, stellarFailure, USDC_BALANCE_REFUSED,
   type InsufficientBalanceResult, type UsdcBalanceRefusedResult, type UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import { formatUsdcAvailable, MAX_I128_UNITS, MAX_I64_UNITS } from "./usdc-money.ts";
 
@@ -104,7 +104,7 @@ export function usdcSpendingFromResponse(response: unknown): UsdcSpendingBalance
 /** The English lines for the USDC answers. Each is a key of lib/i18n/insufficient-balance.ts (a test keeps them in step). */
 export const USDC_BALANCE_MESSAGES = {
   balance: "That is more than your USDC balance of {balance}.",
-  fee: "You need up to {fee} XLM for the Stellar network fee, and your wallet has {xlm} XLM available. Add XLM to continue.",
+  fee: "Network fees are running low. Contact Salapi support.",
   noTrustline: "Enable USDC for this wallet first.",
   unauthorized: "Circle has not authorized this wallet's USDC.",
   recipient: "@{user} can't receive USDC yet.",
@@ -114,8 +114,8 @@ export const USDC_BALANCE_MESSAGES = {
 export type UsdcBalanceMessage = (typeof USDC_BALANCE_MESSAGES)[keyof typeof USDC_BALANCE_MESSAGES];
 
 /**
- * The line for a shortfall and its figures: the USDC limit floored to the cent, the fee rounded up and the XLM floored
- * to two decimals, so "up to" never names an amount that is refused. A recipient reason needs the recipient's username.
+ * The line for a shortfall and its figures: the USDC limit floored to the cent, so "up to" never names an amount that is
+ * refused. The fee line names no XLM figure (owner decision, 7 Dec 2026). A recipient reason needs the recipient's username.
  */
 export function usdcShortfallCopy(shortfall: Pick<UsdcShortfall, "reason" | "availableUnits" | "xlmAvailableStroops" | "feeStroops">,
   recipient?: string): { key: UsdcBalanceMessage; vars: Record<string, string> } {
@@ -130,8 +130,8 @@ export function usdcShortfallCopy(shortfall: Pick<UsdcShortfall, "reason" | "ava
       return { key: shortfall.reason === "recipient_line_full" ? USDC_BALANCE_MESSAGES.recipientFull : USDC_BALANCE_MESSAGES.recipient, vars: { user } };
     }
     case "balance": return { key: USDC_BALANCE_MESSAGES.balance, vars: { balance: formatUsdcAvailable(shortfall.availableUnits) } };
-    case "fee": return { key: USDC_BALANCE_MESSAGES.fee,
-      vars: { fee: xlmCeil2(BigInt(shortfall.feeStroops)), xlm: xlmFloor2(BigInt(shortfall.xlmAvailableStroops)) } };
+    // A USDC user sees no XLM (owner decision, 7 Dec 2026): the fee line sends them to support, with no XLM figure.
+    case "fee": return { key: USDC_BALANCE_MESSAGES.fee, vars: {} };
   }
   throw new Error("Unknown USDC shortfall reason");
 }
@@ -179,7 +179,7 @@ export type UsdcSubmitFailureInput = {
  * A direct USDC SAC call (Send) that Stellar rejected or failed. The XLM one-balance rule (lib/spend-check.ts
  * `submitFailure`) does not apply: the amount is USDC and the fee is XLM. Both lines are read again, and if the reviewed
  * amount, the fee or a trustline no longer fits, that is the answer, in the design's words (`usdcShortfallResult`: whose
- * trustline, the USDC limit, or "add XLM"). Otherwise the result codes decide (lib/spend-check.ts `directSacFailure`):
+ * trustline, the USDC limit, or "contact Salapi support" for the fee). Otherwise the result codes decide (lib/spend-check.ts `directSacFailure`):
  * a balance code is `usdc_balance_refused` naming the USDC amount or the XLM fee, never the XLM `insufficient_balance`
  * answer; SAC #13 and #11 are `usdc_trustline_refused`, never the generic "did not accept" line; raw text never passes.
  * A recipient whose trustline limit is full trips the SAC's balance error (#10, "resulting balance is not within the
