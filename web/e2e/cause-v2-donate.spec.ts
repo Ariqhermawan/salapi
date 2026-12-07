@@ -260,8 +260,7 @@ test("Claim a username opens the claim form in a sheet over Review: focus stays 
 
 // Owner report (4 Dec 2026, iPhone, Indonesian): "Diterima galang dana" ran into "$490.00" and the "Tiba seketika." note sat
 // on the row. Every row's label, sub-line, amount, share and info button must stay apart in long locales and larger text.
-// Light only (CLAUDE.md §2): there is no Dark to lay out.
-for (const locale of ["id", "tl"] as const) for (const theme of ["light"] as const)
+for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"] as const)
   test(`Review rows never overlap at 320-430 px (${locale}, ${theme}, text 100% and 120%)`, async ({ page, baseURL }) => {
     test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL!).origin }]);

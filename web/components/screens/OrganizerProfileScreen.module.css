@@ -85,7 +85,7 @@
 .trust li { display: flex; align-items: flex-start; gap: 12px; }
 .trust svg { flex: none; color: #d5e2ff; }
 .trust strong { display: block; font-size: 16px; font-weight: 500; line-height: 24px; }
-.trust small { display: block; margin-top: 2px; color: #d1d1d1; font-size: 14px; line-height: 20px; }
+.trust small { display: block; margin-top: 2px; color: var(--sl-disabled); font-size: 14px; line-height: 20px; }
 .empty, .reviewCard { padding: 16px; }
 .empty, .reviews p, .notice { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .reviews h2 { margin: 4px 4px 8px; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }

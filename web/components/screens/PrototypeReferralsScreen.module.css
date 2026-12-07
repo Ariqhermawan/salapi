@@ -51,3 +51,10 @@
 [data-theme="dark"] .donated { background:#173627; color:#7cd69b; }
 [data-theme="dark"] .waiting { background:#292929; color:#aaa; }
 @media (max-width:360px) { .inviteRow { gap:6px; } .inviteRow strong { font-size:12px; } .inviteRow button { min-width:52px; padding-inline:7px; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .progress { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .inviteButton { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .initials { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .empty a { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .panel a { color: var(--sl-primary-ink); }

@@ -1,4 +1,4 @@
-.root{margin:18px 0;padding:16px;border:1px solid #dce5f0;border-radius:22px;background:#fff;color:#13203b;overflow:hidden}
+.root{margin:18px 0;padding:16px;border:1px solid #dce5f0;border-radius:22px;background:var(--sl-surface);color:#13203b;overflow:hidden}
 .heroRoot{margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:visible}
 .heroRoot .heading{padding:12px 16px 8px;margin:0;align-items:center}
 .heroRoot .heading h3{font-size:13px}
@@ -48,3 +48,21 @@
   .heroRoot .notice{gap:6px;margin:0 12px 8px;padding:7px 8px;font-size:11px;line-height:1.35}
   .heroRoot .retry{min-width:36px;min-height:36px;padding:0 4px;font-size:11px}
 }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .root { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .label { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .hero { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .arrow { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .thumbnail { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .preview { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .empty { color: var(--sl-sub); background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .caption { color: var(--sl-sub); }
+:global([data-theme="dark"]) .hint { color: var(--sl-sub); }
+:global([data-theme="dark"]) .notice { background-color: var(--sl-warning-tint); }
+:global([data-theme="dark"]) .retry { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .editor { border-top-color: var(--sl-line); }
+:global([data-theme="dark"]) .choose { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .choose input { color: var(--sl-sub); }
+:global([data-theme="dark"]) .choose input::file-selector-button { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .consent { color: var(--sl-sub); }

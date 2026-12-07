@@ -3,9 +3,9 @@
 .track::-webkit-scrollbar { display:none; }
 .track:focus-visible { outline:2px solid #335cff; outline-offset:2px; }
 .slide { flex:0 0 100%; min-width:0; margin:0; scroll-snap-align:start; scroll-snap-stop:always; }
-.slide > img { display:block; width:100%; height:auto; aspect-ratio:4 / 3; border:1px solid #e5e7eb; border-radius:20px; background:#fff; object-fit:contain; user-select:none; }
+.slide > img { display:block; width:100%; height:auto; aspect-ratio:4 / 3; border:1px solid #e5e7eb; border-radius:20px; background:var(--sl-surface); object-fit:contain; user-select:none; }
 .slide > figcaption { display:grid; gap:4px; padding:12px 4px 0; text-align:left; }
-.count { color:#335cff; font-size:12px; font-weight:500; line-height:16px; font-variant-numeric:tabular-nums; }
+.count { color:var(--sl-primary-ink); font-size:12px; font-weight:500; line-height:16px; font-variant-numeric:tabular-nums; }
 .slide strong { font-size:16px; font-weight:650; line-height:22px; }
 .slide p { min-height:72px; margin:0; color:var(--sl-sub); font-size:12px; line-height:18px; }
 .dots { display:flex; justify-content:center; gap:4px; }
@@ -14,3 +14,6 @@
 .dots > button[aria-current]::before { width:20px; background:#335cff; }
 [data-theme="dark"] .slide > img { border-color:#333; }
 @media(prefers-reduced-motion:reduce) { .dots > button::before { transition:none; } }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .dots > button::before { background-color: var(--sl-surface-alt); }

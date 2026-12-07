@@ -130,7 +130,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-disabled: #5c5c5c;
   --sl-line: #262626;
   --sl-primary: #4d82ff;
-  --sl-primary-ink: #82a6ff;      /* #4d82ff is 4.07:1 on the tint over a card; this lighter blue is 6.05 (scripts/dark-theme.test.mts) */
+  --sl-primary-ink: #4d82ff;      /* --primary-base: the source draws blue text in Dark with the primary itself (src/index.css .link, .btn-tint, .filter) */
   --sl-primary-pressed: #2547d0;
   --sl-grad-top: #2547d0;
   --sl-grad-bottom: #4d82ff;

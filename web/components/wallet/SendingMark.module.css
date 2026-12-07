@@ -13,8 +13,8 @@
 .dot { position: absolute; left: 50%; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 999px; background: #335cff; box-shadow: 0 0 0 7px color-mix(in srgb, #335cff 16%, transparent); }
 .spark { position: absolute; left: 50%; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 999px; background: #f6b51e; animation: pulse 1600ms ease-in-out infinite; }
 .tile {
-  position: absolute; inset: 48px; display: grid; place-items: center; border-radius: 35px; background: #fff;
-  border: 1px solid color-mix(in srgb, #335cff 24%, #ebebeb);
+  position: absolute; inset: 48px; display: grid; place-items: center; border-radius: 35px; background: var(--sl-surface);
+  border: 1px solid color-mix(in srgb, #335cff 24%, var(--sl-line));
   box-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02), 0 16px 36px color-mix(in srgb, #335cff 10%, transparent);
   animation: float 2000ms ease-in-out infinite;
 }

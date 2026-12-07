@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
-import { DEFAULT_THEME_CHOICE, DEVICE_QUERY, THEME_COLOR, THEME_KEY, isOfferedThemeChoice, resolveTheme, themeChoiceFromCookies, themeCookie, type Theme, type ThemeChoice } from "./theme.ts";
+import { DEFAULT_THEME_CHOICE, DEVICE_QUERY, THEME_COLOR, THEME_KEY, isThemeChoice, resolveTheme, themeChoiceFromCookies, themeCookie, type Theme, type ThemeChoice } from "./theme.ts";
 
 // The live look in this browser (client only): the kept choice, the phone's setting while Device is chosen, and the
 // hook You › Appearance and the You row read. The names and rules it follows are in ./theme.ts, which the server
@@ -9,12 +9,11 @@ function storage(): Storage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
 }
 
-/** The choice in effect: this browser's kept choice, else the cookie (an older build kept it there only), else Light.
- *  Only an offered look counts (lib/ui/theme.ts): a Dark or Device kept by an earlier build reads as Light. */
+/** The choice in effect: this browser's kept choice, else the cookie (an older build kept it there only), else Light. */
 export function readThemeChoice(): ThemeChoice {
   try {
     const kept = storage()?.getItem(THEME_KEY);
-    if (isOfferedThemeChoice(kept)) return kept;
+    if (isThemeChoice(kept)) return kept;
   } catch {
     /* Optional preference. */
   }
@@ -68,10 +67,9 @@ type Snapshot = { choice: ThemeChoice; theme: Theme };
 // What the server renders for each kept choice. It cannot see the phone, so Device renders as Light there; the
 // boot script and the store settle the real theme in the browser. One object per choice, so React sees a stable value.
 const SERVER_SNAPSHOTS: Readonly<Record<ThemeChoice, Snapshot>> = {
-  device: { choice: "light", theme: "light" },
+  device: { choice: "device", theme: "light" },
   light: { choice: "light", theme: "light" },
-  // Dark is not offered (CLAUDE.md §2: Light only); a Dark cookie never reaches here (serverTheme reads it as Light).
-  dark: { choice: "light", theme: "light" },
+  dark: { choice: "dark", theme: "dark" },
 };
 const listeners = new Set<() => void>();
 let snapshot: Snapshot | null = null;
@@ -94,20 +92,18 @@ function publish(next: Snapshot) {
 /** Device follows the phone live: a change of the phone's setting re-resolves while Device is chosen. */
 function onDeviceChange(event: MediaQueryListEvent) {
   const now = current();
-  if (now.choice === "device") publish({ choice: "device", theme: resolveTheme("device", event.matches) });
+  if (now.choice === "device") publish({ choice: "device", theme: event.matches ? "dark" : "light" });
 }
 
-/** Picks a look: kept, applied at once, and every subscriber (the You row, the picker) re-renders. A look the app does
- *  not offer (Device, Dark) is refused. */
+/** Picks a look: kept, applied at once, and every subscriber (the You row, the picker) re-renders. */
 export function setThemeChoice(choice: ThemeChoice) {
-  if (!isOfferedThemeChoice(choice)) return;
   saveThemeChoice(choice);
   publish({ choice, theme: resolveTheme(choice, deviceQuery()?.matches ?? false) });
 }
 
 /** Another tab picked a look: this one follows. */
 function onStorage(event: StorageEvent) {
-  if (event.key !== THEME_KEY || !isOfferedThemeChoice(event.newValue)) return;
+  if (event.key !== THEME_KEY || !isThemeChoice(event.newValue)) return;
   publish({ choice: event.newValue, theme: resolveTheme(event.newValue, deviceQuery()?.matches ?? false) });
 }
 
