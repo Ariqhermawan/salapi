@@ -1,0 +1,284 @@
+// Google Analytics 4 (gtag.js) and the Meta Pixel (fbevents.js), behind one helper.
+//
+// Off unless NEXT_PUBLIC_GA_MEASUREMENT_ID / NEXT_PUBLIC_META_PIXEL_ID is set: with neither, nothing loads and no
+// request leaves the browser. Also off in the local preview (its data is a demo, never a result).
+//
+// Privacy, by construction:
+//   - Page views carry a path only: no query string, no hash, and the segments that name a person or a transaction
+//     (usernames, receipts, tx hashes, invite codes, rooms…) are replaced with ":id". /admin and /auth/* are never
+//     tracked. GA's page_location, page_referrer and page_title are always set to that sanitized path.
+//   - Events take only the allowlisted parameters below (value, currency, asset, method). No email, username,
+//     wallet address, user id, tx hash or cause id is ever passed.
+//   - GA: Google Signals and ad personalization off, no automatic page_view (sent here, once per navigation).
+//   - Meta: no advanced matching, autoConfig (automatic button/metadata collection) off, its own history-change
+//     PageView off. fbevents.js reads the address bar itself, so a Meta event is never sent while the address bar
+//     holds a query string, a hash or a personal segment: it waits for the next page view at a clean address.
+//   - NEXT_PUBLIC_ANALYTICS_CONSENT_MODE=denied-until-consent loads nothing until grantAnalyticsConsent() is called.
+
+export type ConsentMode = "granted" | "denied-until-consent";
+export type AnalyticsConfig = { gaId: string; pixelId: string; consentMode: ConsentMode };
+
+/** The four conversions. Each fires only after the outcome is confirmed (a confirmed Testnet tx or a server ok). */
+export type AnalyticsEvent = "sign_up" | "donate" | "create_cause" | "send";
+export type AnalyticsParams = { value?: number; currency?: "USD"; asset?: "USDC" | "XLM"; method?: string };
+
+const GA_ID = /^G-[A-Z0-9]{4,20}$/;
+const PIXEL_ID = /^\d{6,20}$/;
+
+export function analyticsConfig(env: { ga?: string; pixel?: string; consent?: string; localPreview?: boolean }): AnalyticsConfig | null {
+  if (env.localPreview) return null;
+  const gaId = (env.ga ?? "").trim();
+  const pixelId = (env.pixel ?? "").trim();
+  const config: AnalyticsConfig = {
+    gaId: GA_ID.test(gaId) ? gaId : "",
+    pixelId: PIXEL_ID.test(pixelId) ? pixelId : "",
+    // Unset means granted (GA consent mode v2 defaults); any other value fails closed.
+    consentMode: !env.consent?.trim() || env.consent.trim() === "granted" ? "granted" : "denied-until-consent",
+  };
+  return config.gaId || config.pixelId ? config : null;
+}
+
+// Literal process.env reads, so Next inlines them into the client bundle at build time.
+export const ANALYTICS = analyticsConfig({
+  ga: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
+  pixel: process.env.NEXT_PUBLIC_META_PIXEL_ID,
+  consent: process.env.NEXT_PUBLIC_ANALYTICS_CONSENT_MODE,
+  localPreview: process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1",
+});
+
+export const GA_SCRIPT_SRC = (id: string) => `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+export const META_SCRIPT_SRC = "https://connect.facebook.net/en_US/fbevents.js";
+
+/**
+ * Route rules for dynamic segments, matched by their literal segments. "k" keeps a public segment (a cause, a category,
+ * a Learn topic, a top-up method), "r*" replaces it and every later segment with ":id". Literal segments are kept. A
+ * segment past the rule, or on a route not listed, is kept unless it looks like an id (see `looksPersonal`).
+ */
+const ROUTES: string[][] = [
+  ["activity", "r*"], ["tx", "r*"], ["r", "r*"], ["organizer", "r*"], ["manage", "r*"],
+  ["arisan", "funding", "r*"], ["arisan", "scheduled", "r*"],
+  ["create", "live", "r*"], ["send", "success", "r*"], ["topup", "success", "r*"], ["withdraw", "success", "r*"],
+  ["vault", "success", "r*"], ["vaults", "rooms", "r*"], ["vaults", "sample", "r*"], ["you", "verify", "preview", "r*"],
+  ["topup", "k", "r*"], ["donate", "k"], ["cause", "k"], ["cause-v1", "k"], ["cause-v2", "k"], ["campaign", "k"],
+  ["ngo", "k"], ["circles", "k"], ["causes", "k"], ["learn", "k"],
+];
+const ARISAN_STATIC = new Set(["funding", "join", "new", "preview", "scheduled", "upfront"]);
+
+/** An id-like segment: an @handle or encoded text, something long, or a mix of letters and digits. */
+function looksPersonal(segment: string): boolean {
+  return /[@%.]/.test(segment) || segment.length >= 20 || (/\d/.test(segment) && segment.length >= 6);
+}
+
+/**
+ * The path a page view reports, or null for a page that is never tracked (admin, auth callbacks). The query string and
+ * hash are always dropped.
+ */
+export function sanitizePath(input: string): string | null {
+  const pathname = input.split(/[?#]/)[0] || "/";
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] === "admin" || segments[0] === "auth" || segments[0] === "api") return null;
+  // /arisan/<room> is a private room; /arisan/new and the other literal screens are not.
+  if (segments[0] === "arisan" && segments[1] && !ARISAN_STATIC.has(segments[1])) return "/arisan/:id";
+  const rule = ROUTES.find(parts => parts.every((part, index) => part === "k" || part === "r*" || segments[index] === part)
+    && segments.length >= parts.filter(part => part !== "r*").length);
+  const restAt = rule ? rule.indexOf("r*") : -1;
+  const out = segments.map((segment, index) => {
+    if (restAt >= 0 && index >= restAt) return ":id";
+    const part = rule?.[index];
+    if (part === "k") return /[@%]/.test(segment) || segment.length > 64 ? ":id" : segment;
+    if (part !== undefined) return segment;
+    return looksPersonal(segment) ? ":id" : segment;
+  });
+  return "/" + out.join("/");
+}
+
+/** Only the allowlisted parameters, with types checked. Anything else is dropped. */
+export function safeParams(params: AnalyticsParams = {}): AnalyticsParams {
+  const out: AnalyticsParams = {};
+  if (typeof params.value === "number" && Number.isFinite(params.value) && params.value >= 0) out.value = Math.round(params.value * 100) / 100;
+  if (params.currency === "USD" && out.value !== undefined) out.currency = "USD";
+  if (params.asset === "USDC" || params.asset === "XLM") out.asset = params.asset;
+  if (typeof params.method === "string" && /^[a-z_]{1,24}$/.test(params.method)) out.method = params.method;
+  return out;
+}
+
+/** A confirmed donation receipt's value: USD for a USDC gift (exact); an XLM gift sends no value (a quote, not a price). */
+export function donationParams(receipt: { amountUsd?: unknown; asset?: unknown }): AnalyticsParams {
+  if (receipt.asset !== "USDC") return { asset: "XLM" };
+  const value = typeof receipt.amountUsd === "string" && /^\d{1,9}(?:\.\d{1,2})?$/.test(receipt.amountUsd) ? Number(receipt.amountUsd) : NaN;
+  return Number.isFinite(value) ? { value, currency: "USD", asset: "USDC" } : { asset: "USDC" };
+}
+
+const GA_EVENT: Record<AnalyticsEvent, string> = { sign_up: "sign_up", donate: "donate", create_cause: "create_cause", send: "send_money" };
+const META_EVENT: Record<AnalyticsEvent, { standard: boolean; name: string }> = {
+  sign_up: { standard: true, name: "CompleteRegistration" },
+  donate: { standard: true, name: "Donate" },
+  create_cause: { standard: true, name: "SubmitApplication" },
+  send: { standard: false, name: "SendMoney" },
+};
+
+type Fn = (...args: unknown[]) => void;
+type FbqStub = Fn & { callMethod?: Fn; queue: unknown[]; push: unknown; loaded: boolean; version: string;
+  disablePushState?: boolean; allowDuplicatePageViews?: boolean };
+export type AnalyticsWindow = {
+  location: { origin: string; pathname: string; search: string; hash: string };
+  document: { referrer: string };
+  dataLayer?: unknown[];
+  gtag?: Fn;
+  fbq?: FbqStub;
+  _fbq?: FbqStub;
+  sessionStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
+};
+
+export function createAnalytics(config: AnalyticsConfig | null, getWindow: () => AnalyticsWindow | undefined) {
+  let consented = config?.consentMode === "granted";
+  let started = false;
+  let lastPath: string | null = null;
+  let lastSent: string | null = null;
+  const heldMeta: [AnalyticsEvent, AnalyticsParams][] = [];
+  const listeners = new Set<() => void>();
+
+  /** fbevents.js sends the address bar itself: only while it holds no query, hash or personal segment. */
+  function metaSafe(win: AnalyticsWindow): boolean {
+    if (win.location.search || win.location.hash) return false;
+    if (sanitizePath(win.location.pathname) !== win.location.pathname) return false;
+    try {
+      const ref = win.document.referrer ? new URL(win.document.referrer) : null;
+      if (ref && ref.origin === win.location.origin && (ref.search || ref.hash || sanitizePath(ref.pathname) !== ref.pathname)) return false;
+    } catch { return false; }
+    return true;
+  }
+
+  function sendMeta(win: AnalyticsWindow, event: AnalyticsEvent, params: AnalyticsParams) {
+    const { standard, name } = META_EVENT[event];
+    const data: Record<string, unknown> = {};
+    if (params.value !== undefined && params.currency) { data.value = params.value; data.currency = params.currency; }
+    win.fbq?.(standard ? "track" : "trackCustom", name, data);
+  }
+
+  /** A confirmed conversion. A no-op when analytics is off or consent is not given. */
+  function track(event: AnalyticsEvent, params?: AnalyticsParams) {
+    const win = getWindow();
+    if (!config || !win || !consented || !start()) return;
+    const clean = safeParams(params);
+    if (config.gaId) win.gtag?.("event", GA_EVENT[event], clean);
+    if (config.pixelId) {
+      if (metaSafe(win)) sendMeta(win, event, clean);
+      else if (heldMeta.length < 10) heldMeta.push([event, clean]);
+    }
+  }
+
+  /** `track`, at most once per key in this tab (a reload or a second status check does not count twice). */
+  function trackOnce(key: string, event: AnalyticsEvent, params?: AnalyticsParams) {
+    const win = getWindow();
+    if (!config || !win || !consented) return;
+    const storageKey = `salapi.analytics.${event}.${key}`;
+    try {
+      if (win.sessionStorage?.getItem(storageKey)) return;
+      win.sessionStorage?.setItem(storageKey, "1");
+    } catch { /* Storage blocked: counted once per screen by the caller. */ }
+    track(event, params);
+  }
+
+  /** Sets up the gtag and fbq queues (no network). Returns whether the scripts may load now. */
+  function start(): boolean {
+    const win = getWindow();
+    if (!config || !win || !consented) return false;
+    if (started) return true;
+    started = true;
+    if (config.gaId) {
+      win.dataLayer = win.dataLayer || [];
+      const layer = win.dataLayer;
+      // gtag.js reads the Arguments object, not an array.
+      // eslint-disable-next-line prefer-rest-params
+      win.gtag = win.gtag || function gtag() { layer.push(arguments); };
+      win.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" });
+      win.gtag("js", new Date());
+      win.gtag("config", config.gaId, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
+    }
+    if (config.pixelId && !win.fbq) {
+      const fbq = ((...args: unknown[]) => {
+        if (fbq.callMethod) fbq.callMethod(...args); else fbq.queue.push(args);
+      }) as FbqStub;
+      fbq.push = fbq; fbq.loaded = true; fbq.version = "2.0"; fbq.queue = [];
+      // Page views come from pageView() only (once per navigation, at a clean address): fbevents' own history
+      // listener is off, and its "same page" filter would drop a return visit that pageView() already counts once.
+      fbq.disablePushState = true;
+      fbq.allowDuplicatePageViews = true;
+      win.fbq = fbq;
+      if (!win._fbq) win._fbq = fbq;
+      fbq("set", "autoConfig", false, config.pixelId);
+      fbq("init", config.pixelId);
+    }
+    return true;
+  }
+
+  return {
+    enabled: config !== null,
+    config,
+    start,
+    /** For a future consent UI (decision for Ariq); a no-op in `granted` mode. */
+    grantConsent() {
+      if (!config || consented) return;
+      consented = true;
+      listeners.forEach(listener => listener());
+    },
+    onConsent(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    /** One page view per client navigation to a new tracked path. Returns whether the scripts may load. */
+    pageView(pathname: string): boolean {
+      const win = getWindow();
+      if (!config || !win || !consented) return false;
+      const path = sanitizePath(pathname);
+      if (path === null) { lastPath = null; return started; }
+      if (path === lastPath) return started;
+      if (!start()) return false;
+      let referrer = lastSent ? win.location.origin + lastSent : "";
+      if (!referrer && win.document.referrer) {
+        try {
+          const ref = new URL(win.document.referrer);
+          referrer = ref.origin === win.location.origin ? ref.origin + (sanitizePath(ref.pathname) ?? "/") : ref.origin + "/";
+        } catch { referrer = ""; }
+      }
+      lastPath = path; lastSent = path;
+      if (config.gaId) {
+        const page = { page_location: win.location.origin + path, page_referrer: referrer, page_title: path };
+        win.gtag?.("set", page);
+        win.gtag?.("event", "page_view", page);
+      }
+      if (config.pixelId && metaSafe(win)) {
+        win.fbq?.("track", "PageView");
+        for (const [event, params] of heldMeta.splice(0)) sendMeta(win, event, params);
+      }
+      return true;
+    },
+    track,
+    trackOnce,
+    /**
+     * A submission from this tab still settling on Stellar: `trackExpected` counts it once it is confirmed. An old
+     * receipt opened later (no mark in this tab) is never counted as a new conversion.
+     */
+    expect(key: string, event: AnalyticsEvent) {
+      if (!config) return;
+      try { getWindow()?.sessionStorage?.setItem(`salapi.analytics.expect.${event}.${key}`, "1"); } catch { /* Not counted. */ }
+    },
+    trackExpected(key: string, event: AnalyticsEvent, params?: AnalyticsParams) {
+      const win = getWindow();
+      if (!config || !win) return;
+      const storageKey = `salapi.analytics.expect.${event}.${key}`;
+      try {
+        if (!win.sessionStorage?.getItem(storageKey)) return;
+        win.sessionStorage.removeItem(storageKey);
+      } catch { return; }
+      trackOnce(key, event, params);
+    },
+  };
+}
+
+export const analytics = createAnalytics(ANALYTICS, () =>
+  typeof window === "undefined" ? undefined : window as unknown as AnalyticsWindow);
+
+export const track = (event: AnalyticsEvent, params?: AnalyticsParams) => analytics.track(event, params);
+export const trackOnce = (key: string, event: AnalyticsEvent, params?: AnalyticsParams) => analytics.trackOnce(key, event, params);
+export const expectConversion = (key: string, event: AnalyticsEvent) => analytics.expect(key, event);
+export const trackExpected = (key: string, event: AnalyticsEvent, params?: AnalyticsParams) => analytics.trackExpected(key, event, params);
+export const grantAnalyticsConsent = () => analytics.grantConsent();

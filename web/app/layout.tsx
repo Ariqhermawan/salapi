@@ -32,6 +32,8 @@ import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
 import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
+import ThirdPartyAnalytics from "@/components/ThirdPartyAnalytics";
+import { ANALYTICS } from "@/lib/analytics";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -171,6 +173,8 @@ export default async function RootLayout({
             Analytics/Speed Insights are enabled in the Vercel project. */}
         {observabilityEnabled && <Analytics />}
         {observabilityEnabled && <SpeedInsights />}
+        {/* GA4 + Meta Pixel, only when their ids are set (lib/analytics): loaded in idle time after the page's load. */}
+        {ANALYTICS && <ThirdPartyAnalytics />}
       </body>
     </html>
   );
