@@ -121,8 +121,10 @@ test("the migration is additive, service-role only, and the opt-in is written on
   assert.match(server, /causeV2UpdateRows\(campaign\.id, campaign\.config\.creator, data, storageOrigin\(\)\)/);
 
   const review = source("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(review, /const \[showName, setShowName\] = useState\(false\);/);
-  assert.match(review, /causeV2ConfirmDonation\(preview\.intentId, showName && !!handle\)/);
+  // "Donate anonymously" (owner decision, 7 Dec 2026): unticked by default, and the name is sent only with a username.
+  assert.match(review, /const \[anonymous, setAnonymous\] = useState\(false\);/);
+  assert.match(review, /const showName = !anonymous && !!handle;/);
+  assert.match(review, /causeV2ConfirmDonation\(preview\.intentId, showName\)/);
   assert.match(review, /disabled=\{!handle \|\| busy \|\| handlePending\}/);
   const feed = source("../components/cause/CauseActivityFeed.tsx");
   assert.match(feed, /\{row\.donor \?\? t\("Anonymous"\)\}/);
