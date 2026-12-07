@@ -33,7 +33,7 @@ import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import { openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
-import { formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount } from "@/lib/usdc-money";
+import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
 
@@ -57,7 +57,8 @@ const BALANCE_CURRENCIES: { id: BalanceCurrency; name: string }[] = [
 ];
 const FIAT_LOCALES: Record<Extract<BalanceCurrency, "PHP" | "IDR" | "VND">, Locale> = { PHP: "tl", IDR: "id", VND: "vi" };
 const BALANCE_CURRENCY_KEY = "salapi_home_balance_currency.v1";
-/** Below one XLM available, a USDC wallet's network-fee line turns into a warning (DESIGN.md §1.5). */
+/** Below one XLM available, a USDC wallet's second line turns into a warning to contact support (DESIGN.md §1.5). It
+ *  names no XLM: a USDC user never sees XLM, since network fees are Salapi's to cover (owner decision, 7 Dec 2026). */
 const LOW_FEE_STROOPS = 10_000_000n;
 const balanceCurrencyListeners = new Set<() => void>();
 let balanceCurrencyMemory: BalanceCurrency = "USDC";
@@ -466,11 +467,10 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           {entry(pricesLoading ? checkedPrices.status === "stale" ? "Refreshing · showing last known prices" : checkedPrices.status === "unavailable" ? "Loading market prices…" : "Refreshing prices…" : checkedPrices.status === "unavailable" ? "Market prices unavailable" : checkedPrices.status === "stale" ? "Last known prices · stale" : "Current market prices")}
         </p>
         <dl className={styles.priceRows}>
-          {/* A USDC wallet sees no XLM price (owner decision, 7 Dec 2026): XLM is only its network fee, below. */}
+          {/* A USDC wallet sees no XLM at all (owner decision, 7 Dec 2026): no XLM price and no network-fee balance. */}
           {usdcFirst ? null : <div><dt><Image src="/home-money/xlm.svg" alt="" width={20} height={20} className={styles.moneyIcon} />XLM</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.xlm.prices.usd)}</dd></div>}
           <div><dt><Image src="/home-money/usdc.svg" alt="" width={20} height={20} className={styles.moneyIcon} />USDC</dt><dd>{checkedPrices.status === "unavailable" ? entry("Unavailable") : formatUsdQuote(checkedPrices.assets.usdc.prices.usd)}</dd></div>
           <div><dt>{entry("Updated")}</dt><dd>{quoteTimeText ?? entry("Unavailable")}</dd></div>
-          {usdcFirst ? <div data-home-fee-balance><dt>{entry("Network fee balance")}</dt><dd>{xlmAvailable === null ? entry("Unavailable") : `${formatXlmAvailableAmount(xlmAvailable)} XLM`}</dd></div> : null}
         </dl>
         <p className={styles.priceSource}>{entry("Prices by")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">
           <span className={styles.coingeckoLockup} role="img" aria-label="CoinGecko">
@@ -479,7 +479,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
           </span>
         </a></p>
         <p className={styles.quoteNote}>{entry(usdcFirst
-          ? "Your balance is Circle-issued Testnet USDC, shown exactly. Local currency values are estimates. Stellar network fees are paid in XLM. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible."
+          ? "Your balance is Circle-issued Testnet USDC, shown exactly. Local currency values are estimates. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible."
           : heldUsdc !== null
             ? "The USDC this wallet holds is shown exactly. Other USDC and local currency values are estimates of its Testnet XLM. Testnet XLM and Testnet USDC have no monetary value. Quotes refresh every 60 seconds while this app is visible."
             : "USDC and local currency values are estimates. This wallet holds Testnet XLM, not USDC; Testnet XLM has no monetary value. Quotes refresh every 60 seconds while this app is visible.")}</p>
@@ -504,7 +504,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 /**
  * The card's figure and second line for a wallet whose money is USDC (PR-12), in the same two rows as the XLM card, so
  * the card keeps its height. The figure is exact USDC (no "≈"), or an estimate in the chosen currency. The second line
- * says what pays the network fee: XLM available, a warning below 1 XLM; in another currency it shows the exact USDC.
+ * shows the exact USDC in another currency and "Testnet USDC · no real value" in USDC. Below 1 XLM available for network
+ * fees it is a warning to contact support instead, with no XLM amount (owner decision, 7 Dec 2026: a USDC user sees no XLM).
  */
 function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, pricesLoading, empty, onCurrency, onPrices }: {
   units: bigint; xlmAvailable: bigint | null; feeLow: boolean; currency: UsdcBalanceCurrency; prices: MarketPriceResult; pricesLoading: boolean;
@@ -513,11 +514,8 @@ function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, price
   const { locale } = useT();
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const display = usdcDisplay(units, currency, prices);
-  // Rounded down: what is available is never shown as more than it is (0.9999999 XLM reads "Low: 0.99").
-  const xlm = xlmAvailable === null ? null : formatXlmAvailableAmount(xlmAvailable);
-  const line = feeLow && xlm !== null ? entry("Low: {amount} XLM for network fees", { amount: xlm })
-    : currency !== "USDC" ? `${formatUsdcChipFigure(units)} USDC`
-      : xlm === null ? entry("Network fee balance unavailable") : entry("{amount} XLM for network fees", { amount: xlm });
+  const line = feeLow ? entry("Network fees are running low. Contact Salapi support.")
+    : currency !== "USDC" ? `${formatUsdcChipFigure(units)} USDC` : entry("Testnet USDC · no real value");
   return <>
     <div className={styles.balanceAmount} data-usdc-units={units.toString()}>
       <strong data-home-balance data-balance-currency={currency} data-balance-asset="USDC" aria-live="polite">

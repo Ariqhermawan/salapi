@@ -331,7 +331,7 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
         payoutNote: await usdcPayoutNote(payoutWallet) };
       return { ok: true as const, intentId: intent.id, draftId: draft.draftId, launch,
         summary: usdcLaunchSummary({ title: draft.formData.title, payout: draft.formData.payout, goalCents: draft.formData.goalCents,
-          organizerFeeBps: draft.formData.organizerFeeBps, feeStroops: intent.feeStroops }),
+          organizerFeeBps: draft.formData.organizerFeeBps }),
         feeStroops: intent.feeStroops, expiresAt: intent.expiresAt, metadataHash };
     }
     return { ok: true as const, intentId: intent.id, draftId: draft.draftId,

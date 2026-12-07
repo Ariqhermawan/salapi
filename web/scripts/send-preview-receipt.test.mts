@@ -366,7 +366,7 @@ test("XLM Send (the default) keeps its request exactly: an untagged stroops amou
   assert.match(words(screen.tree), /Testnet XLM/);
 });
 
-test("USDC Send needs no quote: exact dollars, a tagged USDC amount, and a review and receipt in $ with the network fee in XLM", async () => {
+test("USDC Send needs no quote: exact dollars, a tagged USDC amount, and a review and receipt in $ that name no XLM", async () => {
   const screen = usdcScreen({}, { prepare: usdcPrepared, confirm: () => ({ ok: true, asset: "USDC", to: recipient, hash: "c".repeat(64),
     link: "https://stellar.expert/explorer/testnet/tx/test-usdc-receipt", amountUnits: "125000000" }) });
   // Available is exact dollars, floored to the cent; no CoinGecko state and no XLM equivalent, although the quote is unavailable.
@@ -375,7 +375,8 @@ test("USDC Send needs no quote: exact dollars, a tagged USDC amount, and a revie
   const sub = text(amountCard(screen.tree).props.sub);
   assert.doesNotMatch(sub, /CoinGecko|XLM|≈/);
   assert.doesNotMatch(words(screen.tree), /CoinGecko|valueless Testnet XLM/);
-  assert.match(words(screen.tree), /Send Testnet USDC with no real value\. The Stellar network fee is paid in XLM\./);
+  assert.match(words(screen.tree), /Send Testnet USDC with no real value\. Review the amount/);
+  assert.doesNotMatch(words(screen.tree), /XLM/);
   await screen.settle();
   assert.equal(reviewButton(screen.tree).props.disabled, false);
   await screen.click("Review transfer");
@@ -384,28 +385,27 @@ test("USDC Send needs no quote: exact dollars, a tagged USDC amount, and a revie
   const review = words(screen.tree);
   assert.match(review, /\$12\.50/);
   assert.match(review, /Amount \| \$12\.50 \(USDC\)/);
-  assert.match(review, /Maximum network fee \| 0\.0000100 XLM/);
+  // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the review has no network-fee row.
+  assert.doesNotMatch(review, /Maximum network fee|XLM/);
   assert.match(review, /\$25\.00 available/);
-  assert.doesNotMatch(review, /Testnet XLM \|/);
   await screen.click("Send");
   assert.deepEqual(screen.log.confirms, [["11111111-1111-4111-8111-111111111111", "USDC"]]);
   const receipt = words(screen.tree);
   assert.equal(nodes(screen.tree).find(node => node.type === "WalletReceipt")?.props.heading, "You sent $12.50 to @jamamam");
   assert.match(receipt, /Amount \| \$12\.50 \(USDC\)/);
-  assert.match(receipt, /Maximum network fee \| 0\.0000100 XLM/);
-  assert.doesNotMatch(receipt, /USD estimate at review|Testnet XLM/);
+  assert.doesNotMatch(receipt, /USD estimate at review|Maximum network fee|XLM/);
   // [C16] The share poster uses the list figure, never "12.5 USDC".
   assert.equal(allNodes(screen.tree).find(node => node.type === "TransferShareSheet")?.props.amount, "$12.50");
 });
 
-test("USDC Send on the form: the USDC limit in exact dollars, the fee in XLM with 'add XLM', a trustline first; Review stays off", async () => {
+test("USDC Send on the form: the USDC limit in exact dollars, the fee line with no XLM (contact support), a trustline first; Review stays off", async () => {
   const cases: [SendProps, string, string][] = [
     [{ harnessUsdc: usdcLine("40000000") }, "balance", "More than your balance of $4.00."],
     [{ harnessUsdc: { trustline: false, authorized: false, availableUnits: "0" } }, "no_trustline", "Enable USDC for this wallet first."],
     [{ harnessUsdc: { trustline: true, authorized: false, availableUnits: "0" } }, "unauthorized", "Circle has not authorized this wallet's USDC."],
     // 0.05 XLM against the 0.1 XLM fee ceiling: the fee line, whatever the USDC amount.
     [{ harnessBalance: { ...xlmFee, availableStroops: "500000" } }, "fee",
-      "You need up to 0.10 XLM for the Stellar network fee, and your wallet has 0.05 XLM available. Add XLM to continue."],
+      "Network fees are running low. Contact Salapi support."],
   ];
   for (const [props, reason, line] of cases) {
     const screen = usdcScreen(props);

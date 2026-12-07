@@ -67,14 +67,15 @@ const answers = {
     organizerFeeStroops: "5000000", netStroops: "93000000" } },
 };
 
-test("USDC cause: the exact USDC balance, no quote, the XLM fee apart; Review sends exact USDC and Success confirms", async ({ page, baseURL }) => {
+test("USDC cause: the exact USDC balance, no quote, no XLM fee line; Review sends exact USDC and Success confirms", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, answers);
   await page.goto("/donate/v3-90001");
   const amount = page.getByTestId("cause-v2-donation-amount");
   await expect(amount).toBeVisible();
   await expect(page.getByText("Salapi balance · $50.00")).toBeVisible();
-  await expect(page.getByTestId("cause-v2-usdc-fee-hint")).toHaveText("Network fee up to 0.10 XLM, paid from your XLM balance.");
+  // Owner decision (7 Dec 2026): a USDC donor sees no XLM, so there is no network-fee hint.
+  await expect(page.getByTestId("cause-v2-usdc-fee-hint")).toHaveCount(0);
   // No XLM estimate under the typed dollars, even with no quote at all.
   await amount.fill("60");
   await expect(page.getByText("That is more than your Salapi balance of $50.00.")).toBeVisible();
@@ -85,7 +86,8 @@ test("USDC cause: the exact USDC balance, no quote, the XLM fee apart; Review se
   await page.getByTestId("cause-v2-review-donation").click();
   await expect(page).toHaveURL(/\/donate\/v3-90001\/review/);
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);
-  await expect(page.getByText(/You send 10\.00 USDC on Stellar Testnet\. Network fee up to 0\.01/)).toBeVisible();
+  await expect(page.getByText("You send 10.00 USDC on Stellar Testnet.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Network fee up to/)).toHaveCount(0);
   await expect(page.getByText("$50.00 available")).toBeVisible();
   await page.getByTestId("cause-v2-confirm-donation").click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
@@ -107,15 +109,15 @@ test("USDC cause: no trustline offers Enable USDC instead of an amount; an unaut
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(0);
 });
 
-test("USDC cause: a server USDC shortfall (the XLM fee) is said under the amount, with no Review", async ({ page, baseURL }) => {
+test("USDC cause: a server USDC shortfall (the network fee) is said under the amount, with no XLM and no Review", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   await mockActions(page, { ...answers, causeV2PrepareDonation: { ok: false, code: "usdc_shortfall", asset: "USDC", reason: "fee",
     availableUnits: "500000000", xlmAvailableStroops: "50000", feeStroops: "100000",
-    error: "You need up to 0.01 XLM for the Stellar network fee, and your wallet has 0.00 XLM available. Add XLM to continue." } });
+    error: "Network fees are running low. Contact Salapi support." } });
   await page.goto("/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   await page.getByTestId("cause-v2-review-donation").click();
-  await expect(page.getByText(/You need up to 0\.01 XLM for the Stellar network fee, and your wallet has 0\.00 XLM available\. Add XLM to continue\./)).toBeVisible();
+  await expect(page.getByText("Network fees are running low. Contact Salapi support.", { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/\/review/);
 });
 

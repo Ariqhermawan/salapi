@@ -77,14 +77,14 @@ export const ENTRY_COPY = {
   "Your Testnet wallet": ["Ang Testnet wallet mo", "Wallet Testnet kamu", "Ví Testnet của bạn"],
   "Loading wallet balance": ["Kinukuha ang balanse ng wallet", "Memuat saldo wallet", "Đang tải số dư ví"],
   "Loading vault balance": ["Kinukuha ang balanse ng vault", "Memuat saldo vault", "Đang tải số dư quỹ"],
-  // USDC on Home (USDC migration PR-12): the guest's pill while USDC rolls out [C25], a USDC wallet's network-fee line,
+  // USDC on Home (USDC migration PR-12): the guest's pill while USDC rolls out [C25], a USDC wallet's second line,
   // and the USDC an XLM wallet also holds [C10]. `{amount}` is the figure as Home prints it ("12.50", "0.42").
   // Short enough for one line in the guest pill at 320 and 360 px, a system fallback font included (review of #222).
   "Sign in to get 100 Testnet USDC": ["Mag-sign in: 100 Testnet USDC", "Masuk untuk 100 USDC Testnet", "Đăng nhập: 100 USDC Testnet"],
-  "{amount} XLM for network fees": ["{amount} XLM para sa network fee", "{amount} XLM untuk biaya jaringan", "{amount} XLM cho phí mạng"],
-  "Low: {amount} XLM for network fees": ["Mababa: {amount} XLM para sa network fee", "Rendah: {amount} XLM untuk biaya jaringan", "Sắp hết: {amount} XLM cho phí mạng"],
-  "Network fee balance unavailable": ["Hindi makuha ang pambayad sa network fee", "Saldo biaya jaringan tidak tersedia", "Chưa đọc được số dư phí mạng"],
-  "Network fee balance": ["Pambayad sa network fee", "Saldo biaya jaringan", "Số dư phí mạng"],
+  // A USDC wallet names no XLM (owner decision, 7 Dec 2026): the line is the asset, or, below 1 XLM for network fees, a
+  // warning that sends the user to support, never to get XLM.
+  "Testnet USDC · no real value": ["Testnet USDC · walang tunay na halaga", "USDC Testnet · tanpa nilai nyata", "USDC Testnet · không có giá trị thật"],
+  "Network fees are running low. Contact Salapi support.": ["Paubos na ang pambayad sa network fee. Kontakin ang Salapi support.", "Biaya jaringan hampir habis. Hubungi dukungan Salapi.", "Phí mạng sắp hết. Hãy liên hệ hỗ trợ Salapi."],
   "Also {amount} USDC": ["May {amount} USDC din", "Juga {amount} USDC", "Kèm {amount} USDC"],
   // The currency and Prices sheets (source `Home08.tsx`, `BottomSheet`)
   "Show balance in": ["Ipakita ang balance sa", "Tampilkan saldo dalam", "Hiển thị số dư bằng"],
@@ -100,10 +100,10 @@ export const ENTRY_COPY = {
   "Market prices unavailable": ["Hindi available ang mga presyo sa merkado", "Harga pasar tidak tersedia", "Chưa có giá thị trường"],
   "Last known prices · stale": ["Huling alam na presyo · luma na", "Harga terakhir yang diketahui · usang", "Giá gần nhất · đã cũ"],
   "Current market prices": ["Kasalukuyang presyo sa merkado", "Harga pasar saat ini", "Giá thị trường hiện tại"],
-  "Your balance is Circle-issued Testnet USDC, shown exactly. Local currency values are estimates. Stellar network fees are paid in XLM. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible.": [
-    "Testnet USDC na inisyu ng Circle ang balanse mo, eksaktong ipinapakita. Tantiya lang ang halaga sa lokal na pera. XLM ang pambayad sa network fee ng Stellar. Walang halagang pera ang mga Testnet asset. Nire-refresh ang presyo kada 60 segundo habang nakabukas ang app.",
-    "Saldomu adalah USDC Testnet terbitan Circle, ditampilkan persis. Nilai mata uang lokal hanyalah perkiraan. Biaya jaringan Stellar dibayar dengan XLM. Aset Testnet tidak punya nilai uang. Harga diperbarui setiap 60 detik selama aplikasi ini terlihat.",
-    "Số dư của bạn là USDC Testnet do Circle phát hành, hiển thị chính xác. Giá trị tiền địa phương chỉ là ước tính. Phí mạng Stellar được trả bằng XLM. Tài sản Testnet không có giá trị tiền tệ. Giá được làm mới mỗi 60 giây khi ứng dụng đang hiển thị.",
+  "Your balance is Circle-issued Testnet USDC, shown exactly. Local currency values are estimates. Testnet assets have no monetary value. Quotes refresh every 60 seconds while this app is visible.": [
+    "Testnet USDC na inisyu ng Circle ang balanse mo, eksaktong ipinapakita. Tantiya lang ang halaga sa lokal na pera. Walang halagang pera ang mga Testnet asset. Nire-refresh ang presyo kada 60 segundo habang nakabukas ang app.",
+    "Saldomu adalah USDC Testnet terbitan Circle, ditampilkan persis. Nilai mata uang lokal hanyalah perkiraan. Aset Testnet tidak punya nilai uang. Harga diperbarui setiap 60 detik selama aplikasi ini terlihat.",
+    "Số dư của bạn là USDC Testnet do Circle phát hành, hiển thị chính xác. Giá trị tiền địa phương chỉ là ước tính. Tài sản Testnet không có giá trị tiền tệ. Giá được làm mới mỗi 60 giây khi ứng dụng đang hiển thị.",
   ],
   "The USDC this wallet holds is shown exactly. Other USDC and local currency values are estimates of its Testnet XLM. Testnet XLM and Testnet USDC have no monetary value. Quotes refresh every 60 seconds while this app is visible.": [
     "Eksaktong ipinapakita ang USDC na laman ng wallet na ito. Tantiya ng Testnet XLM nito ang ibang halaga sa USDC at lokal na pera. Walang halagang pera ang Testnet XLM at Testnet USDC. Nire-refresh ang presyo kada 60 segundo habang nakabukas ang app.",

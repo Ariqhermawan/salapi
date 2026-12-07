@@ -165,12 +165,9 @@ test("Send's estimate of the amount in XLM is a browse figure with two decimals,
   assert.match(html, /≈ 7\.69 XLM/); assert.doesNotMatch(html, /≈ 7\.6923077/);
 });
 
-test("a viewer whose money is USDC sees the plain XLM balance only as the network fee balance (owner decision, 7 Dec 2026)", () => {
-  const html = balanceUi({ dollarsOnly: true, marketPrices: marketQuote(.2), showUsdEstimate: true }).html(false, null, true);
-  assert.match(html, /Network fee balance/); assert.match(html, /99\.1234567/); assert.match(html, /Stellar network fees are paid from this XLM\./);
-  assert.doesNotMatch(html, /Available balance|Network reserve|liabilities|\$/);
-  for (const [locale, title] of [["id", "Saldo biaya jaringan"], ["tl", "Pambayad sa network fee"], ["vi", "Số dư phí mạng"]] as const)
-    assert.match(balanceUi({ dollarsOnly: true, locale }).html(), new RegExp(title));
+test("a viewer whose money is USDC sees no plain XLM balance card at all, not even a network fee balance (owner decision, 7 Dec 2026)", () => {
+  assert.equal(balanceUi({ dollarsOnly: true, marketPrices: marketQuote(.2), showUsdEstimate: true }).html(false, null, true), "");
+  for (const locale of ["id", "tl", "vi"] as const) assert.equal(balanceUi({ dollarsOnly: true, locale }).html(), "", locale);
   // A form that checks an XLM amount against the balance keeps its exact figures, and a viewer on XLM reads as before.
   assert.match(balanceUi({ dollarsOnly: true }).html(false, 1_000_000_000n), /Available balance[\s\S]*exceeds your available XLM/);
   assert.match(balanceUi().html(), /Available balance/); assert.doesNotMatch(balanceUi().html(), /Network fee balance/);
@@ -241,14 +238,16 @@ function usdcBalanceUi(options: { locale?: Locale; status?: "ready" | "loading" 
   return { html: (props: Props = { asset: "USDC" }) => renderToStaticMarkup(React.createElement(component, props)), eager };
 }
 
-test("USDC mode shows the USDC available as exact dollars, floored to the cent, and says the fee is paid in XLM", () => {
+test("USDC mode shows the USDC available as exact dollars, floored to the cent, and names no XLM", () => {
   const html = usdcBalanceUi({ usdc: { trustline: true, authorized: true, availableUnits: "123456789" } }).html();
   assert.match(html, /data-balance-asset="USDC"/); assert.match(html, /Available balance/); assert.match(html, /\$12\.34/);
-  assert.match(html, /Testnet USDC you can send\. The Stellar network fee is paid from your XLM\./);
-  assert.doesNotMatch(html, /99\.1234567|Network reserve|XLM, after reserve/);
-  for (const [locale, note] of [["id", "Biaya jaringan Stellar dibayar dari XLM kamu."], ["tl", "Sa XLM mo kinukuha ang Stellar network fee."],
-    ["vi", "Phí mạng Stellar trả từ XLM của bạn."]] as const)
-    assert.ok(usdcBalanceUi({ locale, usdc: { trustline: true, authorized: true, availableUnits: "1" } }).html().includes(note), locale);
+  assert.match(html, /Testnet USDC you can send\./);
+  assert.doesNotMatch(html, /99\.1234567|Network reserve|XLM/);
+  for (const [locale, note] of [["id", "Testnet USDC yang bisa kamu kirim."], ["tl", "Testnet USDC na maipapadala mo."],
+    ["vi", "Testnet USDC bạn có thể gửi."]] as const) {
+    const localized = usdcBalanceUi({ locale, usdc: { trustline: true, authorized: true, availableUnits: "1" } }).html();
+    assert.ok(localized.includes(note), locale); assert.doesNotMatch(localized, /XLM/, locale);
+  }
   // A line that could not be read is "unavailable", never $0.00 or "no trustline"; a guest sees nothing.
   assert.match(usdcBalanceUi().html(), /Balance unavailable/); assert.doesNotMatch(usdcBalanceUi().html(), /\$0\.00/);
   assert.match(usdcBalanceUi({ status: "loading" }).html(), /Checking your wallet…/);

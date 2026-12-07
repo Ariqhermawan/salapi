@@ -16,7 +16,7 @@ import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
-import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor, xlmCeil2,
+import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
   type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
@@ -575,9 +575,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             : usdcCause ? usdcLine ? t("Salapi balance · {balance}", { balance: formatUsdcAvailable(usdcLine.availableUnits) }) : t("Balance unavailable")
             : balanceCents !== null ? t("Salapi balance · {balance}", { balance: usd(balanceCents) })
               : availableStroops !== null ? t("Salapi balance · {balance}", { balance: `${formatXlmDisplay(availableStroops)} XLM` }) : t("Salapi balance")}</strong></section>
-        {/* USDC pays the gift; the Stellar network fee is paid apart, in XLM (DESIGN §1.5). */}
-        {usdcCause && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-hint">{t("Network fee up to {fee} XLM, paid from your XLM balance.",
-          { fee: xlmCeil2(NETWORK_FEE_ESTIMATE_STROOPS) })}</p>}
+        {/* USDC pays the gift. No network-fee hint: a USDC donor sees no XLM (owner decision, 7 Dec 2026). */}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
           {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
@@ -636,8 +634,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
           </div>
-          <p className={styles.escrowNote}>{usdcCause ? t("You send {usdc} USDC on Stellar Testnet. Network fee up to {fee} XLM.", {
-            usdc: formatUsdcExact(preview.amountStroops).slice(1), fee: formatXlmDisplay(preview.feeStroops, 7) })
+          <p className={styles.escrowNote}>{usdcCause ? t("You send {usdc} USDC on Stellar Testnet.", {
+            usdc: formatUsdcExact(preview.amountStroops).slice(1) })
             : t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
             xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
         </> : serverUsdcShortfall ? <p className={styles.error} role="alert" data-shortfall={serverUsdcShortfall.reason}>{usdcLineFor(serverUsdcShortfall)}{" "}

@@ -98,7 +98,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
 }) {
   const router = useRouter();
   const { locale } = useT();
-  const dollarsOnly = useXlmDollarsOnly() && asset !== "USDC";
+  const usdcViewer = useXlmDollarsOnly();
+  const dollarsOnly = usdcViewer && asset !== "USDC";
+  // A USDC viewer or a USDC cause names no XLM, so the review has no network-fee line (owner decision, 7 Dec 2026).
+  const showXlmFee = !usdcViewer && asset !== "USDC";
   const c: CauseOrganizerCopy = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const tag = causeDateTag(locale);
   const { prices } = useMarketPrices();
@@ -681,7 +684,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
       {review?.kind === "release" && review.value.kycMode === "testnet_waiver" &&
         <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.")}</p>}
-      <p className={styles.sheetLine}>{c("Maximum network fee · {fee}", { fee: `${formatStroops(reviewFee)} XLM` })}</p>
+      {showXlmFee ? <p className={styles.sheetLine}>{c("Maximum network fee · {fee}", { fee: `${formatStroops(reviewFee)} XLM` })}</p> : null}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {receipt && <p className={styles.notice}>{receipt.message}</p>}
       <div className={styles.sheetStack}>

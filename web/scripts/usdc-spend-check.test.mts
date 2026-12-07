@@ -132,12 +132,12 @@ test("the spending response's optional usdc line is parsed fail-closed and never
   assert.equal(validUsdcSpending({ trustline: true, authorized: false, availableUnits: "0" }), true);
 });
 
-test("each reason has its own English line with exact figures: USDC floored in $, the fee rounded up in XLM", () => {
+test("each reason has its own English line: USDC floored in $, and the fee with no XLM figure (support, not add XLM)", () => {
   const figures = { availableUnits: "124999999", xlmAvailableStroops: "500001", feeStroops: "1000000" };
   const line = (reason: usdcSpend.UsdcShortfallReason, recipient?: string) =>
     usdcShortfallResult({ ok: false, reason, ...figures }, recipient).error;
   assert.equal(line("balance"), "That is more than your USDC balance of $12.49.");
-  assert.equal(line("fee"), "You need up to 0.10 XLM for the Stellar network fee, and your wallet has 0.05 XLM available. Add XLM to continue.");
+  assert.equal(line("fee"), "Network fees are running low. Contact Salapi support.");
   assert.equal(line("no_trustline"), "Enable USDC for this wallet first.");
   assert.equal(line("unauthorized"), "Circle has not authorized this wallet's USDC.");
   assert.equal(line("recipient_trustline", "maria"), "@maria can't receive USDC yet.");
@@ -146,9 +146,9 @@ test("each reason has its own English line with exact figures: USDC floored in $
   assert.throws(() => line("recipient_trustline", " @ "), /recipient username/);
   assert.equal(line("recipient_line_full", "@maria"), "@maria can't receive that much USDC right now. Their USDC limit is full.");
   assert.throws(() => line("recipient_line_full"), /recipient username/);
-  // A fee of 120,000 stroops reads 0.02 (rounded up); XLM available reads floored.
-  assert.equal(usdcShortfallCopy({ reason: "fee", availableUnits: "0", xlmAvailableStroops: "119999", feeStroops: "120000" }).vars.fee, "0.02");
-  assert.equal(usdcShortfallCopy({ reason: "fee", availableUnits: "0", xlmAvailableStroops: "119999", feeStroops: "120000" }).vars.xlm, "0.01");
+  // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the fee line carries no figures and never says to add XLM.
+  assert.deepEqual(usdcShortfallCopy({ reason: "fee", availableUnits: "0", xlmAvailableStroops: "119999", feeStroops: "120000" }).vars, {});
+  for (const message of Object.values(USDC_BALANCE_MESSAGES)) assert.doesNotMatch(message, /XLM/);
   // No USDC line ever tells the person to try a smaller amount.
   for (const message of Object.values(USDC_BALANCE_MESSAGES)) assert.doesNotMatch(message, /smaller amount/i);
 });
@@ -156,7 +156,7 @@ test("each reason has its own English line with exact figures: USDC floored in $
 test("USDC results are their own code, so the XLM screens never read them as an XLM shortfall", () => {
   const result = usdcShortfallResult({ ok: false, reason: "fee", availableUnits: "5", xlmAvailableStroops: "1", feeStroops: "2" });
   assert.deepEqual(result, { ok: false, code: USDC_SHORTFALL, asset: "USDC", reason: "fee", availableUnits: "5", xlmAvailableStroops: "1",
-    feeStroops: "2", error: "You need up to 0.01 XLM for the Stellar network fee, and your wallet has 0.00 XLM available. Add XLM to continue." });
+    feeStroops: "2", error: "Network fees are running low. Contact Salapi support." });
   assert.ok(isUsdcShortfall(result));
   assert.equal(isInsufficientBalance(result), false);
   const unavailable = usdcBalanceUnavailableResult();
@@ -205,7 +205,7 @@ test("a failed direct USDC transfer rereads both lines and names whose trustline
   // The USDC spent elsewhere meanwhile: the USDC limit, never an XLM one.
   const spent = failure("HostError: Error(Contract, #10)", { usdc: { ...usdc, availableUnits: (5n * USDC).toString() } });
   assert.ok(isUsdcShortfall(spent)); assert.equal(spent.reason, "balance"); assert.equal(spent.error, "That is more than your USDC balance of $5.00.");
-  // The XLM for the fee spent meanwhile: "add XLM", whatever the USDC amount.
+  // The XLM for the fee spent meanwhile: the fee line (contact support), whatever the USDC amount.
   const fee = failure("txFailed", { xlm: { availableStroops: (FEE - 1n).toString() } });
   assert.ok(isUsdcShortfall(fee)); assert.equal(fee.reason, "fee");
 });
@@ -267,7 +267,7 @@ test("a failed USDC transfer never answers with the XLM insufficient_balance cod
       assert.notEqual(result.ok === false && "error" in result ? result.error : "", BALANCE_MESSAGES.submitted);
     }
   }
-  // When the re-read explains it, the figures come back instead (the USDC limit, or "add XLM" with both figures).
+  // When the re-read explains it, that answer comes back instead (the USDC limit, or the fee line).
   assert.ok(isUsdcShortfall(usdcSubmitFailure("txInsufficientBalance", input({ xlm: { availableStroops: "0" } }))));
   assert.equal((usdcSubmitFailure("txInsufficientBalance", input({ xlm: { availableStroops: "0" } })) as usdcSpend.UsdcShortfallResult).reason, "fee");
 });
@@ -298,24 +298,24 @@ const shortfall = (() => {
   return exports;
 })();
 
-test("the USDC shortfall line: limit in exact dollars with no ≈ XLM, the fee in XLM with its own line, in each language", () => {
+test("the USDC shortfall line: limit in exact dollars with no ≈ XLM, the fee its own line with no XLM, in each language", () => {
   const gap = (reason: usdcSpend.UsdcShortfallReason) => ({ reason, availableUnits: "124999999", xlmAvailableStroops: "500001", feeStroops: "1000000" });
   const expected: Record<Locale, Record<"balance" | "fee" | "no_trustline" | "unauthorized" | "recipient" | "recipientFull", string>> = {
     en: { balance: "That is more than your USDC balance of $12.49.",
-      fee: "You need up to 0.10 XLM for the Stellar network fee, and your wallet has 0.05 XLM available. Add XLM to continue.",
+      fee: "Network fees are running low. Contact Salapi support.",
       no_trustline: "Enable USDC for this wallet first.", unauthorized: "Circle has not authorized this wallet's USDC.",
       recipient: "@maria can't receive USDC yet.", recipientFull: "@maria can't receive that much USDC right now. Their USDC limit is full." },
     tl: { balance: "Higit ito sa USDC balance mo na $12.49.",
-      fee: "Kailangan mo ng hanggang 0.10 XLM para sa Stellar network fee, at 0.05 XLM ang available sa wallet mo. Magdagdag ng XLM para magpatuloy.",
+      fee: "Paubos na ang pambayad sa network fee. Kontakin ang Salapi support.",
       no_trustline: "I-enable muna ang USDC para sa wallet na ito.", unauthorized: "Hindi pa inaawtorisa ng Circle ang USDC ng wallet na ito.",
       recipient: "Hindi pa makakatanggap ng USDC si @maria.",
       recipientFull: "Hindi makakatanggap si @maria ng ganoon kalaking USDC ngayon. Puno na ang USDC limit niya." },
     id: { balance: "Nominal ini melebihi saldo USDC kamu sebesar $12.49.",
-      fee: "Kamu butuh hingga 0.10 XLM untuk biaya jaringan Stellar, dan wallet kamu punya 0.05 XLM yang tersedia. Tambahkan XLM untuk melanjutkan.",
+      fee: "Biaya jaringan hampir habis. Hubungi dukungan Salapi.",
       no_trustline: "Aktifkan USDC untuk wallet ini terlebih dahulu.", unauthorized: "Circle belum mengotorisasi USDC di wallet ini.",
       recipient: "@maria belum bisa menerima USDC.", recipientFull: "@maria tidak bisa menerima USDC sebanyak itu saat ini. Batas USDC-nya sudah penuh." },
     vi: { balance: "Số tiền này vượt quá số dư USDC của bạn là $12.49.",
-      fee: "Bạn cần tối đa 0.10 XLM cho phí mạng Stellar, và ví của bạn có 0.05 XLM khả dụng. Hãy thêm XLM để tiếp tục.",
+      fee: "Phí mạng sắp hết. Hãy liên hệ hỗ trợ Salapi.",
       no_trustline: "Hãy bật USDC cho ví này trước.", unauthorized: "Circle chưa cấp quyền USDC cho ví này.",
       recipient: "@maria chưa thể nhận USDC.", recipientFull: "@maria hiện không thể nhận số USDC lớn như vậy. Hạn mức USDC của họ đã đầy." },
   };

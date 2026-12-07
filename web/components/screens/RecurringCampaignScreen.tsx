@@ -87,7 +87,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
   const copy = WORDS[locale] ?? WORDS.en;
   const text = RECURRING_CAMPAIGN_TEXT[locale] ?? RECURRING_CAMPAIGN_TEXT.en;
   // A viewer whose money is USDC sees this XLM cause's current figures (stage targets and funding, totals, escrow, an
-  // unspent refundable allocation) as the "≈" market estimate, or "Value unavailable"; no XLM amount except the network
+  // unspent refundable allocation) as the "≈" market estimate, or "Value unavailable"; no XLM amount, not even the network
   // fee. A viewer on XLM reads exactly as before.
   const xlm = useLegacyXlmDollars();
   const dollarWords = DOLLARS_WORDS[locale] ?? DOLLARS_WORDS.en;
@@ -357,7 +357,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
 
     {dialog && <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={copy.confirm} style={{ position: "fixed", inset: 0, zIndex: 100, display: "grid", placeItems: "center", background: "rgba(11,18,32,.55)", padding: 20 }}>
       <Card style={{ ...panel, width: "min(100%, 430px)", maxHeight: "calc(100dvh - 40px)", overflow: "auto" }}><span style={{ color: T.ink60, fontSize: 12 }}>{copy.testnet}</span><h2 style={{ margin: 0 }}>{copy.confirm}</h2><p style={{ ...small, overflowWrap: "anywhere", margin: 0 }}>{dialog.label}</p>
-        <p style={{ ...small, margin: 0 }}>{copy.fee}: {formatStroops(dialog.fee)} Testnet XLM</p><p style={{ ...small, margin: 0 }}>{text.reviewExpiry}</p>
+        {xlm.dollarsOnly ? null : <p style={{ ...small, margin: 0 }}>{copy.fee}: {formatStroops(dialog.fee)} Testnet XLM</p>}<p style={{ ...small, margin: 0 }}>{text.reviewExpiry}</p>
         {error && <p role="alert" style={{ color: "#b42318" }}>{error}</p>}
         <Btn disabled={locked} loading={busy} onClick={() => void confirm()}>{copy.confirmButton}</Btn><Btn kind="secondary" disabled={locked} onClick={cancel}>{copy.cancel}</Btn>
       </Card>
