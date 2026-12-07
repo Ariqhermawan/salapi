@@ -47,11 +47,11 @@ test.describe("sign-in safety", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
 
-    // Light only (CLAUDE.md §2, lib/ui/theme.ts): a Dark look kept by an earlier build still signs in on the Light page.
+    // Sign in follows the look chosen in You › Appearance: the Dark page colour once Dark is kept (lib/ui/theme.ts).
     await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: new URL(page.url()).origin }]);
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(screen).toHaveCSS("background-color", "rgb(247, 247, 247)");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(screen).toHaveCSS("background-color", "rgb(23, 23, 23)");
     await page.context().clearCookies({ name: "salapi-theme" });
     await page.reload();
 

@@ -1,17 +1,17 @@
 .screen { min-height:100%; padding-bottom:22px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; }
 .currencyChooser { padding:7px 14px 0; }
-.currencyChooser h2 { margin:0 4px 12px; color:#171717; font-size:20px; font-weight:700; line-height:28px; }
+.currencyChooser h2 { margin:0 4px 12px; color:var(--sl-ink); font-size:20px; font-weight:700; line-height:28px; }
 .currencyChooser > div { display:grid; gap:8px; }
-.currencyOption { display:flex; width:100%; min-height:72px; align-items:center; gap:12px; padding:12px; border:1px solid #e5e7eb; border-radius:16px; background:#fff; color:#171717; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; text-align:left; }
+.currencyOption { display:flex; width:100%; min-height:72px; align-items:center; gap:12px; padding:12px; border:1px solid #e5e7eb; border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; text-align:left; }
 .currencyOption > span { display:grid; min-width:0; flex:1; gap:3px; }
 .currencyOption strong { font-size:14px; font-weight:600; line-height:20px; }
 .currencyOption small { color:#737985; font-size:12px; line-height:17px; }
 .currencyOption i { width:19px; height:19px; flex:0 0 19px; border:1.5px solid #c9cdd5; border-radius:50%; }
 .currencyTabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:5px 14px 14px; padding:4px; border-radius:10px; background:#ececf2; }
 .currencyTabs button { height:28px; min-height:28px; border:0; border-radius:6px; background:transparent; color:#737985; font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; }
-.currencyTabs button[aria-selected="true"] { background:#fff; color:#171717; box-shadow:0 1px 3px #1118271c; }
+.currencyTabs button[aria-selected="true"] { background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 1px 3px #1118271c; }
 .methods { display:grid; gap:10px; padding:0 14px; }
-.method { display:flex; width:100%; min-height:72px; align-items:center; gap:12px; padding:12px 14px; border:1px solid #e5e7eb; border-radius:16px; background:#fff; color:#171717; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; text-align:left; cursor:pointer; }
+.method { display:flex; width:100%; min-height:72px; align-items:center; gap:12px; padding:12px 14px; border:1px solid #e5e7eb; border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; text-align:left; cursor:pointer; }
 .method:active:not(:disabled) { transform:scale(.99); }
 .method:disabled { cursor:default; opacity:.58; }
 .badge { display:grid; width:40px; height:40px; flex:0 0 40px; place-items:center; border-radius:50%; background:#f0f1fb; color:#3155dc; font-size:12px; font-weight:650; }
@@ -24,31 +24,52 @@
 .markLine { display:flex; min-width:0; align-items:center; gap:4px; margin-top:6px; }
 .wordMark { padding:0 5px; border:0; border-radius:6px; background:#ee4d2d; color:#fff; font-size:10px; font-weight:600; line-height:20px; white-space:nowrap; }
 .tag { flex:0 0 auto; padding:5px 8px; border-radius:99px; background:#f5f5f7; color:#737985; font-size:10px; line-height:13px; }
-.infoRows { display:grid; gap:0; margin:0 2px; padding:0 12px; border:1px solid #e5e7eb; border-radius:14px; background:#fff; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
+.infoRows { display:grid; gap:0; margin:0 2px; padding:0 12px; border:1px solid #e5e7eb; border-radius:14px; background:var(--sl-surface); box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
 .infoRows > div { display:flex; min-height:42px; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #eceef2; font-size:12px; line-height:17px; }
 .infoRows > div:last-child { border-bottom:0; }
 .infoRows span { color:#737985; }
-.infoRows strong { color:#171717; font-weight:600; }
+.infoRows strong { color:var(--sl-ink); font-weight:600; }
 .footer { display:flex; justify-content:center; padding:22px 0 10px; }
-.currencyChooser > h1 { margin:0 4px 10px; color:#171717; font-size:24px; font-weight:750; line-height:30px; }
+.currencyChooser > h1 { margin:0 4px 10px; color:var(--sl-ink); font-size:24px; font-weight:750; line-height:30px; }
 .intro { margin:0 4px 14px; color:#737985; font-size:13px; line-height:19px; }
-.stateCard { display:grid; gap:12px; margin:10px 0; padding:18px; border:1px solid #e5e7eb; border-radius:20px; background:#fff; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
-.stateCard h2 { margin:0; color:#171717; font-size:18px; font-weight:700; line-height:24px; }
+.stateCard { display:grid; gap:12px; margin:10px 0; padding:18px; border:1px solid #e5e7eb; border-radius:20px; background:var(--sl-surface); box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
+.stateCard h2 { margin:0; color:var(--sl-ink); font-size:18px; font-weight:700; line-height:24px; }
 .stateCard p { margin:0; color:#737985; font-size:13px; line-height:19px; }
-.address { display:block; padding:12px; overflow-wrap:anywhere; border:1px solid #e5e7eb; border-radius:10px; background:#f7f7f8; color:#171717; font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; }
-.stateCard .copyAddress { min-height:40px; padding:8px 12px; border:1px solid #dfe2e8; border-radius:10px; background:#fff; color:#3155dc; font:600 13px/20px var(--font-geist-sans),system-ui,sans-serif; }
+.address { display:block; padding:12px; overflow-wrap:anywhere; border:1px solid #e5e7eb; border-radius:10px; background:#f7f7f8; color:var(--sl-ink); font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.stateCard .copyAddress { min-height:40px; padding:8px 12px; border:1px solid #dfe2e8; border-radius:10px; background:var(--sl-surface); color:#3155dc; font:600 13px/20px var(--font-geist-sans),system-ui,sans-serif; }
 .stateCard .refresh { justify-self:start; padding:6px 2px; border:0; background:transparent; color:#3155dc; font:600 13px/20px var(--font-geist-sans),system-ui,sans-serif; }
 .error { margin:8px 4px; color:#c23835; font-size:13px; line-height:18px; }
 .instruction { margin:10px 4px; color:#737985; font-size:13px; line-height:19px; }
 @media (max-width:360px) { .markLine { gap:2px; } .brand { width:26px; } }
 /* The live faucet step on components/wallet/WalletKit. */
-.faucetNote { margin: 8px 0 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
-.faucetStatus { margin: 12px 4px 0; color: #5c5c5c; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.faucetNote { margin: 8px 0 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.faucetStatus { margin: 12px 4px 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
 .faucetCard { display: grid; gap: 12px; margin-top: 12px; }
 .faucetCard > .faucetNote { margin: 0; }
 .faucetHead { display: flex; align-items: center; gap: 10px; }
 .faucetHead h2 { margin: 0; }
-.faucetAddress { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #ebebeb; border-radius: 12px; background: #f7f7f7; }
-.faucetAddress code { min-width: 0; flex: 1; overflow-wrap: anywhere; color: #171717; font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.faucetCopy { display: grid; width: 36px; height: 36px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #476cff1a; color: #335cff; transition: scale 150ms ease-out; }
+.faucetAddress { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 12px; background: var(--sl-surface-alt); }
+.faucetAddress code { min-width: 0; flex: 1; overflow-wrap: anywhere; color: var(--sl-ink); font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.faucetCopy { display: grid; width: 36px; height: 36px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); transition: scale 150ms ease-out; }
 .faucetCopy:active { scale: 0.96; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .currencyOption { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .currencyOption small { color: var(--sl-sub); }
+:global([data-theme="dark"]) .currencyOption i { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .currencyTabs { background-color: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .currencyTabs button { color: var(--sl-sub); }
+:global([data-theme="dark"]) .method { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .badge { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .note { color: var(--sl-sub); }
+:global([data-theme="dark"]) .tag { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
+:global([data-theme="dark"]) .infoRows { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .infoRows > div { border-bottom-color: var(--sl-line); }
+:global([data-theme="dark"]) .infoRows span { color: var(--sl-sub); }
+:global([data-theme="dark"]) .intro { color: var(--sl-sub); }
+:global([data-theme="dark"]) .stateCard { border-color: var(--sl-line); }
+:global([data-theme="dark"]) .stateCard p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .address { border-color: var(--sl-line); background-color: var(--sl-surface); }
+:global([data-theme="dark"]) .stateCard .copyAddress { border-color: var(--sl-line); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .stateCard .refresh { color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .instruction { color: var(--sl-sub); }

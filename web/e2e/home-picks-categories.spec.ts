@@ -74,8 +74,7 @@ for (const { viewport, locale, theme } of looks) {
   test(`pick cards keep their bar and figure inside the card at ${viewport.width}x${viewport.height} in ${locale.toUpperCase()} (${theme})`, async ({ page, baseURL }) => {
     await page.setViewportSize(viewport);
     await openHome(page, baseURL!, { locale, theme });
-    // Light only (CLAUDE.md §2): a kept Dark look still renders Light.
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const fit = await page.getByTestId("home-dashboard").getAttribute("data-fit");
     const cards = await cardGeometry(page);
     expect(cards.map(card => card.kind)).toEqual(["trending", "new", "almost"]);

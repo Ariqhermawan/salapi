@@ -221,7 +221,7 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(css, /@keyframes liveSlide \{ to \{ transform: translateX\(-50%\); \} \}/);
   assert.match(css, /\.item \{[^}]*height: 48px;[^}]*gap: 8px; padding: 0 0 0 14px;[^}]*font-size: 14px;[^}]*line-height: 20px;[^}]*transition: scale 150ms ease-out;/);
   assert.match(css, /\.item:active \{ scale: \.96; \}/);
-  assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: #ebebeb;/);
+  assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: var\(--sl-fill\);/);
   assert.match(css, /\.thumb \{ flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; \}/);
   assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
   assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);

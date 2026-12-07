@@ -40,3 +40,6 @@
 .readOnlyReference { min-width:0; width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--sl-field-line); border-radius:12px; background:var(--sl-field); color:var(--sl-ink); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; }
 .primary,.secondary { transition: transform 150ms ease-out; }
 .primary:active:not(:disabled),.secondary:active:not(:disabled) { transform: scale(0.98); }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .receipt { color: var(--sl-sub); }

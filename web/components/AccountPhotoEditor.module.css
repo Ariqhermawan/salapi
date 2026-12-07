@@ -3,7 +3,7 @@
 .heading p, .hint { margin: 0; color: #586985; font-size: 12px; line-height: 1.5; }
 .file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .actions { display: grid; gap: 8px; }
-.actions button, .error button { min-height: 48px; padding: 10px 14px; border: 1px solid #e5e5e5; border-radius: 14px; background: #fff; color: #171717; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform 150ms ease-out; }
+.actions button, .error button { min-height: 48px; padding: 10px 14px; border: 1px solid #e5e5e5; border-radius: 14px; background: var(--sl-surface); color: var(--sl-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform 150ms ease-out; }
 .actions button:active:not(:disabled) { transform: scale(0.98); }
 .actions .remove { color: #b91c1c; }
 .actions button:disabled { cursor: default; opacity: .6; }
@@ -12,3 +12,7 @@
 .success { color: #047857; }
 .error { color: #b91c1c; }
 .error button { margin-left: 8px; min-height: 44px; font-size: 12px; }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .heading p, :global([data-theme="dark"]) .hint { color: var(--sl-sub); }
+:global([data-theme="dark"]) .actions button, :global([data-theme="dark"]) .error button { border-color: var(--sl-line); }

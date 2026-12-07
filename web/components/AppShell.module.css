@@ -57,3 +57,6 @@
   .strip, .spinner { animation: none; }
   .offlineRetry, .stripGo, .stripX, .fade { transition: none; }
 }
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .spinner { border-top-color: var(--sl-line); }

@@ -1,4 +1,4 @@
-.card{padding:20px;border:1px solid #dbe5f1;border-radius:24px;background:#fff;color:#173457;min-width:0}
+.card{padding:20px;border:1px solid #dbe5f1;border-radius:24px;background:var(--sl-surface);color:#173457;min-width:0}
 .heading{display:flex;align-items:flex-start;gap:12px}.heading h3{font-size:18px;line-height:1.35;margin:0 0 6px;font-weight:750;letter-spacing:-.02em}.heading p{margin:0;font-size:13px;line-height:1.55;color:#5c7397}
 .icon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:12px;background:#eaf1ff;color:#2563eb;font-size:21px;font-weight:700}
 .email{display:flex;justify-content:space-between;gap:12px;border:1px solid #dbe5f1;border-radius:12px;background:#f5f8fd;padding:12px;margin:16px 0;color:#18365b;font-size:14px;font-weight:650;overflow-wrap:anywhere}.verified{color:#00876e}
@@ -8,3 +8,13 @@
 .signin{margin-top:16px}.retry{background:#eaf1ff;color:#2563eb}.actions button:disabled{opacity:.45;cursor:not-allowed}.actions button:focus-visible,.signin:focus-visible,.retry:focus-visible,.choice input:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
 .privacy{font-size:12px;line-height:1.6;color:#6a7f9d;margin:14px 0 0}.success{font-size:13px;color:#007e67;line-height:1.5}.loading{color:#5c7397;font-size:14px;line-height:1.5;margin:16px 0}
 @media(max-width:350px){.card{padding:16px;border-radius:20px}.heading{gap:9px}.heading h3{font-size:16px}.actions button,.signin{width:100%}.email{font-size:13px}}
+
+/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
+:global([data-theme="dark"]) .card { border-color: var(--sl-line); color: var(--sl-ink); }
+:global([data-theme="dark"]) .heading p { color: var(--sl-sub); }
+:global([data-theme="dark"]) .icon { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .email { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-ink); }
+:global([data-theme="dark"]) .warning { background-color: var(--sl-away-tint); }
+:global([data-theme="dark"]) .retry { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
+:global([data-theme="dark"]) .privacy { color: var(--sl-sub); }
+:global([data-theme="dark"]) .loading { color: var(--sl-sub); }
