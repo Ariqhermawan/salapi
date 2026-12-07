@@ -14,23 +14,28 @@ export function useCirclesSignupIdentity(onOwnerChange?: () => void) {
   const [identity, setIdentity] = useState<SignupIdentityState>(isLocalPreview ? { status: "guest" } : { status: enabled ? "loading" : "unavailable" });
   const active = useRef(false), requestVersion = useRef(0), ownerRevision = useRef(0);
   const authOwner = useRef<string | null | undefined>(undefined);
+  // The latest read for the current owner: pending, answered, or failed (an outage or a mismatched owner).
+  const ownerRead = useRef<"pending" | "answered" | "failed">("pending");
   // The callback contains only stable state setters. Keep its first binding so
   // SDK listeners do not churn every time an amount or checkbox changes.
   const resetOwnerPreferences = useRef(onOwnerChange);
   const reload = useCallback(async () => {
     if (!enabled || !active.current || authOwner.current === undefined) return;
     const requestedOwner = authOwner.current, request = ++requestVersion.current;
+    ownerRead.current = "pending";
     try {
       const result = await readCirclesSignupIdentityClient();
       if (!active.current || request !== requestVersion.current || requestedOwner !== authOwner.current) return;
       // Browser identity only correlates the response. Server getUser remains
       // authoritative. Never display another owner's email during a cookie race.
       if (result.status === "verified" && result.ownerId !== requestedOwner || result.status === "guest" && requestedOwner !== null) {
+        ownerRead.current = "failed";
         setIdentity({ status: "unavailable" }); return;
       }
+      ownerRead.current = result.status === "unavailable" ? "failed" : "answered";
       setIdentity(result);
     } catch {
-      if (active.current && request === requestVersion.current) setIdentity({ status: "unavailable" });
+      if (active.current && request === requestVersion.current) { ownerRead.current = "failed"; setIdentity({ status: "unavailable" }); }
     }
   }, [enabled]);
   useEffect(() => {
@@ -52,6 +57,10 @@ export function useCirclesSignupIdentity(onOwnerChange?: () => void) {
           }
         }
         authOwner.current = nextOwner;
+        // supabase-js reports one restored session as SIGNED_IN and INITIAL_SESSION (and TOKEN_REFRESHED later): the
+        // same owner's repeated events read again only after a failed read, never beside one in flight or answered
+        // (Causes fetched this twice, perf round 3). Focus still reads again.
+        if (nextOwner === previousOwner && ownerRead.current !== "failed") return;
         // Stay synchronous inside the Auth SDK callback. No getUser or request
         // runs until the SDK's event callback has returned.
         queueMicrotask(() => { if (active.current) void reload(); });

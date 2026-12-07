@@ -4,16 +4,14 @@ import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, Transaction
 import { disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
-import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
-import { withVaultContributorIdentities } from "@/lib/server/vaultContributors";
+import { readDisasterV4Events } from "@/lib/server/disasterV4Events";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
-import { disasterV4Deployment, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
-import { causeDeployment } from "@/lib/server/causeDeployments";
+import { disasterV4Deployment, disasterV4DeploymentRead, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
 import { pinnedVaultDeployments, vaultDeploymentForAction, type VaultDeployment } from "@/lib/server/vaultDeployments";
 import { viewerVaultKey } from "@/lib/server/vaultViewer";
 import { usdcLineState, vaultOwnLineRefusal, vaultPartnerLineRefusal } from "@/lib/server/vaultUsdcLines";
@@ -41,12 +39,16 @@ function address(value: unknown): value is string {
 async function deployment(vaultKey: unknown) {
   return disasterV4Deployment(vaultDeploymentForAction(vaultKey));
 }
+/** The same check for the public reads below (pool, feed, partner assignment): one verified read a minute, never for a write. */
+async function readDeployment(vaultKey: unknown) {
+  return disasterV4DeploymentRead(vaultDeploymentForAction(vaultKey));
+}
 const validStatus = validDisasterV4Status;
 
 export async function disasterV4State(vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the live disaster pool." };
   try {
-    const { id, cfg, vault } = await deployment(vaultKey);
+    const { id, cfg, vault } = await readDeployment(vaultKey);
     // The viewer is a read-only lookup: it never provisions a wallet. The UI
     // uses it only to decide whether guardian controls are shown; every
     // guardian write re-checks membership on the server.
@@ -104,7 +106,7 @@ export async function disasterV4Proposals(before: string, vaultKey: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster proposals." };
   try {
     const cursor = disasterProposalId(before, true);
-    const { id, cfg } = await deployment(vaultKey);
+    const { id, cfg } = await readDeployment(vaultKey);
     const [raw, viewer] = await Promise.all([readContract(id, "proposals", [sc.u64(cursor), sc.u32(20)]), currentWalletPublicKey()]);
     if (!Array.isArray(raw) || raw.length > 20) throw new Error("Disaster Vault proposal data is unavailable");
     return { ok: true as const, proposals: raw.map((p) => projectProposal(p, cfg.signers)), viewer };
@@ -115,7 +117,7 @@ export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: u
   if (!validReleaseId(releaseId)) return { ok: false as const, error: "Enter a valid disaster reference." };
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live partner assignments." };
   try {
-    const { id, vault } = await deployment(vaultKey);
+    const { id, vault } = await readDeployment(vaultKey);
     const [raw, viewer, released] = await Promise.all([readContract(id, "partner_assignment", [sc.str(releaseId)]),
       currentWalletPublicKey(), readContract(id, "was_released", [sc.str(releaseId)])]);
     if (typeof released !== "boolean") throw new Error("Disaster Vault assignment is unavailable");
@@ -136,20 +138,9 @@ export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: u
   }
 }
 
+/** The vault's recent events. Also served as a GET (app/api/public/disaster-vault/events), which the vault page uses. */
 export async function disasterV4Events(vaultKey: unknown) {
-  if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster events." };
-  try {
-    const { id, vault } = await deployment(vaultKey);
-    // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund this vault, in its token.
-    const causeV2 = causeDeployment(vault.causeKey)?.contractId;
-    if (!causeV2) throw new Error("Cause v2 is unavailable");
-    // The whole RPC retention window (seven days on Testnet), not the last hour.
-    const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
-      { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac });
-    // Direct contributors by @username and photo, as the source names them; best effort, never holds the feed.
-    const events = await withVaultContributorIdentities(activity.events);
-    return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };
-  } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
+  return readDisasterV4Events(vaultKey);
 }
 
 

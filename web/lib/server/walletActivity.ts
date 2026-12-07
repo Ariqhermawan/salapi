@@ -93,8 +93,9 @@ async function attachOuterFees(items: WalletActivityItem[], records: Record<stri
   });
 }
 
-/** Public on-chain reads only. Join fees with the page, never follow _links. */
-export async function readWalletActivityPage(address: string, cursor: string | null = null): Promise<WalletActivityPageResult> {
+/** Public on-chain reads only. Join fees with the page, never follow _links. `fees: false` skips the fee-bump receipt
+ *  reads for a caller that never shows a fee (the inbox's donated-cause lookup), so it waits on the page alone. */
+export async function readWalletActivityPage(address: string, cursor: string | null = null, options: { fees?: boolean } = {}): Promise<WalletActivityPageResult> {
   if (!StrKey.isValidEd25519PublicKey(address)) return { ok: false, address: null, code: "invalid-wallet", error: "Your saved wallet address is invalid." };
   if (cursor !== null && !isWalletActivityCursor(cursor)) return { ok: false, address, code: "invalid-cursor", error: "Invalid history page. Refresh your activity." };
   try {
@@ -116,7 +117,8 @@ export async function readWalletActivityPage(address: string, cursor: string | n
       if (previous !== null && current >= previous) return unavailable(address);
       previous = current;
     }
-    const items = attachActivityContexts(await attachOuterFees(normalizeWalletActivity(normalizeMuxedContractActivity(records), address), records, address), records, address);
+    const normalized = normalizeWalletActivity(normalizeMuxedContractActivity(records), address);
+    const items = attachActivityContexts(options.fees === false ? normalized : await attachOuterFees(normalized, records, address), records, address);
     const nextCursor = records.length === WALLET_ACTIVITY_PAGE_SIZE ? records.at(-1).paging_token as string : null;
     return { ok: true, address, items, nextCursor };
   } catch { return unavailable(address); }

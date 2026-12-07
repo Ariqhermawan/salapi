@@ -11,6 +11,7 @@ import * as vaultUsdc from "../lib/vault-usdc.ts";
 import * as moneyModule from "../lib/money.ts";
 import * as walletActivity from "../lib/wallet-activity.ts";
 import ts from "typescript";
+import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
 import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 import { pinnedRegistry, pinnedUsdcIds, IDS, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 
@@ -129,7 +130,7 @@ function harness(options: Options = {}) {
     async getAuthenticatedSigner() { return { demo: false, publicKey: signer, secret: "fixture" }; },
   };
   const shared = { "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/usdcRollout": registry.rollout };
+    "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule, "@/lib/server/usdcRollout": registry.rollout };
   const pool = run("../lib/server/disasterV4Pool.ts", shared, registry.env);
   const viewer = run("../lib/server/vaultViewer.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harnessPhase ?? null },
@@ -149,8 +150,7 @@ function harness(options: Options = {}) {
     } }, registry.env);
   const patchedSdk = { ...sdk, rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } };
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
-    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Activity": strict("activity", {}),
-    "@/lib/server/vaultContributors": strict("vaultContributors", {}),
+    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}) }, registry.env),
     "@/lib/server/marketPrices": { async getMarketPrices(input: { forceRefresh?: boolean }) {
       calls.prices += 1;
       assert.equal(input?.forceRefresh, true, "the XLM vault reads a fresh quote");

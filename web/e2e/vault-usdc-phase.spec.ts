@@ -45,6 +45,11 @@ async function fixture(page: Page, path: string, options: { viewer?: string; pha
     const pathname = new URL(request.url()).pathname;
     const feed = /^\/api\/public\/(cause-campaign-v[23])\/featured-disaster$/.exec(pathname);
     if (feed) { feeds.push(feed[1]); return route.fulfill({ json: { ok: true, featured: null } }); }
+    // The vault feed is a public GET (perf round 3), recorded as the read it replaced, with its vault key.
+    if (pathname === "/api/public/disaster-vault/events") {
+      calls.push({ name: "disasterV4Events", args: [new URL(request.url()).searchParams.get("vault")] });
+      return route.fulfill({ json: { ok: true, events: [causeFee], complete: true, windowDays: 7, counts: { contributions: 1, payouts: 0 } } });
+    }
     const name = names.get(request.headers()["next-action"]);
     if (!name?.startsWith("disaster")) return route.continue();
     const args = JSON.parse(request.postData() ?? "[]") as unknown[];
