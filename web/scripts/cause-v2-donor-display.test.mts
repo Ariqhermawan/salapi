@@ -19,10 +19,11 @@ import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 
 /*
- * How a donor appears on a Cause v2 donation (owner decision, 5 Dec 2026, reversing 4 Dec): Review's "Show @name in
- * this cause's activity" starts OFF (Anonymous) for a donor with a Salapi @username, who may turn it on (claiming a
- * username from Review turns it on), and is OFF (and disabled, with "Claim a username") for a donor without one. An explicit OFF is stored as Anonymous, and every donation already stored as
- * Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
+ * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
+ * rule): Review's "Donate anonymously" starts unticked, so a donor with a Salapi @username is shown by it; ticking it
+ * makes them Anonymous. A donor without a username is Anonymous (the box disabled, with "Claim a username"), and
+ * claiming one from Review never ticks or unticks the box. A ticked box is stored as Anonymous, and every donation
+ * already stored as Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
  *
  * The real Review component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
  * and Supabase boundaries replaced by in-memory doubles. This is not browser or Testnet evidence.
@@ -245,25 +246,26 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups };
 }
 
-test("Review starts OFF (Anonymous) for a donor with a @username; left off, Confirm asks for Anonymous; turned on, for the name", async () => {
+test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
   assert.equal(ui.calls.handleLookups, 1);
   const box = ui.toggle(all);
-  assert.equal(box.props.checked, false, "the donor is Anonymous by default");
-  assert.equal(box.props.disabled, false, "the donor can turn it on");
-  assert.match(text(ui.row(all)), /Show @rina_p in this cause's activity/);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
+  assert.equal(box.props.checked, false, "unticked by default: the donor is shown by @username");
+  assert.equal(box.props.disabled, false, "the donor can tick it");
+  assert.match(text(ui.row(all)), /^Donate anonymously/);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\./);
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
-  const on = review({ handle: "rina_p" });
-  all = await on.settle();
-  (on.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
-  all = await on.settle();
-  assert.equal(on.toggle(all).props.checked, true);
-  assert.match(text(on.row(all)), /On: your @username and profile photo show with this donation\./);
-  assert.deepEqual(plain(await on.confirm()), [INTENT, true]);
-  assert.deepEqual(on.calls.routes, ["/donate/v2-4/success"]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "unticked sends showName = true");
+  const anon = review({ handle: "rina_p" });
+  all = await anon.settle();
+  (anon.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
+  all = await anon.settle();
+  assert.equal(anon.toggle(all).props.checked, true);
+  assert.match(text(anon.row(all)), /Your @username is hidden in this cause's activity\./);
+  assert.doesNotMatch(text(anon.row(all)), /rina_p/, "a ticked box never names the donor");
+  assert.deepEqual(plain(await anon.confirm()), [INTENT, false], "ticked sends the anonymous flag");
+  assert.deepEqual(anon.calls.routes, ["/donate/v2-4/success"]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -272,7 +274,7 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   const ui = review({ handle: lookup.promise });
   let all = await ui.settle();
   assert.match(text(ui.row(all)), /Checking your username…/);
-  assert.doesNotMatch(text(ui.row(all)), /Anonymous|On:/);
+  assert.doesNotMatch(text(ui.row(all)), /Anonymous|rina_p|hidden/);
   assert.equal(ui.claimLink(all), undefined);
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, true);
@@ -281,7 +283,7 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, false);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous/);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
   assert.equal(ui.confirmButton(all)?.props.disabled, false);
   // Without a username the answer brings the Claim link, still without any flip of the toggle.
   const none = deferred<string | null>();
@@ -293,23 +295,25 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   assert.equal(other.toggle(after).props.checked, false);
 });
 
-test("an explicit OFF on Review is sent as Anonymous", async () => {
+test("ticked then unticked again, Review is back to showing the name", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
+  (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  all = await ui.settle();
   (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
-  assert.match(text(ui.row(all)), /Off: you appear as Anonymous\./);
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false], "OFF never asks the server to show the name");
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
 });
 
-test("a donor without a @username is Anonymous: the toggle is OFF and disabled, with Claim a username", async () => {
+test("a donor without a @username is Anonymous: the box is disabled, with Claim a username", async () => {
   const ui = review({ handle: null });
   const all = await ui.settle();
   const box = ui.toggle(all);
   assert.equal(box.props.checked, false);
   assert.equal(box.props.disabled, true);
-  assert.match(text(ui.row(all)), /Show my @username in this cause's activity/);
+  assert.match(text(ui.row(all)), /^Donate anonymously/);
   assert.match(text(ui.row(all)), /You appear as Anonymous\./);
   const link = ui.claimLink(all);
   assert.ok(link, "Claim a username is a button in the row");
@@ -334,7 +338,7 @@ test("Claim a username opens the claim sheet over Review; Cancel with nothing se
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a username registered in the sheet: Review is prepared again, offers @name still OFF, and Confirm goes through Anonymous unless ticked", async () => {
+test("a username registered in the sheet: Review is prepared again, the box stays unticked, and Confirm shows the new @name", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   const sheet = ui.claimForm(all);
@@ -348,11 +352,12 @@ test("a username registered in the sheet: Review is prepared again, offers @name
   assert.deepEqual(ui.account.state.cancelled, [INTENT], "the intent built before the claim is given up");
   assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
   assert.deepEqual(ui.calls.toasts, [ui.t("Review updated after your username claim.")]);
-  assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks the toggle (owner, 5 Dec 2026)");
-  assert.match(text(ui.row(all)), /Show @new_name in this cause's activity/);
+  assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks or unticks the box (owner, 7 Dec 2026)");
+  assert.equal(ui.toggle(all).props.disabled, false);
+  assert.match(text(ui.row(all)), /@new_name and your profile photo show in this cause's activity/);
   assert.equal(ui.claimLink(all), undefined);
   assert.ok(ui.calls.focused.includes("cause-v2-show-username"), "focus returns to the toggle, not the Claim link that is gone");
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", false]);
+  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "accepted on Stellar: Success, not 'did not accept this transaction'");
 });
 
@@ -362,9 +367,9 @@ test("an account that already had its username: nothing was sent, so the reviewe
   ui.claimForm(all).onClaimed("had_name", false);
   all = await ui.settle();
   assert.deepEqual(ui.calls.prepares, []);
-  assert.match(text(ui.row(all)), /Show @had_name/);
+  assert.match(text(ui.row(all)), /@had_name and your profile photo show/);
   assert.equal(ui.toggle(all).props.checked, false);
-  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -411,8 +416,8 @@ test("the claim sheet cannot be closed while a claim is being written", async ()
 
 test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
   for (const [locale, claim, on] of [
-    ["id", "Klaim username untuk menampilkannya.", "Jika dicentang: @username dan foto profilmu tampil bersama donasi ini."],
-    ["tl", "Kumuha ng username para maipakita ito.", "Kapag naka-on: makikita ang @username at larawan ng profile mo kasama ng donasyong ito."],
+    ["id", "Klaim username untuk menampilkannya.", "@username-mu disembunyikan di aktivitas galang dana ini."],
+    ["tl", "Kumuha ng username para maipakita ito.", "Nakatago ang @username mo sa activity ng fundraiser na ito."],
   ] as const) {
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
@@ -420,6 +425,22 @@ test("Indonesian and Tagalog Review: the toggle's states and Claim read in the a
     const all = await named.settle();
     (named.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     assert.ok(text(named.row(await named.settle())).includes(on), locale);
+  }
+});
+
+test("the Review box reads \"Donate anonymously\" in all 4 languages", async () => {
+  const labels = { en: "Donate anonymously", tl: "Mag-donate bilang anonymous", id: "Donasi sebagai anonim", vi: "Quyên góp ẩn danh" } as const;
+  for (const [locale, label] of Object.entries(labels) as Array<[Locale, string]>) {
+    const t = causeCopy(locale);
+    assert.equal(t("Donate anonymously"), label, locale);
+    for (const key of ["Your @username is hidden in this cause's activity.", "@{name} and your profile photo show in this cause's activity."] as const) {
+      const line = t(key, { name: "rina_p" });
+      assert.ok(line.length > 0 && (locale === "en" || line !== key), `${locale}: ${key}`);
+    }
+    const ui = review({ locale, handle: "rina_p" });
+    const all = await ui.settle();
+    assert.ok(text(ui.row(all)).startsWith(label), locale);
+    assert.match(text(ui.row(all)), /@rina_p/, `${locale}: unticked names the donor`);
   }
 });
 
@@ -701,8 +722,8 @@ test("the cause Activity feed: XLM viewer unchanged, USDC viewer in dollars only
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
   const ui = review({ handle, session });
   let all = await ui.settle();
-  // Review starts Anonymous (owner decision, 5 Dec 2026): a donor who wants to be shown turns the toggle on.
-  if (show && handle) {
+  // Review starts named (owner decision, 7 Dec 2026): a donor who wants to be Anonymous ticks "Donate anonymously".
+  if (!show && handle) {
     (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
     all = await ui.settle();
   }
@@ -715,7 +736,7 @@ async function donate(session: ReturnType<typeof sessionStore>, { handle, show }
 
 for (const [label, handle, show, donor] of [
   ["a donor shown by @username", "rina_p", true, "@rina_p"],
-  ["a donor who turned the toggle off", "rina_p", false, null],
+  ["a donor who ticked Donate anonymously", "rina_p", false, null],
   ["a donor without a username", null, true, null],
 ] as const) test(`right after donating, the cause page lists the new donation (${label})`, async () => {
   const session = sessionStore();
