@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // DESIGN.md PR-05 [C21]: the USDC deployment's `v3-` routes and namespace. The CI E2E server sets no rollout variable,
 // so these specs see Production's state (`off`), and the harness-only `salapi_e2e_phase=default` cookie drives the flip:
-// v3 listed first, Cause v2 an archive that takes no new gift.
+// v3 the only listed catalog, Cause v2 an archive that takes no new gift and is reached by link.
 
 test.beforeEach(({ baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
@@ -60,21 +60,30 @@ test("rollout off: a v3 link is addressable (the harness twin), and an unknown v
   await expect(page.getByTestId("cause-v2-donate-archived")).toHaveCount(0);
 });
 
-test("phase `default` (harness cookie): v3 is listed first, Cause v2 after it", async ({ page, baseURL }) => {
+test("phase `default` (harness cookie): /causes lists only v3, never asks Cause v1 or v2, and hides the archive link", async ({ page, baseURL }) => {
   await setPhase(page, baseURL);
   await quietReads(page);
-  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
-    ok: true, role: "archive", listed: true, page: { contractId, now: "1796079400", nextBefore: null, trendingAsOf: null, causes: [] } } }));
+  // Owner decision (7 Dec 2026): the earlier causes are no longer listed, so their catalogs are not requested at all.
+  const earlier: string[] = [];
+  page.on("request", request => {
+    if (/\/api\/public\/cause-campaign-v[12]\/catalog/.test(request.url())) earlier.push(request.url());
+  });
   const v3 = page.waitForResponse(response => response.url().includes("/api/public/cause-campaign-v3/catalog"));
   await page.goto("/causes");
   const answer = await (await v3).json() as { listed: boolean; role: string };
   expect([answer.role, answer.listed]).toEqual(["current", true]);
   const row = page.getByRole("list", { name: "Community", exact: true });
-  const links = row.locator('a[href="/cause/v3-90001"], a[href="/cause/v2-90001"]');
-  await expect(links).toHaveCount(2);
-  // The XLM harness cause is newer, so only the role order puts the USDC one first.
-  await expect(links.nth(0)).toHaveAttribute("href", "/cause/v3-90001");
-  await expect(links.nth(1)).toHaveAttribute("href", "/cause/v2-90001");
+  await expect(row.locator('a[href="/cause/v3-90001"]')).toHaveCount(1);
+  await expect(page.locator('a[href="/cause/v2-90001"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toHaveCount(0);
+  await page.goto("/causes?q=Leyte");
+  await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toHaveCount(0);
+  expect(earlier).toEqual([]);
+  // The earlier cause stays reachable by direct link, and the D4 archive page by its own URL.
+  await page.goto("/cause/v2-90001");
+  await expect(page.getByTestId("cause-v2-detail")).toBeVisible();
+  await page.goto("/campaigns?mode=testnet");
+  await expect(page.getByRole("link", { name: "Testnet causes", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("phase `default` (harness cookie): a Cause v2 gift is refused with the archive note; v3 takes the form", async ({ page, baseURL }) => {
