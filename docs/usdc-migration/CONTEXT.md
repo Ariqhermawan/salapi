@@ -45,8 +45,26 @@ account. DESIGN.md carries its content.
     Home Prices row).
   - No per-user owner list beyond G3: everyone moves to USDC with the flip (`default`). A database-backed owner list was
     considered and dropped (it would make `usdcForUser` async across ~15 money-path call sites for a short phase).
-  - Ariq gave the go for G4.5 (grants, then the backfill) and G5. Env changes and the backfill are still done by Ariq or
-    an operator he names, never by an agent.
+  - Ariq gave the go for G4.5 (grants, then the backfill) and G5. Env changes stay with Ariq and Farrel; the backfill was
+    run by the agent on Farrel's OK (see "Backfill done").
+- **Flipped to `default` on 7 Dec** (Farrel and Ariq set `SALAPI_USDC_ROLLOUT=default` and redeployed, about 08:00 UTC;
+  build `2ec9b57`). Checked the same day:
+  - Guest at 375 px: `/causes` shows every amount in USDC; v3 causes 1-12 sit first in each category, the XLM copies
+    v2-42..66 still show (as "≈ … USDC, market estimate") until they are unlisted, and their pages read "Legacy cause … takes
+    no new donations". The Trending carousel still picks XLM copies (v2-61, v2-66, v2-64) because they have raised more;
+    unlisting fixes that. `/vault` is the USDC vault ($1.60, payout of $0.40 listed).
+  - Signed in as @salapiapp2: Home "100.00 USDC" with "9,998.99 XLM for network fees" as the only XLM; Send says the fee is
+    paid in XLM; Vault and You show no XLM.
+  - Gap: Activity labels the grant "Received from Stellar wallet" and shows the Friendbot XLM as "Top up from Stellar
+    wallet · Value unavailable". Needs a follow-up fix.
+  - E2E on salapi.app (workflow_dispatch, head `2ec9b57`):
+    [run 47779240700](https://github.com/Ariqhermawan/salapi/actions/runs/47779240700) passed.
+- **Backfill done (G4.5 step 2), 7 Dec:** `backfill-usdc-grants.mts --apply` in batches of 20 paid 108 existing wallets
+  100 USDC each; each tx was checked on Horizon (one payment of exactly 100 USDC, successful), 0 bad. Four batches
+  stopped on a transient "unavailable" (RPC/Horizon/database); each time the row was still `pending`, attempt 0, no tx and
+  no USDC on chain, and the next batch from the printed cursor paid it. Run by the agent with Farrel's OK (Ariq agreed),
+  with `web/.env.backfill` written by Farrel and never read; the file was deleted after. Treasury after: 5,200 USDC and
+  3,407.44 XLM, so about 50 more grants before a refill (swap XLM for USDC on the Testnet DEX, owner's job).
 - **Sign-up grants are on** since 7 Dec (G4.5 step 1): `USDC_GRANT_MODE=signup`, `USDC_GRANT_SINCE=2026-12-07T06:45:00Z`,
   `USDC_GRANT_EPOCH=1`, `USDC_GRANT_DAILY_CAP=200`, `USDC_GRANT_TREASURY_MIN_XLM=50` (Production).
   - Lesson: SINCE was first set to `08:00:00Z` (meant as local time), so a 07:11 UTC sign-up was silently "not
@@ -118,16 +136,16 @@ account. DESIGN.md carries its content.
 | Step | Who | How |
 |---|---|---|
 | Preview env | Ariq (Vercel access) | Values under "Where it stands", Production only, redeploy. More ids: `select string_agg(user_id::text, ',' order by username) from public.wallets where username in (...)` in the Supabase SQL editor |
+| Fix Activity labels for the grant and the Friendbot XLM | Agent, PR | See the gap under the flip |
 | Finish G3 | @ariqhermawan (Enable USDC, faucet) plus a third donor owner; agent drives and verifies | The open items under "Where it stands" |
-| G4.5 grants, then backfill | Operator with Ariq's dated go (Q5) | `usdc-backfill.md`; never from an agent session |
-| G5 flip, PR-18 docs | Farrel or Ariq flips; agent verifies and writes PR-18 | DESIGN §3.7 and §4 |
 | After 72 h stable: unlist the XLM copies v2-42..66, PR-19 remove CoinGecko | Farrel runs, agent verifies | `--unlist-xlm-copies --execute --network testnet --flipped-at <ISO>`; DESIGN Addendum |
 
 ## Rules that do not bend
 
-- An agent never holds or types the treasury secret, `WALLET_ENC_KEY`, or a guardian's key, and never runs the backfill
-  or the treasury funding. One recorded exception (Farrel, 7 Dec): an agent ran `vault-usdc-unpause.mts --execute` and
-  `seed-cause-v2.mts --deployment v3 --execute` with `--env-file=.env.local`, never reading the file. Anything else that
-  loads the custody key needs a new explicit OK.
+- An agent never holds or types the treasury secret, `WALLET_ENC_KEY`, or a guardian's key, and never funds the
+  treasury. Recorded exceptions (Farrel, 7 Dec, Ariq agreed): an agent ran `vault-usdc-unpause.mts --execute`,
+  `seed-cause-v2.mts --deployment v3 --execute` and `usdc-g3-steps.mts` with `--env-file=.env.local`, and the G4.5
+  backfill with `web/.env.backfill` that Farrel wrote, never reading either file. Anything else that loads the custody
+  key or the treasury needs a new explicit OK.
 - Ask Ariq before Production data migrations, new contract deployments or authority changes (`CLAUDE.md` §0).
 - Never report a simulated or sandbox result as real; never generate cause history, ratings or proof.
