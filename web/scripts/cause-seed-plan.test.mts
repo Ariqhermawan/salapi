@@ -42,8 +42,8 @@ test("the 24-cause pack is spread 5,5,5,5,4 across the five organizers with no c
   assert.deepEqual(assignOrganizers(pack.causes, ["imam"]).map(item => item.organizer), Array(24).fill("imam"), "--organizer keeps the whole pack on one organizer");
 });
 
-test("the 12 photo causes are spread 3,3,2,2,2 with no organizer holding both causes of a category", () => {
-  const photoCauses = pack.causes.filter(item => item.photos?.length);
+test("the 12 first photo causes are spread 3,3,2,2,2 with no organizer holding both causes of a category", () => {
+  const photoCauses = pack.causes.filter(item => PHOTO_SLUGS.includes(item.slug));
   assert.deepEqual(photoCauses.map(item => item.slug), PHOTO_SLUGS);
   const assignments = assignOrganizers(photoCauses, ORGANIZERS);
   assert.deepEqual(ORGANIZERS.map(name => assignments.filter(item => item.organizer === name).length), [3, 3, 2, 2, 2]);

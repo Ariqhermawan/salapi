@@ -26,7 +26,6 @@
       "fundingDays": 30,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/lombok-solar-lamps-1.webp", "covers/lombok-solar-lamps-2.webp", "covers/lombok-solar-lamps-3.webp"],
       "photos": [
         { "file": "photos/lombok-solar-lamps-1.jpg", "alt": "A young man in an olive t-shirt and black cap unloads solar street lamps and metal poles from a small truck on a village lane between rice fields in Central Lombok, as a woman with a woven basket looks on. AI concept scene." },
         { "file": "photos/lombok-solar-lamps-2.jpg", "alt": "Four young volunteers set a metal lamp pole into fresh concrete at the edge of a village lane in Central Lombok, with a wheelbarrow of sand and shovels beside them. AI concept scene." },
@@ -58,7 +57,6 @@
       "fundingDays": 35,
       "organizerFeeBps": 250,
       "recurring": false,
-      "images": ["covers/iloilo-waiting-shed-1.webp", "covers/iloilo-waiting-shed-2.webp", "covers/iloilo-waiting-shed-3.webp"],
       "photos": [
         { "file": "photos/iloilo-waiting-shed-1.jpg", "alt": "A neighbourhood leader in a light blue polo talks through a rolled plan with a welder and neighbours beside a pile of steel posts at an unroofed jeepney stop in Jaro, Iloilo, while students and a vegetable vendor wait under umbrellas. AI concept scene." },
         { "file": "photos/iloilo-waiting-shed-2.jpg", "alt": "A welder joins a steel post for a new waiting shed while a neighbourhood leader steadies it and two volunteers smooth the fresh concrete floor at a roadside jeepney stop in Iloilo. AI concept scene." },
@@ -90,7 +88,6 @@
       "fundingDays": 21,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/tegal-cataract-surgery-1.webp", "covers/tegal-cataract-surgery-2.webp", "covers/tegal-cataract-surgery-3.webp"],
       "photos": [
         { "file": "photos/tegal-cataract-surgery-1.jpg", "alt": "A seamstress in a dusty-rose hijab sits by her old sewing machine in Tegal as a neighbour holds her hand and her teenage son rests a hand on her shoulder. AI concept scene." },
         { "file": "photos/tegal-cataract-surgery-2.jpg", "alt": "A doctor in a white coat checks the eyes of a woman in a dusty-rose hijab with a small handheld light while her teenage son smiles beside her in a clinic in Semarang. AI concept scene." },
@@ -125,7 +122,6 @@
         { "title": "Month 2 sessions", "amountCents": 32400, "dueDays": 60 },
         { "title": "Month 3 sessions", "amountCents": 32400, "dueDays": 90 }
       ],
-      "images": ["covers/hue-physiotherapy-1.webp", "covers/hue-physiotherapy-2.webp", "covers/hue-physiotherapy-3.webp"],
       "photos": [
         { "file": "photos/hue-physiotherapy-1.jpg", "alt": "A man in a grey t-shirt walks between parallel bars in a rehabilitation room in Huế, supported at the elbow by a physiotherapist while his neighbour encourages him. AI concept scene." },
         { "file": "photos/hue-physiotherapy-2.jpg", "alt": "At home in Huế, the man in the grey t-shirt does resistance-band exercises on a mat in a knee brace while his neighbour counts the repetitions. AI concept scene." },
@@ -155,7 +151,6 @@
       "fundingDays": 14,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/garut-flood-cleanup-1.webp", "covers/garut-flood-cleanup-2.webp", "covers/garut-flood-cleanup-3.webp"],
       "photos": [
         { "file": "photos/garut-flood-cleanup-1.jpg", "alt": "In a muddy lane in Garut after a flash flood, the neighbourhood secretary in a batik shirt hands a bucket and shovel to a woman and an elderly neighbour while young volunteers sort more clean-up kits from a pickup. AI concept scene." },
         { "file": "photos/garut-flood-cleanup-2.jpg", "alt": "Young volunteers in gloves and boots shovel and squeegee mud out of a tiled living room in Garut while the neighbourhood secretary hoses down the yard beside a small water pump. AI concept scene." },
@@ -184,7 +179,6 @@
       "fundingDays": 14,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/guiuan-storm-relief-1.webp", "covers/guiuan-storm-relief-2.webp", "covers/guiuan-storm-relief-3.webp"],
       "photos": [
         { "file": "photos/guiuan-storm-relief-1.jpg", "alt": "At a school courtyard near Guiuan after a storm, a teacher in a teal top hands a fisherman a folded blue tarpaulin, a sack of rice and a water container while parent volunteers pack more relief bundles. AI concept scene." },
         { "file": "photos/guiuan-storm-relief-2.jpg", "alt": "Near Guiuan, fishermen stretch and tie a blue tarpaulin over a storm-damaged wooden house while the teacher in a teal blouse steadies a bamboo ladder. AI concept scene." },
@@ -217,7 +211,6 @@
         { "title": "Term 1 school kits", "amountCents": 60000, "dueDays": 35 },
         { "title": "Term 2 school kits", "amountCents": 60000, "dueDays": 185 }
       ],
-      "images": ["covers/kupang-school-kits-1.webp", "covers/kupang-school-kits-2.webp", "covers/kupang-school-kits-3.webp"],
       "photos": [
         { "file": "photos/kupang-school-kits-1.jpg", "alt": "On a porch by the beach in Kupang, a woman in an ikat-patterned blouse hands new school shoes, books and a backpack to children sitting on a woven mat, with fishing boats on the sand behind. AI concept scene." },
         { "file": "photos/kupang-school-kits-2.jpg", "alt": "Children read new textbooks together on a woven mat at an after-school reading group in Kupang while a girl tries on new school shoes and new backpacks lean against the wall. AI concept scene." },
@@ -248,7 +241,6 @@
       "fundingDays": 28,
       "organizerFeeBps": 200,
       "recurring": false,
-      "images": ["covers/benguet-reading-corner-1.webp", "covers/benguet-reading-corner-2.webp", "covers/benguet-reading-corner-3.webp"],
       "photos": [
         { "file": "photos/benguet-reading-corner-1.jpg", "alt": "In a day-care classroom in La Trinidad with pine trees outside, a teacher in a lavender cardigan and a young volunteer unpack boxes of colourful picture books while preschoolers watch from the floor. AI concept scene." },
         { "file": "photos/benguet-reading-corner-2.jpg", "alt": "A carpenter fits a low wooden bookshelf, a volunteer in a denim jacket lays out colourful floor mats and the teacher in a lavender cardigan shelves plain-covered picture books in a Benguet day-care. AI concept scene." },
@@ -281,7 +273,6 @@
         { "title": "Month 2 formula and rent", "amountCents": 15000, "dueDays": 55 },
         { "title": "Month 3 formula and rent", "amountCents": 15000, "dueDays": 85 }
       ],
-      "images": ["covers/medan-twins-support-1.webp", "covers/medan-twins-support-2.webp", "covers/medan-twins-support-3.webp"],
       "photos": [
         { "file": "photos/medan-twins-support-1.jpg", "alt": "In a tidy rented room in Medan, a father and a mother in a green hijab each cradle a newborn twin against their chest as a neighbour sets down a bag of groceries and diapers. AI concept scene." },
         { "file": "photos/medan-twins-support-2.jpg", "alt": "In a small rented room in Medan, the father in a checked shirt stacks plain formula tins and diapers on a shelf while a neighbour in a beige hijab folds tiny baby clothes. AI concept scene." },
@@ -311,7 +302,6 @@
       "fundingDays": 21,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/quezon-sari-sari-restock-1.webp", "covers/quezon-sari-sari-restock-2.webp", "covers/quezon-sari-sari-restock-3.webp"],
       "photos": [
         { "file": "photos/quezon-sari-sari-restock-1.jpg", "alt": "Outside her small store in Quezon City, a grandmother in a floral house dress smiles as her niece in a yellow t-shirt carries in a box of new stock past the nearly empty shelves. AI concept scene." },
         { "file": "photos/quezon-sari-sari-restock-2.jpg", "alt": "Inside the small store in Quezon City, the grandmother in a floral dress fills a secondhand chest freezer with bottled drinks while her niece brings a bag of ice, rice sacks and cans stacked nearby. AI concept scene." },
@@ -344,7 +334,6 @@
         { "title": "Month 2 meals", "amountCents": 48000, "dueDays": 60 },
         { "title": "Month 3 meals", "amountCents": 48000, "dueDays": 90 }
       ],
-      "images": ["covers/penjaringan-elderly-meals-1.webp", "covers/penjaringan-elderly-meals-2.webp", "covers/penjaringan-elderly-meals-3.webp"],
       "photos": [
         { "file": "photos/penjaringan-elderly-meals-1.jpg", "alt": "In a narrow alley in Penjaringan, a volunteer in a maroon hijab and apron hands a stacked lunch carrier to a smiling grandmother on a stool while another volunteer carries a basket of more meals. AI concept scene." },
         { "file": "photos/penjaringan-elderly-meals-2.jpg", "alt": "Three volunteer mothers fry tempeh and tofu, stir a pot of vegetable soup and pack rows of lunch boxes with rice, egg and fruit in a small home kitchen in Penjaringan. AI concept scene." },
@@ -374,7 +363,6 @@
       "fundingDays": 21,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/cianjur-toddler-breakfast-1.webp", "covers/cianjur-toddler-breakfast-2.webp", "covers/cianjur-toddler-breakfast-3.webp"],
       "photos": [
         { "file": "photos/cianjur-toddler-breakfast-1.jpg", "alt": "On the veranda of a village health post in Cianjur with rice fields behind, a volunteer in a light blue hijab ladles green bean porridge into bowls while mothers wait with toddlers on their laps beside trays of eggs and bananas. AI concept scene." },
         { "file": "photos/cianjur-toddler-breakfast-2.jpg", "alt": "At the village health post in Cianjur, a midwife in white weighs a laughing toddler on a baby scale while his mother steadies him and a volunteer in a light blue hijab stirs porridge pots behind them. AI concept scene." },
@@ -405,7 +393,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 200,
       "recurring": false,
-      "images": ["covers/gianyar-dog-sterilisation-1.webp", "covers/gianyar-dog-sterilisation-2.webp", "covers/gianyar-dog-sterilisation-3.webp"]
+      "photos": [
+        { "file": "photos/gianyar-dog-sterilisation-1.jpg", "alt": "In an open-sided community hall in Gianyar with a carved temple gate behind, a vet nurse in navy scrubs calms a brown village dog while young volunteers in white headcloths bring more dogs on leashes. AI concept scene." },
+        { "file": "photos/gianyar-dog-sterilisation-2.jpg", "alt": "In the Gianyar community hall, a Balinese vet listens to a calm village dog with a stethoscope while the vet nurse in navy scrubs and a volunteer in a white headcloth hold and comfort it. AI concept scene." },
+        { "file": "photos/gianyar-dog-sterilisation-3.jpg", "alt": "On a quiet village street in Gianyar, relaxed dogs rest in the shade, one in a soft recovery cone, as the vet nurse and two youth group volunteers in white headcloths set down food and water. AI concept scene." }
+      ]
     },
     {
       "slug": "mandaue-rescued-cats",
@@ -432,7 +424,11 @@
       "fundingDays": 28,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/mandaue-rescued-cats-1.webp", "covers/mandaue-rescued-cats-2.webp", "covers/mandaue-rescued-cats-3.webp"]
+      "photos": [
+        { "file": "photos/mandaue-rescued-cats-1.jpg", "alt": "On a modest porch in Mandaue City, a retired woman with short grey hair feeds rescued cats of different colours while a young man in a grey hoodie pours dry food into bowls. AI concept scene." },
+        { "file": "photos/mandaue-rescued-cats-2.jpg", "alt": "At a small vet clinic in Mandaue City, a vet checks a tabby cat's fur while the retired cat carer strokes its head and a young man in a grey hoodie holds an open carrier. AI concept scene." },
+        { "file": "photos/mandaue-rescued-cats-3.jpg", "alt": "Healthy cats with glossy fur lounge and eat from clean bowls on the Mandaue porch as the retired carer laughs at a kitten climbing onto her lap. AI concept scene." }
+      ]
     },
     {
       "slug": "surabaya-river-cleanup",
@@ -459,7 +455,11 @@
       "fundingDays": 21,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/surabaya-river-cleanup-1.webp", "covers/surabaya-river-cleanup-2.webp", "covers/surabaya-river-cleanup-3.webp"]
+      "photos": [
+        { "file": "photos/surabaya-river-cleanup-1.jpg", "alt": "On a canal bank in a dense Surabaya neighbourhood, a young organiser in an orange vest hands new rubber gloves, long-handled nets and sacks to student volunteers on a Saturday morning. AI concept scene." },
+        { "file": "photos/surabaya-river-cleanup-2.jpg", "alt": "Two volunteers in orange life jackets scoop floating plastic from a small white boat in the middle of a Surabaya canal while others on the bank fill sacks with gloved hands. AI concept scene." },
+        { "file": "photos/surabaya-river-cleanup-3.jpg", "alt": "After the clean-up, volunteers in rubber gloves and their organiser in an orange vest stand smiling beside a row of full sacks on the Surabaya canal bank, the boat moored nearby. AI concept scene." }
+      ]
     },
     {
       "slug": "davao-first-aid-volunteers",
@@ -484,7 +484,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/davao-first-aid-volunteers-1.webp", "covers/davao-first-aid-volunteers-2.webp", "covers/davao-first-aid-volunteers-3.webp"]
+      "photos": [
+        { "file": "photos/davao-first-aid-volunteers-1.jpg", "alt": "A nurse in blue scrubs checks a woman's blood pressure at a small barangay health station by the sea, with neighbours waiting their turn behind them. AI concept scene." },
+        { "file": "photos/davao-first-aid-volunteers-2.jpg", "alt": "Volunteers in olive shirts check helmets, backpacks, water bottles and a red first-aid bag laid out on a table at an open-air volunteer station. AI concept scene." },
+        { "file": "photos/davao-first-aid-volunteers-3.jpg", "alt": "A nurse with a clipboard and a volunteer talk with a mother, her toddler and neighbours on the porch of a rural health station. AI concept scene." }
+      ]
     },
     {
       "slug": "yogyakarta-wayang-comic",
@@ -509,7 +513,11 @@
       "fundingDays": 35,
       "organizerFeeBps": 500,
       "recurring": false,
-      "images": ["covers/yogyakarta-wayang-comic-1.webp", "covers/yogyakarta-wayang-comic-2.webp", "covers/yogyakarta-wayang-comic-3.webp"]
+      "photos": [
+        { "file": "photos/yogyakarta-wayang-comic-1.jpg", "alt": "A young illustrator in a dark apron lays out printed booklets of her hand-drawn artwork on a wooden table in a small studio full of sketches and brushes. AI concept scene." },
+        { "file": "photos/yogyakarta-wayang-comic-2.jpg", "alt": "Volunteers around a long wooden table fold, stack and check freshly printed illustrated booklets in an open-sided room. AI concept scene." },
+        { "file": "photos/yogyakarta-wayang-comic-3.jpg", "alt": "Young readers draw and copy pictures on sheets of paper around a workshop table while a young artist sits with them and guides their work. AI concept scene." }
+      ]
     },
     {
       "slug": "gialam-ceramics-studio",
@@ -535,7 +543,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 300,
       "recurring": false,
-      "images": ["covers/gialam-ceramics-studio-1.webp", "covers/gialam-ceramics-studio-2.webp", "covers/gialam-ceramics-studio-3.webp"]
+      "photos": [
+        { "file": "photos/gialam-ceramics-studio-1.jpg", "alt": "In a small rented ceramics workshop in Gia Lâm, a Vietnamese ceramic artist holds up a cracked kiln shelf to show her workshop partner, a Filipina potter in an olive apron, with racks of unglazed bowls behind them. AI concept scene." },
+        { "file": "photos/gialam-ceramics-studio-2.jpg", "alt": "In the Gia Lâm workshop, the ceramic artist dips a bowl into a bucket of ash glaze while her partner in an olive apron stacks new grey kiln shelves and posts inside the open kiln. AI concept scene." },
+        { "file": "photos/gialam-ceramics-studio-3.jpg", "alt": "The ceramic artist lifts a glossy ash-glazed bowl from a fully loaded kiln while her partner in an olive apron packs finished cups into plain boxes with bubble wrap. AI concept scene." }
+      ]
     },
     {
       "slug": "pekalongan-raised-floor",
@@ -561,7 +573,11 @@
       "fundingDays": 40,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/pekalongan-raised-floor-1.webp", "covers/pekalongan-raised-floor-2.webp", "covers/pekalongan-raised-floor-3.webp"]
+      "photos": [
+        { "file": "photos/pekalongan-raised-floor-1.jpg", "alt": "In a narrow lane of small plastered houses, a worker on a bamboo ladder repairs a house front while an older woman in a headscarf and her neighbours look on. AI concept scene." },
+        { "file": "photos/pekalongan-raised-floor-2.jpg", "alt": "A family carries concrete blocks and timber along a sandy path toward their small house near the sea, a dog trotting beside them. AI concept scene." },
+        { "file": "photos/pekalongan-raised-floor-3.jpg", "alt": "A young volunteer kneels to hand a box of groceries to an older woman in a headscarf who sits on a bench outside her small house in a narrow lane. AI concept scene." }
+      ]
     },
     {
       "slug": "gunungkidul-new-roof",
@@ -587,7 +603,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/gunungkidul-new-roof-1.webp", "covers/gunungkidul-new-roof-2.webp", "covers/gunungkidul-new-roof-3.webp"]
+      "photos": [
+        { "file": "photos/gunungkidul-new-roof-1.jpg", "alt": "Two workers fit new corrugated metal sheets onto the roof of a small concrete house while the family watches from below. AI concept scene." },
+        { "file": "photos/gunungkidul-new-roof-2.jpg", "alt": "A father, a mother and their young son look over a stack of new corrugated roof sheets in front of their small house. AI concept scene." },
+        { "file": "photos/gunungkidul-new-roof-3.jpg", "alt": "A family shares a breakfast of rice, bananas and bread at the table of a freshly repaired kitchen. AI concept scene." }
+      ]
     },
     {
       "slug": "bandung-home-compost",
@@ -613,7 +633,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 150,
       "recurring": false,
-      "images": ["covers/bandung-home-compost-1.webp", "covers/bandung-home-compost-2.webp", "covers/bandung-home-compost-3.webp"]
+      "photos": [
+        { "file": "photos/bandung-home-compost-1.jpg", "alt": "In a narrow lane lined with potted vegetables in Bandung, a women's group leader in a green hijab hands a lidded compost bucket with a tap to a neighbour while a trainer in a grey t-shirt shows how to fill a bucket with kitchen scraps. AI concept scene." },
+        { "file": "photos/bandung-home-compost-2.jpg", "alt": "In a small backyard in Bandung, a mother and her daughter add scraps and sawdust to a compost bucket and draw liquid fertiliser from its tap as the women's group leader looks on. AI concept scene." },
+        { "file": "photos/bandung-home-compost-3.jpg", "alt": "A shared vegetable garden in a Bandung neighbourhood, with leafy greens, chillies and tomatoes, neighbours watering, and the women's group leader holding a basket of vegetables beside a row of compost buckets. AI concept scene." }
+      ]
     },
     {
       "slug": "camau-mangrove-planting",
@@ -641,7 +665,11 @@
         { "title": "Round 1: 3,000 seedlings", "amountCents": 75000, "dueDays": 35 },
         { "title": "Round 2: 3,000 seedlings", "amountCents": 75000, "dueDays": 125 }
       ],
-      "images": ["covers/camau-mangrove-planting-1.webp", "covers/camau-mangrove-planting-2.webp", "covers/camau-mangrove-planting-3.webp"]
+      "photos": [
+        { "file": "photos/camau-mangrove-planting-1.jpg", "alt": "Young volunteers in gloves carry full sacks along a muddy green riverbank lined with dense trees. AI concept scene." },
+        { "file": "photos/camau-mangrove-planting-2.jpg", "alt": "Volunteers unpack gloves, tools and yellow safety vests from crates beside a wide green river before a work day. AI concept scene." },
+        { "file": "photos/camau-mangrove-planting-3.jpg", "alt": "Villagers wade through the shallow water of a calm bay at sunset, guiding small boats toward the shore. AI concept scene." }
+      ]
     },
     {
       "slug": "bentre-rainwater-jars",
@@ -664,7 +692,11 @@
       "fundingDays": 30,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/bentre-rainwater-jars-1.webp", "covers/bentre-rainwater-jars-2.webp", "covers/bentre-rainwater-jars-3.webp"]
+      "photos": [
+        { "file": "photos/bentre-rainwater-jars-1.jpg", "alt": "At a canal bank among coconut palms in Ba Tri, Bến Tre, a Filipina volunteer in a light-blue blouse and conical hat helps a farming family unload a large brown water jar from a small wooden boat. AI concept scene." },
+        { "file": "photos/bentre-rainwater-jars-2.jpg", "alt": "Beside a farmhouse in Bến Tre, a farmer fits a metal gutter and downpipe from the tin roof to a large lidded water jar while the volunteer in a light-blue blouse holds the pipe. AI concept scene." },
+        { "file": "photos/bentre-rainwater-jars-3.jpg", "alt": "In the dry season in Bến Tre, a grandmother fills a cooking pot from the tap of a large brown water jar beside her house as a child holds a cup and the volunteer chats with the family. AI concept scene." }
+      ]
     },
     {
       "slug": "sumba-school-water",
@@ -691,7 +723,11 @@
       "fundingDays": 45,
       "organizerFeeBps": 0,
       "recurring": false,
-      "images": ["covers/sumba-school-water-1.webp", "covers/sumba-school-water-2.webp", "covers/sumba-school-water-3.webp"]
+      "photos": [
+        { "file": "photos/sumba-school-water-1.jpg", "alt": "A woman fills a basin from the tap of a large blue water tank as children and neighbours gather beside it. AI concept scene." },
+        { "file": "photos/sumba-school-water-2.jpg", "alt": "A smiling man opens a new tap on a blue water pipe while neighbours fill buckets and basins below it. AI concept scene." },
+        { "file": "photos/sumba-school-water-3.jpg", "alt": "Pupils in white school uniforms line up outside a classroom as their teacher hands out notebooks and backpacks. AI concept scene." }
+      ]
     }
   ]
 }

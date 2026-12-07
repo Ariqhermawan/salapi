@@ -444,14 +444,17 @@ function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUp
   </div></section>;
 }
 
-function CampaignDonationAmountStage({ campaign, displayTitle, amount, setAmount, busy, error, onBack, onContinue }: {
-  campaign: Campaign; displayTitle: string; amount: string; setAmount: (value: string) => void; busy: boolean; error: string;
+function CampaignDonationAmountStage({ campaign, circleId, displayTitle, amount, setAmount, busy, error, onBack, onContinue }: {
+  campaign: Campaign; circleId?: string; displayTitle: string; amount: string; setAmount: (value: string) => void; busy: boolean; error: string;
   onBack: () => void; onContinue: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   let stroops: bigint | null = null;
   try { if (amount.trim()) stroops = campaignAmount({ amount, currency: "en" }); } catch { /* Continue reports invalid amounts. */ }
-  const media = vaultCampaignMedia(campaign, isLocalPreview);
+  // The cause's photo: the local example's, else the cover of its verified Circles mapping. Never a drawing in its
+  // place: a cause with neither keeps a plain tile.
+  const cover = vaultCampaignMedia(campaign, isLocalPreview)?.coverSrc
+    ?? (circleId ? SEED_CIRCLES.find(circle => circle.id === circleId)?.coverImage : undefined);
   useEffect(() => {
     const main = document.getElementById("app-content");
     if (main) main.scrollTop = 0;
@@ -470,8 +473,7 @@ function CampaignDonationAmountStage({ campaign, displayTitle, amount, setAmount
     <article className={`${styles.donationReviewCard} ${styles.donationCauseCard}`} data-testid="d4-donation-cause"
       data-campaign-id={campaign.id} data-beneficiary-wallet={campaign.config.beneficiary}>
       <div className={styles.donationCauseImage}>
-        <Image src={media?.coverSrc ?? "/illustrations/giving.png"} width={72} height={72} sizes="72px" alt="" />
-        <span>{media ? "Illustrative concept image" : "Illustration"}</span>
+        {cover ? <><Image src={cover} width={72} height={72} sizes="72px" alt="" /><span>Illustrative concept image</span></> : null}
       </div>
       <div className={styles.donationCauseIdentity}>
         <span className={styles.donationEyebrow}>Cause #{campaign.id}</span>
@@ -880,7 +882,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </div></Card>
     </div>}
     </div>
-    {donationAmountCampaign && !donationReview && !done?.donation ? <CampaignDonationAmountStage campaign={donationAmountCampaign} displayTitle={donationAmountTitle} amount={donationAmount}
+    {donationAmountCampaign && !donationReview && !done?.donation ? <CampaignDonationAmountStage campaign={donationAmountCampaign} circleId={donationAmountCircleId} displayTitle={donationAmountTitle} amount={donationAmount}
       setAmount={value => { setDonationAmount(value); setError(""); }} busy={busy || !!confirm} error={error}
       onBack={() => { setDonationAmountCampaignId(null); setError(""); window.setTimeout(() => document.getElementById(`campaign-donate-${donationAmountCampaign.id}`)?.focus({ preventScroll: true }), 0); }}
       onContinue={continueDonationReview} /> : null}

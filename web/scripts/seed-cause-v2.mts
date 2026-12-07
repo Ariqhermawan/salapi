@@ -18,7 +18,7 @@
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --deployment v3 --only <slug,slug> --fresh [--execute --network testnet]
 //   Hide (or, with --relist-v3, show again) v3 campaigns a USDC seed run published, each signed by its organizer:
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-v3 v3-1,v3-12 [--execute --network testnet]
-//   A story listed only on Cause v2 (USDC_COVER_ORGANIZERS, drawn covers), on its own run:
+//   A story listed only on Cause v2 (USDC_EXTRA_ORGANIZERS), on its own run:
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --deployment v3 --only surabaya-river-cleanup [--execute --network testnet]
 //   After the flip has been stable for 72 h (or sooner, with --owner-waived-72h), hide the XLM copies v2-42..66 (--relist-xlm-copies is the rollback):
 //     node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --unlist-xlm-copies [--execute --network testnet --flipped-at <ISO> [--owner-waived-72h]]
@@ -38,7 +38,7 @@ import { createAppModuleLoader } from "./seed/app-modules.ts";
 import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
 import { createMemorySupabase, type MemorySupabase } from "./seed/memory-supabase.ts";
-import { FIRST_RUN_ID, RUN_ID_PATTERN, USDC_COVER_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertLoggedRun, assertLogWallets, assertStableSinceFlip, assignOrganizers, assignUsdcOrganizers, emptyLog,
+import { FIRST_RUN_ID, RUN_ID_PATTERN, USDC_EXTRA_ORGANIZERS, XLM_COPIES, XLM_COPIES_STABLE_MS, assertLoggedRun, assertLogWallets, assertStableSinceFlip, assignOrganizers, assignUsdcOrganizers, emptyLog,
   ensureRun, finishedInRun, freshRunId, migrateLog, planUnlist, planXlmCopies, repeatedCategories, runDraftIds, upsertEntry, upsertUnlist, usdcGoalUnits,
   usdcRunId, v3CopiesFromLog, type Assignment, type ChainState, type SeedLog } from "./seed/plan.ts";
 
@@ -101,9 +101,9 @@ const HELP = `Cause v2 seed pack (Stellar Testnet only)
                             --organizer, through the app's Settings path (prepare → confirm), signed by that organizer
   --from-run <runId>        with --unlist-old: the logged run whose campaigns are unlisted (default ${FIRST_RUN_ID}); a run id
                             the seed log does not hold is refused
-  --deployment v3           the USDC deployment (route prefix v3): the 12 causes with photos, each by its fixed organizer
+  --deployment v3           the USDC deployment (route prefix v3): the 12 causes of USDC_ORGANIZERS, each by its fixed organizer
                             (the simulation account of its v2-55..66 copy); exact USDC goals, no quote; log seed-log-usdc.json.
-                            A cause in USDC_COVER_ORGANIZERS (drawn covers) joins only when --only names it.
+                            A cause in USDC_EXTRA_ORGANIZERS joins only when --only names it.
                             Without --fresh a cause its organizer already published on v3 is skipped; with --fresh
                             (and --only) it is created again at 0 as run usdc-fresh-<hash> (or --run-id).
   --unlist-v3 <v3-1,v3-12>  set_unlisted(id, true) on these v3 campaigns, each signed by the organizer the USDC seed
@@ -248,7 +248,7 @@ export function readSeedPack(path = PACK_PATH): CausePack {
   const pack = JSON.parse(readFileSync(path, "utf8")) as CausePack;
   const problems = validateCausePack(pack);
   if (problems.length) throw new Error(`The seed pack is invalid:\n  ${problems.join("\n  ")}`);
-  for (const cause of pack.causes) for (const image of [...cause.images, ...cause.photos?.map(photo => photo.file) ?? []])
+  for (const cause of pack.causes) for (const image of causeImageFiles(cause))
     if (!existsSync(resolve(dirname(path), image))) throw new Error(`${cause.slug}: missing image ${image}.`);
   return pack;
 }
@@ -260,13 +260,13 @@ export function selectCauses(pack: CausePack, only: string[] | null): SeedCause[
   return pack.causes.filter(cause => only.includes(cause.slug));
 }
 
-/** The v3 run's causes: the selected causes (--only) that have photos, and the USDC_COVER_ORGANIZERS causes that --only
- *  names, each with its fixed organizer, in pack order. Without --only the run stays the 12 photo causes. */
+/** The v3 run's causes: the selected causes (--only) in USDC_ORGANIZERS, and the USDC_EXTRA_ORGANIZERS causes that
+ *  --only names, each with its fixed organizer, in pack order. Without --only the run stays the 12 USDC_ORGANIZERS causes. */
 export function assignUsdcCauses(pack: CausePack, only: string[] | null): Assignment[] {
   const selected = new Set(selectCauses(pack, only).map(cause => cause.slug));
-  const covers = Object.fromEntries(Object.entries(USDC_COVER_ORGANIZERS).filter(([slug]) => only?.includes(slug)));
-  const chosen = assignUsdcOrganizers(pack.causes, undefined, covers).filter(item => selected.has(item.slug));
-  if (!chosen.length) throw new Error("--deployment v3 seeds only causes with photos; --only selected none");
+  const extras = Object.fromEntries(Object.entries(USDC_EXTRA_ORGANIZERS).filter(([slug]) => only?.includes(slug)));
+  const chosen = assignUsdcOrganizers(pack.causes, undefined, extras).filter(item => selected.has(item.slug));
+  if (!chosen.length) throw new Error("--deployment v3 seeds only causes with a fixed v3 organizer; --only selected none");
   return chosen;
 }
 
@@ -468,8 +468,8 @@ export async function planCause(runtime: SeedRuntime, organizer: SeedOrganizer, 
     tokenMatches: decoded.config.token === runtime.deployment.tokenSac,
     metadataNamespace: runtime.deployment.apiNamespace,
     goalUsd: usd(cause.goalCents), organizerFeeBps: cause.organizerFeeBps, recurring: cause.recurring, fundingDeadline: launch.form.fundingDeadline,
-    stages: launch.form.stages, images: causeImageFiles(cause), imageSource: cause.photos?.length ? "photos" as const : "covers" as const,
-    uploads: readImages(cause).map(file => ({ file: file.image, type: file.type, sizeBytes: file.size })), alts: cause.photos?.map(photo => photo.alt) ?? [],
+    stages: launch.form.stages, images: causeImageFiles(cause),
+    uploads: readImages(cause).map(file => ({ file: file.image, type: file.type, sizeBytes: file.size })), alts: cause.photos.map(photo => photo.alt),
     draftId: launch.draftId,
     media: launch.media.map(file => ({ mimeType: file.mimeType, sizeBytes: file.sizeBytes, width: file.width, height: file.height, sha256: file.sha256, cover: file.cover === true })),
     metadataUri: decoded.metadataUri, metadataHash: launch.metadataHash, metadataBytes: Buffer.byteLength(metadataJson), metadataJson,
@@ -799,7 +799,7 @@ async function dryRun(options: SeedOptions, pack: CausePack) {
     organizers: [...reports.values()], assignment: chosen.map(item => ({ slug: item.slug, category: item.category, organizer: item.organizer, plan: status(item) })),
     quoteUsdPerXlm: usdc ? null : options.quoteUsdPerXlm, causes: plans.length,
     goalsExact: usdc ? plans.filter(plan => plan.goalExact).length : null, tokenMatches: plans.filter(plan => plan.tokenMatches).length, recurring: plans.filter(plan => plan.recurring).length,
-    withGeminiPhotos: plans.filter(plan => plan.imageSource === "photos").length, photosUploaded: plans.reduce((sum, plan) => sum + plan.uploads.length, 0),
+    photosUploaded: plans.reduce((sum, plan) => sum + plan.uploads.length, 0),
     catalogAccepted: plans.filter(plan => plan.catalogAccepted).length, inMemoryWrites: writes, networkWrites: 0 };
   const organizersReady = !online || [...reports.values()].every(report => report.resolved && (report.check?.enough ?? false));
   const ok = plans.every(plan => plan.catalogAccepted && plan.tokenMatches && plan.goalExact !== false) && organizersReady;
@@ -810,7 +810,7 @@ async function dryRun(options: SeedOptions, pack: CausePack) {
     console.log(`    title    ${plan.title}`);
     console.log(`    goal     ${plan.goalUsd} → ${usdc ? `${plan.goalUnits} USDC units (${plan.goalExact ? "exact" : "NOT EXACT"})` : `${plan.goalUnits} stroops at $${options.quoteUsdPerXlm}/XLM`} · fee ${plan.organizerFeeBps / 100}% · ${plan.recurring ? `recurring, ${c.terms.length} stages` : "one-time"} · funding ends ${plan.fundingDeadline}`);
     if (plan.recurring) for (const term of c.terms) console.log(`             stage "${term.title}" ${term.amountStroops} ${usdc ? "units" : "stroops"}, due ${new Date(Number(term.dueDate) * 1000).toISOString()}`);
-    console.log(`    photos   ${c.photoCount} ${plan.imageSource === "photos" ? `Gemini photos with alt (${plan.alts.length})` : "drawn covers"} · upload ${plan.uploads.map(file => `${file.file} ${file.type} ${file.sizeBytes} B`).join(", ")}`);
+    console.log(`    photos   ${c.photoCount} Gemini photos with alt (${plan.alts.length}) · upload ${plan.uploads.map(file => `${file.file} ${file.type} ${file.sizeBytes} B`).join(", ")}`);
     console.log(`             app finalize → ${plan.media.map(file => `${file.width}x${file.height} ${file.mimeType} ${file.sizeBytes} B`).join(", ")}`);
     console.log(`    metadata ${plan.metadataUri} · sha256 ${plan.metadataHash} · ${plan.metadataBytes} B`);
     console.log(`    create   creator=beneficiary=${c.config.creator} token=${c.config.token} deadline=${c.config.fundingDeadline} summary=${Buffer.byteLength(c.summary)} B`);
