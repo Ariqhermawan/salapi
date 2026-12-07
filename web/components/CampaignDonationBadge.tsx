@@ -5,8 +5,8 @@ import styles from "./CampaignDonationBadge.module.css";
 const COPY = {
   en: { donated: "Already donated", refunded: "Donation refunded" },
   id: { donated: "Sudah donasi", refunded: "Donasi dikembalikan" },
-  tl: { donated: "Nakapag-donate na", refunded: "Na-refund ang donasyon" },
-  vi: { donated: "Đã quyên góp", refunded: "Đã hoàn quyên góp" },
+  tl: { donated: "Nakapag-donate na", refunded: "Na-refund ang donation" },
+  vi: { donated: "Đã quyên góp", refunded: "Đã hoàn tiền quyên góp" },
 };
 export default function CampaignDonationBadge({ support }: { support?: CampaignSupport }) {
   const { locale } = useT();
