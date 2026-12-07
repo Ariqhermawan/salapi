@@ -130,7 +130,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/i18n/receive") return { receiveCopy };
       if (dependency === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };
       if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC, usdcPaymentRequestUri };
-      if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: async () => { throw Error("Preview must not read a real wallet"); }, enableWalletUsdc: async () => { throw Error("Preview must not change a real wallet"); } };
+      if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: async () => { throw Error("Preview must not read a real wallet"); }, enableWalletUsdc: async () => { throw Error("Preview must not change a real wallet"); },
+        // Receive reads the account (and, once it names a wallet, the USDC state) in one server action.
+        async receiveWalletState() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); const details = await options.receiveAccount(); if (details.ok && details.account.address) throw Error("Unexpected real wallet read"); return { details, usdc: null }; } };
       if (dependency === "@/lib/receive") return { receiveDestination, receiveShareData };
       if (dependency === "@/lib/receive-poster") return { drawReceivePoster: async () => null };
       if (dependency === "@/app/account-details-actions") return { accountDetails() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); return options.receiveAccount(); } };

@@ -117,7 +117,7 @@ test("malformed provider receipts are errors, not an apparently empty wallet", (
 });
 
 type Options = { preview?: boolean; configured?: boolean; adminConfigured?: boolean; authResult?: unknown; authThrow?: unknown;
-  clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown>;
+  clientThrow?: unknown; dbResult?: unknown; dbThrow?: unknown; fetchThrow?: unknown; response?: Response; records?: unknown[]; feeReceipts?: Record<string, unknown>; withdrawalGate?: Promise<void>;
   phase?: "off" | "preview" | "default"; valuationThrow?: unknown;
   /** This owner's usdc_grants transactions (hash → treasury), as readSalapiGrantTransactions answers them; a read that
    *  fails. The real reader has its own suite (wallet-activity-grant.test.mts). */
@@ -149,7 +149,7 @@ function valuationModule(calls: { valuations: unknown[] }, options: Options) {
 function setup(options: Options = {}) {
   const verifiedOwner = (options.authResult as { data?: { user?: { id?: string } } } | undefined)?.data?.user?.id ?? "authenticated-a";
   const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[],
-    vaults: [] as unknown[], grantReads: [] as unknown[] };
+    vaults: [] as unknown[], grantReads: [] as unknown[], order: [] as string[] };
   // The real vault registry and rollout switch (lib/server/vaultDeployments.ts currentVaultKey) for the same phase; the
   // phase is read as lib/server/vaultViewer.ts viewerRolloutPhase reads it (the harness cookie, else the switch).
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: options.phase ?? "off", SALAPI_USDC_ROLLOUT_OWNERS: options.owners ?? "" } });
@@ -161,8 +161,8 @@ function setup(options: Options = {}) {
     async maybeSingle() { if ("dbThrow" in options) throw options.dbThrow; return "dbResult" in options ? options.dbResult : { data: { public_key: address }, error: null }; } }, "query");
   const api = isolated<{ currentWalletActivity(cursor?: unknown, detail?: { hash: string; operationId: string; itemId: string }): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
-    "./walletActivityIdentity": { readActivityIdentities: async () => [] },
-    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
+    "./walletActivityIdentity": { readActivityIdentities: async () => { calls.order.push("identities"); return []; } },
+    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items, resolveActivityContextTitles: async () => (items: unknown) => items,
       // The real marking has its own suite (wallet-activity-context.test.mts); here only which vault it is given, and
       // that the page returns what it returns.
       markArchivedVaultRows: (items: WalletActivityItem[], vault: unknown) => { calls.vaults.push(vault);
@@ -171,7 +171,7 @@ function setup(options: Options = {}) {
     "./vaultViewer": { async viewerRolloutPhase() { if ("phaseThrow" in options) throw options.phaseThrow;
       return options.harnessPhase ?? registry.rollout.usdcRolloutPhase(); } },
     "./walletActivityMuxed": muxedActivity,
-    "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => items },
+    "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => { calls.order.push("withdrawals"); await options.withdrawalGate; calls.order.push("withdrawals-done"); return items; } },
     "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
       calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
@@ -553,6 +553,37 @@ test("outer fee-bump lookup is fixed-host, read-only and deduplicated across SAC
   assert.equal(screen.calls.network[1].init.method, "GET"); assert.equal(screen.calls.network[1].init.redirect, "error");
   const unavailable = await setup({ records: [joined], feeReceipts: { [outer]: Error("Isolated fee outage") } }).invoke();
   assert.equal(unavailable.ok, true); if (unavailable.ok) assert.ok(unavailable.items.every(item => item.fee.status === "unavailable"));
+});
+
+test("a confirmed fee-bump receipt is read once per instance; a failed read is asked again", async () => {
+  const outer = "c".repeat(64);
+  const joined = sacRecord([{ asset_type: "native", type: "transfer", from: address, to: other, amount: "1" }],
+    { transaction: transaction({ fee_charged: "0", fee_bump_transaction: { hash: outer } }) });
+  const feeReceipts: Record<string, unknown> = { [outer]: Error("Brief fee outage") };
+  const screen = setup({ records: [joined], feeReceipts });
+  const failed = await screen.invoke(); assert.equal(failed.ok, true); if (failed.ok) assert.equal(failed.items[0].fee.status, "unavailable");
+  assert.equal(screen.calls.network.length, 2);
+  feeReceipts[outer] = transaction({ hash: outer, fee_account: other, fee_charged: "321", inner_transaction: { hash } });
+  const first = await screen.invoke();
+  assert.equal(screen.calls.network.length, 4, "A failed receipt is never kept");
+  const again = await screen.invoke();
+  assert.equal(screen.calls.network.length, 5, "Only the history page is read again");
+  assert.ok(first.ok && again.ok); if (first.ok && again.ok) {
+    assert.deepEqual(again.items.map(item => item.fee), first.items.map(item => item.fee));
+    assert.equal(again.items[0].fee.status, "available");
+  }
+});
+
+test("names, titles, values and grants are read beside the withdrawal and tip labels, not after them", async () => {
+  let release!: () => void;
+  const withdrawalGate = new Promise<void>(resolve => { release = resolve; });
+  const screen = setup({ withdrawalGate });
+  const pending = screen.invoke();
+  for (let index = 0; index < 30; index++) await Promise.resolve();
+  assert.deepEqual(screen.calls.order, ["identities", "withdrawals"], "Identities start while the withdrawal labels are still pending");
+  assert.equal(screen.calls.grantReads.length, 1);
+  release(); const result = await pending;
+  assert.equal(result.ok, true); assert.deepEqual(screen.calls.order, ["identities", "withdrawals", "withdrawals-done"]);
 });
 
 test("fee-bump reads have a strict page request budget and never follow transaction links", async () => {

@@ -258,11 +258,15 @@ export default function NotificationsScreen() {
   const refreshArisan = arisanInbox.refresh;
   const handledArisanOwner = useRef<string | null>(null);
   const guest = walletActivity.status === "guest" && causeReports.status === "guest" && arisanStatus === "guest";
-  const loading = walletActivity.status === "loading" || causeReports.status === "loading" || arisanStatus === "loading";
+  const statuses = [walletActivity.status, causeReports.status, arisanStatus];
+  // Each section shows as soon as its own read arrives: the page waits on nothing but the first answer, and the
+  // loading line stays under the rows until the last one is in.
+  const loading = statuses.every(status => status === "loading");
+  const pending = statuses.some(status => status === "loading");
   const owners = [walletActivity.value?.ownerId, causeReports.value?.ownerId, arisanValue?.ownerId, causeNotices?.ownerId].filter((value): value is string => Boolean(value));
   const ownerMismatch = new Set(owners).size > 1;
-  const statuses = [walletActivity.status, causeReports.status, arisanStatus];
-  const authMismatch = statuses.some(status => status === "guest") && !statuses.every(status => status === "guest");
+  const settled = statuses.filter(status => status !== "loading");
+  const authMismatch = settled.some(status => status === "guest") && !settled.every(status => status === "guest");
   const unavailable = statuses.includes("unavailable") || ownerMismatch || authMismatch;
   useEffect(() => {
     const inbox = arisanValue;
@@ -294,10 +298,11 @@ export default function NotificationsScreen() {
   const groups = notificationGroups(entries, locale as Locale, copy.today, copy.earlier);
   // A notice since the last visit carries a dot; opening the inbox is the visit (source Notifications12, `unseen`).
   // The baseline is read once per account, before this visit marks everything seen.
+  // The baseline is taken from the first section that arrives; the visit is marked only once every section is in.
   const owner = !guest && !loading && !unavailable && owners.length ? owners[0] : null;
   const seenAt = useMemo(() => owner ? readInboxMark(owner).seenAt : null, [owner]);
   const newest = newestNotice(entries.map(entry => entry.createdAt));
-  useEffect(() => { if (owner) markInboxSeen(owner, newest); }, [owner, newest]);
+  useEffect(() => { if (owner && !pending) markInboxSeen(owner, newest); }, [owner, pending, newest]);
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
   return <div className={styles.screen}>
@@ -312,7 +317,7 @@ export default function NotificationsScreen() {
         {unavailable ? <p className={styles.error} role="alert">
           {copy.unavailable} <button type="button" onClick={refresh}>{copy.retry}</button>
         </p> : null}
-        {!groups.length && !unavailable ? <section className={styles.empty}>
+        {!groups.length && !unavailable && !pending ? <section className={styles.empty}>
           <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
           <h2>{copy.emptyTitle}</h2>
           <p>{copy.emptyHelp}</p>
@@ -334,6 +339,7 @@ export default function NotificationsScreen() {
             </li>;
           })}</ul>
         </section>)}
+        {pending && !unavailable ? <p className={styles.loading} role="status">{copy.loading}</p> : null}
       </>}
     </div>
   </div>;
