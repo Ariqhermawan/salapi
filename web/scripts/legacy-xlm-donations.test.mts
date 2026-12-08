@@ -8,6 +8,7 @@ import { campaignError, campaignId, campaignStruct, parseCampaignConfig, proofHa
 import * as money from "../lib/campaign-money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
+import { d4CampaignDisplayTitle } from "../lib/d4-campaign-title.ts";
 import { campaignDiscoveryView, d4CampaignStatus, d4CardStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation } from "../lib/campaign-discovery.ts";
 import { parseRecurringCampaign, parseRecurringCreateInput, parseXlmStroops, recurringCampaignId, recurringConfigArgs,
   recurringProofFileHash, recurringStageArgs, recurringStageRefundable, type RecurringCampaign } from "../lib/recurring-campaign.ts";
@@ -457,6 +458,7 @@ function campaignScreenRequire(state: ReturnType<typeof hooks>, locale: Locale, 
       if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/lib/campaign-money") return money;
       if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation, CAUSES_CATALOG_PATH: "/causes" };
+      if (name === "@/lib/d4-campaign-title") return { d4CampaignDisplayTitle };
       if (name === "@/lib/i18n/legacy-xlm-donations") return legacyXlmCopy;
       if (name === "@/lib/money") return { formatIllustrativeUsd };
       if (name === "@/lib/format-stroops") return { formatStroops };

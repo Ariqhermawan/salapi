@@ -33,12 +33,12 @@ import type { Locale } from "@/lib/i18n/config";
 import { vaultCampaignMedia } from "@/lib/vault-campaign-media";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { CAUSES_CATALOG_PATH, d4CampaignStatusPresentation } from "@/lib/campaign-discovery";
+import { d4CampaignDisplayTitle } from "@/lib/d4-campaign-title";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { campaignDonorBadge } from "@/lib/ui/testnet-donor";
 import { circlesCopy } from "@/lib/i18n/revamp-circles";
-import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { SEED_CIRCLES } from "@/lib/circles/seed";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import CampaignDonationBadge from "@/components/CampaignDonationBadge";
@@ -78,9 +78,6 @@ const group: CSSProperties = { display: "grid", gap: 10 };
 const wordBreak: CSSProperties = { overflowWrap: "anywhere", fontFamily: T.fontMono, fontSize: 11 };
 const stamp = (seconds: string) => `${new Date(Number(seconds) * 1000).toLocaleString("en-GB", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC`;
 const safeProof = (url: string) => { const local = previewEvidenceUrl(url); if (local) return local; try { return publicProofUrl(url); } catch { return null; } };
-function campaignDisplayTitle(campaign: Pick<Campaign, "title">, circleId: string | undefined, locale: Locale) {
-  return circleId ? circleDisplayTitle(circleId, locale) ?? campaign.title : campaign.title;
-}
 type State = Awaited<ReturnType<typeof campaignState>>;
 type Result = Awaited<ReturnType<typeof campaignCreate>>;
 type CampaignConfirmationRequest =
@@ -205,7 +202,7 @@ function CreateCampaign({ run, busy, onPreviewCreate, initialCreate = false, sta
 
 function CampaignCard({ c, circleId, viewer, now, run, busy, detail, onPreviewUpdate, onOpenDonation, saved, saveBusy, saveMessage, onSave, donationsClosed = false }: { c: Campaign; circleId?: string; viewer: string | null; now: bigint; run: Run; busy: boolean; detail: boolean; onPreviewUpdate: (campaign: Campaign) => boolean; onOpenDonation: (campaign: Campaign, amount: string) => void; saved: boolean; saveBusy: boolean; saveMessage: string; onSave: () => void; donationsClosed?: boolean }) {
   const { locale } = useT();
-  const displayTitle = campaignDisplayTitle(c, circleId, locale);
+  const displayTitle = d4CampaignDisplayTitle(c, circleId, locale);
   const donorCopy = circlesCopy(locale);
   const donorBadge = campaignDonorBadge(c, viewer, isLocalPreview);
   const photoCopy = campaignDiscoveryCopy(locale);
@@ -698,7 +695,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       ? state.campaigns.find(item => item.id === request.campaignId) : undefined;
     const linkedCircleId = campaign && state && "circleLinks" in state ? state.circleLinks?.[campaign.id] : undefined;
     const donation = request.kind === "donate" && campaign ? {
-      campaignId: campaign.id, title: campaignDisplayTitle(campaign, linkedCircleId, locale),
+      campaignId: campaign.id, title: d4CampaignDisplayTitle(campaign, linkedCircleId, locale),
       amountStroops: request.amountStroops,
       creatorCutBps: campaign.config.creator_cut_bps, beneficiaryWallet: campaign.config.beneficiary,
       ownerId: identity.status === "verified" ? identity.ownerId : null,
@@ -808,7 +805,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   const donationAmountCircleId = donationAmountCampaign && state?.ok && "circleLinks" in state
     ? state.circleLinks?.[donationAmountCampaign.id] : undefined;
   const donationAmountTitle = donationAmountCampaign
-    ? campaignDisplayTitle(donationAmountCampaign, donationAmountCircleId, locale) : "";
+    ? d4CampaignDisplayTitle(donationAmountCampaign, donationAmountCircleId, locale) : "";
   function continueDonationReview() {
     if (!donationAmountCampaign) return;
     try {

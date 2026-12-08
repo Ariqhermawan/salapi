@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
 import { canonicalDonorCampaignId, campaignDonorCursor } from "../lib/campaign-donor.ts";
+import { isInternalD4Campaign } from "../lib/campaign-discovery.ts";
 
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -34,6 +35,7 @@ function creatorDependencies(read: Read) {
     if (name === "server-only") return {};
     if (name === "@/app/campaign-actions") return { publicCampaignState: read };
     if (name === "@/lib/server/publicCatalogSnapshot") return snapshot;
+    if (name === "@/lib/campaign-discovery") return { isInternalD4Campaign };
     throw new Error(`Unexpected dependency ${name}`);
   } });
   return { "@/lib/server/d4CreatorCampaigns": d4, "@/lib/server/publicCatalogSnapshot": snapshot };

@@ -55,6 +55,7 @@ export const CAMPAIGN_DISCOVERY_COPY = {
   "Older causes could not load. Try again.": ["Hindi ma-load ang mga lumang fundraiser. Subukan ulit.", "Galang dana lama gagal dimuat. Coba lagi.", "Chưa tải được các mục đích cũ hơn. Vui lòng thử lại."],
   "Browse examples": ["Tingnan ang mga sample", "Lihat contoh", "Xem ví dụ"],
   "Testnet causes": ["Mga fundraiser sa Testnet", "Galang dana Testnet", "Các mục đích Testnet"],
+  "Testnet cause": ["Fundraiser sa Testnet", "Galang dana Testnet", "Mục đích Testnet"],
   "Loading Testnet causes": ["Nilo-load ang mga fundraiser sa Testnet", "Memuat galang dana Testnet", "Đang tải các mục đích Testnet"],
   "Recurring causes": ["Mga paulit-ulit na fundraiser", "Galang dana berulang", "Các mục đích định kỳ"],
   "Examples": ["Mga sample", "Contoh", "Ví dụ"],
