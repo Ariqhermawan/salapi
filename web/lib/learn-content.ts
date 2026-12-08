@@ -43,7 +43,7 @@ const COPY: Record<Locale, Copy> = {
     intro: ["Pelajari","Aturan jelas. Langkah lebih yakin.","Tiga panduan singkat untuk Testnet saat ini."," menit baca"],
     titles: ["Donasi dengan jelas.","Menabung bersama, aturan jelas.","Tujuan tabunganmu sendiri."],
     fund: ["Pilih tujuan dan baca syarat sebelum menyumbang.",
-      "Galang dana baru berjalan di Cause v2. Setiap galang dana menyimpan donasi di escrow sendiri dan mengunci penerima, biaya penggalang 0–5%, serta tenggat saat diluncurkan. Setiap donasi juga sudah termasuk 1% untuk Disaster Vault dan 1% untuk Salapi. Jaringan saat ini memakai XLM Stellar Testnet tanpa nilai uang.",
+      "Galang dana baru berjalan di Cause v2. Setiap galang dana menyimpan donasi di escrow sendiri dan mengunci penerima, bagian penggalang dana 0–5%, serta tenggat saat diluncurkan. Setiap donasi juga sudah termasuk 1% untuk Disaster Vault dan 1% untuk Salapi. Jaringan saat ini memakai XLM Stellar Testnet tanpa nilai uang.",
       "Bukti dibuka setelah target tercapai atau tenggat lewat. Tiga donatur berbeda memberi nilai, dan nilai ketiga menyetujuinya. Tahap yang disetujui dicairkan berurutan ke penerima yang ditetapkan saat peluncuran. Nilai tidak membuktikan bantuan nyata sudah sampai.",
       "Disaster Vault bersama memiliki aturan berbeda: dua dari tiga guardian menyetujui proposal, dilanjutkan waktu tunggu 20 ledger dan batas 24 jam yang diperiksa ulang saat eksekusi. Key Testnet dikelola layanan.",
       "Jika bukti tidak diunggah atau disetujui tepat waktu, donatur mengklaim kembali bagiannya dari tahap yang belum dicairkan, termasuk biaya; tahap yang sudah dicairkan bersifat final. Refund tidak otomatis dan tidak mencakup biaya jaringan. Galang dana lama diselesaikan menurut aturan awalnya."],

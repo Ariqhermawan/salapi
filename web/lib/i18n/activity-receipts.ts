@@ -50,7 +50,7 @@ const copy = {
   yourWallet: ["Your wallet", "Wallet mo", "Wallet kamu", "Ví của bạn"],
   disasterVault: ["Disaster Vault", "Disaster Vault", "Disaster Vault", "Disaster Vault"],
   causeReceives: ["Cause receives", "Matatanggap ng cause", "Diterima galang dana", "Mục đích nhận được"],
-  organizerFee: ["Organizer fee · {percent}", "Organizer fee · {percent}", "Biaya penggalang · {percent}", "Phí người tổ chức · {percent}"],
+  organizerFee: ["Organizer fee · {percent}", "Organizer fee · {percent}", "Bagian penggalang dana · {percent}", "Phí người tổ chức · {percent}"],
   vaultFee: ["Disaster Vault · 1%", "Disaster Vault · 1%", "Disaster Vault · 1%", "Disaster Vault · 1%"],
   platformFee: ["Platform fee · 1%", "Platform fee · 1%", "Biaya platform · 1%", "Phí nền tảng · 1%"],
   total: ["Total", "Kabuuan", "Total", "Tổng cộng"],
