@@ -3,7 +3,9 @@ import type { CauseV1RatingReview } from "./cause-v1-rating-reviews";
 import type { RatingTotals } from "./organizer-rating";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
-  version: "v1" | "v2";
+  version: "v1" | "v2" | "v3";
+  /** The deployment's token: v3 is USDC, v1 and v2 XLM. Absent from an older server: XLM. */
+  asset?: "XLM" | "USDC";
   // Null when the recorded USD goal no longer matches the on-chain goal, which
   // is the only case where a cause's goal is shown in XLM instead of USD.
   goalUsdCents: number | null;
@@ -17,7 +19,9 @@ export type PublicCauseOrganizer = {
   rating: { figure: string | null; count: number } | null;
   /** `reviews`: Cause v1 written reviews. `v2Reviews`: one row per app-confirmed Cause v2 rating, with its optional
    *  comment (lib/cause-v2-reviews.ts); null when they could not be read, absent from an older server. */
-  profile?: { partial: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null; v2Reviews?: OrganizerReview[] | null } | null;
+  /** `partial`: not every cause is shown (over the cap, or a deployment could not be read), so no overall rating.
+   *  `degraded`: a deployment could not be read [C11]; the screen offers Retry and the answer is never cached. */
+  profile?: { partial: boolean; degraded?: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null; v2Reviews?: OrganizerReview[] | null } | null;
   /** The organizer's public profile photo (`/api/public/account-photo/<wallet>?v=…`), or null for initials. */
   photoUrl?: string | null;
 };

@@ -161,7 +161,8 @@ test("Cause v2 detail and profiles reuse verified story and signed-in reporting"
   assert.match(detail, /<CausePosterSheet open=\{sharing\}/);
   assert.match(posterSheet, /shareCausePoster\(blob\.current, fileName, text\)/);
   assert.match(source("../lib/cause-poster.ts"), /navigator\.share/);
-  assert.match(organizer, /reportId: cause\.version === "v2" \? `v2-\$\{cause\.id\}`/);
+  // v2 and v3 report their own route id (`v2-5`, `v3-5`), Cause v1 its bare id [C11].
+  assert.match(organizer, /const id = cause\.version === "v1" \? cause\.id : `\$\{cause\.version\}-\$\{cause\.id\}`;[\s\S]*?reportId: id,/);
   assert.match(reports, /publicCauseV2ReportTarget\(campaignId, causeDeployment\(causeReportDeployment\(causeId\)\)\)/);
   assert.match(reports, /publicCauseV1PublishedDetail\(campaignId\)/);
   assert.match(v1Detail, /export function CauseV1Sheet/);

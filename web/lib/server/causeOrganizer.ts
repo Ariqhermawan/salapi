@@ -32,12 +32,12 @@ let pending = 0;
 let pendingPeek = 0;
 
 /**
- * Every pinned deployment whose causes this profile can link to. v3 joins (after PR-05 gives it routes) only together
- * with per-deployment failure isolation [C11]; DESIGN PR-17.
+ * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM) and v3 (USDC). v3 joins
+ * together with per-deployment failure isolation in readProfile [C11]; DESIGN PR-17.
  */
 function organizerDeployments(): OrganizerDeployment[] {
   return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
-    deployment.key === "v1" || deployment.key === "v2");
+    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3");
 }
 
 async function verifyCauses(wallet: string, deployment: OrganizerDeployment, publications: Publication[]): Promise<VerifiedCauses> {
@@ -64,7 +64,7 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
       if (!projected?.ratings) return null;
       const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents, fundingDeadline, donorCount, ratings } = projected;
       return {
-        version, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
+        version, asset: deployment.asset, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
         fundingDeadline, donorCount, ratings,
         proofDocumented: cause.stages.some(stage => !!stage.proofHash && (stage.approved || stage.released)),
       } satisfies OrganizerCause;
@@ -79,32 +79,31 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
 
 /**
  * The organizer's history across every pinned deployment with organizer routes (an unpinned one is skipped, never a
- * failure), each verified with its own token check. Any failed read, in the database or on Stellar, makes the profile
- * unavailable (Retry), exactly as before the registry: while only the XLM pair is read, nothing users see changes
- * (DESIGN PR-04 "Dark"). [C11] Isolating failures per deployment (a failed one marks the profile `partial` and the
- * rest still renders) lands with the PR that adds v3 to organizerDeployments(), together with keeping Retry on such a
- * degraded profile and keeping it out of the edge cache.
+ * failure), each verified with its own token check. [C11] Each deployment is read on its own: a failed read, in the
+ * database or on Stellar, drops only that deployment and marks the profile `degraded` (and so `partial`: no overall
+ * rating, Retry kept, never cached). Only when every deployment fails is the profile unavailable, as before.
  */
 async function readProfile(wallet: string) {
   const deployments = organizerDeployments();
-  const published = await Promise.all(deployments.map(deployment =>
+  const published = await Promise.allSettled(deployments.map(deployment =>
     readPublishedOrganizerCauses(deployment.contractId!, wallet, MAX_CAUSES + 1)));
-  const partial = published.reduce((count, page) => count + page.count, 0) > MAX_CAUSES;
-  const selected = published.flatMap((page, index) => page.rows.map(row => ({ index, row })))
+  const pages = published.map(result => result.status === "fulfilled" ? result.value : null);
+  // ponytail: counts published rows, unlisted ones included, so an organizer just over the cap may read partial early.
+  const overCap = pages.reduce((count, page) => count + (page?.count ?? 0), 0) > MAX_CAUSES;
+  const selected = pages.flatMap((page, index) => page?.rows.map(row => ({ index, row })) ?? [])
     .sort((a, b) => b.row.publishedAt - a.row.publishedAt).slice(0, MAX_CAUSES);
-  const results = await Promise.allSettled(deployments.map((deployment, index) =>
-    verifyCauses(wallet, deployment, selected.filter(value => value.index === index).map(value => value.row))));
-  const verified: VerifiedCauses[] = [];
-  for (const result of results) {
-    if (result.status === "rejected") return null;
-    verified.push(result.value);
-  }
+  const results = await Promise.allSettled(deployments.map((deployment, index) => pages[index]
+    ? verifyCauses(wallet, deployment, selected.filter(value => value.index === index).map(value => value.row))
+    : Promise.reject(new Error("Published causes are unavailable."))));
+  const verified = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
+  if (deployments.length > 0 && verified.length === 0) return null;
+  const degraded = verified.length < deployments.length;
   const causes = verified.flatMap(result => result.causes)
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
   // Written reviews are read only for the profile scope (profileReviews), never for the summary a cause page's
   // organizer row or the Home peek asks for.
-  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial };
+  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded };
 }
 
 /** The profile's written reviews: Cause v1 rows and Cause v2 comments, for rated causes only. A failed read is null
@@ -185,7 +184,8 @@ function baseOrganizer(wallet: string, peek: boolean): Promise<PublicCauseOrgani
   const entry = {
     expiresAt: Infinity,
     result: readOrganizer(wallet).catch(() => unavailable).then(result => {
-      if (result.profile) entry.expiresAt = Date.now() + CACHE_MS;
+      // A degraded profile (a deployment failed to read) is not kept, so the next visit or Retry reads again [C11].
+      if (result.profile && !result.profile.degraded) entry.expiresAt = Date.now() + CACHE_MS;
       else cache.delete(wallet);
       return result;
     }).finally(() => { pending--; if (peek) pendingPeek--; }),
