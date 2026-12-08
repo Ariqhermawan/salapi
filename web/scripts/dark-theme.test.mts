@@ -309,3 +309,37 @@ test("no rule pairs a theme colour with a fixed one that stays in Light", () => 
   }
   assert.deepEqual(found, []);
 });
+
+// A var(--sl-*) that no file defines quietly takes its Light fallback in both themes: the legacy D3 header's
+// var(--sl-bg, #f7f7f7) stayed light grey in Dark under its white title.
+function sourceFiles(dir: URL): URL[] {
+  return readdirSync(dir).flatMap(name => {
+    const url = new URL(name, dir);
+    if (statSync(url).isDirectory()) return name === "node_modules" ? [] : sourceFiles(new URL(`${name}/`, dir));
+    return /\.(css|tsx?)$/.test(name) ? [url] : [];
+  });
+}
+const SIZE_TOKENS = new Set(["--sl-top-bar-h"]); // a measured size with its own fallback, not a theme colour
+test("every --sl-* token a file reads is defined somewhere", () => {
+  const files = ["../app/", "../components/", "../lib/"].flatMap(dir => sourceFiles(new URL(dir, import.meta.url)));
+  const sources = files.map(url => [url, readFileSync(url, "utf8")] as const);
+  const defined = new Set(sources.flatMap(([, src]) => [...src.matchAll(/["']?(--sl-[a-z0-9-]+)["']?\s*:/g)].map(m => m[1])));
+  const missing = sources.flatMap(([url, src]) => [...src.matchAll(/var\((--sl-[a-z0-9-]+)/g)]
+    .filter(m => !defined.has(m[1]) && !SIZE_TOKENS.has(m[1])).map(m => `${url.pathname.split("/web/")[1]}: ${m[1]}`));
+  assert.deepEqual(missing, []);
+});
+
+// Inline styles escape the CSS sweep above: these screens drew white panels and navy text in Dark until they moved to tokens.
+const INLINE_SWEPT: Record<string, RegExp[]> = {
+  "../app/docs/page.tsx": [],
+  "../components/LegacyD3Settlement.tsx": [/#b8c8ff/g], // the review box's blue edge, visible on both cards
+  "../components/screens/RecurringCampaignScreen.tsx": [],
+};
+test("swept screens type no theme colour in their inline styles", () => {
+  for (const [file, kept] of Object.entries(INLINE_SWEPT)) {
+    let body = read(file);
+    for (const allowed of kept) body = body.replace(allowed, "");
+    const left = body.match(/["'\s(]#[0-9a-f]{3,8}\b|["']white["']/gi) ?? [];
+    assert.deepEqual(left, [], file);
+  }
+});

@@ -62,9 +62,9 @@ const PROOF_COPY = {
 } as const;
 
 const field: React.CSSProperties = { display: "grid", gap: 6, fontSize: 13, fontWeight: 650 };
-const input: React.CSSProperties = { width: "100%", border: `1px solid ${T.hairline}`, borderRadius: 10, padding: 11, font: "inherit", boxSizing: "border-box", background: "white" };
+const input: React.CSSProperties = { width: "100%", border: `1px solid ${T.hairline}`, borderRadius: 10, padding: 11, font: "inherit", boxSizing: "border-box", background: "var(--sl-surface)" };
 const grid: React.CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))" };
-const panel: React.CSSProperties = { border: `1px solid ${T.hairline}`, borderRadius: 14, padding: 16, display: "grid", gap: 12, background: "white" };
+const panel: React.CSSProperties = { border: `1px solid ${T.hairline}`, borderRadius: 14, padding: 16, display: "grid", gap: 12, background: "var(--sl-surface)" };
 const small: React.CSSProperties = { color: T.ink60, fontSize: 13, lineHeight: 1.5 };
 
 function previewState(id = "", fixture: RecurringCampaignFixture = "funding"): ViewState {
@@ -236,7 +236,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
       <h1 style={{ margin: 0, fontSize: "clamp(26px, 6vw, 38px)", letterSpacing: "-.04em" }}>{standaloneCreate ? copy.create : copy.heading}</h1>
       <p style={{ ...small, margin: 0 }}>{copy.intro}</p>
       <p style={{ ...small, margin: 0 }}>{xlm.dollarsOnly ? dollarWords.balanceNote : copy.balanceNote}</p>
-      {isLocalPreview && <p role="status" style={{ borderRadius: 10, padding: 12, background: "#f1f6ff", margin: 0 }}>{copy.local}</p>}
+      {isLocalPreview && <p role="status" style={{ borderRadius: 10, padding: 12, background: "var(--sl-tint)", margin: 0 }}>{copy.local}</p>}
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         <Link href="/campaigns?mode=recurring" style={{ color: T.action }}>{copy.heading}</Link>
         <Link href="/campaigns?mode=testnet" style={{ color: T.action }}>{copy.regular}</Link>
@@ -273,7 +273,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
         <fieldset style={{ ...panel, padding: 12 }}><legend style={{ padding: "0 6px", fontWeight: 700 }}>{copy.reviewers}</legend>
           <div style={grid}>{reviewers.map((address, index) => <label key={index} style={field}>{text.reviewerNumber.replace("{number}", String(index + 1))}<input style={input} value={address} onChange={e => setReviewers(values => values.map((item, i) => i === index ? e.target.value : item))} disabled={locked} autoCapitalize="characters" /></label>)}</div>
         </fieldset>
-        {error && <p role="alert" style={{ color: "#b42318", margin: 0 }}>{error}</p>}
+        {error && <p role="alert" style={{ color: "var(--sl-danger)", margin: 0 }}>{error}</p>}
         {isLocalPreview ? <p style={small}>{text.localSubmitNotice}</p>
           : <Btn disabled={locked} loading={busy} onClick={create}>{copy.review}</Btn>}
       </>}
@@ -300,7 +300,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
         <strong aria-label={copy.state}>{stateLabel}</strong>
       </div>
       <p style={{ ...small, margin: 0 }}>{copy.fundingClose}: {timestamp(campaign.config.funding_deadline, locale)} · {copy.finalReview}: {timestamp(campaign.config.review_deadline, locale)}</p>
-      <div style={{ ...panel, background: "#fafafa" }}><strong>{copy.stages}</strong>
+      <div style={{ ...panel, background: "var(--sl-surface-alt)" }}><strong>{copy.stages}</strong>
         {campaign.stages.map((stage, index) => {
           const isCurrent = index === campaign.current_stage;
           const stageStatus = stage.released ? copy.released : isCurrent && campaign.state === "PendingProof" ? copy.pending
@@ -310,7 +310,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><strong>{copy.stage} {index + 1} · {stageStatus}</strong><span>{copy.due}: {timestamp(stage.due_date, locale)}</span></div>
             {xlm.dollarsOnly ? <div>{copy.funded}: {xlm.now(stage.funded)} / {xlm.now(stage.amount)}</div>
               : <div>{copy.funded}: {formatStroops(stage.funded)} / {formatStroops(stage.amount)} Testnet XLM</div>}
-            <div role="progressbar" aria-label={`${copy.stage} ${index + 1} funding`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ height: 8, borderRadius: 99, background: "#e9edf4", overflow: "hidden" }}><span style={{ display: "block", width: `${percent}%`, height: "100%", background: T.action }} /></div>
+            <div role="progressbar" aria-label={`${copy.stage} ${index + 1} funding`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ height: 8, borderRadius: 99, background: "var(--sl-fill)", overflow: "hidden" }}><span style={{ display: "block", width: `${percent}%`, height: "100%", background: T.action }} /></div>
           </div>;
         })}
       </div>
@@ -319,8 +319,8 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
       <p style={{ ...small, margin: 0 }}>{copy.reviewersList}: {campaign.config.approvers.join(" · ")}</p>
       {campaign.proofHash && <div style={panel}><strong>{copy.proof} · {copy.stage} {campaign.current_stage + 1}</strong><code style={{ overflowWrap: "anywhere" }}>{campaign.proofHash}</code><a href={campaign.proofUrl} target="_blank" rel="noreferrer">{campaign.proofUrl}</a><p style={{ ...small, margin: 0 }}>{copy.approvals}: {campaign.approvals.length} / 2</p></div>}
 
-      {fundingOpen && closed && <div role="status" data-testid="legacy-xlm-closed" style={{ ...panel, gap: 8, background: "#fafafa" }}>
-        <span style={{ justifySelf: "start", borderRadius: 999, padding: "2px 10px", background: "#eef1f5", color: T.ink, fontSize: 12, fontWeight: 600 }}>{closed.chip}</span>
+      {fundingOpen && closed && <div role="status" data-testid="legacy-xlm-closed" style={{ ...panel, gap: 8, background: "var(--sl-surface-alt)" }}>
+        <span style={{ justifySelf: "start", borderRadius: 999, padding: "2px 10px", background: "var(--sl-fill)", color: T.ink, fontSize: 12, fontWeight: 600 }}>{closed.chip}</span>
         <p style={{ ...small, margin: 0 }}>{closed.notice}</p>
         <Link href={CAUSES_CATALOG_PATH} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, justifySelf: "start", color: T.action, fontWeight: 600 }}>{closed.browse}</Link>
       </div>}
@@ -335,7 +335,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
         {creatorCanProve && <div style={panel}><label style={field}>{PROOF_COPY[locale].file}<input style={input} type="file" accept="image/*,.pdf" onChange={event => void hashProofFile(event.currentTarget.files?.[0])} disabled={locked} /></label>
           {proofFile?.status === "hashing" && <p role="status" style={small}>{PROOF_COPY[locale].hashing}</p>}
           {proofFile?.status === "ready" && <p role="status" style={small}>{PROOF_COPY[locale].ready(proofFile.name)}</p>}
-          {proofFile?.status === "failed" && <p role="alert" style={{ ...small, color: "#b42318" }}>{PROOF_COPY[locale].failed}</p>}
+          {proofFile?.status === "failed" && <p role="alert" style={{ ...small, color: "var(--sl-danger)" }}>{PROOF_COPY[locale].failed}</p>}
           <label style={field}>{copy.proofHash}<input style={input} value={proof.hash} onChange={e => { proofFileRevision.current++; setProofFile(null); setProof(value => ({ ...value, hash: e.target.value })); }} disabled={locked} /></label>
           <label style={field}>{copy.proofUrl}<input style={input} type="url" value={proof.url} onChange={e => setProof(value => ({ ...value, url: e.target.value }))} disabled={locked} /></label>
           <p style={{ ...small, margin: 0 }}>{PROOF_COPY[locale].publicUrl}</p>
@@ -348,7 +348,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
         {canCloseEmpty && !isLocalPreview && <Btn kind="secondary" disabled={locked} onClick={() => void prepare({ kind: "close_empty", campaignId: `r${campaign.id}` }, recurringCampaignCloseEmpty)}>{copy.close}</Btn>}
       </div>}
       {!viewer && !isLocalPreview && <p style={small}>{closed ? closed.recurringGuest : copy.guest} <Link href={`/signin?next=${encodeURIComponent(`/campaigns?id=r${campaign.id}`)}`} style={{ color: T.action }}>{text.signIn}</Link></p>}
-      {error && <p role="alert" style={{ color: "#b42318", margin: 0 }}>{error}</p>}
+      {error && <p role="alert" style={{ color: "var(--sl-danger)", margin: 0 }}>{error}</p>}
     </Card>}
 
     {done && <Card style={{ ...panel, marginTop: 12 }}><strong>{text.transactionConfirmed}</strong><a href={done.link} target="_blank" rel="noreferrer">{text.viewTransaction}</a>
@@ -358,7 +358,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
     {dialog && <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={copy.confirm} style={{ position: "fixed", inset: 0, zIndex: 100, display: "grid", placeItems: "center", background: "rgba(11,18,32,.55)", padding: 20 }}>
       <Card style={{ ...panel, width: "min(100%, 430px)", maxHeight: "calc(100dvh - 40px)", overflow: "auto" }}><span style={{ color: T.ink60, fontSize: 12 }}>{copy.testnet}</span><h2 style={{ margin: 0 }}>{copy.confirm}</h2><p style={{ ...small, overflowWrap: "anywhere", margin: 0 }}>{dialog.label}</p>
         {xlm.dollarsOnly ? null : <p style={{ ...small, margin: 0 }}>{copy.fee}: {formatStroops(dialog.fee)} Testnet XLM</p>}<p style={{ ...small, margin: 0 }}>{text.reviewExpiry}</p>
-        {error && <p role="alert" style={{ color: "#b42318" }}>{error}</p>}
+        {error && <p role="alert" style={{ color: "var(--sl-danger)" }}>{error}</p>}
         <Btn disabled={locked} loading={busy} onClick={() => void confirm()}>{copy.confirmButton}</Btn><Btn kind="secondary" disabled={locked} onClick={cancel}>{copy.cancel}</Btn>
       </Card>
     </div>}
