@@ -74,9 +74,10 @@ export async function generateViewport(): Promise<Viewport> {
     // Android 3-button nav). Without it, the bottom nav labels get clipped
     // by the system bar on Android.
     viewportFit: "cover",
-    // Intentionally do NOT lock max-scale or user-scalable=false:
-    // both fail Lighthouse a11y because they disable pinch-zoom for low-vision
-    // users. The PWA shell still feels app-like without zoom locked.
+    // Owner decision (8 Dec 2026): the app must not pinch- or double-tap-zoom, like a native app.
+    // Known cost: Lighthouse a11y flags it, and iOS Safari ignores both and zooms anyway.
+    maximumScale: 1,
+    userScalable: false,
   };
 }
 
