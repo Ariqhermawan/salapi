@@ -47,6 +47,8 @@ test("avatar CSP permits only Google image domains and the configured storage or
   assert.match(csp, /script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
   assert.doesNotMatch(csp.split("; ").find(source => source.startsWith("script-src"))!, /unsafe-inline|unsafe-eval/);
   assert.match(csp, /frame-ancestors 'self'/);
+  // Cause and proof videos play from Storage; Create previews a picked video from a blob: URL (default-src blocked both).
+  assert.equal(csp.split("; ").find(source => source.startsWith("media-src")), "media-src 'self' blob: https://project-id.supabase.co");
 });
 
 test("Sumsub camera and iframe access is limited to the KYC route and provider origin", async () => {

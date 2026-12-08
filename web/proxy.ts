@@ -91,6 +91,8 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gis("client")}${analyticsSources("script")}${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com${gis("style")}`,
     `img-src 'self' data: blob: https://googleusercontent.com https://*.googleusercontent.com${storageOrigin ? " " + storageOrigin : ""}${analyticsSources("img")}`,
+    // Cause and proof videos play from Supabase Storage, and Create previews a chosen video from a blob: URL.
+    `media-src 'self' blob:${storageOrigin ? " " + storageOrigin : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
     `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
     "worker-src 'self' blob:",

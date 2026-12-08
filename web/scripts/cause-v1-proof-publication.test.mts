@@ -174,6 +174,71 @@ test("confirmed proof publication verifies its immutable URL, retries safely, an
     "retry verifies the existing immutable object without uploading it again");
 });
 
+test("a video beneficiary proof is kept byte for byte, stays private, then publishes as the same video", async () => {
+  const h = harness();
+  const publicImages = await Promise.all(["#f00", "#0f0", "#00f"].map(image));
+  const video = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42", "ascii"), Buffer.alloc(32, 7)]);
+  const publicPlans = publicImages.map((bytes, index) => ({ path: stagePath("public", index, "image/png"),
+    type: "image/png", size: bytes.length, kind: "image" }));
+  const proofPlan = { path: `drafts/${owner}/${draftId}/00000009-0000-4000-8000-000000000009.mp4`, type: "video/mp4",
+    size: video.length, kind: "proof" };
+  publicPlans.forEach((plan, index) => h.objects.get(publicBucketName)!.set(plan.path, { bytes: publicImages[index], type: plan.type }));
+  h.objects.get(privateBucketName)!.set(proofPlan.path, { bytes: video, type: proofPlan.type });
+  h.row.public_media = publicPlans;
+  h.row.beneficiary_proofs = [proofPlan];
+  const finalized = await h.api.finalizeCauseV1Media(owner, draftId, 0);
+  assert.equal(finalized.ok, true, finalized.error);
+
+  const proof = (h.row.beneficiary_proofs as Array<Record<string, unknown>>)[0];
+  assert.equal(proof.mimeType, "video/mp4");
+  assert.match(String(proof.path), /\.mp4$/);
+  assert.match(String(proof.privatePath), /\.mp4$/);
+  const stored = h.objects.get(privateBucketName)!.get(String(proof.privatePath));
+  assert.ok(stored && stored.bytes.equals(video), "the video is stored exactly as uploaded");
+  assert.equal(stored.type, "video/mp4");
+  assert.equal(h.objects.get(publicBucketName)!.has(String(proof.path)), false, "the video stays private before launch");
+  const saved = await h.api.readOwnedCauseV1Draft(owner, draftId);
+  assert.equal(saved.ok, true, saved.error);
+  assert.equal(saved.beneficiaryProofs?.[0].mimeType, "video/mp4", "the owner's draft restores it as a video");
+
+  const metadataJson = JSON.stringify({ beneficiaryProofs: [{ url: proof.url, mimeType: proof.mimeType,
+    sizeBytes: proof.sizeBytes, sha256: proof.sha256 }] });
+  const metadataHash = createHash("sha256").update(metadataJson).digest("hex");
+  const transactionHash = "c".repeat(64);
+  Object.assign(h.row, { metadata_json: metadataJson, metadata_hash: metadataHash, transaction_hash: transactionHash, status: "submitted" });
+  const published = await h.api.publishCauseV1BeneficiaryProofs(owner, draftId, metadataHash, transactionHash, "1");
+  assert.equal(published.ok, true, published.error);
+  const publicCopy = h.objects.get(publicBucketName)!.get(String(proof.path));
+  assert.ok(publicCopy && publicCopy.bytes.equals(video), "the public proof URL serves the same video");
+  assert.equal(publicCopy.type, "video/mp4");
+});
+
+test("beneficiary proof takes one video at most, and only a real video for a video type", async () => {
+  const publicFiles = [1, 2, 3].map(() => ({ type: "image/png", size: 100 }));
+  const twoVideos = await harness().api.createCauseV1UploadTickets(owner, draftId, publicFiles,
+    [{ type: "video/mp4", size: 100 }, { type: "video/webm", size: 100 }], true);
+  assert.equal(twoVideos.ok, false);
+  assert.equal(twoVideos.error, "Add at most one proof video.");
+  const tooLarge = await harness().api.createCauseV1UploadTickets(owner, draftId, publicFiles,
+    [{ type: "video/mp4", size: 50 * 1024 * 1024 + 1 }], true);
+  assert.equal(tooLarge.error, "A video can be 50 MB at most.");
+
+  const h = harness();
+  const publicImages = await Promise.all(["#f00", "#0f0", "#00f"].map(image));
+  const fake = await image("#fc0");
+  const publicPlans = publicImages.map((bytes, index) => ({ path: stagePath("public", index, "image/png"),
+    type: "image/png", size: bytes.length, kind: "image" }));
+  const proofPlan = { path: `drafts/${owner}/${draftId}/00000009-0000-4000-8000-000000000009.mp4`, type: "video/mp4",
+    size: fake.length, kind: "proof" };
+  publicPlans.forEach((plan, index) => h.objects.get(publicBucketName)!.set(plan.path, { bytes: publicImages[index], type: plan.type }));
+  h.objects.get(privateBucketName)!.set(proofPlan.path, { bytes: fake, type: proofPlan.type });
+  h.row.public_media = publicPlans;
+  h.row.beneficiary_proofs = [proofPlan];
+  const result = await h.api.finalizeCauseV1Media(owner, draftId, 0);
+  assert.equal(result.ok, false, "a PNG uploaded as video/mp4 is refused");
+  assert.equal(result.error, "A beneficiary proof file is not valid.");
+});
+
 function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint; hash?: string; error?: string }) {
   const calls: string[] = [];
   const transactionHash = "a".repeat(64);

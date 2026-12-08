@@ -82,8 +82,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Proof · {count} of 5": ["Proof · {count} sa 5", "Bukti · {count} dari 5", "Bằng chứng · {count}/5"],
   "Proof for the beneficiary": ["Proof para sa beneficiary", "Bukti untuk penerima manfaat", "Bằng chứng về người thụ hưởng"],
   "Remove {name}": ["Alisin ang {name}", "Hapus {name}", "Xóa {name}"],
-  "Photo": ["Photo", "Foto", "Ảnh"],
-  "A letter, a registration paper, or a photo that shows the need. Donors see it on the cause page.": ["Sulat, registration papers, o photo na nagpapakita ng pangangailangan. Makikita ito ng mga donor sa page ng fundraiser.", "Surat, dokumen pendaftaran, atau foto yang menunjukkan kebutuhannya. Donatur bisa melihatnya di halaman galang dana.", "Thư, giấy tờ đăng ký hoặc ảnh cho thấy nhu cầu. Người quyên góp sẽ xem được trên trang mục đích."],
+  "A letter, a registration paper, or a photo or video that shows the need. 50 MB a video. Donors see it on the cause page.": ["Sulat, registration papers, o photo o video na nagpapakita ng pangangailangan. Hanggang 50 MB ang isang video. Makikita ito ng mga donor sa page ng fundraiser.", "Surat, dokumen pendaftaran, atau foto atau video yang menunjukkan kebutuhannya. Video maksimal 50 MB. Donatur bisa melihatnya di halaman galang dana.", "Thư, giấy tờ đăng ký, hoặc ảnh hay video cho thấy nhu cầu. Mỗi video tối đa 50 MB. Người quyên góp sẽ xem được trên trang mục đích."],
 
   // Identity check (source lib/kyc.ts and KYC_LABEL), sandbox-honest.
   "Not verified": ["Hindi pa verified", "Belum diverifikasi", "Chưa xác minh"],
@@ -112,7 +111,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Set as main": ["Gawing main", "Jadikan utama", "Đặt làm ảnh chính"],
   "Photo or video": ["Photo o video", "Foto atau video", "Ảnh hoặc video"],
   "Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.": ["Mag-add ng at least 3 photos. Optional ang video at hindi ito kasama sa 3. Hanggang 7 files, 50 MB bawat video. Ang main banner ang unang makikita ng mga donor.", "Tambahkan minimal 3 foto. Video boleh ada atau tidak, dan tidak dihitung dalam 3 foto itu. Maksimal 7 file, 50 MB per video. Banner utama yang pertama kali dilihat donatur.", "Thêm ít nhất 3 ảnh. Video không bắt buộc và không tính vào 3 ảnh này. Tối đa 7 tệp, mỗi video 50 MB. Ảnh bìa chính là ảnh người quyên góp thấy đầu tiên."],
-  "Use JPEG, PNG or WebP images for beneficiary proof.": ["Gumamit ng JPEG, PNG o WebP para sa proof ng beneficiary.", "Pakai gambar JPEG, PNG, atau WebP untuk bukti penerima manfaat.", "Dùng ảnh JPEG, PNG hoặc WebP cho bằng chứng về người thụ hưởng."],
+  "Add at most one proof video.": ["Isang video lang ang puwedeng proof.", "Bukti hanya boleh berisi satu video.", "Bằng chứng chỉ được có một video."],
   "A video can be 50 MB at most.": ["Hanggang 50 MB lang ang isang video.", "Ukuran video maksimal 50 MB.", "Mỗi video tối đa 50 MB."],
   "Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.": ["Gumamit ng JPEG, PNG o WebP na photo at MP4, WebM o QuickTime na video.", "Pakai foto JPEG, PNG, atau WebP dan video MP4, WebM, atau QuickTime.", "Dùng ảnh JPEG, PNG hoặc WebP và video MP4, WebM hoặc QuickTime."],
   "You can add 7 files at most.": ["Hanggang 7 files lang ang puwede mong i-add.", "Kamu bisa menambahkan maksimal 7 file.", "Bạn chỉ thêm được tối đa 7 tệp."],

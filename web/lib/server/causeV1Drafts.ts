@@ -20,7 +20,10 @@ const MAX_PROOF_FILES = 5;
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 const MAX_PROOF_TOTAL_BYTES = 25 * 1024 * 1024;
 const PUBLIC_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
-const PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+// Owner decision 9 Dec 2026: a beneficiary proof may also be one video (MP4, WebM or QuickTime, 50 MB at most).
+const PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
+/** What a proof is stored as: a photo re-encoded to JPEG, or a video kept byte for byte (as cause videos are). */
+const STORED_PROOF_TYPES = new Set(["image/jpeg", "video/mp4", "video/webm", "video/quicktime"]);
 const EXTENSION: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
   "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
@@ -155,7 +158,7 @@ function normalizeFileDescriptors(value: unknown, kind: "public" | "proof"): Fil
     const file = object(item);
     if (!file || typeof file.type !== "string" || !set.has(file.type) || !Number.isSafeInteger(file.size) || Number(file.size) <= 0)
       throw new Error("One of the selected files is not supported.");
-    const maxSize = kind === "proof" ? MAX_PROOF_BYTES : file.type.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_PUBLIC_IMAGE_BYTES;
+    const maxSize = file.type.startsWith("video/") ? MAX_VIDEO_BYTES : kind === "proof" ? MAX_PROOF_BYTES : MAX_PUBLIC_IMAGE_BYTES;
     if (Number(file.size) > maxSize) throw new Error(file.type.startsWith("video/") ? "A video can be 50 MB at most." : "A photo is too large.");
     return { type: file.type, size: Number(file.size) };
   });
@@ -164,7 +167,9 @@ function normalizeFileDescriptors(value: unknown, kind: "public" | "proof"): Fil
     if (imageCount < 3 || files.filter(file => file.type.startsWith("video/")).length > 1)
       throw new Error("Add at least three photos and at most one optional video.");
     if (files.reduce((sum, file) => sum + file.size, 0) > 80 * 1024 * 1024) throw new Error("The selected files are too large together.");
-  } else if (files.reduce((sum, file) => sum + file.size, 0) > MAX_PROOF_TOTAL_BYTES) {
+  } else if (files.filter(file => file.type.startsWith("video/")).length > 1) {
+    throw new Error("Add at most one proof video.");
+  } else if (files.filter(file => file.type.startsWith("image/")).reduce((sum, file) => sum + file.size, 0) > MAX_PROOF_TOTAL_BYTES) {
     throw new Error("Beneficiary proof files are too large together.");
   }
   return files;
@@ -193,9 +198,9 @@ function normalizedProofPaths(value: unknown, draftId: string): string[] {
   const paths: string[] = [];
   for (const item of value) {
     const raw = object(item);
-    if (!raw || typeof raw.privatePath !== "string" || !raw.privatePath.startsWith(prefix)
-      || !UUID.test(raw.privatePath.slice(prefix.length).replace(/\.jpg$/, ""))
-      || !raw.privatePath.endsWith(".jpg")) return [];
+    if (!raw || typeof raw.privatePath !== "string" || !raw.privatePath.startsWith(prefix)) return [];
+    const [fileId, extension, ...extra] = raw.privatePath.slice(prefix.length).split(".");
+    if (!UUID.test(fileId) || extra.length || ![...STORED_PROOF_TYPES].some(type => EXTENSION[type] === extension)) return [];
     paths.push(raw.privatePath);
   }
   return paths;
@@ -244,12 +249,14 @@ function publishedProofs(value: unknown, origin: string, draftId: string): Store
     if (!raw || typeof raw.path !== "string" || !raw.path.startsWith(`proof/${draftId}/`)
       || typeof raw.privatePath !== "string" || !raw.privatePath.startsWith(`normalized/${draftId}/`)
       || typeof raw.url !== "string" || raw.url !== publicUrl(origin, raw.path)
-      || raw.mimeType !== "image/jpeg" || !Number.isSafeInteger(raw.sizeBytes) || Number(raw.sizeBytes) <= 0
-      || !validSha256(raw.sha256)) return null;
-    const publicId = raw.path.slice(`proof/${draftId}/`.length).replace(/\.jpg$/, "");
-    const privateId = raw.privatePath.slice(`normalized/${draftId}/`.length).replace(/\.jpg$/, "");
-    if (!UUID.test(publicId) || !raw.path.endsWith(".jpg") || !UUID.test(privateId) || !raw.privatePath.endsWith(".jpg")) return null;
-    output.push({ path: raw.path, privatePath: raw.privatePath, url: raw.url, mimeType: "image/jpeg",
+      || typeof raw.mimeType !== "string" || !STORED_PROOF_TYPES.has(raw.mimeType)
+      || !Number.isSafeInteger(raw.sizeBytes) || Number(raw.sizeBytes) <= 0 || !validSha256(raw.sha256)) return null;
+    const extension = EXTENSION[raw.mimeType];
+    const [publicId, publicExtension, ...publicExtra] = raw.path.slice(`proof/${draftId}/`.length).split(".");
+    const [privateId, privateExtension, ...privateExtra] = raw.privatePath.slice(`normalized/${draftId}/`.length).split(".");
+    if (!UUID.test(publicId) || publicExtension !== extension || publicExtra.length
+      || !UUID.test(privateId) || privateExtension !== extension || privateExtra.length) return null;
+    output.push({ path: raw.path, privatePath: raw.privatePath, url: raw.url, mimeType: raw.mimeType,
       sizeBytes: Number(raw.sizeBytes), sha256: raw.sha256 });
   }
   if (new Set(output.map(item => item.path)).size !== output.length
@@ -266,6 +273,10 @@ function imageSignature(bytes: Buffer): boolean {
 function videoSignature(type: string, bytes: Buffer): boolean {
   if (type === "video/webm") return bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
   return bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
+}
+
+function proofSignature(type: string, bytes: Buffer): boolean {
+  return type.startsWith("video/") ? videoSignature(type, bytes) : imageSignature(bytes);
 }
 
 async function walletFor(expectedOwnerId: unknown) {
@@ -461,20 +472,23 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
       if (result.error || !result.data || result.data.size !== plan.size || result.data.type !== plan.type)
         throw new Error("A beneficiary proof could not be verified. Upload the files again.");
       const input = Buffer.from(await result.data.arrayBuffer());
-      if (input.length !== plan.size || !plan.type.startsWith("image/") || !imageSignature(input))
+      if (input.length !== plan.size || !PROOF_TYPES.has(plan.type) || !proofSignature(plan.type, input))
         throw new Error("A beneficiary proof file is not valid.");
       stagingProofPaths.push(plan.path);
-      const normalized = await sharp(input, { limitInputPixels: 40_000_000 })
+      // A photo is re-encoded to JPEG, which drops its metadata. A video is kept byte for byte, as cause videos are.
+      const video = plan.type.startsWith("video/");
+      const stored = video ? input : await sharp(input, { limitInputPixels: 40_000_000 })
         .rotate().resize({ width: 1800, height: 1800, fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 82 }).toBuffer();
-      const path = `proof/${draftIdValue}/${randomUUID()}.jpg`;
-      const privatePath = `normalized/${draftIdValue}/${randomUUID()}.jpg`;
-      const uploaded = await admin.storage.from(PRIVATE_BUCKET).upload(privatePath, normalized,
-        { contentType: "image/jpeg", cacheControl: "0", upsert: false });
+      const mimeType = video ? plan.type : "image/jpeg";
+      const path = `proof/${draftIdValue}/${randomUUID()}.${EXTENSION[mimeType]}`;
+      const privatePath = `normalized/${draftIdValue}/${randomUUID()}.${EXTENSION[mimeType]}`;
+      const uploaded = await admin.storage.from(PRIVATE_BUCKET).upload(privatePath, stored,
+        { contentType: mimeType, cacheControl: "0", upsert: false });
       if (uploaded.error || uploaded.data?.path !== privatePath) throw new Error("A beneficiary proof could not be saved privately.");
       createdPrivateProofPaths.push(privatePath);
-      outputProofs.push({ path, privatePath, url: publicUrl(origin, path), mimeType: "image/jpeg", sizeBytes: normalized.byteLength,
-        sha256: createHash("sha256").update(normalized).digest("hex") });
+      outputProofs.push({ path, privatePath, url: publicUrl(origin, path), mimeType, sizeBytes: stored.byteLength,
+        sha256: createHash("sha256").update(stored).digest("hex") });
     }
     const photos = outputMedia.filter(item => item.type === "image");
     const media = outputMedia.map(item => ({ ...item, cover: item.type === "image" && photos.indexOf(item) === Number(coverIndex) }));
@@ -505,7 +519,7 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
 }
 
 function proofBytesMatch(value: Blob | null | undefined, proof: StoredProof) {
-  return !!value && value.type === "image/jpeg" && value.size === proof.sizeBytes;
+  return !!value && value.type === proof.mimeType && value.size === proof.sizeBytes;
 }
 
 async function proofObjectMatches(bucket: { download(path: string): Promise<{ data: Blob | null; error: unknown }> },
@@ -513,7 +527,7 @@ async function proofObjectMatches(bucket: { download(path: string): Promise<{ da
   const { data, error } = await bucket.download(path);
   if (error || !data || !proofBytesMatch(data, proof)) return false;
   const bytes = Buffer.from(await data.arrayBuffer());
-  return bytes.length === proof.sizeBytes && imageSignature(bytes)
+  return bytes.length === proof.sizeBytes && proofSignature(proof.mimeType, bytes)
     && createHash("sha256").update(bytes).digest("hex") === proof.sha256;
 }
 
@@ -552,12 +566,12 @@ export async function publishCauseV1BeneficiaryProofs(expectedOwnerId: unknown, 
       const privateBytes = privateResult.error || !proofBytesMatch(privateResult.data, proof)
         ? null : Buffer.from(await privateResult.data.arrayBuffer());
       const privateMatches = privateBytes !== null && privateBytes.length === proof.sizeBytes
-        && imageSignature(privateBytes) && createHash("sha256").update(privateBytes).digest("hex") === proof.sha256;
+        && proofSignature(proof.mimeType, privateBytes) && createHash("sha256").update(privateBytes).digest("hex") === proof.sha256;
       if (!privateMatches) throw new Error("A saved beneficiary proof could not be verified.");
 
       if (!await proofObjectMatches(publicBucket, proof.path, proof)) {
         const uploaded = await publicBucket.upload(proof.path, privateBytes,
-          { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+          { contentType: proof.mimeType, cacheControl: "31536000", upsert: false });
         // Another confirmed retry may have created the same immutable object.
         if (uploaded.error || uploaded.data?.path !== proof.path) {
           if (!await proofObjectMatches(publicBucket, proof.path, proof))

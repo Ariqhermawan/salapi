@@ -124,6 +124,9 @@ function initials(name: string) {
 }
 
 type Photo = { name: string; url: string; kind: "image" | "video"; file?: File };
+const PROOF_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
 const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () => ({ title: "", amountCents: null, dueDate: "" }));
 
@@ -375,6 +378,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [stages, setStages] = useState<StageDraft[]>(recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
   const [fee, setFee] = useState(5);
   const [photoIssue, setPhotoIssue] = useState("");
+  const [proofIssue, setProofIssue] = useState("");
   const [mainPhotoUrl, setMainPhotoUrl] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -501,7 +505,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         setMainPhotoUrl(typeof cover?.url === "string" ? cover.url : restoredPhotos.find(photo => photo.kind === "image")?.url ?? null);
         const restoredProofs = Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
           const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
-          return typeof file.url === "string" ? [{ name: `Beneficiary proof ${index + 1}`, url: file.url, kind: "image" as const }] : [];
+          return typeof file.url === "string" ? [{ name: `Beneficiary proof ${index + 1}`, url: file.url,
+            kind: typeof file.mimeType === "string" && file.mimeType.startsWith("video/") ? "video" as const : "image" as const }] : [];
         }) : [];
         setProofFiles(restoredProofs);
         setMediaReady(typeof saved.status === "string"
@@ -648,7 +653,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     objectUrls.current.clear();
     setTitle(""); setStory(""); setCategory(startCategory()); setBeneficiaryKind(""); setBeneficiaryName("");
     setLocation(""); setAbout(""); setLinks(""); setProofFiles([]); setPhotos([]); setMainPhotoUrl(null);
-    setMediaReady(false); setPhotoIssue(""); setGoal(""); setEndDate(dateInDays(30)); setEndTime("18:00"); setFee(5);
+    setMediaReady(false); setPhotoIssue(""); setProofIssue(""); setGoal(""); setEndDate(dateInDays(30)); setEndTime("18:00"); setFee(5);
     setRecurring(initialRecurring); setStages(initialRecurring ? blankStages() : []); setResumedDraft(false);
   }
 
@@ -797,12 +802,18 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   function addProofFiles(files: FileList | null) {
     if (!files?.length) return;
     const remaining = Math.max(0, 5 - proofFiles.length);
-    const accepted = Array.from(files).filter(file => ["image/jpeg", "image/png", "image/webp"].includes(file.type));
-    if (accepted.length !== files.length) setPhotoIssue(c("Use JPEG, PNG or WebP images for beneficiary proof."));
+    const selected = Array.from(files);
+    // Photos, plus one video at most (owner decision 9 Dec 2026), the same types and 50 MB limit as the cause's video.
+    const usableVideos = selected.filter(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size <= VIDEO_MAX_BYTES);
+    const videos = usableVideos.slice(0, proofFiles.some(file => file.kind === "video") ? 0 : 1);
+    const accepted = selected.filter(file => PROOF_IMAGE_TYPES.includes(file.type) || videos.includes(file));
+    setProofIssue(selected.some(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size > VIDEO_MAX_BYTES) ? c("A video can be 50 MB at most.")
+      : usableVideos.length > videos.length ? c("Add at most one proof video.")
+        : accepted.length < selected.length ? c("Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.") : "");
     const picked = accepted.slice(0, remaining).map(file => {
       const url = URL.createObjectURL(file);
       objectUrls.current.add(url);
-      return { name: file.name, url, kind: "image" as const, file };
+      return { name: file.name, url, kind: file.type.startsWith("video/") ? "video" as const : "image" as const, file };
     });
     setProofFiles(current => [...current, ...picked].slice(0, 5));
     if (live) setMediaReady(false);
@@ -975,12 +986,14 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>
         <div className={styles.photoGrid} role="group" aria-label={c("Proof for the beneficiary")}>
           {proofFiles.map((file, index) => <div className={styles.photo} key={`${file.name}-${index}`}>
-            <img src={file.url} alt="" /><button className={styles.removePhoto} type="button" aria-label={c("Remove {name}", { name: file.name })} onClick={() => removeProofFile(index)}>×</button>
+            {file.kind === "image" ? <img src={file.url} alt="" /> : <video src={file.url} muted playsInline preload="metadata" aria-label={file.name} />}
+            <button className={styles.removePhoto} type="button" aria-label={c("Remove {name}", { name: file.name })} onClick={() => removeProofFile(index)}>×</button>
           </div>)}
-          {proofFiles.length < 5 && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("beneficiary-proof")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo")}</small></button>}
+          {proofFiles.length < 5 && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("beneficiary-proof")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
-        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept="image/*" multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
-        <FieldHint>{c("A letter, a registration paper, or a photo that shows the need. Donors see it on the cause page.")}</FieldHint>
+        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept="image/*,video/*" multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
+        {proofIssue && <p className={styles.error} role="alert">{proofIssue}</p>}
+        <FieldHint>{c("A letter, a registration paper, or a photo or video that shows the need. 50 MB a video. Donors see it on the cause page.")}</FieldHint>
       </section>}
 
       {step === 3 && <section className={styles.card} data-step="3">
