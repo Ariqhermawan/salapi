@@ -659,7 +659,7 @@
 }
 .amountNote {
   font-size: 10px;
-  color: #8590a6;
+  color: var(--sl-sub);
   line-height: 1.5;
   margin-top: 10px !important;
 }
@@ -799,7 +799,7 @@
 }
 .technicalDetails summary {
   font-size: 11px;
-  color: #607493;
+  color: var(--sl-sub);
   cursor: pointer;
   line-height: 1.5;
   padding: 10px 0;
@@ -808,7 +808,7 @@
 .technicalDetails ol {
   padding-left: 18px;
   font-size: 10px;
-  color: #8290a5;
+  color: var(--sl-sub);
   line-height: 1.7;
 }
 .technicalDetails a {
@@ -993,7 +993,7 @@
   font-size: 11px;
   cursor: pointer;
   padding: 15px 4px;
-  color: #71839c;
+  color: var(--sl-sub);
 }
 .evidenceAppendix a {
   overflow-wrap: anywhere;
@@ -2142,7 +2142,6 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 :global([data-theme="dark"]) .poolCard .eyebrow { color: var(--sl-sub); }
 :global([data-theme="dark"]) .poolAmount small { color: var(--sl-sub); }
 :global([data-theme="dark"]) .poolMeta { border-top-color: var(--sl-line); color: var(--sl-sub); }
-:global([data-theme="dark"]) .amountNote { color: var(--sl-sub); }
 :global([data-theme="dark"]) .tabs { background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .tab { color: var(--sl-sub); }
 :global([data-theme="dark"]) .tab[aria-selected="true"] { color: var(--sl-primary-ink); }
@@ -2159,8 +2158,6 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 :global([data-theme="dark"]) .contributionDestination { border-top-color: var(--sl-line); }
 :global([data-theme="dark"]) .contributionDestination > span { color: var(--sl-sub); }
 :global([data-theme="dark"]) .contributionDestination strong { color: var(--sl-ink); }
-:global([data-theme="dark"]) .technicalDetails summary { color: var(--sl-sub); }
-:global([data-theme="dark"]) .technicalDetails ul, :global([data-theme="dark"]) .technicalDetails ol { color: var(--sl-sub); }
 :global([data-theme="dark"]) .technicalDetails a { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .inputLabel { color: var(--sl-sub); }
 :global([data-theme="dark"]) .input { background-color: var(--sl-surface); border-color: var(--sl-line); color: var(--sl-ink); }
@@ -2178,7 +2175,6 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 :global([data-theme="dark"]) .reviewCard { border-color: var(--sl-line); background-color: var(--sl-tint); }
 :global([data-theme="dark"]) .reviewCard p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .previewNotice { background-color: var(--sl-warning-tint); }
-:global([data-theme="dark"]) .evidenceAppendix > summary { color: var(--sl-sub); }
 @media (hover: hover) and (pointer: fine) { :global([data-theme="dark"]) .screen a:hover { color: var(--sl-primary-ink); } }
 :global([data-theme="dark"]) .vaultsScreen .warmSection { background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .vaultsScreen .personalVault { border-color: var(--sl-line); }

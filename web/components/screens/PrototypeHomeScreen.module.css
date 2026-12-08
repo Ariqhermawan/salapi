@@ -91,6 +91,8 @@
 .tile > strong { max-width:100%; overflow:hidden; font-size:16px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .tile > span { color:var(--sl-sub); font-size:13px; line-height:16px; }
 .tile[data-coming-soon] { opacity:.5; cursor:pointer; }
+/* Source .hc-soon (ariq-review.css): the label sits on its own pill. */
+.tile[data-coming-soon] > span { padding:0 6px; border-radius:6px; background:var(--sl-surface-alt); font-size:11px; font-weight:500; white-space:nowrap; }
 .tile:nth-child(2) { position:relative; overflow:visible; color:#fff; background:radial-gradient(70% 62% at 50% 22%,#ffc24d55,transparent 70%),linear-gradient(180deg,#16224a,#0b1230); box-shadow:inset 0 0 0 1px #ffd27a66,0 6px 16px -6px #0b123099; }
 .tile:nth-child(2) > span:last-child { color:#ffd98a; font-weight:500; }
 .vaultPig { position:relative; display:block; width:44px; height:32px; }
