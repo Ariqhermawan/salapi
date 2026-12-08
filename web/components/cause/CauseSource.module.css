@@ -23,15 +23,15 @@
 .heroBadges { position: absolute; left: 16px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font: 500 14px/20px var(--font-sans); white-space: nowrap; }
 .cat { background: #335cff; color: #fff; }
-.cat[data-cat="disaster-relief"] { background: #fa7319; }
-.cat[data-cat="medical"] { background: #fb3748; }
+.cat[data-cat="disaster-relief"] { background: #fa7319; color: #371c0d; }
+.cat[data-cat="medical"] { background: #fb3748; color: #321313; }
 .cat[data-cat="education"] { background: #335cff; }
-.cat[data-cat="family"] { background: #fb4ba3; }
-.cat[data-cat="community"] { background: #22d3bb; }
+.cat[data-cat="family"] { background: #fb4ba3; color: #361926; }
+.cat[data-cat="community"] { background: #22d3bb; color: #012b25; }
 .cat[data-cat="creator-support"] { background: #7d52f4; }
-.cat[data-cat="care-meals"] { background: #f6b51e; }
-.cat[data-cat="volunteer-action"] { background: #47c2ff; }
-.cat[data-cat="animal-care"] { background: #1fc16b; }
+.cat[data-cat="care-meals"] { background: #f6b51e; color: #302103; }
+.cat[data-cat="volunteer-action"] { background: #47c2ff; color: #042838; }
+.cat[data-cat="animal-care"] { background: #1fc16b; color: #0e2b18; }
 .chip[data-tone="info"] { background: var(--sl-tint); color: var(--sl-primary-ink); }
 .chip[data-tone="success"] { background: var(--sl-success-tint); color: var(--sl-success); }
 .chip[data-tone="warning"] { background: var(--sl-warning-tint); color: var(--sl-warning-base); }

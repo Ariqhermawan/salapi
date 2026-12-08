@@ -176,24 +176,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Prototype cause-cards.css (owner decision, 3 Dec 2026: the prototype's colours exactly). White text on every
-   category; a category with no colour of its own (Housing, Environment, Clean water) is information blue. */
+/* Prototype cause-cards.css fills (owner decision, 3 Dec 2026). Text: dark ink of the fill's own hue wherever white
+   is under 4.5:1, white on blue and violet (owner decision, 9 Dec 2026, option B). A category with no colour of its
+   own (Housing, Environment, Clean water) is information blue. */
 .categoryPill { background: #335cff; color: #fff; }
-.categoryPill[data-category="disaster-relief"] { background: #fa7319; }
-.categoryPill[data-category="medical"] { background: #fb3748; }
+.categoryPill[data-category="disaster-relief"] { background: #fa7319; color: #371c0d; }
+.categoryPill[data-category="medical"] { background: #fb3748; color: #321313; }
 .categoryPill[data-category="education"] { background: #335cff; }
-.categoryPill[data-category="family"] { background: #fb4ba3; }
-.categoryPill[data-category="community"] { background: #22d3bb; }
+.categoryPill[data-category="family"] { background: #fb4ba3; color: #361926; }
+.categoryPill[data-category="community"] { background: #22d3bb; color: #012b25; }
 .categoryPill[data-category="creator-support"] { background: #7d52f4; }
-.categoryPill[data-category="care-meals"] { background: #f6b51e; }
-.categoryPill[data-category="volunteer-action"] { background: #47c2ff; }
-.categoryPill[data-category="animal-care"] { background: #1fc16b; }
-/* Status chips on photos: the prototype's solid badges (STATUS_TONE_ON_PHOTO, index.css .badge-solid-*). */
+.categoryPill[data-category="care-meals"] { background: #f6b51e; color: #302103; }
+.categoryPill[data-category="volunteer-action"] { background: #47c2ff; color: #042838; }
+.categoryPill[data-category="animal-care"] { background: #1fc16b; color: #0e2b18; }
+/* Status chips on photos: the prototype's solid badges (STATUS_TONE_ON_PHOTO, index.css .badge-solid-*), with the
+   same dark ink rule; the faded grey is opaque so white keeps 4.5:1 on any photo (9 Dec 2026). */
 .status[data-tone="info"] { background: #335cff; }
-.status[data-tone="warning"] { background: #fa7319; }
-.status[data-tone="success"] { background: #1fc16b; }
-.status[data-tone="faded"] { background: #6b6b6bd9; }
-.morePill { background: #6b6b6bd9; }
+.status[data-tone="warning"] { background: #fa7319; color: #371c0d; }
+.status[data-tone="success"] { background: #1fc16b; color: #0e2b18; }
+.status[data-tone="faded"] { background: #5c5c5c; }
+.morePill { background: #5c5c5c; }
 /* Prototype .cc-org: the profile at the left, the rating at the right edge; when the row cannot hold both whole,
    the rating takes a line of its own, still at the right, and the place is never cut for it. */
 .byline { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; contain: inline-size; }

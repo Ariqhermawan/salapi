@@ -206,7 +206,7 @@ const NOT_THEME = [
   /#fff(?:fff)?\b/gi, /#000\b/g, /rgb\(14 18 27 \/ [\d.]+\)/g,
   /#ffffff66/g, // the spinner's track on the blue Retry button
   /#ee4d2d/g, // a payment brand's own colour on its white tile
-  /#ffb347|#1fc16b|#f87525/g, // the Trending flame, the Almost there flag and the category chip, on photos
+  /#ffb347|#1fc16b|#f87525|#371c0d/g, // the Trending flame, the Almost there flag and the category chip and its ink, on photos
   /#476cff26/g, // the tint button's hover, the same blue tint in both themes
 ];
 test("the shell's shared parts type no theme colour", () => {
@@ -260,6 +260,7 @@ test("each doodle line drawing has its light-ink -dark file, and Dark swaps ever
 const SWEPT: Record<string, RegExp[]> = {
   "../components/cause/CauseSource.module.css": [
     /#335cff|#fa7319|#fb3748|#fb4ba3|#22d3bb|#7d52f4|#f6b51e|#47c2ff|#1fc16b/g, // the category colours on the cover
+    /#371c0d|#321313|#361926|#012b25|#302103|#042838|#0e2b18/g, // their dark text, the same in both themes
     /#c0273c/g, // the Light last-day red (Dark takes --sl-danger, as the source's .last-day)
     /#f5a524/g, // the lit star
     /rgb\(8 10 14\)|rgb\(255 255 255 \/ 0\.35\)/g, // the photo gallery's black room and its dots
@@ -343,4 +344,59 @@ test("swept screens type no theme colour in their inline styles", () => {
     const left = body.match(/["'\s(]#[0-9a-f]{3,8}\b|["']white["']/gi) ?? [];
     assert.deepEqual(left, [], file);
   }
+});
+
+// Coloured chips (category, status, peek) keep their text at 4.5:1 in both themes: the source's fills, a dark ink of
+// the fill's hue where white falls short, white on blue and violet (owner decision, 9 Dec 2026, option B).
+const CHIPS: Record<string, string[]> = {
+  "../components/screens/PrototypeCausesScreen.module.css": ["categoryPill", "status", "morePill"],
+  "../components/cause/CauseSource.module.css": ["cat"],
+  "../components/CausePeek.module.css": ["chip"],
+  "../components/screens/CampaignCausesScreen.module.css": ["categoryChip"],
+  "../components/screens/CauseCreateLiveScreen.module.css": ["categoryChip"],
+  "../components/screens/CauseV1DetailSource.module.css": ["category"],
+  "../components/screens/PrototypeCauseDetailScreen.module.css": ["category", "status"],
+  "../components/screens/PrototypeCreateCauseScreen.module.css": ["category"],
+  "../components/screens/PrototypeHomeScreen.module.css": ["category"],
+};
+const hex6 = (hex: string) => (hex.length <= 5 ? `#${[...hex.slice(1)].map(c => c + c).join("")}` : hex);
+// A see-through fill is judged over the backdrop that is worst for its text: white behind light text, black behind dark.
+const chipContrast = (fill: string, ink: string) => {
+  const text = parse(hex6(ink))[0];
+  return contrast(text, over(hex6(fill), luminance(text) > 0.5 ? WHITE : BLACK));
+};
+// The last background and color each chip selector gets, in source order, with the class's own rule as the base.
+function chipColours(sheet: string, cls: string) {
+  const base: { bg?: string; ink?: string } = {}, variants = new Map<string, { bg?: string; ink?: string }>();
+  const own = new RegExp(`^\\.${cls}(\\[data-[a-z]+="[a-z-]+"\\]|_[a-z]+)?$`);
+  for (const [, selectors, body] of sheet.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const bg = body.match(/background(?:-color)?:\s*(#[0-9a-f]{3,8})\b/i)?.[1], ink = body.match(/(?:^|;|\s)color:\s*(#[0-9a-f]{3,8})\b/i)?.[1];
+    for (const selector of selectors.split(",").map(s => s.trim())) {
+      const variant = selector.match(own)?.[1];
+      if (variant === undefined && selector !== `.${cls}`) continue;
+      const slot = variant ? variants.get(variant) ?? {} : base;
+      if (bg) slot.bg = bg;
+      if (ink) slot.ink = ink;
+      if (variant) variants.set(variant, slot);
+    }
+  }
+  return [["", base] as const, ...variants].map(([name, v]) => ({ name, bg: v.bg ?? base.bg, ink: v.ink ?? base.ink }));
+}
+test("every coloured chip keeps its text at 4.5 to 1", () => {
+  for (const [file, classes] of Object.entries(CHIPS)) {
+    const sheet = read(file);
+    for (const cls of classes) {
+      const chips = chipColours(sheet, cls).filter(c => c.bg && c.ink);
+      assert.ok(chips.length > 0, `${file} .${cls}: no coloured chip found`);
+      for (const { name, bg, ink } of chips)
+        assert.ok(chipContrast(bg!, ink!) >= 4.5, `${file} .${cls}${name}: ${ink} on ${bg} is ${chipContrast(bg!, ink!).toFixed(2)}:1`);
+    }
+  }
+});
+test("the chip contrast check reads the cascade and the see-through grey", () => {
+  assert.ok(chipContrast("#f6b51e", "#fff") < 2, "white on the care-meals yellow fails");
+  assert.ok(chipContrast("#6b6b6bd9", "#fff") < 4.5, "white on the see-through grey fails over a light photo");
+  const sheet = '.x { background: #335cff; color: #fff; }\n.x[data-cat="a"] { background: #f6b51e; }\n.x[data-cat="b"] { background: #f6b51e; color: #302103; }';
+  assert.deepEqual(chipColours(sheet, "x").map(c => `${c.name} ${c.ink} on ${c.bg}`),
+    [" #fff on #335cff", '[data-cat="a"] #fff on #f6b51e', '[data-cat="b"] #302103 on #f6b51e']);
 });

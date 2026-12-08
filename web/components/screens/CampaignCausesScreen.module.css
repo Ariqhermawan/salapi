@@ -60,15 +60,15 @@
 .coverTags { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; align-items: flex-start; justify-content: space-between; gap: 5px; }
 .featuredCard .coverTags { right: 54px; }
 .categoryChip { display: block; max-width: 100%; overflow: hidden; padding: 3px 8px; border-radius: 999px; background: #335cff; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.categoryChip[data-category="disaster-relief"] { background: #fa7319; }
-.categoryChip[data-category="medical"] { background: #fb3748; }
+.categoryChip[data-category="disaster-relief"] { background: #fa7319; color: #371c0d; }
+.categoryChip[data-category="medical"] { background: #fb3748; color: #321313; }
 .categoryChip[data-category="education"] { background: #335cff; }
-.categoryChip[data-category="family"] { background: #fb4ba3; }
-.categoryChip[data-category="community"] { background: #22a995; }
+.categoryChip[data-category="family"] { background: #fb4ba3; color: #361926; }
+.categoryChip[data-category="community"] { background: #22a995; color: #012b25; }
 .categoryChip[data-category="creator-support"] { background: #7d52f4; }
-.categoryChip[data-category="care-meals"] { background: #cf9200; }
-.categoryChip[data-category="volunteer-action"] { background: #1596cd; }
-.categoryChip[data-category="animal-care"] { background: #1fc16b; }
+.categoryChip[data-category="care-meals"] { background: #cf9200; color: #312103; }
+.categoryChip[data-category="volunteer-action"] { background: #1596cd; color: #032637; }
+.categoryChip[data-category="animal-care"] { background: #1fc16b; color: #0e2b18; }
 .lifecycleStatus { display: grid; gap: 2px; min-width: 0; align-self: start; margin-top: 8px; padding: 7px 8px; border: 1px solid #cdd6e4; border-radius: 10px; background: #f7f9fc; color: #172033; font-size: 11px; line-height: 15px; overflow-wrap: anywhere; }
 .lifecycleStatus strong { font-size: 12px; font-weight: 700; line-height: 16px; }
 .lifecycleStatus small { color: #475569; font-size: 10px; line-height: 14px; }

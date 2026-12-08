@@ -74,6 +74,7 @@
 .cover { position:relative; display:block; height:112px; flex:1 1 0; min-height:0; overflow:hidden; background:var(--sl-surface-alt); }
 .cover > img { object-fit:cover; }
 .category,.extra,.status { position:absolute; z-index:1; top:8px; left:8px; max-width:92px; overflow:hidden; padding:2px 8px; border-radius:999px; background:#f87525; color:#fff; font-size:10px; font-weight:600; line-height:17px; text-overflow:ellipsis; white-space:nowrap; }
+.category { color:#371c0d; }
 .extra { left:auto; right:8px; background:#13233de0; }
 .status { top:auto; bottom:8px; max-width:calc(100% - 16px); background:#13233de0; }
 .causeCard[data-featured] .category { right:48px; max-width:86px; }

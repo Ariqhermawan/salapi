@@ -270,14 +270,14 @@
 .reviewCard { overflow:hidden; margin:0 0 12px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .cover { position:relative; display:grid; height:150px; min-height:0; place-items:center; overflow:hidden; background:#f1f2f5; color:var(--sl-sub); font-size:14px; }
 .category { position:absolute; top:auto; right:auto; bottom:12px; left:12px; display:inline-flex; height:20px; align-items:center; padding:0 8px; border-radius:999px; color:#fff; font-size:12px; font-weight:500; line-height:16px; }
-.category[data-cat="community"] { background:#22d3bb; }
-.category[data-cat="medical"] { background:#fb3748; }
-.category[data-cat="disaster-relief"] { background:#fa7319; }
+.category[data-cat="community"] { background:#22d3bb; color:#012b25; }
+.category[data-cat="medical"] { background:#fb3748; color:#321313; }
+.category[data-cat="disaster-relief"] { background:#fa7319; color:#371c0d; }
 .category[data-cat="education"] { background:#335cff; }
-.category[data-cat="family"] { background:#fb4ba3; }
-.category[data-cat="care-meals"] { background:#f6b51e; }
-.category[data-cat="animal-care"] { background:#1fc16b; }
-.category[data-cat="volunteer-action"] { background:#47c2ff; }
+.category[data-cat="family"] { background:#fb4ba3; color:#361926; }
+.category[data-cat="care-meals"] { background:#f6b51e; color:#302103; }
+.category[data-cat="animal-care"] { background:#1fc16b; color:#0e2b18; }
+.category[data-cat="volunteer-action"] { background:#47c2ff; color:#042838; }
 .category[data-cat="creator-support"] { background:#7d52f4; }
 .reviewBody { display:block; padding:14px 16px 16px; }
 .reviewBody h1 { margin:0; color:var(--sl-ink); font-size:20px; font-weight:500; letter-spacing:0; line-height:28px; }
