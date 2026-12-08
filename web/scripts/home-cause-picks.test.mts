@@ -155,3 +155,8 @@ test("a pick's figure reads one number format in every language, as the amounts 
     assert.ok(!html.includes("78,89"), locale);
   }
 });
+
+test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
+  assert.match(css, /@container \(max-width: 113\.98px\) \{ \.categoryButton\[data-all\]:lang\(vi\) > span \{ display: none; \} \}/);
+  assert.match(read("../components/HomeCausePicks.tsx"), /className=\{styles\.categoryButton\} data-all=\{value === "All" \|\| undefined\}/);
+});
