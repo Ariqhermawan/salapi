@@ -4,6 +4,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readRegistryHandles } from "@/lib/server/walletActivityIdentity";
+import { networkFeeSponsored } from "@/lib/server/stellar";
 import {
   ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash, tipWallet,
   type OrganizerTipsPage, type TipAsset,
@@ -17,13 +18,15 @@ import type { WalletActivityItem } from "@/lib/wallet-activity";
  *
  * Anonymity never depends on that row existing. Every tip's consumed confirmation intent (wallet_confirmation_intents)
  * holds its reviewed `context: { kind: "tip", organizerWallet, showUsername }` and its transaction, so Activity reads the
- * intent as well: a confirmed movement whose hash is a saved tip's own transaction is that tip, with that display choice,
- * whether or not its row was written (and the missing row is written then: the server-side reconcile). When even the
- * intents cannot be read, incoming plain transfers on that page carry no name or photo at all.
+ * intent as well: a confirmed movement whose hash is a saved tip's own transaction (or, when its fee was sponsored, the
+ * fee-bump around it) is that tip, with that display choice, whether or not its row was written (and the missing row is
+ * written then: the server-side reconcile). When even the intents cannot be read, incoming plain transfers on that page
+ * carry no name or photo at all.
  */
 
 const TABLE = "organizer_tips";
 const INTENTS = "wallet_confirmation_intents";
+const SPONSORSHIPS = "network_fee_sponsorships";
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = /^[1-9]\d{0,38}$/;
 const timeout = () => AbortSignal.timeout(4_000);
@@ -44,6 +47,32 @@ export function preparedTransactionHash(transactionXdr: string): string | null {
     const transaction = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
     return transaction instanceof Transaction ? Buffer.from(transaction.hash()).toString("hex") : null;
   } catch { return null; }
+}
+
+/**
+ * Outer (fee-bump) hash → the user-signed inner hash inside it, for the sponsored ones among these network hashes. While
+ * Salapi pays network fees (docs/usdc-migration/FEE-SPONSORSHIP.md §5), Confirm, RPC, Horizon and the tips rows know a
+ * tip by its fee-bump's hash, but its saved review gives only the inner one (preparedTransactionHash: the outer one also
+ * covers the user's signature). The sponsor records both before it signs (network_fee_sponsorships), and the rows are
+ * kept when the switch is turned back off (FEE-SPONSORSHIP.md §9), so how a tip was sent decides the match, not today's
+ * switch. Null when it cannot be read.
+ */
+async function sponsoredInnerHashes(networkHashes: string[]): Promise<Map<string, string> | null> {
+  if (!networkHashes.length) return new Map();
+  try {
+    const { data, error } = await createSupabaseAdmin().from(SPONSORSHIPS).select("outer_hash, inner_hash")
+      .in("outer_hash", networkHashes).abortSignal(timeout());
+    if (error || !Array.isArray(data)) return null;
+    return new Map((data as Record<string, unknown>[]).flatMap(row =>
+      tipHash(row?.outer_hash) && tipHash(row?.inner_hash) ? [[row.outer_hash, row.inner_hash] as const] : []));
+  } catch { return null; }
+}
+
+/** Whether the transaction the network confirmed under `networkHash` is exactly this saved review's own, sponsored or not. */
+export async function isSavedTransaction(transactionXdr: string, networkHash: string): Promise<boolean> {
+  const own = preparedTransactionHash(transactionXdr);
+  if (!own || !tipHash(networkHash)) return false;
+  return own === networkHash || (await sponsoredInnerHashes([networkHash]))?.get(networkHash) === own;
 }
 
 /**
@@ -172,7 +201,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld }; }
   const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
     .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
-  const [rowsRead, sentRead, receivedRead] = await Promise.all([
+  const [rowsRead, sentRead, receivedRead, innerByOuter] = await Promise.all([
     Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, show_username")
       .in("transaction_hash", hashes).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } })),
     sentTo.length && OWNER.test(ownerId ?? "") ? Promise.resolve(consumedTips().eq("owner_id", ownerId as string).eq("wallet_address", walletAddress)
@@ -181,15 +210,20 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
     receivedFrom.length ? Promise.resolve(consumedTips().eq("payload->>recipient", walletAddress).in("wallet_address", receivedFrom)
       .limit(100).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } }))
       : Promise.resolve({ data: [], error: null }),
+    // Read while fees are sponsored, and after the switch is turned back off for a page with a movement the network
+    // itself shows as a fee-bump. An unsponsored page while off reads nothing more.
+    sponsoredInnerHashes(networkFeeSponsored() || candidates.some(item => item.fee.status === "available" && item.fee.feeBump) ? hashes : []),
   ]);
   const matches = (item: WalletActivityItem, tipper: unknown, organizer: unknown, asset: unknown, amount: unknown) =>
     asset === item.asset.code && amount === item.amountStroops
     && (item.direction === "sent" ? tipper === walletAddress && organizer === item.counterparty
       : organizer === walletAddress && tipper === item.counterparty);
-  if (!sentRead.error && !receivedRead.error && Array.isArray(sentRead.data) && Array.isArray(receivedRead.data)) {
+  // A sponsored movement is matched to its review by the inner hash inside its fee-bump; until that is known, its review
+  // cannot be told apart either.
+  if (innerByOuter && !sentRead.error && !receivedRead.error && Array.isArray(sentRead.data) && Array.isArray(receivedRead.data)) {
     intentsRead = true;
     for (const tip of [...sentRead.data, ...receivedRead.data].flatMap(row => savedTip(row) ?? [])) {
-      const item = candidates.find(candidate => candidate.hash === tip.hash);
+      const item = candidates.find(candidate => (innerByOuter.get(candidate.hash) ?? candidate.hash) === tip.hash);
       if (item && matches(item, tip.tipper, tip.organizer, tip.asset, tip.amountUnits))
         facts.set(item.hash, { anonymous: !tip.showUsername, intent: tip, recorded: false });
     }

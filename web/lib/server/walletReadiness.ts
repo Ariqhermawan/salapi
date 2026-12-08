@@ -116,17 +116,23 @@ const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve,
  * faucet refusal ends the wait early, after a short grace for an earlier or concurrent setup's funding.
  * Idempotent: a retry reads the same address and never mints, replaces or double-funds a wallet.
  */
-export async function ensureTestnetAccount(address: string): Promise<bigint> {
-  return (await ensureTestnetAccountRead(address)).nativeStroops;
+export async function ensureTestnetAccount(address: string, createAccount?: AccountCreator): Promise<bigint> {
+  return (await ensureTestnetAccountRead(address, createAccount)).nativeStroops;
 }
 
+/** Creates the missing account some other way than Friendbot (the fee sponsor's sponsored-reserve account, with
+ *  NETWORK_FEE_SPONSOR_MODE=on). Its answer only shapes the wait, exactly like the faucet's: Horizon decides. */
+export type AccountCreator = () => Promise<FaucetOutcome>;
+
 /** `ensureTestnetAccount` with the account JSON of the read that confirmed it (same requests, same rules). */
-export async function ensureTestnetAccountRead(address: string): Promise<TestnetAccountRead> {
+export async function ensureTestnetAccountRead(address: string, createAccount?: AccountCreator): Promise<TestnetAccountRead> {
   const current = await accountRead(address);
   if (current !== null) return current;
 
   const deadline = Date.now() + FUNDING_CONFIRMATION_MS;
-  const faucet = askFriendbot(address);
+  const faucet = createAccount
+    ? { outcome: createAccount().catch((): FaucetOutcome => "unknown"), cancel: () => {} }
+    : askFriendbot(address);
   // Set from the faucet's reply, which may arrive at any point of the wait (or never).
   let outcome = null as FaucetOutcome | null;
   let refusedAt = Infinity;

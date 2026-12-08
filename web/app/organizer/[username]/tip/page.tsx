@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import TipScreen from "@/components/screens/TipScreen";
-import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { CONTRACTS, networkFeeSponsored, readContract, sc } from "@/lib/server/stellar";
 import { requireWalletSession } from "@/lib/server/walletGate";
 import { harnessSpendingBalance, harnessTipOrganizer, harnessUsdcSpending } from "@/lib/server/e2eHarness";
 import { viewerSendAsset } from "@/lib/server/usdcSend";
@@ -35,6 +35,7 @@ export default async function OrganizerTipPage({ params }: { params: Promise<{ u
   // Dev/CI E2E only (null in production): a set spendable balance instead of the wallet read.
   const harnessBalance = await harnessSpendingBalance();
   if (await viewerSendAsset() === "USDC")
-    return <TipScreen handle={handle} address={resolved} sendAsset="USDC" harnessBalance={harnessBalance} harnessUsdc={await harnessUsdcSpending()} />;
+    return <TipScreen handle={handle} address={resolved} sendAsset="USDC" harnessBalance={harnessBalance} harnessUsdc={await harnessUsdcSpending()}
+      networkFeeSponsored={networkFeeSponsored()} />;
   return <TipScreen handle={handle} address={resolved} harnessBalance={harnessBalance} />;
 }

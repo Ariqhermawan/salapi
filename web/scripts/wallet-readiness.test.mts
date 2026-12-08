@@ -532,7 +532,7 @@ function homeUsdcModule(options: { env?: Record<string, string>; harnessPhase?: 
 
 function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>; preview?: boolean;
   signerError?: Error; balanceError?: Error; formatError?: Error; balance?: bigint;
-  env?: Record<string, string>; harnessPhase?: "default" | null; fees?: "fail" | (() => Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }>) } = {}) {
+  env?: Record<string, string>; harnessPhase?: "default" | null; sponsored?: boolean; fees?: "fail" | (() => Promise<{ baseReserveStroops: bigint; baseFeeStroops: bigint }>) } = {}) {
   const previewWallet = { address: "isolated-preview", pesos: 500, pesoLabel: "₱500", handle: "preview" };
   const calls = { signers: 0, balances: 0, submissions: 0, db: 0, fees: 0, harness: 0 };
   function prohibited() { calls.submissions++; throw new Error("No unrelated action, signer transaction or DB write is authorized"); }
@@ -547,6 +547,8 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
       stroopsToPesos: (amount: bigint) => Number(amount) / 10_000_000 * 6.5,
       fmtPeso: (amount: number) => { if (options.formatError) throw options.formatError; return `₱${amount}`; },
       invokeAs: prohibited, readContract: prohibited,
+      // NETWORK_FEE_SPONSOR_MODE=on (its own tests: scripts/network-fee-sponsor.test.mts).
+      networkFeeSponsored: () => options.sponsored === true,
     },
     "@/lib/server/userWallet": {
       getSigner: async () => {
@@ -700,6 +702,22 @@ test("Settings' walletState() never reads the ledger: no network-fee figure for 
     assert.equal(fixture.calls.fees, 0, "Settings shows the address only: no ledger read");
     assert.equal(wallet.net.calls.length, 1);
   }
+});
+
+test("while Salapi pays network fees, Home reads no base reserve and gets no XLM figure, so a 0 XLM USDC wallet is no warning", async () => {
+  // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): a new wallet holds 0 XLM, so an XLM figure made Home warn "Network fees
+  // are running low" to every new user although Salapi pays the fee. Home shows no warning without a figure.
+  const home = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "100.0000000" }, "0.0000000")] });
+  const sponsored = walletStateFixture({ wallet: home, env: { SALAPI_USDC_ROLLOUT: "default" }, sponsored: true });
+  const result = json(await sponsored.api.walletState({ networkFee: true }));
+  assert.equal(result.asset, "USDC"); assert.equal(result.usdcUnits, "1000000000");
+  assert.equal("xlmAvailableStroops" in result, false, "the wallet's XLM pays no fee, so Home gets no figure to warn about");
+  assert.equal(sponsored.calls.fees, 0, "no ledger read for a figure nobody shows");
+  // Not sponsored: the same Home read still reads the ledger for the figure, as before.
+  const wallet = walletFixture({ responses: [trustlined(saved.publicKey(), { balance: "100.0000000" }, "0.0000000")] });
+  const unsponsored = walletStateFixture({ wallet, env: { SALAPI_USDC_ROLLOUT: "default" } });
+  await unsponsored.api.walletState({ networkFee: true });
+  assert.equal(unsponsored.calls.fees, 1);
 });
 
 test("Home's base reserve: started alongside the wallet read, one read per hour per server instance, a failure never kept", async () => {

@@ -9,7 +9,7 @@ import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTes
 import { cachedRead, READ_TTL } from "@/lib/server/shortReadCache";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
-import { prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
+import { networkFeeSponsored, prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
 import { recordWalletWithdrawalLabel } from "@/lib/server/walletActivityWithdrawal";
 import {
   cancelConfirmationIntent,
@@ -113,8 +113,9 @@ async function readWalletUsdcState(display: boolean, fresh: boolean) {
       trustlineAuthorizationBlocked: usdc.trustline && !usdc.authorized,
       balanceUnits: usdc.balanceUnits,
       balance: usdcUnitsToAmount(usdc.balanceUnits),
-      networkFeeReady: hasNetworkFeeBalance(account, feeParameters, 2),
-      trustlineSetupReady: hasNetworkFeeBalance(account, feeParameters, 1, 1),
+      // While Salapi pays network fees and the trustline reserve (FEE-SPONSORSHIP.md) neither needs this wallet's XLM.
+      networkFeeReady: networkFeeSponsored() || hasNetworkFeeBalance(account, feeParameters, 2),
+      trustlineSetupReady: networkFeeSponsored() || hasNetworkFeeBalance(account, feeParameters, 1, 1),
       withdrawalAvailable,
       withdrawalUnavailable,
       withdrawalFeeUnits: WITHDRAWAL_FEE_UNITS.toString(),
@@ -168,7 +169,7 @@ export async function enableWalletUsdc() {
     if (current.trustline) return current.authorized ? { ok: true as const, alreadyEnabled: true as const }
       : { ok: false as const, authorizationBlocked: true as const, error: "Circle has not authorized this wallet's USDC trustline. Use another wallet or contact support." };
     const feeParameters = await readTestnetFeeParameters();
-    if (!hasNetworkFeeBalance(account, feeParameters, 1, 1))
+    if (!networkFeeSponsored() && !hasNetworkFeeBalance(account, feeParameters, 1, 1))
       return { ok: false as const, error: "The wallet needs more Testnet balance to cover the Stellar reserve for this trustline and its network fee." };
     const result = await setupUsdcTrustlineAs(signer.secret, wallet.address);
     if (result.ok) {
@@ -233,7 +234,7 @@ export async function prepareWalletUsdcWithdrawal(input: {
     if (!senderUsdc.trustline) return { ok: false as const, error: "Enable Circle-issued USDC for your wallet before withdrawing." };
     if (!senderUsdc.authorized) return { ok: false as const, error: "Circle has not authorized your USDC trustline. Use another wallet or contact support." };
     const feeParameters = await readTestnetFeeParameters();
-    if (!hasNetworkFeeBalance(senderAccount, feeParameters, 2))
+    if (!networkFeeSponsored() && !hasNetworkFeeBalance(senderAccount, feeParameters, 2))
       return { ok: false as const, error: "Network fees are running low. Contact Salapi support." };
     if (amountUnits > BigInt(senderUsdc.balanceUnits)) return { ok: false as const, error: "The amount exceeds your available USDC balance." };
     if (amountUnits < MIN_WITHDRAWAL_UNITS) return { ok: false as const, error: "Withdraw at least 1 USDC." };

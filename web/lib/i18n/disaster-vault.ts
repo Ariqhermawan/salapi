@@ -315,6 +315,8 @@ export const DISASTER_VAULT_COPY = {
 
   // The USDC Disaster Vault (DESIGN.md PR-10). The XLM vault's lines above stay as they are.
   "The Disaster Vault changed. Review again.": ["May nagbago sa Disaster Vault. I-review ulit.", "Disaster Vault sudah berubah. Cek lagi, ya.", "Disaster Vault vừa thay đổi. Vui lòng xem lại."],
+  // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee of a contribution.
+  "Network fee · Paid by Salapi": ["Network fee · Sagot ng Salapi", "Biaya jaringan · Ditanggung Salapi", "Phí mạng · Salapi chi trả"],
   "This partner wallet can't receive USDC yet: {wallet}.": ["Hindi pa puwedeng makatanggap ng USDC ang partner wallet na ito: {wallet}.", "Wallet mitra ini belum bisa menerima USDC: {wallet}.", "Ví đối tác này chưa thể nhận USDC: {wallet}."],
   "Circle has not authorized this partner wallet's USDC: {wallet}.": ["Hindi pa ina-authorize ng Circle ang USDC ng partner wallet na ito: {wallet}.", "Circle belum mengotorisasi USDC wallet mitra ini: {wallet}.", "Circle chưa cấp quyền USDC cho ví đối tác này: {wallet}."],
   "The partner wallets' USDC could not be checked. Nothing was submitted.": ["Hindi ma-check ang USDC ng mga partner wallet. Walang na-submit.", "USDC di wallet mitra gagal dicek. Belum ada yang dikirim.", "Không kiểm tra được USDC của các ví đối tác. Chưa có gì được gửi."],

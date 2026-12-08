@@ -2,6 +2,7 @@ import SendScreen from "@/components/screens/SendScreen";
 import { requireWalletSession } from "@/lib/server/walletGate";
 import { harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
 import { viewerSendAsset } from "@/lib/server/usdcSend";
+import { networkFeeSponsored } from "@/lib/server/stellar";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { isLocalPreview } from "@/lib/local-preview";
 
@@ -31,6 +32,7 @@ export default async function SendPage({
   const harnessBalance = await harness;
   // The rollout switch picks the asset on the server (the screen never reads it): XLM for everyone while it is off.
   if (await asset === "USDC")
-    return <SendScreen initialTo={recipient} harnessBalance={harnessBalance} sendAsset="USDC" harnessUsdc={await harnessUsdcSpending()} initialSpending={initialSpending} />;
+    return <SendScreen initialTo={recipient} harnessBalance={harnessBalance} sendAsset="USDC" harnessUsdc={await harnessUsdcSpending()}
+      networkFeeSponsored={networkFeeSponsored()} initialSpending={initialSpending} />;
   return <SendScreen initialTo={recipient} harnessBalance={harnessBalance} initialSpending={initialSpending} />;
 }
