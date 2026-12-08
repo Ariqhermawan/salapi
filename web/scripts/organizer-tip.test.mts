@@ -116,6 +116,19 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   assert.doesNotMatch(read("../components/screens/SendScreen.tsx"), /context|organizer-tip/i);
 });
 
+test("a USDC tip while Salapi pays the network fee is not checked against the wallet's XLM, exactly as on Send", () => {
+  // NETWORK_FEE_SPONSOR_MODE=on (docs/usdc-migration/FEE-SPONSORSHIP.md): a sponsored wallet holds 0 XLM, so checking the
+  // fee estimate against it disabled "Review tip" with "Network fees are running low" while the server would sponsor it.
+  const page = read("../app/organizer/[username]/tip/page.tsx");
+  assert.match(page, /sendAsset="USDC"[^>]*networkFeeSponsored=\{networkFeeSponsored\(\)\} \/>;/);
+  assert.match(page, /return <TipScreen handle=\{handle\} address=\{resolved\} harnessBalance=\{harnessBalance\} \/>;/);
+  const screen = read("../components/screens/TipScreen.tsx");
+  assert.match(screen, /const feeSponsored = usdcMode && networkFeeSponsored;/);
+  assert.match(screen, /usdcSpendCheck\(\{ [^\n]*feeStroops: balance && !feeSponsored \? fee : 0n \}\)/);
+  assert.match(screen, /feeSponsored \? <div><dt>\{c\("Network fee"\)\}<\/dt><dd>\{moneyMessage\(locale, "Paid by Salapi"\)\}<\/dd><\/div>/);
+  assert.doesNotMatch(screen, /process\.env/);
+});
+
 // ── The tip context ──────────────────────────────────────────────────────────────────────────────────────────────
 
 test("the tip context is exactly a kind, the organizer wallet and the display choice, and must match on confirm", () => {
@@ -135,9 +148,9 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
   assert.equal(tip.sendContextMatches(tip.tipContext(tipper, false), reviewed, organizer), false);
 });
 
-type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][] };
+type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][]; saved: string[] };
 function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
-  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [] };
+  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [], saved: [] };
   const api = load<{
     prepareOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
     confirmOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
@@ -157,7 +170,7 @@ function tipActions(options: { handle?: string | null; confirm?: unknown; status
     },
     "@/lib/server/organizerTips": {
       async organizerTipsReady() { return options.ready ?? true; },
-      preparedTransactionHash: (xdr: string) => xdr === "saved-xdr" ? (options.preparedHash === undefined ? hash : options.preparedHash) : null,
+      async isSavedTransaction(xdr: string, networkHash: string) { calls.saved.push(networkHash); return xdr === "saved-xdr" && networkHash === (options.preparedHash === undefined ? hash : options.preparedHash); },
       async recordOrganizerTip(input: unknown) { calls.record.push(input); return options.record === undefined ? { id: intentId } : options.record; },
     },
     "@/lib/organizer-tip": tip,
@@ -234,32 +247,47 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
   const invalid = tipActions();
   assert.equal((await invalid.api.checkSubmittedOrganizerTip(intentId, "nope")).ok, false);
   assert.deepEqual(invalid.calls.status, []);
+  // While fees are sponsored the hash Stellar confirms is the fee-bump's: that is the one checked against the saved
+  // review (through the sponsor's record, lib/server/organizerTips.ts) and recorded, exactly as Confirm records it.
+  const bumped = tipActions({ status: { ok: true, hash: otherHash, link: "x" }, preparedHash: otherHash });
+  assert.equal((await bumped.api.checkSubmittedOrganizerTip(intentId, hash)).tipId, intentId);
+  assert.deepEqual(bumped.calls.saved, [otherHash]);
+  assert.equal((bumped.calls.record[0] as Row).transactionHash, otherHash);
 });
 
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────
 
 type Row = Record<string, unknown>;
 type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
-  intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean };
+  intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
+  /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
+  sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean };
 /** The value of a PostgREST column path ("wallet_address", "payload->>recipient", "payload->context->>kind") in a row. */
 function column(row: Row, path: string): unknown {
   return path.split(/->>?/).reduce<unknown>((value, key) => value && typeof value === "object" ? (value as Row)[key] : undefined, row);
 }
 function tipServer(options: ServerOptions = {}) {
-  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[], intentReads: 0 };
+  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[], intentReads: 0, sponsorshipReads: 0 };
   const admin = {
     from(table: string) {
-      assert.ok(table === "organizer_tips" || table === "wallet_confirmation_intents", table);
+      assert.ok(table === "organizer_tips" || table === "wallet_confirmation_intents" || table === "network_fee_sponsorships", table);
       const intents = table === "wallet_confirmation_intents";
+      const sponsorships = table === "network_fee_sponsorships";
       const filters: unknown[][] = [];
       let columns = "";
       const answer = () => {
         calls.filters.push(filters);
+        const matching = (row: Row) => filters.every(([kind, path, value]) => kind === "eq" ? column(row, path as string) === value
+          : kind === "in" ? (value as unknown[]).includes(column(row, path as string)) : kind === "not" ? column(row, path as string) !== null : true);
+        if (sponsorships) {
+          calls.sponsorshipReads++;
+          if (options.error || options.sponsorshipsError) return { data: null, error: { code: "unavailable" } };
+          return { data: (options.sponsorships ?? []).filter(matching), error: null };
+        }
         if (intents) {
           calls.intentReads++;
           if (options.error || options.intentsError) return { data: null, error: { code: "unavailable" } };
-          const data = (options.intents ?? []).filter(row => filters.every(([kind, path, value]) => kind === "eq" ? column(row, path as string) === value
-            : kind === "in" ? (value as unknown[]).includes(column(row, path as string)) : kind === "not" ? column(row, path as string) !== null : true));
+          const data = (options.intents ?? []).filter(matching);
           return { data, error: null, count: data.length };
         }
         if (options.error || options.tipsError) return { data: null, error: { code: "42P01" } };
@@ -288,10 +316,12 @@ function tipServer(options: ServerOptions = {}) {
     organizerTipsReady(): Promise<boolean>;
     attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }>;
     preparedTransactionHash(xdr: string): string | null;
+    isSavedTransaction(xdr: string, networkHash: string): Promise<boolean>;
   }>("../lib/server/organizerTips.ts", {
     "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
     "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
+    "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false },
     "@/lib/organizer-tip": tip,
   }, { Date });
   return { api, calls };
@@ -544,6 +574,53 @@ test("pending reconcile: a tip Confirm left pending is recorded once Horizon lis
     assert.equal(mismatch.items[0].tip, undefined, JSON.stringify(movement).slice(0, 80));
     assert.equal(mismatch.items[0].counterparty, shy);
   }
+});
+
+test("fees sponsored: a tip known by its fee-bump's hash is matched to its review through the sponsor's record and recorded under that hash", async () => {
+  // Confirm, RPC and Horizon know a sponsored tip by the fee-bump's hash; its saved review can only give the inner one.
+  const signed = sdk.TransactionBuilder.fromXDR(shyTx.xdr, sdk.Networks.TESTNET) as sdk.Transaction;
+  signed.sign(sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 43)));
+  const sponsor = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 45)).publicKey();
+  const outer = Buffer.from(sdk.TransactionBuilder.buildFeeBumpTransaction(sponsor, "100", signed, sdk.Networks.TESTNET).hash()).toString("hex");
+  assert.notEqual(outer, shyTx.hash);
+  const sponsorships = [{ outer_hash: outer, inner_hash: shyTx.hash }];
+  const bumped = { ...shyTip, hash: outer, fee: { status: "available" as const, amountStroops: "200", payer: sponsor, paidByWallet: false, transactionHash: outer, feeBump: true } };
+  const h = tipServer({ rows: [], intents: [shyIntent], sponsored: true, sponsorships });
+  const { items, withheld } = await h.api.attachOrganizerTips(organizer, [bumped, shyPlain]);
+  assert.equal(items[0].counterparty, null, "an Anonymous tip Confirm left pending never names its tipper");
+  assert.deepEqual(plain(items[0].tip), { anonymous: true });
+  assert.equal(items[1].counterparty, shy);
+  assert.deepEqual([...withheld], []);
+  assert.equal(h.calls.upserts.length, 1);
+  assert.equal((h.calls.upserts[0] as [Row])[0].transaction_hash, outer, "the hash Confirm, Horizon and the rows know it by");
+  // The tipper's own Activity, and the pending status check.
+  const sent = await tipServer({ rows: [], intents: [shyIntent], sponsored: true, sponsorships })
+    .api.attachOrganizerTips(shy, [{ ...bumped, id: "4:sac-0", direction: "sent", counterparty: organizer }], shyOwner);
+  assert.deepEqual(plain(sent.items[0].tip), { anonymous: true });
+  assert.equal(await h.api.isSavedTransaction(shyTx.xdr, outer), true);
+  assert.equal(await h.api.isSavedTransaction(shyTx.xdr, shyTx.hash), true, "not sponsored: the inner hash is the network's");
+  assert.equal(await h.api.isSavedTransaction(shyTx.xdr, otherHash), false);
+  assert.equal(await tipServer({ sponsored: true, sponsorships: [{ outer_hash: outer, inner_hash: otherHash }] }).api.isSavedTransaction(shyTx.xdr, outer), false,
+    "a fee-bump around another transaction is not this tip");
+  // While the sponsor's record cannot be read, no incoming sender on the page is named or pictured, and nothing is written.
+  const unreadable = tipServer({ rows: [], intents: [shyIntent], sponsored: true, sponsorshipsError: true });
+  const closed = await unreadable.api.attachOrganizerTips(organizer, [bumped, shyPlain]);
+  assert.deepEqual([...closed.withheld], [shy]);
+  assert.deepEqual(unreadable.calls.upserts, []);
+  // With sponsorship off an unsponsored page reads nothing more, and its tips match by their own hash as before.
+  const off = tipServer({ rows: [], intents: [shyIntent], sponsorships });
+  assert.equal((await off.api.attachOrganizerTips(organizer, [shyTip])).items[0].counterparty, null);
+  assert.equal(off.calls.sponsorshipReads, 0);
+  // Switched back off (the rollback, FEE-SPONSORSHIP.md §9): a tip the network shows as a fee-bump is still matched to its
+  // review through the kept record, so an Anonymous tip whose row was never written still names nobody.
+  const rolledBack = tipServer({ rows: [], intents: [shyIntent], sponsorships });
+  const after = await rolledBack.api.attachOrganizerTips(organizer, [bumped, shyPlain]);
+  assert.equal(after.items[0].counterparty, null, "an Anonymous tip sent sponsored never names its tipper after the rollback");
+  assert.deepEqual(plain(after.items[0].tip), { anonymous: true });
+  assert.equal(await rolledBack.api.isSavedTransaction(shyTx.xdr, outer), true);
+  // And when that record cannot be read then, the page's incoming senders are withheld, as while sponsored.
+  const closedOff = await tipServer({ rows: [], intents: [shyIntent], sponsorshipsError: true }).api.attachOrganizerTips(organizer, [bumped, shyPlain]);
+  assert.deepEqual([...closedOff.withheld], [shy]);
 });
 
 test("when the saved reviews cannot be read, no incoming sender on the page is named or pictured", async () => {

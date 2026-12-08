@@ -168,7 +168,7 @@ test("the /send page passes the asset only for USDC, so the XLM screen renders w
   const page = source("../app/send/page.tsx");
   // The asset check starts beside the session gate; the spendable balance read the page starts streams to both screens.
   assert.match(page, /const asset = viewerSendAsset\(\);/);
-  assert.match(page, /if \(await asset === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\} initialSpending=\{initialSpending\} \/>;/);
+  assert.match(page, /if \(await asset === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\}\n\s+networkFeeSponsored=\{networkFeeSponsored\(\)\} initialSpending=\{initialSpending\} \/>;/);
   assert.match(page, /\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} initialSpending=\{initialSpending\} \/>;\n\}/);
   // The screen never reads the switch: no environment, no rollout module, no NEXT_PUBLIC flag.
   const screen = source("../components/screens/SendScreen.tsx");
