@@ -30,7 +30,7 @@
 .guest { display: grid; gap: 12px; margin-top: 12px; }
 .guest p { margin: 0; color: var(--sl-sub); font-size: 16px; line-height: 24px; }
 .success, .error { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 20px; }
-.success { background: var(--sl-success-tint); color: var(--sl-success); }
+.success { background: var(--sl-success-tint); color: var(--sl-success-ink); }
 .error { background: var(--sl-warning-tint); color: var(--sl-warning); }
 .kind:focus-visible, .kindBack:focus-visible, .stars > button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .kind, .kindBack, .stars > button, .textarea { transition: none; } }

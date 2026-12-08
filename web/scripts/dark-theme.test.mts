@@ -393,6 +393,46 @@ test("every coloured chip keeps its text at 4.5 to 1", () => {
     }
   }
 });
+// Status chips draw their tone's text on its pale tint. Each tone's text token holds 4.5:1 on that tint over the card
+// and the page in both themes (owner decision, 9 Dec 2026, option B for the tinted chips: the tint stays, the text moves).
+const TINTED: Record<string, string[]> = {
+  "../components/cause/CauseSource.module.css": ['.chip[data-tone="info"]', '.chip[data-tone="success"]', '.chip[data-tone="warning"]', '.chip[data-tone="faded"]'],
+  "../components/screens/AccountKit.module.css": [".chip[data-tone='info']", ".chip[data-tone='success']", ".chip[data-tone='warning']", ".chip[data-tone='faded']"],
+  "../components/wallet/WalletKit.module.css": [".chip[data-tone='info']", ".chip[data-tone='success']", ".chip[data-tone='faded']"],
+  "../components/screens/CauseOrganizerParts.module.css": ['.badge[data-tone="info"]', '.badge[data-tone="success"]', '.badge[data-tone="warning"]', '.badge[data-tone="faded"]'],
+  "../components/screens/CauseV1DetailSource.module.css": [".status", '.status[data-tone="success"]', '.status[data-tone="waiting"]', '.stageTop em[data-status="paid"]',
+    '.stageTop em[data-status="in-review"]', '.payoutStep em[data-tone="success"]', '.payoutStep em[data-tone="active"]', '.payoutStep em[data-tone="waiting"]'],
+  "../components/screens/CauseV2Screens.module.css": ['.chip[data-tone="success"]', '.chip[data-tone="active"]'],
+  "../components/screens/TransferActivityDetail.module.css": [".confirmed"],
+  "../components/screens/PrototypeArisanListScreen.module.css": [".open"],
+  "../components/screens/PrototypeArisanRoomScreen.module.css": ['.chips > span[data-status="Open"],.chips > span[data-status="Full"]'],
+  "../components/screens/YouFeedbackScreen.module.css": [".success", ".error"],
+};
+const resolve = (value: string, theme: Map<string, string>) => {
+  const name = value.trim().match(/^var\((--sl-[a-z0-9-]+)\)$/)?.[1];
+  const hex = name ? theme.get(name) : value.trim();
+  assert.ok(hex?.startsWith("#"), `${value} is not a colour in this theme`);
+  return hex6(hex!);
+};
+test("status chips keep their text at 4.5 to 1 on their tint in both themes", () => {
+  for (const [file, selectors] of Object.entries(TINTED)) {
+    const sheet = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const selector of selectors) {
+      const body = rule(sheet, selector);
+      const bg = body.match(/background(?:-color)?:\s*([^;]+);/)?.[1], ink = body.match(/(?:^|[;\s])color:\s*([^;]+);/)?.[1];
+      assert.ok(bg && ink, `${file} ${selector}: no background and color`);
+      for (const [name, theme] of [["Light", light], ["Dark", dark]] as const) {
+        for (const ground of ["--sl-surface", "--sl-canvas"]) {
+          const ratio = contrast(parse(resolve(ink!, theme))[0], over(resolve(bg!, theme), parse(theme.get(ground)!)[0]));
+          assert.ok(ratio >= 4.5, `${file} ${selector} in ${name} on ${ground}: ${ink} on ${bg} is ${ratio.toFixed(2)}:1`);
+        }
+      }
+    }
+  }
+  // The source's own pairs fail, so a chip that goes back to them fails above.
+  assert.ok(contrast(parse(light.get("--sl-success")!)[0], parse(light.get("--sl-success-tint")!)[0]) < 4.5, "Light green on its tint");
+  assert.ok(contrast(parse(dark.get("--sl-primary-ink")!)[0], over(dark.get("--sl-tint")!, parse(dark.get("--sl-surface")!)[0])) < 4.5, "Dark blue on its tint");
+});
 test("the chip contrast check reads the cascade and the see-through grey", () => {
   assert.ok(chipContrast("#f6b51e", "#fff") < 2, "white on the care-meals yellow fails");
   assert.ok(chipContrast("#6b6b6bd9", "#fff") < 4.5, "white on the see-through grey fails over a light photo");
