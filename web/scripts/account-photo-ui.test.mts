@@ -323,13 +323,13 @@ test("live Home derives guest state from the account-backed hook and Settings re
   assert.doesNotMatch(hook, /(?:localStorage|sessionStorage)\.(?:getItem|setItem)/);
 });
 
-test("actual avatar renders provider photo without leaking a referrer, then falls back after an image failure", () => {
-  let failedUrl: string | null = null;
+test("actual avatar renders provider photo without leaking a referrer, retries a failed load once, then falls back", () => {
+  let failed: { url: string; tries: number } | null = null;
   const exports = {} as { default: (props: { name: string; photoUrl: string | null; size?: number; alt: string; loading?: boolean }) => React.ReactElement<{ children: React.ReactElement }> };
   runInNewContext(compile("../components/AccountAvatar.tsx"), {
     exports,
     require(dependency: string) {
-      if (dependency === "react") return { useState: () => [failedUrl, (value: string) => { failedUrl = value; }] };
+      if (dependency === "react") return { useState: () => [failed, (value: { url: string; tries: number }) => { failed = value; }] };
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; width: number; height: number; referrerPolicy: string }) => React.createElement("img", { src: props.src, alt: props.alt, width: props.width, height: props.height, referrerPolicy: props.referrerPolicy }) };
       if (dependency === "@/components/ui/kit") return { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) };
@@ -343,11 +343,19 @@ test("actual avatar renders provider photo without leaking a referrer, then fall
   const html = renderToStaticMarkup(image);
   assert.match(html, /src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture"/); assert.match(html, /referrerPolicy="no-referrer"/);
   assert.match(html, /width="44"/); assert.match(html, /alt="Account photo"/);
-  const onError = (image.props.children.props as { onError: () => void }).onError;
-  onError(); const fallback = renderToStaticMarkup(exports.default(props));
+  const onError = (element: React.ReactElement<{ children: React.ReactElement }>) => (element.props.children.props as { onError: () => void }).onError();
+  // The first failure asks again: the same photo, on a remounted <img>.
+  onError(image); const retry = exports.default(props);
+  assert.match(renderToStaticMarkup(retry), /src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture"/);
+  assert.notEqual(retry.props.children.key, image.props.children.key);
+  // The retry's failure falls back to initials.
+  onError(retry); const fallback = renderToStaticMarkup(exports.default(props));
   assert.doesNotMatch(fallback, /<img/); assert.match(fallback, /data-avatar-name="fixture@example.invalid"/);
-  const changed = renderToStaticMarkup(exports.default({ ...props, photoUrl: "https://project.supabase.co/new-owned.jpg" }));
-  assert.match(changed, /<img/); assert.match(changed, /new-owned\.jpg/);
+  const changedProps = { ...props, photoUrl: "https://project.supabase.co/new-owned.jpg" };
+  const changed = exports.default(changedProps);
+  assert.match(renderToStaticMarkup(changed), /<img[^>]*new-owned\.jpg/);
+  // A new photo gets its own retry.
+  onError(changed); assert.match(renderToStaticMarkup(exports.default(changedProps)), /<img[^>]*new-owned\.jpg/);
   const loading = renderToStaticMarkup(exports.default({ ...props, loading: true }));
   assert.doesNotMatch(loading, /<img|data-avatar-name/); assert.match(loading, /sl-skel/);
 });
