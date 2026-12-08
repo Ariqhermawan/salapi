@@ -5,15 +5,15 @@
 .emptyImage { position:absolute; inset:0; display:grid; place-items:center; background:linear-gradient(145deg,#edf1f5,#dce3ec); color:#626b78; font-size:14px; }
 .heroHitArea { position:absolute; inset:0; width:100%; border:0; background:transparent; }
 .heroCategories { position:absolute; left:16px; bottom:12px; display:flex; flex-wrap:wrap; gap:6px; pointer-events:none; }
-.category { display:inline-flex; min-height:23px; align-items:center; padding:2px 9px; border-radius:999px; background:#fa7319; color:#fff; font-size:12px; font-weight:600; line-height:17px; box-shadow:0 1px 4px #0003; }
-.category[data-category="medical"],.category[data-category="health"] { background:#fb3748; }
-.category[data-category="education"] { background:#335cff; }
-.category[data-category="family"] { background:#fb4ba3; }
-.category[data-category="community"] { background:#22a995; }
-.category[data-category="creator-support"] { background:#7d52f4; }
-.category[data-category="care-meals"] { background:#cf9200; }
-.category[data-category="volunteer-action"] { background:#1596cd; }
-.category[data-category="animal-care"] { background:#1fc16b; }
+.category { display:inline-flex; min-height:23px; align-items:center; padding:2px 9px; border-radius:999px; background:#fa7319; color:#371c0d; font-size:12px; font-weight:600; line-height:17px; box-shadow:0 1px 4px #0003; }
+.category[data-category="medical"],.category[data-category="health"] { background:#fb3748; color:#321313; }
+.category[data-category="education"] { background:#335cff; color:#fff; }
+.category[data-category="family"] { background:#fb4ba3; color:#361926; }
+.category[data-category="community"] { background:#22a995; color:#012b25; }
+.category[data-category="creator-support"] { background:#7d52f4; color:#fff; }
+.category[data-category="care-meals"] { background:#cf9200; color:#312103; }
+.category[data-category="volunteer-action"] { background:#1596cd; color:#032637; }
+.category[data-category="animal-care"] { background:#1fc16b; color:#0e2b18; }
 .thumbs { display:flex; gap:8px; overflow-x:auto; margin-top:12px; scrollbar-width:none; }
 .thumbs::-webkit-scrollbar { display:none; }
 .thumbs button { flex:none; width:72px; height:52px; overflow:hidden; padding:0; border:0; border-radius:8px; background:var(--sl-surface-alt); }

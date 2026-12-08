@@ -4,16 +4,16 @@
 .emptyImage { position: absolute; inset: 0; background: linear-gradient(145deg, #edf1f5, #dce3ec); }
 .heroHitArea { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; }
 .heroCategories { position: absolute; right: 16px; bottom: 12px; left: 16px; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none; }
-.category { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 2px 9px; border-radius: 999px; background: #fa7319; color: #fff; font-size: 11px; font-weight: 600; line-height: 17px; box-shadow: 0 1px 4px #0003; }
+.category { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 2px 9px; border-radius: 999px; background: #fa7319; color: #371c0d; font-size: 11px; font-weight: 600; line-height: 17px; box-shadow: 0 1px 4px #0003; }
 .category img { width: 18px; height: 18px; object-fit: contain; }
-.category[data-category="medical"] { background: #fb3748; }
-.category[data-category="education"] { background: #335cff; }
-.category[data-category="family"] { background: #fb4ba3; }
-.category[data-category="community"] { background: #22a995; }
-.category[data-category="creator-support"] { background: #7d52f4; }
-.category[data-category="care-meals"] { background: #cf9200; }
-.category[data-category="volunteer-action"] { background: #1596cd; }
-.category[data-category="animal-care"] { background: #1fc16b; }
+.category[data-category="medical"] { background: #fb3748; color: #321313; }
+.category[data-category="education"] { background: #335cff; color: #fff; }
+.category[data-category="family"] { background: #fb4ba3; color: #361926; }
+.category[data-category="community"] { background: #22a995; color: #012b25; }
+.category[data-category="creator-support"] { background: #7d52f4; color: #fff; }
+.category[data-category="care-meals"] { background: #cf9200; color: #312103; }
+.category[data-category="volunteer-action"] { background: #1596cd; color: #032637; }
+.category[data-category="animal-care"] { background: #1fc16b; color: #0e2b18; }
 .glassButton { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #ffffff82; border-radius: 50%; background: #ffffffa6; color: #333; box-shadow: 0 1px 2px #0e121b10, 0 4px 12px -4px #10244824; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .optionAnchor { position: relative; }
 .options { position: absolute; z-index: 8; top: calc(100% + 6px); right: 0; display: grid; min-width: 190px; gap: 2px; padding: 6px; border: 1px solid var(--sl-line); border-radius: 15px; background: var(--sl-surface); box-shadow: 0 12px 30px #10182828; }
@@ -42,12 +42,12 @@
 .funding > .stageFundingNote { display:block; margin-top:8px; color:var(--sl-sub); font-size:11px; line-height:16px; }
 .statusLine { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--sl-line); }
 .statusLine > span:last-child { color: var(--sl-sub); font-size: 10px; line-height: 15px; }
-.status { display: inline-flex; flex: none; align-items: center; min-height: 21px; padding: 0 8px; border-radius: 999px; background: #6b6b6bd9; color: #fff; font-size: 9px; font-weight: 600; line-height: 15px; white-space: nowrap; }
+.status { display: inline-flex; flex: none; align-items: center; min-height: 21px; padding: 0 8px; border-radius: 999px; background: #5c5c5c; color: #fff; font-size: 9px; font-weight: 600; line-height: 15px; white-space: nowrap; }
 .status_funding { background: #335cff; }
-.status_success { background: #1daf61; }
+.status_success { background: #1daf61; color: #0e2b18; }
 .status_review { background: #335cff; }
-.status_waiting { background: #e16614; }
-.status_paused { background: #6b6b6bd9; }
+.status_waiting { background: #e16614; color: #361a0c; }
+.status_paused { background: #5c5c5c; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; min-height: 38px; padding: 3px; border: 1px solid var(--sl-line); border-radius: 11px; background: #f0f0f0; }
 [data-theme="dark"] .tabs { background: #262626; }
 .tabs button { min-width: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sl-sub); font-size: 12px; font-weight: 500; }

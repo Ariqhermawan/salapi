@@ -215,17 +215,19 @@ test("raised and goal read in one unit, and the figure never disappears without 
   for (const figure of [card, nothing, cardNoPrice, cardNoGoal]) assert.doesNotMatch(`${figure.raisedDisplay} ${figure.targetDisplay ?? ""}`, /[≈$]/);
 });
 
-test("card chips and status tones are the prototype's exactly", () => {
+test("card chips keep the prototype's fills with readable text", () => {
   const css = read("../components/screens/PrototypeCausesScreen.module.css");
-  // Prototype cause-cards.css: white text on every category colour, information blue for the rest.
-  assert.match(css, /\.categoryPill \{ background: #335cff; color: #fff; \}/);
-  for (const [slug, colour] of [["disaster-relief", "#fa7319"], ["medical", "#fb3748"], ["education", "#335cff"], ["family", "#fb4ba3"],
-    ["community", "#22d3bb"], ["creator-support", "#7d52f4"], ["care-meals", "#f6b51e"], ["volunteer-action", "#47c2ff"], ["animal-care", "#1fc16b"]])
-    assert.match(css, new RegExp(`\\.categoryPill\\[data-category="${slug}"\\] \\{ background: ${colour}; \\}`), slug);
-  assert.doesNotMatch(css, /\.categoryPill\[data-category="[a-z-]+"\] \{[^}]*color:/, "no dark text overrides on category chips");
-  // STATUS_TONE_ON_PHOTO and the light badge tokens.
-  for (const [tone, colour] of [["info", "#335cff"], ["warning", "#fa7319"], ["success", "#1fc16b"], ["faded", "#6b6b6bd9"]])
-    assert.match(css, new RegExp(`\\.status\\[data-tone="${tone}"\\] \\{ background: ${colour}; \\}`), tone);
+  // Prototype cause-cards.css fills, information blue for the rest. Text: white on blue and violet, a dark ink of the
+  // fill's hue on the others (owner decision, 9 Dec 2026, option B; dark-theme.test.mts checks every ratio).
+  assert.ok(css.includes(".categoryPill { background: #335cff; color: #fff; }"));
+  for (const [slug, colour, ink] of [["disaster-relief", "#fa7319", "#371c0d"], ["medical", "#fb3748", "#321313"], ["education", "#335cff", ""],
+    ["family", "#fb4ba3", "#361926"], ["community", "#22d3bb", "#012b25"], ["creator-support", "#7d52f4", ""], ["care-meals", "#f6b51e", "#302103"],
+    ["volunteer-action", "#47c2ff", "#042838"], ["animal-care", "#1fc16b", "#0e2b18"]])
+    assert.ok(css.includes(`.categoryPill[data-category="${slug}"] { background: ${colour};${ink ? ` color: ${ink};` : ""} }`), slug);
+  // STATUS_TONE_ON_PHOTO and the light badge tokens; the faded grey is opaque so white text holds on any photo.
+  for (const [tone, rule] of [["info", "background: #335cff;"], ["warning", "background: #fa7319; color: #371c0d;"],
+    ["success", "background: #1fc16b; color: #0e2b18;"], ["faded", "background: #5c5c5c;"]])
+    assert.ok(css.includes(`.status[data-tone="${tone}"] { ${rule} }`), tone);
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(screen, /Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",/);
   assert.match(screen, /"Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",/);

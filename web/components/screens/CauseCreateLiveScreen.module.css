@@ -14,15 +14,15 @@
 .tagTop { top:8px; }
 .tagBottom { bottom:8px; }
 .categoryChip { display:block; overflow:hidden; height:24px; padding:0 10px; border-radius:999px; background:#335cff; color:#fff; font:500 14px/24px var(--font-geist-sans),system-ui,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
-.categoryChip[data-cat="disaster-relief"] { background:#fa7319; }
-.categoryChip[data-cat="medical"] { background:#fb3748; }
+.categoryChip[data-cat="disaster-relief"] { background:#fa7319; color:#371c0d; }
+.categoryChip[data-cat="medical"] { background:#fb3748; color:#321313; }
 .categoryChip[data-cat="education"] { background:#335cff; }
-.categoryChip[data-cat="family"] { background:#fb4ba3; }
-.categoryChip[data-cat="community"] { background:#22d3bb; }
+.categoryChip[data-cat="family"] { background:#fb4ba3; color:#361926; }
+.categoryChip[data-cat="community"] { background:#22d3bb; color:#012b25; }
 .categoryChip[data-cat="creator-support"] { background:#7d52f4; }
-.categoryChip[data-cat="care-meals"] { background:#f6b51e; }
-.categoryChip[data-cat="volunteer-action"] { background:#47c2ff; }
-.categoryChip[data-cat="animal-care"] { background:#1fc16b; }
+.categoryChip[data-cat="care-meals"] { background:#f6b51e; color:#302103; }
+.categoryChip[data-cat="volunteer-action"] { background:#47c2ff; color:#042838; }
+.categoryChip[data-cat="animal-care"] { background:#1fc16b; color:#0e2b18; }
 .body { display:block; padding:12px 16px 16px; }
 .title { display:-webkit-box; overflow:hidden; color:var(--sl-ink); font-size:20px; font-weight:600; line-height:28px; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; }
 .progress { display:block; height:6px; margin-top:8px; overflow:hidden; border-radius:99px; background:var(--sl-fill); }
