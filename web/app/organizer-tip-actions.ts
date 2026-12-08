@@ -2,7 +2,7 @@
 
 import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
 import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
-import { organizerTipsReady, preparedTransactionHash, recordOrganizerTip } from "@/lib/server/organizerTips";
+import { isSavedTransaction, organizerTipsReady, recordOrganizerTip } from "@/lib/server/organizerTips";
 import { parseSendContext, tipContext, tipHash, tipWallet, type TipAsset } from "@/lib/organizer-tip";
 
 /*
@@ -42,7 +42,8 @@ export async function confirmOrganizerTip(intentId: string, asset: unknown, orga
 
 /**
  * The read-only status check of a tip whose Confirm answered "pending". Only when Stellar reports this hash succeeded,
- * and the hash is exactly the one the saved (consumed) tip review produces, is the tip recorded. Never resubmits.
+ * and that transaction is exactly the saved (consumed) tip review's own (or, while fees are sponsored, the fee-bump
+ * around it), is the tip recorded, under the hash the network knows it by, as Confirm does. Never resubmits.
  */
 export async function checkSubmittedOrganizerTip(intentId: string, hash: string) {
   if (!tipHash(hash)) return { ok: false as const, error: "Invalid transaction hash" };
@@ -56,9 +57,9 @@ export async function checkSubmittedOrganizerTip(intentId: string, hash: string)
     const asset: TipAsset | null = payload?.asset === "USDC" ? "USDC" : payload?.asset === undefined ? "XLM" : null;
     const amountUnits = asset === "USDC" ? payload?.amountUnits : payload?.amountStroops;
     if (intent && context && asset && typeof amountUnits === "string" && payload?.sender === intent.walletAddress
-      && payload?.recipient === context.organizerWallet && preparedTransactionHash(intent.transactionXdr) === hash) {
+      && payload?.recipient === context.organizerWallet && await isSavedTransaction(intent.transactionXdr, status.hash)) {
       const recorded = await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: intent.walletAddress,
-        organizerWallet: context.organizerWallet, asset, amountUnits, showUsername: context.showUsername, transactionHash: hash });
+        organizerWallet: context.organizerWallet, asset, amountUnits, showUsername: context.showUsername, transactionHash: status.hash });
       tipId = recorded?.id ?? null;
     }
   } catch { /* The transfer is confirmed either way; Activity's reconcile writes the record later. */ }

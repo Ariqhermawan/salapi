@@ -397,6 +397,9 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
       const asset = assetOf(raw);
       if (asset) add(raw.from, raw.to, raw.amount, "payment", "payment", asset);
     } else if (raw.type === "create_account") {
+      // A fee-sponsored wallet is created with 0 XLM (sponsored reserves): nothing moved, so it is no row. Any other
+      // amount still has to be a valid movement.
+      if (typeof raw.starting_balance === "string" && /^0(?:\.0{1,7})?$/.test(raw.starting_balance)) continue;
       add(raw.funder, raw.account, raw.starting_balance, "account-created", "creation", XLM_ACTIVITY_ASSET);
     } else if (raw.type === "invoke_host_function") {
       if (!Array.isArray(raw.asset_balance_changes)) throw new Error("Missing Stellar Asset Contract events");

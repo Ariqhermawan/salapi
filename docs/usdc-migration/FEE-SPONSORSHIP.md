@@ -29,7 +29,7 @@ Two protocol features, both already on Testnet and Mainnet:
 
 | Write | Path | How |
 |---|---|---|
-| Every prepared, user-confirmed write: Send (XLM and USDC), Cause v1/v2/v3 donate, create, edit, proof, rate, release, refund; vault contribute (USDC and XLM); Withdraw (XLM and USDC) | `submitPreparedContractCall(s)As`, `submitPreparedNativePaymentAs`, `submitPreparedUsdcPaymentAs` (`web/lib/server/stellar.ts`) | fee-bump |
+| Every prepared, user-confirmed write: Send (XLM and USDC) and the organizer Tip, Cause v1/v2/v3 donate, create, edit, proof, rate, release, refund; vault contribute (USDC and XLM); Withdraw (XLM and USDC) | `submitPreparedContractCall(s)As`, `submitPreparedNativePaymentAs`, `submitPreparedUsdcPaymentAs` (`web/lib/server/stellar.ts`) | fee-bump |
 | Writes signed directly with the user's key: vault guardian and partner actions, D4/Circle donate, Arisan, username register/rename | `invokeAs` | fee-bump |
 | Enable USDC (manual trustline) | `setupUsdcTrustlineAs` | sponsored-reserve sandwich inside a fee-bump: inner source = user; ops `begin` (source sponsor) → `changeTrust` (user) → `end` (user); inner signed by user and sponsor |
 | New wallet (first sign-in, wallet-setup retry) | `userWallet.readyBalance` → `createSponsoredAccountAs` | sponsor-sourced sandwich: `begin` → `createAccount(startingBalance 0)` → `end` (source user); signed by sponsor and user. No Friendbot. |
@@ -57,7 +57,7 @@ on a Preview or Development deployment (`VERCEL_ENV` other than `production`) ev
 | `NETWORK_FEE_SPONSOR_MODE` | `on` sponsors. Unset or anything else is `off`. | `off` |
 | `NETWORK_FEE_SPONSOR_SECRET` | The fee-sponsor account's secret. Missing or malformed: sponsorship is unavailable and writes refuse. | unset |
 | `NETWORK_FEE_SPONSOR_PUBLIC` | Optional. When set, the secret must derive it. | unset |
-| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 100,000,000). | `1000000` (0.1 XLM, the screens' fee ceiling) |
+| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 100,000,000). | `2500000` (0.25 XLM, owner decision; Q2) |
 | `NETWORK_FEE_SPONSOR_DAILY_LIMIT` | Sponsored envelopes per wallet in any 24 h (1 to 10,000). | `50` |
 | `NETWORK_FEE_SPONSOR_MIN_XLM` | Whole XLM the sponsor keeps available above its reserve and liabilities. | `100` |
 
@@ -85,9 +85,11 @@ Order for each envelope (`submitUserSigned` in `stellar.ts`, `authorizeSponsored
 5. Only then does the sponsor sign the fee-bump, and it is submitted once.
 
 A refusal answers before anything is submitted, with copy that says nothing was sent:
-"Salapi can't cover the network fee right now. Nothing was sent. Try again later." (or the daily-limit / fee-cap
-variant). **There is no fallback to the user's own XLM**, ever. The old opt-in `invokeSponsored`
-(`SALAPI_SPONSOR_SECRET`) fell back to the user silently; it is now a deprecated alias of `invokeAs`.
+"Salapi can't cover the network fee right now. Nothing was sent. Try again later." (or the daily-limit variant). The
+fee-cap refusal, "The network fee for this transaction is higher than Salapi covers. Nothing was sent.", does not
+suggest retrying: the same write costs the same fee. **There is no fallback to the user's own XLM**, ever. The old
+opt-in `invokeSponsored` (`SALAPI_SPONSOR_SECRET`) fell back to the user silently; it is now a deprecated alias of
+`invokeAs`.
 
 ## 5. Prepare → Confirm → Reconcile
 
@@ -114,10 +116,14 @@ Only the network-fee rows change, in all four languages (en/tl/id/vi):
   `app/send/page.tsx`).
 - Cause v3 donate: the fee hint and the Review line (`CauseV2DonationScreen`).
 - USDC vault contribute: the fee hint (`TransparencyScreen`).
+- USDC organizer Tip: the fee check and the Review fee row (`TipScreen`, flag passed by
+  `app/organizer/[username]/tip/page.tsx`). Before, a wallet with 0 XLM could not reach Review.
+- Home: the balance card's "Network fees are running low" warning (`walletState` in `app/actions.ts` reads no XLM
+  figure while sponsored, and Home warns only on a figure). Before, every new sponsored wallet (0 XLM) saw it and was
+  sent to support.
 
 The flag reaches the client as `networkFeeSponsored: true` on `/api/account/spending` (left out entirely while `off`).
-Other copy that mentions XLM fees (the Home "Network fee balance" row, the Send form note, Top up, the Tip screen,
-legacy XLM screens) is unchanged by request; see Q7.
+Other copy that mentions XLM fees (the Send form note, Top up, legacy XLM screens) is unchanged by request; see Q7.
 
 ## 7. Reserves when an account is closed
 
@@ -136,8 +142,8 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
 - **Cost per user, locked:** account 2 × 0.5 = 1 XLM + USDC trustline 0.5 XLM = **≈ 1.5 XLM per user**, returned only
   when the account is closed (section 7). 10,000 users ≈ 15,000 XLM locked.
 - **Fees:** classic writes cost 100 stroops per operation (+100 for the bump). Soroban writes cost their resource fee
-  (measure donate, contribute and Send on Testnet before budgeting; the cap above is 0.1 XLM each). At 50 writes per
-  user per day the cap bounds a user at 5 XLM/day; in practice far less.
+  (Testnet, 7 days to 8 Dec 2026: Cause v3 USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029; the cap
+  above is 0.25 XLM each). At 50 writes per user per day the cap bounds a user at 12.5 XLM/day; in practice far less.
 - **Surge pricing:** the outer inclusion fee is the network minimum so the saved hash stays deterministic. Under
   Mainnet surge pricing that may not land. The fix is to read `fee_stats` once at Prepare and bake the inclusion fee
   into the inner transaction the user reviews (the outer then stays deterministic). Not built (Q9).
@@ -150,8 +156,8 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
 
 ## 9. Production steps (owner; never an agent)
 
-1. Apply migration `web/supabase/migrations/20261207130000_network_fee_sponsorships.sql` (additive; nothing reads it
-   while `off`). Check with a read-only query that the table and function exist.
+1. Apply migration `web/supabase/migrations/20261207130000_network_fee_sponsorships.sql` (additive; while `off` it
+   is read only for a movement the network shows as a fee-bump). Check with a read-only query that the table and function exist.
 2. Create the fee-sponsor account on Testnet (a fresh keypair funded by Friendbot gives 10,000 XLM) and keep its secret
    out of chat and the repo. Funding is the owner's job.
 3. In Vercel **Production only**: `NETWORK_FEE_SPONSOR_SECRET` (and optionally `NETWORK_FEE_SPONSOR_PUBLIC`); leave the
@@ -160,19 +166,24 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
    stellar.expert shows a fee-bump whose fee account is the sponsor, and a row per envelope in
    `network_fee_sponsorships`.
 5. Rollback: `NETWORK_FEE_SPONSOR_MODE=off` and redeploy. Pending hashes keep reconciling (they are outer hashes RPC
-   knows). Never delete rows from `network_fee_sponsorships`.
+   knows). Never delete rows from `network_fee_sponsorships`: a tip sent as a fee-bump is still matched to its review
+   through them (`lib/server/organizerTips.ts`), so an Anonymous tip stays anonymous after the rollback.
 
 ## 10. Open owner questions
 
 - **Q1.** A separate fee-sponsor account (built default), or the existing treasury?
-- **Q2.** Limits: daily limit 50 per wallet, sponsor floor 100 XLM, fee cap 0.1 XLM per envelope. Keep?
+- **Q2.** Limits: daily limit 50 per wallet and sponsor floor 100 XLM. Keep? **Fee cap decided** (Ariq, 8 Dec 2026):
+  0.25 XLM (2,500,000 stroops) per envelope, up from 0.1 XLM. Measured on Testnet over the 7 days to 8 Dec: Cause v3
+  USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029; only archived XLM v2 writes went higher. Arisan is
+  being closed for good (owner decision, 8 Dec 2026), so Arisan funding writes (their buffered resource fee adds at
+  least 0.1 XLM) are out of scope for the cap.
 - **Q3.** With `on`, new wallets start with 0 XLM (no Friendbot). Legacy XLM-only flows (Arisan, D4, XLM Send, Cause
   v1/v2 XLM donate) cannot move XLM for them. Acceptable after the USDC flip, or should Testnet keep Friendbot for new
   wallets and sponsor only fees?
 - **Q4.** Sponsor every user-signed write (built), or only the USDC flows?
 - **Q5.** Account closing and reserve reclaim (section 7): when, and where do a closing user's USDC go?
 - **Q6.** Also sponsor the referral trustline step and the grant path's account creation?
-- **Q7.** While `on`, change the remaining XLM-fee copy (Home "Network fee balance", Send form note, Tip, Top up, legacy
-  screens), or hide the Home row?
+- **Q7.** While `on`, change the remaining XLM-fee copy (Send form note, Top up, legacy screens)? Home's low-fee
+  warning and Tip's fee check were not copy but blocks for a 0 XLM wallet; both are fixed (section 6).
 - **Q8.** What to tell a user who hits the daily limit (support path, or a higher limit for verified users)?
 - **Q9.** Mainnet surge fee policy (section 8).

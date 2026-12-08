@@ -19,6 +19,10 @@ export const REVAMP_MONEY_COPY = {
   // NETWORK_FEE_SPONSOR_MODE=on (docs/usdc-migration/FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee.
   "Network fee": ["Network fee", "Biaya jaringan", "Phí mạng"],
   "Paid by Salapi": ["Sagot ng Salapi", "Ditanggung Salapi", "Salapi chi trả"],
+  // The sponsor's refusals (NETWORK_FEE_SPONSOR_* in lib/server/stellar.ts), passed through as the server's error.
+  "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": ["Hindi masagot ng Salapi ang network fee ngayon. Walang na-send. Subukan ulit mamaya.", "Salapi belum bisa menanggung biaya jaringan saat ini. Belum ada yang terkirim. Coba lagi nanti.", "Salapi hiện chưa thể chi trả phí mạng. Chưa có gì được gửi. Vui lòng thử lại sau."],
+  "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.": ["Naabot mo na ang limit ngayong araw ng mga transaction na sagot ng Salapi ang network fee. Walang na-send. Subukan ulit bukas.", "Kamu sudah mencapai batas transaksi hari ini dengan biaya jaringan yang ditanggung Salapi. Belum ada yang terkirim. Coba lagi besok.", "Bạn đã đạt giới hạn giao dịch hôm nay được Salapi chi trả phí mạng. Chưa có gì được gửi. Vui lòng thử lại vào ngày mai."],
+  "The network fee for this transaction is higher than Salapi covers. Nothing was sent.": ["Mas mataas ang network fee ng transaction na ito kaysa sa sinasagot ng Salapi. Walang na-send.", "Biaya jaringan transaksi ini lebih tinggi dari yang ditanggung Salapi. Belum ada yang terkirim.", "Phí mạng của giao dịch này cao hơn mức Salapi chi trả. Chưa có gì được gửi."],
   "Fee": ["Fee", "Biaya", "Phí"],
   "Free": ["Libre", "Gratis", "Miễn phí"],
   "Salapi balance": ["Balance sa Salapi", "Saldo Salapi", "Số dư Salapi"],

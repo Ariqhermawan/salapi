@@ -6,6 +6,7 @@ import {
   fmtPeso,
   getNativeBalance,
   invokeAs,
+  networkFeeSponsored,
   readContract,
   sc,
   stroopsToPesos,
@@ -83,13 +84,14 @@ function failedTransaction(result: Extract<TxResult, { ok: false }>) {
 /**
  * The signed-in wallet's balance (Settings reads only its address). Home passes `{ networkFee: true }` through
  * homeWalletOverview: only then does a USDC user's state carry the XLM available for network fees, whose base reserve
- * (a cached ledger read) starts alongside the wallet read. Never in `off`, never for Settings.
+ * (a cached ledger read) starts alongside the wallet read. Never in `off`, never for Settings, and never while Salapi
+ * pays network fees (FEE-SPONSORSHIP.md): the wallet's XLM then pays none, so Home has no "running low" figure to show.
  */
 export async function walletState(options?: { networkFee?: boolean }) {
   if (isLocalPreview) return PREVIEW_WALLET;
   try {
     const phase = await viewerUsdcPhase();
-    const baseReserve = options?.networkFee === true && phase !== "off" ? networkBaseReserve() : null;
+    const baseReserve = options?.networkFee === true && phase !== "off" && !networkFeeSponsored() ? networkBaseReserve() : null;
     const snapshot = await walletBalanceSnapshot();
     const { publicKey: address, nativeBalance: bal } = snapshot;
     const pesos = stroopsToPesos(bal);

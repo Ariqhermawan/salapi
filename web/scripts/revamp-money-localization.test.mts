@@ -242,6 +242,14 @@ test("all phrase keys preserve English and have complete locale/placeholder tran
   assert.equal(copy.moneyMessage("id", "custom RPC error hash=abc"), "custom RPC error hash=abc");
 });
 
+test("the network-fee sponsor's refusals, shown as the server's error on Send and Tip, are translated: a new wording must be too", () => {
+  const stellar = readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8");
+  const refusals = [...stellar.matchAll(/export const NETWORK_FEE_SPONSOR_\w+ = "([^"]+)";/g)].map(match => match[1]);
+  assert.equal(refusals.length, 3);
+  for (const refusal of refusals) for (const locale of ["tl", "id", "vi"] as const)
+    assert.notEqual(copy.moneyMessage(locale, refusal), refusal, `${locale}: ${refusal}`);
+});
+
 test("owned Send accessibility and example username labels cannot regress to fixed English", () => {
   const source = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
   for (const phrase of ["Back", "Transfer receipt details", "Unresolved Testnet submission", "Transfer review details", "Transfer details", "Quick amounts"]) {
