@@ -599,7 +599,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/${routeId}/refund`}>{t("Review your refund")}</Link>
       </section>}
 
-      <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "#5c5c5c", fontSize: 14 }}>
+      <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "var(--sl-sub)", fontSize: 14 }}>
         {t("Powered by")} {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
         <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
