@@ -256,9 +256,9 @@ test("the peek's organizer row takes the organizer, never a rating summed over H
   assert.equal(nextOrganizer(["a", "b"], "z"), "a");
   assert.equal(nextOrganizer(["a", "b"], null), "a");
   assert.equal(nextOrganizer([], "a"), undefined);
-  // The route keeps refused, failed or timed-out answers out of the edge cache.
+  // The route keeps refused, failed, timed-out and degraded [C11] answers out of the edge cache.
   const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
-  assert.match(route, /\{ headers: profile \? edge : headers \}/);
+  assert.match(route, /\{ headers: profile && !profile\.degraded \? edge : headers \}/);
   assert.match(route, /scope !== "profile" && scope !== "peek"/);
   assert.equal(organizerSummaryRating({ handle: "x", rating: { figure: "4.7", count: 6 } })?.figure, "4.7");
   assert.equal(organizerSummaryRating({ rating: { figure: null, count: 0 } })?.count, 0);

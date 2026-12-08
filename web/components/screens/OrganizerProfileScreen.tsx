@@ -21,6 +21,7 @@ import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeCardAmounts, formatUsdCents } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { formatUsdcList, usdcUnitsToCents } from "@/lib/usdc-money";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
@@ -48,7 +49,9 @@ type ProfileCause = {
   finished: boolean;
   proofDocumented: boolean;
   reportId?: string;
-  version: "v1" | "v2" | "legacy" | "preview";
+  version: "v1" | "v2" | "v3" | "legacy" | "preview";
+  /** What `raised` counts: USDC units (v3) or XLM stroops (every earlier cause); a preview counts cents. */
+  asset: "XLM" | "USDC";
 };
 
 const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Completed" }, { key: "trust", label: "Trust" }] as const;
@@ -79,18 +82,20 @@ const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)),
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
   rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en"): ProfileCause {
   const status = causeBrowseStatus(cause, now);
-  const id = cause.version === "v1" ? cause.id : `v2-${cause.id}`;
+  // Cause v1 keeps its bare id; v2 and v3 carry their route prefix (`/cause/v3-16`).
+  const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
+  const asset = cause.asset ?? "XLM";
   // A seeded example cause reads in the viewer's language; any other cause as written.
   const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location }, locale);
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
   // A viewer whose money is USDC reads an XLM cause's card in dollars, never XLM (cause-amounts.ts causeCardDollars).
-  const amounts = causeCardAmounts(cause, prices, dollarsOnly);
+  const amounts = causeCardAmounts({ ...cause, asset }, prices, dollarsOnly);
   const finished = status === "Released" || status === "Closed";
   return {
-    version: cause.version, href, raised, finished, proofDocumented: cause.proofDocumented,
-    reportId: cause.version === "v2" ? `v2-${cause.id}` : cause.version === "v1" ? cause.id : undefined,
+    version: cause.version, asset, href, raised, finished, proofDocumented: cause.proofDocumented,
+    reportId: id,
     card: {
       id, title: text.title, category: cause.category, organizer: `@${handle}`, place: text.location, avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
@@ -112,7 +117,7 @@ function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: 
   const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices, dollarsOnly);
   const finished = cause.state === "Closed" || cause.state === "Released";
   return {
-    version: "legacy", href, raised, finished,
+    version: "legacy", asset: "XLM", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),
     card: { id: `legacy-${cause.id}`, title: cause.title, category: "Testnet cause", organizer: `@${handle}`, place: "", avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count, status,
@@ -124,6 +129,7 @@ function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: 
 function previewCards(handle: string): ProfileCause[] {
   return PROTOTYPE_CAUSES.filter(cause => cause.organizer === `@${handle}`).map(cause => ({
     version: "preview",
+    asset: "XLM",
     card: cause,
     href: `/cause/${cause.id}`,
     raised: BigInt(cause.raised),
@@ -135,7 +141,7 @@ function previewCards(handle: string): ProfileCause[] {
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
  *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. */
 function TotalRaisedSheet({ causes, total, format, onClose, c }: {
-  causes: ProfileCause[]; total: bigint; format: (value: bigint) => ReactNode; onClose: () => void; c: OrganizerProfileCopy;
+  causes: ProfileCause[]; total: ReactNode; format: (value: bigint, asset: ProfileCause["asset"]) => ReactNode; onClose: () => void; c: OrganizerProfileCopy;
 }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -171,16 +177,16 @@ function TotalRaisedSheet({ causes, total, format, onClose, c }: {
       <p>{c("What each cause on this page has raised, and the sum.")}</p>
       <div className={styles.totalCard}>
         <ul className={styles.totalRows}>
-          {causes.map(({ card, href, raised, finished }) => <li key={card.id}>
+          {causes.map(({ card, href, raised, asset, finished }) => <li key={card.id}>
             <Link href={href} onClick={onClose}>
               {card.image ? <Image src={card.image} width={40} height={40} alt="" unoptimized />
                 : <span className={styles.thumbnail} aria-hidden="true"><ImageSquare size={18} /></span>}
               <span className={styles.totalRowCopy}><strong className="sl-cause-title">{card.title}</strong><small>{finished ? c("Completed") : c("Running")}</small></span>
-              <span className={styles.totalAmount}>{format(raised)}</span>
+              <span className={styles.totalAmount}>{format(raised, asset)}</span>
             </Link>
           </li>)}
         </ul>
-        <div className={styles.totalSum}><strong>{c(causes.length === 1 ? "Total · {count} cause" : "Total · {count} causes", { count: causes.length })}</strong><strong>{format(total)}</strong></div>
+        <div className={styles.totalSum}><strong>{c(causes.length === 1 ? "Total · {count} cause" : "Total · {count} causes", { count: causes.length })}</strong><strong>{total}</strong></div>
       </div>
       <Btn onClick={onClose}>{c("Got it")}</Btn>
     </section>
@@ -293,20 +299,31 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const completed = causes.filter(cause => cause.finished);
   const current = running[Math.min(shown, running.length - 1)];
   const reportId = current?.reportId ?? causes.find(cause => cause.reportId)?.reportId;
-  const total = causes.reduce((sum, cause) => sum + cause.raised, 0n);
   const proofs = causes.filter(cause => cause.proofDocumented).length;
-  const format = (stroops: bigint): ReactNode => {
-    const figure = preview ? previewAmount(stroops) : amount(stroops, quoted, dollarsOnly ? VALUE_UNAVAILABLE[locale] : null);
-    return <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
-  };
+  const show = (figure: { text: string; estimate: boolean }): ReactNode =>
+    <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
+  // A v3 cause raised USDC, dollars exactly; every earlier cause raised XLM, shown as the market estimate.
+  const format = (value: bigint, asset: ProfileCause["asset"]): ReactNode => show(preview ? previewAmount(value)
+    : asset === "USDC" ? { text: formatUsdcList(value), estimate: false }
+      : amount(value, quoted, dollarsOnly ? VALUE_UNAVAILABLE[locale] : null));
+  // Total raised per asset (DESIGN PR-17): one dollar sum while the XLM quote is usable, else each asset's own figure.
+  const totals = causes.reduce((sum, cause) => ({ ...sum, [cause.asset]: sum[cause.asset] + cause.raised }), { XLM: 0n, USDC: 0n });
+  const xlmUsd = !preview && quoted && totals.XLM > 0n ? estimateUsdc(totals.XLM.toString(), quoted) : null;
+  const total: ReactNode = preview || totals.USDC === 0n ? format(totals.XLM, "XLM")
+    : totals.XLM === 0n ? format(totals.USDC, "USDC")
+      : xlmUsd !== null && Number.isFinite(xlmUsd * 100)
+        ? show({ text: formatUsdCents(Number(usdcUnitsToCents(totals.USDC, "floor")) + Math.round(xlmUsd * 100)), estimate: true })
+        : <>{format(totals.USDC, "USDC")} + {format(totals.XLM, "XLM")}</>;
   // Cause v2: one row per written comment (lib/cause-v2-reviews.ts). The ratings of a cause that have no shown comment
   // (star-only, made outside the app, or hidden by moderation) keep the on-chain summary line, as the cause page's
   // "N more donor ratings": the whole count when the cause has no comment row (or rows cannot be read), else the rest.
+  // ponytail: a v3 (USDC) cause's comments are not read here yet, so its ratings always show as the summary line.
   const v2Reviews: OrganizerReview[] | null = profile && Array.isArray(profile.v2Reviews) ? profile.v2Reviews : null;
   const v2Rows = new Map<string, number>();
   for (const review of v2Reviews ?? []) v2Rows.set(review.causeId, (v2Rows.get(review.causeId) ?? 0) + 1);
-  const ratedCauses = (profile?.causes.filter(cause => cause.version === "v2" && cause.ratings.count > (v2Rows.get(cause.id) ?? 0)) ?? [])
-    .map(cause => ({ cause, rest: cause.ratings.count - (v2Rows.get(cause.id) ?? 0), written: (v2Rows.get(cause.id) ?? 0) > 0 }));
+  const comments = (cause: OrganizerCause) => cause.version === "v2" ? v2Rows.get(cause.id) ?? 0 : 0;
+  const ratedCauses = (profile?.causes.filter(cause => cause.version !== "v1" && cause.ratings.count > comments(cause)) ?? [])
+    .map(cause => ({ cause, route: `${cause.version}-${cause.id}`, rest: cause.ratings.count - comments(cause), written: comments(cause) > 0 }));
   const writtenReviews = [...(profile?.reviews ?? []).map(review => ({ review, version: "v1" as const })),
     ...(v2Reviews ?? []).map(review => ({ review, version: "v2" as const }))]
     .sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt));
@@ -469,7 +486,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <dl className={styles.figures}>
         <div className={styles.leadFigure}>
           <dt>{c("Total raised")} {hasData && <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
-          <dd>{hasData ? format(total) : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
+          <dd>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
           <small>{preview ? c("Across the example causes shown") : c("Across every cause on this page")}</small>
         </div>
         <div><dd>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
@@ -539,7 +556,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       </div>
 
       {loading && currentTab === "trust" && <p className={styles.notice} role="status">{c("Loading organizer causes…")}</p>}
-      {profile?.partial && <p className={styles.notice} role="status">{c("Showing part of this organizer’s public cause history. The totals cover only the causes shown and an overall rating is unavailable.")}</p>}
+      {profile?.partial && <div className={styles.notice} role="status">{c("Showing part of this organizer’s public cause history. The totals cover only the causes shown and an overall rating is unavailable.")}
+        {/* [C11] A deployment could not be read: Retry reads every one again (the server keeps no copy of this answer). */}
+        {profile.degraded && <> <button type="button" onClick={() => setAttempt(value => value + 1)}>{c("Retry")}</button></>}</div>}
       {organizer && !profile && <div className={styles.notice} role="status">{c("Published cause history is temporarily unavailable.")} <button type="button" onClick={() => setAttempt(value => value + 1)}>{c("Retry")}</button></div>}
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
       {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
@@ -555,11 +574,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             <Link href={item.version === "v1" ? causeV1DetailPath(item.review.causeId, { tab: "reviews" }) : `/cause/v2-${item.review.causeId}?tab=reviews`}>{reviewTitle(item)}</Link>
           </article>)}
           {profile?.reviews === null && <p>{c("Written reviews are temporarily unavailable.")}</p>}
-          {ratedCauses.map(({ cause, rest, written }) => <article key={cause.id}>
+          {ratedCauses.map(({ cause, route, rest, written }) => <article key={route}>
             {written ? <header><strong>{c(rest === 1 ? "{count} more confirmed donor rating" : "{count} more confirmed donor ratings", { count: rest })}</strong></header>
               : <header><strong>{c(cause.ratings.count === 1 ? "{count} confirmed donor rating" : "{count} confirmed donor ratings", { count: cause.ratings.count })}</strong>
                 <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>}
-            <Link href={`/cause/v2-${cause.id}?tab=reviews`}>{seedCauseTitle({ routeId: `v2-${cause.id}` }, cause.title, locale)}</Link>
+            <Link href={`/cause/${route}?tab=reviews`}>{seedCauseTitle({ routeId: route }, cause.title, locale)}</Link>
           </article>)}
           {!reviewCount && profile?.reviews !== null && (loading ? <SkeletonRows label={c("Loading reviews…")} rows={1} />
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}

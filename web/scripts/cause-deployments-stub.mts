@@ -1,17 +1,20 @@
 /**
  * A stand-in for lib/server/causeDeployments.ts in tests that run a transpiled module with stubbed imports. It pins
- * only the ids given (v1 and/or v2, as Cause v1 and Cause v2 XLM), leaves v3 unpinned and reads the rollout as `off`,
+ * only the ids given (v1 and/or v2, as Cause v1 and Cause v2 XLM; v3 as Cause v3 USDC only when given) and reads the rollout as `off`,
  * which is the registry's behaviour today. The real registry is covered by cause-deployments.test.mts.
  */
-type Ids = { v1?: string | null; v2?: string | null; tokenXlmSac?: string };
+type Ids = { v1?: string | null; v2?: string | null; v3?: string | null; tokenXlmSac?: string; tokenUsdcSac?: string };
 
-export function causeDeploymentsStub({ v1 = null, v2 = null, tokenXlmSac = "token" }: Ids) {
+export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, tokenXlmSac = "token", tokenUsdcSac = "usdc-token" }: Ids) {
   const entries = [
     v1 ? { key: "v1", contractId: v1, wasm: 1, asset: "XLM", tokenSac: tokenXlmSac, apiNamespace: "cause-campaign-v1",
       draftsTable: "cause_campaign_v1_drafts", opsTable: "cause_campaign_v1_operations", vaultKey: null, attestorEnv: null,
       testnetKycWaiverDefault: false } : null,
     v2 ? { key: "v2", contractId: v2, wasm: 2, asset: "XLM", tokenSac: tokenXlmSac, apiNamespace: "cause-campaign-v2",
       draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations", vaultKey: "legacy-v4",
+      attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true } : null,
+    v3 ? { key: "v3", contractId: v3, wasm: 2, asset: "USDC", tokenSac: tokenUsdcSac, apiNamespace: "cause-campaign-v3",
+      draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations", vaultKey: "usdc-v4",
       attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true } : null,
   ].filter(entry => entry !== null);
   const causeDeployment = (key: unknown) => entries.find(entry => entry.key === key) ?? null;

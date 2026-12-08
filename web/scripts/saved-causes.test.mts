@@ -260,5 +260,6 @@ test("the organizer page tips the organizer (not a cause) and keeps the Total ra
   assert.match(screen, /text: formatUsdCents\(Math\.round\(estimate \* 100\)\), estimate: stroops > 0n/);
   assert.doesNotMatch(screen, /`≈ \$\{formatUsdCents/);
   // A viewer whose money is USDC reads an XLM card in dollars (owner decision, 7 Dec 2026); off keeps the card as before.
-  assert.match(screen, /causeCardAmounts\(cause, prices, dollarsOnly\)/);
+  // A v3 cause is read as USDC (exact dollars), every earlier one as XLM [C11].
+  assert.match(screen, /causeCardAmounts\(\{ \.\.\.cause, asset \}, prices, dollarsOnly\)/);
 });

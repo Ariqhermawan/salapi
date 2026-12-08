@@ -11,7 +11,8 @@ const source = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.me
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle",
-  options: { failVerify?: "v1" | "v2" | "both"; pinned?: { v1?: string | null; v2?: string | null } } = {}) {
+  options: { failVerify?: "v1" | "v2" | "v3" | "both"; pinned?: { v1?: string | null; v2?: string | null; v3?: string | null };
+    v3Token?: string } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const count = { username: 0, campaign: 0, publications: 0, verify: 0, v2Reviews: [] as [string | null, string[]][] };
@@ -31,9 +32,9 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       if (options.failVerify === "v1" || options.failVerify === "both") throw new Error("Temporary Cause v1 RPC error.");
       return "v1";
     }, projectCauseV1CatalogCause: projectCatalog },
-    "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { contractId: string }) => {
+    "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { key: string; contractId: string }) => {
       count.verify++;
-      if (options.failVerify === "v2" || options.failVerify === "both") throw new Error("Temporary Cause v2 RPC error.");
+      if (options.failVerify === deployment.key || (options.failVerify === "both" && deployment.key === "v2")) throw new Error(`Temporary Cause ${deployment.key} RPC error.`);
       return deployment.contractId;
     }, projectCauseV2CatalogCause: projectCatalog },
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
@@ -65,9 +66,10 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
         }
         if (method === "clock") return 1_800_000_000n;
         count.campaign++;
-        return { id: String(args[0]), config: { creator: "wallet-0", token: "token" }, metadataHash: "match",
+        // The v3 deployment holds USDC causes (its own token); v1 and v2 hold XLM ones.
+        return { id: String(args[0]), config: { creator: "wallet-0", token: contract === "v3" ? options.v3Token ?? "usdc-token" : "token" }, metadataHash: "match",
           unlisted: false, state: "Released", total: "1000",
-          stages: [{ ratingsCount: 2, ratingsSum: contract === "v1" ? 9 : 7 }] };
+          stages: [{ ratingsCount: 2, ratingsSum: contract === "v1" ? 9 : contract === "v3" ? 10 : 7 }] };
       },
     },
   };
@@ -143,10 +145,15 @@ test("history above the combined cap stays usable but withholds the overall rati
 });
 
 test("Retry after a temporary profile failure issues a new verified read", async () => {
+  // The first published-causes read (Cause v1's) fails: the profile still shows Cause v2, degraded and not kept [C11].
   const { api, count, release } = harness(1, true);
   const first = api.publicCauseOrganizer("wallet-0");
   release();
-  assert.equal((await first).profile, null);
+  const degraded = await first;
+  assert.equal(degraded.profile?.degraded, true);
+  assert.equal(degraded.profile?.partial, true);
+  assert.deepEqual(Array.from(degraded.profile?.causes ?? [], cause => cause.version), ["v2"]);
+  assert.equal(degraded.rating, null, "part of the history: no overall rating");
   const retry = api.publicCauseOrganizer("wallet-0");
   assert.notEqual(retry, first);
   assert.equal((await retry).rating?.figure, "4.0");
@@ -167,23 +174,44 @@ test("a photo is given only for a person this page shows: a registry name or pub
   assert.equal((await creator).photoUrl, "/api/public/account-photo/wallet-0?v=fixture", "a cause creator is shown by their causes");
 });
 
-test("one deployment failing on Stellar makes the profile unavailable (Retry), as before the registry, and is never cached", async () => {
-  // While only the XLM pair is read, PR-04 changes nothing users see (DESIGN PR-04 "Dark"). [C11] per-deployment
-  // isolation lands with the PR that adds v3 to the organizer's deployments.
-  for (const failVerify of ["v1", "v2"] as const) {
-    const { api, count, release } = harness(1, false, "registered_handle", { failVerify });
+test("one deployment failing on Stellar marks the profile degraded, keeps the others, and is never cached [C11]", async () => {
+  for (const failVerify of ["v1", "v2", "v3"] as const) {
+    const { api, count, release } = harness(1, false, "registered_handle", { failVerify, pinned: { v3: "v3" } });
     const first = api.publicCauseOrganizer("wallet-0");
     release();
-    const unavailable = await first;
-    assert.equal(unavailable.profile, null, failVerify);
-    assert.equal(unavailable.rating, null, failVerify);
-    assert.equal(count.verify, 2, `${failVerify}: both deployments are still read`);
+    const result = await first;
+    assert.equal(result.profile?.degraded, true, failVerify);
+    assert.equal(result.profile?.partial, true, failVerify);
+    assert.deepEqual(Array.from(result.profile?.causes ?? [], cause => cause.version).sort(),
+      ["v1", "v2", "v3"].filter(version => version !== failVerify), `${failVerify}: the other deployments still render`);
+    assert.equal(result.rating, null, `${failVerify}: no overall rating over part of the history`);
+    assert.equal(count.verify, 3, `${failVerify}: every deployment is still read`);
     // Nothing is kept: the next visit reads every deployment again.
     const retry = api.publicCauseOrganizer("wallet-0");
     assert.notEqual(retry, first);
     await retry;
-    assert.equal(count.publications, 4);
+    assert.equal(count.publications, 6);
   }
+});
+
+test("v3 USDC causes join the organizer's history and rating, each deployment with its own token check", async () => {
+  const { api, count, release } = harness(1, false, "registered_handle", { pinned: { v3: "v3" } });
+  const result = api.publicCauseOrganizer("wallet-0");
+  release();
+  const resolved = await result;
+  assert.equal(resolved.profile?.degraded, false);
+  assert.equal(resolved.profile?.partial, false);
+  assert.deepEqual(Array.from(resolved.profile?.causes ?? [], cause => `${cause.version}:${cause.asset}`).sort(),
+    ["v1:XLM", "v2:XLM", "v3:USDC"]);
+  // Ratings do not depend on the asset: (9 + 7 + 10) / 6.
+  assert.deepEqual(resolved.rating, { count: 6, figure: "4.3" });
+  assert.equal(count.publications, 3);
+
+  // A cause on the v3 contract whose token is not the USDC one is not this deployment's: it is dropped.
+  const wrongToken = harness(1, false, "registered_handle", { pinned: { v3: "v3" }, v3Token: "token" });
+  const dropped = wrongToken.api.publicCauseOrganizer("wallet-0");
+  wrongToken.release();
+  assert.deepEqual(Array.from((await dropped).profile?.causes ?? [], cause => cause.version).sort(), ["v1", "v2"]);
 });
 
 test("an unpinned deployment is skipped, not counted as a failure", async () => {

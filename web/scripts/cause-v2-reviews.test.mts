@@ -366,10 +366,13 @@ test("the rating sheet takes an optional comment, stores it only after the ratin
 test("the organizer profile lists written comments and keeps the on-chain line for ratings without one", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(screen, /const v2Reviews: OrganizerReview\[\] \| null = profile && Array\.isArray\(profile\.v2Reviews\) \? profile\.v2Reviews : null;/);
-  assert.match(screen, /cause\.ratings\.count > \(v2Rows\.get\(cause\.id\) \?\? 0\)/);
+  // Comment rows count only against v2 causes; a v3 cause keeps the whole on-chain line under its own route [C11].
+  assert.match(screen, /const comments = \(cause: OrganizerCause\) => cause\.version === "v2" \? v2Rows\.get\(cause\.id\) \?\? 0 : 0;/);
+  assert.match(screen, /cause\.version !== "v1" && cause\.ratings\.count > comments\(cause\)/);
   assert.match(screen, /c\(rest === 1 \? "\{count\} more confirmed donor rating" : "\{count\} more confirmed donor ratings", \{ count: rest \}\)/);
   assert.match(screen, /`\/cause\/v2-\$\{item\.review\.causeId\}\?tab=reviews`/);
-  assert.match(screen, /`\/cause\/v2-\$\{cause\.id\}\?tab=reviews`/);
+  assert.match(screen, /route: `\$\{cause\.version\}-\$\{cause\.id\}`/);
+  assert.match(screen, /`\/cause\/\$\{route\}\?tab=reviews`/);
   assert.match(screen, /item\.review\.by === "Anonymous" \? c\("Anonymous"\) : item\.review\.by/);
   for (const key of ["{count} more confirmed donor rating", "{count} more confirmed donor ratings"] as const)
     assert.ok(ORGANIZER_PROFILE_COPY[key].every(text => text.includes("{count}")), key);

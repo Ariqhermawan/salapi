@@ -148,6 +148,46 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=reviews");
 });
 
+test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews beside an XLM cause [C11]", async ({ page }) => {
+  const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000", paused: false,
+    goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, state: "Funding" };
+  const fetchedAt = Math.floor(Date.now() / 1000);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt, assets: {
+    xlm: { prices: { usd: .25, php: 14.5, idr: 4000, vnd: 6250 }, updatedAt: fetchedAt },
+    usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25000 }, updatedAt: fetchedAt },
+  } } }));
+  // The same id on both contracts: each keeps its own route (v3-16, v2-16), never the other's.
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
+    handle: "readers_club", rating: { count: 3, figure: "4.7" },
+    profile: { partial: false, now, reviews: [], v2Reviews: [], causes: [
+      { ...base, id: "16", version: "v3", asset: "USDC", title: "Solar lamps for night classes", createdAt: "1799992000",
+        goal: "250000000", netTotal: "50000000", ratings: { count: 2, sum: 9 } },
+      { ...base, id: "16", version: "v2", title: "A library for new readers", goal: "100000000", netTotal: "30000000",
+        ratings: { count: 1, sum: 5 } },
+    ] },
+  } }));
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+  await harness(page, "?surface=organizer");
+
+  const identity = page.getByRole("region", { name: "Organizer profile" });
+  // 5 USDC exactly plus 3 XLM at $0.25: one dollar sum, still an estimate because part of it is XLM.
+  await expect(identity.locator("dd").first()).toHaveText("$5.75, market estimate");
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Solar lamps for night classes/ })).toHaveAttribute("href", "/cause/v3-16");
+
+  await identity.getByRole("button", { name: "How Total raised adds up" }).click();
+  const sheet = page.getByRole("dialog", { name: "Total raised" });
+  await expect(sheet.getByText("Total · 2 causes")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: /Solar lamps for night classes/ })).toContainText("$5.00");
+  await expect(sheet.getByRole("link", { name: /A library for new readers/ })).toContainText("$0.75");
+  await sheet.getByRole("button", { name: "Got it" }).click();
+
+  await page.getByRole("tab", { name: "Trust", exact: true }).click();
+  const reviews = page.getByRole("region", { name: "Reviews" });
+  await expect(reviews.getByRole("link", { name: "Solar lamps for night classes" })).toHaveAttribute("href", "/cause/v3-16?tab=reviews");
+  await expect(reviews.getByRole("link", { name: "A library for new readers" })).toHaveAttribute("href", "/cause/v2-16?tab=reviews");
+  await expect(reviews.getByText("2 confirmed donor ratings")).toBeVisible();
+});
+
 test("Cause v2 keeps the full story and prototype share, save, and report actions", async ({ page }) => {
   await harness(page, "?version=v2");
   const fullStory = "This is the full V2 story. ".repeat(20).trim();
