@@ -106,8 +106,8 @@ test("the dropdown is offered with a single open cause, and an empty category ke
 test("every category is named in all four languages", () => {
   const expected = {
     id: ["Semua kategori", "Komunitas", "Medis", "Bantuan bencana", "Pendidikan", "Keluarga", "Perawatan & makanan", "Perawatan hewan", "Aksi relawan", "Dukungan kreator", "Perumahan", "Lingkungan", "Air bersih"],
-    tl: ["Lahat ng kategorya", "Komunidad", "Medikal", "Tulong sa sakuna", "Edukasyon", "Pamilya", "Pag-aalaga at pagkain", "Pangangalaga sa hayop", "Boluntaryong pagkilos", "Suporta sa creator", "Pabahay", "Kapaligiran", "Malinis na tubig"],
-    vi: ["Tất cả danh mục", "Cộng đồng", "Y tế", "Cứu trợ thiên tai", "Giáo dục", "Gia đình", "Chăm sóc và suất ăn", "Chăm sóc động vật", "Hoạt động tình nguyện", "Hỗ trợ nhà sáng tạo", "Nhà ở", "Môi trường", "Nước sạch"],
+    tl: ["Lahat ng kategorya", "Komunidad", "Medikal", "Tulong sa sakuna", "Edukasyon", "Pamilya", "Alaga at pagkain", "Pangangalaga sa hayop", "Volunteer work", "Suporta sa creator", "Pabahay", "Kapaligiran", "Malinis na tubig"],
+    vi: ["Tất cả danh mục", "Cộng đồng", "Y tế", "Cứu trợ thiên tai", "Giáo dục", "Gia đình", "Chăm sóc và suất ăn", "Chăm sóc động vật", "Tình nguyện", "Hỗ trợ nhà sáng tạo", "Nhà ở", "Môi trường", "Nước sạch"],
   };
   for (const [locale, labels] of Object.entries(expected)) assert.deepEqual(tiles(render(live, { locale })).map(tile => tile.label), labels, locale);
   // Causes' "No {category} causes" reads the same names.
@@ -146,4 +146,17 @@ test("a pick card keeps its bar and figure inside the card: the title takes the 
   // A short phone's single 13/16 line shows wherever 16 px are left.
   assert.match(css, /\[data-fit="short"\]\) \.title \{ -webkit-line-clamp:1; line-clamp:1; font-size:13px; line-height:16px; \}/);
   assert.match(css, /^@container \(min-height: 16px\) \{ :global\(\[data-fit="short"\]\) \.title \{ display:-webkit-box; \} \}/m);
+});
+
+test("a pick's figure reads one number format in every language, as the amounts beside it do (source, en-US)", () => {
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    const html = render(live, { locale });
+    assert.ok(html.includes(">78.89%<"), locale);
+    assert.ok(!html.includes("78,89"), locale);
+  }
+});
+
+test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
+  assert.match(css, /@container \(max-width: 113\.98px\) \{ \.categoryButton\[data-all\]:lang\(vi\) > span \{ display: none; \} \}/);
+  assert.match(read("../components/HomeCausePicks.tsx"), /className=\{styles\.categoryButton\} data-all=\{value === "All" \|\| undefined\}/);
 });

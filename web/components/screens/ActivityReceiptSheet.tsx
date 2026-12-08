@@ -177,7 +177,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
             {receiptCopy(locale)("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}
           </p> : null : equivalent ? <>
             <p className={styles.estimate} data-activity-receipt-estimate={equivalent.status}>
-              <bdi>≈ {activityEstimateLabel(equivalent.amount, locale)} USDC</bdi> · {h("marketEstimate")}
+              <bdi>≈ {activityEstimateLabel(equivalent.amount)} USDC</bdi> · {h("marketEstimate")}
             </p>
             <p className={styles.quoteTime}>
               {h(equivalent.status === "stale" ? "quoteStale" : "quoteFresh", { time: dateFormat.format(equivalent.updatedAt * 1000) })}

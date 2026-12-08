@@ -137,7 +137,7 @@ export const CIRCLES_COPY = {
   "Creator support": ["Suporta sa creators", "Dukungan kreator", "Hỗ trợ nhà sáng tạo"],
   "Animal care": ["Pag-aalaga ng hayop", "Perawatan hewan", "Chăm sóc động vật"],
   "Care & meals": ["Alaga at pagkain", "Perawatan & makanan", "Chăm sóc & bữa ăn"],
-  "Volunteer action": ["Volunteer work", "Aksi relawan", "Hoạt động tình nguyện"],
+  "Volunteer action": ["Volunteer work", "Aksi relawan", "Tình nguyện"],
   "Example planning milestone": ["Sample na planning milestone", "Contoh tahap perencanaan", "Mốc kế hoạch mẫu"],
   "Example spending": ["Sample na gastos", "Contoh pengeluaran", "Khoản chi mẫu"],
   "Example delivery": ["Sample na delivery", "Contoh penyaluran", "Trao tận tay mẫu"],

@@ -642,7 +642,7 @@ export default function DisasterControls({
                         : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
                       const detail = causeFee
                         ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
-                        : copy("Direct contribution to the Disaster Vault");
+                        : copy("Given straight to the vault");
                       const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "in", copy("Value unavailable"))
                         : vaultRowAmount(event.amount, "in", asset)) ?? `${event.hash.slice(0, 9)}…`;
                       // A USDC row is already exact dollars: no market estimate under it. A dollars-only row is its value at

@@ -120,7 +120,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {picks.map(({ kind, cause }, index) => {
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
-        const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
+        const progressLabel = `${progress}%`;
         return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
           onClick={() => openPeek(kind, cause.id)}>
@@ -208,7 +208,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
   return <>
     <div className={styles.categorySlot} data-look={look}>
       <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
-        <Popover.Trigger ref={mount} className={styles.categoryButton} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
+        <Popover.Trigger ref={mount} className={styles.categoryButton} data-all={value === "All" || undefined} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
           {value === "All" ? <RiSearchLine size={look === "chip" ? 20 : 16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
           <span>{value === "All" ? copy("Category") : label(value)}</span><RiArrowDownSLine size={16} aria-hidden="true" />
         </Popover.Trigger>
