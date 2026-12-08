@@ -21,6 +21,7 @@ export const SHELL_COPY = {
   "Check the link, or go back to Home.": ["I-check ang link, o bumalik sa Home.", "Cek lagi link-nya, atau kembali ke Beranda.", "Hãy kiểm tra liên kết hoặc quay về Trang chủ."],
   "Go to Home": ["Pumunta sa Home", "Ke Beranda", "Về Trang chủ"],
   "Done": ["Tapos na", "Selesai", "Xong"],
+  "Skip to content": ["Pumunta sa content", "Langsung ke konten", "Chuyển đến nội dung"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type ShellPhrase = keyof typeof SHELL_COPY;

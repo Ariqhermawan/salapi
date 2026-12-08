@@ -449,13 +449,13 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(panel.getByRole("tab", { name: "Contributions", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(panel.getByRole("heading", { name: "Contributions", exact: true })).toBeVisible();
     await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
-    await expect(panel.getByText("Direct contribution to the Disaster Vault", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Given straight to the vault", { exact: true })).toBeVisible();
     await expect(panel.locator('[class*="vaultBanknote"]')).toHaveCount(16);
     const animation = await panel.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
     expect(animation).not.toBe("none");
     await panel.getByRole("tab", { name: "Partner payouts", exact: true }).click();
     await expect(page).toHaveURL(/\/vault\?tab=activity&filter=out$/);
-    await expect(panel.getByText("Direct contribution to the Disaster Vault", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("Given straight to the vault", { exact: true })).toHaveCount(0);
     await expect(panel.getByText("No payouts yet", { exact: true })).toBeVisible();
     await expect(writes).toEqual([]);
   });

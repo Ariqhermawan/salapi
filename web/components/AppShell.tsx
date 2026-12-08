@@ -157,3 +157,9 @@ export function TopFade() {
     <div className={`${styles.fade} sl-top-fade`}>{LAYERS.map((style, i) => <div key={i} style={style} />)}</div>
   </div>;
 }
+
+/** The keyboard's first stop, in the reader's language. It sits inside I18nProvider; nothing before it can take focus. */
+export function SkipLink() {
+  const { locale } = useT();
+  return <a className="sl-skip" href="#app-content">{shellCopy(locale, "Skip to content")}</a>;
+}

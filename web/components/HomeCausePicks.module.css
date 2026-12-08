@@ -54,6 +54,9 @@
 .categoryButton > svg:last-child { transition: rotate 160ms ease-out; }
 .categoryButton[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
 @container (max-width: 104px) { .categoryButton > span { display: none; } }
+/* ponytail: vi "Tất cả danh mục" needs a 112px pill, so a 105px slot cut it mid-word; the icon alone reads, as below 104px.
+   Per-language because only vi lands in that gap at phone widths; measure again if a label or the heading changes. */
+@container (max-width: 113.98px) { .categoryButton:lang(vi) > span { display: none; } }
 
 .popover { z-index: 50; display: flex; max-height: min(444px, var(--radix-popover-content-available-height)); flex-direction: column; gap: 10px; padding: 10px 10px 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); transform-origin: var(--radix-popover-content-transform-origin); animation: enter 160ms cubic-bezier(.23, 1, .32, 1); }
 .popover > .search { flex: none; }

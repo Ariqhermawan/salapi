@@ -120,7 +120,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {picks.map(({ kind, cause }, index) => {
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
-        const progressLabel = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
+        const progressLabel = `${progress}%`;
         return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
           onClick={() => openPeek(kind, cause.id)}>
