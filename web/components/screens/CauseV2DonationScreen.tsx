@@ -367,11 +367,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops, organizer: preview.organizerFeeStroops }) : null;
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
-  const caption = receipt && receiptSplit ? t("I gave {amount} to {title}. {organizer} · {vault} went to the Disaster Vault.", {
-    amount: usdShort(receiptSplit.youPay), title: campaign.title, organizer, vault: usd(receiptSplit.vault) }) : "";
+  // Owner decision 9 Dec 2026 (option 2): name the organizer as who raised it and the vault's share as a rate, so the line
+  // never reads as the organizer's cut. The vault always takes 1% (lib/cause-v1-money.ts).
+  const caption = receipt && receiptSplit ? t("I gave {amount} to {title}, organized by {organizer}. 1% goes to the Disaster Vault for disasters.", {
+    amount: usdShort(receiptSplit.youPay), title: campaign.title, organizer }) : "";
   const giftPoster = useCallback((layout: "story" | "compact") => receiptSplit ? drawGiftPoster({ cover, title: campaign.title, layout,
     amountLine: t("I gave {amount}", { amount: usdShort(receiptSplit.youPay) }), destinationLine: t("to {title}", { title: campaign.title }),
-    lines: [layout === "story" ? t("Organized by {name}", { name: organizer }) : organizer, t("{vault} went to the Disaster Vault", { vault: usd(receiptSplit.vault) })],
+    lines: [t("Organized by {name}", { name: organizer }), t("1% goes to the Disaster Vault for disasters")],
   }) : Promise.resolve(null), [campaign.title, cover, organizer, receiptSplit, t]);
 
   useEffect(() => {

@@ -411,7 +411,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const shareReceipt = async () => {
     if (!receipt) return;
     const url = `${window.location.origin}${detailPath}`;
-    const text = `I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}. ${organizer} · ${formatStroops(receipt.vaultFeeStroops, receipt.quoteUsdPerXlm) ?? ""} went to the Disaster Vault.`;
+    const text = `I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}, organized by ${organizer}. 1% goes to the Disaster Vault for disasters.`;
     try {
       if (navigator.share) await navigator.share({ title: `I gave to ${campaign.title}`, text, url });
       else { await navigator.clipboard.writeText(`${text} ${url}`); setCopied(true); window.setTimeout(() => setCopied(false), 1600); }
@@ -520,7 +520,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
             {cover && <Image src={cover} width={370} height={150} alt="" unoptimized />}
             <strong>{formatUsd(Number(receipt.amountUsd))}</strong>
             <span>{`I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}.`}</span>
-            <small>{`${organizer} · ${formatStroops(receipt.vaultFeeStroops, receipt.quoteUsdPerXlm) ?? "—"} went to the Disaster Vault.`}</small>
+            <small>{`Organized by ${organizer} · 1% goes to the Disaster Vault for disasters.`}</small>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">View transaction on Stellar</a>
         </> : <>
