@@ -12,7 +12,7 @@ Last updated 7 Dec 2026, afternoon WIB (after PR #237). Update the "Where it sta
 | Gate status table | [`README.md`](README.md) |
 | Backfill runbook (G4.5) | [`../operations/usdc-backfill.md`](../operations/usdc-backfill.md) |
 | Grant mechanics | [`../operations/referral-testnet-rewards.md`](../operations/referral-testnet-rewards.md) §3 |
-| Network fee sponsorship (users hold no XLM; `NETWORK_FEE_SPONSOR_MODE`, default off) | [`FEE-SPONSORSHIP.md`](FEE-SPONSORSHIP.md) |
+| Network fee sponsorship (Salapi pays users' network fees and new wallets start with 0 XLM; `NETWORK_FEE_SPONSOR_MODE` on in Production since 8 Dec 2026) | [`FEE-SPONSORSHIP.md`](FEE-SPONSORSHIP.md) |
 | Contract ids, deploy and TTL evidence | [`../operations/deployments.md`](../operations/deployments.md) |
 | How to work in this repo (rules, CI, PR flow) | [`../../CLAUDE.md`](../../CLAUDE.md) |
 | Original working folder (supporting notes `contracts.md`, `money.md`, `reads.md`, `provision.md`, `tests.md`, deploy logs, specs) | Farrel's machine: `~/Documents/Job/salapi-r2/_work/usdc/` (not in the repo) |
