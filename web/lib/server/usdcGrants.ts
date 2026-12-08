@@ -3,9 +3,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Account, Asset, Horizon, Keypair, Networks, Operation, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { availableBalanceFromHorizon } from "@/lib/available-balance";
-import { loadCustodialSigner } from "@/lib/server/userWallet";
+import { ensureWalletAccount, loadCustodialSigner } from "@/lib/server/userWallet";
 import { readTestnetAccount, testnetUsdcBalance, usdcLineHeadroomUnits } from "@/lib/server/usdcWallet";
-import { ensureTestnetAccount } from "@/lib/server/walletReadiness";
 import {
   acquireTreasuryLease, getJson, latestLedgerRecord, object, releaseTreasuryLease, rpcTransactionStatus, transactionRecord,
   transactionStatus, treasuryConfig, treasurySequence, validTreasuryEnvelope, verifyTestnet, withDeadline, TREASURY_HORIZON_URL,
@@ -631,11 +630,12 @@ async function provision(userId: string, origin: UsdcGrantOrigin): Promise<UsdcG
   if (!wallet.ok || wallet.signer.publicKey !== row.wallet_public_key) return skip(admin, row, "wallet_invalid");
   const signer = wallet.signer;
 
-  // 4. The user's account: Friendbot only for a Horizon 404, here and nowhere else.
+  // 4. The user's account, created only for a Horizon 404 and by sign-in's rule: with NETWORK_FEE_SPONSOR_MODE=on the
+  //    fee sponsor creates it with 0 XLM (an unusable sponsor answers unavailable, never Friendbot); Friendbot when off.
   if (!(await verifyTestnet())) return { status: "unavailable" };
   let account = await readTestnetAccount(signer.publicKey);
   if (!account) {
-    await ensureTestnetAccount(signer.publicKey);
+    await ensureWalletAccount(signer);
     account = await readTestnetAccount(signer.publicKey);
     if (!account) return { status: "unavailable" };
   }

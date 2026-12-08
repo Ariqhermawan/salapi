@@ -5,7 +5,8 @@ USDC only and Salapi pays every Stellar network cost. Testnet only; nothing here
 
 Status: built behind `NETWORK_FEE_SPONSOR_MODE`, default `off`. With `off` every path behaves exactly as before.
 **On in Production since 8 Dec 2026, about 17:28 WIB** (owner decision: Testnet only, no real money at stake), with a
-2.5 XLM fee cap (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet (section 9).
+2.5 XLM fee cap (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet, also from a 0 XLM
+wallet (section 9).
 
 ## 1. What was rejected
 
@@ -34,7 +35,7 @@ Two protocol features, both already on Testnet and Mainnet:
 | Every prepared, user-confirmed write: Send (XLM and USDC) and the organizer Tip, Cause v1/v2/v3 donate, create, edit, proof, rate, release, refund; vault contribute (USDC and XLM); Withdraw (XLM and USDC) | `submitPreparedContractCall(s)As`, `submitPreparedNativePaymentAs`, `submitPreparedUsdcPaymentAs` (`web/lib/server/stellar.ts`) | fee-bump |
 | Writes signed directly with the user's key: vault guardian and partner actions, D4/Circle donate, Arisan, username register/rename | `invokeAs` | fee-bump |
 | Enable USDC (manual trustline) | `setupUsdcTrustlineAs` | sponsored-reserve sandwich inside a fee-bump: inner source = user; ops `begin` (source sponsor) → `changeTrust` (user) → `end` (user); inner signed by user and sponsor |
-| New wallet (first sign-in, wallet-setup retry) | `userWallet.readyBalance` → `createSponsoredAccountAs` | sponsor-sourced sandwich: `begin` → `createAccount(startingBalance 0)` → `end` (source user); signed by sponsor and user. No Friendbot. |
+| New wallet (first sign-in, wallet-setup retry, and the 100 USDC grant when the account is missing) | `userWallet.readyBalance` (the grant through `ensureWalletAccount`) → `createSponsoredAccountAs` | sponsor-sourced sandwich: `begin` → `createAccount(startingBalance 0)` → `end` (source user); signed by sponsor and user. No Friendbot. |
 
 Already sponsored before this change, and left as it is: the 100 USDC grant creates the USDC trustline with the
 **treasury** sponsoring its reserve and paying the fee (`usdcGrants.ts`, `referral-testnet-rewards.md` §3).
@@ -45,8 +46,6 @@ Already sponsored before this change, and left as it is: the 100 USDC grant crea
   fee (`invokeAs(…, { sourcePays: true })`) so it never counts against a daily limit.
 - The shared demo signer (`invoke`, guests) and the demo "friends": server-held Testnet accounts.
 - The referral screen's own trustline step (`setupReferralUsdcTrustline`, a direct Horizon submit). Owner question Q6.
-- The grant path's Friendbot call for a wallet whose account does not exist yet (`usdcGrants.ts`, rare: sign-in creates
-  the account first). Owner question Q6.
 - Scripts (`web/scripts/*`) and cron jobs keep their own accounts.
 
 ## 3. Configuration (server-only, Vercel Production only)
@@ -200,12 +199,21 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
     Salapi".
   - After the Send the wallet holds 0 XLM and 99 USDC. The three sponsor envelopes each have their row in
     `network_fee_sponsorships` and show on the admin Gas fee page (`admin.salapi.app/?section=gas-fee`).
-- **Not yet checked:** a v3 donation and Enable USDC (manual trustline, `setupUsdcTrustlineAs`) from a 0 XLM wallet.
-  The sign-up trustline above is the treasury's grant path, not Enable USDC.
-- **Known gap (code, 8 Dec 2026):** the 100 USDC grant path (`web/lib/server/usdcGrants.ts`, step 4) still asks
-  Friendbot when the wallet's account is missing on Horizon. If a sponsored account creation fails and the grant cron or
-  "Check again" reaches that wallet first, it starts with 10,000 Testnet XLM instead of 0, and the failure is hidden.
-  @sopranos did not hit this (its account was created by the sponsor before the grant).
+- Step 4, a v3 donation from the same 0 XLM wallet (9 Dec 2026, 01:38 WIB). @sopranos gave 1 USDC to Cause v3-5,
+  anonymously. The donation is a fee-bump whose fee account is the sponsor
+  (`120e59bc705a4c7e59bbc8b431d04bbd96769f6d016944df09ea89ddccb4ef07`, inner
+  `76b8d7ee55a4ee3c146d552ab3536dd3280bd399a14e7c5bc1adca88b777cfb0`, ledger 6146287, 94,478 stroops). After it the
+  wallet holds 0 XLM and 98 USDC, the envelope has its row in `network_fee_sponsorships`, and the cause's activity shows
+  the donor as Anonymous. An earlier attempt a few minutes before (outer
+  `680e23af8514a15a623378b966fccca7b3593f58a3a726918a583481106adf22`) never reached a ledger: it was confirmed 116 s into
+  its 120 s review and was submitted 2 s before its time bound. Nothing moved; the sponsor was charged nothing.
+- **Not yet checked:** Enable USDC (manual trustline, `setupUsdcTrustlineAs`) from a 0 XLM wallet. The sign-up
+  trustline above is the treasury's grant path, not Enable USDC.
+- **Closed gap (9 Dec 2026):** the 100 USDC grant path (`web/lib/server/usdcGrants.ts`, step 4) asked Friendbot when the
+  wallet's account was missing on Horizon, so a wallet the grant reached before sign-in had created its account would
+  start with 10,000 Testnet XLM. It now creates the account by sign-in's rule (`userWallet.ensureWalletAccount`): the
+  sponsor with `on`, `unavailable` (and no faucet) when the sponsor is unusable, Friendbot only with `off`.
+  @sopranos never hit the gap (the sponsor created its account at sign-in).
 
 0 XLM wallets now exist (the first is @sopranos, 8 Dec 2026), so `off` leaves them without XLM for fees (Q3).
 
@@ -234,7 +242,8 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
 - **Q4.** Sponsor every user-signed write (built), or only the USDC flows? **Accepted as built, implicitly** (Ariq
   switched `on` on 8 Dec 2026; no separate written answer): every user-signed write.
 - **Q5.** Account closing and reserve reclaim (section 7): when, and where do a closing user's USDC go?
-- **Q6.** Also sponsor the referral trustline step and the grant path's account creation?
+- **Q6.** Also sponsor the referral trustline step and the grant path's account creation? Grant path: yes (Ariq,
+  9 Dec 2026), done (section 9, closed gap). The referral trustline step is still open.
 - **Q7.** While `on`, change the remaining XLM-fee copy (Send form note, Top up, legacy screens)? Home's low-fee
   warning and Tip's fee check were not copy but blocks for a 0 XLM wallet; both are fixed (section 6).
 - **Q8.** What to tell a user who hits the daily limit (support path, or a higher limit for verified users)?
