@@ -334,6 +334,7 @@ const INLINE_SWEPT: Record<string, RegExp[]> = {
   "../app/docs/page.tsx": [],
   "../components/LegacyD3Settlement.tsx": [/#b8c8ff/g], // the review box's blue edge, visible on both cards
   "../components/screens/RecurringCampaignScreen.tsx": [],
+  "../components/screens/CauseV2DetailScreen.tsx": [],
 };
 test("swept screens type no theme colour in their inline styles", () => {
   for (const [file, kept] of Object.entries(INLINE_SWEPT)) {

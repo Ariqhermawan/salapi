@@ -578,3 +578,16 @@ test("once the phase is `default` the earlier D4 list's note names no XLM, in ev
     assert.equal(shown.includes("XLM"), !dollarsOnly, `${locale} ${dollarsOnly}`);
   }
 });
+
+test("legacy cause chips key their colour on the English category, so a translated label keeps it", () => {
+  const source = readFileSync(new URL("../components/screens/CampaignCausesScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/CampaignCausesScreen.module.css", import.meta.url), "utf8");
+  assert.match(source, /const categoryId = circle \? circlesCategory\("en", circle\.category\)/);
+  const slug = (label: string) => label.toLowerCase().replace(/[^a-z]+/g, "-");
+  const categories: CircleCategory[] = ["disaster", "medical", "education", "community", "family", "creator", "animals", "care", "volunteer"];
+  for (const category of categories) {
+    assert.ok(css.includes(`.categoryChip[data-category="${slug(circlesCopy.circlesCategory("en", category))}"]`), category);
+    // The bug this guards: the Indonesian label slugged to a key no rule matches.
+    assert.ok(!css.includes(`[data-category="${slug(circlesCopy.circlesCategory("id", category))}"]`), `id ${category}`);
+  }
+});
