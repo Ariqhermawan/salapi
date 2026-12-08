@@ -82,6 +82,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-white-16: #ffffff29;       /* --alpha-white-16 */
   --sl-success: #1daf61;          /* --success-base (live; source Light #1fc16b) */
   --sl-success-tint: #e3f7ec;     /* --success-lighter */
+  --sl-success-ink: #157c45;      /* green text on --sl-success-tint: status chips (owner decision 9 Dec 2026, option B: 4.69; --sl-success is 2.55 there) */
+  --sl-info-ink: #335cff;         /* blue text on a status chip's --sl-tint: --sl-primary-ink in Light (4.51) */
   --sl-warning: #92400e;          /* warning text on its tint (live, 6.5:1; source --warning-base #fa7319) */
   --sl-warning-base: #fa7319;     /* --warning-base: warning borders and icons */
   --sl-warning-tint: #fff3eb;     /* --warning-lighter */
@@ -140,6 +142,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-white-16: #ffffff29;
   --sl-success: #1daf61;
   --sl-success-tint: #1fc16b1a;
+  --sl-success-ink: #1daf61;      /* 5.07 on the Dark tint over a card */
+  --sl-info-ink: #5f8fff;         /* option B: 4.69 on the Dark tint over a card (--sl-primary-ink #4d82ff is 4.07 there) */
   --sl-warning: #fa7319;          /* the source's warning orange, 4.8:1 on the Dark tint (its Dark base #e16614 is 3.9) */
   --sl-warning-base: #e16614;
   --sl-warning-tint: #fa731929;

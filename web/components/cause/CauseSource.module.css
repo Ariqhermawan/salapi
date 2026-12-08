@@ -32,9 +32,9 @@
 .cat[data-cat="care-meals"] { background: #f6b51e; color: #302103; }
 .cat[data-cat="volunteer-action"] { background: #47c2ff; color: #042838; }
 .cat[data-cat="animal-care"] { background: #1fc16b; color: #0e2b18; }
-.chip[data-tone="info"] { background: var(--sl-tint); color: var(--sl-primary-ink); }
-.chip[data-tone="success"] { background: var(--sl-success-tint); color: var(--sl-success); }
-.chip[data-tone="warning"] { background: var(--sl-warning-tint); color: var(--sl-warning-base); }
+.chip[data-tone="info"] { background: var(--sl-tint); color: var(--sl-info-ink); }
+.chip[data-tone="success"] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.chip[data-tone="warning"] { background: var(--sl-warning-tint); color: var(--sl-warning); }
 .chip[data-tone="faded"] { background: var(--sl-faded-tint); color: var(--sl-sub); }
 .thumbs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
 .thumbs::-webkit-scrollbar { display: none; }

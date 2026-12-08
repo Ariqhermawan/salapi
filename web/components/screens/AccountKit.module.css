@@ -43,9 +43,9 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 
 /* Badges (Chip). */
 .chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; white-space: nowrap; }
-.chip[data-tone='info'] { background: var(--sl-tint); color: var(--sl-primary-ink); }
-.chip[data-tone='success'] { background: var(--sl-success-tint); color: var(--sl-success); }
-.chip[data-tone='warning'] { background: var(--sl-warning-tint); color: var(--sl-warning-base); }
+.chip[data-tone='info'] { background: var(--sl-tint); color: var(--sl-info-ink); }
+.chip[data-tone='success'] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.chip[data-tone='warning'] { background: var(--sl-warning-tint); color: var(--sl-warning); }
 .chip[data-tone='faded'] { background: var(--sl-faded-tint); color: var(--sl-sub); }
 
 /* Buttons: 52 px main action and the 36 px Small. */

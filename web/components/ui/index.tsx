@@ -58,7 +58,7 @@ export function Badge({
   const map = {
     neutral: { background: "var(--sl-fill)", color: "var(--sl-sub)" },
     warn: { background: "var(--sl-warning-tint)", color: "var(--sl-warning)" },
-    success: { background: "var(--sl-success-tint)", color: "var(--sl-success)" },
+    success: { background: "var(--sl-success-tint)", color: "var(--sl-success-ink)" },
     active: { background: "color-mix(in srgb, var(--sl-danger) 14%, var(--sl-surface))", color: "var(--sl-danger)" },
   } as const;
   return (
