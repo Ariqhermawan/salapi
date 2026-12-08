@@ -1,7 +1,7 @@
 /* App-shell presentation for the original D3 settlement page (source tokens:
    round 40 px back, 24/500 title, 20 px cards, 16/500 card labels). */
 .page { max-width: 560px; margin: 0 auto; padding: 0 16px 112px; color: var(--sl-ink, #171717); }
-.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0 -16px 8px; padding: 8px 16px; background: linear-gradient(var(--sl-bg, #f7f7f7) 80%, transparent); }
+.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0 -16px 8px; padding: 8px 16px; background: linear-gradient(var(--sl-canvas, #f7f7f7) 80%, transparent); }
 .back { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 1px solid var(--sl-glass-line, #ebebeb); border-radius: 999px; background: var(--sl-surface, #fff); color: var(--sl-ink, #171717); transition: transform 150ms ease-out; }
 .back:active { transform: scale(0.96); }
 .header h1 { min-width: 0; margin: 0; font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: -0.015em; }
