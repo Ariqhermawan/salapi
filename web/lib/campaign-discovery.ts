@@ -3,6 +3,21 @@ import type { Locale } from "./i18n/config.ts";
 import { campaignDiscoveryCopy } from "./i18n/revamp-campaign-discovery.ts";
 import { legacyXlmClosedCopy } from "./i18n/legacy-xlm-donations.ts";
 
+/**
+ * D4 causes an internal test run created on the Testnet D4 contract. Their on-chain titles are internal labels and
+ * immutable, so public D4 lists leave them out and a direct view shows a neutral title (d4-campaign-title.ts). Pinned by id and immutable
+ * config, never by a title pattern; escrow, history and refunds stay readable at /campaigns?id=<id>.
+ */
+const INTERNAL_D4_CAMPAIGNS: readonly { id: string; creator: string; fundingDeadline: string }[] = [
+  // "QA Salapi Revamp 2026-11-26T09:52:56", released 26 Nov 2026.
+  { id: "35", creator: "GBIA3XYGWIA56GR5EXYW4HFIAJOTVKSWUUOKAGLW6RBPM4WKTXRFK6LT", fundingDeadline: "1795687260" },
+];
+
+export function isInternalD4Campaign(campaign: Pick<Campaign, "id" | "config">): boolean {
+  return INTERNAL_D4_CAMPAIGNS.some(item => item.id === campaign.id && item.creator === campaign.config.creator
+    && item.fundingDeadline === campaign.config.funding_deadline);
+}
+
 export type CampaignDiscoveryView = "examples" | "testnet";
 export type D4CampaignLayout = "grid" | "list";
 export type D4CampaignStatusTone = "open" | "review" | "approved" | "refund" | "ready" | "released" | "closed";

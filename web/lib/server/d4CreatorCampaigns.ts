@@ -2,6 +2,7 @@ import "server-only";
 
 import { publicCampaignState } from "@/app/campaign-actions";
 import { publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
+import { isInternalD4Campaign } from "@/lib/campaign-discovery";
 
 /*
  * An organizer's earlier Testnet (D4) causes for their public profile. The profile used to page the whole D4 list
@@ -42,5 +43,5 @@ const allD4Campaigns = publicCatalogSnapshot(["d4-campaigns", "all"], readAllD4C
 /** The public D4 causes this wallet created (the creator wallet is public on-chain). */
 export async function publicD4CreatorCampaigns(creator: string): Promise<D4CreatorCampaigns> {
   const all = await allD4Campaigns();
-  return all.ok ? { ...all, campaigns: all.campaigns.filter(campaign => campaign.config.creator === creator) } : all;
+  return all.ok ? { ...all, campaigns: all.campaigns.filter(campaign => campaign.config.creator === creator && !isInternalD4Campaign(campaign)) } : all;
 }
