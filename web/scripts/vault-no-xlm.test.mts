@@ -238,6 +238,10 @@ test("the D3 settlement keeps the exact XLM a payout fixes for its configured si
   const signer = render({ dollarsOnly: true, prices: freshQuote() }, signers[0], true);
   assert.match(signer, /2 XLM to GAQFNAT4/, "a signer approves a fixed amount a person chose: exact");
   assert.match(render({ dollarsOnly: false }, null, false), /2 XLM to GAQFNAT4/, "a viewer on XLM: unchanged");
+  const id = render({ dollarsOnly: true, prices: freshQuote(), locale: "id" }, null, true);
+  assert.match(id, /≈ \$1\.00 ke GAQFNAT4/, "the line reads in the viewer's language; the figure keeps one format");
+  assert.match(id, /0\/3 persetujuan · Menunggu dua persetujuan/);
+  assert.match(id, /Penyelesaian guardian D3 yang ada/);
 });
 
 test("the vault screen, partner review and D3 page follow the viewer; copy for a USDC viewer drops XLM", () => {
@@ -254,7 +258,7 @@ test("the vault screen, partner review and D3 page follow the viewer; copy for a
   assert.match(partners, /review\.kind === "release" && dollarsOnly \? <>/);
   const d3 = read("../app/vault/legacy-d3/page.tsx");
   assert.match(d3, /const \{ viewer: dollarsOnly \} = await xlmDisplayFlags\(\);/);
-  assert.match(d3, /<LegacyD3Settlement pool=\{archive\.state\} proposals=\{archive\.proposals\} viewer=\{archive\.viewer\} dollarsOnly=\{dollarsOnly\} \/>/);
+  assert.match(read("../app/vault/legacy-d3/LegacyD3Archive.tsx"), /<LegacyD3Settlement pool=\{archive\.state\} proposals=\{archive\.proposals\} viewer=\{archive\.viewer\} dollarsOnly=\{dollarsOnly\} \/>/);
   const receipt = read("../components/screens/VaultContributionReceiptScreen.tsx");
   assert.match(receipt, /time=\{receipt\.time \?\? null\}/);
   // Every new line ships in the four languages.

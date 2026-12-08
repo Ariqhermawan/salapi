@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 
 const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
@@ -140,10 +141,15 @@ test("v4 groups the vault and activity view while keeping guardian actions and p
 });
 
 test("D3 balance, history, proposal archive, and the original settlement controls remain separate", () => {
-  const archive = readFileSync(new URL("../app/vault/legacy-d3/page.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/vault/legacy-d3/page.tsx", import.meta.url), "utf8");
+  const archive = readFileSync(new URL("../app/vault/legacy-d3/LegacyD3Archive.tsx", import.meta.url), "utf8");
   const settlement = readFileSync(new URL("../components/LegacyD3Settlement.tsx", import.meta.url), "utf8");
   assert.match(screen, /href="\/vault\/legacy-d3"/);
-  assert.match(archive, /disasterLegacyArchive/);
+  assert.match(page, /await disasterLegacyArchive\(\)/);
+  assert.match(page, /<LegacyD3Archive archive=\{archive\} dollarsOnly=\{dollarsOnly\} nowValues=\{nowValues\} eventValues=\{eventValues\} \/>/);
+  assert.match(archive, /^"use client";/, "the words follow the reader's language on the client");
+  // The quote's freshness check reads the clock, so today's figures arrive worked out: none is redone in hydration.
+  assert.doesNotMatch(archive, /xlmNowFigure|Date\.now/);
   assert.match(archive, /Original pool balance/);
   assert.match(archive, /Unsettled D3 proposals/);
   assert.match(archive, /Recent D3 activity/);
@@ -255,4 +261,23 @@ test("a contribution checks the amount and then the amount with its network fee,
   // A failed submit rereads the wallet and maps decoded result codes; a trapped call that no longer fits is a balance answer.
   assert.match(contribute, /submitFailure\(result\.error, \{ amountStroops: amount, feeStroops: BigInt\(prepared\.feeStroops\), balance: fresh\?\.ok \? fresh\.balance : null \}\)/);
   assert.doesNotMatch(contribute, /\{ ok: false as const, error: result\.error \}/, "a rejected submission is never passed through raw");
+});
+
+test("the original D3 page and its guardian controls read in all four languages", () => {
+  const rows = DISASTER_VAULT_COPY as Record<string, readonly string[]>;
+  const holes = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
+  for (const path of ["../app/vault/legacy-d3/LegacyD3Archive.tsx", "../components/LegacyD3Settlement.tsx"]) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    const phrases = [...source.matchAll(/\bt\("([^"]+)"/g)].map(match => match[1]);
+    assert.ok(phrases.length > 20, path);
+    for (const phrase of phrases) {
+      const row = rows[phrase];
+      assert.ok(row && row.length === 3 && row.every(text => text.trim()), `${path}: ${phrase}`);
+      for (const text of row) assert.equal(holes(text), holes(phrase), `${phrase} → ${text}`);
+    }
+    // No English sentence left outside the table.
+    assert.doesNotMatch(source, />\s*[A-Z][a-z]+ [a-z]+[^<{]*</, path);
+  }
+  // The event names a D3 row can carry (lib/disaster.ts, kinds other than "other").
+  for (const action of ["Contribution", "Payout", "Pair payout"]) assert.ok(rows[action], action);
 });
