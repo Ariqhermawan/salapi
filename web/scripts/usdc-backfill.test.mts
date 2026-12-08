@@ -67,11 +67,11 @@ function harness(options: HarnessOptions = {}) {
       const keypair = wallets.get(userId);
       if (!keypair) return { ok: false, reason: "no_wallet" };
       return { ok: true, signer: { publicKey: keypair.publicKey(), secret: keypair.secret(), demo: false }, createdAt: null };
-    } },
-    "@/lib/server/walletReadiness": { async ensureTestnetAccount(address: string) {
+    },
+    async ensureWalletAccount(signer: { publicKey: string }) {
       calls.friendbot++;
-      await net.fetch(`${FRIENDBOT}/?addr=${address}`);
-      return net.accounts.get(address)!.native;
+      await net.fetch(`${FRIENDBOT}/?addr=${signer.publicKey}`);
+      return net.accounts.get(signer.publicKey)!.native;
     } },
   }, globals);
   // Count every provision call the script makes, without changing what it does.

@@ -388,6 +388,45 @@ test("the screens and actions read the flag, never the environment", () => {
     assert.match(read(path), pattern);
 });
 
+test("ensureWalletAccount (the 100 USDC grant's account step) follows sign-in's rule: sponsor with on, refuse when unusable, faucet only when off", async () => {
+  const run = async (env: Record<string, string>, state: "on" | "off" | "unavailable") => {
+    const calls = { creators: [] as (unknown)[], sponsored: [] as string[] };
+    const sandboxModule = { exports: {} as { ensureWalletAccount(signer: { publicKey: string; secret: string; demo: boolean }): Promise<bigint> } };
+    runInNewContext(compile("../lib/server/userWallet.ts"), { module: sandboxModule, exports: sandboxModule.exports, process: { env },
+      require: (name: string) => {
+        if (name === "@stellar/stellar-sdk") return { Keypair, StrKey: sdk.StrKey };
+        if (name === "@supabase/supabase-js") return { isAuthSessionMissingError: () => false };
+        if (name === "@/lib/local-preview") return { isLocalPreview: false };
+        if (name === "@/lib/server/stellar") return { demoPublic: () => other.publicKey(), networkFeeSponsor: () => ({ state }),
+          createSponsoredAccountAs: async (secret: string) => { calls.sponsored.push(secret); return "accepted"; } };
+        if (name === "@/lib/server/walletReadiness") return {
+          async ensureTestnetAccount(address: string, create?: () => Promise<string>) {
+            assert.equal(address, user.publicKey());
+            calls.creators.push(create);
+            if (create) await create();
+            return 0n;
+          },
+          ensureTestnetAccountRead() { throw new Error("not used"); }, getTestnetNativeBalance() { throw new Error("not used"); } };
+        if (["@/lib/supabase/env", "@/lib/supabase/server", "@/lib/supabase/admin", "@/lib/server/walletCrypto"].includes(name)) return {};
+        throw new Error(`Unexpected dependency: ${name}`);
+      } });
+    const signer = { publicKey: user.publicKey(), secret: user.secret(), demo: false };
+    return { calls, result: sandboxModule.exports.ensureWalletAccount(signer) };
+  };
+  const on = await run(ON, "on");
+  assert.equal(await on.result, 0n);
+  assert.equal(on.calls.creators.length, 1);
+  assert.equal(typeof on.calls.creators[0], "function", "with on, the sponsor creates the account, never Friendbot");
+  assert.deepEqual(on.calls.sponsored, [user.secret()]);
+  const unusable = await run(ON, "unavailable");
+  await assert.rejects(unusable.result, /Wallet setup is unavailable/);
+  assert.equal(unusable.calls.creators.length, 0, "an unusable sponsor never falls back to the faucet");
+  const off = await run({}, "off");
+  assert.equal(await off.result, 0n);
+  assert.deepEqual(off.calls.creators, [undefined], "the switch unset keeps Friendbot");
+  assert.equal(off.calls.sponsored.length, 0);
+});
+
 test("wallet readiness: a missing account is created by the given creator instead of Friendbot; an existing one by neither", async () => {
   const requests: string[] = [];
   let created = 0;
