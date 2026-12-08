@@ -36,6 +36,13 @@ export function causeV2Finished(campaign: Pick<CauseV2Campaign, "state" | "confi
 
 export type CauseReach = { daysLeft: number | null; lastDaySeconds: number | null; closedAt: string | null; donors: number };
 
+/** Whole days left, rounded down, as the Causes list counts (prototype mock: 7.7 hours left is `daysLeft: 0`, its
+ *  "Last day"). The cause page and the Home peek count the same way, so one cause never reads 20 days here and 21 there. */
+export function causeDaysLeft(fundingDeadline: string, now: string): number {
+  const remaining = BigInt(fundingDeadline) - BigInt(now);
+  return remaining > 0n ? Number(remaining / 86_400n) : 0;
+}
+
 /** The line under the bar (prototype `causeReachParts`): days left, a last-day clock, or the day funding closed. */
 export function causeV2Reach(campaign: Pick<CauseV2Campaign, "state" | "config" | "fundingClosedAt" | "donorCount">, now: string): CauseReach {
   const deadline = BigInt(campaign.config.fundingDeadline);
@@ -44,7 +51,7 @@ export function causeV2Reach(campaign: Pick<CauseV2Campaign, "state" | "config" 
   if (!open) return { daysLeft: null, lastDaySeconds: null, donors: campaign.donorCount,
     closedAt: campaign.fundingClosedAt && campaign.fundingClosedAt !== "0" ? campaign.fundingClosedAt : campaign.config.fundingDeadline };
   if (remaining < 86_400n) return { daysLeft: 0, lastDaySeconds: Number(remaining), closedAt: null, donors: campaign.donorCount };
-  return { daysLeft: Number((remaining + 86_399n) / 86_400n), lastDaySeconds: null, closedAt: null, donors: campaign.donorCount };
+  return { daysLeft: causeDaysLeft(campaign.config.fundingDeadline, now), lastDaySeconds: null, closedAt: null, donors: campaign.donorCount };
 }
 
 export function causeV2ProgressPercent(campaign: Pick<CauseV2Campaign, "netTotal" | "goal">) {
