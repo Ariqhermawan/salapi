@@ -13,6 +13,7 @@ import { escapeHtml, html } from "../lib/admin-html.ts";
 import { adminHostRoute, hostHeaderName } from "../lib/admin-host.ts";
 import { adminUsersXlsx, crc32, excelMonth, excelWib, xlsxFilename } from "../lib/admin-xlsx.ts";
 import { inflateRawSync } from "node:zlib";
+import { GAS_FEE_WINDOW_DAYS, adminGasFeeUrl, gasFeeWindowStart, gasXlm, renderGasFeePanel, runwayDays, summarizeGasFees, type GasFeeData, type GasFeeTx } from "../lib/admin-gas-fee.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
 const otherId = "00000000-0000-4000-8000-0000000000bb";
@@ -989,4 +990,136 @@ test("the Daftar header sorts by signup date, newest first, and toggles to oldes
   const snapshot: SnapshotState = { day: "2026-12-03", capturedAt: "2026-12-03T00:00:00Z", latest: new Map(), weekAgoDay: null, weekAgo: null };
   assert.match(head("", snapshot), /<th class="num"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
   assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
+});
+
+// --- Gas fee section (lib/admin-gas-fee.ts) ---------------------------------------------------------------------
+
+const gasViewer = { viewerId: adminId, viewerEmail: "admin@salapi.app", appUrl: "https://salapi.app" };
+const SPONSOR = "GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU";
+const gasTx = (over: Partial<GasFeeTx> = {}): GasFeeTx => ({ hash: "a".repeat(64), at: "2026-12-08T10:54:39Z", ok: true, feeStroops: 7_401n, wallet: address, kind: "fee_bump", ...over });
+const gasData = (over: Partial<GasFeeData> = {}): GasFeeData => ({
+  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n,
+  account: { nativeStroops: 99_999_899_266n, availableStroops: 99_989_899_266n, sponsoring: 0, baseReserveStroops: 5_000_000n },
+  history: { txs: [gasTx()], truncated: false }, handles: new Map([[address, { userId: otherId, username: "ariqhermawan" }]]),
+  recordedRead: true, unlanded: 0, now: new Date("2026-12-08T11:00:00Z"), offset: 0, ...over,
+});
+
+test("gas fee totals use WIB days, the 24 h and 7 day windows, and rank wallets by fee", () => {
+  const now = new Date("2026-12-08T11:00:00Z"); // 18:00 WIB
+  const other = "GADGNTUI2GJ4UX2F77FQEYCU4JYBUM4P25RNVDY3WMBFLFH45UIAIB4K";
+  const summary = summarizeGasFees([
+    gasTx({ at: "2026-12-08T10:56:44Z", feeStroops: 93_333n }),
+    gasTx({ at: "2026-12-07T17:00:00Z", feeStroops: 100n, wallet: other }), // 00:00 WIB on 8 Dec: today
+    gasTx({ at: "2026-12-07T16:59:59Z", feeStroops: 200n, wallet: other }), // 23:59 WIB on 7 Dec
+    gasTx({ at: "2026-12-01T00:00:00Z", feeStroops: 300n, wallet: null, kind: "other" }),
+    gasTx({ at: "2026-11-08T16:59:59Z", feeStroops: 999n }), // before the 30-day window
+    gasTx({ at: "not a date", feeStroops: 999n }),
+  ], now);
+  assert.equal(summary.days.length, GAS_FEE_WINDOW_DAYS);
+  assert.equal(summary.days.at(-1)?.day, "2026-12-08");
+  assert.deepEqual(summary.days.at(-1), { day: "2026-12-08", feeStroops: 93_433n, count: 2 });
+  assert.deepEqual(summary.days.at(-2), { day: "2026-12-07", feeStroops: 200n, count: 1 });
+  assert.deepEqual(summary.total, { feeStroops: 93_933n, count: 4, wallets: 2 });
+  assert.deepEqual(summary.last24h, { feeStroops: 93_633n, count: 3 });
+  assert.deepEqual(summary.last7d, { feeStroops: 93_633n, count: 3, reserves: 0 });
+  // The window the loader reads opens at 00:00 WIB 29 days back, the first bucket's start.
+  assert.equal(new Date(gasFeeWindowStart(now)).toISOString(), "2026-11-08T17:00:00.000Z");
+  assert.equal(summary.days[0].day, "2026-11-09");
+  // Reserves the sponsor took on: a new wallet 2, a trustline 1, nothing for a failed one or one older than 7 days.
+  const reserves = summarizeGasFees([
+    gasTx({ kind: "account" }), gasTx({ kind: "trustline" }), gasTx({ kind: "account", ok: false }),
+    gasTx({ kind: "account", at: "2026-11-30T00:00:00Z" }),
+  ], now);
+  assert.equal(reserves.last7d.reserves, 3);
+  assert.deepEqual(summary.top.map(row => [row.wallet, row.feeStroops, row.count]), [[address, 93_333n, 1], [other, 300n, 2]]);
+});
+
+test("gas fee runway counts the reserves new wallets lock, and hides when the history is partial", () => {
+  // One new wallet in 7 days: 100 stroops of fee plus 2 x 0.5 XLM of reserve, against 7.00007 XLM of headroom = 49 days.
+  const account = { nativeStroops: 1_080_000_700n, availableStroops: 1_070_000_700n, sponsoring: 2, baseReserveStroops: 5_000_000n };
+  const txs = [gasTx({ kind: "account", feeStroops: 100n, wallet: address })];
+  assert.match(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: false } })).value, /cukup ±49 hari dengan rata-rata 7 hari terakhir \(fee dan reserve\)/);
+  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: true } })).value, /· cukup/);
+});
+
+test("gas fee warns before signups are refused, and names a missing sponsor or unread records", () => {
+  // 0.3 XLM above the floor: fees still pass, but a new wallet (1 XLM of reserve) is already refused.
+  const tight = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 1_003_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value;
+  assert.match(tight, /Saldo sponsor menipis: kurang dari 3,50 XLM di atas batas aman\. Wallet baru butuh reserve 1 XLM/);
+  assert.match(tight, /class="stat warn"/);
+  assert.doesNotMatch(tight, /sudah di batas aman/);
+
+  const missing = renderGasFeePanel(gasViewer, gasData({ account: "missing", history: { txs: [], truncated: false } })).value;
+  assert.match(missing, /Akun sponsor tidak ada di Testnet/);
+  assert.match(missing, /<strong>0 XLM<\/strong>/);
+  assert.doesNotMatch(missing, /Gagal dimuat|Saldo sponsor menipis|sudah di batas aman/);
+
+  const unrecorded = renderGasFeePanel(gasViewer, gasData({ recordedRead: false, history: { txs: [gasTx({ wallet: null, kind: "other" })], truncated: false } })).value;
+  assert.match(unrecorded, /Catatan Salapi \(tabel network_fee_sponsorships\) gagal dimuat/);
+  assert.match(unrecorded, /Tidak diketahui/);
+  assert.doesNotMatch(unrecorded, /Akun sponsor<\/span>/);
+  assert.match(renderGasFeePanel(gasViewer, gasData({ history: { txs: [gasTx({ wallet: null, kind: "other" })], truncated: false } })).value, /Akun sponsor<\/span>/);
+
+  const blind = renderGasFeePanel(gasViewer, gasData({ mode: "unavailable", sponsor: null, capStroops: null, account: null, history: null, unlanded: null })).value;
+  assert.match(blind, /Alamat sponsor belum diatur/);
+  assert.match(blind, /Sponsor tidak tersedia · 50 transaksi per wallet/);
+  assert.doesNotMatch(blind, /maks|0 transaksi · 0 wallet/);
+});
+
+test("gas fee runway divides the headroom by the last 7 days' daily average", () => {
+  assert.equal(runwayDays(70_000_000n, 7_000_000n), 70n);
+  assert.equal(runwayDays(-5n, 7_000_000n), 0n);
+  assert.equal(runwayDays(70_000_000n, 0n), null);
+});
+
+test("gas fee XLM keeps every stroop of one fee and rounds summaries", () => {
+  assert.equal(gasXlm(7_401n), "0,0007401");
+  assert.equal(gasXlm(100_000_000n), "10");
+  assert.equal(gasXlm(0n), "0");
+  assert.equal(gasXlm(25_000_000n, 2), "2,50");
+  assert.equal(gasXlm(99_999_899_266n, 2), "9.999,99");
+  assert.equal(gasXlm(1_000_000_000n, 0), "100");
+});
+
+test("the gas fee section links users, escapes data and names what it could not read", () => {
+  const page = renderGasFeePanel(gasViewer, gasData()).value;
+  assert.match(page, /<h1>Gas fee<\/h1>/);
+  assert.match(page, /href="\/\?user=00000000-0000-4000-8000-0000000000bb"><strong>@ariqhermawan<\/strong>/);
+  assert.match(page, /0,0007401 XLM/);
+  assert.match(page, /9\.999,99 XLM/);
+  assert.match(page, /maks 2,50 XLM per transaksi · 50 transaksi per wallet per 24 jam/);
+  assert.match(page, /https:\/\/stellar\.expert\/explorer\/testnet\/tx\/a{64}/);
+  assert.match(page, /href="\/\?section=gas-fee">Gas fee<\/a>/);
+  assert.doesNotMatch(page, /notice warn/);
+  assert.match(page, /cukup lebih dari setahun dengan rata-rata 7 hari terakhir/);
+  const short = gasData({ account: { nativeStroops: 1_010_074_010n, availableStroops: 1_000_074_010n, sponsoring: 0, baseReserveStroops: 5_000_000n } });
+  assert.match(renderGasFeePanel(gasViewer, short).value, /cukup ±70 hari dengan rata-rata 7 hari terakhir/);
+
+  const hostile = renderGasFeePanel(gasViewer, gasData({ handles: new Map([[address, { userId: otherId, username: "<img src=x onerror=alert(1)>" }]]) })).value;
+  assert.doesNotMatch(hostile, /<img src=x/);
+  assert.match(hostile, /@&lt;img src=x onerror=alert\(1\)&gt;/);
+
+  const blind = renderGasFeePanel(gasViewer, gasData({ account: null, history: null, unlanded: null })).value;
+  assert.match(blind, /Gagal dimuat/);
+  assert.match(blind, /Riwayat transaksi sponsor tidak bisa dibaca dari Horizon/);
+
+  assert.match(renderGasFeePanel(gasViewer, gasData({ mode: "off" })).value, /Sponsor fee sedang mati/);
+  assert.match(renderGasFeePanel(gasViewer, gasData({ mode: "unavailable" })).value, /tidak bisa dipakai/);
+  const low = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 999_000_000n, sponsoring: 3, baseReserveStroops: 5_000_000n } })).value;
+  assert.match(low, /Saldo sponsor sudah di batas aman/);
+  assert.match(low, /1,50 XLM<\/strong>/); // 3 sponsored entries x 0.5 XLM locked
+  assert.match(renderGasFeePanel(gasViewer, gasData({ unlanded: 2 })).value, /<b>2<\/b> transaksi tercatat di Salapi/);
+  assert.match(renderGasFeePanel(gasViewer, gasData({ history: { txs: [gasTx()], truncated: true } })).value, /Hanya 1 transaksi terbaru yang dibaca/);
+});
+
+test("gas fee history pages by 50 and a stale offset shows the last page", () => {
+  const txs = Array.from({ length: 120 }, (_, i) => gasTx({ hash: i.toString(16).padStart(64, "0"), at: new Date(Date.parse("2026-12-08T10:00:00Z") - i * 60_000).toISOString() }));
+  const first = renderGasFeePanel(gasViewer, gasData({ history: { txs, truncated: false } })).value;
+  assert.match(first, /1–50 dari 120/);
+  assert.match(first, /href="\/\?section=gas-fee&amp;offset=50">Lebih lama/);
+  assert.doesNotMatch(first, /Lebih baru/);
+  const stale = renderGasFeePanel(gasViewer, gasData({ history: { txs, truncated: false }, offset: 9_000 })).value;
+  assert.match(stale, /101–120 dari 120/);
+  assert.match(stale, /href="\/\?section=gas-fee&amp;offset=50">← Lebih baru/);
+  assert.equal(adminGasFeeUrl(), "/?section=gas-fee");
 });
