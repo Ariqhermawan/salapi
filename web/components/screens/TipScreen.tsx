@@ -66,8 +66,11 @@ const usd = (text: string) => {
   return `$${BigInt(whole || "0").toLocaleString("en-US")}${cents}`;
 };
 
-export default function TipScreen({ handle, address, sendAsset = "XLM", harnessBalance = null, harnessUsdc = null, unavailable: tipsUnavailable = false }: {
+export default function TipScreen({ handle, address, sendAsset = "XLM", harnessBalance = null, harnessUsdc = null, networkFeeSponsored = false, unavailable: tipsUnavailable = false }: {
   handle: string; address: string; sendAsset?: SendAsset;
+  /** USDC tip while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md), as on Send: the fee is
+   *  not checked against the wallet's XLM, and the review's fee row reads "Paid by Salapi". */
+  networkFeeSponsored?: boolean;
   /** The tips table or the saved reviews cannot be read: no tip is offered, so an Anonymous choice is never at risk. */
   unavailable?: boolean;
   /** Dev/CI E2E harness only (null in production): a set spendable balance instead of the wallet read. */
@@ -136,6 +139,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const draft = usdcMode ? usdcSendDraft(amount) : null;
   const units = usdcMode ? draft?.units ?? null : freshQuote ? marketUsdToStroops(amount, freshQuote.assets.xlm.prices.usd) : null;
   const fee = knownFee ?? NETWORK_FEE_ESTIMATE_STROOPS;
+  const feeSponsored = usdcMode && networkFeeSponsored;
   const belowMinimum = !!amount && units !== null && (usdcMode ? units < USDC_SEND_MIN_UNITS : oneDollar !== null && units < oneDollar);
   const tooLarge = units !== null && units > (usdcMode ? USDC_SEND_MAX_UNITS : MAX_XLM_STROOPS);
   const walletEmpty = usdcMode ? usableUsdc === 0n : balance?.availableStroops === "0";
@@ -144,7 +148,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const clientUsdcGap = (() => {
     if (!usdcMode || !usdcLine || units === null || units <= 0n) return null;
     try {
-      const result = usdcSpendCheck({ amountUnits: units, usdc: usdcLine, xlm: balance ?? { availableStroops: "0" }, feeStroops: balance ? fee : 0n });
+      const result = usdcSpendCheck({ amountUnits: units, usdc: usdcLine, xlm: balance ?? { availableStroops: "0" }, feeStroops: balance && !feeSponsored ? fee : 0n });
       return result.ok ? null : result;
     } catch { return null; }
   })();
@@ -389,8 +393,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         <dl className={styles.rows}>
           <div><dt>{c("You send")}</dt><dd>{review.asset === "USDC" ? `${formatUsdcExact(review.units)} (USDC)` : `${exactXlm(review.units)} XLM`}
             {review.quote ? <small>{formatMarketValue(review.units, review.quote, "en")}</small> : null}</dd></div>
-          {/* A USDC tip names no XLM (owner decision, 7 Dec 2026), so it has no network-fee row. */}
-          {review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
+          {/* A USDC tip names no XLM (owner decision, 7 Dec 2026): no XLM fee row, only "Paid by Salapi" while Salapi pays it. */}
+          {feeSponsored ? <div><dt>{c("Network fee")}</dt><dd>{moneyMessage(locale, "Paid by Salapi")}</dd></div>
+            : review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
           <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>
         </dl>
         {/* Donor display rule (owner, 7 Dec 2026): "Tip anonymously" unticked by default shows @username; ticked, or

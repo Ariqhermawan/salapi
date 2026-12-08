@@ -89,8 +89,11 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   } catch { return null; }
 }
 
-export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, initialSpending = null }: {
+export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false, initialSpending = null }: {
   initialTo?: string;
+  /** USDC Send while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md; app/send/page.tsx):
+   *  the fee is not checked against the wallet's XLM, and the fee row reads "Network fee · Paid by Salapi". */
+  networkFeeSponsored?: boolean;
   /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
   /** The asset this viewer's Send moves, chosen on the server by the USDC rollout switch (app/send/page.tsx). XLM, the
@@ -208,7 +211,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const clientShortfall = !isLocalPreview && !usdcMode && spendBalance && units !== null && units > 0n ? spendShortfall(units, spendBalance, feeAllowance) : null;
   const shortfall: ShortfallFigures | null = clientShortfall ?? (serverShortfall?.amount === amount ? serverShortfall : null);
   // USDC: the amount never draws on the fee, and the fee never on the amount; a trustline answer comes first.
-  const clientUsdcGap = usdcMode && usdcLine && units !== null && units > 0n ? usdcGapFor(units, usdcLine, spendBalance, feeAllowance) : null;
+  const feeSponsored = usdcMode && networkFeeSponsored;
+  const clientUsdcGap = usdcMode && usdcLine && units !== null && units > 0n ? usdcGapFor(units, usdcLine, spendBalance, feeSponsored ? 0n : feeAllowance) : null;
   const usdcGap = clientUsdcGap ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
   // What can be typed: spendable less the fee, floored, so the "Available" figure is never itself refused.
   const usableStroops = !isLocalPreview && spendBalance ? spendLimit(spendBalance, feeAllowance) : null;
@@ -662,8 +666,9 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 : <div><dt>{m("Amount")}</dt><dd>{exactXlm(done.amount.amountStroops)} Testnet XLM</dd></div> : null}
               {done.amount?.usdEstimate ? <div><dt>{m("USD estimate at review")}</dt><dd>{done.amount.usdEstimate} · CoinGecko</dd></div> : null}
               <div><dt>{m("Network")}</dt><dd>Stellar Testnet</dd></div>
-              {/* A USDC receipt names no XLM (owner decision, 7 Dec 2026), so it has no network-fee row. */}
-              {done.feeStroops && done.amount?.asset !== "USDC" ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
+              {/* A USDC receipt names no XLM (owner decision, 7 Dec 2026): no XLM fee row, only "Paid by Salapi" while Salapi pays it. */}
+              {feeSponsored ? <div><dt>{m("Network fee")}</dt><dd>{m("Paid by Salapi")}</dd></div>
+                : done.feeStroops && done.amount?.asset !== "USDC" ? <div><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(done.feeStroops)} XLM</dd></div> : null}
             </dl>
           </details> : null}
         </>}
@@ -827,7 +832,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <dl>
                 {recipient.asset === "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{formatUsdcExact(recipient.amountUnits)} (USDC)</dd></div>
                   : <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>}
-                {recipient.feeStroops && recipient.asset !== "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
+                {feeSponsored ? <div className={styles.reviewDetailRow} data-network-fee="sponsored"><dt>{m("Network fee")}</dt><dd>{m("Paid by Salapi")}</dd></div>
+                  : recipient.feeStroops && recipient.asset !== "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>
               </dl>
