@@ -117,7 +117,7 @@ test("receipt words follow the language", () => {
   const words = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Air bersih", causeVersion: 2, organizerFeeBps: 0 } }), { locale: "id" }));
   assert.match(words, /Donasi/);
   assert.match(words, /Diterima galang dana 9\.8 XLM/);
-  assert.match(words, /Biaya penggalang · 0% 0 XLM/);
+  assert.match(words, /Bagian penggalang dana · 0% 0 XLM/);
 });
 
 test("a plain transfer shares the transfer poster with only the amount, the @username, a consented photo and the date", () => {
