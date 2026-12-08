@@ -421,7 +421,7 @@
 .sessionNotice button:active { transform:scale(.96); }
 
 /* Small tap targets get a 44px hit area without moving the layout (source sizes kept). */
-.feeInfo,.removePhoto { position:relative; }
+.feeInfo { position:relative; } /* .removePhoto is already absolute, which also anchors its ::after hit area */
 .feeInfo::after,.removePhoto::after { position:absolute; inset:-10px; content:""; }
 .reviewRow button { min-height:44px; }
 
