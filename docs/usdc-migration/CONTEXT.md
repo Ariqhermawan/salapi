@@ -71,16 +71,19 @@ account. DESIGN.md carries its content.
   the XLM network-fee text for USDC viewers (low fee balance now says "Network fees are running low. Contact Salapi
   support."). Checked on salapi.app as @salapiapp2 (build `3ba84ab`, deployed E2E green). Still mentioning XLM: the notes
   under the Activity list, Learn articles, and the admin activity view.
-- **Backfill done (G4.5 step 2), 7 Dec:** `backfill-usdc-grants.mts --apply` in batches of 20 paid 108 existing wallets
+- **Backfill done (G4.5 step 2), 7 Dec:** `backfill-usdc-grants.mts --apply` in batches of 20 paid 107 existing wallets
   100 USDC each; each tx was checked on Horizon (one payment of exactly 100 USDC, successful), 0 bad. Four batches
   stopped on a transient "unavailable" (RPC/Horizon/database); each time the row was still `pending`, attempt 0, no tx and
   no USDC on chain, and the next batch from the printed cursor paid it. Run by the agent with Farrel's OK (Ariq agreed),
   with `web/.env.backfill` written by Farrel and never read; the file was deleted after. Treasury after: 5,200 USDC and
   3,407.44 XLM, so about 50 more grants before a refill (swap XLM for USDC on the Testnet DEX, owner's job).
+  This note first said 108: that count took in @salapiapp2's sign-up grant. On 8 Dec the database and Horizon both
+  showed 109 payments of 100 USDC from the treasury to 109 wallets: 107 backfill, 1 sign-up, 1 sweep.
 - **Sign-up grants are on** since 7 Dec (G4.5 step 1): `USDC_GRANT_MODE=signup`, `USDC_GRANT_SINCE=2026-12-07T06:45:00Z`,
   `USDC_GRANT_EPOCH=1`, `USDC_GRANT_DAILY_CAP=200`, `USDC_GRANT_TREASURY_MIN_XLM=50` (Production).
-  - Lesson: SINCE was first set to `08:00:00Z` (meant as local time), so a 07:11 UTC sign-up was silently "not
-    eligible" (no `usdc_grants` row at all). It was moved back to when grants went live. SINCE is always UTC with `Z`.
+  - Lesson: SINCE was first set to `08:00:00Z` (meant as local time), so a 07:01 UTC sign-up was silently "not
+    eligible" (no `usdc_grants` row at all). It was moved back to when grants went live, and the sweep paid that
+    sign-up at 09:43 UTC. SINCE is always UTC with `Z`.
   - Checked with a fresh sign-up, @salapiapp2 `GALOFV…D5K7`: row `paid`, `origin signup`, `with_trustline true`; one
     transaction [d1bc1b03…](https://stellar.expert/explorer/testnet/tx/d1bc1b033f1cf0c1eb1cdb2eaa8398f68a3aa9064dc5370b28b3e20caa169512)
     opened the USDC trustline sponsored by the treasury and paid 100 USDC, 10 s after the account was created.
