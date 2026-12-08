@@ -3,6 +3,9 @@
 .root { display: grid; justify-items: center; gap: 4px; min-width: 0; }
 .slot { position: relative; display: flex; width: 100%; height: 52px; align-items: center; justify-content: center; }
 .button { display: flex; width: 100%; max-width: 400px; min-height: 40px; align-items: center; justify-content: center; }
+/* The GIS iframe draws its pill on a light page. In Dark the page is color-scheme: dark, and a frame whose scheme
+   differs from its document gets an opaque canvas behind it: a white box around the black pill. */
+.button iframe { color-scheme: light; }
 
 /* Before the button can be pressed (GIS loading, nonce not ready) and while signing in: a same-size pill over it. */
 .cover {

@@ -873,7 +873,6 @@
 :global([data-theme="dark"]) .header p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .tabs { border-color: var(--sl-line); }
 :global([data-theme="dark"]) .tab { color: var(--sl-sub); }
-:global([data-theme="dark"]) .creamPanel { background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .emptyState p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .proofTeaser { border-top-color: var(--sl-line); color: var(--sl-ink); }
 :global([data-theme="dark"]) .proofTeaser small { color: var(--sl-sub); }
