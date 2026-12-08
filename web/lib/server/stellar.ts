@@ -841,10 +841,11 @@ export async function invokeAs(
 
 export const NETWORK_FEE_SPONSOR_UNAVAILABLE = "Salapi can't cover the network fee right now. Nothing was sent. Try again later.";
 export const NETWORK_FEE_SPONSOR_DAILY_LIMIT = "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.";
-export const NETWORK_FEE_SPONSOR_FEE_CAP = "The network fee is higher than Salapi covers right now. Nothing was sent. Try again later.";
+export const NETWORK_FEE_SPONSOR_FEE_CAP = "The network fee for this transaction is higher than Salapi covers. Nothing was sent.";
 /** The highest outer fee the sponsor offers for one envelope unless NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS says less or more
- *  (at most 10 XLM). The same ceiling the screens use before Review (NETWORK_FEE_ESTIMATE_STROOPS, 0.1 XLM). */
-export const DEFAULT_SPONSOR_MAX_FEE_STROOPS = 1_000_000n;
+ *  (at most 10 XLM). 0.25 XLM: owner decision 8 Dec 2026 (FEE-SPONSORSHIP.md Q2); the priciest USDC write on Testnet in the
+ *  7 days before (Cause v3 create) cost 0.082 XLM. */
+export const DEFAULT_SPONSOR_MAX_FEE_STROOPS = 2_500_000n;
 
 export type NetworkFeeSponsor =
   | { state: "off" }

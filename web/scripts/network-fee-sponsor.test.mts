@@ -52,7 +52,7 @@ type Api = {
 };
 
 /** stellar.ts in a sandbox: a fake RPC that records what would have been sent, and a fake policy module. */
-function setup(env: Record<string, string> = {}, options: { policy?: Policy; status?: Record<string, string>; outerFor?: Record<string, string> } = {}) {
+function setup(env: Record<string, string> = {}, options: { policy?: Policy; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
   const sent: Array<Transaction | FeeBumpTransaction> = [];
   const envelopes: Envelope[] = [];
   const policyLoads: string[] = [];
@@ -60,7 +60,10 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
     async getAccount(address: string) { return new sdk.Account(address, "100"); }
-    async prepareTransaction(transaction: Transaction) { return transaction; }
+    async prepareTransaction(transaction: Transaction) {
+      if (options.resourceFee === undefined) return transaction;
+      return TransactionBuilder.cloneFrom(transaction, { sorobanData: new sdk.SorobanDataBuilder().setResourceFee(options.resourceFee).build() }).build();
+    }
     async sendTransaction(transaction: Transaction | FeeBumpTransaction) { sent.push(transaction); return { status: "PENDING" }; }
     async getTransaction(hash: string) {
       statusReads.push(hash);
@@ -113,7 +116,7 @@ test("the switch: unset or anything but `on` is off; on needs a valid sponsor ke
   for (const mode of [undefined, "", "off", "ON-ish", "true", "1"]) assert.equal(api.networkFeeSponsor({ NETWORK_FEE_SPONSOR_MODE: mode }).state, "off");
   assert.equal(api.networkFeeSponsored({}), false);
   const on = api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MODE: " On " });
-  assert.equal(on.state, "on"); assert.equal(on.publicKey, sponsor.publicKey()); assert.equal(on.maxFeeStroops, 1_000_000n);
+  assert.equal(on.state, "on"); assert.equal(on.publicKey, sponsor.publicKey()); assert.equal(on.maxFeeStroops, 2_500_000n, "0.25 XLM, owner decision 8 Dec 2026");
   assert.equal(api.networkFeeSponsor({ ...ON, VERCEL_ENV: "production" }).state, "on");
   assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_PUBLIC: sponsor.publicKey() }).state, "on");
   // Every misconfiguration is "unavailable": writes refuse, they are never charged to the user instead.
@@ -123,7 +126,7 @@ test("the switch: unset or anything but `on` is off; on needs a valid sponsor ke
   assert.equal(api.networkFeeSponsored({ ...ON, VERCEL_ENV: "preview" }), true, "the fee is never the user's while the switch is on");
   assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: "250000" }).maxFeeStroops, 250_000n);
   for (const cap of ["0", "-5", "1.5", "100000001", "abc"])
-    assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: cap }).maxFeeStroops, 1_000_000n);
+    assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: cap }).maxFeeStroops, 2_500_000n);
 });
 
 test("off: the user's own transaction is submitted exactly as before, and the policy module is never loaded", async () => {
@@ -179,6 +182,8 @@ test("on: a fee above the cap is refused before anything is recorded; an unusabl
   assert.throws(() => capped.api.preparedContractCallHashAs(user.secret(), one.intent.transactionXdr, one.expected), /higher than Salapi covers/);
   const refused = await capped.api.submitPreparedContractCallAs(user.secret(), one.intent.transactionXdr, one.expected);
   assert.equal(refused.ok, false); assert.equal(refused.error, capped.api.NETWORK_FEE_SPONSOR_FEE_CAP);
+  // The same write always costs the same fee: the copy says nothing was sent and never suggests retrying.
+  assert.match(refused.error!, /Nothing was sent\.$/); assert.doesNotMatch(refused.error!, /try again|right now/i);
   assert.equal(capped.envelopes.length, 0); assert.equal(capped.sent.length, 0);
 
   const preview = setup({ ...ON, VERCEL_ENV: "preview" });
@@ -189,6 +194,19 @@ test("on: a fee above the cap is refused before anything is recorded; an unusabl
   assert.equal(preview.sent.length, 0); assert.deepEqual(preview.policyLoads, []);
   const trust = await preview.api.setupUsdcTrustlineAs(user.secret(), user.publicKey());
   assert.equal(trust.ok, false); assert.equal(preview.sent.length, 0);
+});
+
+test("on: the default cap is 0.25 XLM of outer fee: a write at exactly the cap is sponsored, one stroop more is refused", async () => {
+  // Outer fee = 2 × BASE_FEE + the Soroban resource fee. Testnet, 7 days to 8 Dec 2026: Cause v3 USDC create peaked at
+  // 0.082 XLM, 82% of the old 0.1 XLM default; only archived XLM v2 writes cost more.
+  for (const [resourceFee, sponsored] of [[2_499_800n, true], [2_499_801n, false]] as const) {
+    const run = setup(ON, { resourceFee });
+    const { intent, expected } = await prepared(run.api);
+    const result = await run.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+    assert.equal(result.ok, sponsored, `resource fee ${resourceFee}`); assert.equal(run.sent.length, sponsored ? 1 : 0);
+    if (sponsored) assert.equal((run.sent[0] as FeeBumpTransaction).fee, "2500000");
+    else assert.equal(result.error, run.api.NETWORK_FEE_SPONSOR_FEE_CAP);
+  }
 });
 
 test("on: Enable USDC is a sponsored-reserve sandwich inside the fee-bump, co-signed only in its exact shape", async () => {
