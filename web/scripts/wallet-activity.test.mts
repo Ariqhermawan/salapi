@@ -105,6 +105,9 @@ test("history never guesses a transfer from source-account or missing SAC events
 
 test("native account creation funding and path source/destination values are distinct", () => {
   assert.equal(activity.normalizeWalletActivity([record({ type: "create_account", funder: other, account: address, starting_balance: "10000.0000000" })], address)[0].amountStroops, "100000000000");
+  // A fee-sponsored wallet is created with 0 XLM: no money moved, so no "+0 XLM" row, and the page still loads.
+  assert.deepEqual(activity.normalizeWalletActivity([record({ type: "create_account", funder: other, account: address, starting_balance: "0.0000000" }), record({ from: other, to: address })], address).map(item => item.kind), ["payment"]);
+  assert.throws(() => activity.normalizeWalletActivity([record({ type: "create_account", funder: other, account: address, starting_balance: "-1.0000000" })], address), /Invalid native/);
   const path = record({ type: "path_payment_strict_send", source_asset_type: "native", source_amount: "10.0000000", amount: "9.5000000" });
   assert.equal(activity.normalizeWalletActivity([path], address)[0].amountStroops, "100000000");
   assert.equal(activity.normalizeWalletActivity([path], other)[0].amountStroops, "95000000");
