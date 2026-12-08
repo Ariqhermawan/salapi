@@ -130,9 +130,10 @@ export function activityDayLabel(value: string, locale: Locale, now = new Date()
   }).format(date);
 }
 
-export function activityEstimateLabel(amount: number, locale: Locale) {
+/** One number format in every language, as the amounts beside it (source, en-US). */
+export function activityEstimateLabel(amount: number) {
   const precision = amount > 0 && amount < 0.01
     ? { maximumSignificantDigits: 2 }
     : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return new Intl.NumberFormat(locale, precision).format(amount);
+  return new Intl.NumberFormat("en-US", precision).format(amount);
 }

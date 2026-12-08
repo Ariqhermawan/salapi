@@ -140,3 +140,11 @@ test("the tab bar's labels take the source's idle, lit and centre colours", () =
   const kit = read("../components/ui/kit.tsx");
   assert.match(kit, /className="sl-tabbar-tab" data-create=\{it\.fab \|\| undefined\} aria-current=\{isActive \? "page" : undefined\}/);
 });
+
+test("the skip link reads in the reader's language and stays the first thing the keyboard reaches", () => {
+  const layout = read("../app/layout.tsx");
+  assert.doesNotMatch(layout, /Skip to content/, "no English-only link in the layout");
+  assert.match(layout, /<I18nProvider>\s*<SkipLink \/>/, "first inside the language provider");
+  assert.equal(shellCopy("id", "Skip to content"), "Langsung ke konten");
+  assert.match(read("../components/AppShell.tsx"), /className="sl-skip" href="#app-content">\{shellCopy\(locale, "Skip to content"\)\}/);
+});

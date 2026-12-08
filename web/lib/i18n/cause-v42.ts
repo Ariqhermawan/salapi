@@ -274,7 +274,7 @@ export const CAUSE_V42_COPY = {
   "Family": ["Pamilya", "Keluarga", "Gia đình"],
   "Care & meals": ["Alaga at pagkain", "Perawatan & makanan", "Chăm sóc và suất ăn"],
   "Animal care": ["Pag-aalaga ng hayop", "Perawatan hewan", "Chăm sóc động vật"],
-  "Volunteer action": ["Volunteer work", "Aksi relawan", "Hoạt động tình nguyện"],
+  "Volunteer action": ["Volunteer work", "Aksi relawan", "Tình nguyện"],
   "Creator support": ["Suporta sa creator", "Dukungan kreator", "Hỗ trợ nhà sáng tạo"],
   "Housing": ["Pabahay", "Perumahan", "Nhà ở"],
   "Environment": ["Kalikasan", "Lingkungan", "Môi trường"],

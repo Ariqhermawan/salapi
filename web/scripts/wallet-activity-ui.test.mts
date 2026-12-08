@@ -1013,3 +1013,9 @@ test("only donation rows get a cover, and only a safe https or site URL is drawn
   assert.equal(coverRule.donationRowCover({ type: "campaign-donation", contractId, referenceId: "7", title: "Tino relief", circleId: "unknown-cause" }), null);
   assert.equal(coverRule.donationRowCover(null), null);
 });
+
+test("the receipt's USDC estimate reads one number format in every language, as the amounts beside it (source, en-US)", () => {
+  assert.equal(activityEstimateLabel(1234.5), "1,234.50");
+  assert.equal(activityEstimateLabel(0.004321), "0.0043");
+  assert.equal(activityEstimateLabel.length, 1, "no locale argument");
+});

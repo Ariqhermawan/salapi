@@ -25,7 +25,7 @@ import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
 import ThemeController from "@/components/ThemeController";
 import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui/theme";
 import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
-import { OfflineOverlay, TopFade, UpdateStrip } from "@/components/AppShell";
+import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
 import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
 import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
@@ -124,11 +124,11 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
-        <a className="sl-skip" href="#app-content">Skip to content</a>
         <ThemeController choice={themeChoice}>
         <PwaRegister />
         <InboxBell />
         <I18nProvider>
+          <SkipLink />
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
