@@ -185,11 +185,29 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   Cause v3 donation of 1 USDC (outer `698e081714495dccbc2098ae1dace6b49da1e99ca1342bffd2cb7faefb8c0c69`) are fee-bumps
   whose fee account is the sponsor. They were charged 7,401 and 93,333 stroops, and each has its row in
   `network_fee_sponsorships`. The signing wallet's XLM did not change, Home showed no low-fee warning, and Activity
-  lists both. They came from an existing wallet that still holds XLM. **Not yet checked:** a new 0 XLM wallet (sign-up)
-  and Enable USDC.
+  lists both. They came from an existing wallet that still holds XLM.
+- Step 4, a new 0 XLM wallet (8 Dec 2026, 22:53 to 23:00 WIB). A new Google sign-up, @sopranos
+  (`GDIATEZO5OFLY7Q6565EPOZ3R2WH2DJ23NLLZZ6G5G5TSMIIONDQQYA7`):
+  - The sponsor created the account with a starting balance of 0 XLM
+    (`24b583b0b8912d67b14ab1a7f584ef276ffddc18b666e58422926efe8abf093b`, 300 stroops). The sponsor's `num_sponsoring`
+    went from 0 to 2, the account's 2 base reserves (1 XLM).
+  - The treasury sponsored the USDC trustline and paid the 100 USDC grant
+    (`5ca54e1f73f7a8830ada7a25e7c03aac27ab7c41c6ee22f0a0cede1ebd4c95e3`).
+  - The username registration is a fee-bump whose fee account is the sponsor
+    (`f374769a034298e5f5df26214517f867727f4ad3797a3ecf607d496b74383bfc`, 70,768 stroops).
+  - A Send of 1 USDC to @ariqhermawan is a fee-bump whose fee account is the sponsor
+    (`6c3b1b1e4f676d6bf111bc8e6c269c5acc409bceee94c8d54c00822f43574571`, 7,401 stroops). Review showed "Paid by
+    Salapi".
+  - After the Send the wallet holds 0 XLM and 99 USDC. The three sponsor envelopes each have their row in
+    `network_fee_sponsorships` and show on the admin Gas fee page (`admin.salapi.app/?section=gas-fee`).
+- **Not yet checked:** a v3 donation and Enable USDC (manual trustline, `setupUsdcTrustlineAs`) from a 0 XLM wallet.
+  The sign-up trustline above is the treasury's grant path, not Enable USDC.
+- **Known gap (code, 8 Dec 2026):** the 100 USDC grant path (`web/lib/server/usdcGrants.ts`, step 4) still asks
+  Friendbot when the wallet's account is missing on Horizon. If a sponsored account creation fails and the grant cron or
+  "Check again" reaches that wallet first, it starts with 10,000 Testnet XLM instead of 0, and the failure is hidden.
+  @sopranos did not hit this (its account was created by the sponsor before the grant).
 
-Rollback while no 0 XLM wallet exists strands no one. After the first sponsored sign-up, `off` leaves that wallet without
-XLM for fees (Q3).
+0 XLM wallets now exist (the first is @sopranos, 8 Dec 2026), so `off` leaves them without XLM for fees (Q3).
 
 ## 10. Open owner questions
 
