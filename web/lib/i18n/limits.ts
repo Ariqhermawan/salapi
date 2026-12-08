@@ -27,7 +27,7 @@ const copies: Record<Locale, Copy> = {
   id: {
     title: "Batas", back: "Kembali",
     yourLevel: "Level kamu", level0: "Level 0",
-    organizerFee: "Biaya penggalang dana", feeNone: "0%", feeUpTo5: "Sampai 5%",
+    organizerFee: "Bagian penggalang dana", feeNone: "0%", feeUpTo5: "Sampai 5%",
     identityCheck: "Pemeriksaan identitas",
     nextLevels: "Level berikutnya",
     level1: "Level 1 · ID dasar", level2: "Level 2 · ID lanjutan",

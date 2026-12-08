@@ -75,11 +75,13 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
       if (!wallet) return { ok: false, reason: "no_wallet" };
       if (wallet.undecryptable) throw new Error("Fixture: the wallet secret could not be decrypted");
       return { ok: true, signer: { publicKey: wallet.keypair.publicKey(), secret: wallet.keypair.secret(), demo: false }, createdAt: wallet.createdAt };
-    } },
-    "@/lib/server/walletReadiness": { async ensureTestnetAccount(address: string) {
+    },
+    // Sign-in's account rule (sponsor with `on`, else Friendbot); this fixture creates it through the faucet.
+    async ensureWalletAccount(signer: { publicKey: string; secret: string }) {
       calls.friendbot++;
-      await net.fetch(`${FRIENDBOT}/?addr=${address}`);
-      return net.accounts.get(address)!.native;
+      assert.equal(Keypair.fromSecret(signer.secret).publicKey(), signer.publicKey, "the grant passes the wallet's own signer");
+      await net.fetch(`${FRIENDBOT}/?addr=${signer.publicKey}`);
+      return net.accounts.get(signer.publicKey)!.native;
     } },
   }, globals);
 
@@ -587,7 +589,7 @@ test("skip reasons: an unauthorized line, a line without 100 USDC of room, an an
   assert.equal(h.net.submissions.length, 1);
 });
 
-test("Friendbot is asked only when Horizon answers 404 for the wallet, then the grant goes on", async () => {
+test("the wallet's account is created (sign-in's rule) only when Horizon answers 404, then the grant goes on", async () => {
   const h = harness();
   const u = h.user({ account: "missing" });
   assert.equal((await h.api.provisionUsdcGrant(u.id, "signup")).status, "paid");

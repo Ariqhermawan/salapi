@@ -94,6 +94,12 @@ async function readyBalance(signer: Signer, withAccount: boolean) {
   return { nativeBalance: read.nativeStroops, account: read.account };
 }
 
+/** A stored wallet's account, created on a Horizon 404 by the sign-in rule above (sponsor with `on`, never the faucet
+ *  then). For server work outside a request, such as the 100 USDC grant (lib/server/usdcGrants.ts). */
+export async function ensureWalletAccount(signer: Signer): Promise<bigint> {
+  return (await readyBalance(signer, false)).nativeBalance;
+}
+
 async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false): Promise<ReadySigner> {
   const userId = await walletOwner(authenticatedOnly);
   if (!userId) return { signer: demoSigner(), nativeBalance: null, ownerId: null, account: null };

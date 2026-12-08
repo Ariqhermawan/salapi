@@ -58,13 +58,28 @@ const MEDIA_MAX = 7;
 const VAULT_BPS = 100;
 const SALAPI_BPS = 100;
 const ORGANIZER_FEE_MAX_BPS = 500;
-/** Source `NAME_HINT`, with the person / organization / community words of each app language. */
-const NAME_HINT: Record<string, "Their full name" | "The name of the organization" | "The name of the place or group"> = {
-  person: "Their full name", tao: "Their full name", orang: "Their full name", "người": "Their full name",
-  organization: "The name of the organization", organisasyon: "The name of the organization", organisasi: "The name of the organization", "tổ chức": "The name of the organization",
-  community: "The name of the place or group", komunidad: "The name of the place or group", komunitas: "The name of the place or group", "cộng đồng": "The name of the place or group",
+/** Who the cause is for: one of three, saved in English and shown in the reader's language (owner decision 9 Dec 2026:
+ *  a picker in place of source's free text). Each sets the Name field's hint (source `NAME_HINT`). */
+const BENEFICIARY_KINDS = [
+  { value: "Person", hint: "Their full name" },
+  { value: "Organization", hint: "The name of the organization" },
+  { value: "Community", hint: "The name of the place or group" },
+] as const;
+type BeneficiaryKind = (typeof BENEFICIARY_KINDS)[number]["value"];
+/** A draft saved before the picker holds free text: its person / organization / community word, in any app language,
+ *  becomes that choice. Anything else is left unpicked, so the organizer picks again. */
+const LEGACY_KIND: Record<string, BeneficiaryKind> = {
+  person: "Person", tao: "Person", orang: "Person", perorangan: "Person", "người": "Person", "cá nhân": "Person",
+  organization: "Organization", organisasyon: "Organization", organisasi: "Organization", "tổ chức": "Organization",
+  community: "Community", komunidad: "Community", komunitas: "Community", "cộng đồng": "Community",
 };
-const STEP_NAMES = ["The cause", "The beneficiary", "The photos", "Goal & payout", "Ready to launch"] as const;
+const beneficiaryKindOf = (text: string): BeneficiaryKind | "" => {
+  const key = text.trim().toLocaleLowerCase();
+  return Object.hasOwn(LEGACY_KIND, key) ? LEGACY_KIND[key] : "";
+};
+// Step 5 is the preview of the cause as donors will see it, counted as a step (owner decision 9 Dec 2026).
+const STEP_NAMES = ["The cause", "The beneficiary", "The photos", "Goal & payout", "Preview"] as const;
+const STEP_COUNT = STEP_NAMES.length;
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Source `isAmountDraft`: what may be typed into a USD field on its way to a valid amount. */
@@ -332,11 +347,14 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [fromReview, setFromReview] = useState(false);
   const [title, setTitle] = useState(live ? "" : "A library for our barangay");
   const [story, setStory] = useState(live ? "" : "Our barangay kids need a quiet place to read after school. Funds buy shelves, books and lights.");
-  const [category, setCategory] = useState(() => {
+  const startCategory = () => {
     const requested = initialCategory ?? searchParams.get("category");
     return CATEGORIES.includes(requested ?? "") ? requested! : "Community";
-  });
-  const [beneficiaryKind, setBeneficiaryKind] = useState("");
+  };
+  const [category, setCategory] = useState(startCategory);
+  const [beneficiaryKind, setBeneficiaryKind] = useState<BeneficiaryKind | "">("");
+  // The account's last unfinished draft was opened on its own (no draft link): say so, and offer a blank one.
+  const [resumedDraft, setResumedDraft] = useState(false);
   const [beneficiaryName, setBeneficiaryName] = useState(live ? "" : "Barangay San Roque reading room");
   const [location, setLocation] = useState(live ? "" : "Quezon City, PH");
   const [about, setAbout] = useState(live ? "" : "Forty children use the hall after school. I volunteer there on weekends.");
@@ -446,7 +464,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         if (typeof form.title === "string") setTitle(form.title);
         if (typeof form.story === "string") setStory(form.story);
         if (typeof form.category === "string" && form.category) setCategory(form.category);
-        if (typeof form.beneficiaryKind === "string") setBeneficiaryKind(form.beneficiaryKind);
+        if (typeof form.beneficiaryKind === "string") setBeneficiaryKind(beneficiaryKindOf(form.beneficiaryKind));
+        setResumedDraft("latest" in opened && [form.title, form.story, form.beneficiaryName]
+          .some(value => typeof value === "string" && value.trim() !== ""));
         if (typeof form.beneficiaryName === "string") setBeneficiaryName(form.beneficiaryName);
         if (typeof form.location === "string") setLocation(form.location);
         if (typeof form.about === "string") setAbout(form.about);
@@ -575,8 +595,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         : { text: stagesTyped ? c("{total} of {goal} in stages. {left} left.", { total: money(stagesTotal), goal: money(targetCents), left: money(targetCents - stagesTotal) })
           : c("The stages must add up to the goal, {goal}.", { goal: money(targetCents) }), tone: stagesAllAmounts ? "error" : undefined };
   const updateStage = (index: number, patch: Partial<StageDraft>) => setStages(current => current.map((stage, at) => at === index ? { ...stage, ...patch } : stage));
-  const kindTrim = beneficiaryKind.trim();
-  const validKind = kindTrim.length >= 2;
+  const validKind = beneficiaryKind !== "";
   const validName = beneficiaryName.trim().length >= 2;
   const validPlace = location.trim().length >= 2;
   const validLink = !links.trim() || httpsLink(links.trim());
@@ -611,6 +630,26 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     setDraftId(saved.draftId);
     setLiveError("");
     return true;
+  }
+
+  // "Start a new cause" on a resumed draft: a new empty draft (the same empty form the first open saves) takes over the
+  // form. The old draft stays saved as it was; nothing is deleted.
+  async function startNewCause() {
+    if (!live || !ownerId || saving) return;
+    setSaving(true);
+    const created = await createActions.saveDraft(ownerId, null, { title: "", story: "", category: "", beneficiaryKind: "",
+      beneficiaryName: "", location: "", about: "", links: "", payout, goalCents: 0, fundingDeadline: "", organizerFeeBps: 0,
+      recurring: initialRecurring, stages: [] });
+    setSaving(false);
+    if (!created.ok) { setLiveError(created.error); return; }
+    setDraftId(created.draftId);
+    setLiveError("");
+    for (const url of objectUrls.current) URL.revokeObjectURL(url);
+    objectUrls.current.clear();
+    setTitle(""); setStory(""); setCategory(startCategory()); setBeneficiaryKind(""); setBeneficiaryName("");
+    setLocation(""); setAbout(""); setLinks(""); setProofFiles([]); setPhotos([]); setMainPhotoUrl(null);
+    setMediaReady(false); setPhotoIssue(""); setGoal(""); setEndDate(dateInDays(30)); setEndTime("18:00"); setFee(5);
+    setRecurring(initialRecurring); setStages(initialRecurring ? blankStages() : []); setResumedDraft(false);
   }
 
   async function verifyIdentity() {
@@ -831,7 +870,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   const kycChip = <CauseChip tone={CAUSE_KYC_TONE[kyc]}>{c(CAUSE_KYC_LABEL[kyc])}</CauseChip>;
-  const nameHint = NAME_HINT[kindTrim.toLocaleLowerCase()] ?? "Beneficiary name";
+  const nameHint = BENEFICIARY_KINDS.find(kind => kind.value === beneficiaryKind)?.hint ?? "Beneficiary name";
   const endsLabel = endDate ? `${new Date(`${endDate}T12:00:00`).toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" })}, ${endTime}` : c("Not set");
   const reviewRows: Array<[string, string, number]> = [
     [c("Title"), title.trim(), 1],
@@ -873,15 +912,19 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </button>
     </section>}
     <>
-      <div className={styles.stepHeader} role="group" aria-label={`${step <= 4 ? c("Step {step} / 4", { step }) : c("Review")}: ${c(STEP_NAMES[step - 1])}`}>
+      <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${c(STEP_NAMES[step - 1])}`}>
         <div className={styles.stepCopy}>
-          <span>{step <= 4 ? c("Step {step} / 4", { step }) : c("Review")}</span>
+          <span>{c("Step {step} / {count}", { step, count: STEP_COUNT })}</span>
           <strong>{c(STEP_NAMES[step - 1])}</strong>
         </div>
         <div className={styles.progress} aria-hidden="true">
-          {[1, 2, 3, 4].map(number => <span key={number} data-active={step >= number || undefined} />)}
+          {STEP_NAMES.map((name, index) => <span key={name} data-active={step > index || undefined} />)}
         </div>
       </div>
+      {resumedDraft && step === 1 && <section className={styles.sessionNotice} role="status">
+        <p>{c("This is your last unfinished cause. Keep editing it, or start a new one.")}</p>
+        <button type="button" disabled={saving} onClick={() => void startNewCause()}>{c("Start a new cause")}</button>
+      </section>}
       {live && liveError && !signInRequired && <p className={styles.error} role="alert">{causeOrganizerText(locale, liveError)}</p>}
       {live && !sessionReady && <p className={styles.hint} role="status">{c("Connecting your Salapi wallet…")}</p>}
 
@@ -899,11 +942,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </section>}
 
       {step === 2 && <section className={styles.card} data-step="2">
-        <h1><label htmlFor="beneficiary-kind">{c("Who is it for?")}</label></h1>
+        <h1 id="beneficiary-kind">{c("Who is it for?")}</h1>
         <p className={styles.sub}>{c("The one the help goes to. It can be a person, an organization or a community.")}</p>
-        <input className={styles.beneficiaryKind} id="beneficiary-kind" maxLength={80} value={beneficiaryKind} placeholder={c("Person, organization or community")}
-          aria-invalid={kindTrim.length > 0 && !validKind || undefined} onChange={event => setBeneficiaryKind(event.target.value)} />
-        {kindTrim.length > 0 && !validKind && <FieldHint tone="error">{c("Use at least 2 characters.")}</FieldHint>}
+        <div className={`${styles.causeTypes} ${styles.beneficiaryKind}`} role="radiogroup" aria-labelledby="beneficiary-kind">
+          {BENEFICIARY_KINDS.map(kind => <button key={kind.value} type="button" role="radio" aria-checked={beneficiaryKind === kind.value}
+            className={styles.causeType} onClick={() => setBeneficiaryKind(kind.value)}><span><strong>{c(kind.value)}</strong></span><i /></button>)}
+        </div>
         <p className={styles.fieldLabel}>{c("Who receives the money")}</p>
         <div className={styles.recipient}>
           {!live ? <img className={styles.avatarImage} src="/prototype-causes/avatar-mei.png" alt="" /> // eslint-disable-line @next/next/no-img-element
@@ -1045,7 +1089,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             <div className={styles.emptyProgress} />
             <p className={styles.reviewMeta}>{daysUntilEnd === null ? "\u00a0" : c(daysUntilEnd === 1 ? "No donors yet · {days} day left" : "No donors yet · {days} days left", { days: daysUntilEnd })}</p>
             <p className={styles.reviewStory}>{story.trim()}</p>
-            {beneficiaryName.trim() && <p className={styles.reviewFor}>{c("For {who}", { who: [beneficiaryName.trim(), kindTrim].filter(Boolean).join(" · ") })}</p>}
+            {beneficiaryName.trim() && <p className={styles.reviewFor}>{c("For {who}", { who: [beneficiaryName.trim(), beneficiaryKind && c(beneficiaryKind)].filter(Boolean).join(" · ") })}</p>}
           </div>
         </section>
         <section className={styles.card} data-review>

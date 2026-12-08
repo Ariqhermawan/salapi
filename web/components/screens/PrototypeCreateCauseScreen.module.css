@@ -1,6 +1,6 @@
 .screen { min-height:100%; padding-bottom:118px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; }
 .stepHeader { padding:3px 16px 12px; }
-.progress { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.progress { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
 .progress span { height:6px; overflow:hidden; border-radius:99px; background:#e6e8ee; }
 .progress span[data-active] { background:#335cff; }
 .stepCopy { display:flex; align-items:baseline; justify-content:space-between; gap:9px; margin-top:8px; color:var(--sl-primary-ink); font-size:11px; line-height:16px; }
@@ -187,7 +187,7 @@
 .stepHeader { padding:0 4px; }
 .stepCopy { display:flex; align-items:center; justify-content:space-between; gap:9px; margin:0; color:var(--sl-primary); font-size:14px; font-weight:500; line-height:20px; }
 .stepCopy strong { color:var(--sl-sub); font-size:14px; font-weight:400; line-height:20px; }
-.progress { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:6px 0 12px; }
+.progress { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:6px 0 12px; }
 .progress span { position:relative; height:6px; overflow:hidden; border-radius:99px; background:#e4e6eb; }
 .progress span[data-active] { background:#335cff; }
 .card { display:block; margin:0 0 12px; padding:20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
@@ -247,7 +247,7 @@
 .stageHeading + label { margin-top:0; }
 .stageBlock > input,.stageFields input:not([type=file]) { width:100%; min-height:44px; padding:0 12px; border:1px solid var(--sl-line); border-radius:10px; background:var(--sl-surface-alt); color:var(--sl-ink); font-size:16px; line-height:24px; }
 .stageFields { grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:12px; margin-top:12px; }
-.dateGrid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:16px; }
+.dateGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:12px; margin-top:16px; }
 .pickerTrigger { height:44px; margin-top:6px; padding:0 12px; border-color:var(--sl-line); border-radius:10px; background:var(--sl-surface); box-shadow:var(--sl-shadow-sm); font-size:14px; line-height:20px; }
 .feeHeader { display:flex; align-items:center; gap:6px; margin-top:16px; }
 .feeHeader label { margin:0; }
@@ -328,7 +328,6 @@
 .fieldHint[data-tone="ok"] { color:#1fc16b; }
 .fieldHint[data-tone] svg { color:currentColor; }
 .card input[aria-invalid="true"],.stageBlock input[aria-invalid="true"] { border-color:#fa7319; }
-.card[data-step="2"] > .beneficiaryKind + .fieldHint { margin:-10px 0 16px; }
 .card[data-step="2"] > .sub + .beneficiaryKind { margin-top:0; }
 .card[data-step="2"] > .beneficiaryKind + .fieldLabel,.card[data-step="2"] > .fieldHint + .fieldLabel:first-of-type { margin-top:0; }
 
