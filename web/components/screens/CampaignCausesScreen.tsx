@@ -9,14 +9,14 @@ import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { SEED_CIRCLES } from "@/lib/circles/seed";
 import type { CircleCategory } from "@/lib/circles/types";
 import { circlesCategory } from "@/lib/i18n/revamp-circles";
-import { circleDisplayTitle } from "@/lib/i18n/circles-content";
 import { useT } from "@/components/I18nProvider";
 import type { Campaign } from "@/lib/campaign";
 import { isLocalPreview, PREVIEW_CAMPAIGNS, PREVIEW_TIME, PREVIEW_WALLET } from "@/lib/local-preview";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
 import { readAccountSavedCampaigns, setAccountSavedCampaign } from "@/app/campaign-saved-actions";
 import { useCirclesSignupIdentity } from "@/lib/ui/useCirclesSignupIdentity";
-import { d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns, type D4CampaignLayout } from "@/lib/campaign-discovery";
+import { d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns, isInternalD4Campaign, type D4CampaignLayout } from "@/lib/campaign-discovery";
+import { d4CampaignDisplayTitle } from "@/lib/d4-campaign-title";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatIllustrativeUsd } from "@/lib/money";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -91,7 +91,7 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
   // A verified catalog link shows the cause's own title, photo and page, not the
   // immutable on-chain QA title ("QA Circles: <slug>").
   const circle = circleId ? SEED_CIRCLES.find(item => item.id === circleId) : undefined;
-  const title = circle ? circleDisplayTitle(circle.id, locale) ?? campaign.title : campaign.title;
+  const title = d4CampaignDisplayTitle(campaign, circle?.id, locale);
   // D4-linked causes should open their own live escrow details. The Circles
   // route is a separate fictional example and must not replace this campaign.
   const href = `/campaigns?id=${encodeURIComponent(campaign.id)}`;
@@ -292,7 +292,8 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
     finally { setOlderLoading(false); }
   };
 
-  const campaigns = state?.ok ? state.campaigns : [];
+  // Internal test causes stay out of the public list; paging still counts the contract's own pages above.
+  const campaigns = useMemo(() => state?.ok ? state.campaigns.filter(campaign => !isInternalD4Campaign(campaign)) : [], [state]);
   const now = state?.ok ? BigInt(state.now) : 0n;
   const circleLinks = state?.ok && "circleLinks" in state
     ? state.circleLinks

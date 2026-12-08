@@ -8,6 +8,7 @@ import { PREVIEW_CAMPAIGNS, PREVIEW_TIME, PREVIEW_WALLET } from "../lib/local-pr
 import { campaignAmount, campaignSplit } from "../lib/campaign-money.ts";
 import type { Campaign } from "../lib/campaign.ts";
 import { d4CampaignStatusPresentation } from "../lib/campaign-discovery.ts";
+import { d4CampaignDisplayTitle } from "../lib/d4-campaign-title.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import * as discoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
@@ -144,6 +145,7 @@ function screen(mode: Mode, mockedTestnet = false, stateOverride?: {
     if (name === "@/lib/money") return { formatIllustrativeUsd };
     if (name === "@/lib/format-stroops") return { formatStroops };
     if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation };
+    if (name === "@/lib/d4-campaign-title") return { d4CampaignDisplayTitle };
     if (name === "@/lib/vault-campaign-media") return media;
     if (name === "@/lib/i18n/revamp-campaign-discovery") return discoveryCopy;
     if (name.endsWith(".module.css")) return { default: {} };
@@ -357,9 +359,7 @@ test("actual opening handler captures its opener before a disabled commit and Es
     state: { ok: true, campaigns: [{ ...PREVIEW_CAMPAIGNS[0], id: "1" }], circleLinks: {} },
     identity: { status: "guest" }, captureOwnerRevision: () => 0, isCurrentOwner: () => true,
     locale: "en", showDonorProfile: false,
-    campaignDisplayTitle(campaign: Campaign, circleId: string | undefined, locale: "en") {
-      return circleId ? contentCopy.circleDisplayTitle(circleId, locale) ?? campaign.title : campaign.title;
-    },
+    d4CampaignDisplayTitle,
     setDone() {}, setLocalDone() {}, setDonorRecordStatus() {}, setDonorRecordError() {}, setError() {},
     setConfirm(value: unknown) {
       context.confirm = value;

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { campaignDiscoveryView, d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns } from "../lib/campaign-discovery.ts";
+import { d4CampaignDisplayTitle } from "../lib/d4-campaign-title.ts";
+import { campaignDiscoveryView, d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns, isInternalD4Campaign } from "../lib/campaign-discovery.ts";
 import * as discoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
 import * as circlesCopy from "../lib/i18n/revamp-circles.ts";
 import * as money from "../lib/campaign-money.ts";
@@ -365,6 +366,7 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
       if (name === "@/lib/campaign-money") return money;
       if (name === "@/lib/campaign-discovery") return { d4CampaignStatusPresentation, CAUSES_CATALOG_PATH: "/causes" };
+      if (name === "@/lib/d4-campaign-title") return { d4CampaignDisplayTitle };
       if (name === "@/lib/i18n/legacy-xlm-donations") return legacyXlmCopy;
       if (name === "@/lib/money") return { formatIllustrativeUsd };
       if (name === "@/lib/format-stroops") return { formatStroops };
@@ -590,4 +592,25 @@ test("legacy cause chips key their colour on the English category, so a translat
     // The bug this guards: the Indonesian label slugged to a key no rule matches.
     assert.ok(!css.includes(`[data-category="${slug(circlesCopy.circlesCategory("id", category))}"]`), `id ${category}`);
   }
+});
+
+test("internal D4 test causes are pinned by id and immutable config, hidden from public lists, and never titled QA", () => {
+  const internal = statusFixture({ id: "35", title: "QA Salapi Revamp 2026-11-26T09:52:56", state: "Released",
+    config: { ...statusFixture().config, creator: "GBIA3XYGWIA56GR5EXYW4HFIAJOTVKSWUUOKAGLW6RBPM4WKTXRFK6LT", funding_deadline: "1795687260" } });
+  assert.equal(isInternalD4Campaign(internal), true);
+  // Never a title pattern: the same id with another creator or deadline, or a QA-looking title elsewhere, stays listed.
+  assert.equal(isInternalD4Campaign({ ...internal, config: { ...internal.config, creator: "creator" } }), false);
+  assert.equal(isInternalD4Campaign({ ...internal, config: { ...internal.config, funding_deadline: "1795687261" } }), false);
+  assert.equal(isInternalD4Campaign(statusFixture({ id: "34", title: "QA Salapi Revamp" })), false);
+  for (const locale of LOCALES) {
+    const title = d4CampaignDisplayTitle(internal, undefined, locale);
+    assert.doesNotMatch(title, /\bQA\b/, locale);
+    assert.equal(title, `${discoveryCopy.campaignDiscoveryCopy(locale)("Testnet cause")} #35`);
+  }
+  assert.equal(d4CampaignDisplayTitle(statusFixture({ title: "PAWSPH" }), undefined, "en"), "PAWSPH");
+  assert.equal(d4CampaignDisplayTitle(statusFixture({ title: "QA Circles: nek-ijah-monthly" }), "nek-ijah-monthly", "id"),
+    contentCopy.circleDisplayTitle("nek-ijah-monthly", "id"));
+  // Both public D4 lists (the Testnet causes list and an organizer's profile) leave internal causes out.
+  for (const path of ["../components/screens/CampaignCausesScreen.tsx", "../lib/server/d4CreatorCampaigns.ts"])
+    assert.match(readFileSync(new URL(path, import.meta.url), "utf8"), /!isInternalD4Campaign\(campaign\)/, path);
 });
