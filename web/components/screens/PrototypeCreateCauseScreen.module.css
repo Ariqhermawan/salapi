@@ -452,7 +452,6 @@
 :global([data-theme="dark"]) .soft { color: var(--sl-sub); }
 :global([data-theme="dark"]) .reviewEyebrow { color: var(--sl-sub); }
 :global([data-theme="dark"]) .cover { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
-:global([data-theme="dark"]) .category { color: var(--sl-sub); }
 :global([data-theme="dark"]) .reviewBody small { color: var(--sl-sub); }
 :global([data-theme="dark"]) .organizer { color: var(--sl-sub); }
 :global([data-theme="dark"]) .emptyProgress { background-color: var(--sl-surface-alt); }
