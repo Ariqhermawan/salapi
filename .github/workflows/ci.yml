@@ -179,6 +179,12 @@ jobs:
     name: web E2E (local)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Playwright's own image already holds the browsers and their OS libraries. `playwright install --with-deps`
+    # apt-installed 181 packages (138 MB) on every run, and when the Ubuntu mirror stalled (8-9 Dec 2026) the job hit
+    # its timeout before any test ran. Keep the tag equal to the playwright version in web/package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
+      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: web
@@ -207,8 +213,10 @@ jobs:
           NODE
 
       # WebKit runs the iPhone 15 (same-tab redirect) and desktop Safari (popup) specs for Salapi's own Google button.
+      # A no-op while the image tag matches the playwright package; after a version bump it fetches the browsers only
+      # (no apt), so a forgotten tag bump still runs.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install chromium webkit
 
       - name: Build production bundle
         run: npm run build
