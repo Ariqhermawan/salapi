@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from "../lib/cause-v2-route.ts";
 import { causeDonationCents, causeDonationPart, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
-  causeV2StatusWord } from "../lib/cause-v2-view.ts";
+  causeV2StatusWord, causeDaysLeft } from "../lib/cause-v2-view.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -121,7 +121,9 @@ test("figures, status words and reach come from the verified campaign and the se
   const base = { state: "Funding" as const, paused: false, config, netTotal: "862070000", goal: "1540000000", fundingClosedAt: "0", donorCount: 41 };
   assert.equal(causeV2FundingOpen(base, now), true);
   assert.equal(causeV2Finished(base, now), false);
-  assert.deepEqual(causeV2Reach(base, now), { daysLeft: 18, lastDaySeconds: null, closedAt: null, donors: 41 });
+  // Whole days, rounded down like the Causes list: a minute short of 18 days is 17.
+  assert.deepEqual(causeV2Reach(base, now), { daysLeft: 17, lastDaySeconds: null, closedAt: null, donors: 41 });
+  assert.equal(causeV2Reach({ ...base, config: { ...config, fundingDeadline: String(1800000000 + 18 * 86_400) } }, now).daysLeft, 18);
   assert.equal(causeV2ProgressPercent(base), 55.97);
   assert.equal(causeV2StatusWord(base, now), "Funding");
   assert.equal(causeV2StatusWord({ ...base, paused: true }, now), "Paused");
@@ -185,4 +187,20 @@ test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee
   const actions = source("../app/cause-v2-actions.ts");
   const submit = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));
   assert.match(submit, /pending: false as const, hash, link: txLink\(hash\)/);
+});
+
+test("every screen counts whole days left the same way, rounded down (prototype: 7.7 hours left is the Last day)", () => {
+  const now = "1800000000";
+  assert.equal(causeDaysLeft(String(1800000000 + 18 * 86_400 - 60), now), 17);
+  assert.equal(causeDaysLeft(String(1800000000 + 18 * 86_400), now), 18);
+  assert.equal(causeDaysLeft(String(1800000000 + 7.7 * 3600), now), 0);
+  assert.equal(causeDaysLeft("1799999999", now), 0);
+  // The Causes list (floor inline), the Home peek and the Cause v1 page use the same rule; none rounds up.
+  assert.ok(source("../components/screens/CauseV1CausesScreen.tsx").includes("Number(remainingSeconds / 86_400n)"));
+  assert.ok(source("../components/CausePeek.tsx").includes("causeDaysLeft(cause.fundingDeadline, now)"));
+  assert.ok(source("../components/screens/CauseV1DetailScreen.tsx").includes("Math.floor(remainingMs / 86_400_000)"));
+  for (const path of ["../components/CausePeek.tsx", "../components/screens/CauseV1DetailScreen.tsx", "../lib/cause-v2-view.ts"]) {
+    const text = source(path);
+    assert.ok(!text.includes("86_399n") && !text.includes("Math.ceil(remainingMs"), path);
+  }
 });

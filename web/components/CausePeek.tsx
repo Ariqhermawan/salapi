@@ -10,6 +10,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
+import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
@@ -186,9 +187,8 @@ function PeekCause({ cause, now, photoUrl, rating }: {
   const amounts = causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, useCatalogDollarsOnly());
   const progress = homeCauseProgress(cause);
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
-  const secondsLeft = BigInt(cause.fundingDeadline) - BigInt(now);
-  const daysLeft = secondsLeft > 0n ? Number((secondsLeft + 86_399n) / 86_400n) : 0;
-  const deadline = daysLeft <= 1 ? entryCopy(locale, "Ends today") : homeCount(locale, daysLeft, "{count} day left", "{count} days left");
+  const daysLeft = causeDaysLeft(cause.fundingDeadline, now);
+  const deadline = daysLeft < 1 ? entryCopy(locale, "Ends today") : homeCount(locale, daysLeft, "{count} day left", "{count} days left");
   const donors = cause.recentDonorCount ? cause.recentDonorCount === 1 ? entryCopy(locale, "1 donor this week")
     : entryCopy(locale, "{count} donors this week", { count: cause.recentDonorCount }) : null;
   const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, cause.category) ? PROTOTYPE_CATEGORY_ASSETS[cause.category] : undefined;

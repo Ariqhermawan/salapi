@@ -296,7 +296,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const goalUsd = usd(campaign.goal, xlmPriceUsd);
   const deadline = Number(BigInt(campaign.config.fundingDeadline)) * 1000;
   const remainingMs = deadline - clockNow;
-  const daysLeft = Math.max(0, Math.ceil(remainingMs / 86_400_000));
+  // Whole days, rounded down like the Causes list (lib/cause-v2-view.ts causeDaysLeft); the last day shows a clock.
+  const daysLeft = Math.max(0, Math.floor(remainingMs / 86_400_000));
   const ratingTotals = causeV1RatingTotals(campaign);
   const averageRating = causeV1RatingAverage(ratingTotals.count, ratingTotals.sum);
   const statusLabel = causeV1StatusLabel(campaign);
@@ -580,7 +581,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <p className={styles.reach}>
           {fundingPhase ? <span>{remainingMs <= 86_400_000 && remainingMs > 0
             ? `${String(Math.floor(remainingMs / 3_600_000)).padStart(2, "0")}:${String(Math.floor(remainingMs / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(remainingMs / 1000) % 60).padStart(2, "0")} left`
-            : `${daysLeft} days left`}</span> : <span>{statusLabel}</span>}
+            : daysLeft === 1 ? "1 day left" : `${daysLeft} days left`}</span> : <span>{statusLabel}</span>}
           <span aria-hidden="true"> · </span><span>{campaign.donorCount ? donationsLabel : "No donors yet"}</span>
         </p>
         {statusLine && <div className={styles.standing} role="status">
