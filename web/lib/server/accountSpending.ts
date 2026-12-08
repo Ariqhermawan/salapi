@@ -1,6 +1,7 @@
 import "server-only";
 import { availableBalanceFromHorizon } from "@/lib/available-balance";
 import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import { networkFeeSponsored } from "@/lib/server/stellar";
 import { readAccountWallet } from "./accountWallet";
 import { testnetUsdcBalance, type TestnetAccount } from "./usdcWallet";
 import { cachedRead, READ_TTL } from "./shortReadCache";
@@ -22,7 +23,7 @@ function usdcFromAccount(account: unknown): UsdcSpendingBalance | null {
  * line in the design's non-null shape `{ trustline, authorized, availableUnits }` (DESIGN §1.5). When that line cannot
  * be read, `usdc` is left out (never null and never a made-up "no trustline"), so a USDC flow reads a missing field as
  * "could not be confirmed" (usdcBalanceUnavailableResult). The XLM part and its failures are exactly what
- * `readAccountSpending` gave.
+ * `readAccountSpending` gave. `networkFeeSponsored: true` is added only while Salapi pays network fees.
  */
 /** `display` is the private spending GET's only (app/api/account/spending): it reads the account and the latest ledger
  *  through the server's few-second copy (lib/server/shortReadCache.ts), the account never when `fresh`. Every money
@@ -47,8 +48,11 @@ export async function readAccountBalances(expectedAddress?: string, display?: { 
     const balance = availableBalanceFromHorizon(account, ledgers?._embedded?.records?.[0], owner.address);
     if (!balance) throw Error("Invalid balance");
     const usdc = usdcFromAccount(account);
-    return { ok: true as const, ownerId: owner.ownerId, balance, ...(usdc ? { usdc } : {}) } as
-      { ok: true; ownerId: string; balance: NonNullable<typeof balance>; usdc?: UsdcSpendingBalance };
+    // NETWORK_FEE_SPONSOR_MODE=on: Salapi pays the network fee (docs/usdc-migration/FEE-SPONSORSHIP.md), so no flow
+    // checks it against this wallet's XLM and the fee rows read "Paid by Salapi". Left out entirely while it is off.
+    const sponsored = networkFeeSponsored() ? { networkFeeSponsored: true as const } : {};
+    return { ok: true as const, ownerId: owner.ownerId, balance, ...(usdc ? { usdc } : {}), ...sponsored } as
+      { ok: true; ownerId: string; balance: NonNullable<typeof balance>; usdc?: UsdcSpendingBalance; networkFeeSponsored?: true };
   } catch { return { ok: false as const, ownerId: owner.ownerId, code: "unavailable" }; }
 }
 

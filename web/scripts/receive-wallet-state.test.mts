@@ -42,6 +42,8 @@ function setup(options: { account?: unknown; accountThrows?: boolean; feeThrows?
     };
     if (name === "@/lib/server/usdcGrants") return { usdcGrantStatusFor: async () => "none", claimUsdcGrantFor: async () => "none" };
     if (instantTapStub(name)) return instantTapStub(name);
+    // NETWORK_FEE_SPONSOR_MODE off (its default): the wallet's own XLM answers the fee checks (FEE-SPONSORSHIP.md).
+    if (name === "@/lib/server/stellar") return { networkFeeSponsored: () => false };
     if (name.startsWith("@/lib/server/")) return {};
     throw Error(`Unexpected dependency ${name}`);
   } });

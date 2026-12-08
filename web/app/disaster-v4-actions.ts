@@ -175,7 +175,8 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   catch (error) {
     return vaultUsdcFailure(error instanceof Error ? error.message : "", { amountUnits: amount, feeStroops: 0n, ...await reread() });
   }
-  const feeStroops = BigInt(prepared.feeStroops);
+  // While Salapi pays network fees (FEE-SPONSORSHIP.md) the contributor's XLM pays none: only the USDC amount is checked.
+  const feeStroops = balances.networkFeeSponsored ? 0n : BigInt(prepared.feeStroops);
   const withFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops });
   if (!withFee.ok) return usdcShortfallResult(withFee);
   const sent = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,

@@ -72,12 +72,13 @@ const usdcLine = (extra: Record<string, unknown> = {}) => ({ asset_type: "credit
 const horizonAccount = (balances: unknown[]) => ({ account_id: owner.address, subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances });
 const ledger = { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] } };
 
-function balancesHarness(options: { account?: unknown; accountStatus?: number; owner?: unknown } = {}) {
+function balancesHarness(options: { account?: unknown; accountStatus?: number; owner?: unknown; feeSponsored?: boolean } = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
   const api = load<{ readAccountBalances(expected?: string): Promise<Record<string, unknown>>; readAccountSpending: unknown }>(
     "../lib/server/accountSpending.ts", {
       "server-only": {}, "@/lib/available-balance": availableBalance, "./usdcWallet": usdcWallet,
       "./accountWallet": { readAccountWallet: async () => options.owner ?? owner },
+      "@/lib/server/stellar": { networkFeeSponsored: () => options.feeSponsored ?? false },
     }, { AbortSignal, fetch: async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       if (url.includes("/accounts/")) return { ok: (options.accountStatus ?? 200) === 200, json: async () => options.account ?? horizonAccount([native, usdcLine()]) };
@@ -254,4 +255,14 @@ test("CI runs the USDC suites: test:usdc in the web job and the USDC money test 
   const ci = source("../../.github/workflows/ci.yml");
   assert.match(ci, /run: npm run test:usdc/);
   assert.match(ci, /run: npm run test:money/);
+});
+
+test("network fee sponsorship: the flag is added only while Salapi pays the fee, and nothing else in the read changes", async () => {
+  const off = await balancesHarness().api.readAccountBalances(owner.address);
+  assert.equal("networkFeeSponsored" in off, false, "off: the response is exactly as before");
+  const on = await balancesHarness({ feeSponsored: true }).api.readAccountBalances(owner.address);
+  assert.equal(on.networkFeeSponsored, true);
+  const strip = (value: Record<string, unknown>) => { const { networkFeeSponsored: _flag, ...rest } = JSON.parse(JSON.stringify(value)); void _flag;
+    return { ...rest, balance: { ...rest.balance, checkedAt: "" } }; };
+  assert.deepEqual(strip(on), strip(off));
 });

@@ -11,6 +11,7 @@ import {
   Operation,
   TransactionBuilder,
   Transaction,
+  FeeBumpTransaction,
   Networks,
   BASE_FEE,
   nativeToScVal,
@@ -250,7 +251,8 @@ function parsedPreparedContractCalls(
   return transaction;
 }
 
-/** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. */
+/** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. While network
+ *  fees are sponsored it is the fee-bump's hash, the one the network and the submission answer know the write by. */
 export function preparedContractCallHashAs(
   secret: string,
   transactionXdr: string,
@@ -261,7 +263,7 @@ export function preparedContractCallHashAs(
   if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
   transaction.sign(keypair);
-  return Buffer.from(transaction.hash()).toString("hex");
+  return networkHashOf(transaction);
 }
 
 /** Compute the signed hash for an exact atomic set of contract calls. */
@@ -275,7 +277,7 @@ export function preparedContractCallsHashAs(
   if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCalls(transactionXdr, expected);
   transaction.sign(keypair);
-  return Buffer.from(transaction.hash()).toString("hex");
+  return networkHashOf(transaction);
 }
 
 /** Build the exact unsigned contract transaction that the user will review. */
@@ -413,7 +415,23 @@ export async function setupUsdcTrustlineAs(secret: string, source: string): Prom
       return { ok: false, error: "The configured Stellar RPC is not connected to Testnet." };
     const keypair = Keypair.fromSecret(secret);
     if (keypair.publicKey() !== source) return { ok: false, error: "The signed-in wallet changed. Try again." };
+    const sponsor = networkFeeSponsor();
+    if (sponsor.state === "unavailable") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
     const account = await srv.getAccount(source);
+    if (sponsor.state === "on") {
+      // CAP-33: the sponsor takes on the line's base reserve and, through the fee-bump, its fee. The user signs the
+      // inner transaction (its sequence, its changeTrust); the sponsor signs only the exact three-operation shape.
+      const sponsored = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: source, source: sponsor.publicKey }))
+        .addOperation(Operation.changeTrust({ asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer) }))
+        .addOperation(Operation.endSponsoringFutureReserves({}))
+        .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+      if (!sponsoredTrustlineShape(sponsored, source, sponsor.publicKey))
+        return { ok: false, error: "The Testnet USDC trustline could not be prepared safely." };
+      sponsored.sign(keypair);
+      sponsored.sign(sponsor.keypair);
+      return await submitUserSigned(srv, sponsored, { kind: "trustline", newReserves: 1, sponsor });
+    }
     const transaction = new TransactionBuilder(account, {
       fee: BASE_FEE,
       networkPassphrase: Networks.TESTNET,
@@ -449,7 +467,7 @@ export async function submitPreparedContractCallAs(
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCall(transactionXdr, expected);
     transaction.sign(kp);
-    return await submitAndConfirm(srv, transaction);
+    return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
   }
@@ -472,7 +490,7 @@ export async function submitPreparedContractCallsAs(
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCalls(transactionXdr, expected);
     transaction.sign(kp);
-    return await submitAndConfirm(srv, transaction);
+    return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
   }
@@ -495,7 +513,7 @@ export async function submitPreparedNativePaymentAs(
       return { ok: false, error: "The signed-in wallet changed. Review the withdrawal again." };
     const transaction = parsedPreparedNativePayment(transactionXdr, expected);
     transaction.sign(kp);
-    return await submitAndConfirm(srv, transaction);
+    return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared withdrawal could not be signed." };
   }
@@ -518,7 +536,7 @@ export async function submitPreparedUsdcPaymentAs(
       return { ok: false, error: "The signed-in wallet changed. Review the withdrawal again." };
     const transaction = parsedPreparedUsdcPayment(transactionXdr, expected);
     transaction.sign(keypair);
-    return await submitAndConfirm(srv, transaction);
+    return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared USDC withdrawal could not be signed." };
   }
@@ -576,16 +594,20 @@ export async function readContract(
   return ret ? scValToNative(ret) : null;
 }
 
-export type TxResult = { ok: true; hash: string; value: unknown } | {
+/** `hash` is the hash the network knows the transaction by: the fee-bump's own hash when Salapi paid the fee, with
+ *  `innerHash` then naming the user-signed transaction inside it. */
+export type TxResult = { ok: true; hash: string; value: unknown; innerHash?: string } | {
   ok: false;
   error: string;
   pending?: false;
   hash?: string;
+  innerHash?: string;
 } | {
   ok: false;
   error: string;
   pending: true;
   hash: string;
+  innerHash?: string;
 };
 
 function unconfirmedTransaction(hash: string): TxResult {
@@ -608,7 +630,14 @@ export async function submittedTransactionStatus(hash: string): Promise<TxResult
   if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
     return { ok: false, error: "Invalid transaction hash" };
   try {
-    return confirmedTransaction(hash, await server().getTransaction(hash));
+    const result = await server().getTransaction(hash);
+    // While fees are sponsored, a saved hash may be the user-signed inner transaction of a fee-bump, which RPC indexes
+    // by the fee-bump's own hash only. Horizon maps one to the other; nothing is ever resubmitted from here.
+    if (result.status === "NOT_FOUND" && networkFeeSponsor().state !== "off") {
+      const outer = await feeBumpHashForInner(hash);
+      if (outer) return { ...confirmedTransaction(outer, await server().getTransaction(outer)), innerHash: hash };
+    }
+    return confirmedTransaction(hash, result);
   } catch {
     return unconfirmedTransaction(hash);
   }
@@ -744,13 +773,16 @@ export const FRIENDS = [
   },
 ];
 
-/** Like invoke(), but signed by an arbitrary secret (used for demo friends). */
+/** Like invoke(), but signed by an arbitrary secret (used for demo friends). While network fees are sponsored the
+ *  signed transaction goes out inside the sponsor's fee-bump, unless `fee.sourcePays` keeps a server-held account
+ *  (the Cause attestor) paying its own fee. */
 export async function invokeAs(
   secret: string,
   contractId: string,
   method: string,
   args: xdr.ScVal[] = [],
   options?: { maxFeeStroops: string; bufferRefundableResourceFee?: boolean },
+  fee?: { sourcePays: true },
 ): Promise<TxResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
   if (options && (!validTransactionFee(options.maxFeeStroops)
@@ -791,89 +823,201 @@ export async function invokeAs(
       prepared.toXDR(); // Validate the entire unsigned envelope before signing.
     }
     prepared.sign(kp);
-    return await submitAndConfirm(srv, prepared);
+    return fee?.sourcePays ? await submitAndConfirm(srv, prepared) : await submitUserSigned(srv, prepared);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-// ── Fee sponsorship (gasless via fee-bump, CAP-0015) ──────────────────────────
-// L6 advanced feature. A dedicated sponsor account pays the network fee so the
-// user's wallet pays nothing — gas disappears from the user account entirely,
-// deepening the crypto-invisible model. Opt-in: with no SALAPI_SPONSOR_SECRET
-// set, invokeSponsored() falls back to the normal user-paid invokeAs() (logged,
-// never silent), so current production behavior is unchanged until a sponsor is
-// provisioned + Friendbot-funded. See rise-in/L6-ADVANCED-FEATURE-DESIGN.md.
 
-function sponsorKeypair(): Keypair | null {
-  const s = process.env.SALAPI_SPONSOR_SECRET;
-  return s ? Keypair.fromSecret(s) : null;
+// ── Network fee sponsorship (CAP-15 fee-bump, CAP-33 sponsored reserves) ─────
+// docs/usdc-migration/FEE-SPONSORSHIP.md. NETWORK_FEE_SPONSOR_MODE is server-only and set in Vercel Production only.
+// Unset, or anything but `on`, is `off`: every write is then signed, paid and submitted by the user's own wallet exactly
+// as before, and nothing below reads Horizon, the database or a sponsor key. With `on`, the user's custodial key still
+// signs the inner transaction (its sequence number, its operations, contract require_auth); Salapi's fee-sponsor
+// account wraps it in a fee-bump and pays the fee, and pays the reserves of new wallets and Enable USDC trustlines.
+// A sponsorship that cannot be given (sponsor misconfigured or low, the wallet's daily limit, a fee above the cap) is
+// refused before anything is submitted. It never falls back to charging the user.
+
+export const NETWORK_FEE_SPONSOR_UNAVAILABLE = "Salapi can't cover the network fee right now. Nothing was sent. Try again later.";
+export const NETWORK_FEE_SPONSOR_DAILY_LIMIT = "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.";
+export const NETWORK_FEE_SPONSOR_FEE_CAP = "The network fee for this transaction is higher than Salapi covers. Nothing was sent.";
+/** The highest outer fee the sponsor offers for one envelope unless NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS says less or more
+ *  (at most 10 XLM). 0.25 XLM: owner decision 8 Dec 2026 (FEE-SPONSORSHIP.md Q2); the priciest USDC write on Testnet in the
+ *  7 days before (Cause v3 create) cost 0.082 XLM. */
+export const DEFAULT_SPONSOR_MAX_FEE_STROOPS = 2_500_000n;
+
+export type NetworkFeeSponsor =
+  | { state: "off" }
+  | { state: "unavailable" }
+  | { state: "on"; keypair: Keypair; publicKey: string; maxFeeStroops: bigint };
+type ActiveSponsor = Extract<NetworkFeeSponsor, { state: "on" }>;
+
+/**
+ * The switch and the sponsor key, read from the environment on every call (no cache: a redeploy changes them).
+ * `unavailable` means the switch is on but the sponsor cannot be used: a Preview or Development deployment (Production
+ * only, like the grant variables), a missing or malformed NETWORK_FEE_SPONSOR_SECRET, or one that does not derive
+ * NETWORK_FEE_SPONSOR_PUBLIC when that is set. Writes then refuse cleanly.
+ */
+export function networkFeeSponsor(env: Record<string, string | undefined> = process.env): NetworkFeeSponsor {
+  if ((env.NETWORK_FEE_SPONSOR_MODE ?? "").trim().toLowerCase() !== "on") return { state: "off" };
+  if (env.VERCEL_ENV && env.VERCEL_ENV !== "production") return { state: "unavailable" };
+  let keypair: Keypair;
+  try { keypair = Keypair.fromSecret((env.NETWORK_FEE_SPONSOR_SECRET ?? "").trim()); }
+  catch { return { state: "unavailable" }; }
+  const publicKey = keypair.publicKey();
+  const expected = (env.NETWORK_FEE_SPONSOR_PUBLIC ?? "").trim();
+  if (!StrKey.isValidEd25519PublicKey(publicKey) || (expected && expected !== publicKey)) return { state: "unavailable" };
+  const cap = (env.NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS ?? "").trim();
+  const maxFeeStroops = /^[1-9]\d{0,9}$/.test(cap) && BigInt(cap) <= 100_000_000n ? BigInt(cap) : DEFAULT_SPONSOR_MAX_FEE_STROOPS;
+  return { state: "on", keypair, publicKey, maxFeeStroops };
 }
 
-/** Public key of the fee sponsor, or null when sponsorship is not configured. */
-export function sponsorPublic(): string | null {
-  const sk = sponsorKeypair();
-  if (sk) return sk.publicKey();
-  return process.env.SALAPI_SPONSOR_PUBLIC ?? null;
+/** Whether a new user-signed write costs the user no XLM fee: true whenever the switch is on (a write the sponsor
+ *  cannot cover is refused, never charged to the user). The fee checks and the "Paid by Salapi" fee rows read this. */
+export function networkFeeSponsored(env: Record<string, string | undefined> = process.env): boolean {
+  return networkFeeSponsor(env).state !== "off";
 }
 
-/** Sponsor gas-budget health: its native XLM balance, or null when unconfigured. */
-export async function sponsorBalance(): Promise<bigint | null> {
-  const pub = sponsorPublic();
-  return pub ? getNativeBalance(pub) : null;
+class SponsorRefusal extends Error {}
+
+function envelopeHash(transaction: Transaction | FeeBumpTransaction): string {
+  return Buffer.from(transaction.hash()).toString("hex");
 }
 
 /**
- * Like invokeAs(), but the network fee is paid by the sponsor via a fee-bump:
- * the USER stays the operation source (contract require_auth() still passes on
- * the user, on-chain attribution unchanged) while the SPONSOR pays the fee. The
- * user can hold zero XLM and still transact — the textbook gasless UX.
- *
- * Ordering matters: prepare + user-sign the inner tx FIRST (prepareTransaction
- * mutates Soroban fees/footprint), THEN wrap it in the fee-bump, THEN
- * sponsor-sign the outer envelope.
+ * The sponsor's fee-bump of a signed inner transaction. Deterministic: the outer inclusion fee per operation is the
+ * network minimum (BASE_FEE), plus the inner transaction's own Soroban resource fee, so the hash computed before a
+ * write is saved is the hash that is submitted (the inner signatures are deterministic Ed25519). A fee above the cap is
+ * refused. The outer envelope is returned unsigned: the sponsor signs only after the policy check.
  */
+function sponsoredFeeBump(inner: Transaction, sponsor: ActiveSponsor): FeeBumpTransaction {
+  let bump: FeeBumpTransaction;
+  try { bump = TransactionBuilder.buildFeeBumpTransaction(sponsor.publicKey, BASE_FEE, inner, Networks.TESTNET); }
+  catch { throw new SponsorRefusal(NETWORK_FEE_SPONSOR_FEE_CAP); }
+  if (!/^[1-9]\d{0,15}$/.test(bump.fee) || BigInt(bump.fee) > sponsor.maxFeeStroops) throw new SponsorRefusal(NETWORK_FEE_SPONSOR_FEE_CAP);
+  return bump;
+}
+
+/** The hash the network will know a signed user transaction by: its fee-bump's while fees are sponsored, else its own.
+ *  Throws (nothing is saved or sent) when the switch is on and the sponsor cannot be used. */
+function networkHashOf(signedInner: Transaction): string {
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state === "off") return envelopeHash(signedInner);
+  if (sponsor.state === "unavailable") throw new Error(NETWORK_FEE_SPONSOR_UNAVAILABLE);
+  try { return envelopeHash(sponsoredFeeBump(signedInner, sponsor)); }
+  catch (error) { throw new Error(error instanceof SponsorRefusal ? error.message : NETWORK_FEE_SPONSOR_UNAVAILABLE); }
+}
+
+type SponsoredEnvelope = {
+  walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string;
+  feeStroops: bigint; newReserves: number; kind: "fee_bump" | "account" | "trustline";
+};
+
+/** The sponsor floor and the wallet's daily limit (lib/server/networkFeeSponsor.ts), checked and recorded before the
+ *  sponsor signs. Loaded only while the switch is on, so `off` never touches Horizon or the database for it. */
+async function authorizeSponsorship(envelope: SponsoredEnvelope): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const policy = await import("@/lib/server/networkFeeSponsor");
+    const answer = await policy.authorizeSponsoredEnvelope(envelope);
+    if (answer.ok) return { ok: true };
+    return { ok: false, error: answer.reason === "daily_limit" ? NETWORK_FEE_SPONSOR_DAILY_LIMIT : NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  } catch { return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE }; }
+}
+
+async function feeBumpHashForInner(innerHash: string): Promise<string | null> {
+  try { return await (await import("@/lib/server/networkFeeSponsor")).feeBumpHashForInner(innerHash); }
+  catch { return null; }
+}
+
+/**
+ * Submits a transaction the user's wallet has signed. `off`: exactly as before. `on`: wrapped in the sponsor's
+ * fee-bump, recorded (outer and inner hash) under the wallet's daily limit, signed by the sponsor, submitted once and
+ * reconciled by the fee-bump's hash; `innerHash` names the user's transaction inside it. An unknown outcome stays
+ * pending on that hash and is never resubmitted (the inner sequence number lets only one envelope of it land anyway).
+ */
+async function submitUserSigned(
+  srv: rpc.Server,
+  signedInner: Transaction,
+  sponsored: { kind: "fee_bump" | "trustline"; newReserves: number; sponsor?: NetworkFeeSponsor } = { kind: "fee_bump", newReserves: 0 },
+): Promise<TxResult> {
+  const sponsor = sponsored.sponsor ?? networkFeeSponsor();
+  if (sponsor.state === "off") return submitAndConfirm(srv, signedInner);
+  if (sponsor.state === "unavailable") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  let bump: FeeBumpTransaction;
+  try { bump = sponsoredFeeBump(signedInner, sponsor); }
+  catch (error) { return { ok: false, error: error instanceof SponsorRefusal ? error.message : NETWORK_FEE_SPONSOR_UNAVAILABLE }; }
+  const innerHash = envelopeHash(signedInner);
+  const authorized = await authorizeSponsorship({
+    walletAddress: signedInner.source, sponsorPublic: sponsor.publicKey, outerHash: envelopeHash(bump), innerHash,
+    feeStroops: BigInt(bump.fee), newReserves: sponsored.newReserves, kind: sponsored.kind,
+  });
+  if (!authorized.ok) return { ok: false, error: authorized.error };
+  bump.sign(sponsor.keypair);
+  return { ...await submitAndConfirm(srv, bump), innerHash };
+}
+
+/** The only Enable USDC shape the sponsor co-signs: begin (sponsor → this wallet), the wallet's changeTrust to Circle
+ *  Testnet USDC at the default limit, end; transaction source the wallet, no memo, a time bound. */
+function sponsoredTrustlineShape(transaction: Transaction, wallet: string, sponsorPublic: string): boolean {
+  const [begin, trust, end] = transaction.operations;
+  return transaction.source === wallet && transaction.operations.length === 3 && transaction.memo.type === "none"
+    && !!transaction.timeBounds && Number(transaction.timeBounds.maxTime) > 0
+    && begin?.type === "beginSponsoringFutureReserves" && begin.source === sponsorPublic && begin.sponsoredId === wallet
+    && trust?.type === "changeTrust" && trust.source === undefined && trust.line instanceof Asset
+    && trust.line.code === STELLAR_TESTNET_USDC.code && trust.line.issuer === STELLAR_TESTNET_USDC.issuer
+    && trust.limit === "922337203685.4775807"
+    && end?.type === "endSponsoringFutureReserves" && end.source === undefined;
+}
+
+/**
+ * Creates a new wallet's Stellar account with its reserves sponsored (CAP-33), for NETWORK_FEE_SPONSOR_MODE=on, where
+ * Mainnet has no Friendbot: begin (sponsor → wallet), createAccount with a 0 XLM starting balance, end (signed by the
+ * wallet). The sponsor is the transaction source and pays the fee, so the wallet never holds XLM. Answers like the
+ * faucet does (lib/server/walletReadiness.ts): Horizon alone decides whether the account is ready. A second creation of
+ * the same account cannot land (op_already_exists).
+ */
+export async function createSponsoredAccountAs(secret: string): Promise<"accepted" | "refused" | "unknown"> {
+  if (isLocalPreview) return "refused";
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state !== "on") return "refused";
+  let transaction: Transaction;
+  let srv: rpc.Server;
+  let wallet: Keypair;
+  try {
+    wallet = Keypair.fromSecret(secret);
+    if (wallet.publicKey() === sponsor.publicKey) return "refused";
+    srv = server();
+    if ((await srv.getNetwork()).passphrase !== Networks.TESTNET) return "refused";
+    transaction = new TransactionBuilder(await srv.getAccount(sponsor.publicKey), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: wallet.publicKey() }))
+      .addOperation(Operation.createAccount({ destination: wallet.publicKey(), startingBalance: "0" }))
+      .addOperation(Operation.endSponsoringFutureReserves({ source: wallet.publicKey() }))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    const [begin, create, end] = transaction.operations;
+    if (transaction.source !== sponsor.publicKey || transaction.operations.length !== 3
+      || begin?.type !== "beginSponsoringFutureReserves" || begin.source !== undefined || begin.sponsoredId !== wallet.publicKey()
+      || create?.type !== "createAccount" || create.source !== undefined || create.destination !== wallet.publicKey() || create.startingBalance !== "0.0000000"
+      || end?.type !== "endSponsoringFutureReserves" || end.source !== wallet.publicKey()
+      || !/^[1-9]\d{0,15}$/.test(transaction.fee) || BigInt(transaction.fee) > sponsor.maxFeeStroops) return "refused";
+  } catch { return "unknown"; }
+  const hash = envelopeHash(transaction);
+  const authorized = await authorizeSponsorship({ walletAddress: wallet.publicKey(), sponsorPublic: sponsor.publicKey,
+    outerHash: hash, innerHash: hash, feeStroops: BigInt(transaction.fee), newReserves: 2, kind: "account" });
+  if (!authorized.ok) return "refused";
+  transaction.sign(sponsor.keypair);
+  transaction.sign(wallet);
+  const result = await submitAndConfirm(srv, transaction);
+  return result.ok ? "accepted" : result.pending ? "unknown" : "refused";
+}
+
+/** @deprecated The earlier opt-in fee-bump (SALAPI_SPONSOR_SECRET) fell back to the user's own fee silently. It is now
+ *  invokeAs, which sponsors through NETWORK_FEE_SPONSOR_MODE and refuses instead of falling back. */
 export async function invokeSponsored(
   userSecret: string,
   contractId: string,
   method: string,
-  args: xdr.ScVal[] = []
+  args: xdr.ScVal[] = [],
 ): Promise<TxResult> {
-  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
-  const sk = sponsorKeypair();
-  if (!sk) {
-    console.warn(
-      "[invokeSponsored] SALAPI_SPONSOR_SECRET not set; using user-paid invokeAs()"
-    );
-    return invokeAs(userSecret, contractId, method, args);
-  }
-  try {
-    const srv = server();
-    const userKp = Keypair.fromSecret(userSecret);
-    const source = await srv.getAccount(userKp.publicKey());
-    const inner = new TransactionBuilder(source, {
-      fee: BASE_FEE,
-      networkPassphrase: Networks.TESTNET,
-    })
-      .addOperation(new Contract(contractId).call(method, ...args))
-      .setTimeout(60)
-      .build();
-    const prepared = await srv.prepareTransaction(inner); // Soroban prep on inner
-    prepared.sign(userKp); // user signs the inner envelope
-
-    // Wrap as a fee-bump: the sponsor pays. The outer fee must cover the inner
-    // (Soroban resource) fee; over-paying on testnet is harmless (sponsor pays).
-    const outerFee = (BigInt(prepared.fee) * 2n).toString();
-    const bump = TransactionBuilder.buildFeeBumpTransaction(
-      sk,
-      outerFee,
-      prepared,
-      Networks.TESTNET
-    );
-    bump.sign(sk); // sponsor signs the outer envelope
-
-    return await submitAndConfirm(srv, bump);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  return invokeAs(userSecret, contractId, method, args);
 }

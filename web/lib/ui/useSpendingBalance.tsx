@@ -7,7 +7,10 @@ import { useOwnedAccountRead } from "./useOwnedAccountRead";
 /** `usdc` is the design's non-null `{ trustline, authorized, availableUnits }`, left out by the server when the line
  *  could not be read (lib/server/accountSpending.ts). It is unchecked here: read it through `spendingUsdc`, so a missing
  *  or malformed USDC line never fails the XLM read the legacy flows depend on. */
-export type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance; usdc?: unknown };
+export type SpendingResponse = { ok: true; ownerId: string; balance: AvailableBalance; usdc?: unknown;
+  /** `true` only while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md); left out otherwise.
+   *  Compare it with `=== true`: the fee is then not checked against XLM and the fee row reads "Paid by Salapi". */
+  networkFeeSponsored?: unknown };
 
 export function validSpendingResponse(value: unknown): value is SpendingResponse {
   if (!value || typeof value !== "object") return false;

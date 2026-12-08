@@ -829,10 +829,14 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   assert.doesNotMatch(usdcBranch, /getMarketPrices/);
   assert.match(usdcBranch, /asset="USDC"/);
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeAllowance \}\)/);
+  // The fee is the donor's only while Salapi does not pay it (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md).
+  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \}\)/);
+  assert.match(screen, /const feeSponsored = usdcCause && spending\.value\?\.networkFeeSponsored === true;/);
   // Owner decision (7 Dec 2026): a USDC donor sees no XLM, so the USDC review line names no fee and there is no fee hint.
   assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\.", \{/);
-  assert.doesNotMatch(screen, /paid from your XLM balance|cause-v2-usdc-fee-hint/);
+  assert.doesNotMatch(screen, /paid from your XLM balance|cause-v2-usdc-fee-hint|USDC on Stellar Testnet\. Network fee up to/);
+  // While Salapi pays the fee, the USDC lines say so, with no XLM figure.
+  assert.match(screen, /feeSponsored && <p className=\{styles\.escrowNote\} data-testid="cause-v2-usdc-fee-sponsored">\{t\("Network fee · Paid by Salapi"\)\}/);
   // The XLM review line is still the XLM one.
   assert.match(screen, /t\("You send \{xlm\} XLM on Stellar Testnet\. Network fee up to \{fee\} XLM\.", \{\n\s+xlm: formatXlmDisplay\(preview\.amountStroops, 7\)/);
   // Every place that renders the cause detail passes the cause's asset, including the feedback and report sub-routes
