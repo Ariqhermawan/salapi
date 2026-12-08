@@ -577,7 +577,9 @@ test("dashboard rechecks the quote timestamp before displaying live, stale or un
 test("selected currency estimate never appears for unavailable, malformed or future quotes", () => {
   const invalidPrice = quote(Date.now());
   if (invalidPrice.status !== "unavailable") invalidPrice.assets.xlm.prices.usd = Number.NaN;
-  for (const prices of [unavailable, invalidPrice, quote(Date.now() + 61_000), { status: "unavailable", source: "CoinGecko", reason: "preview" } as MarketPriceResult]) {
+  // Five minutes ahead, far past the 60 s skew limit: quote() floors to whole seconds and the earlier renders take time,
+  // so a +61 s quote could land inside the limit and render as fresh (main CI, 9 Dec 2026).
+  for (const prices of [unavailable, invalidPrice, quote(Date.now() + 5 * 60_000), { status: "unavailable", source: "CoinGecko", reason: "preview" } as MarketPriceResult]) {
     const h = widget({ prices, nativeStroops: "54502084464", currency: "vi", dashboard: true });
     const estimate = text(nodes(h.tree).find(node => node.props["data-market-estimate"] !== undefined));
     assert.equal(estimate, "VND · Market price unavailable");
