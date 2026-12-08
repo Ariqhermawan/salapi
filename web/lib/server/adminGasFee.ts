@@ -134,8 +134,10 @@ export async function loadGasFeeData(offset: number, now = new Date()): Promise<
 
   // Envelopes recorded before submission that never reached the ledger. Only knowable when the whole window was read.
   const onLedger = new Set((read?.records ?? []).map(record => record.hash));
-  const unlanded = recorded && !recorded.truncated && read && !read.truncated
-    ? recorded.rows.filter(row => !onLedger.has(row.outer_hash) && now.getTime() - Date.parse(row.created_at) > LANDING_GRACE_MS).length
+  // A missing account (Testnet reset, or never funded) has no history to compare against. byHash de-duplicates a row
+  // that offset paging read twice while new envelopes were being recorded.
+  const unlanded = recorded && !recorded.truncated && read && !read.truncated && account !== "missing"
+    ? [...byHash.values()].filter(row => !onLedger.has(row.outer_hash) && now.getTime() - Date.parse(row.created_at) > LANDING_GRACE_MS).length
     : null;
 
   const handles = new Map<string, GasFeeHandle>();

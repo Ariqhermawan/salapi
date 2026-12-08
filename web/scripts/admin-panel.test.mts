@@ -1040,6 +1040,8 @@ test("gas fee runway counts the reserves new wallets lock, and hides when the hi
   const txs = [gasTx({ kind: "account", feeStroops: 100n, wallet: address })];
   assert.match(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: false } })).value, /cukup ±49 hari dengan rata-rata 7 hari terakhir \(fee dan reserve\)/);
   assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: true } })).value, /· cukup/);
+  // Unread records: the reserves are unknown, so no runway either.
+  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData({ account, recordedRead: false, history: { txs, truncated: false } })).value, /· cukup/);
 });
 
 test("gas fee warns before signups are refused, and names a missing sponsor or unread records", () => {
@@ -1050,7 +1052,13 @@ test("gas fee warns before signups are refused, and names a missing sponsor or u
   assert.doesNotMatch(tight, /sudah di batas aman/);
 
   const missing = renderGasFeePanel(gasViewer, gasData({ account: "missing", history: { txs: [], truncated: false } })).value;
-  assert.match(missing, /Akun sponsor tidak ada di Testnet/);
+  assert.match(missing, /Akun sponsor tidak ada di Testnet \(belum didanai/);
+  // With the sponsor off nothing is refused: a neutral refill note, never a refusal.
+  for (const account of ["missing" as const, { nativeStroops: 1_010_000_000n, availableStroops: 999_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n }]) {
+    const off = renderGasFeePanel(gasViewer, gasData({ mode: "off", account })).value;
+    assert.match(off, /isi ulang dulu sebelum sponsor fee dinyalakan lagi/);
+    assert.doesNotMatch(off, /ditolak/);
+  }
   assert.match(missing, /<strong>0 XLM<\/strong>/);
   assert.doesNotMatch(missing, /Gagal dimuat|Saldo sponsor menipis|sudah di batas aman/);
 

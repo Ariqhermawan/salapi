@@ -151,7 +151,8 @@ export function renderGasFeePanel(viewer: AdminViewer, data: GasFeeData): SafeHt
   // A missing account holds nothing: every sponsored write is refused until it is funded.
   const headroom = account ? account.availableStroops - data.floorStroops : missing ? 0n : null;
   // A truncated read holds only the newest days, so an average over 7 days would understate the spend: no runway then.
-  const runway = account && data.history && !data.history.truncated
+  // Without the app's records the reserves taken on are unknown, so a fee-only runway would read far too long: none then.
+  const runway = account && data.history && !data.history.truncated && data.recordedRead
     ? runwayDays(account.availableStroops - data.floorStroops, summary.last7d.feeStroops + BigInt(summary.last7d.reserves) * account.baseReserveStroops)
     : null;
   const locked = account ? BigInt(account.sponsoring) * account.baseReserveStroops : missing ? 0n : null;
@@ -175,10 +176,12 @@ export function renderGasFeePanel(viewer: AdminViewer, data: GasFeeData): SafeHt
       <a class="button" href="${adminGasFeeUrl(offset)}">↻ Perbarui data</a></header>
     ${data.mode === "off" ? html`<p class="notice warn" role="status">Sponsor fee sedang mati: pengguna membayar fee dari XLM mereka sendiri.</p>`
       : data.mode === "unavailable" ? html`<p class="notice warn" role="status">Sponsor fee menyala tetapi tidak bisa dipakai (kunci sponsor hilang atau salah): transaksi pengguna ditolak.</p>` : ""}
-    ${missing ? html`<p class="notice warn" role="status">Akun sponsor tidak ada di Testnet (belum didanai, atau terhapus saat Testnet di-reset): semua transaksi bersponsor ditolak sampai akun itu didanai.</p>`
+    ${data.mode !== "on" && (missing || low || tight) ? html`<p class="notice warn" role="status">${missing ? "Akun sponsor tidak ada di Testnet" : "Saldo sponsor tipis atau di bawah batas aman"}: isi ulang dulu sebelum sponsor fee dinyalakan lagi.</p>`
+      // Refusals happen only while the sponsor is on: with it off, users pay their own fee and nothing is refused.
+      : missing ? html`<p class="notice warn" role="status">Akun sponsor tidak ada di Testnet (belum didanai, atau terhapus saat Testnet di-reset): semua transaksi bersponsor ditolak sampai akun itu didanai.</p>`
       : low ? html`<p class="notice warn" role="status">Saldo sponsor sudah di batas aman. Transaksi pengguna ditolak sampai akun sponsor diisi ulang.</p>`
       : tight ? html`<p class="notice warn" role="status">Saldo sponsor menipis: kurang dari ${gasXlm(signupNeed, 2)} XLM di atas batas aman. Wallet baru butuh reserve ${gasXlm(2n * (account?.baseReserveStroops ?? 0n))} XLM, jadi pendaftaran dan transaksi dengan fee besar mulai ditolak. Isi ulang akun sponsor.</p>` : ""}
-    ${data.recordedRead ? "" : html`<p class="notice warn" role="status">Catatan Salapi (tabel network_fee_sponsorships) gagal dimuat: jenis dan pemilik transaksi yang dikirim akun sponsor sendiri (wallet baru, trustline) tidak diketahui, dan runway tidak menghitung reserve-nya.</p>`}
+    ${data.recordedRead ? "" : html`<p class="notice warn" role="status">Catatan Salapi (tabel network_fee_sponsorships) gagal dimuat: jenis dan pemilik transaksi yang dikirim akun sponsor sendiri (wallet baru, trustline) tidak diketahui, jadi perkiraan berapa hari saldo cukup tidak ditampilkan.</p>`}
     <section class="ribbon" aria-label="Angka utama gas fee">
       <div class="stat blue"><span class="eyebrow">Saldo sponsor</span>${account ? html`<strong>${gasXlm(account.nativeStroops, 2)} XLM</strong>` : missing ? html`<strong>0 XLM</strong>` : unread}
         <small>${account ? `${gasXlm(account.availableStroops, 2)} XLM di luar reserve` : missing ? "Akun tidak ada di Testnet" : unreadWhy}</small></div>
@@ -224,7 +227,7 @@ export function renderGasFeePanel(viewer: AdminViewer, data: GasFeeData): SafeHt
         ${offset > 0 ? html`<a href="${adminGasFeeUrl(Math.max(0, offset - GAS_FEE_PAGE))}">← Lebih baru</a>` : ""}
         ${offset + GAS_FEE_PAGE < txs.length ? html`<a href="${adminGasFeeUrl(offset + GAS_FEE_PAGE)}">Lebih lama →</a>` : ""}</span></div>
       ${data.history?.truncated ? html`<p class="note">Hanya ${number(txs.length)} transaksi terbaru yang dibaca, jadi angka 30 hari, 7 hari dan 24 jam bisa lebih kecil dari sebenarnya, dan perkiraan berapa hari saldo cukup tidak ditampilkan.</p>` : ""}
-      ${data.unlanded ? html`<p class="note"><b>${number(data.unlanded)}</b> transaksi tercatat di Salapi dalam 30 hari tetapi tidak ada di riwayat akun sponsor ini: gagal dikirim, ditolak jaringan, atau dibayar akun sponsor sebelumnya. Yang tidak sampai ke ledger tidak memakai fee, tetapi tetap dihitung ke batas harian wallet.</p>` : ""}
+      ${data.unlanded ? html`<p class="note"><b>${number(data.unlanded)}</b> transaksi tercatat di Salapi dalam 30 hari tetapi tidak ada di riwayat akun sponsor ini: gagal dikirim, ditolak jaringan, dibayar akun sponsor sebelumnya, atau terkirim sebelum Testnet di-reset. Yang tidak sampai ke ledger tidak memakai fee, tetapi tetap dihitung ke batas harian wallet.</p>` : ""}
     </section>
     <footer class="foot">Sponsor ${data.sponsor ? html`<a href="${EXPLORER}/account/${data.sponsor}" target="_blank" rel="noopener noreferrer"><code>${short(data.sponsor)}</code> ↗</a>` : "belum diatur"} · Fee dan saldo dari Horizon (Stellar Testnet), jenis transaksi dari tabel network_fee_sponsorships · Isi ulang saldo sponsor tidak tampil di riwayat ini</footer>`);
 }
