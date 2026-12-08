@@ -26,6 +26,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment_status.environment == 'Production') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Same image as ci.yml's local E2E: browsers and OS libraries are baked in, so no apt download can stall the run.
+    # Keep the tag equal to the playwright version in web/package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
+      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: web
@@ -42,7 +47,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Run read-only smoke against production
         env:
