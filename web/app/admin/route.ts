@@ -17,6 +17,8 @@ import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
+import { renderGasFeePanel } from "@/lib/admin-gas-fee";
+import { loadGasFeeData } from "@/lib/server/adminGasFee";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,6 +41,13 @@ export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const query = parseAdminQuery(params);
   try {
+    if (params.get("section") === "gas-fee") {
+      // The network-fee sponsor's balance and what it paid for, read-only (lib/server/adminGasFee.ts).
+      const offsetText = params.get("offset");
+      const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
+    }
     if (params.get("section") === "cause-reviews") {
       // Written Cause v2 reviews: hide (or show again) one at a time. Hiding only sets a flag the app never renders.
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };

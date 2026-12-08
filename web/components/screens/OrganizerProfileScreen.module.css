@@ -43,8 +43,8 @@
 .figures > div + div + div { border-inline-start: 1px solid var(--sl-line); }
 .figures .leadFigure { grid-column: 1 / -1; padding: 14px 12px; border-bottom: 1px solid var(--sl-line); }
 .figures dt { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-/* Prototype .og-fig-n: 600 24/30, the lead figure 32/40. */
-.figures dd { margin: 0; font-size: 24px; font-weight: 600; line-height: 30px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Prototype .og-figs-b: the three small figures 600 20/26 (ariq-review.css:796), the lead figure 32/40. */
+.figures dd { margin: 0; font-size: 20px; font-weight: 600; line-height: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .leadFigure dt { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .leadFigure dt button { position: relative; display: grid; width: 24px; height: 24px; place-items: center; color: var(--sl-sub); }
 .leadFigure dt button::after { position: absolute; inset: -10px; content: ""; }

@@ -193,7 +193,7 @@ export const DISASTER_VAULT_COPY = {
   "To {wallet}": ["Para sa {wallet}", "Ke {wallet}", "Đến {wallet}"],
   "No contributions yet": ["Wala pang ambag", "Belum ada kontribusi", "Chưa có khoản đóng góp nào"],
   "1% fee · Stage {n} released to the Vault": ["1% fee · Na-release sa Vault ang Stage {n}", "Biaya 1% · Tahap {n} cair ke Vault", "Phí 1% · Giai đoạn {n} đã chuyển vào Vault"],
-  "Direct contribution to the Disaster Vault": ["Direktang ambag sa Disaster Vault", "Kontribusi langsung ke Disaster Vault", "Đóng góp trực tiếp vào Disaster Vault"],
+  "Given straight to the vault": ["Direktang ibinigay sa vault", "Diberikan langsung ke vault", "Góp thẳng vào quỹ"],
   "Contribution from {donor}. {detail}. {amount}.": ["Ambag mula kay {donor}. {detail}. {amount}.", "Kontribusi dari {donor}. {detail}. {amount}.", "Đóng góp từ {donor}. {detail}. {amount}."],
   "Active v4 pair-payout contract": ["Aktibong v4 pair-payout contract", "Kontrak pencairan dua mitra v4 yang aktif", "Hợp đồng chi trả hai đối tác v4 đang chạy"],
   "Original D3 balance, proposals and receipts": ["Orihinal na balance, proposals at receipts ng D3", "Saldo, proposal, dan bukti transaksi D3 asli", "Số dư, đề xuất và biên nhận D3 gốc"],

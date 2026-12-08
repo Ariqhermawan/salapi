@@ -186,7 +186,7 @@ function PeekCause({ cause, now, photoUrl, rating }: {
   // A v3 cause is USDC; an earlier XLM cause reads in dollars once the phase is `default` ([C8]; owner decision 7 Dec 2026).
   const amounts = causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, useCatalogDollarsOnly());
   const progress = homeCauseProgress(cause);
-  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(progress / 100);
+  const percent = `${progress}%`;
   const daysLeft = causeDaysLeft(cause.fundingDeadline, now);
   const deadline = daysLeft < 1 ? entryCopy(locale, "Ends today") : homeCount(locale, daysLeft, "{count} day left", "{count} days left");
   const donors = cause.recentDonorCount ? cause.recentDonorCount === 1 ? entryCopy(locale, "1 donor this week")

@@ -95,7 +95,8 @@ function CauseCard({ campaign, circleId, now, category, featured, saved, onSave,
   // D4-linked causes should open their own live escrow details. The Circles
   // route is a separate fictional example and must not replace this campaign.
   const href = `/campaigns?id=${encodeURIComponent(campaign.id)}`;
-  const categoryId = category.toLowerCase().replace(/[^a-z]+/g, "-");
+  // The colour key comes from the English name, so a translated label keeps its colour.
+  const categoryId = circle ? circlesCategory("en", circle.category).toLowerCase().replace(/[^a-z]+/g, "-") : "";
   const raised = formatIllustrativeUsd(campaign.total);
   const amount = formatStroops(campaign.total);
   // A viewer whose money is USDC (owner decision, 7 Dec 2026): the "≈" market estimate alone, never the XLM.

@@ -78,7 +78,8 @@ for (const { viewport, locale, theme } of looks) {
     const fit = await page.getByTestId("home-dashboard").getAttribute("data-fit");
     const cards = await cardGeometry(page);
     expect(cards.map(card => card.kind)).toEqual(["trending", "new", "almost"]);
-    expect(cards.map(card => card.figureText)).toEqual([expect.stringMatching(/^25\s?%$/), expect.stringMatching(/^47[.,]47\s?%$/), expect.stringMatching(/^78[.,]89\s?%$/)]);
+    // One figure format in every language, as the source and the amounts beside it (en-US).
+    expect(cards.map(card => card.figureText)).toEqual(["25%", "47.47%", "78.89%"]);
     for (const card of cards) {
       const inner = { top: card.card.top + card.border, bottom: card.card.bottom - card.border, left: card.card.left, right: card.card.right };
       // The figure and the bar sit wholly inside the card, and nothing is drawn over the figure.
