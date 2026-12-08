@@ -137,7 +137,7 @@ export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml)
   return html`<div class="shell">
   <aside class="side">
     <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a></nav>
+    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=gas-fee">Gas fee</a></nav>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
   <main>${main}</main>
@@ -425,7 +425,8 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .tabs a{padding:6px 11px;border-radius:9px;color:var(--ink2);text-decoration:none;font-weight:500;font-size:13px}.tabs a span{font:500 11px var(--mono);color:var(--ink3);margin-left:4px}
 .tabs a:hover{color:var(--ink)}.tabs a[aria-current]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .chip{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 10px;border-radius:999px;background:rgba(37,99,235,.18);color:#cfdcff;text-decoration:none;font-size:13px;font-weight:500}.chip:hover{background:rgba(37,99,235,.3)}
-.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}.users{min-width:880px}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.scroll-x{overflow-x:auto}.users{min-width:880px}
 .users td small{display:block;color:var(--ink3);font-size:12px;margin-top:2px}.strong{font-weight:600}a.email{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent}a.email:hover{color:var(--blue);border-bottom-color:currentColor}
 .back{display:inline-block;margin-bottom:8px;font-size:13px;text-decoration:none}.detail-email{word-break:break-all}.facts .stat strong{font-size:22px}.facts .stat:first-child strong{font-size:26px}
 .detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.detail-grid .panel{margin:0}.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.list li:last-child{border-bottom:0}.list small{color:var(--ink3)}
@@ -435,7 +436,8 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .th-sort{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}.th-sort:hover,th[aria-sort] .th-sort{color:var(--ink)}.th-arrow{opacity:.45}th[aria-sort] .th-arrow{opacity:1;color:var(--blue)}
 .num{text-align:right}.count{font:500 18px var(--mono);font-variant-numeric:tabular-nums}
 .pill{display:inline-block;font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 6px;border-radius:6px;margin-right:6px;background:var(--panel2);color:var(--ink2)}
-.pill.real{background:rgba(52,211,153,.14);color:var(--green)}.pill.simulation{background:rgba(185,166,255,.14);color:var(--violet)}.pill.load_test{background:rgba(245,180,84,.14);color:var(--amber)}.pill.admin{background:rgba(37,99,235,.25);color:#cfdcff}.pill.team{background:rgba(52,211,153,.08);color:#9fe7c9;box-shadow:inset 0 0 0 1px rgba(52,211,153,.3)}
+.pill.real,.pill.ok{background:rgba(52,211,153,.14);color:var(--green)}
+.pill.fail{background:rgba(245,180,84,.14);color:var(--amber)}.pill.simulation{background:rgba(185,166,255,.14);color:var(--violet)}.pill.load_test{background:rgba(245,180,84,.14);color:var(--amber)}.pill.admin{background:rgba(37,99,235,.25);color:#cfdcff}.pill.team{background:rgba(52,211,153,.08);color:#9fe7c9;box-shadow:inset 0 0 0 1px rgba(52,211,153,.3)}
 .active-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.active-grid div{display:grid;gap:4px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
 .active-grid strong{font:500 22px var(--mono)}.active-grid span{font-size:12px;color:var(--ink3)}@media (max-width:640px){.active-grid{grid-template-columns:1fr}}
 .filters{display:grid;grid-template-columns:minmax(200px,1.5fr) repeat(3,minmax(150px,1fr)) auto;gap:10px;align-items:end;margin:0 0 12px;padding:14px;border-radius:14px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
@@ -502,7 +504,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 @media (max-width:520px){.report-facts{grid-template-columns:1fr}.report-photos{grid-template-columns:1fr 1fr}.report-photos img{height:160px}}
 @media (max-width:1100px){.ribbon{grid-template-columns:1fr 1fr}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}
-.brand em{margin-left:8px}.side nav{flex-direction:row;margin-left:auto}.group,.side-foot{display:none}main{padding:20px 16px 40px}.head h1{font-size:24px}}
+.brand em{margin-left:8px}.side nav{flex-direction:row;flex-wrap:wrap;margin-left:auto}.group,.side-foot{display:none}main{padding:20px 16px 40px}.head h1{font-size:24px}}
 @media (max-width:520px){.ribbon{grid-template-columns:1fr}.stat{border-left:0;border-top:1px solid var(--line)}.stat:first-child{border-top:0}.search{width:100%}.search input[type=search]{flex:1;width:auto}}
 @media (max-width:640px){.table-wrap{border:0;overflow:visible}.users{min-width:0}.users thead{display:none}.users,.users tbody,.users tr,.users td{display:block;width:100%}
 .users tr{border:1px solid var(--line);border-radius:12px;padding:6px 0;margin-bottom:10px;background:var(--panel2)}.users td{border:0;padding:6px 14px}.users td::before{content:attr(data-label);display:block;font:500 10px/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
