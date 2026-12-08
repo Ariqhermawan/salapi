@@ -107,8 +107,8 @@
 
 /* Chips (.badge). */
 .chip { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }
-.chip[data-tone='info'] { background: var(--sl-tint); color: var(--sl-primary-ink); }
-.chip[data-tone='success'] { background: var(--sl-success-tint); color: var(--sl-success); }
+.chip[data-tone='info'] { background: var(--sl-tint); color: var(--sl-info-ink); }
+.chip[data-tone='success'] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
 .chip[data-tone='faded'] { background: var(--sl-faded-tint); color: var(--sl-sub); }
 
 /* Presets and the segmented control. */

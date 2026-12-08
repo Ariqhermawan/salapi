@@ -4,9 +4,9 @@
    every hover sits inside a fine-pointer query. */
 
 .badge { display:inline-flex; flex:none; align-items:center; height:24px; padding:0 10px; border-radius:999px; font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; white-space:nowrap; }
-.badge[data-tone="info"] { background:var(--sl-tint); color:var(--sl-primary-ink); }
-.badge[data-tone="success"] { background:var(--sl-success-tint); color:var(--sl-success); }
-.badge[data-tone="warning"] { background:var(--sl-warning-tint); color:var(--sl-warning-base); }
+.badge[data-tone="info"] { background:var(--sl-tint); color:var(--sl-info-ink); }
+.badge[data-tone="success"] { background:var(--sl-success-tint); color:var(--sl-success-ink); }
+.badge[data-tone="warning"] { background:var(--sl-warning-tint); color:var(--sl-warning); }
 .badge[data-tone="faded"] { background:var(--sl-faded-tint); color:var(--sl-sub); }
 .badge[data-tone="solid-info"] { background:#335cff; color:#fff; }
 
