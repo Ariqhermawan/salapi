@@ -17,7 +17,7 @@
   height: 56px;
   margin: 0 -16px 15px;
   padding: 8px 16px 0 20px;
-  background: linear-gradient(var(--sl-bg, #f7f7f7) 80%, transparent);
+  background: linear-gradient(var(--sl-canvas, #f7f7f7) 80%, transparent);
 }
 
 .header > button {

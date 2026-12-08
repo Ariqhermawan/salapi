@@ -60,15 +60,15 @@ const contracts = [
 ];
 
 const externalLinkStyle = {
-  color: "#1d4ed8",
+  color: "var(--sl-primary-ink)",
   fontWeight: 650,
   textDecoration: "underline",
   textUnderlineOffset: 2,
 };
 
 const cardStyle = {
-  background: "#fff",
-  border: "1px solid #e1e7f0",
+  background: "var(--sl-surface)",
+  border: "1px solid var(--sl-line)",
   borderRadius: 24,
   padding: 22,
 };
@@ -101,25 +101,25 @@ export default function PublicDocsPage() {
       style={{
         minHeight: "100%",
         padding: "18px 20px 45px",
-        color: "#10203a",
+        color: "var(--sl-ink)",
         fontFamily: "var(--font-geist-sans)",
       }}
     >
       <div className={styles.toolbar} style={{ marginBottom: 20 }}><Link href="/app">← Back to Salapi</Link><span className={styles.badge}>Public · No login</span></div>
       <header className={styles.hero}>
         <div>
-        <div style={{ color: "#1d4ed8", fontSize: 11, fontWeight: 750, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+        <div style={{ color: "var(--sl-primary-ink)", fontSize: 11, fontWeight: 750, letterSpacing: "0.12em", textTransform: "uppercase" }}>
           Salapi · public documentation
         </div>
         <h1 style={{ margin: "7px 0 0", fontSize: 30, lineHeight: 1.08, letterSpacing: "-0.035em" }}>
           Rules you can read.<br />Proof you can check.
         </h1>
-        <p style={{ margin: "10px 0 0", color: "#5b6472", fontSize: 14, lineHeight: 1.55 }}>
+        <p style={{ margin: "10px 0 0", color: "var(--sl-sub)", fontSize: 14, lineHeight: 1.55 }}>
           A guide to fundraising causes, shared money pools and public receipts.
           Check the terms, then inspect the Testnet evidence.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          <span style={{ borderRadius: 999, background: "#fff7ed", color: "#9a3412", padding: "5px 9px", fontSize: 11, fontWeight: 700 }}>
+          <span style={{ borderRadius: 999, background: "var(--sl-warning-tint)", color: "var(--sl-warning)", padding: "5px 9px", fontSize: 11, fontWeight: 700 }}>
             STELLAR TESTNET
           </span>
         </div>
@@ -157,13 +157,13 @@ export default function PublicDocsPage() {
         </section>
         <section id="overview" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>What Salapi solves</h2>
-          <p style={{ margin: "9px 0 0", color: "#5b6472", fontSize: 13.5, lineHeight: 1.6 }}>
+          <p style={{ margin: "9px 0 0", color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.6 }}>
             In an informal arisan or paluwagan, one person commonly holds the
             pot and runs the process. Salapi puts the pool rules and accounting
             in Soroban contracts instead. Contributions, payouts, and draws
             leave public Stellar receipts that anyone can inspect.
           </p>
-          <p style={{ margin: "9px 0 0", color: "#5b6472", fontSize: 13.5, lineHeight: 1.6 }}>
+          <p style={{ margin: "9px 0 0", color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.6 }}>
             The app shows familiar peso or rupiah amounts. The server validates
             the input and converts it once to an integer stroop amount before
             sending it to Stellar; no floating-point money value is passed to a
@@ -173,13 +173,13 @@ export default function PublicDocsPage() {
 
         <section id="architecture" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>How it works</h2>
-          <ol style={{ margin: "10px 0 0", paddingLeft: 20, color: "#5b6472", fontSize: 13.5, lineHeight: 1.65 }}>
+          <ol style={{ margin: "10px 0 0", paddingLeft: 20, color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.65 }}>
             <li>The PWA collects a user-friendly amount and action.</li>
             <li>Server actions resolve the wallet, validate the request, and build the transaction.</li>
             <li>Soroban RPC submits the signed transaction to Stellar Testnet.</li>
             <li>The UI returns a receipt link so the result can be checked independently.</li>
           </ol>
-          <p style={{ margin: "11px 0 0", color: "#5b6472", fontSize: 13, lineHeight: 1.55 }}>
+          <p style={{ margin: "11px 0 0", color: "var(--sl-sub)", fontSize: 13, lineHeight: 1.55 }}>
             The web layer uses <code>@stellar/stellar-sdk</code> 15.1.0 and the
             contracts use Soroban SDK 22. The current test asset is native XLM
             through its Stellar Asset Contract; it has no real-world value.
@@ -188,7 +188,7 @@ export default function PublicDocsPage() {
 
         <section id="contracts" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Testnet contracts</h2>
-          <p style={{ margin: "8px 0 12px", color: "#5b6472", fontSize: 13.5, lineHeight: 1.55 }}>
+          <p style={{ margin: "8px 0 12px", color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.55 }}>
             These are recorded Salapi Testnet contract deployments. Cause v2
             is the contract for new causes. Cause v1, D4 and D5 are legacy
             contracts that keep settling their existing causes under their
@@ -199,27 +199,27 @@ export default function PublicDocsPage() {
             from the v4 pair-payout contract. Arisan has separate demo- and long-cadence deployments
             compiled from the same source.
           </p>
-          <details><summary style={{ cursor: "pointer", fontWeight: 650, color: "#2563eb", fontSize: 13 }}>Contract addresses and source packages</summary><div style={{ display: "grid", gap: 14, marginTop: 15 }}>
+          <details><summary style={{ cursor: "pointer", fontWeight: 650, color: "var(--sl-primary-ink)", fontSize: 13 }}>Contract addresses and source packages</summary><div style={{ display: "grid", gap: 14, marginTop: 15 }}>
             {displayedContracts.map((contract) => (
-              <div key={contract.name} style={{ borderTop: "1px solid #eef0f4", paddingTop: 9 }}>
+              <div key={contract.name} style={{ borderTop: "1px solid var(--sl-line)", paddingTop: 9 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
                   <strong style={{ fontSize: 13.5 }}>{contract.name}</strong>
-                  <span style={{ color: "#5b6472", fontSize: 11 }}>{contract.source}</span>
+                  <span style={{ color: "var(--sl-sub)", fontSize: 11 }}>{contract.source}</span>
                 </div>
                 <ExternalLink href={`https://stellar.expert/explorer/testnet/contract/${contract.id}`}>
-                  <code style={{ display: "block", marginTop: 4, color: "#1d4ed8", fontSize: 10.5, overflowWrap: "anywhere" }}>
+                  <code style={{ display: "block", marginTop: 4, color: "var(--sl-primary-ink)", fontSize: 10.5, overflowWrap: "anywhere" }}>
                     {contract.id}
                   </code>
                 </ExternalLink>
               </div>
             ))}
           </div></details>
-          <p style={{ color: "#5b6472", fontSize: 12.5, lineHeight: 1.5 }}>
+          <p style={{ color: "var(--sl-sub)", fontSize: 12.5, lineHeight: 1.5 }}>
             {isLocalPreview ? "Local preview uses example state. These addresses and source links are reference evidence; this page does not claim a live deployment verification."
               : disasterV4 ? "The configured v4 address is the active pair-payout pool. The original D3 address remains a separate legacy pool and is not a funding fallback."
               : "This environment has no v4 pair-payout deployment configured. The original D3 address remains separate and is never used as a v4 fallback."}
           </p>
-          <p style={{ margin: "12px 0 0", color: "#5b6472", fontSize: 12.5, lineHeight: 1.5 }}>
+          <p style={{ margin: "12px 0 0", color: "var(--sl-sub)", fontSize: 12.5, lineHeight: 1.5 }}>
             Full deploy, initialization, and flow transaction hashes are in the
             <ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/docs/operations/deployments.md">
               deployment evidence log
@@ -229,11 +229,11 @@ export default function PublicDocsPage() {
 
         <section id="evidence" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Public evidence</h2>
-          <p style={{ margin: "8px 0 0", color: "#5b6472", fontSize: 13.5, lineHeight: 1.55 }}>
+          <p style={{ margin: "8px 0 0", color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.55 }}>
             Start with the live app, then open the transparency page or a Stellar
             Expert link to verify the underlying network activity.
           </p>
-          <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#5b6472", fontSize: 13.5, lineHeight: 1.75 }}>
+          <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.75 }}>
             <li><Link href="/app" style={externalLinkStyle}>Open the application</Link></li>
             <li><Link href="/transparency" style={externalLinkStyle}>Open transparency</Link></li>
             <li><Link href="/causes" style={externalLinkStyle}>Current causes (Cause v2)</Link></li>
@@ -261,7 +261,7 @@ export default function PublicDocsPage() {
 
         <section id="status" style={cardStyle}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Current status and boundaries</h2>
-          <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#5b6472", fontSize: 13.5, lineHeight: 1.7 }}>
+          <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "var(--sl-sub)", fontSize: 13.5, lineHeight: 1.7 }}>
             <li>Stellar Testnet only. No real donations, fiat payments or mainnet funds.</li>
             <li>The milestone reports above archive D1 integer amount handling and D2 participant commit-reveal acceptance. Historical acceptance does not verify every current session.</li>
             <li>New causes use the Cause v2 contract on Testnet XLM. Its asset, fee destinations and attestation key are fixed at deployment, and it has not had an independent security audit. KYC currently uses Sumsub Sandbox, which runs no real identity checks; neither a Sandbox pass nor the Testnet waiver verifies who receives a payout.</li>
@@ -272,7 +272,7 @@ export default function PublicDocsPage() {
             <li>Current wallets are managed by Salapi. Three distinct signer wallets do not establish three independent organizations or independent key custody.</li>
             <li>Smart Savings is available on Testnet for signed-in wallet owners. One contract vault holds the on-chain balance; additional goal labels and allocation weights are saved locally per wallet in that browser. No yield or fiat withdrawal is available.</li>
           </ul>
-          <p style={{ margin: "12px 0 0", color: "#5b6472", fontSize: 12.5, lineHeight: 1.5 }}>
+          <p style={{ margin: "12px 0 0", color: "var(--sl-sub)", fontSize: 12.5, lineHeight: 1.5 }}>
             Security assumptions, custody trade-offs, and the mainnet checklist
             are documented in the repository&apos;s
             <ExternalLink href="https://github.com/Ariqhermawan/salapi/blob/main/SECURITY.md"> security policy</ExternalLink>.
@@ -280,10 +280,10 @@ export default function PublicDocsPage() {
         </section>
       </div>
 
-      <footer style={{ marginTop: 18, paddingBottom: 8, color: "#7a8494", fontSize: 11.5, lineHeight: 1.5 }}>
+      <footer style={{ marginTop: 18, paddingBottom: 8, color: "var(--sl-sub)", fontSize: 11.5, lineHeight: 1.5 }}>
         <ExternalLink href="https://github.com/Ariqhermawan/salapi">Source code on GitHub</ExternalLink>
         <span aria-hidden> · </span>
-        <Link href="/app" style={{ color: "#7a8494" }}>Back to Salapi</Link>
+        <Link href="/app" style={{ color: "var(--sl-sub)" }}>Back to Salapi</Link>
         <span aria-hidden> · </span><Link href="/privacy">Privacy notice</Link><span aria-hidden> · </span><Link href="/terms">Testnet terms</Link>
         <div style={{ marginTop: 20 }}><PoweredByStellarV2 size={12} /></div>
       </footer>

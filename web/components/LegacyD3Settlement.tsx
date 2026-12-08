@@ -69,33 +69,33 @@ export default function LegacyD3Settlement({ pool, proposals, viewer, dollarsOnl
     setReview({ method: "propose", input, summary: `Propose ${formatStroops(exact.toString())} Testnet XLM to ${recipient.trim()} under the original D3 rules.` });
   }
 
-  return <section aria-labelledby="d3-settlement-title" style={{ border: "1px solid #e6eaf0", borderRadius: 16, padding: 18, background: "#fff", marginTop: 16 }}>
+  return <section aria-labelledby="d3-settlement-title" style={{ border: "1px solid var(--sl-line)", borderRadius: 16, padding: 18, background: "var(--sl-surface)", marginTop: 16 }}>
     <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
     <h2 id="d3-settlement-title" style={{ margin: 0, fontSize: 18 }}>Existing D3 guardian settlement</h2>
-    <p style={{ color: "#596579", fontSize: 14, lineHeight: 1.6 }}>The original D3 controls remain here for the original contract only. Configured D3 signers can propose its legacy single-recipient payments or pause changes, then approve and execute under D3’s own safeguards. This path never writes to v4.</p>
+    <p style={{ color: "var(--sl-sub)", fontSize: 14, lineHeight: 1.6 }}>The original D3 controls remain here for the original contract only. Configured D3 signers can propose its legacy single-recipient payments or pause changes, then approve and execute under D3’s own safeguards. This path never writes to v4.</p>
     {currentPool.ok && member && <form onSubmit={reviewPayout} style={{ display: "grid", gap: 8, marginTop: 12 }}>
       <label htmlFor="d3-recipient">D3 recipient wallet</label>
-      <input id="d3-recipient" value={recipient} onChange={event => setRecipient(event.target.value)} autoComplete="off" required disabled={saving} style={{ padding: 10, border: "1px solid #cbd2de", borderRadius: 10 }} />
+      <input id="d3-recipient" value={recipient} onChange={event => setRecipient(event.target.value)} autoComplete="off" required disabled={saving} style={{ padding: 10, border: "1px solid var(--sl-field-line)", borderRadius: 10 }} />
       <label htmlFor="d3-amount">D3 payout amount · {CURRENCY[currency].code}</label>
-      <input id="d3-amount" value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" required disabled={saving} style={{ padding: 10, border: "1px solid #cbd2de", borderRadius: 10 }} />
+      <input id="d3-amount" value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" required disabled={saving} style={{ padding: 10, border: "1px solid var(--sl-field-line)", borderRadius: 10 }} />
       <button type="submit" disabled={saving}>Review legacy D3 payout</button>
       <button type="button" disabled={saving} onClick={() => setReview({ method: "propose", input: { kind: currentPool.status.paused ? "Unpause" : "Pause" }, summary: `${currentPool.status.paused ? "Unpause" : "Pause"} payouts on the original D3 contract. Two different D3 signers must approve.` })}>Propose D3 {currentPool.status.paused ? "unpause" : "pause"}</button>
     </form>}
-    {currentPool.ok && !member && <p style={{ color: "#596579", fontSize: 14 }}>Sign in with a configured D3 signer wallet to settle open proposals or use the original D3 controls.</p>}
+    {currentPool.ok && !member && <p style={{ color: "var(--sl-sub)", fontSize: 14 }}>Sign in with a configured D3 signer wallet to settle open proposals or use the original D3 controls.</p>}
     {review && <div role="group" aria-label="Review D3 settlement" style={{ border: "1px solid #b8c8ff", borderRadius: 14, padding: 14, marginTop: 12 }}>
       <strong>{review.method === "propose" ? "Review new D3 request" : `Confirm D3 ${review.method} · proposal #${review.id}`}</strong>
-      <p style={{ color: "#596579", fontSize: 14 }}>{review.summary} This action is sent to the original D3 contract.</p>
+      <p style={{ color: "var(--sl-sub)", fontSize: 14 }}>{review.summary} This action is sent to the original D3 contract.</p>
       <button type="button" disabled={saving || !member} onClick={() => void confirm()}>Confirm {review.method}</button>{" "}
       <button type="button" disabled={saving} onClick={() => setReview(null)}>Cancel</button>
     </div>}
-    {error && <p role="alert" style={{ color: "#aa241b" }}>{error}</p>}
+    {error && <p role="alert" style={{ color: "var(--sl-danger)" }}>{error}</p>}
     {receipt && <p role="status">Transaction confirmed. <a href={receipt} target="_blank" rel="noopener noreferrer">View the D3 receipt ↗</a></p>}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
       <h3 style={{ margin: 0, fontSize: 16 }}>Latest proposals</h3>
       <button type="button" disabled={saving} onClick={() => void refresh()}>Refresh</button>
     </div>
-    {!currentPool.ok ? <p role="status" style={{ color: "#596579" }}>{currentPool.error}</p>
-      : items.length === 0 ? <p style={{ color: "#596579" }}>No D3 proposals are available to settle.</p>
+    {!currentPool.ok ? <p role="status" style={{ color: "var(--sl-sub)" }}>{currentPool.error}</p>
+      : items.length === 0 ? <p style={{ color: "var(--sl-sub)" }}>No D3 proposals are available to settle.</p>
         : <div style={{ display: "grid", gap: 12, marginTop: 12 }}>{items.map(proposal => {
           const remaining = proposal.readyLedger === null ? null : Math.max(0, proposal.readyLedger - currentPool.status.ledger);
           const stale = proposal.kind !== "Disburse" && proposal.epoch !== currentPool.status.epoch;
@@ -107,11 +107,11 @@ export default function LegacyD3Settlement({ pool, proposals, viewer, dollarsOnl
                 : proposal.kind === "Disburse" && currentPool.status.paused ? "Blocked: D3 payouts paused"
                   : proposal.kind === "Disburse" && BigInt(proposal.amount!) > BigInt(currentPool.status.allowance) ? "Blocked: exceeds D3 allowance"
                     : "Ready to execute";
-          return <article key={proposal.id} style={{ borderTop: "1px solid #e6eaf0", paddingTop: 12 }}>
+          return <article key={proposal.id} style={{ borderTop: "1px solid var(--sl-line)", paddingTop: 12 }}>
             <strong>#{proposal.id} · {proposal.kind === "Disburse" ? "D3 payout" : proposal.kind}</strong>
-            {proposal.kind === "Disburse" && <p style={{ color: "#596579", fontSize: 13 }}>{proposal.amount
+            {proposal.kind === "Disburse" && <p style={{ color: "var(--sl-sub)", fontSize: 13 }}>{proposal.amount
               ? dollarsOnly && !member ? xlmNowFigure(proposal.amount, prices, "en") ?? VALUE_UNAVAILABLE.en : `${formatStroops(proposal.amount)} XLM` : "Amount unavailable"} to {proposal.recipient ?? "recipient unavailable"}</p>}
-            <p style={{ color: "#596579", fontSize: 13 }}>{proposal.approvals.length}/3 approvals · {status}</p>
+            <p style={{ color: "var(--sl-sub)", fontSize: 13 }}>{proposal.approvals.length}/3 approvals · {status}</p>
             {member && !proposal.executed && !stale && <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button type="button" disabled={saving || proposal.approvals.includes(viewer!)} onClick={() => setReview({ method: "approve", id: proposal.id, summary: `Approve D3 proposal #${proposal.id}.` })}>Approve #{proposal.id}</button>
               <button type="button" disabled={saving || !canExecute} onClick={() => setReview({ method: "execute", id: proposal.id, summary: `Execute D3 proposal #${proposal.id}.` })}>Execute #{proposal.id}</button>
