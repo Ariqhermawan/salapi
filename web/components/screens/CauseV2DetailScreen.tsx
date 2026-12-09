@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiSettings3Line,
+  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiPlayFill, RiSettings3Line,
   RiShareLine, RiStarFill, RiStarLine,
 } from "@remixicon/react";
 import { createPortal } from "react-dom";
@@ -20,7 +20,7 @@ import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
   CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText,
+  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -62,6 +62,8 @@ type Tab = "Activity" | "Proof" | "Reviews";
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
+  /** Beneficiary proof from Create step 2: published public photos (JPEG) and at most one video. */
+  beneficiaryProofs?: CauseBeneficiaryProof[];
   media?: Array<{ url: string; type: string; cover: boolean }>;
   goalUsdCents?: number | null; organizerUsername?: string | null;
 };
@@ -128,6 +130,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
 
   const [photo, setPhoto] = useState<number | null>(null);
+  const [proofPhoto, setProofPhoto] = useState<number | null>(null);
   // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
   const savedCauses = useSavedCauses(true);
   const [options, setOptions] = useState(false);
@@ -163,9 +166,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const media = useMemo(() => {
     const images = (display?.media ?? []).filter(item => item.type === "image" && typeof item.url === "string");
     const cover = images.find(item => item.cover)?.url ?? display?.coverSrc;
-    return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url) };
+    // The cause's one video from Create step 3 comes after the photos; it is never the cover (owner decision 9 Dec 2026).
+    const video = (display?.media ?? []).find(item => item.type === "video" && typeof item.url === "string")?.url;
+    return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url), video };
   }, [display?.media, display?.coverSrc]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
+  const mediaTotal = media.photos.length + (media.video ? 1 : 0);
+  const proofPhotos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
+  const proofVideos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("video/"));
   const first = media.cover ? 1 : 0;
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
   // bytes, not a line of its own, so it is not repeated above it.
@@ -422,6 +430,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
   </div>] : []);
 
+  const photoLabels = { dialog: t("Photos"), close: t("Close photos"), previous: t("Previous photo"), next: t("Next photo"),
+    count: (current: number, total: number) => t("{n} of {total}", { n: current, total }),
+    photo: (current: number, total: number) => t("Photo {n} of {total}", { n: current, total }) };
+  // With the video as the last slide the gallery is no longer photos only, so its names stop saying so.
+  const galleryLabels = media.video ? { ...photoLabels, dialog: t("Photos and video"), close: t("Close"), previous: t("Previous"),
+    next: t("Next"), video: t("Cause video") } : photoLabels;
+
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail">
       <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
@@ -432,19 +447,27 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
           <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} />
-          <button type="button" className={styles.heroOpen} aria-label={t("Open photos, {n} in total", { n: media.photos.length })} onClick={() => setPhoto(0)} />
+          <button type="button" className={styles.heroOpen} aria-label={media.video
+            ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })} onClick={() => setPhoto(0)} />
         </> : <div className={styles.coverEmpty} />}
         <div className={styles.heroBadges}>
           {categories.map(name => <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)}
         </div>
       </div>
 
-      {thumbs.length > 0 && <div className={styles.thumbs}>
+      {(thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
         {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
           aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
           {/* Verified public thumbnail, resized (lib/ui/optimized-media.ts). */}
           <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
         </button>)}
+        {/* The video tile, as Create step 3 draws it (source MediaPicker): its first frame under a round play mark. The
+            #t=0.1 fragment makes iOS Safari paint that frame, as no poster is made for the video. */}
+        {media.video && <button type="button" className={styles.thumbVideo} aria-label={t("Open the cause video")}
+          onClick={() => setPhoto(media.photos.length)}>
+          <video src={`${media.video}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" />
+          <span className={styles.thumbPlay} aria-hidden="true"><RiPlayFill size={16} /></span>
+        </button>}
       </div>}
 
       <CausePageTitle className={styles.title} title={campaign.title} />
@@ -492,6 +515,15 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <p className={styles.storyBody}>{storyBody}</p>
         {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
+        {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
+          <h3>{t("Proof for the beneficiary")}</h3>
+          {proofPhotos.length > 0 && <div className={styles.thumbs}>{proofPhotos.map((src, index) => <button key={src} type="button"
+            aria-label={t("Open proof photo {n} of {total}", { n: index + 1, total: proofPhotos.length })} onClick={() => setProofPhoto(index)}>
+            <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
+          </button>)}</div>}
+          {proofVideos.map(item => <video key={item.url} className={styles.needProofVideo} src={item.url} controls playsInline preload="metadata"
+            aria-label={t("Proof video")} />)}
+        </div>}
       </section>
 
       <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
@@ -618,9 +650,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       {paused && <p>{t("Donations are paused.")}</p>}
     </div>, frame)}
 
-    <CauseGallery photos={media.photos} at={photo} onClose={() => setPhoto(null)} labels={{ dialog: t("Photos"), close: t("Close photos"),
-      previous: t("Previous photo"), next: t("Next photo"), count: (current, total) => t("{n} of {total}", { n: current, total }),
-      photo: (current, total) => t("Photo {n} of {total}", { n: current, total }) }} />
+    <CauseGallery photos={media.photos} video={media.video} at={photo} onClose={() => setPhoto(null)} labels={galleryLabels} />
+    <CauseGallery photos={proofPhotos} at={proofPhoto} onClose={() => setProofPhoto(null)}
+      labels={{ ...photoLabels, dialog: t("Proof for the beneficiary") }} />
 
     <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={drawPoster} fileName={`salapi-${savedId}.png`} text={link} onToast={toast.show} />
 

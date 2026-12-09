@@ -14,7 +14,7 @@ import styles from "./AccountKit.module.css";
 export { styles as accountKitStyles };
 
 /** True once the app's scroller has moved, so the floating bar gets its backdrop. */
-function useScrolled() {
+export function useScrolled() {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const scroller = document.getElementById("app-content");
