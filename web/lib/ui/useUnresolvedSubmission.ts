@@ -5,6 +5,7 @@ import { checkSubmittedTransaction } from "@/app/actions";
 import { isLocalPreview } from "@/lib/local-preview";
 import { beginSubmission, readSubmissionState, resolveSubmission, SUBMISSION_EVENT, type SubmissionResult, type SubmissionState } from "./unresolved-submission";
 import { invalidateMoneyReads } from "./private-cache";
+import { keepActivityAfterWrite } from "./private-read";
 
 export function useUnresolvedSubmission(context: string, options?: { keepSuccessLocked?: boolean }) {
   const [state, setState] = useState<SubmissionState>({ kind: "clear" });
@@ -28,8 +29,10 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     if (!record) return null;
     inFlight.current = true;
     setNotice("");
+    let confirmed: string | undefined;
     try {
       const result = await action();
+      if (result.ok && !result.pending) confirmed = result.hash;
       // Some features have a second, independently verified recovery step.
       // Preserve the hash until that step finishes, not merely until RPC SUCCESS.
       setState(resolveSubmission(context, record, options?.keepSuccessLocked && result.ok
@@ -44,6 +47,8 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
       inFlight.current = false;
       // Whatever the outcome, a submitted write may have moved money: kept balances and movements read again.
       invalidateMoneyReads();
+      // A confirmed write: Activity is read again in the background and kept once it lists it.
+      if (confirmed) void keepActivityAfterWrite(confirmed);
     }
   }
 

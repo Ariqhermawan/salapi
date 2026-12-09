@@ -611,3 +611,84 @@ test("a cold start draws Home's kept card before the first paint, for the sessio
   assert.match(screen, /useLayoutEffect\(\(\) => \{\s*try \{ setHidden\(window\.localStorage\.getItem\(isLive \? LIVE_BALANCE_KEY : BALANCE_KEY\) === "1"\); \}/,
     "Hide balance applies in the same pre-paint pass as the kept card");
 });
+
+/** lib/ui/private-read.ts over one tab's real cache, with `reads` answering Activity in turn. */
+function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null = ownerA) {
+  const browser = tab();
+  const cache = browser.load() as Cache & Record<string, unknown>;
+  const calls: { cursor: unknown; fresh: unknown }[] = [];
+  const waits: number[] = [];
+  const exports = {} as { keepActivityAfterWrite(hash: unknown): Promise<void> };
+  runInNewContext(compile("../lib/ui/private-read.ts"), {
+    exports, window: browser.window, AbortSignal, Promise, Date: DeviceDate,
+    setTimeout: (callback: () => void, ms: number) => { waits.push(ms); callback(); },
+    require(name: string) {
+      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) };
+      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
+      if (name === "@/lib/ui/private-cache") return cache;
+      if (name === "@/lib/ui/wallet-activity-read") return { readWalletActivity: (cursor: unknown, _signal: unknown, fresh: unknown) => {
+        calls.push({ cursor, fresh });
+        const next = reads.shift();
+        return next ? next() : Promise.reject(Error("No more reads in this test"));
+      } };
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
+  return { cache, calls, waits, keep: exports.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value };
+}
+const written = "a".repeat(64);
+const page = (...hashes: string[]) => ({ ok: true, ownerId: ownerA, address: "G", items: hashes.map(hash => ({ hash })), nextCursor: null });
+
+test("after a confirmed write Activity is read again in the background and kept once it lists that write", async () => {
+  const late = afterWriteRead([async () => page("b".repeat(64)), async () => page(written, "b".repeat(64))]);
+  await late.keep(written);
+  assert.deepEqual(late.calls, [{ cursor: null, fresh: true }, { cursor: null, fresh: true }], "both reads skip the server's short copy");
+  assert.deepEqual(late.waits, [2_500]);
+  assert.deepEqual(late.kept(), page(written, "b".repeat(64)));
+
+  // Neither answer lists it yet: nothing is kept, so the screen reads as before.
+  const missing = afterWriteRead([async () => page("b".repeat(64)), async () => page("b".repeat(64))]);
+  await missing.keep(written);
+  assert.equal(missing.calls.length, 2);
+  assert.equal(missing.kept(), undefined);
+});
+
+test("a read overtaken by another write, another account, a failure or an unconfirmed hash keeps nothing", async () => {
+  const held = deferred<unknown>();
+  const overtaken = afterWriteRead([() => held.promise]);
+  const running = overtaken.keep(written);
+  await flush();
+  overtaken.cache.invalidateMoneyReads();
+  held.resolve(page(written));
+  await running;
+  assert.equal(overtaken.kept(), undefined, "read before the second write's drop");
+
+  const other = afterWriteRead([async () => ({ ...page(written), ownerId: ownerB })]);
+  await other.keep(written);
+  assert.equal(other.calls.length, 1, "no retry for another account's answer");
+  assert.equal(other.kept(), undefined);
+
+  const failed = afterWriteRead([async () => { throw Error("offline"); }]);
+  await failed.keep(written);
+  assert.equal(failed.calls.length, 1);
+
+  for (const hash of [undefined, "", "A".repeat(64), "a".repeat(63)]) {
+    const none = afterWriteRead([]);
+    await none.keep(hash);
+    assert.equal(none.calls.length, 0, String(hash));
+  }
+  const guest = afterWriteRead([], null);
+  await guest.keep(written);
+  assert.equal(guest.calls.length, 0);
+});
+
+test("Send, Donate and the shared submission guard read Activity again after a confirmed write", () => {
+  const files: Record<string, RegExp> = {
+    "../components/screens/SendScreen.tsx": /if \(r\.ok\) \{[\s\S]{0,300}void keepActivityAfterWrite\(r\.hash\);/,
+    "../components/screens/CauseV2DonationScreen.tsx": /if \(result\.ok\) \{[^}]*void keepActivityAfterWrite\(result\.hash\);/,
+    "../lib/ui/useUnresolvedSubmission.ts": /if \(result\.ok && !result\.pending\) confirmed = result\.hash;[\s\S]*invalidateMoneyReads\(\);[\s\S]{0,120}if \(confirmed\) void keepActivityAfterWrite\(confirmed\);/,
+  };
+  for (const [path, pattern] of Object.entries(files)) assert.match(readFileSync(new URL(path, import.meta.url), "utf8"), pattern, path);
+});
