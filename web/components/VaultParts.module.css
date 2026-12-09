@@ -19,7 +19,7 @@
 @media (prefers-reduced-motion: reduce) { .sheet, .sheetOverlay { transition: none; } }
 
 /* ── Pinned action bar (prototype .cta-bar data-solo) ───────── */
-.cta { position: absolute; z-index: 5; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); left: 16px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; min-height: 64px; padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-nav-fill); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--sl-glass-shadow); pointer-events: auto; }
+.cta { position: absolute; z-index: 5; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); left: 16px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; min-height: 64px; padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-cta-fill); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--sl-glass-shadow); pointer-events: auto; }
 .cta .button { height: 52px; box-shadow: none; }
 .cta :global(.sl-btn) { width: 100%; border-radius: 999px; box-shadow: none !important; font-weight: 500 !important; }
 @media (min-width: 640px) { .cta { bottom: 22px; } }

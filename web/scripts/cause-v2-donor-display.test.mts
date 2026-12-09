@@ -108,7 +108,7 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
-  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
+  organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
   check = null as ((hash: string) => Promise<unknown>) | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
@@ -201,6 +201,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
       // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
+      // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
+      if (name === "@/lib/ui/useOwnAccountPhoto") return { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null };
       if (name === "@/lib/ui/usePublicCauseOrganizer") return { usePublicCauseOrganizer: (wallet: string | null) => {
         organizerLookups.push(wallet);
         return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
@@ -755,7 +757,10 @@ test("the share card and its caption name a seeded cause in the donor's language
   assert.match(caption, /^Aku berdonasi /);
   assert.ok(caption.includes(translated), caption);
   assert.ok(!caption.includes(seeded.title), "no English title in the Indonesian caption");
-  assert.ok(ui.posters.length > 0, "the share card is drawn");
+  // Share draws the 9:16 card when its sheet opens.
+  const share = (found: Node[]) => (found.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  await share(all);
+  assert.equal(ui.posters.length, 1, "the share card is drawn");
   for (const poster of ui.posters) {
     assert.equal(poster.title, translated);
     assert.equal(poster.destinationLine, ui.t("to {title}", { title: translated }));
@@ -764,6 +769,7 @@ test("the share card and its caption name a seeded cause in the donor's language
   const other = review({ locale: "id", step: "success", cause: { ...seeded, title: "Clean water for Sumba" } });
   const otherAll = await other.settle();
   assert.ok(text(otherAll.find(node => node.type === "figcaption")).includes("Clean water for Sumba"));
+  await share(otherAll);
   assert.ok(other.posters.every(poster => poster.title === "Clean water for Sumba"));
   // English keeps the on-chain title.
   const english = review({ locale: "en", step: "success", cause: seeded });
@@ -988,4 +994,29 @@ test("Review's organizer row shows the organizer's public photo from the organiz
   const initials = plainAll.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
   assert.equal(nodes(initials?.props.children).some(node => node.type === plainUi.stubs.AccountAvatar), false);
   assert.equal(text(initials), "MA");
+});
+
+test("Thank you's gift card shows the donor's own photo and the organizer's public photo, the amount in a chip, and Share draws the same", async () => {
+  const photo = "/api/public/account-photo/GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY?v=AAAAAAAAAAAAAAAA";
+  const mine = "https://salapi.app/api/account/photo?v=1";
+  const ui = review({ handle: "rina_p", step: "success", organizerPhoto: photo, ownPhoto: mine });
+  const all = await ui.settle();
+  const card = nodes(all.find(node => node.type === "figure"));
+  assert.deepEqual(card.filter(node => node.type === ui.stubs.AccountAvatar).map(node => node.props.photoUrl), [mine, photo], "donor, then organizer");
+  assert.equal(text(card.find(node => node.props.className === "giftName")), "@rina_p");
+  assert.equal(text(card.find(node => node.props.className === "giftChip")), "$10");
+  assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
+  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster Vault1% of this gift$/);
+  // The doodle, light and dark, sits after the link.
+  assert.deepEqual(nodes(all.find(node => node.props.className === "successDoodle")).filter(node => node.type === "img").map(node => node.props.src),
+    ["/prototype-causes/doodle-share.png", "/prototype-causes/doodle-share-dark.png"]);
+  await (all.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  assert.deepEqual(plain(ui.posters.map(poster => [poster.donor, poster.amount, poster.amountLine, poster.organizer])), [[{ name: "@rina_p", photoUrl: mine }, "$10", "gave $10",
+    { label: "Organized by", name: "@maria_s", photoUrl: photo }]]);
+  // Without a username: no name or photo, and the line is "I gave".
+  const nameless = review({ step: "success", organizerPhoto: photo, ownPhoto: mine });
+  const bare = nodes((await nameless.settle()).find(node => node.type === "figure"));
+  assert.equal(bare.some(node => node.props.className === "giftName"), false);
+  assert.deepEqual(bare.filter(node => node.type === nameless.stubs.AccountAvatar).map(node => node.props.photoUrl), [photo]);
+  assert.equal(text(bare.find(node => node.props.className === "giftAmount")), "I gave $10");
 });

@@ -99,6 +99,7 @@ function browser(options: { photo?: "ok" | "blocked" } = {}) {
     drawImage(image: { src: string }) { drawn.images.push(image.src); },
     createLinearGradient: () => ({ addColorStop() {} }),
     scale() {}, save() {}, restore() {}, beginPath() {}, roundRect() {}, arc() {}, clip() {}, fill() {}, fillRect() {}, rect() {},
+    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {}, stroke() {},
   };
   const canvas = {
     width: 0, height: 0,
@@ -163,6 +164,35 @@ test("the compact poster is the card: full width, its own height, the date and n
   assert.ok(drawn.size[1] > 300 && drawn.size[1] < 1920, String(drawn.size[1]));
   assert.deepEqual(lines(drawn.texts, 2, 1), ["Salapi", "IM", "You sent $10.00 to @imam", "Dec 4, 2026 · Stellar Testnet"]);
   assert.ok(!drawn.images.includes("/prototype-ui/doodle-coins.png"));
+});
+
+// The Cause gift poster (lib/cause-gift-poster.ts) shares the canvas helpers, so it is drawn on the same stand-in.
+const gift = {
+  cover: "https://photos.example/cover.png", title: "Clean water", amount: "$1", amountLine: "gave $1", destinationLine: "to Clean water",
+  donor: { name: "@rina_p", photoUrl: "https://photos.example/me.png" },
+  organizer: { label: "Organized by", name: "@maria_s", photoUrl: "https://photos.example/host.png" },
+  vault: { label: "Disaster Vault", line: "1% of this gift" },
+};
+
+test("the gift poster is 9:16 with the cause photo, the donor's and the organizer's photos, the amount, the cause and the vault's 1%", async () => {
+  const { drawGiftPoster } = await import("../lib/cause-gift-poster.ts");
+  const drawn = browser({ photo: "ok" });
+  assert.ok(await drawGiftPoster(gift));
+  assert.deepEqual(drawn.size, [1080, 1920]);
+  assert.deepEqual(drawn.texts, ["Salapi", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "@maria_s", "Disaster Vault", "1% of this gift"]);
+  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", gift.cover, gift.donor.photoUrl, gift.organizer.photoUrl]);
+});
+
+test("a gift poster photo that cannot be read falls back to the initial; a donor without a username draws no name and no photo", async () => {
+  const { drawGiftPoster } = await import("../lib/cause-gift-poster.ts");
+  let drawn = browser({ photo: "blocked" });
+  assert.ok(await drawGiftPoster(gift));
+  assert.deepEqual(drawn.texts, ["Salapi", "R", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "M", "@maria_s", "Disaster Vault", "1% of this gift"]);
+  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg"]);
+  drawn = browser({ photo: "ok" });
+  await drawGiftPoster({ ...gift, donor: null, amountLine: "I gave $1" });
+  assert.deepEqual(drawn.texts.slice(0, 4), ["Salapi", "I gave", "$1", "to Clean water"]);
+  assert.ok(!drawn.images.includes(gift.donor.photoUrl), "the donor's photo is not even asked for");
 });
 
 test("Send success, its receipt link and Activity transfer receipts open the poster sheet, never a text-only share or a receipt link", () => {
