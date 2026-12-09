@@ -127,7 +127,13 @@
 @keyframes check-pop { from { opacity: 0; scale: 0.9; filter: blur(4px); } }
 /* Thank you (owner decision 9 Dec 2026, mockup "Revamp Thank you"). The screen fills the scroller so the doodle can sit
    in the middle of the room between the link and the pinned bar. */
-:global(.sl-main):has(.successScreen) > :global(.sl-state-enter) { display: flex; min-height: 100%; flex-direction: column; }
+:global(.sl-main):has(.successScreen) > :global(.sl-state-enter), :global(.sl-main):has(.sendingScreen) > :global(.sl-state-enter) { display: flex; min-height: 100%; flex-direction: column; }
+/* Sending (Figma 48a, as Send's): Powered by Stellar on top, the mark and its lines in the middle, no bar. */
+.sendingScreen { display: flex; flex: 1 1 auto; flex-direction: column; padding-bottom: 0; }
+.sendingTop { flex: none; display: flex; justify-content: center; padding-top: 12px; }
+.sendingState { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; padding: 8px 8px 72px; text-align: center; }
+.sendingState h1 { margin: 0; overflow-wrap: anywhere; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; }
+.sendingState p { margin: 4px 0 0; color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -0.011em; }
 .successScreen { display: flex; flex: 1 1 auto; flex-direction: column; padding-bottom: 88px; }
 .successScreen > .success { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; padding: 20px 0 0; }
 /* The mark: a solid green badge that draws its check, two rings and a small burst of hearts and sparks, played once. */

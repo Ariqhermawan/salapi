@@ -109,7 +109,7 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
-  check = null as ((hash: string) => Promise<unknown>) | null } = {}) {
+  check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -144,19 +144,23 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
   const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar") };
   const organizerLookups: (string | null)[] = [];
+  // Timers the screen starts (Sending's 15 s line change); a test runs them by hand.
+  const timers: (() => void)[] = [];
   const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
   runInNewContext(reviewCode, {
     exports, Date, JSON, Math, Number, BigInt, Object, Promise,
     sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
     document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }) },
     window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
+      setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
       location: { origin: "https://salapi.app" } },
     require(name: string) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return jsxRuntime;
       if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { __esModule: true, default: named("Link") };
-      if (name === "next/navigation") return { useRouter: () => router };
+      if (name === "next/navigation") { const url = new URL(address ?? `/donate/v2-4/${step}`, "https://salapi.app");
+        return { useRouter: () => router, usePathname: () => url.pathname, useSearchParams: () => url.searchParams }; }
       if (name === "@remixicon/react") return icons;
       if (name === "@/app/cause-v1-actions") return { causeV1SignedInState: async () => ({ ok: true, available: true, signedIn: true }) };
       if (name === "@/app/cause-v2-actions") return {
@@ -211,6 +215,10 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) };
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
       if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
+      if (name === "@/components/wallet/SendingMark") return { SendingMark: named("SendingMark"), SendingDots: named("SendingDots"), sendingStyles: cssModule };
+      if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
+      // Thank you opens in place after Confirm: the address change is recorded like a route.
+      if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       if (instantTapStub(name)) return instantTapStub(name);
@@ -252,7 +260,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters, timers };
 }
 
 test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
@@ -278,19 +286,32 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a Confirm in flight is the source busy button: disabled, aria-busy, \"Confirming…\" and a spinner in place", async () => {
+test("a Confirm in flight is Figma 48a Sending (owner decision 9 Dec 2026): no header, back or button; its lines change after 15 s", async () => {
   const answer = deferred<unknown>();
   const ui = review({ handle: "rina_p", account: { ...stellarAccount(), confirm: () => answer.promise } as unknown as ReturnType<typeof stellarAccount> });
   let all = await ui.settle();
-  assert.equal(ui.confirmButton(all)?.props["aria-busy"], undefined);
-  assert.ok(!all.some(node => node.props.className === "sl-spin"), "no spinner before the press");
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"), "Review before the press");
   void (ui.confirmButton(all)!.props.onClick as () => Promise<void>)();
   all = await ui.settle();
-  const busy = ui.confirmButton(all)!;
-  assert.equal(busy.props["aria-busy"], true);
-  assert.equal(busy.props.disabled, true);
-  assert.match(text(busy), /Confirming…/);
-  assert.ok(all.some(node => node.props.className === "sl-spin" && node.props["aria-hidden"] === "true"), "the spinner shows while it confirms");
+  const screen = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending");
+  assert.ok(screen, "Sending replaces Review at once");
+  assert.equal(ui.confirmButton(all), undefined, "no Confirm button while it sends");
+  assert.ok(!all.some(node => node.props["aria-label"] === "Back"), "no back while it sends");
+  assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "SendingMark"), "the source mark");
+  assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "PoweredBy"), "Powered by Stellar on top");
+  assert.equal(text(screen), "Sending $10 to Roofs for BantayanKeep this page open.");
+  assert.ok(!/Toggle|Donate anonymously/.test(text(screen)));
+  assert.equal(ui.timers.length, 1, "one 15 s timer");
+  ui.timers[0]();
+  all = await ui.settle();
+  const slow = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending")!;
+  assert.equal(text(slow), "Still sending to StellarThis is taking longer than usual. Keep this page open and don’t donate again.");
+  // The answer opens Thank you in place (the address follows; no second page load).
+  answer.resolve({ ok: true, hash: TX });
+  all = await ui.settle();
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"));
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "Thank you in place");
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
 test("while the username lookup answers, Review says it is checking: no Claim link, no flip, and Confirm waits", async () => {
@@ -782,17 +803,42 @@ const CONFIRMED = { campaignId: "4", title: "Roofs for Bantayan", action: "donat
 const KEPT = `salapi.cause-v2-donation-receipt.${TX}.v1`;
 const status = (all: Node[]) => text(all.find(node => node.props["data-testid"] === "cause-v2-donation-status"));
 
+test("Confirm opens Thank you in place with its own receipt: no Confirm button left, the status read runs quietly behind it", async () => {
+  const read = deferred<unknown>();
+  const ui = review({ handle: "rina_p", account: stellarAccount(CONFIRMED), check: () => read.promise });
+  await ui.confirm();
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "the address follows");
+  let all = await ui.settle();
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"));
+  assert.equal(ui.confirmButton(all), undefined, "the used intent cannot be sent again");
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(ui.calls.checks, 1, "the status read still runs");
+  read.resolve({ ok: false, pending: true, error: "Still settling." });
+  all = await ui.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.doesNotMatch(status(all), /Still settling|Checking/);
+});
+
+test("Back then Forward to an in-place Thank you restores Review's screen at /success?tx=: it is Thank you, read from the status", async () => {
+  const ui = review({ handle: "rina_p", step: "review", address: `/donate/v2-4/success?tx=${TX}` });
+  const all = await ui.settle();
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "the address is Success");
+  assert.equal(ui.confirmButton(all), undefined);
+  assert.doesNotMatch(text(all.find(node => node.props["data-testid"] === "cause-v2-donate-success")), /review expired|No donation was submitted/i);
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(ui.calls.checks, 1, "read from the status, as a reload would");
+  // A Review address is still Review.
+  const plainReview = review({ handle: "rina_p", step: "review", address: "/donate/v2-4/review" });
+  assert.ok((await plainReview.settle()).some(node => node.props["data-testid"] === "cause-v2-donate-review"));
+});
+
 test("Success shows Confirm's own receipt at once, named as on Review, while the status read runs behind it", async () => {
   const session = sessionStore();
   const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
   await ui.confirm();
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
   assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX } });
-  // C2: Review's button stays busy until Success replaces it, so a second tap cannot send the used intent.
-  const left = ui.confirmButton(await ui.settle());
-  assert.equal(left?.props.disabled, true);
-  assert.equal(text(left), "Confirming…");
-  // Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
+  // A reload of Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
   const read = deferred<unknown>();
   const success = review({ handle: new Promise<string | null>(() => {}), step: "success", session, check: () => read.promise });
   let all = await success.settle();

@@ -140,3 +140,52 @@ test("phase `default` (harness cookie): the USDC cause takes the gift while Caus
   await page.goto("/donate/v2-90001");
   await expect(page.getByTestId("cause-v2-donate-archived")).toBeVisible();
 });
+
+// Owner decision (9 Dec 2026, "D1 · layar tunggu" Opsi A): while Confirm waits for Stellar, Review gives way to Figma 48a
+// Sending; after 15 s its lines change; the answer opens Thank you on the same screen, with no second page load.
+test("USDC cause: Confirm shows Sending, then Still sending after 15 s, then Thank you in place without loading the success page", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  await page.clock.install();
+  const calls = await mockActions(page, answers);
+  let answer!: () => void;
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  // Registered last, so it answers Confirm first: held until the test lets it go.
+  await page.route("**/*", async route => {
+    const request = route.request();
+    if (request.method() !== "POST" || actionNames().get(request.headers()["next-action"] ?? "") !== "causeV2ConfirmDonation") return route.fallback();
+    await answered;
+    return route.fallback();
+  });
+  const pageLoads: string[] = [];
+  // A page load is a GET of the success route (the document or its RSC payload); Server Actions post to the address.
+  page.on("request", request => { if (request.method() === "GET" && /\/donate\/v3-90001\/success/.test(request.url())) pageLoads.push(request.url()); });
+  await page.goto("/donate/v3-90001");
+  await page.getByTestId("cause-v2-donation-amount").fill("10");
+  await page.getByTestId("cause-v2-review-donation").click();
+  await expect(page).toHaveURL(/\/donate\/v3-90001\/review/);
+  await page.getByTestId("cause-v2-confirm-donation").click();
+  const sending = page.getByTestId("cause-v2-donate-sending");
+  await expect(sending).toBeVisible();
+  await expect(sending.getByRole("heading", { name: "Sending $10 to Harness cause for flow navigation" })).toBeVisible();
+  await expect(sending.getByText("Keep this page open.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
+  await page.clock.fastForward(15_000);
+  await expect(sending.getByRole("heading", { name: "Still sending to Stellar" })).toBeVisible();
+  await expect(sending.getByText("This is taking longer than usual. Keep this page open and don’t donate again.")).toBeVisible();
+  answer();
+  await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
+  await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
+  await expect(sending).toHaveCount(0);
+  expect(pageLoads, "Thank you opens in place: no request for the success page").toEqual([]);
+  expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
+  // Back then Forward: Next restores Review's screen for this address, which the screen reads as Thank you (the status
+  // read confirms it), never as an expired Review that says nothing was sent.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/success/);
+  await page.goForward();
+  await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
+  await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
+  await expect(page.getByText("No donation was submitted.")).toHaveCount(0);
+  expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
+});

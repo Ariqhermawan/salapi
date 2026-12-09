@@ -225,7 +225,7 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
   const entry = css.match(/\.sl-state-enter\s*\{([^}]+)\}/)?.[1];
   const keyframes = css.match(/@keyframes\s+sl-section-in\s*\{[\s\S]*?}\s*}/)?.[0];
   assert.ok(entry); assert.ok(keyframes);
-  assert.match(route, /className="sl-state-enter sl-route" data-enter=\{enter\.current\}/);
+  assert.match(route, /className="sl-state-enter sl-route" data-enter=\{motion\.current\.enter\}/);
   assert.match(entry, /animation:\s*sl-section-in\s+\.28s\s+ease-out\s+backwards/);
   assert.doesNotMatch(entry + keyframes, /transform\s*:|filter\s*:|will-change\s*:|contain\s*:|\bforwards\b|\bboth\b/);
   assert.match(keyframes, /opacity:\s*\.6/); assert.match(keyframes, /opacity:\s*1/);
