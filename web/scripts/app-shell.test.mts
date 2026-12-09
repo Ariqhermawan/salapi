@@ -53,7 +53,9 @@ test("Create's title bar and step bar float as one top bar, with the app's blur 
   const css = read("../components/screens/PrototypeCreateCauseScreen.module.css");
   // One block holds both bars and names itself a top bar, so the shell's blur grows behind it once the page scrolls.
   assert.match(screen, /<div className=\{styles\.top\} data-top-bar="" data-scrolled=\{scrolled\}>\n\s*<header className=\{styles\.header\}>[\s\S]*?<div className=\{styles\.stepHeader\}[\s\S]*?<\/div>\n\s*<\/div>\n\s*<\/div>\n\s*\{signInRequired/);
-  assert.match(css, /\n\.top \{ position:sticky; top:0; z-index:3; \}/);
+  // flow-root keeps the bar's bottom margin inside, so the block is the 108 px the blur and the scroller are told.
+  assert.match(css, /\n\.top \{ position:sticky; top:0; z-index:3; display:flow-root; \}/);
+  assert.match(css, /\n:global\(\.sl-main\):has\(\.top\) \{ scroll-padding-top:108px; \}/);
   assert.match(css, /\n:global\(\.sl-app-frame\):has\(\.top\) \{ --sl-top-bar-h:108px; \}/);
   assert.match(read("../app/globals.css"), /\.sl-app-frame:has\(\[data-top-bar\]\[data-scrolled="true"\]\) \.sl-top-fade \{ height:calc\(8px \+ var\(--sl-top-bar-h, 48px\) \+ 48px\); \}/);
 });
