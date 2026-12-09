@@ -64,7 +64,7 @@ export function VaultSheet({ open, onClose, title, children }: { open: boolean; 
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
     }
-    const timer = window.setTimeout(() => setMounted(false), 220);
+    const timer = window.setTimeout(() => setMounted(false), 200);
     if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus({ preventScroll: true });
     return () => window.clearTimeout(timer);
   }, [open, onClose]);

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
+import { useExitDelay } from "@/lib/ui/useExitDelay";
 import styles from "./WalletKit.module.css";
 
 export { styles as walletStyles };
@@ -34,7 +35,8 @@ export function WalletHeader({ title, onBack, backLabel, right }: { title: strin
     scroller.addEventListener("scroll", track, { passive: true });
     return () => scroller.removeEventListener("scroll", track);
   }, []);
-  return <header ref={ref} className={styles.header} data-scrolled={scrolled}>
+  // `data-top-bar`: once scrolled, the frame's TopFade grows its blur down behind this bar (globals.css).
+  return <header ref={ref} className={styles.header} data-top-bar="" data-scrolled={scrolled}>
     {onBack ? <button type="button" className={styles.iconBtn} aria-label={backLabel} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden /></button> : null}
     <div style={{ minWidth: 0, flex: 1 }}><h1 className={styles.gradientTitle} title={title}>{title}</h1></div>
     {right}
@@ -167,14 +169,19 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
     : <div className={styles.shortDoodle} aria-hidden><div>{art}</div></div>;
 }
 
-/** BottomSheet: slides up inside the phone frame; closes on the overlay and on Escape. A modal dialog keeps focus. */
+/** BottomSheet: slides up inside the phone frame; closes on the overlay and on Escape. A modal dialog keeps focus.
+ *  Closed, it stays 200 ms while it slides down, showing what it last held (source BottomSheet), then leaves. */
 export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
-  const titleId = labelledBy ?? `wallet-sheet-${title.replace(/\W+/g, "-").toLowerCase()}`;
+  const mounted = useExitDelay(open);
+  const [shown, setShown] = useState({ title, children });
+  if (open && (shown.title !== title || shown.children !== children)) setShown({ title, children });
+  const content = open ? { title, children } : shown;
+  const titleId = labelledBy ?? `wallet-sheet-${content.title.replace(/\W+/g, "-").toLowerCase()}`;
   useEffect(() => {
     const node = dialog.current;
-    if (!open || !node) return;
+    if (!mounted || !node) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = node.closest(".sl-app-frame");
     const align = () => {
@@ -193,19 +200,19 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
       if (node.open) node.close();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [open]);
-  if (!open) return null;
-  return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose(); }}
+  }, [mounted]);
+  if (!mounted) return null;
+  return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""}
+    onCancel={event => { event.preventDefault(); if (open && !closeDisabled) onClose(); }}
     onPointerDown={event => { backdrop.current = event.target === event.currentTarget; }}
     onClick={event => {
-      if (backdrop.current && event.target === event.currentTarget && !closeDisabled) onClose();
+      if (open && backdrop.current && event.target === event.currentTarget && !closeDisabled) onClose();
       backdrop.current = false;
     }}>
     <div className={styles.sheetBody}>
       <span className={styles.sheetHandle} aria-hidden />
-      <h2 id={titleId} className={styles.sheetTitle}>{title}</h2>
-      {children}
+      <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>
+      {content.children}
     </div>
   </dialog>;
 }

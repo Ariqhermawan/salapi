@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { RiCloseLine, RiDownloadLine, RiFileCopyLine, RiShareLine } from "@remixicon/react";
 import { Ico, IconButton } from "@/components/ui/kit";
 import { copyCauseText, downloadCausePoster, drawCausePoster, shareCausePoster, type CausePoster } from "@/lib/cause-poster";
+import { useExitDelay } from "@/lib/ui/useExitDelay";
 import styles from "./CauseOrganizerParts.module.css";
 
 export type ChipTone = "info" | "success" | "warning" | "faded" | "solid-info";
@@ -38,11 +39,16 @@ export function useCauseToast() {
   return [node, show] as const;
 }
 
-/** The source BottomSheet: a handle, a title, the content; the backdrop and Escape close it. */
+/** The source BottomSheet: a handle, a title, the content; the backdrop and Escape close it. It stays mounted while it
+ *  slides out, showing what it last held. */
 export function CauseSheet({ open, onClose, title, children, closeLabel }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; closeLabel: string;
 }) {
   const layer = useLayer();
+  const mounted = useExitDelay(open);
+  const [shown, setShown] = useState({ title, children });
+  if (open && (shown.title !== title || shown.children !== children)) setShown({ title, children });
+  const content = open ? { title, children } : shown;
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -52,15 +58,15 @@ export function CauseSheet({ open, onClose, title, children, closeLabel }: {
     sheet.current?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", escape);
   }, [open, onClose]);
-  if (!open || !layer) return null;
-  return createPortal(<div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section ref={sheet} tabIndex={-1} className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+  if (!mounted || !layer) return null;
+  return createPortal(<div className={styles.backdrop} role="presentation" data-open={open} onClick={event => { if (open && event.target === event.currentTarget) onClose(); }}>
+    <section ref={sheet} tabIndex={-1} className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={!open}>
       <span className={styles.handle} aria-hidden="true" />
       <header className={styles.sheetHead}>
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className={styles.sheetClose} aria-label={closeLabel} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
+        <h2 id={titleId}>{content.title}</h2>
+        <button type="button" className={styles.sheetClose} aria-label={closeLabel} tabIndex={open ? undefined : -1} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
       </header>
-      {children}
+      {content.children}
     </section>
   </div>, layer);
 }

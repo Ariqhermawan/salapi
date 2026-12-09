@@ -185,13 +185,14 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
 /** One short message over the phone that leaves by itself. */
 export function useToast(duration = 2400) {
   const layer = usePhoneLayer();
-  const [message, setMessage] = useState<{ text: string; key: number } | null>(null);
+  const [message, setMessage] = useState<{ text: string; key: number; open: boolean } | null>(null);
+  // It leaves by fading down (source `.toast[data-open='false']`, 150 ms): closed, not removed.
   useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(null), duration);
+    if (!message?.open) return;
+    const timer = window.setTimeout(() => setMessage(current => current && { ...current, open: false }), duration);
     return () => window.clearTimeout(timer);
   }, [message, duration]);
-  const show = useCallback((text: string) => setMessage({ text, key: Date.now() }), []);
-  const node = layer && message ? createPortal(<p key={message.key} className={styles.toast} role="status">{message.text}</p>, layer) : null;
+  const show = useCallback((text: string) => setMessage({ text, key: Date.now(), open: true }), []);
+  const node = layer && message ? createPortal(<p key={message.key} className={styles.toast} role="status" data-open={message.open}>{message.text}</p>, layer) : null;
   return [node, show] as const;
 }

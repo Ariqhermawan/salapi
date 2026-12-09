@@ -5,3 +5,7 @@
 .organizerIdentity { padding-bottom: 16px; }
 .avatar { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
 .lines { display: grid; gap: 8px; margin-top: 8px; }
+/* A card's worth of shimmer where a screen's cards go (receipt hero, Send's fields, the vault's pool). */
+.block { display: block; border-radius: 20px; }
+.stack { display: grid; gap: 12px; }
+.cardLines { display: grid; gap: 12px; padding: 20px; }

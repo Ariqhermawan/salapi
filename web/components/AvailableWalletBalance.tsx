@@ -27,7 +27,7 @@ export default function AvailableWalletBalance({ headless = false, amountStroops
   /** "USDC" (USDC Send): the same read's Circle USDC line is reported to `onUsdc` and shown as exact dollars. The XLM
    *  callers leave it out and keep the default, unchanged. */
   asset?: "XLM" | "USDC"; onUsdc?: (usdc: UsdcSpendingBalance | null) => void;
-  /** The same read a page started on the server while it rendered (app/send/page.tsx), used for the first read only. */
+  /** The same read a page started on the server while it rendered (app/send/(form)/page.tsx), used for the first read only. */
   initial?: Promise<unknown> | null }) {
   const { locale } = useT(), c = COPY[locale];
   const dollarsOnly = useXlmDollarsOnly();

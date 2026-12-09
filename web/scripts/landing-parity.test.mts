@@ -81,8 +81,9 @@ test("from 1280 the hero's switch stands beside the hand and the real figures ca
 });
 
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
-  for (const route of ["app", "causes", "vaults", "send", "docs"]) {
-    assert.ok(existsSync(new URL(`../app/${route}/page.tsx`, import.meta.url)), `missing /${route} route`);
+  // Send's page sits in its `(form)` route group (the group is not part of the URL).
+  for (const page of ["app", "causes", "vaults", "send/(form)", "docs"]) {
+    assert.ok(existsSync(new URL(`../app/${page}/page.tsx`, import.meta.url)), `missing app/${page}/page.tsx`);
   }
   assert.match(landing, /href="\/landing\?view=app#\/causes"/);
   assert.match(landing, /href="\/landing\?view=app#\/vaults"/);

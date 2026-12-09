@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
-import { isPreviewTransferId } from "@/lib/local-preview-history";
+import { isPreviewReceiptId } from "@/lib/local-preview-history";
 import TransferActivityDetail from "@/components/screens/TransferActivityDetail";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { parseWalletActivityDetailId } from "@/lib/wallet-activity";
@@ -12,14 +12,11 @@ export default async function ActivityReceiptPage({ params }: { params: Promise<
   const { id } = await params;
   // Sample receipts (a1–a5, the referral reward) and browser-demo transfers belong to the local
   // design preview only. In production they are not receipts, so they answer 404.
-  if (isLocalPreview && (/^a[1-5]$/.test(id) || id === "referral-reward" || isPreviewTransferId(id)))
+  if (isLocalPreview && isPreviewReceiptId(id))
     return <PrototypeActivityDetailScreen id={id} />;
   const detail = parseWalletActivityDetailId(id);
-  if (!detail) {
-    // An older link that carries only a transaction hash still opens that transaction.
-    if (/^[a-f0-9]{64}$/i.test(id)) redirect(`/tx/${id.toLowerCase()}`);
-    notFound();
-  }
+  // layout.tsx already answered an id that is not a receipt (404, or the old hash redirect); kept for the type.
+  if (!detail) notFound();
   const result = await currentWalletActivity(null, detail);
   if (!result.ok && result.code === "unauthenticated") {
     const next = `/activity/${encodeURIComponent(id)}`;

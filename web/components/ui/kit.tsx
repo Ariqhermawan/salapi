@@ -48,8 +48,9 @@ export function IconButton({ children, onClick, size = 40, ariaLabel }: { childr
   // ariaLabel falls back to "button" so the Lighthouse button-name audit
   // never fails on an icon-only button; screens should pass a more
   // descriptive label (back / activity / settings / etc) when available.
+  // `sl-btn`: the press scale (source `.icon-btn:active { scale: .96 }`, 150 ms); the inline style sets no transition.
   return (
-      <button onClick={onClick} aria-label={ariaLabel ?? "button"} style={{ width: size, height: size, borderRadius: size / 2, border: "1px solid var(--sl-glass-hair)", background: "var(--sl-glass-fill)", color: T.ink, boxShadow: "inset 0 1px 0 var(--sl-glass-rim), 0 1px 2px rgba(14,18,27,.06), 0 4px 12px -4px rgba(14,18,27,.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+      <button className="sl-btn" onClick={onClick} aria-label={ariaLabel ?? "button"} style={{ width: size, height: size, borderRadius: size / 2, border: "1px solid var(--sl-glass-hair)", background: "var(--sl-glass-fill)", color: T.ink, boxShadow: "inset 0 1px 0 var(--sl-glass-rim), 0 1px 2px rgba(14,18,27,.06), 0 4px 12px -4px rgba(14,18,27,.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
       {children}
     </button>
   );

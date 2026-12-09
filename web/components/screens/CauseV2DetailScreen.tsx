@@ -729,7 +729,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} onClick={() => setInfo(null)}>{t("Got it")}</button>
     </CauseSheet>
 
-    <CauseToast message={toast.message} />
+    <CauseToast message={toast.message} open={toast.open} />
   </>;
 }
 

@@ -26,6 +26,7 @@ import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/li
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
@@ -139,9 +140,10 @@ function previewCards(handle: string): ProfileCause[] {
 }
 
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
- *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. */
-function TotalRaisedSheet({ causes, total, format, onClose, c }: {
-  causes: ProfileCause[]; total: ReactNode; format: (value: bigint, asset: ProfileCause["asset"]) => ReactNode; onClose: () => void; c: OrganizerProfileCopy;
+ *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. Closed (`open` false),
+ *  it stays 200 ms while it slides down, then the screen lets it go. */
+function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
+  causes: ProfileCause[]; total: ReactNode; format: (value: bigint, asset: ProfileCause["asset"]) => ReactNode; open: boolean; onClose: () => void; c: OrganizerProfileCopy;
 }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -168,9 +170,9 @@ function TotalRaisedSheet({ causes, total, format, onClose, c }: {
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, []);
-  return <dialog ref={ref} className={styles.totalDialog} aria-labelledby={id}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <dialog ref={ref} className={`${styles.totalDialog} sl-sheet-dialog`} aria-labelledby={id} data-closing={open ? undefined : ""}
+    onCancel={event => { event.preventDefault(); if (open) onClose(); }}
+    onClick={event => { if (open && event.target === event.currentTarget) onClose(); }}>
     <section ref={body} tabIndex={-1} className={styles.totalSheet}>
       <span className={styles.totalHandle} aria-hidden="true" />
       <h2 id={id}>{c("Total raised")}</h2>
@@ -230,6 +232,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const list = params.get("view") === "list";
   const returnToReport = params.get("report") === "1";
   const totalOpen = params.get("total") === "open";
+  const totalShown = useExitDelay(totalOpen);
 
   const loadLegacy = useCallback(async (signal?: AbortSignal) => {
     if (!address || preview) return;
@@ -586,7 +589,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       </section>
     </>
 
-    {totalOpen && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={total} format={format} onClose={() => setOption("total")} c={c} />}
+    {totalShown && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={total} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
     {report && address && <CauseV1ReportSheet layer={report.layer} open causeId={report.causeId} name={`@${handle}`} organizerWallet={address}
       onClose={() => setReport(null)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />}
     <footer className={styles.powered}><PoweredByStellar /></footer>

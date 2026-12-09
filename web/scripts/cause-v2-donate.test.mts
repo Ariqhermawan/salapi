@@ -48,7 +48,7 @@ test("donate steps live on their own routes and a guest signs in before the amou
   assert.ok(route.indexOf("readAccountWallet()") < route.indexOf("publicCauseV2Detail("));
   const detailAlias = source("../app/cause/[id]/page.tsx");
   assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
-  for (const step of ["donate/[id]/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
+  for (const step of ["donate/[id]/(amount)/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
     assert.match(source(`../app/${step}`), /if \(\/\^v\[23\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
   assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id, "amount"/);
   assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id, value,/);
@@ -64,7 +64,7 @@ test("donate steps live on their own routes and a guest signs in before the amou
 
 test("sample causes and their donate steps exist only in local preview", () => {
   for (const file of ["cause/[id]/page.tsx", "cause/[id]/feedback/page.tsx", "cause/[id]/report/page.tsx",
-    "donate/[id]/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"]) {
+    "donate/[id]/(amount)/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"]) {
     const page = source(`../app/${file}`);
     assert.match(page, /if \(isLocalPreview && \(?PROTOTYPE_CAUSES\.some\(cause => cause\.id === id\)/, file);
     assert.doesNotMatch(page, /redirect\("\/campaigns\?mode=testnet"\)/, file);

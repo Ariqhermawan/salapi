@@ -865,6 +865,6 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
     {receiptSplit && <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={giftPoster}
       fileName={`salapi-${id}.png`} text={typeof window === "undefined" ? detailPath : `${window.location.origin}${detailPath}`} onToast={toast.show} />}
-    <CauseToast message={toast.message} />
+    <CauseToast message={toast.message} open={toast.open} />
   </>;
 }
