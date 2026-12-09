@@ -120,30 +120,49 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
   </div>, layer);
 }
 
-/** The cause's photos, one per swipe, over the whole phone (prototype `Gallery`). */
-export function CauseGallery({ photos, at, onClose, labels }: {
-  photos: string[]; at: number | null; onClose: () => void;
-  labels: { dialog: string; close: string; previous: string; next: string; count: (current: number, total: number) => string; photo: (current: number, total: number) => string };
+/** The cause's photos, one per swipe, over the whole phone (prototype `Gallery`), and the cause's one video from Create
+ * step 3 as the last slide (owner decision 9 Dec 2026: the source drops that video, the app shows it). */
+export function CauseGallery({ photos, video, at, onClose, labels }: {
+  photos: string[]; video?: string; at: number | null; onClose: () => void;
+  labels: { dialog: string; close: string; previous: string; next: string; count: (current: number, total: number) => string; photo: (current: number, total: number) => string; video?: string };
 }) {
   const layer = usePhoneLayer();
   const strip = useRef<HTMLDivElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
   const [current, setCurrent] = useState(at ?? 0);
-  const open = at !== null && photos.length > 0;
+  const total = photos.length + (video ? 1 : 0);
+  const open = at !== null && total > 0;
   const go = useCallback((index: number, smooth = true) => {
     const element = strip.current;
     if (!element) return;
-    const next = Math.max(0, Math.min(photos.length - 1, index));
+    const next = Math.max(0, Math.min(total - 1, index));
     element.scrollTo({ left: next * element.clientWidth, behavior: smooth ? "smooth" : "instant" });
-  }, [photos.length]);
+  }, [total]);
+  // A video swiped past would keep playing, sound and all, behind the photo now on screen.
+  useEffect(() => { if (current !== photos.length) player.current?.pause(); }, [current, photos.length]);
   useEffect(() => {
     if (at === null) return;
-    const frame = window.requestAnimationFrame(() => { setCurrent(at); go(at, false); });
+    const frame = window.requestAnimationFrame(() => {
+      setCurrent(at);
+      go(at, false);
+      // The video is the one slide that has to be operated (photos need no focus: Escape and the arrows are global),
+      // so opening on it puts focus on its player instead of leaving it on the button now hidden behind the gallery.
+      if (at === photos.length) player.current?.focus({ preventScroll: true });
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [at, go]);
+  }, [at, go, photos.length]);
+  // Closing hands focus back to whatever opened the gallery.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => opener?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      // With the video focused, its own controls take the arrows (seek), so they do not also change the slide.
+      if ((event.target as Element | null)?.tagName === "VIDEO") return;
       if (event.key === "ArrowRight") go(current + 1);
       if (event.key === "ArrowLeft") go(current - 1);
     };
@@ -154,7 +173,7 @@ export function CauseGallery({ photos, at, onClose, labels }: {
   return createPortal(<div className={styles.gallery} role="dialog" aria-modal="true" aria-label={labels.dialog}>
     <div className={styles.galleryBar}>
       <button type="button" className={styles.iconBtn} aria-label={labels.close} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
-      <p aria-live="polite">{labels.count(current + 1, photos.length)}</p>
+      <p aria-live="polite">{labels.count(current + 1, total)}</p>
       <span style={{ width: 40, height: 40 }} aria-hidden="true" />
     </div>
     <div ref={strip} className={styles.galleryStrip}
@@ -163,13 +182,14 @@ export function CauseGallery({ photos, at, onClose, labels }: {
         {/* eslint-disable-next-line @next/next/no-img-element -- verified public media, shown at its own aspect */}
         <img src={src} alt={labels.photo(index + 1, photos.length)} />
       </div>)}
+      {video && <div><video ref={player} src={video} controls playsInline preload="metadata" aria-label={labels.video} /></div>}
     </div>
     {current > 0 && <button type="button" className={`${styles.iconBtn} ${styles.galleryNav}`} data-side="prev" aria-label={labels.previous}
       onClick={() => go(current - 1)}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>}
-    {current < photos.length - 1 && <button type="button" className={`${styles.iconBtn} ${styles.galleryNav}`} data-side="next" aria-label={labels.next}
+    {current < total - 1 && <button type="button" className={`${styles.iconBtn} ${styles.galleryNav}`} data-side="next" aria-label={labels.next}
       onClick={() => go(current + 1)}><RiArrowRightSLine size={20} aria-hidden="true" /></button>}
-    {photos.length > 1 && <div className={styles.galleryDots} aria-hidden="true">
-      {photos.map((src, index) => <span key={`${src}-${index}`} data-on={index === current} />)}
+    {total > 1 && <div className={styles.galleryDots} aria-hidden="true">
+      {Array.from({ length: total }, (_, index) => <span key={index} data-on={index === current} />)}
     </div>}
   </div>, layer);
 }
