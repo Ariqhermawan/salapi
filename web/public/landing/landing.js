@@ -129,7 +129,8 @@
     // The campaign parameters stay in the landing's own query, never in the screen after the "#".
     const params = new URLSearchParams(search);
     campaignKeys.forEach((key) => params.delete(key));
-    const screen = path + (params.size ? `?${params}` : "");
+    const rest = params.toString(); // not params.size: missing before iOS 17
+    const screen = path + (rest ? `?${rest}` : "");
     const hash = screen === "/app" || screen === "/" ? "" : `#${screen}`;
     if (location.hash !== hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
   }
@@ -190,7 +191,7 @@
     if (event.key === localeKey && event.newValue) setLanguage(event.newValue, language(event.newValue) !== null);
   });
   window.addEventListener("hashchange", () => {
-    if (frame && appPage) frame.src = appRouteFromHash();
+    if (frame && appPage) frame.src = withCampaign(appRouteFromHash());
   });
 
   // The four figures are real Stellar Testnet counts (owner decision, 2026-12-02). Until they arrive the row keeps its
