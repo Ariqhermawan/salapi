@@ -93,6 +93,8 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // The balance figure rolls through the source Money roll; here it is its plain text.
+      if (name === "@/components/wallet/AmountCard") return { Money: ({ value }: { value: string }) => value };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -180,6 +182,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // The balance figure rolls through the source Money roll; here it is its plain text.
+      if (name === "@/components/wallet/AmountCard") return { Money: ({ value }: { value: string }) => value };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {
@@ -207,8 +211,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
   return { render: renderAgain, get root() { return root; }, refreshCount: () => refreshCount, refreshedWith: () => refreshedWith };
 }
 
-/** Child components the interactive renderer draws in place, because the card's own figures live in them (PR-12). */
-const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance"]);
+/** Child components the interactive renderer draws in place, because the card's own figures live in them (PR-12, and the
+ *  balance's Money roll since 10 Dec 2026). */
+const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance", "Money"]);
 
 function nodes(root: unknown): ElementNode[] {
   if (!root || typeof root !== "object") return [];

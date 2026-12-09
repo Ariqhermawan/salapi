@@ -25,7 +25,7 @@
 .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .digit { position: relative; display: inline-block; }
 .digit[data-prev] > span { display: inline-block; animation: digitIn 420ms cubic-bezier(0.32, 0.72, 0, 1) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
-.digit[data-prev]::before { content: attr(data-prev); position: absolute; inset: 0; text-align: center; pointer-events: none; animation: digitOut 260ms cubic-bezier(0.32, 0.72, 0, 1) forwards; animation-delay: calc(var(--i, 0) * 30ms); }
+.digit[data-prev]::before { content: attr(data-prev); content: attr(data-prev) / ""; position: absolute; inset: 0; text-align: center; pointer-events: none; animation: digitOut 260ms cubic-bezier(0.32, 0.72, 0, 1) forwards; animation-delay: calc(var(--i, 0) * 30ms); }
 @keyframes digitIn { from { opacity: 0; translate: 0 calc(var(--roll, 1) * 0.5em); filter: blur(3px); } }
 @keyframes digitOut { to { opacity: 0; translate: 0 calc(var(--roll, 1) * -0.5em); filter: blur(3px); } }
 .money[data-dir='down'] { --roll: -1; }
