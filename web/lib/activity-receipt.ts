@@ -90,8 +90,10 @@ export function contextTitle(context: Pick<NonNullable<WalletActivityItem["conte
   return context.contractId && context.referenceId ? seedCauseTitle({ contractId: context.contractId, id: context.referenceId }, title, locale) : title;
 }
 
-/** Whether the card says "to" or "from" before the other side. A gift to a cause has no word. */
-export function cardSide(receipt: WalletActivityItem): "to" | "from" | null {
-  if (receiptKind(receipt) === "donation") return null;
+/** The word the card says before the other side: "for" a cause or the Disaster Vault (owner, 10 Dec 2026), else
+ *  "to" or "from". */
+export function cardSide(receipt: WalletActivityItem): "to" | "from" | "for" {
+  const kind = receiptKind(receipt);
+  if (kind === "donation" || kind === "vault") return "for";
   return receipt.direction === "received" ? "from" : "to";
 }
