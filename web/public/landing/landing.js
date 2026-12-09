@@ -97,7 +97,13 @@
   // The landing's own address: "/" where production serves it at the root, "/landing" elsewhere. Its two pages and
   // the way back stay on that address (source site.ts `lpHref`), so a shared link never moves to a second URL.
   const home = location.pathname === "/" ? "/" : "/landing";
-  const appHref = (screen = "") => `${home}?view=app${screen && screen !== "/app" ? `#${screen}` : ""}`;
+  // The ad and campaign parameters of the landing's address go on into the app, where its analytics credit the ad
+  // that brought the visitor (the landing loads no analytics). Same list as CAMPAIGN_KEYS in lib/analytics.ts.
+  const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+    "gclid", "gbraid", "wbraid", "fbclid", "twclid"];
+  const campaign = new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) => campaignKeys.includes(key))).toString();
+  const withCampaign = (path) => (campaign ? `${path}${path.includes("?") ? "&" : "?"}${campaign}` : path);
+  const appHref = (screen = "") => `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
   document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
   document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
   document.querySelectorAll("[data-leave]").forEach((link) => {
@@ -120,7 +126,11 @@
     let path, search;
     try { path = frame.contentWindow.location.pathname; search = frame.contentWindow.location.search; } catch { return; }
     if (!appScreen.test(path)) return;
-    const screen = path + search;
+    // The campaign parameters stay in the landing's own query, never in the screen after the "#".
+    const params = new URLSearchParams(search);
+    campaignKeys.forEach((key) => params.delete(key));
+    const rest = params.toString(); // not params.size: missing before iOS 17
+    const screen = path + (rest ? `?${rest}` : "");
     const hash = screen === "/app" || screen === "/" ? "" : `#${screen}`;
     if (location.hash !== hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
   }
@@ -155,7 +165,7 @@
         } catch { return false; }
       };
       const watch = () => { if (done) return; if (drawn()) finish(); else setTimeout(watch, 50); };
-      frame.src = appRouteFromHash();
+      frame.src = withCampaign(appRouteFromHash());
       watch();
     });
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
@@ -163,7 +173,7 @@
   } else if (frame) {
     // The hero shows the phone only from 640 px wide; a phone never loads the app behind a hidden picture.
     const wide = window.matchMedia("(min-width: 640px)");
-    const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = frameSrc; };
+    const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = withCampaign(frameSrc); };
     show();
     wide.addEventListener?.("change", show);
   }
@@ -181,7 +191,7 @@
     if (event.key === localeKey && event.newValue) setLanguage(event.newValue, language(event.newValue) !== null);
   });
   window.addEventListener("hashchange", () => {
-    if (frame && appPage) frame.src = appRouteFromHash();
+    if (frame && appPage) frame.src = withCampaign(appRouteFromHash());
   });
 
   // The four figures are real Stellar Testnet counts (owner decision, 2026-12-02). Until they arrive the row keeps its
