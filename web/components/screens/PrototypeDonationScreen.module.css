@@ -71,8 +71,7 @@
 .receipt strong { color: var(--sl-ink); font-size: 23px; line-height: 30px; }
 .receipt span { color: var(--sl-ink); font-size: 12px; line-height: 18px; }
 .receipt small { color: var(--sl-sub); font-size: 10px; line-height: 15px; }
-.actionBar { position: absolute; z-index: 50; right: 16px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 16px; display: flex; align-items: center; height: 64px; padding: 5px; border: 1px solid #ffffff8a; border-radius: 32px; background: #ffffffcf; box-shadow: inset 0 1px 0 #ffffff29, inset 0 -2px 6px #0e121b17, inset 0 0 3px #0e121b0d, 0 10px 28px -10px #17171738, 0 2px 6px #1717170f; backdrop-filter: blur(20px) saturate(1.6); }
-[data-theme="dark"] .actionBar { background: #1c1c1ccc; border-color: #ffffff16; }
+.actionBar { position: absolute; z-index: 50; right: 16px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 16px; display: flex; align-items: center; height: 64px; padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-cta-fill); box-shadow: inset 0 1px 0 #ffffff29, inset 0 -2px 6px #0e121b17, inset 0 0 3px #0e121b0d, 0 10px 28px -10px #17171738, 0 2px 6px #1717170f; backdrop-filter: blur(20px) saturate(1.6); }
 .primaryButton { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #4b78fb, #3155dc); color: #fff; font: 600 13px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; text-decoration: none; }
 .primaryButton:disabled { opacity: .48; }
 .primaryButton[aria-disabled="true"] { opacity: .48; }
@@ -126,15 +125,70 @@
 .checkCircle[data-tone="pending"] { background: var(--sl-tint); color: var(--sl-primary-ink); }
 .checkCircle[data-tone="failed"] { background: var(--sl-warning-tint); color: #fa7319; }
 @keyframes check-pop { from { opacity: 0; scale: 0.9; filter: blur(4px); } }
-.thanks { width: 100%; margin: 20px 0 0; overflow: hidden; border-radius: 16px; }
-.thanks > img { display: block; width: 100%; height: auto; }
-.thanks > figcaption { padding: 16px; background: #203eaf; color: #fff; font-size: 16px; line-height: 24px; text-align: left; }
-/* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the poster, then the link. */
-.success > :not(.checkCircle) { animation: success-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
-.success > .thanks { --n: 1; }
+/* Thank you (owner decision 9 Dec 2026, mockup "Revamp Thank you"). The screen fills the scroller so the doodle can sit
+   in the middle of the room between the link and the pinned bar. */
+:global(.sl-main):has(.successScreen) > :global(.sl-state-enter) { display: flex; min-height: 100%; flex-direction: column; }
+.successScreen { display: flex; flex: 1 1 auto; flex-direction: column; padding-bottom: 88px; }
+.successScreen > .success { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; padding: 20px 0 0; }
+/* The mark: a solid green badge that draws its check, two rings and a small burst of hearts and sparks, played once. */
+.badge { position: relative; flex: none; width: 76px; height: 76px; margin: 0 auto 16px; }
+.badge > span { position: absolute; inset: 0; border-radius: 999px; }
+.badgeCore { display: grid; place-items: center; background: linear-gradient(145deg, #3ddc84, #12a150); color: #fff; box-shadow: 0 12px 24px -10px rgb(18 161 80 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.35); animation: check-pop 320ms cubic-bezier(0.2, 0, 0, 1) 80ms both; }
+.badgeCore path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: check-draw 450ms cubic-bezier(0.32, 0.72, 0, 1) 320ms forwards; }
+.ripple { border: 2px solid #1fc16b; opacity: 0; animation: ripple 1400ms cubic-bezier(0.2, 0, 0, 1) 500ms; }
+.ripple + .ripple { animation-delay: 850ms; }
+.burst > i { position: absolute; top: 50%; left: 50%; display: block; opacity: 0; animation: burst 1300ms cubic-bezier(0.2, 0, 0, 1) 450ms; }
+.burst > i > svg { display: block; }
+.burst > i:nth-child(1) { --x: -64px; --y: -20px; color: #335cff; }
+.burst > i:nth-child(2) { --x: 62px; --y: -24px; color: #ff6f91; }
+.burst > i:nth-child(3) { --x: -50px; --y: 30px; color: #ffb547; }
+.burst > i:nth-child(4) { --x: 56px; --y: 30px; color: #1fc16b; }
+.burst > i:nth-child(5) { --x: -18px; --y: -60px; color: #1fc16b; }
+.burst > i:nth-child(6) { --x: 24px; --y: -58px; color: #335cff; }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes ripple { from { opacity: 0.55; scale: 1; } to { opacity: 0; scale: 1.9; } }
+@keyframes burst { from { opacity: 0; translate: -50% -50%; scale: 0.3; } 20% { opacity: 1; } to { opacity: 0; translate: calc(-50% + var(--x)) calc(-50% + var(--y)); scale: 1; } }
+.thanksName { color: var(--sl-primary-ink); -webkit-text-fill-color: var(--sl-primary-ink); }
+/* The gift card: the cause photo with the donor's photo on its edge, "@name gave $1" with the amount in a chip, the cause,
+   then the organizer and the Disaster Vault's 1% in two columns. Share draws the same card (lib/cause-gift-poster.ts). */
+.gift { position: relative; width: 100%; box-sizing: border-box; margin: 20px 0 0; padding: 8px 8px 16px; border-radius: 16px; background: linear-gradient(135deg, #335cff, #203eaf); color: #fff; text-align: left; box-shadow: 0 10px 24px -12px rgb(32 62 175 / 0.55); }
+.giftPhoto { position: relative; height: 164px; border-radius: 12px; }
+.giftPhoto[data-bare] { height: 56px; background: rgb(255 255 255 / 0.12); }
+.giftPhoto > img { display: block; width: 100%; height: 100%; border-radius: 12px; object-fit: cover; }
+.giftPhoto:not([data-bare])::before { position: absolute; inset: 0 0 auto; height: 64px; border-radius: 12px 12px 0 0; background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0)); content: ""; }
+.giftBrand { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; line-height: 24px; }
+.giftBrand > img { display: block; }
+.giftAvatar { position: absolute; bottom: -23px; left: 10px; display: flex; padding: 3px; border-radius: 999px; background: #2f55f0; }
+.giftBody { display: block; padding: 0 8px; }
+.giftBody > p { margin: 0; }
+.giftBody > .giftName { overflow: hidden; margin: 3px 0 0 56px; font-size: 18px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.giftBody > .giftAmount { margin-top: 8px; font-size: 34px; font-weight: 600; line-height: 42px; letter-spacing: -0.01em; }
+.giftBody > .giftAmount:first-child { margin-top: 12px; }
+.giftChip { display: inline-block; margin-left: 2px; padding: 0 11px; border-radius: 12px; background: #fff; color: #203eaf; box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.35); }
+.giftBody > .giftTitle { margin-top: 2px; font-size: 20px; font-weight: 500; line-height: 26px; }
+.giftFoot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 0.2); }
+.giftFoot > div { min-width: 0; padding-right: 12px; }
+.giftFoot > div + div { padding: 0 0 0 12px; border-left: 1px solid rgb(255 255 255 / 0.2); }
+.giftFoot small { display: block; color: rgb(255 255 255 / 0.72); font-size: 12px; line-height: 16px; }
+.giftFoot > div > span { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; font-weight: 500; line-height: 20px; }
+.giftFoot b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.giftFoot i { display: grid; flex: none; width: 20px; height: 20px; place-items: center; border-radius: 999px; background: rgb(255 255 255 / 0.22); }
+/* Sharing with many people (a Gemini doodle, light and dark art), wide and low, centred in the room left. */
+.successDoodle { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; width: 100%; min-height: 112px; pointer-events: none; }
+.successDoodle > img { display: block; width: min(200px, 60%); height: auto; opacity: 0.32; }
+.successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
+:global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
+/* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */
+.success > :not(.checkCircle, .badge) { animation: success-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
+.success > .gift { --n: 1; }
 .success > .txLink { --n: 2; }
+.success > .successDoodle { --n: 3; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
-@media (prefers-reduced-motion: reduce) { .checkCircle, .success > * { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .checkCircle, .success > *, .badgeCore, .badgeCore path { animation: none; }
+  .badgeCore path { stroke-dashoffset: 0; }
+  .ripple, .burst { display: none; }
+}
 .screen.review { padding-bottom: 148px; }
 /* Activity opt-in on Review: on by default for a donor with a @username (owner decision, 4 Dec 2026); off, or without
    a username, the donor reads "Anonymous" in the cause's donor list. */

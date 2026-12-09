@@ -11,7 +11,7 @@
  */
 import {
   POSTER_FONT as FONT, POSTER_HEIGHT as H, POSTER_MARK, POSTER_PATTERN, POSTER_WIDTH as W,
-  loadPosterImage, posterBlob, posterRoundRect, wrapPosterText,
+  loadPosterImage, posterAvatar as avatar, posterBlob, posterRoundRect, wrapPosterText,
 } from "./cause-gift-poster.ts";
 
 const DOODLE = "/prototype-ui/doodle-coins.png";
@@ -29,36 +29,6 @@ export type TransferPosterInput = {
   photoUrl?: string | null;
   layout: "story" | "compact";
 };
-
-function avatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: number, photo: HTMLImageElement | null, initials: string, ring: string | null) {
-  const r = size / 2;
-  if (ring) {
-    c.beginPath();
-    c.arc(cx, cy, r + 3, 0, Math.PI * 2);
-    c.fillStyle = ring;
-    c.fill();
-  }
-  c.save();
-  c.beginPath();
-  c.arc(cx, cy, r, 0, Math.PI * 2);
-  c.clip();
-  c.fillStyle = "#fff";
-  c.fillRect(cx - r, cy - r, size, size);
-  if (photo) {
-    const scale = Math.max(size / photo.width, size / photo.height);
-    c.drawImage(photo, cx - photo.width * scale / 2, cy - photo.height * scale / 2, photo.width * scale, photo.height * scale);
-  } else {
-    // The receipt's initials mark: the brand blue at 10% on white, dark letters.
-    c.fillStyle = "#476cff1a";
-    c.fillRect(cx - r, cy - r, size, size);
-    c.fillStyle = "#171717";
-    c.font = `600 ${Math.round(size * 0.36)}px ${FONT}`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(initials, cx, cy + 1);
-  }
-  c.restore();
-}
 
 /** "story" (1080 × 1920) is what the Share sheet hands over; "compact" is the card, as the gift poster has. */
 export async function drawTransferPoster(input: TransferPosterInput): Promise<Blob | null> {

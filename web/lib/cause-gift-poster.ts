@@ -1,7 +1,7 @@
 /**
- * The gift poster of a finished donation (v4.2 prototype `src/lib/poster.ts`: `drawDonationPoster`). Drawn on a
- * canvas in the browser, so no server sees it. Light only. A cover that cannot be read across origins is left out
- * rather than tainting the canvas. The cause share poster itself lives in `./cause-poster.ts`.
+ * The gift poster of a finished donation (v4.2 prototype `src/lib/poster.ts`: `drawDonationPoster`, laid out as the
+ * Thank you card since 9 Dec 2026). Drawn on a canvas in the browser, so no server sees it. Light only. An image that
+ * cannot be read across origins is left out rather than tainting the canvas. The cause share poster itself lives in `./cause-poster.ts`.
  */
 
 const W = 1080;
@@ -51,111 +51,223 @@ function toBlob(canvas: HTMLCanvasElement) {
   });
 }
 
-/** The gift poster of a finished donation (prototype `drawDonationPoster`): "compact" on the success screen,
- *  "story" (9:16) for the share sheet. `lines` are already translated. */
-export async function drawGiftPoster(input: { cover?: string | null; title: string; amountLine: string; destinationLine: string;
-  lines: string[]; layout: "story" | "compact" }): Promise<Blob | null> {
+const INK = "#0e121b";
+const SOFT = "#525866";
+const BLUE = "#335cff";
+const TINT = "#ebf1ff";
+
+/** A round avatar: the photo when it loaded, else the initials on the brand blue at 10%. `ring` draws a 3px ring. */
+function avatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: number, photo: HTMLImageElement | null, initials: string, ring: string | null) {
+  const r = size / 2;
+  if (ring) {
+    c.beginPath();
+    c.arc(cx, cy, r + 3, 0, Math.PI * 2);
+    c.fillStyle = ring;
+    c.fill();
+  }
+  c.save();
+  c.beginPath();
+  c.arc(cx, cy, r, 0, Math.PI * 2);
+  c.clip();
+  c.fillStyle = "#fff";
+  c.fillRect(cx - r, cy - r, size, size);
+  if (photo) {
+    const scale = Math.max(size / photo.width, size / photo.height);
+    c.drawImage(photo, cx - photo.width * scale / 2, cy - photo.height * scale / 2, photo.width * scale, photo.height * scale);
+  } else {
+    // The receipt's initials mark: the brand blue at 10% on white, dark letters.
+    c.fillStyle = "#476cff1a";
+    c.fillRect(cx - r, cy - r, size, size);
+    c.fillStyle = "#171717";
+    c.font = `600 ${Math.round(size * 0.36)}px ${FONT}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(initials, cx, cy + 1);
+  }
+  c.restore();
+}
+
+/** The Disaster Vault mark: a small shield on the blue tint. */
+function shield(c: CanvasRenderingContext2D, cx: number, cy: number) {
+  c.beginPath();
+  c.arc(cx, cy, 10, 0, Math.PI * 2);
+  c.fillStyle = TINT;
+  c.fill();
+  c.beginPath();
+  c.moveTo(cx, cy - 5);
+  c.lineTo(cx + 4, cy - 3.4);
+  c.lineTo(cx + 4, cy);
+  c.quadraticCurveTo(cx + 4, cy + 3.6, cx, cy + 5.2);
+  c.quadraticCurveTo(cx - 4, cy + 3.6, cx - 4, cy);
+  c.lineTo(cx - 4, cy - 3.4);
+  c.closePath();
+  c.strokeStyle = BLUE;
+  c.lineWidth = 1.4;
+  c.stroke();
+}
+
+const initial = (name: string) => name.replace(/^@/, "").charAt(0).toUpperCase();
+
+/** A person on the poster: the @username (or short address) and the photo the screen shows, when there is one. */
+export type GiftPosterPerson = { name: string; photoUrl?: string | null };
+
+export type GiftPosterInput = {
+  cover?: string | null;
+  title: string;
+  /** The donor; null draws no name and no avatar. */
+  donor: GiftPosterPerson | null;
+  /** The amount as written in `amountLine` ("$1"), drawn in a chip. */
+  amount: string;
+  amountLine: string;
+  destinationLine: string;
+  organizer: GiftPosterPerson & { label: string };
+  vault: { label: string; line: string };
+};
+
+/**
+ * The 9:16 gift poster the Share sheet hands over (owner decision 9 Dec 2026, mockup "Revamp Thank you"): Salapi's
+ * mark over a white card with the cause photo, the donor's photo and @username, "gave $1" with the amount in a chip,
+ * the cause, and the organizer and the Disaster Vault's 1% side by side. The Thank you screen shows the same card.
+ * Words come translated; photos load as `load` allows, and one that cannot be read falls back to the initials.
+ */
+export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | null> {
   await document.fonts?.ready;
   const canvas = document.createElement("canvas");
   const c = canvas.getContext("2d");
   if (!c) return null;
-  const [photo, logo, mesh] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN)]);
-  const story = input.layout === "story";
+  const [photo, logo, mesh, face, host] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
+    input.donor?.photoUrl ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null]);
   const width = 350;
-  const inset = story ? 28 : 16;
-  const textX = inset + (story ? 18 : 0);
-  const textWidth = width - 2 * textX;
-  const apart = !story;
-  const titleFont = apart ? `600 19px ${FONT}` : `600 20px ${FONT}`;
-  c.font = titleFont;
-  const title = wrap(c, apart ? input.destinationLine : `${input.amountLine} ${input.destinationLine}`, textWidth, 3);
-  c.font = `400 14px ${FONT}`;
-  const details = story ? input.lines.flatMap(line => wrap(c, line, textWidth, 2)) : wrap(c, input.lines.join(" · "), textWidth, 3);
-  const amountHeight = apart ? 37 : 0;
-  const captionHeight = amountHeight + title.length * 24 + 9 + details.length * 19;
-  const imageHeight = story ? 240 : 192;
-  const brandSpace = story || !photo ? 48 : 0;
-  const introHeight = brandSpace + (photo ? imageHeight : 0) + (photo || story ? 16 : 0);
-  const contentHeight = introHeight + captionHeight + (story ? 20 : 0);
-  const height = story ? width * H / W : 8 + contentHeight + 16;
-  const topY = story ? (height - contentHeight) / 2 : 8;
-  const amountY = topY + introHeight;
-  const titleY = amountY + amountHeight;
-  const detailsY = titleY + title.length * 24 + 9;
+  const height = width * H / W;
+  const cardX = 28;
+  const cardW = width - 2 * cardX;
+  const textX = cardX + 18;
+  const textW = cardW - 36;
+  const photoH = photo ? 200 : 56;
+  // "gave $1": the amount sits in a chip; when the line is too long the words before it take a row of their own.
+  c.font = `600 30px ${FONT}`;
+  const at = input.amountLine.indexOf(input.amount);
+  const lead = (at < 0 ? input.amountLine : input.amountLine.slice(0, at)).trim();
+  const rest = at < 0 ? "" : input.amountLine.slice(at + input.amount.length).trim();
+  const chipW = at < 0 ? 0 : c.measureText(input.amount).width + 22;
+  const space = c.measureText(" ").width;
+  const oneRow = c.measureText(lead).width + (lead ? space : 0) + chipW + (rest ? space + c.measureText(rest).width : 0) <= textW;
+  c.font = `500 19px ${FONT}`;
+  const title = wrap(c, input.destinationLine, textW, 3);
+  const amountY = photoH + (input.donor ? 30 : 18);
+  const titleY = amountY + (oneRow ? 1 : 2) * 44 + 2;
+  const footY = titleY + title.length * 24 + 14;
+  const cardH = footY + 64;
+  const top = (height - 48 - cardH) / 2;
+  const cardY = top + 48;
   canvas.width = W;
-  canvas.height = story ? H : Math.round(height * W / width);
+  canvas.height = H;
   c.scale(W / width, W / width);
+
   const blue = c.createLinearGradient(0, 0, width, height);
-  blue.addColorStop(0, "#335cff");
+  blue.addColorStop(0, BLUE);
   blue.addColorStop(1, "#203eaf");
   c.fillStyle = blue;
   c.fillRect(0, 0, width, height);
-  if (mesh) {
-    c.globalAlpha = story ? 1 : 0.22;
-    c.drawImage(mesh, 0, 0, width, height);
-    c.globalAlpha = 1;
-  }
-  if (story) {
-    c.save();
-    c.fillStyle = "#fff";
-    c.shadowColor = "rgba(14, 18, 27, 0.25)";
-    c.shadowBlur = 16 * W / width;
-    c.shadowOffsetY = 6 * W / width;
-    rounded(c, inset, topY + brandSpace, width - 2 * inset, contentHeight - brandSpace, 16);
-    c.fill();
-    c.restore();
-  }
-  if (photo) {
-    const px = story ? inset : 8;
-    const py = topY + brandSpace;
-    const pw = width - 2 * px;
-    const scale = Math.max(pw / photo.width, imageHeight / photo.height);
-    c.save();
-    if (story) {
-      rounded(c, px, py, pw, contentHeight - brandSpace, 16);
-      c.clip();
-      c.beginPath();
-      c.rect(px, py, pw, imageHeight);
-      c.clip();
-    } else {
-      rounded(c, px, py, pw, imageHeight, 12);
-      c.clip();
-    }
-    c.drawImage(photo, px + (pw - photo.width * scale) / 2, py + (imageHeight - photo.height * scale) / 2, photo.width * scale, photo.height * scale);
-    if (!story) {
-      const shade = c.createLinearGradient(0, py, 0, py + 72);
-      shade.addColorStop(0, "rgba(0,0,0,0.55)");
-      shade.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = shade;
-      c.fillRect(px, py, pw, 72);
-    }
-    c.restore();
-  }
+  if (mesh) c.drawImage(mesh, 0, 0, width, height);
   c.textBaseline = "top";
   c.textAlign = "left";
   c.fillStyle = "#fff";
   c.font = `600 16px ${FONT}`;
   const logoSpace = logo ? 30 : 0;
-  const brandX = story ? (width - logoSpace - c.measureText("Salapi").width) / 2 : inset + 2;
-  const brandY = story ? topY : topY + 10;
-  if (logo) c.drawImage(logo, brandX, brandY, 24, 24);
-  c.fillText("Salapi", brandX + logoSpace, brandY + 2);
-  c.fillStyle = story ? "#0e121b" : "#fff";
-  if (apart) {
-    c.font = `600 30px ${FONT}`;
-    c.fillText(input.amountLine, textX, amountY, textWidth);
+  const brandX = (width - logoSpace - c.measureText("Salapi").width) / 2;
+  if (logo) c.drawImage(logo, brandX, top, 24, 24);
+  c.fillText("Salapi", brandX + logoSpace, top + 2);
+
+  c.save();
+  c.fillStyle = "#fff";
+  c.shadowColor = "rgba(14, 18, 27, 0.25)";
+  c.shadowBlur = 16 * W / width;
+  c.shadowOffsetY = 6 * W / width;
+  rounded(c, cardX, cardY, cardW, cardH, 16);
+  c.fill();
+  c.restore();
+  // The cause photo across the card's top (a blue tint band when the cause has none).
+  c.save();
+  rounded(c, cardX, cardY, cardW, cardH, 16);
+  c.clip();
+  c.beginPath();
+  c.rect(cardX, cardY, cardW, photoH);
+  c.clip();
+  if (photo) {
+    const scale = Math.max(cardW / photo.width, photoH / photo.height);
+    c.drawImage(photo, cardX + (cardW - photo.width * scale) / 2, cardY + (photoH - photo.height * scale) / 2, photo.width * scale, photo.height * scale);
+  } else {
+    c.fillStyle = TINT;
+    c.fillRect(cardX, cardY, cardW, photoH);
   }
-  c.font = titleFont;
-  title.forEach((line, index) => c.fillText(line, textX, titleY + index * 24, textWidth));
-  c.font = `400 14px ${FONT}`;
-  c.fillStyle = story ? "#525866" : "#fff";
-  details.forEach((line, index) => c.fillText(line, textX, detailsY + index * 19, textWidth));
+  c.restore();
+
+  if (input.donor) {
+    avatar(c, textX + 23, cardY + photoH, 46, face, initial(input.donor.name), "#fff");
+    c.textAlign = "left";
+    c.textBaseline = "top";
+    c.fillStyle = INK;
+    c.font = `600 18px ${FONT}`;
+    c.fillText(input.donor.name, textX + 56, cardY + photoH + 4, textW - 56);
+  }
+
+  c.font = `600 30px ${FONT}`;
+  c.textAlign = "left";
+  c.textBaseline = "middle";
+  let x = textX;
+  let y = cardY + amountY + 21;
+  c.fillStyle = INK;
+  if (lead) {
+    c.fillText(lead, x, y, textW);
+    if (oneRow) x += c.measureText(lead).width + space;
+    else y += 44;
+  }
+  if (chipW) {
+    c.fillStyle = BLUE;
+    rounded(c, x, y - 21, chipW, 42, 12);
+    c.fill();
+    c.fillStyle = "#fff";
+    c.fillText(input.amount, x + 11, y + 1);
+    x += chipW + space;
+  }
+  if (rest) {
+    c.fillStyle = INK;
+    c.fillText(rest, x, y, Math.max(1, textX + textW - x));
+  }
+
+  c.textBaseline = "top";
+  c.font = `500 19px ${FONT}`;
+  c.fillStyle = INK;
+  title.forEach((line, index) => c.fillText(line, textX, cardY + titleY + index * 24, textW));
+
+  // Organizer | Disaster Vault, as two columns under a hairline.
+  const lineY = cardY + footY;
+  const half = textW / 2;
+  c.fillStyle = "#e1e4ea";
+  c.fillRect(textX, lineY, textW, 1);
+  c.fillRect(textX + half, lineY + 12, 1, 40);
+  const column = (left: number, label: string, value: string, mark: (cx: number, cy: number) => void) => {
+    c.textAlign = "left";
+    c.textBaseline = "top";
+    c.font = `400 12px ${FONT}`;
+    c.fillStyle = SOFT;
+    c.fillText(label, left, lineY + 12, half - 12);
+    mark(left + 10, lineY + 42);
+    c.textAlign = "left";
+    c.textBaseline = "middle";
+    c.font = `500 14px ${FONT}`;
+    c.fillStyle = INK;
+    c.fillText(value, left + 26, lineY + 43, half - 38);
+  };
+  column(textX, input.organizer.label, input.organizer.name, (cx, cy) => avatar(c, cx, cy, 20, host, initial(input.organizer.name), null));
+  column(textX + half + 12, input.vault.label, input.vault.line, (cx, cy) => shield(c, cx, cy));
   return toBlob(canvas);
 }
 
 // The same canvas, brand and helpers for the other receipt posters (the transfer poster in ./transfer-poster.ts),
 // so every shared receipt is drawn alike.
 export {
-  W as POSTER_WIDTH, H as POSTER_HEIGHT, FONT as POSTER_FONT, MARK as POSTER_MARK, PATTERN as POSTER_PATTERN,
+  W as POSTER_WIDTH, H as POSTER_HEIGHT, avatar as posterAvatar, FONT as POSTER_FONT, MARK as POSTER_MARK, PATTERN as POSTER_PATTERN,
   load as loadPosterImage, rounded as posterRoundRect, wrap as wrapPosterText, toBlob as posterBlob,
 };

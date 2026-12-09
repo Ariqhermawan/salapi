@@ -98,6 +98,8 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-glass-rim: #ffffff29;      /* --glass-rim: the top highlight of every glass control */
   --sl-glass-line: #1717170f;     /* --nav-border: the tab bar's and the pinned bar's edge */
   --sl-nav-fill: #ffffffd9;       /* --nav-fill: the tab bar's glass, 85% white (DESIGN.md "Glass") */
+  --sl-cta-fill: #e2e6eef2;       /* the pinned action bar (Share/Done, Continue): darker than the page so its white button
+                                     stands off it (owner decision 9 Dec 2026); the tab bar keeps --sl-nav-fill */
   --sl-glass-shadow: 0 10px 28px -10px rgb(23 23 23 / 0.22), 0 2px 6px rgb(23 23 23 / 0.06); /* --nav-shadow */
   --sl-card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02); /* --card-shadow: card-shadow/small */
   --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03); /* --xs-shadow */
@@ -158,6 +160,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-glass-rim: #ffffff29;
   --sl-glass-line: #ffffff14;
   --sl-nav-fill: #1c1c1ce0;       /* the card colour at 88% (DESIGN.md "Glass"; scripts/dark-theme.test.mts) */
+  --sl-cta-fill: #0d0d0deb;       /* the pinned action bar: darker than the page, its buttons lighter, as in Light */
   --sl-glass-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
   --sl-card-shadow: 0 1px 1px -0.5px rgb(0 0 0 / 0.24), 0 3px 3px -1.5px rgb(0 0 0 / 0.24), 0 6px 6px -3px rgb(0 0 0 / 0.2), 0 10px 10px -5px rgb(0 0 0 / 0.12); /* card-shadow/small-dark */
   --sl-shadow-sm: 0 1px 2px rgb(10 13 20 / 0.03);
