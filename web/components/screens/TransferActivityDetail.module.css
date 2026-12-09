@@ -48,7 +48,7 @@
 .back:active { scale: .96; }
 .amount { font-size: 36px; line-height: 44px; }
 .native { margin: 2px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.amountPlain { margin-bottom: 12px; padding: 0 20px; text-align: center; }
+.amountPlain { margin-bottom: 8px; padding: 0 20px; text-align: center; }
 .amountPlain .checkCircle { background: var(--sl-success-tint); box-shadow: none; }
 .amountPlain .native { color: var(--sl-sub); }
 .amountPlain .heroLine { color: var(--sl-sub); }
@@ -59,19 +59,23 @@
 .amountPlain .heroMeta { color: var(--sl-sub); }
 .help { margin-left: auto; }
 .help:active { scale: .96; }
-/* A gift's cause in its "To" row: the verified cover, small, and the whole title on as many lines as it takes. */
-.endCover { flex: none; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; background: var(--sl-fill); }
-.endName[data-wrap] > span:first-child { white-space: normal; overflow-wrap: anywhere; }
-/* The split under the route: compact lines that add up to the Total below them. */
-.split { min-height: 0; padding: 3px 0; font-size: 14px; line-height: 20px; }
-.split .label { font-size: 14px; line-height: 20px; }
-.row + .split.split { border-top: 0; }
-.route + .split.split { padding-top: 11px; border-top: 1px solid var(--sl-line); }
-.split + .total { margin-top: 8px; }
-.causeMark { border-radius: 6px; color: var(--sl-primary); background: #476cff1a; }
+/* A gift's receipt is drawn on donate Review's cards (PrototypeDonationScreen.module.css, owner decision 9 Dec 2026):
+   its cause's verified cover is the "To" row's icon, the title takes up to two lines, and the row opens the cause. */
+.causeCover { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; background: var(--sl-fill); }
+.clamp.clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.causeLink { color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }
+.causeLink:active { opacity: .7; }
+.causeLink > svg { flex: none; color: var(--sl-soft); }
+/* Kept to one screen down to 360 × 800: Review's rows a little lower, its group labels and the gaps a little tighter. */
+.line.line { min-height: 52px; padding: 6px 0; }
+.group.group { margin: 8px 4px 4px; }
+.amountPlain + .group.group { margin-top: 0; }
+.links.giftLinks { margin-top: 8px; }
+.stellarLine { position: relative; display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--sl-primary); font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
+.stellarLine::after { content: ''; position: absolute; inset: -8px; }
+.links .stellarLine svg { color: var(--sl-primary); }
 .endMark { color: var(--sl-ink); }
 .endMark svg { width: 16px; height: 16px; }
-.total > span { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--sl-ink); }
 .row > span:last-child:not(.label):not(.participant) { text-align: right; font-variant-numeric: tabular-nums; }
 .note { margin: 8px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 a.row, .links .row { transition: opacity 150ms ease-out; }
@@ -83,7 +87,7 @@ a.row:active { opacity: .7; }
 
 .posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
-@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row, .causeLink { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .endMark { background-color: var(--sl-tint); }

@@ -12,6 +12,7 @@ import * as receiptCopy from "../lib/i18n/activity-receipts.ts";
 import * as moneyCopy from "../lib/i18n/revamp-money.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as transferShare from "../lib/transfer-share.ts";
+import * as causeView from "../lib/cause-v2-view.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 // Renders the actual receipt page (TransferActivityDetail) with real React SSR. Market prices, the
@@ -50,6 +51,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@/components/ui/MediaImg") return { default: (props: { src: string; className?: string; loading?: string; sizes: string }) => React.createElement("img", { "data-media": "", src: props.src, className: props.className, loading: props.loading, sizes: props.sizes }) };
     if (name === "@/lib/wallet-activity") return walletActivity;
     if (name === "@/lib/transfer-share") return transferShare;
+    if (name === "@/lib/cause-v2-view") return causeView;
     if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
     if (name === "./ReceiptPosterSheet") return { default: () => null };
     if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
@@ -74,13 +76,13 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   const words = text(html);
   assert.match(html, /data-receipt-kind="donation"/);
   assert.match(words, /<?Donation/);
-  assert.match(words, /Cause receives 9\.3 XLM/);
-  assert.match(words, /Organizer fee · 5% 0\.5 XLM/);
-  assert.match(words, /Disaster Vault · 1% 0\.1 XLM/);
-  assert.match(words, /Platform fee · 1% 0\.1 XLM/);
-  assert.match(words, /Total 10 XLM/);
-  assert.match(html, /href="\/cause\/v2-4"/);
-  assert.match(words, /View cause/);
+  // Owner decision (9 Dec 2026): Review's cards, each part with its share of the gift under it; no Total (the top
+  // amount is the gift), and the cause's own "To" row opens it.
+  assert.match(words, /From Your wallet To Clean water for Barangay 7 Organizer fee 0\.5 XLM 5% Disaster Vault 0\.1 XLM 1% Platform fee 0\.1 XLM 1% Cause receives 9\.3 XLM 93%/);
+  assert.match(html, /data-receipt-split="cause"/);
+  assert.doesNotMatch(words, /Total|View cause/);
+  assert.match(html, /<a href="\/cause\/v2-4" class="row line causeLink">/);
+  assert.match(html, /<img src="\/prototype-ui\/tile-vault\.png"/, "the vault's tile, as on Review");
   assert.match(words, /View on Stellar/);
   assert.match(html, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/a{64}"/);
   assert.doesNotMatch(words, /Stellar contract|Sent/);
@@ -116,8 +118,7 @@ test("a missing receipt and an unavailable read are different honest states", ()
 test("receipt words follow the language", () => {
   const words = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Air bersih", causeVersion: 2, organizerFeeBps: 0 } }), { locale: "id" }));
   assert.match(words, /Donasi/);
-  assert.match(words, /Diterima galang dana 9\.8 XLM/);
-  assert.match(words, /Bagian penggalang dana · 0% 0 XLM/);
+  assert.match(words, /Bagian penggalang dana 0 XLM 0% Disaster Vault 0\.1 XLM 1% Biaya platform 0\.1 XLM 1% Diterima galang dana 9\.8 XLM 98%/);
 });
 
 test("a plain transfer shares the transfer poster with only the amount, the @username, a consented photo and the date", () => {
@@ -145,7 +146,7 @@ test("an XLM receipt is unchanged: exact XLM with its unit, the split in XLM and
   assert.doesNotMatch(transfer, /\$|≈/, "no quote here (the market read is unavailable in this harness)");
   assert.equal(shared[0].amount, "12.3456789 XLM");
   const gift = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } })));
-  assert.match(gift, /Cause receives 9\.3 XLM.*Total 10 XLM/);
+  assert.match(gift, /Cause receives 9\.3 XLM 93%/);
   assert.match(gift, /−10 XLM/);
 });
 
@@ -179,11 +180,10 @@ test("a USDC Cause donation splits in dollars with the contract's math, and its 
   const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const, organizerFeeBps: 500 };
   const html = render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
   const words = text(html);
-  assert.match(words, /Cause receives \$9\.30/);
-  assert.match(words, /Organizer fee · 5% \$0\.50/);
-  assert.match(words, /Disaster Vault · 1% \$0\.10/);
-  assert.match(words, /Platform fee · 1% \$0\.10/);
-  assert.match(words, /Total \$10\.00/);
+  assert.match(words, /Organizer fee \$0\.50 5% Disaster Vault \$0\.10 1% Platform fee \$0\.10 1% Cause receives \$9\.30 93%/);
+  // Exact, never rounded to Review's cents: a $2.0874 gift with no organizer fee.
+  const exact = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "20874000", context: { ...context, organizerFeeBps: 0 } })));
+  assert.match(exact, /−\$2\.0874 .*Organizer fee \$0\.00 0% Disaster Vault \$0\.020874 1% Platform fee \$0\.020874 1% Cause receives \$2\.045652 98%/);
   assert.doesNotMatch(words, /XLM|USDC|≈/);
   // The same figures as an XLM donation of the same units: one contract, one split.
   const xlm = walletActivity.causeDonationSplit(base({ amountStroops: "100000000", context }));
@@ -236,7 +236,7 @@ test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, i
   const html = text(render(gift, { prices: freshQuote() }));
   assert.match(html, /≈ −\$2\.50/); assert.doesNotMatch(html, /≈ −\$5\.00/, "today's $0.50 quote is not read");
   // 10 XLM worth $2.50 then: the cause's 9.3 XLM is $2.325, toward zero $2.32; 0.5 XLM is $0.125, so $0.12.
-  assert.match(html, /Cause receives ≈ \$2\.32 Organizer fee · 5% ≈ \$0\.12 Disaster Vault · 1% ≈ \$0\.02 Platform fee · 1% ≈ \$0\.02 Total ≈ \$2\.50/,
+  assert.match(html, /Organizer fee ≈ \$0\.12 5% Disaster Vault ≈ \$0\.02 1% Platform fee ≈ \$0\.02 1% Cause receives ≈ \$2\.32 93%/,
     "the split is its share of the dollars at the time");
   assert.doesNotMatch(html, /XLM/, "a USDC viewer sees no XLM amount on a gift receipt");
   // No price from that time: "Value unavailable" on the receipt and its card, no split, and still no XLM.
@@ -246,15 +246,15 @@ test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, i
   assert.match(text(render({ ...gift, usdAtTime: null }, { locale: "id" })), /Nilai tidak tersedia/);
 });
 
-test("a donation receipt's To row shows its cause's verified cover as a thumbnail; without one, or on any other receipt, there is none", () => {
+test("a donation receipt's To row shows its cause's verified cover as the row's icon; without one, or on any other receipt, there is none", () => {
   const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
   const gift = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2 as const, organizerFeeBps: 500 };
   const html = render(base({ context: { ...gift, coverSrc: cover } }));
-  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="endCover" sizes="32px"/><span class="participant"><span class="endLabel">To</span>`));
+  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="causeCover" sizes="40px"/><span class="rowMain"><strong class="clamp">Clean water for Barangay 7</strong>`));
   assert.doesNotMatch(html, /background-image|url\(/);
   for (const plain of [render(base({ context: gift })), render(base({ context: { ...gift, coverSrc: "javascript:alert(1)" } })),
     render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null, coverSrc: cover } as never })),
     render(base({ kind: "payment", counterparty }))]) {
-    assert.doesNotMatch(plain, /endCover|data-media/);
+    assert.doesNotMatch(plain, /causeCover|data-media/);
   }
 });
