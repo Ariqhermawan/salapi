@@ -22,7 +22,6 @@ const copy = {
   sideTo: ["to", "para sa", "ke", "đến"],
   sideFrom: ["from", "mula sa", "dari", "từ"],
   // Receipt titles (the top bar of a receipt).
-  titleTransfer: ["Transfer", "Transfer", "Transfer", "Chuyển tiền"],
   titleDonation: ["Donation", "Donasyon", "Donasi", "Quyên góp"],
   titleVault: ["Vault contribution", "Ambag sa Vault", "Kontribusi Vault", "Đóng góp Vault"],
   titleRoomDeposit: ["Room deposit", "Deposit sa room", "Setoran room", "Tiền góp room"],

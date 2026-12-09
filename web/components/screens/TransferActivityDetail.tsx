@@ -192,27 +192,18 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span>
-    : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
-      : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
-        : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
-          : <span className={styles.endMark} aria-hidden>{other?.handle ? initials(other.handle) : kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={16} /> : <RiUser3Line size={16} />}</span>;
+  const otherPic: ReactNode = receipt.grant && !context ? <span className={review.rowIcon} aria-hidden><RiGift2Line size={20} /></span>
+    : kind === "vault" || context?.type === "disaster-payout" ? <span className={review.rowIcon} aria-hidden><RiSafe2Line size={20} /></span>
+      : context && context.type !== "wallet-withdrawal" ? <span className={review.rowIcon} aria-hidden><RiGroupLine size={20} /></span>
+        : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={40} alt="" />
+          : other?.handle ? <span className={review.person} aria-hidden>{initials(other.handle)}</span>
+            : <span className={review.rowIcon} aria-hidden>{kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={20} /> : <RiUser3Line size={20} />}</span>;
   const otherEnd: End = { name: peer, pic: otherPic };
   const selfEnd: End = {
     name: me, you: Boolean(self?.handle),
-    pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={32} alt="" />
-      : <span className={styles.endMark} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={16} />}</span>,
+    pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={40} alt="" />
+      : <span className={review.person} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={20} />}</span>,
   };
-
-  function end(side: "from" | "to", value: End) {
-    return <div className={`${styles.row} ${styles.end}`}>
-      {value.pic}
-      <span className={styles.participant}>
-        <span className={styles.endLabel}>{t(side)}</span>
-        <span className={styles.endName}><span>{value.name}</span>{value.you && <span className={styles.you}>{t("you")}</span>}</span>
-      </span>
-    </div>;
-  }
 
   // A plain transfer, sent or received, shares its own poster with the sender's invite link: never this receipt's
   // address, hash or a public receipt page (TransferShareSheet).
@@ -244,19 +235,32 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       : <span className={review.rowIcon} aria-hidden><CategoryMark category={context?.category} /></span>}
     <span className={review.rowMain}><small className={styles.side}>{t("to")}</small><strong className={styles.clamp}>{peer}</strong></span>
   </>;
+  // Every receipt's From and To are two cards with the arrow on the gap (owner decisions, 9-10 Dec 2026: mockups R3
+  // for a gift, A for the other kinds).
+  const endCard = (side: "from" | "to", value: End) => <section className={review.breakdown}><div className={row}>
+    {value.pic}
+    <span className={review.rowMain}><small className={styles.side}>{t(side)}</small>
+      <span className={review.rowName}><strong>{value.name}</strong>{value.you ? <span className={styles.you}>{t("you")}</span> : null}</span></span>
+  </div></section>;
+  const route = (from: ReactNode, to: ReactNode) => <div className={styles.route}>
+    {from}<span className={styles.routeArrow} aria-hidden><span><RiArrowDownLine size={14} /></span></span>{to}
+  </div>;
+  // The other side's wallet, a contract routing ID and the Receipt ID, with View on Stellar under its label: one card, so
+  // every receipt keeps to one screen. The organizer's view of an Anonymous tip shows no transaction to look the tipper
+  // up by (the tipper's own receipt keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous.
+  const walletLabel = t(incoming ? "senderWallet" : "recipientWallet");
+  const ids = hiddenTipper && receipt.counterpartyMuxedId === undefined ? null : <section className={`${styles.rows} ${styles.ids}`}>
+    {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={walletLabel} value={receipt.counterparty}
+      copyLabel={t("copy", { what: walletLabel.toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+    {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
+      value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+    {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")}
+      below={<a className={styles.stellarLine} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={16} aria-hidden /></a>} /> : null}
+  </section>;
   const giftCards = <>
-    <div className={styles.giftRoute}>
-      <section className={review.breakdown}><div className={row}>
-        {pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={40} alt="" />
-          : <span className={review.person} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={20} />}</span>}
-        <span className={review.rowMain}><small className={styles.side}>{t("from")}</small>
-          <span className={review.rowName}><strong>{me}</strong>{self?.handle ? <span className={styles.you}>{t("you")}</span> : null}</span></span>
-      </div></section>
-      <span className={styles.giftArrow} aria-hidden><span><RiArrowDownLine size={14} /></span></span>
-      <section className={review.breakdown}>{purposeHref
-        ? <Link href={purposeHref} className={`${row} ${styles.causeLink}`} aria-label={`${t("viewCause")}: ${peer}`}>{causeBody}<RiArrowRightSLine size={20} aria-hidden /></Link>
-        : <div className={row}>{causeBody}</div>}</section>
-    </div>
+    {route(endCard("from", selfEnd), <section className={review.breakdown}>{purposeHref
+      ? <Link href={purposeHref} className={`${row} ${styles.causeLink}`} aria-label={`${t("viewCause")}: ${peer}`}>{causeBody}<RiArrowRightSLine size={20} aria-hidden /></Link>
+      : <div className={row}>{causeBody}</div>}</section>)}
     {split ? <>
       <section className={review.breakdown}>
         <div className={row} data-receipt-split="organizer"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
@@ -281,11 +285,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         {infoButton("cause", c("What does the cause receive?"))}
       </div></section>
     </> : null}
-    {/* Receipt ID, with View on Stellar under its label: one row, so the receipt keeps to one screen. */}
-    <section className={`${styles.rows} ${styles.links} ${styles.giftLinks}`}>
-      <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")}
-        below={<a className={styles.stellarLine} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={16} aria-hidden /></a>} />
-    </section>
+    {ids}
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
   </>;
 
@@ -306,48 +306,29 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
   </svg>;
 
-  // Owner decisions (9-10 Dec 2026): every receipt fits one screen with its pinned bar. A gift opens on a blue card (the
-  // owner's mockup R3, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
-  // popping in, drawing itself and sending out two rings, once; then the amount, with a USDC chip when the gift was
-  // USDC ("$" is one USDC), and one "Confirmed · date" pill. Its cause is named once, in its "To" card. The other kinds
-  // keep the check beside the amount.
+  // Owner decisions (9-10 Dec 2026): every receipt fits one screen with its pinned bar and opens on the same blue card
+  // (mockups R3 and A, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
+  // popping in, drawing itself and sending out two rings, once; then the amount, with a USDC chip when it moved USDC
+  // ("$" is one USDC), and one "Confirmed · date" pill. The other side is named once, in its From or To card.
   return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}>
     {header}
-    {gift ? <section className={styles.giftHero} aria-label={m("Amount")}>
-      <div className={styles.giftTop}>
+    <section className={styles.hero} aria-label={m("Amount")}>
+      <div className={styles.heroTop}>
         <span className={styles.testnet}>Testnet</span>
         <span className={styles.badge} aria-hidden><span className={styles.ring} /><span className={styles.ring} /><span className={styles.badgeCheck}>{checkMark}</span></span>
         <span className={styles.stellarMark} role="img" aria-label="Stellar" />
       </div>
-      <div className={styles.giftAmount}>{amount}{receipt.asset.code === "USDC" ? <span className={styles.assetChip} data-receipt-asset="USDC">USDC</span> : null}</div>
+      <div className={styles.heroAmount}>{amount}{receipt.asset.code === "USDC" ? <span className={styles.assetChip} data-receipt-asset="USDC">USDC</span> : null}</div>
       {amountNotes}
-      <p className={styles.giftStatus}>{t("confirmed")}<span aria-hidden>·</span><time dateTime={receipt.createdAt}>{date}</time></p>
-    </section> : <section className={styles.hero} aria-label={m("Amount")}>
-      <div className={styles.amountRow}><div className={styles.checkCircle} aria-hidden>{checkMark}</div>{amount}</div>
-      {amountNotes}
-      <p className={styles.heroLine}>{peer}</p>
-      <p className={styles.heroMeta}><span className={styles.confirmed}>{t("confirmed")}</span><time dateTime={receipt.createdAt}>{date}</time></p>
-    </section>}
+      <p className={styles.status}>{t("confirmed")}<span aria-hidden>·</span><time dateTime={receipt.createdAt}>{date}</time></p>
+    </section>
     {gift ? giftCards : <>
-    <section className={styles.rows} aria-label={t("receipt")}>
-      <div className={styles.route}>
-        {incoming ? end("from", otherEnd) : end("from", selfEnd)}
-        <span className={styles.routeArrow} aria-hidden><RiArrowDownLine size={14} /></span>
-        {incoming ? end("to", selfEnd) : end("to", otherEnd)}
-      </div>
-      {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
-        copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
-        value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      {/* The organizer's view of an Anonymous tip shows no transaction to look the tipper up by (the tipper's own receipt
-          keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous. */}
-      {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-    </section>
-    {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
-    <section className={`${styles.rows} ${styles.links}`}>
-      {about ? <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link> : null}
-      {!hiddenTipper ? <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
-    </section>
+      {incoming ? route(endCard("from", otherEnd), endCard("to", selfEnd)) : route(endCard("from", selfEnd), endCard("to", otherEnd))}
+      {ids}
+      {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
+      {about ? <section className={`${styles.rows} ${styles.links}`}>
+        <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link>
+      </section> : null}
     </>}
     {gift && context ? <ReceiptPosterSheet open={sharing === "poster"} onClose={() => setSharing(null)} onToast={showToast}
       fileName={`salapi-${context.causeVersion ? `v${context.causeVersion}-` : ""}${context.referenceId ?? "cause"}.png`}

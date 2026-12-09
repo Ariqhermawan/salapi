@@ -30,7 +30,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -92,10 +92,10 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   assert.doesNotMatch(words, /Stellar contract|Sent/);
   // Owner decisions (9-10 Dec 2026): mockup R3 on Home's balance card (Testnet, the animated check, the Stellar mark),
   // an arrow from From to To, and Review's info button on every part of the split, opening Review's own sheets.
-  assert.ok(html.includes('<section class="giftHero" aria-label="Amount"><div class="giftTop"><span class="testnet">Testnet</span><span class="badge" aria-hidden="true">'));
+  assert.ok(html.includes('<section class="hero" aria-label="Amount"><div class="heroTop"><span class="testnet">Testnet</span><span class="badge" aria-hidden="true">'));
   assert.ok(html.includes('<span class="stellarMark" role="img" aria-label="Stellar"></span>'));
   assert.doesNotMatch(html, /data-receipt-asset/, "an XLM gift's unit is in its amount");
-  assert.ok(html.includes('</section><span class="giftArrow" aria-hidden="true">'), "the arrow sits between From and To");
+  assert.ok(html.includes('</section><span class="routeArrow" aria-hidden="true">'), "the arrow sits between From and To");
   assert.deepEqual([...html.matchAll(/aria-label="([^"]+)" aria-haspopup="dialog"/g)].map(match => match[1]),
     ["What is the organizer fee?", "What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]);
   let info: Record<string, unknown> | undefined;
@@ -126,7 +126,8 @@ test("Vault, room and withdrawal receipts take their own titles and links; a tra
   assert.match(room, /href="\/arisan\/9"/);
   assert.match(text(render(base({ kind: "payment", counterparty, context: { type: "wallet-withdrawal", referenceId: null, title: null } }))), /Withdrawal/);
   const transfer = render(base({ kind: "payment", counterparty }));
-  assert.match(text(transfer), /Transfer.*Recipient wallet/);
+  assert.match(text(transfer), /Sent.*Recipient wallet/);
+  assert.match(text(render(base({ kind: "payment", counterparty, direction: "received" }))), /Received.*Sender wallet/);
 });
 
 test("a missing receipt and an unavailable read are different honest states", () => {
@@ -177,7 +178,9 @@ test("a USDC receipt is exact dollars: every unit, no unit after it, no ≈ and 
   const transfer = render(base({ ...usdc, counterparty, kind: "payment", direction: "received", amountStroops: "123456789" }),
     { identities, share: props => shared.push(props) });
   assert.match(text(transfer), /\+\$12\.3456789/);
-  assert.doesNotMatch(text(transfer), /USDC|XLM|≈/, "the amount is dollars; the fee is not shown on this page");
+  assert.ok(transfer.includes('<span class="assetChip" data-receipt-asset="USDC">USDC</span>'), "the card says the dollars are USDC");
+  assert.equal(text(transfer).match(/USDC/g)?.length, 1, "USDC is named once, by the card's chip");
+  assert.doesNotMatch(text(transfer), /XLM|≈/, "the amount is dollars; the fee is not shown on this page");
   assert.equal(shared[0].amount, "$12.34", "the transfer poster is formatUsdcList (toward zero), never \"12.3456789 USDC\"");
   // The withdrawal and faucet rows people already have ([C30]).
   assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, amountStroops: "102500000", context: { type: "wallet-withdrawal", referenceId: null, title: null } }))),
@@ -289,4 +292,23 @@ test("a receipt never scrolls: the bar's room is counted once, tighter on shorte
   assert.match(tsx, /^const DOCK_ROOM = 88;$/m, "the component's room is the stylesheet's 88 px");
   for (const height of [843, 799, 729]) assert.ok(css.includes(`@media (max-height: ${height}px) {`), `a tier below ${height + 1} px`);
   assert.match(tsx, /setProperty\("--fit", String\(Math\.max\(0\.8,/, "never drawn under 80%");
+});
+
+test("every receipt opens on the gift's blue card, and a plain transfer reads Received or Sent with From and To as two cards (owner, mockup A)", () => {
+  const identities = [{ address: counterparty, handle: "imam", photoUrl: null }];
+  const sent = render(base({ kind: "payment", counterparty }), { identities });
+  const received = render(base({ kind: "payment", counterparty, direction: "received" }), { identities });
+  for (const html of [sent, received, render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } }))]) {
+    assert.ok(html.includes('<section class="hero" aria-label="Amount"><div class="heroTop"><span class="testnet">Testnet</span><span class="badge" aria-hidden="true">'));
+    assert.ok(html.includes('<span class="stellarMark" role="img" aria-label="Stellar"></span>'));
+    assert.ok(html.includes('</section><span class="routeArrow" aria-hidden="true">'), "the arrow sits between From and To");
+    assert.doesNotMatch(html, /data-receipt-asset/, "an XLM movement keeps its unit in the amount");
+  }
+  assert.match(text(sent), /^ Sent Testnet −10 XLM Confirmed · .* From Your wallet IM To @imam Recipient wallet .* Receipt ID View on Stellar .* Send again $/);
+  assert.match(text(received), /^ Received Testnet \+10 XLM Confirmed · .* IM From @imam To Your wallet Sender wallet .* Receipt ID View on Stellar .* Send to @imam $/);
+  assert.equal(sent.match(/View on Stellar/g)?.length, 1, "View on Stellar sits once, under the Receipt ID");
+  for (const [locale, words] of [["id", ["Diterima", "Terkirim"]], ["tl", ["Natanggap", "Ipinadala"]], ["vi", ["Đã nhận", "Đã gửi"]]] as const) {
+    assert.ok(text(render(base({ kind: "payment", counterparty, direction: "received" }), { locale })).startsWith(` ${words[0]} `), locale);
+    assert.ok(text(render(base({ kind: "payment", counterparty }), { locale })).startsWith(` ${words[1]} `), locale);
+  }
 });
