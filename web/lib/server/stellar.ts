@@ -106,6 +106,13 @@ export function prewarmSubmission(): void {
     import("@/lib/server/networkFeeSponsor").then(policy => policy.warmSponsorBalance(sponsor.publicKey), () => {});
 }
 
+/** While fees are sponsored, a review starts the network base reserve read the sponsor check keeps for an hour
+ *  (lib/server/networkFeeSponsor.ts), so the Confirm after it rarely waits on Horizon for it. */
+function warmSponsorBaseReserve(): void {
+  if (networkFeeSponsor().state !== "on") return;
+  import("@/lib/server/networkFeeSponsor").then(policy => policy.warmBaseReserve()).catch(() => {});
+}
+
 const CONFIRMATION_TTL_SECONDS = 120;
 
 export type PreparedContractCall = {
@@ -326,6 +333,7 @@ export async function prepareContractCallsAs(
     || !Array.isArray(calls) || calls.length < 1 || calls.length > 5
     || calls.some(call => !call || !/^[a-z][a-z0-9_]{0,31}$/.test(call.method) || !Array.isArray(call.args)))
     throw new Error("The transaction request is invalid.");
+  warmSponsorBaseReserve();
   const srv = server();
   const network = await srv.getNetwork();
   if (network.passphrase !== Networks.TESTNET)

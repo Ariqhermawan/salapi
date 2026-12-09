@@ -78,6 +78,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
     authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.policy ?? { ok: true }; },
     feeBumpHashForInner: async (hash: string) => options.outerFor?.[hash] ?? null,
     warmSponsorBalance: (sponsorPublic: string) => { warms.push(sponsorPublic); },
+    warmBaseReserve: () => { warms.push("base reserve"); },
   };
   const dependencies: Record<string, unknown> = {
     "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
@@ -283,25 +284,36 @@ type PolicyApi = {
   feeBumpHashForInner(hash: string): Promise<string | null>;
   warmSponsorBalance(sponsorPublic: string, now?: () => number): void;
 };
-function policySetup(options: { native?: string; numSponsoring?: number; rpc?: { data?: unknown; error?: unknown }; horizonDown?: boolean; record?: unknown } = {}) {
+/** The sponsor's account entry as getLedgerEntries answers it. */
+const accountEntryXdr = (account: Keypair, native: string, numSponsoring: number, sellingStroops = 0n) => xdr.LedgerEntryData.fromXdrObject({
+  type: 0, account: { accountId: { type: 0, ed25519: account.rawPublicKey() }, balance: money.nativeBalanceToStroops(native)!, seqNum: 1n,
+    numSubEntries: 0, inflationDest: null, flags: 0, homeDomain: "", thresholds: new Uint8Array([1, 0, 0, 0]), signers: [],
+    ext: { v: 1, v1: { liabilities: { buying: 0n, selling: sellingStroops },
+      ext: { v: 2, v2: { numSponsored: 0, numSponsoring, signerSponsoringIDs: [], ext: { v: 0 } } } } } },
+} as never).toXDR("base64");
+function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const requests: string[] = [];
   const sandboxModule = { exports: {} as PolicyApi };
-  runInNewContext(compile("../lib/server/networkFeeSponsor.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortSignal,
+  runInNewContext(compile("../lib/server/networkFeeSponsor.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortSignal, Buffer,
     process: { env: {} },
-    fetch: async (url: string) => {
-      requests.push(url);
-      if (options.horizonDown) return { ok: false, json: async () => ({}) };
+    fetch: async (url: string, init?: { method?: string; body?: string }) => {
+      // An RPC read is named by its method (its URL is the RPC's own), a Horizon read by its URL.
+      const method = init?.method === "POST" ? JSON.parse(init.body ?? "{}").method as string : null;
+      requests.push(method ? `rpc:${method}` : url);
+      if (options.readsDown) return { ok: false, json: async () => ({}) };
       // The balance as it is when the read starts (a warmed read is started before the check uses it).
       const native = options.native ?? "1000.0000000";
-      if (url.includes("/accounts/")) return { ok: true, json: async () => ({ account_id: sponsor.publicKey(), subentry_count: 0,
-        num_sponsoring: options.numSponsoring ?? 0, num_sponsored: 0,
-        balances: [{ asset_type: "native", balance: native, selling_liabilities: "0.0000000" }] }) };
+      if (method === "getLedgerEntries") return { ok: true, json: async () => ({ jsonrpc: "2.0", id: 1, result: { latestLedger: 100,
+        entries: [{ key: "", xdr: accountEntryXdr(options.entryOf ?? sponsor, native, options.numSponsoring ?? 0, options.sellingStroops), lastModifiedLedgerSeq: 99 }] } }) };
       if (url.includes("/transactions/")) return { ok: true, json: async () => options.record ?? {} };
-      return { ok: true, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] } }) };
+      if (url.endsWith("/ledgers?order=desc&limit=1"))
+        return { ok: true, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: options.baseReserve ?? 5_000_000 }] } }) };
+      throw new Error(`Unexpected read: ${url}`);
     },
     require(name: string) {
       if (name === "server-only") return {};
+      if (name === "@stellar/stellar-sdk") return sdk;
       if (name === "@/lib/available-balance") return availableBalance;
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
         rpcCalls.push({ name: fn, args }); return { data: options.rpc?.data ?? "reserved", error: options.rpc?.error ?? null };
@@ -344,7 +356,16 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   const carrying = policySetup({ native: "12.0000000", numSponsoring: 4 });
   assert.deepEqual(await carrying.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "sponsor_low" });
   assert.equal(carrying.rpcCalls.length, 0, "a sponsor below its floor records nothing");
-  const down = policySetup({ horizonDown: true });
+  // So do its selling liabilities: 11 XLM less 1 XLM selling leaves 10, under the 10 XLM floor plus the fee.
+  assert.deepEqual(await policySetup({ native: "12.0000000", sellingStroops: 10_000_000n }).api.authorizeSponsoredEnvelope(envelope(), policy),
+    { ok: false, reason: "sponsor_low" });
+  // The sponsor's account is read live from the ledger through the RPC; the network's base reserve comes from Horizon.
+  assert.deepEqual(ok.requests.sort(), ["https://horizon-testnet.stellar.org/ledgers?order=desc&limit=1", "rpc:getLedgerEntries"]);
+  // An entry that is not the sponsor's is never counted as its balance.
+  const wrong = policySetup({ entryOf: other });
+  assert.deepEqual(await wrong.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "unavailable" });
+  assert.equal(wrong.rpcCalls.length, 0);
+  const down = policySetup({ readsDown: true });
   assert.deepEqual(await down.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "unavailable" });
   assert.equal(down.rpcCalls.length, 0);
   for (const bad of [envelope({ walletAddress: sponsor.publicKey() }), envelope({ outerHash: "zz" }), envelope({ feeStroops: 0n }),
@@ -357,10 +378,10 @@ test("policy: the envelope is recorded under the daily limit only when the spons
 
 test("policy: a warmed sponsor read stands in once, for that sponsor, at most 5 s old; otherwise the check reads live", async () => {
   const policy = { dailyLimit: 3, minXlmStroops: 100_000_000n };
-  const options: { native?: string; horizonDown?: boolean } = { native: "1000.0000000" };
+  const options: { native?: string; readsDown?: boolean } = { native: "1000.0000000" };
   const run = policySetup(options);
   let clock = 1_000_000; const now = () => clock;
-  const accountReads = () => run.requests.filter(url => url.includes("/accounts/")).length;
+  const accountReads = () => run.requests.filter(read => read === "rpc:getLedgerEntries").length;
   // Warmed at 1,000 XLM, then the sponsor drops below its floor: within 5 s the warmed read decides, and only once.
   run.api.warmSponsorBalance(sponsor.publicKey(), now);
   options.native = "5.0000000"; clock += 5_000;
@@ -378,9 +399,32 @@ test("policy: a warmed sponsor read stands in once, for that sponsor, at most 5 
   options.native = "5.0000000";
   assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
   // A warmed read that failed is made again, live.
-  options.horizonDown = true; run.api.warmSponsorBalance(sponsor.publicKey(), now);
-  options.horizonDown = false; options.native = "1000.0000000";
+  options.readsDown = true; run.api.warmSponsorBalance(sponsor.publicKey(), now);
+  options.readsDown = false; options.native = "1000.0000000";
   assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: true });
+});
+
+test("policy: the base reserve is read once an hour (a failed read is not kept); the sponsor's account on every check", async () => {
+  const policy = { dailyLimit: 3, minXlmStroops: 100_000_000n };
+  const options: { native?: string; baseReserve?: number; readsDown?: boolean } = { native: "1000.0000000" };
+  const run = policySetup(options);
+  let clock = 1_000_000; const now = () => clock;
+  const reads = (kind: string) => run.requests.filter(read => read.includes(kind)).length;
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: true });
+  options.native = "5.0000000"; clock += 60 * 60_000;
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
+  assert.deepEqual([reads("getLedgerEntries"), reads("/ledgers")], [2, 1], "the balance is live; the base reserve is kept for an hour");
+  // Past the hour the base reserve is read again, and decides: 13 XLM less two 0.5 XLM reserves (12 XLM) would clear the
+  // 10 XLM floor; at the new 2.5 XLM reserve only 8 XLM is left.
+  options.native = "13.0000000"; options.baseReserve = 25_000_000; clock += 1;
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
+  assert.equal(reads("/ledgers"), 2);
+  // A failed base reserve read refuses the check and is made again on the next one.
+  const failing = policySetup({ readsDown: true });
+  assert.deepEqual(await failing.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "unavailable" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(await failing.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "unavailable" });
+  assert.equal(failing.requests.filter(read => read.includes("/ledgers")).length, 2);
 });
 
 test("prewarm: off loads no policy and warms only the network read; on also warms the sponsor; each is used once", async () => {
@@ -397,6 +441,10 @@ test("prewarm: off loads no policy and warms only the network read; on also warm
   on.api.prewarmSubmission();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(on.warms, [sponsor.publicKey()]);
+  // A review (Prepare) starts the base reserve read the Confirm's sponsor check keeps; off, nothing is loaded.
+  await prepared(on.api);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(on.warms, [sponsor.publicKey(), "base reserve"]);
 });
 
 test("policy: Horizon maps an inner hash to its fee-bump, and only a real fee-bump record counts", async () => {
@@ -405,7 +453,7 @@ test("policy: Horizon maps an inner hash to its fee-bump, and only a real fee-bu
   assert.equal(await found.api.feeBumpHashForInner(inner), outer);
   assert.equal(await policySetup({ record: { hash: inner } }).api.feeBumpHashForInner(inner), null);
   assert.equal(await policySetup({ record: { fee_bump_transaction: { hash: outer }, inner_transaction: { hash: "0".repeat(64) } } }).api.feeBumpHashForInner(inner), null);
-  assert.equal(await policySetup({ horizonDown: true }).api.feeBumpHashForInner(inner), null);
+  assert.equal(await policySetup({ readsDown: true }).api.feeBumpHashForInner(inner), null);
   const invalid = policySetup();
   assert.equal(await invalid.api.feeBumpHashForInner("not-a-hash"), null); assert.equal(invalid.requests.length, 0);
 });
