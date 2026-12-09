@@ -103,7 +103,11 @@
     "gclid", "gbraid", "wbraid", "fbclid", "twclid"];
   const campaign = new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) => campaignKeys.includes(key))).toString();
   const withCampaign = (path) => (campaign ? `${path}${path.includes("?") ? "&" : "?"}${campaign}` : path);
-  const appHref = (screen = "") => `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
+  // A phone or tablet (a touch screen) opens the app itself, full screen, at the screen the link names (owner,
+  // 10 Dec 2026): the phone picture and this page's bar are for a computer. The app's own frame uses the same test
+  // (app/globals.css, pointer: coarse).
+  const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  const appHref = (screen = "") => handheld ? withCampaign(screen && screen !== "/app" ? screen : "/app") : `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
   document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
   document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
   document.querySelectorAll("[data-leave]").forEach((link) => {
@@ -147,7 +151,7 @@
   }
   const frameSrc = frame?.dataset.src || "/app";
   let frameReady = Promise.resolve();
-  if (frame && appPage) {
+  if (frame && appPage && !handheld) {
     frame.addEventListener("load", watchFrame);
     // One load, at the screen the address names (the HTML carries no src, so nothing is loaded and then cancelled).
     // The veil lifts as soon as the app's own screen is drawn inside the frame (its styled shell: the scroll area with
@@ -170,7 +174,7 @@
     });
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
     setInterval(() => { if (!document.hidden) followFrame(); }, 1000);
-  } else if (frame) {
+  } else if (frame && !appPage) {
     // The hero shows the phone only from 640 px wide; a phone never loads the app behind a hidden picture.
     const wide = window.matchMedia("(min-width: 640px)");
     const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = withCampaign(frameSrc); };
@@ -183,6 +187,8 @@
   })();
   setLanguage(savedLanguage ?? browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]));
   setPageTab();
+  // A shared phone-page link on a phone or tablet goes on to the app itself; the veil stays up until it opens.
+  if (appPage && handheld) { location.replace(withCampaign(appRouteFromHash())); return; }
 
   document.querySelectorAll("[data-language]").forEach((button) => {
     button.addEventListener("click", () => setLanguage(button.dataset.language, true));
@@ -261,9 +267,11 @@
     if (!veil) return location.assign(href);
     const at = Date.now();
     const next = new URL(href, location.href);
-    const way = next.searchParams.get("view") === "app" ? "in" : "out";
+    // The app itself (from a phone or tablet) opens at once under the veil and never comes back through this page's.
+    const away = next.pathname !== location.pathname;
+    const way = away || next.searchParams.get("view") === "app" ? "in" : "out";
     const floor = floorFor(way);
-    try { sessionStorage.setItem(veilKey, `${at} ${floor} ${way}`); } catch {}
+    if (!away) try { sessionStorage.setItem(veilKey, `${at} ${floor} ${way}`); } catch {}
     pressed?.setAttribute("data-pressed", "");
     root.setAttribute("data-lp-leaving", "");
     veil.style.setProperty("--t", "0ms");
@@ -272,7 +280,7 @@
     void veil.offsetWidth;
     veil.dataset.play = way;
     veil.dataset.state = "on";
-    setTimeout(() => location.assign(href), isReduced() ? 0 : LEAVE_MS);
+    setTimeout(() => location.assign(href), isReduced() || away ? 0 : LEAVE_MS);
   }
   function plainClick(event) {
     return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

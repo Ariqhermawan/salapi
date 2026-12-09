@@ -199,21 +199,26 @@ test("the tab bar warms Donate after Home settles, so a tap shows its screen whi
   await expect(page.getByTestId("causes-loading")).toHaveCount(0);
 });
 
-test("Try the App: the phone page's veil lifts on the app's own screen while its data is still loading", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await quotes(page);
-  const catalog = held();
-  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
-  await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
-  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
-  await page.goto("/landing?view=app");
-  // The veil does not wait for the frame's every script and image, nor for the app's Testnet reads.
-  await expect(page.locator("#lp-veil")).toHaveAttribute("data-state", "off", { timeout: 15_000 });
-  const app = page.frameLocator("iframe.live-app");
-  await expect(app.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-  await expect(app.getByTestId("home-cause-picks-loading")).toBeVisible();
-  await catalog.release();
-  await expect(app.getByTestId("home-cause-pick").first()).toBeVisible();
+test.describe("the landing's phone page on a computer", () => {
+  // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("Try the App: the phone page's veil lifts on the app's own screen while its data is still loading", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await quotes(page);
+    const catalog = held();
+    await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+    await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
+    await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+    await page.goto("/landing?view=app");
+    // The veil does not wait for the frame's every script and image, nor for the app's Testnet reads.
+    await expect(page.locator("#lp-veil")).toHaveAttribute("data-state", "off", { timeout: 15_000 });
+    const app = page.frameLocator("iframe.live-app");
+    await expect(app.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+    await expect(app.getByTestId("home-cause-picks-loading")).toBeVisible();
+    await catalog.release();
+    await expect(app.getByTestId("home-cause-pick").first()).toBeVisible();
+  });
 });
 
 test("a cause page renders its record at once and its streamed Activity section exactly once", async ({ page }) => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const landingUrl = new URL("../public/landing/index.html", import.meta.url);
@@ -108,4 +108,30 @@ test("the production page uses the prototype's landing artwork and mark", () => 
     assert.ok(existsSync(new URL(`../public/landing/${asset}`, import.meta.url)), `missing ${asset}`);
   }
   assert.match(css, /hand-blue\.webp/);
+});
+
+// Owner, 10 Dec 2026 (iPad Safari and Android Chrome): Try the App drew the app inside a phone on an iPad and under the
+// landing's bar on a phone. A touch screen (pointer: coarse) opens the app itself, full screen; the drawn phone and the
+// phone page are for a computer. The landing and the app's own frame use the same test.
+test("a phone or tablet opens the app itself, full screen, and only a computer draws the phone", () => {
+  assert.ok(js.includes('const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;'));
+  assert.match(js, /const appHref = \(screen = ""\) => handheld \? withCampaign\(/);
+  assert.match(js, /if \(appPage && handheld\) \{ location\.replace\(withCampaign\(appRouteFromHash\(\)\)\); return; \}/);
+  assert.match(js, /if \(frame && appPage && !handheld\) \{/);
+  const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(app, /@media\(min-width:640px\) and \(pointer:fine\) \{\n {2}\.sl-shell-preview \{/);
+  assert.match(app, /@media\(max-width:639px\),\(pointer:coarse\) \{\n {2}\.sl-marketing \{ display:none; \}/);
+  assert.doesNotMatch(app, /@media\(min-width:640px\) \{\n {2}\.sl-shell-preview/);
+  // Every rule made for the drawn phone (a lifted bar, Home's padding) asks for the same fine pointer.
+  const bare: string[] = [];
+  const walk = (dir: URL) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+      if (entry.isDirectory()) walk(url);
+      else if (entry.name.endsWith(".css") && /@media ?\(min-width: ?640px\) ?\{/.test(readFileSync(url, "utf8"))) bare.push(entry.name);
+    }
+  };
+  walk(new URL("../app/", import.meta.url));
+  walk(new URL("../components/", import.meta.url));
+  assert.deepEqual(bare, []);
 });

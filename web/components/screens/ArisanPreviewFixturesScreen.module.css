@@ -28,4 +28,4 @@
 [data-theme="dark"] .invite,[data-theme="dark"] .details > div { background: #25262b; }
 [data-theme="dark"] .gateReady { background: #1b3023; color: #79d49b; }
 [data-theme="dark"] .gateBlocked { background: #382e18; color: #f4c25e; }
-@media (min-width: 640px) { .screen { padding-top: 26px; } .header { padding: 22px; } .header h1 { font-size: 27px; } .grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (min-width: 640px) and (pointer:fine) { .screen { padding-top: 26px; } .header { padding: 22px; } .header h1 { font-size: 27px; } .grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
