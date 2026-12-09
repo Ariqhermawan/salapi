@@ -79,7 +79,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
  * holds the transaction built for the account's next sequence; Confirm sends exactly that transaction, once. Any other
  * transaction from the account (the username registration) uses that sequence, and the held one is then refused.
  */
-function stellarAccount() {
+function stellarAccount(receipt: Record<string, unknown> = {}) {
   const state = { sequence: 0, prepared: 1, intents: new Map<string, number>([[INTENT, 1]]), cancelled: [] as string[], sent: [] as string[] };
   return {
     state,
@@ -98,7 +98,7 @@ function stellarAccount() {
       if (sequence !== state.sequence + 1) return { ok: false, pending: false, hash: TX, link: `https://stellar.expert/explorer/testnet/tx/${TX}`,
         error: "Stellar Testnet did not accept this transaction." };
       state.sequence += 1;
-      return { ok: true, hash: TX };
+      return { ...receipt, ok: true, hash: TX };
     },
     cancel(intentId: string) { state.intents.delete(intentId); state.cancelled.push(intentId); },
   };
@@ -108,7 +108,8 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
-  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null } = {}) {
+  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
+  check = null as ((hash: string) => Promise<unknown>) | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -136,7 +137,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
     },
   };
-  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[] };
+  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0 };
   if (step === "review") session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt: expiry() }));
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
@@ -161,8 +162,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/app/cause-v2-actions") return {
         async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
         // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
-        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
-          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }),
+        causeV2CheckOperation: async (hash: string) => { calls.checks++; return check ? check(hash) : ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }); },
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd); return account.prepare(amountUsd, prepareResult); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
         async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); return account.confirm(String(args[0])); },
@@ -752,6 +753,53 @@ test("the share card and its caption name a seeded cause in the donor's language
   // English keeps the on-chain title.
   const english = review({ locale: "en", step: "success", cause: seeded });
   assert.ok(text((await english.settle()).find(node => node.type === "figcaption")).includes(seeded.title));
+});
+
+/** What Confirm answers for a confirmed gift (cause-v2-actions): the receipt it recorded, then the hash and link. */
+const CONFIRMED = { campaignId: "4", title: "Roofs for Bantayan", action: "donate", amountUsd: "10.00", grossStroops: "400000000",
+  vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000", transactionHash: TX };
+const KEPT = `salapi.cause-v2-donation-receipt.${TX}.v1`;
+const status = (all: Node[]) => text(all.find(node => node.props["data-testid"] === "cause-v2-donation-status"));
+
+test("Success shows Confirm's own receipt at once, named as on Review, while the status read runs behind it", async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
+  await ui.confirm();
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX } });
+  // C2: Review's button stays busy until Success replaces it, so a second tap cannot send the used intent.
+  const left = ui.confirmButton(await ui.settle());
+  assert.equal(left?.props.disabled, true);
+  assert.equal(text(left), "Confirming…");
+  // Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
+  const read = deferred<unknown>();
+  const success = review({ handle: new Promise<string | null>(() => {}), step: "success", session, check: () => read.promise });
+  let all = await success.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(session.map.has(KEPT), false, "read once: a reload waits for the status read");
+  assert.equal(success.calls.checks, 1, "the status read still runs");
+  // Quiet: an answer that is not a confirmed receipt never takes Thank you away.
+  read.resolve({ ok: false, pending: true, error: "Still settling." });
+  all = await success.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.doesNotMatch(status(all), /Still settling|Checking/);
+});
+
+for (const [label, owner, cause] of [
+  ["another account", OTHER_OWNER, null],
+  ["another cause with the same number", OWNER, { routeId: "v3-4", id: "4", title: "Roofs for Bantayan" }],
+] as const) test(`a receipt kept for ${label} is not shown: Success waits for the status read as before`, async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
+  await ui.confirm();
+  const read = deferred<unknown>();
+  const success = review({ handle: "rina_p", step: "success", session, owner, cause, check: () => read.promise });
+  let all = await success.settle();
+  assert.match(status(all), /Checking donation/);
+  assert.doesNotMatch(status(all), /Thank you/);
+  read.resolve({ ok: true, routeId: cause?.routeId ?? "v2-4", receipt: { ...CONFIRMED, campaignId: "4" } });
+  all = await success.settle();
+  assert.match(status(all), /Thank you/);
 });
 
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
