@@ -13,6 +13,7 @@ import * as moneyCopy from "../lib/i18n/revamp-money.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as transferShare from "../lib/transfer-share.ts";
 import * as causeView from "../lib/cause-v2-view.ts";
+import * as causeCopy from "../lib/i18n/cause-v42.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 // Renders the actual receipt page (TransferActivityDetail) with real React SSR. Market prices, the
@@ -29,7 +30,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "id"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -52,6 +53,9 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@/lib/wallet-activity") return walletActivity;
     if (name === "@/lib/transfer-share") return transferShare;
     if (name === "@/lib/cause-v2-view") return causeView;
+    if (name === "@/lib/i18n/cause-v42") return causeCopy;
+    // Review's info sheets (DonorFeeInfo), shown by the gift's info buttons: recorded, not drawn.
+    if (name === "@/components/cause/DonorFeeInfo") return { default: (props: Record<string, unknown>) => { options.info?.(props); return null; } };
     if (name === "./ReceiptMissing") return { default: (props: { unavailable?: boolean }) => React.createElement("section", { "data-receipt-state": props.unavailable ? "unavailable" : "missing" }) };
     if (name === "./ReceiptPosterSheet") return { default: () => null };
     if (name === "@/components/wallet/TransferShareSheet") return { default: (props: Record<string, unknown>) => { options.share?.(props); return null; } };
@@ -86,6 +90,19 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   assert.match(words, /View on Stellar/);
   assert.match(html, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/a{64}"/);
   assert.doesNotMatch(words, /Stellar contract|Sent/);
+  // Owner decisions (9-10 Dec 2026): mockup R3 on Home's balance card (Testnet, the animated check, the Stellar mark),
+  // an arrow from From to To, and Review's info button on every part of the split, opening Review's own sheets.
+  assert.ok(html.includes('<section class="giftHero" aria-label="Amount"><div class="giftTop"><span class="testnet">Testnet</span><span class="badge" aria-hidden="true">'));
+  assert.ok(html.includes('<span class="stellarMark" role="img" aria-label="Stellar"></span>'));
+  assert.doesNotMatch(html, /data-receipt-asset/, "an XLM gift's unit is in its amount");
+  assert.ok(html.includes('</section><span class="giftArrow" aria-hidden="true">'), "the arrow sits between From and To");
+  assert.deepEqual([...html.matchAll(/aria-label="([^"]+)" aria-haspopup="dialog"/g)].map(match => match[1]),
+    ["What is the organizer fee?", "What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]);
+  let info: Record<string, unknown> | undefined;
+  render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }), { info: props => { info = props; } });
+  assert.equal(info?.open, null);
+  assert.equal(info?.vaultAmount, "0.1 XLM", "the vault sheet names this gift's own share");
+  assert.equal(info?.inStages, undefined, "a receipt does not know the cause's payout route");
 });
 
 test("a donation whose fee terms were not read, or a legacy D4 gift, shows no invented split", () => {
@@ -93,8 +110,10 @@ test("a donation whose fee terms were not read, or a legacy D4 gift, shows no in
     { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const },
     { type: "campaign-donation" as const, contractId: contract, referenceId: "7", title: null },
   ]) {
-    const words = text(render(base({ context })));
+    const html = render(base({ context }), { info: () => assert.fail("no split, no info sheets") });
+    const words = text(html);
     assert.doesNotMatch(words, /Cause receives|Organizer fee|Platform fee/);
+    assert.doesNotMatch(html, /aria-haspopup="dialog"/);
     assert.match(words, /Donation/);
   }
 });
@@ -184,7 +203,10 @@ test("a USDC Cause donation splits in dollars with the contract's math, and its 
   // Exact, never rounded to Review's cents: a $2.0874 gift with no organizer fee.
   const exact = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "20874000", context: { ...context, organizerFeeBps: 0 } })));
   assert.match(exact, /−\$2\.0874 .*Organizer fee \$0\.00 0% Disaster Vault \$0\.020874 1% Platform fee \$0\.020874 1% Cause receives \$2\.045652 98%/);
-  assert.doesNotMatch(words, /XLM|USDC|≈/);
+  // USDC is named once, in the chip beside the amount (Home's balance card), and never as an estimate.
+  assert.ok(html.includes('<span class="assetChip" data-receipt-asset="USDC">USDC</span>'));
+  assert.equal(words.match(/USDC/g)?.length, 1);
+  assert.doesNotMatch(words, /XLM|≈/);
   // The same figures as an XLM donation of the same units: one contract, one split.
   const xlm = walletActivity.causeDonationSplit(base({ amountStroops: "100000000", context }));
   const usd = walletActivity.causeDonationSplit(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
@@ -250,11 +272,21 @@ test("a donation receipt's To row shows its cause's verified cover as the row's 
   const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
   const gift = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2 as const, organizerFeeBps: 500 };
   const html = render(base({ context: { ...gift, coverSrc: cover } }));
-  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="causeCover" sizes="40px"/><span class="rowMain"><strong class="clamp">Clean water for Barangay 7</strong>`));
+  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="causeCover" sizes="40px"/><span class="rowMain"><small class="side">To</small><strong class="clamp">Clean water for Barangay 7</strong>`));
   assert.doesNotMatch(html, /background-image|url\(/);
   for (const plain of [render(base({ context: gift })), render(base({ context: { ...gift, coverSrc: "javascript:alert(1)" } })),
     render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null, coverSrc: cover } as never })),
     render(base({ kind: "payment", counterparty }))]) {
     assert.doesNotMatch(plain, /causeCover|data-media/);
   }
+});
+
+test("a receipt never scrolls: the bar's room is counted once, tighter on shorter screens, and drawn smaller only as a last resort", () => {
+  const css = readFileSync(new URL("../components/screens/TransferActivityDetail.module.css", import.meta.url), "utf8");
+  const tsx = readFileSync(new URL("../components/screens/TransferActivityDetail.tsx", import.meta.url), "utf8");
+  // The home indicator's room is the scroller's (.sl-main): counted here too, a receipt that fit still scrolled.
+  assert.match(css, /^\.screen \{ padding:8px 16px calc\(88px \/ var\(--fit, 1\)\); zoom:var\(--fit, 1\); \}/m);
+  assert.match(tsx, /^const DOCK_ROOM = 88;$/m, "the component's room is the stylesheet's 88 px");
+  for (const height of [843, 799, 729]) assert.ok(css.includes(`@media (max-height: ${height}px) {`), `a tier below ${height + 1} px`);
+  assert.match(tsx, /setProperty\("--fit", String\(Math\.max\(0\.8,/, "never drawn under 80%");
 });

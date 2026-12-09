@@ -1,5 +1,9 @@
 /* v4.2 ReceiptView, index.css and ariq-review.css, scoped to the wallet receipt. */
-.screen { padding:8px 16px calc(88px + env(safe-area-inset-bottom)); }
+/* 88 px clears the pinned bar (64 px, 12 px above the edge) with 12 px to spare (DOCK_ROOM in the component). The home
+   indicator's room is the scroller's own (.sl-main in globals.css): counted here too, it was counted twice and a receipt
+   that fit still scrolled. --fit, set by the component only when the receipt would scroll, draws it a little smaller;
+   its padding is divided by it so the bar's room stays 88 px. */
+.screen { padding:8px 16px calc(88px / var(--fit, 1)); zoom:var(--fit, 1); }
 .header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; min-height:48px; margin:0 -16px 8px; padding:0 16px 0 20px; }
 .header h1 { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:22px; line-height:28px; font-weight:500; }
 .back { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:999px; border:1px solid var(--sl-glass-line); background:var(--sl-glass-fill); color:var(--sl-sub); backdrop-filter:blur(20px); box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px rgb(14 18 27 / .09),inset 0 0 3px rgb(14 18 27 / .05),0 1px 2px rgb(14 18 27 / .06),0 4px 12px -4px rgb(14 18 27 / .12); }
@@ -39,8 +43,7 @@
 @media (min-width:640px) { .dock { bottom:22px; } }
 @media (prefers-reduced-motion:reduce) { .checkCircle,.drawCheck { animation:none; } }
 
-/* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css):
-   a donation's amount sits on the page; the other kinds keep the blue hero. */
+/* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css). */
 .screen { color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 .header h1 { font-size: 24px; line-height: 32px; }
 .back { position: relative; transition: scale 150ms ease-out; }
@@ -48,15 +51,10 @@
 .back:active { scale: .96; }
 .amount { font-size: 36px; line-height: 44px; }
 .native { margin: 2px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.amountPlain { margin-bottom: 8px; padding: 0 20px; text-align: center; }
-.amountPlain .checkCircle { background: var(--sl-success-tint); box-shadow: none; }
-.amountPlain .native { color: var(--sl-sub); }
-.amountPlain .heroLine { color: var(--sl-sub); }
 .heroLine { font-size: 18px; line-height: 24px; }
 /* The check beside the amount, and "Confirmed" beside the date: one row each (owner decision, 9 Dec 2026). */
 .amountRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; }
 .heroMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 8px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.amountPlain .heroMeta { color: var(--sl-sub); }
 .help { margin-left: auto; }
 .help:active { scale: .96; }
 /* A gift's receipt is drawn on donate Review's cards (PrototypeDonationScreen.module.css, owner decision 9 Dec 2026):
@@ -68,9 +66,56 @@
 .causeLink > svg { flex: none; color: var(--sl-soft); }
 /* Kept to one screen down to 360 × 800: Review's rows a little lower, its group labels and the gaps a little tighter. */
 .line.line { min-height: 52px; padding: 6px 0; }
-.group.group { margin: 8px 4px 4px; }
-.amountPlain + .group.group { margin-top: 0; }
+/* A gift opens on a blue card (owner's mockup R3, 9 Dec 2026) drawn on Home's balance card (its waves, its Testnet pill
+   and Stellar mark, 10 Dec 2026): the check pops in, draws itself and sends out two rings, once; then the amount, its
+   USDC chip and one "Confirmed · date" pill. Its From and To are two cards with an arrow between. */
+.giftHero { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; padding: 14px 16px 16px; overflow: hidden; border-radius: 24px; color: #fff; text-align: center; background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, #ffffff29, transparent 62%), linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 10px 24px -12px rgb(37 71 208 / .55); }
+.giftTop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; width: 100%; }
+.testnet { justify-self: start; height: 24px; padding: 0 10px; border-radius: 999px; background: #ffffff29; font-size: 14px; line-height: 24px; font-weight: 500; white-space: nowrap; }
+.stellarMark { justify-self: end; width: 68px; height: 17px; background: currentColor; opacity: .85; -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
+.giftAmount { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 8px; }
+.giftHero .amount { font-size: 32px; line-height: 40px; font-weight: 600; }
+.assetChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px; border: 1px solid #ffffff56; border-radius: 999px; background: #ffffff19; font-size: 14px; line-height: 20px; font-weight: 500; }
+.badge { position: relative; flex: none; width: 44px; height: 44px; }
+.badge > span { position: absolute; inset: 0; border-radius: 999px; }
+.ring { border: 2px solid #fff; opacity: 0; animation: ring 900ms cubic-bezier(.2,0,0,1) 300ms both; }
+.ring + .ring { animation-delay: 620ms; }
+.badgeCheck { display: grid; place-items: center; background: #fff; color: #12a150; box-shadow: 0 10px 20px -10px rgb(18 161 80 / .7); animation: badgePop 420ms cubic-bezier(.2,0,0,1) 60ms both; }
+.badgeCheck .drawCheck { animation-delay: 260ms; animation-duration: 380ms; }
+.giftStatus { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; max-width: 100%; min-height: 26px; margin: 6px 0 0; padding: 0 12px; border-radius: 13px; background: rgb(255 255 255 / .18); font-size: 14px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.giftStatus::before { content: ''; width: 6px; height: 6px; border-radius: 999px; background: #3ddc84; }
+.giftStatus > span, .giftStatus time { font-weight: 400; color: rgb(255 255 255 / .8); }
+@keyframes badgePop { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; scale: 1.08; } 100% { opacity: 1; scale: 1; } }
+@keyframes ring { 0% { opacity: 0; scale: 1; } 12% { opacity: .5; } 100% { opacity: 0; scale: 1.9; } }
+.giftRoute { margin-bottom: 8px; }
+.side.side { font-size: 12px; line-height: 16px; }
+/* The arrow sits on the 8px gap between From and To, under the avatar's centre (card border, padding, half the 40px avatar). */
+.giftArrow { position: relative; z-index: 1; display: block; height: 8px; }
+.giftArrow > span { position: absolute; left: 37px; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: #fff; background: linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 0 0 4px var(--sl-canvas), 0 6px 12px -6px rgb(37 71 208 / .6); }
 .links.giftLinks { margin-top: 8px; }
+/* A gift's receipt never scrolls (owner, 10 Dec 2026): below 844 px tall its card and rows tighten (a 360 × 800 phone),
+   below 800 px tighten again and below 730 px once more, so the escrow note still clears the pinned bar. */
+@media (max-height: 843px) {
+  .giftHero { padding: 10px 16px 12px; }
+  .giftHero .amount { font-size: 28px; line-height: 36px; }
+  .giftAmount { margin-top: 4px; }
+  .line.line { min-height: 48px; padding: 4px 0; }
+}
+@media (max-height: 799px) {
+  .giftHero { margin-bottom: 8px; padding: 8px 16px 10px; }
+  .badge { width: 36px; height: 36px; }
+  .badgeCheck svg { width: 20px; height: 20px; }
+  .giftHero .amount { font-size: 26px; line-height: 32px; }
+  .giftStatus { min-height: 24px; margin-top: 4px; }
+  .line.line { min-height: 44px; padding: 2px 0; }
+  .giftLinks .row { padding: 6px 0; }
+}
+@media (max-height: 729px) {
+  .line.line { min-height: 40px; padding: 0; }
+  .giftArrow { height: 6px; }
+  .giftRoute { margin-bottom: 6px; }
+  .note { margin-top: 4px; font-size: 12px; line-height: 16px; }
+}
 .stellarLine { position: relative; display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--sl-primary); font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
 .stellarLine::after { content: ''; position: absolute; inset: -8px; }
 .links .stellarLine svg { color: var(--sl-primary); }
@@ -87,7 +132,7 @@ a.row:active { opacity: .7; }
 
 .posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
-@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row, .causeLink { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row, .causeLink { transition: none; } .badgeCheck, .ring { animation: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .endMark { background-color: var(--sl-tint); }
