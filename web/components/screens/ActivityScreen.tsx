@@ -509,7 +509,7 @@ export default function ActivityScreen() {
                         const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
                           : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
                             : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
-                              : received ? RiArrowLeftDownLine : RiSendPlaneLine;
+                              : kind === "transfer" && receipt.grant ? RiGift2Line : received ? RiArrowLeftDownLine : RiSendPlaneLine;
                           const kindLabel = cardKindLabel(receipt, locale);
                           const side = cardSide(receipt);
                           const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
@@ -546,7 +546,7 @@ export default function ActivityScreen() {
                                   <strong className={styles.activityKind}>{kindLabel}</strong>
                                   <span className={styles.activityWho}>
                                     {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
-                                    {purpose ? <span className={styles.activityPurposeIcon} aria-hidden="true">{receipt.grant ? <RiGift2Line size={14} aria-hidden="true" /> : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} />
+                                    {purpose ? <span className={styles.activityPurposeIcon} aria-hidden="true">{receipt.grant ? <Image className={styles.activityPurposeCover} src="/salapi-mark-prototype.svg" alt="" width={24} height={24} /> : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} />
                                       : kind === "vault" || context?.type === "disaster-payout" ? <RiSafe2Line size={14} aria-hidden="true" /> : kind === "donation" ? <RiHandHeartLine size={14} aria-hidden="true" /> : <RiGroupLine size={14} aria-hidden="true" />}</span>
                                       : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={14} aria-hidden="true" /></span>
                                         : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
