@@ -1,8 +1,10 @@
 import type { Locale } from "./config";
+import { causeTranslation } from "../cause-translations.ts";
 
 /**
  * Authored translations of the example causes Salapi seeded on Testnet from `scripts/seed/causes.json` (English, on
- * chain). Not a translation service for organizer content: a cause a real organizer creates is shown as written.
+ * chain). A cause a real organizer creates is shown in the viewer's language from its machine translation when the
+ * row carries one for its current text (`translations`, lib/cause-translations.ts), and as written otherwise.
  *
  * A seeded cause is known by its deployment and campaign id (read on chain, 7 Dec 2026) AND its exact English title.
  * The text is replaced only when both match, so a later cause that reuses an id with other text keeps its own text.
@@ -490,11 +492,18 @@ export function seedCauseTitle(ref: SeedCauseRef, title: string, locale: Locale 
   return seedCauseText(ref, title, locale)?.title ?? title;
 }
 
-/** A cause row (catalog card, Home pick) with its title, summary and place in `locale`; the same row when not seeded. */
-export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string }>(
+/**
+ * A cause row (catalog card, Home pick) with its title, summary and place in `locale`. A seeded cause uses the authored
+ * text; any other cause its machine-translated title and summary (`row.translations`); else the same row.
+ */
+export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; translations?: unknown }>(
   ref: SeedCauseRef, row: T, locale: Locale | string | undefined): T {
   const text = seedCauseText(ref, row.title, locale);
-  if (!text) return row;
+  if (!text) {
+    const translated = causeTranslation(row.translations, locale);
+    if (!translated) return row;
+    return { ...row, title: translated.title, ...(typeof row.summary === "string" ? { summary: translated.summary } : {}) };
+  }
   return {
     ...row, title: text.title,
     ...(typeof row.summary === "string" ? { summary: text.summary } : {}),
@@ -505,12 +514,20 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
 
 /**
  * A cause page's record (title, summary, stage titles) and its verified publication (place, story) in `locale`, for
- * the cause detail and donate screens. The same objects when the cause is not a seeded one.
+ * the cause detail and donate screens. Any other cause takes its machine-translated title, summary and story
+ * (`display.translations`); the same objects when it has none.
  */
 export function localizeSeedCampaign<C extends { title: string; summary: string; stages: ReadonlyArray<{ title: string }> },
-  D extends { place: string; story?: string }>(routeId: string, campaign: C, display: D | undefined, locale: Locale | string | undefined) {
+  D extends { place: string; story?: string; translations?: unknown }>(routeId: string, campaign: C, display: D | undefined, locale: Locale | string | undefined) {
   const text = seedCauseText({ routeId }, campaign.title, locale);
-  if (!text) return { campaign, display };
+  if (!text) {
+    const translated = causeTranslation(display?.translations, locale);
+    if (!translated) return { campaign, display };
+    return {
+      campaign: { ...campaign, title: translated.title, summary: translated.summary } as C,
+      display: display && translated.story ? { ...display, story: translated.story } as D : display,
+    };
+  }
   return {
     campaign: { ...campaign, title: text.title, summary: text.summary,
       stages: campaign.stages.map(stage => ({ ...stage, title: text.stage(stage.title) })) } as C,

@@ -3,6 +3,7 @@ import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { causeCatalogListing, type CauseCatalogListing } from "./cause-v2-catalog.ts";
 import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
+import { parseCauseTranslations, type CauseTranslations } from "./cause-translations.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
 export type HomePublicDonation = {
@@ -38,6 +39,8 @@ export type HomeCause = {
    *  is not taken from here: Home lists only open causes, which never carry ratings, so the peek reads each
    *  organizer's profile aggregate when it opens (lib/ui/usePublicOrganizerRatings.ts) [C1]. */
   organizer?: HomeCauseOrganizer;
+  /** The organizer's title (and summary) in the app's other languages, checked again here (lib/cause-translations.ts). */
+  translations?: CauseTranslations;
 };
 export type HomeCauseOrganizer = { wallet: string; handle: string | null; place: string };
 
@@ -129,9 +132,11 @@ function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | und
 function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string): HomeCause {
   const shown = publicDonations(cause.recentDonors, now);
   const organizer = homeOrganizer(cause);
+  const translations = parseCauseTranslations(cause.translations, { withStory: false });
   return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, createdAt: cause.createdAt,
     fundingDeadline: cause.fundingDeadline, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
-    ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
+    ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}),
+    ...(translations ? { translations } : {}) };
 }
 
 /** Only a server-projected donation with an explicit public display mode can be shown. */

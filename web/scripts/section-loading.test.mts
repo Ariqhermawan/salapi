@@ -66,7 +66,7 @@ function causeRoute(path: string, reader: string, read: () => Promise<unknown>) 
     "@/lib/server/publicCatalogSnapshot": snapshotModule(),
   };
   runInNewContext(compile("../lib/server/causePublicRoutes.ts"), { exports: handlers, URL, Response, Buffer,
-    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
+    require(name: string) { if (name === "@/lib/server/causeTranslations") return { fillCauseTranslations: () => 0 }; if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
   });
   return route(path, { "@/lib/server/causePublicRoutes": handlers });
 }

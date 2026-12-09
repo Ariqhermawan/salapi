@@ -34,6 +34,7 @@ function load<T>(path: string, modules: Record<string, unknown>, env: Record<str
     if (name === "server-only") return {};
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (Object.hasOwn(modules, name)) return modules[name];
+    if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
     throw new Error(`Unexpected import ${name} in ${path}`);
   } });
   return exports;
@@ -496,6 +497,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },
     require(name: string) {
       if (Object.hasOwn(modules, name)) return modules[name];
+      if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
       throw new Error(`Unexpected import ${name}`);
     } });
   return { seen, read: exports.readCausesCatalog, views: exports.catalogCauseViews };

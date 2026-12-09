@@ -24,6 +24,7 @@ import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCaus
 import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Operation,
   saveCauseV1Operation, setCauseV1OperationStatus } from "@/lib/server/causeV1Operations";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
+import { scheduleCauseTranslation } from "@/lib/server/causeTranslations";
 import { causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, currentCauseDeployment,
   type CauseDeployment } from "@/lib/server/causeDeployments";
 import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
@@ -354,7 +355,11 @@ async function completePublishedCause(ownerId: string, contractId: string, draft
     || campaign.metadataHash !== draft.metadataHash) throw new Error("Cause was submitted, but its public chain record did not match the saved review.");
   const proofs = await publishCauseV1BeneficiaryProofs(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
   if (!proofs.ok) throw new Error(proofs.error);
-  return markCauseV1Published(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
+  const published = await markCauseV1Published(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
+  // A Cause v2-WASM cause is translated into the app's languages once its launch is recorded, after the response
+  // (lib/server/causeTranslations.ts reads the text again from Stellar; off unless CAUSE_TRANSLATIONS=on).
+  if (published.ok && deployment) scheduleCauseTranslation(contractId, campaignId);
+  return published;
 }
 
 function causeSnapshot(campaign: CauseV1Campaign) {

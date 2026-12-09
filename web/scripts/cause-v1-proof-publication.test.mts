@@ -92,6 +92,7 @@ function harness() {
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
       if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
+      if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -280,6 +281,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       if (name === "@/lib/server/causeCampaignV1") return { publicCauseV1PublishedDetail: async () => null };
       if (name === "@/lib/server/causeDeployments") return { currentCauseDeployment: () => ({ key: "v2", contractId: null }) };
       if (name === "@/lib/server/causeUsdcLaunch") return {};
+      if (name === "@/lib/server/causeTranslations") return { readCauseTranslations: async () => new Map(), fillCauseTranslations: () => 0, scheduleCauseTranslation: () => false };
       throw new Error(`Unexpected dependency ${name}`);
     },
   });

@@ -20,7 +20,7 @@ import {
 } from "@remixicon/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
-import { seedCauseText } from "@/lib/i18n/cause-seed-content";
+import { localizeSeedCause, seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -595,9 +595,11 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
   return host ? createPortal(sheet, host) : null;
 }
 
-/** A Home cause row with a seeded example cause's title and place in `locale`; any other row as read. */
+/** A Home cause row with a seeded example cause's title and place in `locale`, or an organizer's cause with its
+ *  machine-translated title (lib/cause-translations.ts); any other row as read. */
 function localizeHomeCause(cause: HomeCause, locale: string): HomeCause {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
-  if (!text) return cause;
+  // Not seeded: the organizer's translated title, or the row itself when it has none for this language.
+  if (!text) return localizeSeedCause({ routeId: cause.id }, cause, locale);
   return { ...cause, title: text.title, ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }

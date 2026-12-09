@@ -37,6 +37,9 @@ const sources = {
   "@/lib/activity-receipt": compile("lib/activity-receipt.ts"),
   "@/lib/i18n/circles-content": compile("lib/i18n/circles-content.ts"),
   "@/lib/i18n/cause-seed-content": compile("lib/i18n/cause-seed-content.ts"),
+  // The seed helper also picks an organizer cause's machine translation (lib/cause-translations.ts).
+  "@/lib/cause-translations": compile("lib/cause-translations.ts"),
+  "@/lib/i18n/config": compile("lib/i18n/config.ts"),
   "@/lib/vault-campaign-cover": compile("lib/vault-campaign-cover.ts"),
   // A donation's verified cover is drawn with the real lazy MediaImg (and its resizing rule).
   "@/components/ui/MediaImg": compile("components/ui/MediaImg.tsx"),
@@ -74,6 +77,8 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       get './i18n/activity-receipts.ts'(){return require('@/lib/i18n/activity-receipts')},
       get './i18n/circles-content.ts'(){return require('@/lib/i18n/circles-content')},
       get './i18n/cause-seed-content.ts'(){return require('@/lib/i18n/cause-seed-content')},
+      get '../cause-translations.ts'(){return require('@/lib/cause-translations')},
+      get './i18n/config.ts'(){return require('@/lib/i18n/config')},
       get './i18n/inbox.ts'(){return require('@/lib/i18n/inbox')},
       get './cause-deployment.ts'(){return require('@/lib/cause-deployment')},
       'next/link':{__esModule:true,default:p=>React().createElement('a',p,p.children)},
