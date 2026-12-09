@@ -87,6 +87,10 @@ a.organizer:active { scale: 0.98; }
 .story { margin-top: 12px; }
 .storyBody { margin: 0; color: var(--sl-sub); font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; white-space: pre-line; overflow-wrap: anywhere; }
 .storyMeta { margin: 12px 0 0; color: var(--sl-sub); font: 400 14px/20px var(--font-sans); }
+/* Beneficiary proof from Create step 2, under the story: photo thumbnails (they open the gallery) and one video. */
+.needProof { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
+.needProof h3 { margin: 0; color: var(--sl-ink); font: 500 16px/22px var(--font-sans); letter-spacing: -0.011em; }
+.needProofVideo { display: block; width: 100%; max-height: 320px; margin-top: 12px; border-radius: 12px; background: #000; }
 
 /* ---- Activity | Proof switch ---- */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }

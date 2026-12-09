@@ -195,6 +195,22 @@ export function causeV2StoryText(story: string | null | undefined, summary: stri
   return story?.trim() || causeSummaryExcerpt(summary);
 }
 
+export type CauseBeneficiaryProof = { url: string; mimeType: string };
+
+/**
+ * The beneficiary proof (Create step 2) a donor may see: each file the chain-bound metadata lists that is also a
+ * published public copy (same URL, type and hash), in the metadata's order. Only the public URL and type leave.
+ */
+export function causeV2BeneficiaryProofs(manifest: unknown,
+  published: ReadonlyArray<{ url: string; mimeType: string; sha256: string }>): CauseBeneficiaryProof[] {
+  if (!Array.isArray(manifest)) return [];
+  return manifest.flatMap(item => {
+    const proof = item && typeof item === "object" ? published.find(file => file.url === (item as Record<string, unknown>).url
+      && file.mimeType === (item as Record<string, unknown>).mimeType && file.sha256 === (item as Record<string, unknown>).sha256) : undefined;
+    return proof ? [{ url: proof.url, mimeType: proof.mimeType }] : [];
+  });
+}
+
 /**
  * An on-chain summary as readable text. One cut at the byte cap ends mid-sentence, often mid-word ("…and go back"), so
  * it is ended at the last sentence when that is near the end, or else at the last whole word with an ellipsis. Every

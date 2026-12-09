@@ -20,7 +20,7 @@ import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
   CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText,
+  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -64,6 +64,8 @@ export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
   media?: Array<{ url: string; type: string; cover: boolean }>;
   goalUsdCents?: number | null; organizerUsername?: string | null;
+  /** Beneficiary proof from Create step 2: published public photos (JPEG) and at most one video. */
+  beneficiaryProofs?: CauseBeneficiaryProof[];
 };
 
 /**
@@ -128,6 +130,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
 
   const [photo, setPhoto] = useState<number | null>(null);
+  const [proofPhoto, setProofPhoto] = useState<number | null>(null);
   // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
   const savedCauses = useSavedCauses(true);
   const [options, setOptions] = useState(false);
@@ -166,6 +169,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url) };
   }, [display?.media, display?.coverSrc]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
+  const proofPhotos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
+  const proofVideos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("video/"));
   const first = media.cover ? 1 : 0;
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
   // bytes, not a line of its own, so it is not repeated above it.
@@ -422,6 +427,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
   </div>] : []);
 
+  const galleryLabels = { dialog: t("Photos"), close: t("Close photos"), previous: t("Previous photo"), next: t("Next photo"),
+    count: (current: number, total: number) => t("{n} of {total}", { n: current, total }),
+    photo: (current: number, total: number) => t("Photo {n} of {total}", { n: current, total }) };
+
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail">
       <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
@@ -492,6 +501,15 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <p className={styles.storyBody}>{storyBody}</p>
         {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
+        {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
+          <h3>{t("Proof for the beneficiary")}</h3>
+          {proofPhotos.length > 0 && <div className={styles.thumbs}>{proofPhotos.map((src, index) => <button key={src} type="button"
+            aria-label={t("Open proof photo {n} of {total}", { n: index + 1, total: proofPhotos.length })} onClick={() => setProofPhoto(index)}>
+            <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
+          </button>)}</div>}
+          {proofVideos.map(item => <video key={item.url} className={styles.needProofVideo} src={item.url} controls playsInline preload="metadata"
+            aria-label={t("Proof video")} />)}
+        </div>}
       </section>
 
       <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
@@ -618,9 +636,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       {paused && <p>{t("Donations are paused.")}</p>}
     </div>, frame)}
 
-    <CauseGallery photos={media.photos} at={photo} onClose={() => setPhoto(null)} labels={{ dialog: t("Photos"), close: t("Close photos"),
-      previous: t("Previous photo"), next: t("Next photo"), count: (current, total) => t("{n} of {total}", { n: current, total }),
-      photo: (current, total) => t("Photo {n} of {total}", { n: current, total }) }} />
+    <CauseGallery photos={media.photos} at={photo} onClose={() => setPhoto(null)} labels={galleryLabels} />
+    <CauseGallery photos={proofPhotos} at={proofPhoto} onClose={() => setProofPhoto(null)}
+      labels={{ ...galleryLabels, dialog: t("Proof for the beneficiary") }} />
 
     <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={drawPoster} fileName={`salapi-${savedId}.png`} text={link} onToast={toast.show} />
 

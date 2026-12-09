@@ -9,6 +9,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
+import { causeV2BeneficiaryProofs } from "@/lib/cause-v2-view";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
@@ -180,7 +181,7 @@ async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId:
     const namespace = causeDeploymentByContract(contractId)?.apiNamespace;
     const stored = ref && ref.namespace === namespace ? await readPublishedCatalogCause(contractId, ref.draftId) : null;
     const projected = stored && projectCauseV2CatalogCause(campaign, stored, contractId);
-    return projected && stored ? { projected, metadata: JSON.parse(stored.metadataJson) as Record<string, unknown> } : null;
+    return projected && stored ? { projected, proofs: stored.proofs, metadata: JSON.parse(stored.metadataJson) as Record<string, unknown> } : null;
   } catch { return null; }
 }
 
@@ -197,7 +198,9 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
     story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
-    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername,
+    // Create step 2 promises donors see the beneficiary proof on the cause page: the published public copies only.
+    beneficiaryProofs: causeV2BeneficiaryProofs(publication.metadata.beneficiaryProofs, publication.proofs) };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */

@@ -188,8 +188,25 @@ test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews b
   await expect(reviews.getByText("2 confirmed donor ratings")).toBeVisible();
 });
 
+test("Cause v2 shows the beneficiary proof under the story: photos open their own gallery, a video plays in place", async ({ page }) => {
+  await page.route("**/cause-v1-qa-assets/proof.mp4", route => route.fulfill({ status: 200, contentType: "video/mp4", body: "" }));
+  await harness(page, "?version=v2&proof=1");
+  await expect(page.getByRole("heading", { name: "Proof for the beneficiary" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open proof photo \d of 2$/ })).toHaveCount(2);
+  const video = page.locator('video[aria-label="Proof video"]');
+  await expect(video).toHaveAttribute("src", "/cause-v1-qa-assets/proof.mp4");
+  await expect(video).toHaveAttribute("controls", "");
+  await page.getByRole("button", { name: "Open proof photo 2 of 2" }).click();
+  const gallery = page.getByRole("dialog", { name: "Proof for the beneficiary" });
+  await expect(gallery.getByText("2 of 2", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+});
+
 test("Cause v2 keeps the full story and prototype share, save, and report actions", async ({ page }) => {
   await harness(page, "?version=v2");
+  // A cause published without beneficiary proof shows no proof block.
+  await expect(page.getByRole("heading", { name: "Proof for the beneficiary" })).toHaveCount(0);
   const fullStory = "This is the full V2 story. ".repeat(20).trim();
   const story = page.locator("p").filter({ hasText: "This is the full V2 story." }).first();
   await expect(page.getByRole("button", { name: "Read more" })).toBeVisible();
