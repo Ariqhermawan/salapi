@@ -163,14 +163,19 @@ test("tab screens keep their last line above the tab bar", async ({ page }) => {
   }
 });
 
-test("Create step 1 fits the landing's phone page without scrolling", async ({ page }) => {
-  await page.setViewportSize({ width: 393, height: 851 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/landing?view=app#/create", { waitUntil: "domcontentloaded" });
-  const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
-  await expect(app.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible({ timeout: 30_000 });
-  // The app frame is the window less the landing's bar, and the landing itself does not scroll.
-  expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(851 - 48);
-  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(0);
-  await expectCreateStepOneFits(app);
+test.describe("the landing's phone page in a narrow computer window", () => {
+  // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("Create step 1 fits the landing's phone page without scrolling", async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 851 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/landing?view=app#/create", { waitUntil: "domcontentloaded" });
+    const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
+    await expect(app.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible({ timeout: 30_000 });
+    // The app frame is the window less the landing's bar, and the landing itself does not scroll.
+    expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(851 - 48);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(0);
+    await expectCreateStepOneFits(app);
+  });
 });

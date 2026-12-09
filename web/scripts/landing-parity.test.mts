@@ -109,3 +109,17 @@ test("the production page uses the prototype's landing artwork and mark", () => 
   }
   assert.match(css, /hand-blue\.webp/);
 });
+
+// Owner, 10 Dec 2026 (iPad Safari and Android Chrome): Try the App drew the app inside a phone on an iPad and under the
+// landing's bar on a phone. A touch screen (pointer: coarse) opens the app itself, full screen; the drawn phone and the
+// phone page are for a computer. The landing and the app's own frame use the same test.
+test("a phone or tablet opens the app itself, full screen, and only a computer draws the phone", () => {
+  assert.ok(js.includes('const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;'));
+  assert.match(js, /const appHref = \(screen = ""\) => handheld \? withCampaign\(/);
+  assert.match(js, /if \(appPage && handheld\) \{ location\.replace\(withCampaign\(appRouteFromHash\(\)\)\); return; \}/);
+  assert.match(js, /if \(frame && appPage && !handheld\) \{/);
+  const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(app, /@media\(min-width:640px\) and \(pointer:fine\) \{\n {2}\.sl-shell-preview \{/);
+  assert.match(app, /@media\(max-width:639px\),\(pointer:coarse\) \{\n {2}\.sl-marketing \{ display:none; \}/);
+  assert.doesNotMatch(app, /@media\(min-width:640px\) \{\n {2}\.sl-shell-preview/);
+});

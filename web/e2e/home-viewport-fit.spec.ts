@@ -288,58 +288,63 @@ for (const [viewport, size] of [
   });
 }
 
-test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 916 });
-  await mockHomeCauses(page, []);
-  await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const home = homeLocator(page);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(home).toHaveAttribute("data-fit", "full");
-  await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
-  await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const geometry = await page.evaluate(() => {
-    const frame = document.querySelector<HTMLElement>(".sl-app-frame-preview")!;
-    const home = document.querySelector<HTMLElement>('[data-testid="home-dashboard"]')!;
-    const origin = frame.getBoundingClientRect();
-    const bounds = (element: Element) => {
-      const rect = element.getBoundingClientRect();
-      return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
-    };
-    return {
-      frame: { width: frame.clientWidth, height: frame.clientHeight },
-      greeting: bounds(home.querySelector("header h1")!),
-      balance: bounds(home.querySelector('section[aria-label="Your Testnet wallet"]')!),
-      card: bounds(home.querySelector("[data-empty]")!),
-      art: bounds(home.querySelector('img[src="/illustrations/empty-causes.png"]')!),
-      heading: bounds(home.querySelector('[class*="emptyMessage"] h2')!),
-      button: bounds(home.querySelector('[class*="createSlot"] button')!),
-      tiles: bounds(home.querySelector('[aria-label="More from Salapi"]')!),
-    };
+test.describe("the drawn phone on a computer", () => {
+  // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("Home empty state matches the source 390x844 Light frame", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 916 });
+    await mockHomeCauses(page, []);
+    await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const home = homeLocator(page);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(home).toHaveAttribute("data-fit", "full");
+    await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
+    await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>(".sl-app-frame-preview")!;
+      const home = document.querySelector<HTMLElement>('[data-testid="home-dashboard"]')!;
+      const origin = frame.getBoundingClientRect();
+      const bounds = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+      };
+      return {
+        frame: { width: frame.clientWidth, height: frame.clientHeight },
+        greeting: bounds(home.querySelector("header h1")!),
+        balance: bounds(home.querySelector('section[aria-label="Your Testnet wallet"]')!),
+        card: bounds(home.querySelector("[data-empty]")!),
+        art: bounds(home.querySelector('img[src="/illustrations/empty-causes.png"]')!),
+        heading: bounds(home.querySelector('[class*="emptyMessage"] h2')!),
+        button: bounds(home.querySelector('[class*="createSlot"] button')!),
+        tiles: bounds(home.querySelector('[aria-label="More from Salapi"]')!),
+      };
+    });
+    expect(geometry.frame).toEqual({ width: 390, height: 844 });
+    expect(geometry.greeting.x).toBe(54);
+    expect(geometry.greeting.y).toBe(62);
+    expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
+    expect(geometry.balance.y).toBe(106);
+    // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
+    // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
+    expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
+    expect(geometry.art).toMatchObject({ width: 92, height: 92 });
+    expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
+    expect(geometry.button.y).toBe(591);
+    expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
+    expect(geometry.button.height).toBe(52);
+    expect(geometry.tiles.y).toBe(674);
+    await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(home.locator("header h1")).toHaveCSS("text-rendering", "auto");
+    await expect(home.locator("header h1")).toHaveCSS("background-image", /linear-gradient/);
+    const guestTitle = home.locator('section[aria-label="Your Testnet wallet"] [class*="liveGuest"] strong');
+    await expect(guestTitle).toHaveCSS("font-size", "36px");
+    await expect(guestTitle).toHaveCSS("line-height", "44px");
+    await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
+    await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
+    await expect(home.getByTestId("social-feed-coming-soon")).toHaveCSS("opacity", "0.5");
   });
-  expect(geometry.frame).toEqual({ width: 390, height: 844 });
-  expect(geometry.greeting.x).toBe(54);
-  expect(geometry.greeting.y).toBe(62);
-  expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
-  expect(geometry.balance.y).toBe(106);
-  // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
-  // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
-  expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
-  expect(geometry.art).toMatchObject({ width: 92, height: 92 });
-  expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
-  expect(geometry.button.y).toBe(591);
-  expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
-  expect(geometry.button.height).toBe(52);
-  expect(geometry.tiles.y).toBe(674);
-  await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(home.locator("header h1")).toHaveCSS("text-rendering", "auto");
-  await expect(home.locator("header h1")).toHaveCSS("background-image", /linear-gradient/);
-  const guestTitle = home.locator('section[aria-label="Your Testnet wallet"] [class*="liveGuest"] strong');
-  await expect(guestTitle).toHaveCSS("font-size", "36px");
-  await expect(guestTitle).toHaveCSS("line-height", "44px");
-  await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
-  await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
-  await expect(home.getByTestId("social-feed-coming-soon")).toHaveCSS("opacity", "0.5");
 });
 
 test("Home wraps a translated greeting inside the short phone header", async ({ page }) => {
@@ -368,65 +373,75 @@ test("Social feed stays marked Coming soon and opens its toast when tapped", asy
   await expect(page.getByRole("status").filter({ hasText: "Social feed is coming soon" })).toBeVisible();
 });
 
-test("landing handset fits beside the copy and opens the live Salapi app from the page tab", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await expect(page.locator(".lp-try")).toHaveCount(0);
-  const pages = page.getByRole("navigation", { name: "Pages", exact: true });
-  await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
-  await expect(page.locator(".device-slot")).toBeVisible();
-  const handset = page.locator(".phone");
-  const fit = await handset.evaluate(screen => {
-    const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
-    const bounds = screen.getBoundingClientRect();
-    return {
-      screen: [screen.clientWidth, screen.clientHeight],
-      frame: [frame.clientWidth, frame.clientHeight],
-      bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
-    };
-  });
-  expect(fit.screen).toEqual([390, 844]);
-  expect(fit.frame).toEqual([390, 844]);
-  expect(fit.bounds[0]).toBeGreaterThanOrEqual(0);
-  expect(fit.bounds[1]).toBeGreaterThanOrEqual(48);
-  expect(fit.bounds[2]).toBeLessThanOrEqual(1280);
-  expect(fit.bounds[3]).toBeLessThanOrEqual(900);
-  await expect(page.locator(".device")).toHaveAttribute("inert", "");
+test.describe("the landing's phone page on a computer", () => {
+  // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+  test.use({ isMobile: false, hasTouch: false });
 
-  await pages.getByRole("link", { name: "Try the App", exact: true }).click();
-  await expect(page).toHaveURL(/\/landing\?view=app$/);
-  await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
-  const app = page.frameLocator("iframe.live-app");
-  await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
-  await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  test("landing handset fits beside the copy and opens the live Salapi app from the page tab", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await expect(page.locator(".lp-try")).toHaveCount(0);
+    const pages = page.getByRole("navigation", { name: "Pages", exact: true });
+    await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
+    await expect(page.locator(".device-slot")).toBeVisible();
+    const handset = page.locator(".phone");
+    const fit = await handset.evaluate(screen => {
+      const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
+      const bounds = screen.getBoundingClientRect();
+      return {
+        screen: [screen.clientWidth, screen.clientHeight],
+        frame: [frame.clientWidth, frame.clientHeight],
+        bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+      };
+    });
+    expect(fit.screen).toEqual([390, 844]);
+    expect(fit.frame).toEqual([390, 844]);
+    expect(fit.bounds[0]).toBeGreaterThanOrEqual(0);
+    expect(fit.bounds[1]).toBeGreaterThanOrEqual(48);
+    expect(fit.bounds[2]).toBeLessThanOrEqual(1280);
+    expect(fit.bounds[3]).toBeLessThanOrEqual(900);
+    await expect(page.locator(".device")).toHaveAttribute("inert", "");
+
+    await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+    await expect(page).toHaveURL(/\/landing\?view=app$/);
+    await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
+    const app = page.frameLocator("iframe.live-app");
+    await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
+    await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+  });
 });
 
 // Owner, 7 Dec 2026: in this handset Home scrolled and a bar ran down its right edge. Home fits the 390 x 844 frame as
 // the source does (header at 56, tiles ending at 742 over the tab bar at 758), and no bar is drawn.
-test("landing handset shows Home whole, with no scroll and no scrollbar", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 950 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
-  await page.goto("/landing?view=app", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const app = page.frameLocator("iframe.live-app");
-  await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
-  const home = app.locator('[data-testid="home-dashboard"]');
-  await expect(home).toHaveAttribute("data-fit", "full", { timeout: 20000 });
-  await expect(app.getByTestId("home-cause-pick")).toHaveCount(1);
-  const main = app.locator("#app-content");
-  await expect(main).toHaveCSS("scrollbar-width", "none");
-  await expect.poll(() => main.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
-  const geometry = await home.evaluate(element => {
-    const frame = element.closest<HTMLElement>(".sl-app-frame")!.getBoundingClientRect();
-    const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    return {
-      header: Math.round(element.querySelector("header")!.getBoundingClientRect().top - frame.top),
-      tilesBottom: Math.round(element.querySelector('[aria-label="More from Salapi"]')!.getBoundingClientRect().bottom - frame.top),
-      tabBar: Math.round(top(".sl-tabbar").top - frame.top),
-    };
+test.describe("the landing's phone page on a computer", () => {
+  // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("landing handset shows Home whole, with no scroll and no scrollbar", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
+    await page.goto("/landing?view=app", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const app = page.frameLocator("iframe.live-app");
+    await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
+    const home = app.locator('[data-testid="home-dashboard"]');
+    await expect(home).toHaveAttribute("data-fit", "full", { timeout: 20000 });
+    await expect(app.getByTestId("home-cause-pick")).toHaveCount(1);
+    const main = app.locator("#app-content");
+    await expect(main).toHaveCSS("scrollbar-width", "none");
+    await expect.poll(() => main.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+    const geometry = await home.evaluate(element => {
+      const frame = element.closest<HTMLElement>(".sl-app-frame")!.getBoundingClientRect();
+      const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return {
+        header: Math.round(element.querySelector("header")!.getBoundingClientRect().top - frame.top),
+        tilesBottom: Math.round(element.querySelector('[aria-label="More from Salapi"]')!.getBoundingClientRect().bottom - frame.top),
+        tabBar: Math.round(top(".sl-tabbar").top - frame.top),
+      };
+    });
+    expect(geometry).toEqual({ header: 56, tilesBottom: 742, tabBar: 758 });
   });
-  expect(geometry).toEqual({ header: 56, tilesBottom: 742, tabBar: 758 });
 });
 
 test.describe("app theme on desktop", () => {
