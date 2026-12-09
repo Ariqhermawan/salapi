@@ -2,7 +2,7 @@
 
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
-  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGift2Line, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
+  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
   RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -192,7 +192,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = receipt.grant && !context ? <span className={review.rowIcon} aria-hidden><RiGift2Line size={20} /></span>
+  const otherPic: ReactNode = receipt.grant && !context ? <img className={styles.causeCover} src="/salapi-mark-prototype.svg" alt="" aria-hidden width={40} height={40} />
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={review.rowIcon} aria-hidden><RiSafe2Line size={20} /></span>
       : context && context.type !== "wallet-withdrawal" ? <span className={review.rowIcon} aria-hidden><RiGroupLine size={20} /></span>
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={40} alt="" />

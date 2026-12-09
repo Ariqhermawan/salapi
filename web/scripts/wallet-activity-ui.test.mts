@@ -903,6 +903,9 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   assert.match(text(card(grant.id)), /^Welcome USDCfromSalapi\+\$100\.00/);
   assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
   assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
+  // Owner (10 Dec 2026): the gift is the card's own icon, and Salapi is named with its logo, not a gift.
+  assert.deepEqual(nodes(card(grant.id)).filter(node => node.type === "Image").map(node => node.props.src), ["/salapi-mark-prototype.svg"]);
+  assert.ok(nodes(card(grant.id)).some(node => node.type === "RiGift2Line") && !nodes(card(grant.id)).some(node => node.type === "RiArrowLeftDownLine"));
   const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
   // The grant is the only card, and no card carries an XLM figure.
   assert.deepEqual(ids(), [grant.id]);

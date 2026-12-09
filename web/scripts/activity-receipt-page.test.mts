@@ -312,3 +312,10 @@ test("every receipt opens on the gift's blue card, and a plain transfer reads Re
     assert.ok(text(render(base({ kind: "payment", counterparty }), { locale })).startsWith(` ${words[1]} `), locale);
   }
 });
+
+test("the Welcome USDC receipt names Salapi with its logo in the From card (owner, 10 Dec 2026)", () => {
+  const html = render(base({ kind: "payment", counterparty, direction: "received", grant: true, asset: walletActivity.USDC_ACTIVITY_ASSET }));
+  assert.match(text(html), /^ Welcome USDC .* From Salapi To /);
+  assert.ok(html.includes('<img class="causeCover" src="/salapi-mark-prototype.svg" alt="" aria-hidden="true" width="40" height="40"/>'), html);
+  assert.doesNotMatch(html, /RiGift2Line/);
+});
