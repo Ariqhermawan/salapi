@@ -95,6 +95,27 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; Review send
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
+test("Review opens over Amount with no second page load; Back returns to Amount and cancels the reviewed intent", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  const calls = await mockActions(page, { ...answers, causeV2CancelDonation: { ok: true } });
+  await page.goto("/donate/v3-90001");
+  await page.getByTestId("cause-v2-donation-amount").fill("10");
+  const documents: string[] = [];
+  page.on("request", request => {
+    if (request.resourceType() === "document" || request.headers()["rsc"] === "1") documents.push(new URL(request.url()).pathname);
+  });
+  await page.getByTestId("cause-v2-review-donation").click();
+  await expect(page).toHaveURL(/\/donate\/v3-90001\/review\?amount=10$/);
+  await expect(page.getByText("You send 10.00 USDC on Stellar Testnet.", { exact: true })).toBeVisible();
+  // Prepare answered everything Review shows: the review route is never rendered on the server for it.
+  expect(documents.filter(path => path.endsWith("/review"))).toEqual([]);
+  await page.getByRole("button", { name: "Back", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/donate\/v3-90001(\?amount=10(\.00)?)?$/);
+  await expect(page.getByTestId("cause-v2-donation-amount")).toBeVisible();
+  await expect.poll(() => calls.filter(call => call.name === "causeV2CancelDonation").map(call => call.args)).toEqual([["intent-usdc-1"]]);
+  expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(0);
+});
+
 test("USDC cause: no trustline offers Enable USDC instead of an amount; an unauthorized line says Circle has not authorized it", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "none");
   const calls = await mockActions(page, answers);
