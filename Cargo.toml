@@ -9,6 +9,7 @@ members = [
     "contracts/smart-savings",
     "contracts/arisan_rooms",
     "contracts/donation-campaign",
+    "contracts/sprint2-campaign",
     "contracts/recurring-campaign",
     "contracts/cause-campaign",
     "contracts/cause-campaign-v2",
