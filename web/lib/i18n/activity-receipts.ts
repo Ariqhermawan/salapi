@@ -21,6 +21,7 @@ const copy = {
   kindGrant: ["Welcome USDC", "Welcome USDC", "USDC selamat datang", "USDC chào mừng"],  anonymousTipNote: ["Shown as Anonymous in Salapi. Stellar transactions are public.", "Anonimo ang lalabas sa Salapi. Public ang mga transaksyon sa Stellar.", "Di Salapi, namamu tampil sebagai Anonim. Transaksi Stellar tetap publik.", "Trên Salapi, bạn hiển thị là Ẩn danh. Giao dịch trên Stellar là công khai."],
   sideTo: ["to", "para sa", "ke", "đến"],
   sideFrom: ["from", "mula sa", "dari", "từ"],
+  sideFor: ["for", "para sa", "untuk", "cho"],
   // Receipt titles (the top bar of a receipt).
   titleDonation: ["Donation", "Donasyon", "Donasi", "Quyên góp"],
   titleVault: ["Vault contribution", "Ambag sa Vault", "Kontribusi Vault", "Đóng góp Vault"],
