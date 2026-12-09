@@ -2,11 +2,17 @@
  * Stale-while-revalidate for the signed-in account's own display reads (wallet card, balances, activity, Receive, You).
  *
  * A screen shows the last real answer it had for this account at once, then reads again in the background and replaces
- * it. Entries live in memory and, unless a key opts out, in this tab's sessionStorage, always keyed by the account id
- * the server verified, so another account never sees them. Nothing here is ever a made-up or sample value: an entry is
- * only ever a response the server returned for that account.
+ * it. Entries live in memory and, unless a key opts out, in this device's localStorage, so they outlast closing the app
+ * (owner decision 9 Dec 2026: shown for at most an hour). Always keyed by the account id the server verified, so another
+ * account never sees them. Nothing here is ever a made-up or sample value: an entry is only ever a response the server
+ * returned for that account.
  *
- * - A different account (or a sign-out) clears everything (`rememberOwner`, `clearPrivateCache`).
+ * - A different account (or a sign-out) clears everything (`rememberOwner`, `clearPrivateCache`). The first account
+ *   of a page load also drops what is too old to show.
+ * - Every tab and app window shares the storage: what one of them drops (a money write, a sign-out) is dropped in the
+ *   others too. An answer whose read started before it is never kept or shown, whichever tab read it and whenever it
+ *   arrives; answers read after it stay.
+ * - A page load with no account (a session that ended elsewhere) drops what the device kept.
  * - A money write calls `invalidateMoneyReads()`: every balance-bearing entry is dropped (a screen then waits for a
  *   fresh read rather than showing a pre-write balance), the next read of each asks the server to skip its own short
  *   cache, and a read already in flight from before the write is never stored.
@@ -14,9 +20,11 @@
  * No React and no Supabase here, so tests run it directly; lib/ui/private-read.ts binds it to the browser session.
  */
 
-const STORE_PREFIX = "salapi:private-read:v1:";
-/** The oldest answer a screen shows while it reads again. */
-export const PRIVATE_CACHE_MAX_AGE_MS = 30 * 60_000;
+const STORE_PREFIX = "salapi:private-read:v2:";
+/** The oldest answer a screen shows while it reads again, also after the app was closed and opened again. */
+export const PRIVATE_CACHE_MAX_AGE_MS = 60 * 60_000;
+/** A kept answer timed further ahead than this (a clock that was wrong when it was kept) is no answer. */
+const CLOCK_SKEW_MS = 60_000;
 /** Fired on window with `detail: string[]` (the keys dropped) when entries are invalidated. */
 export const PRIVATE_CACHE_INVALIDATED = "salapi:private-read-invalidated";
 /** Request header that asks a private read to skip the server's few-second cache (sent once after a write). */
@@ -38,7 +46,8 @@ export function isMoneyKey(key: string): boolean {
     || key.startsWith("/api/account/") || key.startsWith("/api/arisan/") || key.startsWith("/api/cause-reports");
 }
 
-type Entry = { value: unknown; at: number };
+/** `at`: when kept. `from`: when its read started (an entry without one counts from `at`). */
+type Entry = { value: unknown; at: number; from: number };
 const memory = new Map<string, Entry>();
 const inflight = new Map<string, { promise: Promise<unknown>; generation: string }>();
 /** Bumped per key on invalidation, and for every key on a clear: a read started before it is never stored. */
@@ -52,7 +61,74 @@ const OWNER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const entryId = (owner: string, key: string) => `${owner}|${key}`;
 
 function storage(): Storage | null {
-  try { return typeof window === "undefined" ? null : window.sessionStorage ?? null; } catch { return null; }
+  try { return typeof window === "undefined" ? null : window.localStorage ?? null; } catch { return null; }
+}
+
+const tooOld = (at: number, now: number) => now - at > PRIVATE_CACHE_MAX_AGE_MS || at > now + CLOCK_SKEW_MS;
+
+/** Not an entry: how a page tells every other tab and app window it dropped the money reads or everything, and when
+ *  the device last did each (a clear drops the money reads too). It names no account. */
+const SIGNAL_KEY = "salapi:private-read:signal";
+type Signal = "money" | "all";
+function lastDrops(): { money: number; all: number } {
+  // A drop timed further ahead than the clock allows was recorded by a clock since corrected; what was kept then is
+  // timed ahead as well, so it is too old to show anyway.
+  const time = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value <= Date.now() + CLOCK_SKEW_MS
+    ? value : Number.NEGATIVE_INFINITY;
+  try {
+    const { money, all } = (JSON.parse(storage()?.getItem(SIGNAL_KEY) ?? "null") ?? {}) as { money?: unknown; all?: unknown };
+    return { money: time(money), all: time(all) };
+  } catch { return { money: Number.NEGATIVE_INFINITY, all: Number.NEGATIVE_INFINITY }; }
+}
+function tell(kind: Signal) {
+  const at = Date.now();
+  const all = kind === "all" ? at : lastDrops().all;
+  try { storage()?.setItem(SIGNAL_KEY, JSON.stringify({ kind, money: at, all })); } catch { /* Storage can be unavailable. */ }
+}
+/** When this device (any tab) last dropped `key`. */
+function droppedAt(key: string) {
+  const drops = lastDrops();
+  return isMoneyKey(key) ? drops.money : drops.all;
+}
+/** An answer whose read started before this device last dropped its key: never kept or shown. */
+const stale = (key: string, from: number) => droppedAt(key) > from;
+const readFrom = (entry: unknown) => {
+  const { at, from } = (entry && typeof entry === "object" ? entry : {}) as { at?: unknown; from?: unknown };
+  return typeof from === "number" ? from : typeof at === "number" ? at : Number.NEGATIVE_INFINITY;
+};
+
+// ponytail: the 8 Dec 2026 build kept answers in each tab's sessionStorage; delete this once no tab from it is open.
+function dropV1() {
+  try {
+    const store = window.sessionStorage;
+    for (let index = store.length - 1; index >= 0; index -= 1) {
+      const key = store.key(index);
+      if (key?.startsWith("salapi:private-read:v1:")) store.removeItem(key);
+    }
+  } catch { /* No session storage. */ }
+}
+
+let listening = false;
+/** Once per page: what another tab or app window drops or keeps reaches this page's memory. */
+function listen() {
+  if (listening || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  listening = true;
+  dropV1();
+  window.addEventListener("storage", event => {
+    const { key, newValue, storageArea } = event as StorageEvent;
+    if (storageArea && storageArea !== storage()) return;
+    if (key === SIGNAL_KEY || key === null) {
+      // Dropped elsewhere: here too, and a read this page started before it is never stored. Unreadable means all.
+      // What any page kept from a read that started before it (that answer arrived first) leaves the device; answers
+      // read after it stay.
+      let kind: unknown = null;
+      try { kind = (JSON.parse(newValue ?? "null") as { kind?: unknown } | null)?.kind; } catch { /* All. */ }
+      if (kind === "money") { prune(isMoneyKey); dropHere(isMoneyKey); } else { prune(() => true); forget(); }
+      return;
+    }
+    // Another page kept a newer answer (or dropped one): read it from storage next time.
+    if (key.startsWith(STORE_PREFIX)) memory.delete(key.slice(STORE_PREFIX.length));
+  });
 }
 
 function storedKeys(store: Storage): string[] {
@@ -64,18 +140,62 @@ function storedKeys(store: Storage): string[] {
   return keys;
 }
 
+/** Remove the matching entries (any account) from the device; the keys removed are added to `dropped`. */
+function unstore(match: (key: string) => boolean, dropped = new Set<string>()) {
+  const store = storage();
+  if (!store) return dropped;
+  try {
+    for (const stored of storedKeys(store)) {
+      const id = stored.slice(STORE_PREFIX.length);
+      const key = id.slice(id.indexOf("|") + 1);
+      if (match(key)) { store.removeItem(stored); dropped.add(key); }
+    }
+  } catch { /* Storage can be unavailable. */ }
+  return dropped;
+}
+
+/** Remove from the device the matching entries whose read started before this device last dropped them. */
+function prune(match: (key: string) => boolean) {
+  const store = storage();
+  if (!store) return;
+  try {
+    for (const stored of storedKeys(store)) {
+      const key = stored.slice(stored.indexOf("|") + 1);
+      if (!match(key)) continue;
+      let entry: unknown = null;
+      try { entry = JSON.parse(store.getItem(stored) ?? "null"); } catch { /* Unreadable: dropped. */ }
+      if (stale(key, readFrom(entry))) store.removeItem(stored);
+    }
+  } catch { /* Storage can be unavailable. */ }
+}
+
 function generationOf(key: string) { return `${clears}:${generations.get(key) ?? 0}`; }
+
+let named = false;
 
 /** The account this tab's cache belongs to. A different one (or none) drops everything first. */
 export function rememberOwner(owner: string | null) {
+  listen();
   const next = owner && OWNER_ID.test(owner) ? owner : null;
-  if (next === rememberedOwner) return;
+  const first = !named;
+  named = true;
+  if (next === rememberedOwner) {
+    // The first page load with no account: a session that ended elsewhere left its answers here; they go.
+    if (first && next === null) unstore(() => true);
+    return;
+  }
   if (rememberedOwner !== null || next === null) clearPrivateCache();
   else {
-    // First account of this page load: whatever this tab kept for another account goes.
+    // First account of this page load: whatever this device kept for another account, or too long ago, goes.
     const store = storage();
-    try { if (store) for (const key of storedKeys(store)) if (!key.startsWith(`${STORE_PREFIX}${next}|`)) store.removeItem(key); }
-    catch { /* Nothing kept. */ }
+    const now = Date.now();
+    try {
+      if (store) for (const key of storedKeys(store)) {
+        let at = Number.NaN;
+        try { at = (JSON.parse(store.getItem(key) ?? "null") as Partial<Entry> | null)?.at ?? Number.NaN; } catch { /* Unreadable: dropped. */ }
+        if (!key.startsWith(`${STORE_PREFIX}${next}|`) || typeof at !== "number" || !Number.isFinite(at) || tooOld(at, now)) store.removeItem(key);
+      }
+    } catch { /* Nothing kept. */ }
   }
   rememberedOwner = next;
 }
@@ -87,25 +207,39 @@ export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIV
   if (!owner || owner !== rememberedOwner) return null;
   const id = entryId(owner, key);
   let entry = memory.get(id);
+  // A copy from before a drop this page has not heard of yet: the device may hold a newer answer another window read.
+  if (entry && stale(key, entry.from)) { memory.delete(id); entry = undefined; }
   if (!entry) {
     try {
       const raw = storage()?.getItem(STORE_PREFIX + id);
       const parsed: unknown = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === "object" && "at" in parsed && "value" in parsed
         && typeof (parsed as Entry).at === "number" && (parsed as Entry).value !== undefined) {
-        entry = { value: (parsed as Entry).value, at: (parsed as Entry).at };
+        entry = { value: (parsed as Entry).value, at: (parsed as Entry).at, from: readFrom(parsed) };
         memory.set(id, entry);
       }
     } catch { /* An unreadable entry is no entry. */ }
   }
-  if (!entry || now - entry.at > maxAgeMs || entry.at > now + 60_000) return null;
+  if (!entry) return null;
+  if (tooOld(entry.at, now) || stale(key, entry.from)) {
+    // Never shown again: gone from memory and from the device.
+    memory.delete(id);
+    try { storage()?.removeItem(STORE_PREFIX + id); } catch { /* Storage can be unavailable. */ }
+    return null;
+  }
+  if (now - entry.at > maxAgeMs) return null;
   return entry as { value: T; at: number };
 }
 
-/** Keep a verified answer for this account. `persist: false` keeps it in memory only (never in sessionStorage). */
-export function writeCached(owner: string | null, key: string, value: unknown, options: { persist?: boolean; now?: number } = {}) {
+/** Keep a verified answer for this account. `persist: false` keeps it in memory only (never in localStorage). `since`
+ *  is when its read started (Date.now() time, now when absent): an answer read before this device (any tab) last dropped
+ *  the key is never kept, and one kept anyway is never shown. */
+export function writeCached(owner: string | null, key: string, value: unknown,
+  options: { persist?: boolean; now?: number; since?: number } = {}) {
   if (!owner || owner !== rememberedOwner || value === undefined) return;
-  const entry = { value, at: options.now ?? Date.now() };
+  const from = options.since ?? Date.now();
+  if (stale(key, from)) return;
+  const entry = { value, at: options.now ?? Date.now(), from };
   const id = entryId(owner, key);
   memory.set(id, entry);
   if (options.persist === false) return;
@@ -124,8 +258,9 @@ export function revalidateCached<T>(owner: string, key: string, read: (fresh: bo
   const running = inflight.get(id);
   if (running && running.generation === generation) return running.promise as Promise<T>;
   const fresh = freshKeys.delete(key);
+  const since = Date.now();
   const promise = read(fresh).then(value => {
-    if (generationOf(key) === generation && keep(value)) writeCached(owner, key, value, options);
+    if (generationOf(key) === generation && keep(value)) writeCached(owner, key, value, { ...options, since });
     return value;
   });
   const record = { promise, generation };
@@ -138,49 +273,50 @@ export function revalidateCached<T>(owner: string, key: string, read: (fresh: bo
 /** Whether a read started at `generation` (from `cacheGeneration`) was overtaken by an invalidation of its key. */
 export function cacheGeneration(key: string) { return generationOf(key); }
 
-/** Drop the matching entries for every account, and make their next read fresh. Mounted screens hear the event. */
-export function invalidateCached(match: (key: string) => boolean) {
-  const dropped = new Set<string>();
-  for (const id of [...memory.keys()]) {
+/** This page's memory and reads in flight for the matching keys: dropped, never stored, and read fresh next. */
+function dropHere(match: (key: string) => boolean, dropped = new Set<string>()) {
+  for (const map of [memory, inflight] as Map<string, unknown>[]) for (const id of [...map.keys()]) {
     const key = id.slice(id.indexOf("|") + 1);
-    if (match(key)) { memory.delete(id); dropped.add(key); }
-  }
-  for (const id of [...inflight.keys()]) {
-    const key = id.slice(id.indexOf("|") + 1);
-    if (match(key)) { inflight.delete(id); dropped.add(key); }
-  }
-  const store = storage();
-  if (store) {
-    try {
-      for (const stored of storedKeys(store)) {
-        const id = stored.slice(STORE_PREFIX.length);
-        const key = id.slice(id.indexOf("|") + 1);
-        if (match(key)) { store.removeItem(stored); dropped.add(key); }
-      }
-    } catch { /* Storage can be unavailable. */ }
+    if (match(key)) { map.delete(id); dropped.add(key); }
   }
   for (const key of Object.values(PRIVATE_KEYS)) if (match(key)) dropped.add(key);
   for (const key of dropped) {
     generations.set(key, (generations.get(key) ?? 0) + 1);
     freshKeys.add(key);
   }
+  return dropped;
+}
+
+/** Drop the matching entries for every account, and make their next read fresh. Mounted screens hear the event. */
+export function invalidateCached(match: (key: string) => boolean) {
+  const dropped = dropHere(match, unstore(match));
   if (dropped.size && typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...dropped] }));
 }
 
-/** After any money write (send, donate, withdraw, top-up, tip, contribute): balances and movements read again. */
-export function invalidateMoneyReads() { invalidateCached(isMoneyKey); }
+/** After any money write (send, donate, withdraw, top-up, tip, contribute): balances and movements read again, here
+ *  and in every other tab and app window. */
+export function invalidateMoneyReads() {
+  // Told first: a screen that hears the drop reads again at once, so that read starts after it and is kept.
+  tell("money");
+  invalidateCached(isMoneyKey);
+}
 
-/** Everything, in memory and in this tab's storage: sign-out and an account change. */
-export function clearPrivateCache() {
+/** This page's memory, reads in flight and account. */
+function forget() {
   clears += 1;
   memory.clear();
   inflight.clear();
   freshKeys.clear();
   rememberedOwner = null;
-  const store = storage();
-  if (!store) return;
-  try { for (const key of storedKeys(store)) store.removeItem(key); } catch { /* Nothing kept. */ }
+}
+
+/** Everything, in memory and in this device's storage, here and in every other tab: sign-out and an account change. */
+export function clearPrivateCache() {
+  forget();
+  unstore(() => true);
+  dropV1();
+  tell("all");
 }
 
 /** Fetch headers for a private read: the fresh marker only when asked. */

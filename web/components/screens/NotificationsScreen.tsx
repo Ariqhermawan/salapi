@@ -263,12 +263,14 @@ export default function NotificationsScreen() {
       if (noticesRead.current === read && read.owner === null && kept?.ownerId === owner && Array.isArray(kept.notices))
         setCauseNotices(current => current ?? kept);
     }).catch(() => {});
+    const since = Date.now();
     void readInboxCauseNotices().then(result => {
       if (noticesRead.current !== read) return;
       read.owner = result.ok ? result.ownerId : "";
       if (result.ok) {
         const notices = { ownerId: result.ownerId, notices: result.notices };
-        writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices);
+        // Not kept when a money write or a sign-out (any tab) dropped it while this read ran.
+        writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices, { since });
         setCauseNotices(notices);
       }
     }).catch(() => { if (noticesRead.current === read) read.owner = ""; });

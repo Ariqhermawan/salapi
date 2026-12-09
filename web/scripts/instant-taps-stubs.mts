@@ -8,7 +8,7 @@ const PRIVATE_KEYS = {
 };
 const privateCache = {
   PRIVATE_KEYS, PRIVATE_CACHE_INVALIDATED: "salapi:private-read-invalidated", FRESH_READ_HEADER: "x-salapi-fresh",
-  PRIVATE_CACHE_MAX_AGE_MS: 30 * 60_000,
+  PRIVATE_CACHE_MAX_AGE_MS: 60 * 60_000,
   isMoneyKey: () => false,
   rememberOwner() {}, knownOwner: () => null, readCached: () => null, writeCached() {},
   revalidateCached: (_owner: string, _key: string, read: (fresh: boolean) => Promise<unknown>) => read(false),

@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
@@ -22,37 +23,72 @@ type Cache = {
   rememberOwner(owner: string | null): void;
   knownOwner(): string | null;
   readCached(owner: string | null, key: string, maxAgeMs?: number, now?: number): { value: unknown; at: number } | null;
-  writeCached(owner: string | null, key: string, value: unknown, options?: { persist?: boolean; now?: number }): void;
+  writeCached(owner: string | null, key: string, value: unknown, options?: { persist?: boolean; now?: number; since?: number }): void;
   revalidateCached<T>(owner: string, key: string, read: (fresh: boolean) => Promise<T>, keep: (value: T) => boolean): Promise<T>;
   invalidateMoneyReads(): void;
   clearPrivateCache(): void;
 };
 
-/** A browser tab: its sessionStorage and window events. A new `load` on the same tab is a page reload. */
-function tab() {
-  const store = new Map<string, string>([["salapi.signed-out", "1"]]);
-  const sessionStorage = {
+/** The device's clock: every reading is a millisecond later, so "before" and "after" are strict, as cause and effect are. */
+let ticks = Date.now();
+class DeviceDate extends Date { static now() { ticks += 1; return ticks; } }
+
+const PREFIX = "salapi:private-read:v2:";
+const HOUR = 60 * 60_000;
+/** The kept entries: no other key (preferences, the cross-tab signal, which names no account) is one. */
+const kept = (store: Map<string, string>) => [...store.keys()].filter(key => key.startsWith(PREFIX));
+
+type Win = { localStorage: Storage; sessionStorage: Storage; addEventListener(type: string, listener: (event: unknown) => void): void;
+  removeEventListener(type: string, listener: (event: unknown) => void): void; dispatchEvent(event: { type: string }): boolean };
+/** A Storage over `store`; `changed` hears each change (a browser tells the other tabs). */
+function storageOver(store: Map<string, string>, changed: (key: string, value: string | null) => void = () => {}) {
+  return {
     get length() { return store.size; },
     key: (index: number) => [...store.keys()][index] ?? null,
     getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => { store.set(key, String(value)); },
-    removeItem: (key: string) => { store.delete(key); },
-  };
-  const listeners = new Map<string, Set<(event: unknown) => void>>();
-  const window = {
-    sessionStorage,
-    addEventListener(type: string, listener: (event: unknown) => void) { (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(listener); },
-    removeEventListener(type: string, listener: (event: unknown) => void) { listeners.get(type)?.delete(listener); },
-    dispatchEvent(event: { type: string }) { for (const listener of listeners.get(event.type) ?? []) listener(event); return true; },
-  };
-  class CustomEvent { type: string; detail: unknown; constructor(type: string, init?: { detail?: unknown }) { this.type = type; this.detail = init?.detail; } }
-  const load = () => {
-    const exports = {} as Cache;
-    runInNewContext(compile("../lib/ui/private-cache.ts"), { exports, window, CustomEvent, JSON, Date, Map, Set, Promise });
-    return exports;
-  };
-  return { store, window, load };
+    setItem: (key: string, value: string) => { store.set(key, String(value)); changed(key, String(value)); },
+    removeItem: (key: string) => { if (store.delete(key)) changed(key, null); },
+  } as unknown as Storage;
 }
+
+/** One device: a localStorage every tab and app window shares (each hears the others' changes as `storage` events).
+ *  `queued`: as in a browser, the events wait in each page's task queue until `deliver()`, so a read's answer can
+ *  land first. */
+function device(options: { queued?: boolean } = {}) {
+  const store = new Map<string, string>([["salapi.signed-out", "1"]]);
+  const open = new Set<Win>();
+  const queue: (() => void)[] = [];
+  const deliver = () => { while (queue.length) queue.shift()!(); };
+  /** A tab or app window: its own sessionStorage and window events. A new `load` on the same tab is a page reload. */
+  const tab = () => {
+    const session = new Map<string, string>();
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    const window: Win = {
+      localStorage: storageOver(store, (key, newValue) => {
+        for (const other of open) if (other !== window) {
+          const send = () => { if (open.has(other)) other.dispatchEvent({ type: "storage", key, newValue, storageArea: other.localStorage } as { type: string }); };
+          if (options.queued) queue.push(send); else send();
+        }
+      }),
+      sessionStorage: storageOver(session),
+      addEventListener(type, listener) { (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(listener); },
+      removeEventListener(type, listener) { listeners.get(type)?.delete(listener); },
+      dispatchEvent(event) { for (const listener of listeners.get(event.type) ?? []) listener(event); return true; },
+    };
+    open.add(window);
+    class CustomEvent { type: string; detail: unknown; constructor(type: string, init?: { detail?: unknown }) { this.type = type; this.detail = init?.detail; } }
+    const load = () => {
+      const exports = {} as Cache;
+      runInNewContext(compile("../lib/ui/private-cache.ts"), { exports, window, CustomEvent, JSON, Date: DeviceDate, Map, Set, Promise, Number });
+      return exports;
+    };
+    /** Closing the app: the tab, its sessionStorage and its memory are gone; localStorage stays. */
+    const close = () => { open.delete(window); listeners.clear(); };
+    return { store, session, window, load, close };
+  };
+  return { store, tab, deliver };
+}
+const tab = () => device().tab();
 
 test("a kept answer belongs to one verified account: another account, or none, never reads it", () => {
   const browser = tab(), cache = browser.load();
@@ -66,38 +102,251 @@ test("a kept answer belongs to one verified account: another account, or none, n
   assert.equal(cache.knownOwner(), ownerB);
   cache.rememberOwner(ownerA);
   assert.equal(cache.readCached(ownerA, "/api/account/activity"), null);
-  assert.equal([...browser.store.keys()].some(key => key.startsWith("salapi:private-read:")), false);
+  assert.deepEqual(kept(browser.store), []);
+  assert.deepEqual(kept(browser.session), [], "never in sessionStorage");
 });
 
-test("a reload of the same tab shows the account's last answer from sessionStorage; memory-only keys stay out of it", () => {
-  const browser = tab(), first = browser.load();
-  first.rememberOwner(ownerA);
-  first.writeCached(ownerA, "home-wallet", { ownerId: ownerA, handle: "ariq" });
-  first.writeCached(ownerA, "account-photo", { ownerId: ownerA, photoUrl: "https://example.test/p.jpg" }, { persist: false });
-  assert.equal([...browser.store.keys()].filter(key => key.startsWith("salapi:private-read:")).length, 1, "the photo is never stored");
-  const reloaded = browser.load();
-  assert.equal(reloaded.readCached(ownerA, "home-wallet"), null, "nothing is read before the session names the account");
-  reloaded.rememberOwner(ownerA);
-  assert.deepEqual(JSON.parse(JSON.stringify(reloaded.readCached(ownerA, "home-wallet")?.value)), { ownerId: ownerA, handle: "ariq" });
-  assert.equal(reloaded.readCached(ownerA, "account-photo"), null);
-  // Too old is no answer.
-  const at = reloaded.readCached(ownerA, "home-wallet")!.at;
-  assert.equal(reloaded.readCached(ownerA, "home-wallet", 60_000, at + 60_001), null);
+test("the app closed and opened again shows the account's last answer from this device; memory-only keys never reach it", () => {
+  const phone = device(), first = phone.tab(), cache = first.load();
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "home-wallet", { ownerId: ownerA, handle: "ariq" });
+  cache.writeCached(ownerA, "account-photo", { ownerId: ownerA, photoUrl: "https://example.test/p.jpg" }, { persist: false });
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerA}|home-wallet`], "the photo is never stored");
+  assert.deepEqual(kept(first.session), []);
+  first.close();
+  const reopened = phone.tab().load();
+  assert.equal(reopened.readCached(ownerA, "home-wallet"), null, "nothing is read before the session names the account");
+  reopened.rememberOwner(ownerA);
+  assert.deepEqual(JSON.parse(JSON.stringify(reopened.readCached(ownerA, "home-wallet")?.value)), { ownerId: ownerA, handle: "ariq" });
+  assert.equal(reopened.readCached(ownerA, "account-photo"), null);
+  // A screen may ask for younger; an hour (owner decision 9 Dec 2026) is the most any screen shows.
+  const at = reopened.readCached(ownerA, "home-wallet")!.at;
+  assert.equal(reopened.readCached(ownerA, "home-wallet", 60_000, at + 60_001), null);
+  assert.notEqual(reopened.readCached(ownerA, "home-wallet", undefined, at + HOUR), null);
+  assert.equal(reopened.readCached(ownerA, "home-wallet", undefined, at + HOUR + 1), null);
+  assert.deepEqual(kept(phone.store), [], "what is too old to show is gone from the device");
 });
 
-test("sign-out clears every kept read in memory and sessionStorage, and nothing else", () => {
+test("the first account of a page load keeps only its own answers from the last hour", () => {
+  const phone = device(), first = phone.tab(), cache = first.load();
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "home-wallet", { ownerId: ownerA });
+  cache.writeCached(ownerA, "/api/account/activity", { ok: true, ownerId: ownerA }, { now: Date.now() - HOUR - 1_000 });
+  cache.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA }, { now: Date.now() + 2 * 60_000 });
+  phone.store.set(`${PREFIX}${ownerB}|home-wallet`, JSON.stringify({ value: { ownerId: ownerB }, at: Date.now() }));
+  phone.store.set(`${PREFIX}${ownerA}|/api/account/receive`, "{not json");
+  first.close();
+  phone.tab().load().rememberOwner(ownerA);
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerA}|home-wallet`]);
+  assert.equal(phone.store.get("salapi.signed-out"), "1", "other keys stay");
+});
+
+test("sign-out clears every kept read in memory and on the device, and nothing else", () => {
   const browser = tab(), cache = browser.load();
   cache.rememberOwner(ownerA);
   cache.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA });
   cache.clearPrivateCache();
   assert.equal(cache.knownOwner(), null);
-  assert.deepEqual([...browser.store.keys()], ["salapi.signed-out"]);
+  assert.deepEqual(kept(browser.store), []);
+  assert.equal(browser.store.get("salapi.signed-out"), "1", "other keys stay");
+  assert.doesNotMatch(browser.store.get("salapi:private-read:signal") ?? "", new RegExp(ownerA), "the signal names no account");
   cache.rememberOwner(ownerA);
   assert.equal(cache.readCached(ownerA, "/api/account/spending"), null);
   // A guest session (no owner) clears too.
   cache.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA });
   cache.rememberOwner(null);
-  assert.equal([...browser.store.keys()].length, 1);
+  assert.deepEqual(kept(browser.store), []);
+});
+
+test("a money write in one tab drops the balance in every other tab and app window, which never store their older read", async () => {
+  const phone = device(), one = phone.tab().load(), other = phone.tab().load();
+  for (const cache of [one, other]) cache.rememberOwner(ownerA);
+  one.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA, balance: "10" });
+  assert.equal((other.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "10");
+  const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
+  const pending = other.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
+  one.invalidateMoneyReads();
+  assert.equal(other.readCached(ownerA, "/api/account/spending"), null, "the other window's memory dropped it too");
+  before.resolve({ ok: true, ownerId: ownerA, balance: "10" });
+  await pending;
+  assert.deepEqual(kept(phone.store), [], "its read from before the write is not written back");
+  const fresh: boolean[] = [];
+  await other.revalidateCached(ownerA, "/api/account/spending", async isFresh => { fresh.push(isFresh); return { ok: true, ownerId: ownerA, balance: "7" }; }, () => true);
+  assert.deepEqual(fresh, [true], "and its next read skips the server's short cache");
+  // A newer answer kept by one window replaces the other's copy.
+  one.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA, balance: "6" });
+  assert.equal((other.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "6");
+});
+
+test("a sign-out in one tab leaves nothing for another tab to show or write back", async () => {
+  const phone = device(), one = phone.tab().load(), other = phone.tab().load();
+  for (const cache of [one, other]) cache.rememberOwner(ownerA);
+  other.writeCached(ownerA, "home-wallet", { ownerId: ownerA });
+  const late = deferred<{ ownerId: string }>();
+  const pending = other.revalidateCached(ownerA, "you-overview", () => late.promise, () => true);
+  assert.notEqual(other.readCached(ownerA, "home-wallet"), null);
+  one.clearPrivateCache();
+  assert.equal(other.readCached(ownerA, "home-wallet"), null);
+  late.resolve({ ownerId: ownerA });
+  await pending;
+  assert.deepEqual(kept(phone.store), []);
+});
+
+test("an answer read before a money write or a sign-out is never kept or shown in any window; answers read after it stay", async () => {
+  const phone = device({ queued: true }), one = phone.tab().load(), other = phone.tab().load();
+  for (const cache of [one, other]) cache.rememberOwner(ownerA);
+  other.writeCached(ownerA, "/api/account/activity", { ok: true, ownerId: ownerA, items: ["before"] });
+  const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
+  const pending = other.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
+  const youReadAt = DeviceDate.now();
+  one.invalidateMoneyReads();
+  // The other window has not heard yet. What it holds from before is never shown, and what it read before is never kept.
+  assert.equal(other.readCached(ownerA, "/api/account/activity"), null, "never shown, though that window has not heard");
+  before.resolve({ ok: true, ownerId: ownerA, balance: "10" });
+  await pending;
+  other.writeCached(ownerA, "you-overview", { ownerId: ownerA, balance: "10" }, { since: youReadAt });
+  assert.deepEqual(kept(phone.store), [], "never kept");
+  // The writing window reads again at once and keeps the answer from after the write.
+  await one.revalidateCached(ownerA, "/api/account/spending", async () => ({ ok: true, ownerId: ownerA, balance: "7" }), () => true);
+  // A window whose view of the storage lagged (another renderer process) kept one from before anyway.
+  phone.store.set(`${PREFIX}${ownerA}|home-wallet`, JSON.stringify({ value: { balance: "10" }, at: youReadAt, from: youReadAt }));
+  phone.store.set(`${PREFIX}${ownerA}|inbox-cause-notices`, JSON.stringify({ value: [], at: youReadAt, from: youReadAt }));
+  assert.equal(other.readCached(ownerA, "inbox-cause-notices"), null, "a lagging copy is never shown, even before that window hears");
+  phone.deliver();
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerA}|/api/account/spending`], "the lagging copy goes; the answer read after the write stays");
+  assert.equal((other.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "7");
+  const fresh: boolean[] = [];
+  await other.revalidateCached(ownerA, "/api/account/activity", async isFresh => { fresh.push(isFresh); return { ok: true, ownerId: ownerA }; }, () => true);
+  assert.deepEqual(fresh, [true], "and its next read skips the server's short cache");
+
+  // Sign-out: the other window still names the account when its read lands.
+  const late = deferred<{ ownerId: string }>();
+  const lateRead = other.revalidateCached(ownerA, "you-overview", () => late.promise, () => true);
+  const receiveReadAt = DeviceDate.now();
+  one.clearPrivateCache();
+  late.resolve({ ownerId: ownerA });
+  await lateRead;
+  other.writeCached(ownerA, "account-photo", { ownerId: ownerA }, { since: receiveReadAt });
+  assert.deepEqual(kept(phone.store), [], "nothing of the account is kept");
+  // Another account signs in there before this window hears; a lagging copy of the first account's is on the device.
+  one.rememberOwner(ownerB);
+  one.writeCached(ownerB, "home-wallet", { ownerId: ownerB });
+  phone.store.set(`${PREFIX}${ownerA}|/api/account/receive`, JSON.stringify({ value: {}, at: receiveReadAt, from: receiveReadAt }));
+  phone.deliver();
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerB}|home-wallet`], "hearing late removes only what was read before the sign-out");
+  assert.equal(other.knownOwner(), null);
+});
+
+test("a window that has not heard a drop yet reads the newer answer another window kept, and never removes it", async () => {
+  const phone = device({ queued: true }), one = phone.tab().load(), other = phone.tab().load();
+  for (const cache of [one, other]) cache.rememberOwner(ownerA);
+  other.writeCached(ownerA, "home-wallet", { balance: "10" });
+  one.invalidateMoneyReads();
+  await one.revalidateCached(ownerA, "home-wallet", async () => ({ balance: "7" }), () => true);
+  assert.equal((other.readCached(ownerA, "home-wallet")?.value as { balance: string }).balance, "7");
+  phone.deliver();
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerA}|home-wallet`]);
+});
+
+test("a drop timed ahead by a clock since corrected does not stop the device keeping answers", () => {
+  const phone = device(), cache = phone.tab().load();
+  const ahead = DeviceDate.now() + 2 * HOUR;
+  phone.store.set("salapi:private-read:signal", JSON.stringify({ kind: "all", money: ahead, all: ahead }));
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "home-wallet", { balance: "7" });
+  cache.writeCached(ownerA, "account-photo", { ownerId: ownerA });
+  assert.equal((cache.readCached(ownerA, "home-wallet")?.value as { balance: string }).balance, "7");
+  assert.equal(kept(phone.store).length, 2);
+});
+
+test("an answer is kept only when its read started after the device last dropped that key", () => {
+  const phone = device(), one = phone.tab().load(), other = phone.tab().load();
+  for (const cache of [one, other]) cache.rememberOwner(ownerA);
+  const readAt = DeviceDate.now();
+  one.invalidateMoneyReads();
+  // A server-started read (Send's early answer) from before the drop: not kept, in any window.
+  other.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA }, { since: readAt });
+  assert.deepEqual(kept(phone.store), []);
+  // A money write drops balances only: an answer that holds none (the photo, stored here for the test) is still kept.
+  other.writeCached(ownerA, "account-photo", { ownerId: ownerA }, { since: readAt });
+  assert.deepEqual(kept(phone.store), [`${PREFIX}${ownerA}|account-photo`]);
+  // Read after the drop: kept.
+  other.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA }, { since: DeviceDate.now() });
+  assert.equal(kept(phone.store).length, 2);
+  // A write with no start time is read now: kept.
+  other.writeCached(ownerA, "/api/account/activity", { ok: true, ownerId: ownerA });
+  assert.equal(kept(phone.store).length, 3);
+  // A sign-out drops every key; an account named again keeps only answers read after it.
+  one.clearPrivateCache();
+  other.rememberOwner(ownerA);
+  other.writeCached(ownerA, "account-photo", { ownerId: ownerA }, { since: readAt });
+  assert.deepEqual(kept(phone.store), []);
+});
+
+test("the read a money write starts at once is kept: the drop is told before screens hear it", async () => {
+  const browser = tab(), cache = browser.load();
+  cache.rememberOwner(ownerA);
+  let started: Promise<unknown> | null = null;
+  browser.window.addEventListener("salapi:private-read-invalidated", () => {
+    started = cache.revalidateCached(ownerA, "/api/account/spending", async () => ({ ok: true, ownerId: ownerA, balance: "7" }), () => true);
+  });
+  cache.invalidateMoneyReads();
+  await started;
+  assert.equal((cache.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "7");
+});
+
+test("a page load with no account drops what an ended session left on the device", () => {
+  const phone = device(), first = phone.tab(), cache = first.load();
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "you-overview", { ownerId: ownerA, email: "a@example.test" });
+  first.close();
+  // Signed out elsewhere: the next page load's session names no account.
+  phone.tab().load().rememberOwner(null);
+  assert.deepEqual(kept(phone.store), []);
+  assert.equal(phone.store.get("salapi.signed-out"), "1", "other keys stay");
+  // Only the first: a page that already named nobody and names nobody again changes nothing.
+  const later = phone.tab().load();
+  later.rememberOwner(null);
+  phone.store.set(`${PREFIX}${ownerA}|home-wallet`, JSON.stringify({ value: {}, at: Date.now() }));
+  later.rememberOwner(null);
+  assert.equal(kept(phone.store).length, 1);
+});
+
+test("answers the 8 Dec build kept in the tab's sessionStorage go on the first naming and on a sign-out", () => {
+  const phone = device(), first = phone.tab();
+  first.session.set("salapi:private-read:v1:" + ownerA + "|you-overview", "{}");
+  first.session.set("salapi.cause-v2-just-donated.v1", "x");
+  first.load().rememberOwner(ownerA);
+  assert.deepEqual([...first.session.keys()], ["salapi.cause-v2-just-donated.v1"]);
+  const second = phone.tab(), cache = second.load();
+  second.session.set("salapi:private-read:v1:" + ownerA + "|home-wallet", "{}");
+  cache.clearPrivateCache();
+  assert.deepEqual([...second.session.keys()], []);
+});
+
+test("Home's wallet answer says when Auth could not name the account, and Home never takes that for a sign-out", async () => {
+  const load = (owner: () => Promise<string | null>) => {
+    const exports = {} as { homeWalletOverview(fresh?: boolean): Promise<Record<string, unknown>> };
+    runInNewContext(compile("../app/home-read-actions.ts"), { exports, Promise, require(name: string) {
+      if (name === "./actions") return { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" };
+      if (name === "@/lib/server/userWallet") return { verifiedOwnerOrNull: owner };
+      throw new Error(`Unexpected dependency: ${name}`);
+    } });
+    return exports.homeWalletOverview();
+  };
+  assert.equal((await load(async () => ownerA)).ownerId, ownerA);
+  assert.equal((await load(async () => null)).ownerId, null, "no session: a definite answer");
+  assert.equal("ownerId" in (await load(async () => { throw new Error("Authentication is unavailable."); })), false);
+  const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{\s*if \(answer\.ownerId === undefined\) throw new Error\("Authentication is unavailable\."\);\s*clearPrivateCache\(\);/);
+  const userWallet = readFileSync(new URL("../lib/server/userWallet.ts", import.meta.url), "utf8");
+  // The answers a screen keeps itself carry when their read started, so one read before a drop (any tab) is not kept;
+  // Send's early answer, read on the server, starts from shortly before the window loaded.
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(source("../components/screens/SettingsScreen.tsx"), /const since = Date\.now\(\);[\s\S]*writeCached\(owner, PRIVATE_KEYS\.you, \{ \.\.\.fresh, ownerId: owner \}, \{ since \}\);/);
+  assert.match(source("../components/screens/NotificationsScreen.tsx"), /const since = Date\.now\(\);\s*void readInboxCauseNotices\(\)[\s\S]*writeCached\(result\.ownerId, PRIVATE_KEYS\.causeNotices, notices, \{ since \}\);/);
+  assert.match(source("../lib/ui/useOwnedAccountRead.ts"), /writeCached\(expectedOwner, path, value, \{ since: \(globalThis\.performance\?\.timeOrigin \?\? 0\) - SERVER_COPY_MS \}\);/);
+  assert.match(userWallet, /export function verifiedOwnerOrNull\(\): Promise<string \| null> \{ return walletOwner\(false\); \}/);
 });
 
 test("revalidation shares one read in flight and keeps only an accepted answer", async () => {
@@ -240,10 +489,12 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/SendScreen.tsx": [/confirmUsernameSend\(recipient\.intentId, "USDC"\)\.finally\(invalidateMoneyReads\)/, /confirmUsernameSend\(recipient\.intentId\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/CauseV2DonationScreen.tsx": [/causeV2ConfirmDonation\(preview\.intentId, showName\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/CauseV1DonationScreen.tsx": [/causeV1ConfirmDonation\(preview\.intentId\)\.finally\(invalidateMoneyReads\)/],
-    "../components/screens/UsdcWithdrawScreen.tsx": [/confirmWalletUsdcWithdrawal\(prepared\.intentId\)\.finally\(invalidateMoneyReads\)/],
+    "../components/screens/UsdcWithdrawScreen.tsx": [/confirmWalletUsdcWithdrawal\(prepared\.intentId\)\.finally\(invalidateMoneyReads\)/, /await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/TipScreen.tsx": [/confirmOrganizerTip\([^)]*\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/UsdcFaucetScreen.tsx": [/claimUsdcGrant\(\)\.finally\(invalidateMoneyReads\)/, /enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/Wallet.tsx": [/topUpSandbox\(\)\.finally\(invalidateMoneyReads\)/],
+    "../components/screens/ReceiveScreen.tsx": [/await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
+    "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
     // Every write behind the shared submission guard (Arisan, Vault, D4 and Circle donations, campaigns).
     "../lib/ui/useUnresolvedSubmission.ts": [/finally \{\s*inFlight\.current = false;[^}]*invalidateMoneyReads\(\);/],
   };
@@ -304,4 +555,59 @@ test("Home starts the LIVE strip beside the wallet card and warms Activity, Send
   const warm = readFileSync(new URL("../lib/ui/private-read.ts", import.meta.url), "utf8");
   for (const key of ["activity", "spending", "receive"]) assert.match(warm, new RegExp(`revalidateCached\\(owner, PRIVATE_KEYS\\.${key},`));
   assert.doesNotMatch(warm, /from "@\/app\//, "the warm-up never queues a Server Action");
+});
+
+test("a focus before the session names the account neither reads as a guest nor drops what the device kept", async () => {
+  const browser = tab(), cache = browser.load();
+  // Home already named the account from the session cookie (app/page.tsx) and the device kept its balance.
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA, balance: "10" });
+  const screen = ownedRead(cache, browser);
+  assert.equal(screen.first.status, "ready");
+  browser.window.dispatchEvent({ type: "focus" }); await flush();
+  assert.equal(screen.fetches.length, 0);
+  assert.equal(screen.render().status, "ready");
+  assert.equal(kept(browser.store).length, 1);
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  assert.equal(screen.fetches.length, 1, "the session's own event reads it again");
+});
+
+test("a cold start names the account from the session cookie alone, never an anonymous, foreign or unreadable one", () => {
+  const ssr = createRequire(import.meta.url)("@supabase/ssr") as {
+    createChunks(key: string, value: string, size?: number): { name: string; value: string }[]; stringToBase64URL(value: string): string };
+  const exports = {} as { sessionCookieOwner(cookies: string): string | null };
+  runInNewContext(compile("../lib/ui/session-owner.ts"), { exports, URL, JSON, Map, decodeURIComponent, require(name: string) {
+    if (name === "@supabase/ssr") return ssr;
+    if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { throw Error("the cookie path never starts the SDK"); } };
+    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://abcdefghijklmnop.supabase.co", supabaseConfigured: () => true };
+    throw new Error(`Unexpected dependency: ${name}`);
+  } });
+  const name = "sb-abcdefghijklmnop-auth-token";
+  // As @supabase/ssr writes it in a browser: "base64-" + base64url JSON, split into chunks when long, each URI-encoded.
+  const cookie = (user: object, size?: number) => ssr.createChunks(name, `base64-${ssr.stringToBase64URL(JSON.stringify({ access_token: "jwt", expires_at: 1, user }))}`, size)
+    .map(part => `${part.name}=${encodeURIComponent(part.value)}`).join("; ");
+  const owner = exports.sessionCookieOwner;
+  assert.equal(owner(`theme=dark; ${cookie({ id: ownerA, email: "ä@example.test" })}`), ownerA);
+  const long = cookie({ id: ownerA, user_metadata: { bio: "x".repeat(5_000) } }, 1_000);
+  assert.match(long, new RegExp(`${name}\.3=`), "the session is split");
+  assert.equal(owner(long), ownerA, "chunks are joined");
+  assert.equal(owner(`${name}=${encodeURIComponent(JSON.stringify({ user: { id: ownerB } }))}`), ownerB, "the older plain JSON value");
+  assert.equal(owner(cookie({ id: ownerA, is_anonymous: true })), null);
+  assert.equal(owner(cookie({ id: "not-an-account" })), null);
+  assert.equal(owner(cookie({ id: ownerA }).replace(name, "sb-otherproject-auth-token")), null, "another project's session");
+  assert.equal(owner(`${name}=base64-%%%`), null);
+  assert.equal(owner(`${name}=base64-${ssr.stringToBase64URL("{\"user\":")}`), null);
+  assert.equal(owner(""), null);
+});
+
+test("a cold start draws Home's kept card before the first paint, for the session cookie's account only, never unmasked", () => {
+  const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const cold = home.slice(home.indexOf("useLayoutEffect(() => {"), home.indexOf("}, [initialWallet]);"));
+  assert.match(cold, /const owner = sessionCookieOwner\(\);\s*if \(!owner\) return;\s*rememberOwner\(owner\);\s*const kept = keptWallet\(owner\);/);
+  // The server answered for no account or another one: what the device kept for the cookie's account goes, from the
+  // device and from the screen, and that answer is not shown as the account's either.
+  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
+  const screen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /useLayoutEffect\(\(\) => \{\s*try \{ setHidden\(window\.localStorage\.getItem\(isLive \? LIVE_BALANCE_KEY : BALANCE_KEY\) === "1"\); \}/,
+    "Hide balance applies in the same pre-paint pass as the kept card");
 });

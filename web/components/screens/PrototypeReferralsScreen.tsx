@@ -9,6 +9,7 @@ import { AppBar, Btn, Ico, IconButton } from "@/components/ui/kit";
 import { claimReferralRewardAction, setupReferralTrustlineAction } from "@/app/referral-actions";
 import { earnPreviewReferralReward, isLocalPreview, previewReferralRewardEarned } from "@/lib/local-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import type { readOwnReferral } from "@/lib/server/referrals";
 import styles from "./PrototypeReferralsScreen.module.css";
@@ -114,7 +115,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
   function runRewardAction(action: "trustline" | "claim") {
     setActionNote("");
     startTransition(async () => {
-      const result = action === "trustline" ? await setupReferralTrustlineAction() : await claimReferralRewardAction();
+      // Both move money (the trustline's reserve, the reward): every kept balance is read again, whatever the answer.
+      const result = await (action === "trustline" ? setupReferralTrustlineAction() : claimReferralRewardAction()).finally(invalidateMoneyReads);
       const notes: Record<string, string> = {
         trustline_ready: "USDC is ready in your Testnet wallet. You can claim the reward now.",
         trustline_pending: "Your USDC trustline is being confirmed on Stellar Testnet. Check again shortly.",
