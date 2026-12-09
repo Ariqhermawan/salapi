@@ -180,7 +180,8 @@ test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee
   const confirm = screen.slice(start, screen.indexOf("\n  const ", start + 10));
   // The only Success paths: ok, or pending === true with a hash (or the recovery read of a pending operation).
   const toSuccess = confirm.match(/toSuccess\([^)]*\)/g) ?? [];
-  assert.deepEqual(toSuccess, ["toSuccess(result.hash)", "toSuccess(hash)", "toSuccess(pending.pending.transactionHash)", "toSuccess(pending.pending.transactionHash)"]);
+  // Only a confirmed result hands its receipt to Success; a pending hash never does.
+  assert.deepEqual(toSuccess, ["toSuccess(result.hash, result)", "toSuccess(hash)", "toSuccess(pending.pending.transactionHash)", "toSuccess(pending.pending.transactionHash)"]);
   assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ toSuccess\(hash\); return; \}/);
   assert.match(confirm, /if \(hash\) \{\n\s*try \{ sessionStorage\.removeItem\(causeV2ReviewKey\(id\)\); \}[^\n]*\n\s*setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\);\n\s*return;/);
   // The server answers tx_insufficient_fee with a sentence, pending false, and its hash.
