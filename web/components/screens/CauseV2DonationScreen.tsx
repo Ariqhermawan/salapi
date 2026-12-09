@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseCircleFill, RiHandHeartLine, RiInformationFill, RiPercentLine,
   RiLoader4Line, RiShareLine, RiShieldLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +49,9 @@ import PrototypeFeeStory, { type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import { PoweredBy } from "@/components/wallet/WalletKit";
+import { replaceInPlace } from "@/components/RouteMotion";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
 type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: string; vaultFeeStroops: string;
@@ -123,7 +126,7 @@ function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeS
  * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored Review [C2].
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
-export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
+export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
   archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
@@ -144,6 +147,14 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   initialReads?: CauseV2DonateInitialReads | null;
 }) {
   const router = useRouter();
+  // Confirm opens Thank you in place (no second page load, see replaceInPlace); a reload or a link opens the success route.
+  // The address decides it too: Back then Forward restores Review's screen at `/success?tx=`, and that is Thank you.
+  const [doneTx, setDoneTx] = useState("");
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const addressTx = stepProp === "review" && pathname?.endsWith("/success") ? search?.get("tx") ?? "" : "";
+  const successTx = doneTx || (/^[a-f0-9]{64}$/.test(addressTx) ? addressTx : "");
+  const step: CauseV2DonateStep = successTx ? "success" : stepProp;
   const t = useCauseCopy();
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -210,7 +221,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // Success: whether Confirm's own receipt for this hash was kept in this tab (null until that is read).
   const [fromConfirm, setFromConfirm] = useState<boolean | null>(step === "success" ? null : false);
 
-  const tx = typeof transactionHash === "string" && /^[a-f0-9]{64}$/.test(transactionHash) ? transactionHash : "";
+  const tx = successTx || (typeof transactionHash === "string" && /^[a-f0-9]{64}$/.test(transactionHash) ? transactionHash : "");
+  // Figma 48a Sending while Confirm waits for Stellar (owner decision 9 Dec 2026, "D1 · layar tunggu" Opsi A); its lines
+  // change after 15 s. Confirm answers within about 30 s; a donation still settling then opens the pending status.
+  const [sending, setSending] = useState<"" | "sending" | "slow">("");
+  const slowTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(slowTimer.current), []);
   const cents = amountCents(amount);
   const price = quoteFresh && xlmPriceUsd && xlmPriceUsd > 0 ? xlmPriceUsd : null;
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
@@ -410,6 +426,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   const split = preview ? causeDonationCents(Math.round(Number(preview.amountUsd) * 100), {
     gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops, organizer: preview.organizerFeeStroops }) : null;
+  const showSending = step === "review" && !!sending && !!split;
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
@@ -470,7 +487,6 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const toSuccess = (hash: string, confirmed?: unknown) => {
     // Submitted from this tab: Success counts it once its receipt confirms (once, if it was already counted).
     expectConversion(hash, "donate");
-    leaving.current = true;
     // Confirm's own receipt, for Success to show at once (only for this account, cause and hash).
     if (confirmed && owner.current) {
       try { sessionStorage.setItem(causeV2ReceiptKey(hash), JSON.stringify({ ownerId: owner.current, routeId, handle, receipt: confirmed })); }
@@ -482,7 +498,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       if (owner.current) rememberCauseV2Donation(sessionStorage, { ownerId: owner.current, campaignId: storageId, transactionHash: hash,
         donor: showName ? `@${handle}` : null, grossStroops: preview?.amountStroops ?? "", amountUsd: preview?.amountUsd ?? null });
     } catch { /* Storage blocked: the cause page's server read still lists it. */ }
-    router.replace(causeV2DonatePath(id, "success", { tx: hash }));
+    // Success opens here: Confirm's receipt shows at once and the receipt kept above is read as the success route
+    // would (a quiet status read follows); without one it checks the status. The address follows.
+    const shown = confirmed && owner.current ? readReceipt(confirmed, campaign.id, hash) : null;
+    if (shown) setReceipt(shown);
+    setReceiptState(shown ? "confirmed" : "checking"); setReceiptError(""); setFromConfirm(null); setDoneTx(hash);
+    replaceInPlace(causeV2DonatePath(id, "success", { tx: hash }));
   };
 
   /**
@@ -530,7 +551,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   const confirm = async () => {
     if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending) return;
-    actionLock.current = true; setBusy(true); setRecoveryError("");
+    actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
+    slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     try {
       const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
       if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); return; }
@@ -565,7 +587,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
       if (pending?.ok && pending.pending) toSuccess(pending.pending.transactionHash);
       else { setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : t("Donation status could not be verified. Check it before trying again.")); }
-    } finally { if (!leaving.current) { actionLock.current = false; setBusy(false); } }
+    } finally {
+      window.clearTimeout(slowTimer.current); setSending("");
+      if (!leaving.current) { actionLock.current = false; setBusy(false); }
+    }
   };
 
   // Back on Amount (or a cold donate link) returns to this cause, never to the catalog (prototype `useBack`).
@@ -603,9 +628,20 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     : price ? Math.round(Number(BigInt(campaign.goal)) / 10_000_000 * price * 100) : null);
 
   return <>
-    <div className={`${styles.screen} ${step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${step}`}>
+    <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${showSending ? "sending" : step}`}>
       {step === "amount" && header(t("Donate"))}
-      {step === "review" && header(t("Review donation"), campaign.title, () => void backToAmount())}
+      {step === "review" && !showSending && header(t("Review donation"), campaign.title, () => void backToAmount())}
+
+      {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. Thank you or the status replaces it. */}
+      {showSending && split && <>
+        <div className={styles.sendingTop}><PoweredBy /></div>
+        <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+          <SendingMark />
+          <h1>{sending === "slow" ? t("Still sending to Stellar") : t("Sending {amount} to {title}", { amount: usdShort(split.youPay), title: campaign.title })}</h1>
+          <p>{sending === "slow" ? t("This is taking longer than usual. Keep this page open and don’t donate again.") : t("Keep this page open.")}</p>
+          <SendingDots />
+        </section>
+      </>}
 
       {step === "amount" && <>
         <section className={styles.causeCard}>
@@ -657,7 +693,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
       </>}
 
-      {step === "review" && <>
+      {step === "review" && !showSending && <>
         {preview && split ? <>
           <div className={styles.total}><strong>{usd(split.youPay)}</strong><span>{t("You pay")}</span></div>
           <h2 className={styles.groupLabel}>{t("From")}</h2>
@@ -777,7 +813,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       </section>}
     </div>
 
-    {frame && createPortal(<div className={source.ctaBar} data-solo="">
+    {frame && !showSending && createPortal(<div className={source.ctaBar} data-solo="">
       {step === "amount" ? usdcBlocked ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-enable-usdc"
         onClick={() => router.push(ENABLE_USDC_HREF)}>{t("Enable USDC")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
         : short ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={addMoney}>{t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
