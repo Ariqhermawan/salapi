@@ -174,7 +174,7 @@
 .giftFoot b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .giftFoot i { display: grid; flex: none; width: 20px; height: 20px; place-items: center; border-radius: 999px; background: rgb(255 255 255 / 0.22); }
 /* Sharing with many people (a Gemini doodle, light and dark art), wide and low, centred in the room left. */
-.successDoodle { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; width: 100%; min-height: 128px; padding: 8px 0; box-sizing: border-box; pointer-events: none; }
+.successDoodle { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; width: 100%; min-height: 112px; pointer-events: none; }
 .successDoodle > img { display: block; width: min(200px, 60%); height: auto; opacity: 0.32; }
 .successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
 :global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
