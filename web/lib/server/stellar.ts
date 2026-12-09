@@ -322,6 +322,18 @@ export async function prepareContractCallAs(
   return prepareContractCallsAs(source, contractId, [{ method, args }]);
 }
 
+/**
+ * The source account a review builds on, read beside the RPC's network instead of after it (one round trip, not two).
+ * The network is still checked first: a wrong network refuses before the account's answer is used, as before.
+ */
+async function testnetSourceAccount(srv: rpc.Server, source: string) {
+  const account = srv.getAccount(source);
+  account.catch(() => {}); // Awaited below unless the network check refuses first.
+  if ((await srv.getNetwork()).passphrase !== Networks.TESTNET)
+    throw new Error("The configured Stellar RPC is not connected to Testnet.");
+  return account;
+}
+
 /** Build an atomic Testnet transaction with several calls to one contract. */
 export async function prepareContractCallsAs(
   source: string,
@@ -335,10 +347,7 @@ export async function prepareContractCallsAs(
     throw new Error("The transaction request is invalid.");
   warmSponsorBaseReserve();
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const transaction = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
@@ -373,10 +382,7 @@ export async function prepareNativePaymentAs(
     || (memoType === "none" && memo !== "") || (memo !== "" && memoType === "none"))
     throw new Error("The withdrawal details are invalid.");
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const builder = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
@@ -416,10 +422,7 @@ export async function prepareUsdcPaymentAs(
     || memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(memo) || BigInt(memo) > 18_446_744_073_709_551_615n))
     throw new Error("The withdrawal details are invalid.");
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const builder = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
