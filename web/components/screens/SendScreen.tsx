@@ -853,7 +853,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             </details>
             </article>
                   {isLocalPreview ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
-                  {err ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
+                  {err && reviewOpen ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
                 </div>
           <div className={styles.reviewDock} data-testid="transfer-review-actions">
             <div className={styles.actions}>
