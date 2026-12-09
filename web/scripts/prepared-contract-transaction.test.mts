@@ -10,13 +10,14 @@ import { Account, Address, Contract, Keypair, Networks, StrKey, Transaction, Tra
 const contractId = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const tokenId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
-function setup() {
+function setup(globals: Record<string, unknown> = {}) {
   const source = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 51));
   const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 52));
   const calls = { accountReads: 0, prepares: 0, sends: 0 };
   let passphrase: Networks = Networks.TESTNET;
+  let networkDown = false;
   class Server {
-    async getNetwork() { return { passphrase }; }
+    async getNetwork() { if (networkDown) throw new Error("Isolated RPC down"); return { passphrase }; }
     async getAccount(address: string) { calls.accountReads++; return new Account(address, "0"); }
     async prepareTransaction(transaction: unknown) { calls.prepares++; return transaction; }
     async sendTransaction() { calls.sends++; return { status: "PENDING" }; }
@@ -31,6 +32,7 @@ function setup() {
     prepareContractCallsAs(source: string, contractId: string, calls: Array<{ method: string; args: xdr.ScVal[] }>): Promise<{ transactionXdr: string; feeStroops: string; maxTime: string }>;
     preparedContractCallsHashAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; calls: Array<{ method: string; args: xdr.ScVal[] }>; feeStroops: string }): string;
     submitPreparedContractCallsAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; calls: Array<{ method: string; args: xdr.ScVal[] }>; feeStroops: string }): Promise<{ ok: boolean }>;
+    prewarmSubmission(): void;
   };
   const target = { exports: {} as Api };
   const dependencies = {
@@ -49,13 +51,14 @@ function setup() {
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
   } as Record<string, unknown>;
   runInNewContext(code, { module: target, exports: target.exports, Buffer, process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } },
-    setTimeout: (fn: () => void) => { fn(); return 1; },
+    setTimeout: (fn: () => void) => { fn(); return 1; }, ...globals,
     require(name: string) {
       if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`);
       return dependencies[name];
     },
   });
-  return { api: target.exports, calls, source, recipient, setPassphrase: (value: Networks) => { passphrase = value; } };
+  return { api: target.exports, calls, source, recipient, setPassphrase: (value: Networks) => { passphrase = value; },
+    setNetworkDown: (value: boolean) => { networkDown = value; } };
 }
 
 test("prepared contract calls are decoded, pinned to Testnet and checked against the confirmed action", async () => {
@@ -102,4 +105,26 @@ test("prepared contract calls are decoded, pinned to Testnet and checked against
     feeStroops: mainnetPrepared.feeStroops,
   })).ok, false);
   assert.equal(mainnet.calls.sends, 0);
+});
+
+test("a prewarmed network read stands in once and only while at most 5 s old; a failed or non-Testnet one never lets a submit through", async () => {
+  let clock = Date.now();
+  const run = setup({ Date: { now: () => clock } });
+  const args = [new Address(run.source.publicKey()).toScVal(), new Address(run.recipient.publicKey()).toScVal(), nativeToScVal(1n, { type: "i128" })];
+  const attempt = async (between: () => void) => {
+    run.setPassphrase(Networks.TESTNET); run.setNetworkDown(false);
+    const prepared = await run.api.prepareContractCallAs(run.source.publicKey(), tokenId, "transfer", args);
+    between();
+    return (await run.api.submitPreparedContractCallAs(run.source.secret(), prepared.transactionXdr, {
+      source: run.source.publicKey(), contractId: tokenId, method: "transfer", args, feeStroops: prepared.feeStroops })).ok;
+  };
+  // A warm read that reported another network refuses, even though the live RPC is back on Testnet.
+  assert.equal(await attempt(() => { run.setPassphrase(Networks.PUBLIC); run.api.prewarmSubmission(); run.setPassphrase(Networks.TESTNET); }), false);
+  // Older than 5 s: the live read decides (here: not Testnet, refused).
+  assert.equal(await attempt(() => { run.api.prewarmSubmission(); run.setPassphrase(Networks.PUBLIC); clock += 5_001; }), false);
+  // A warm read that failed is made again live, and the live answer decides.
+  assert.equal(await attempt(() => { run.setNetworkDown(true); run.api.prewarmSubmission(); run.setNetworkDown(false); run.setPassphrase(Networks.PUBLIC); }), false);
+  // Fresh, answered Testnet: used in place of the live read (the trade this saves ~0.3 s for); once only.
+  assert.equal(await attempt(() => { run.api.prewarmSubmission(); run.setPassphrase(Networks.PUBLIC); }), true);
+  assert.equal(run.calls.sends, 1, "only the fresh Testnet warm read let a submit through");
 });

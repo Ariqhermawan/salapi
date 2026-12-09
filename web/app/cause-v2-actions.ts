@@ -26,7 +26,7 @@ import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { usdcForUser } from "@/lib/server/usdcRollout";
-import { readContract, sc, prepareContractCallAs,
+import { readContract, sc, prepareContractCallAs, prewarmSubmission,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -647,6 +647,8 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       || !p.split || !record(p.split) || !Number.isInteger(p.organizerFeeBps))
       throw new Error("The saved donation review is invalid.");
     refuseArchivedGift(deployment, intent.ownerId);
+    // The network and sponsor reads the submit needs run while the cause is read and the operation saved.
+    prewarmSubmission();
     const contractId = await verifiedCauseDeployment(deployment);
     const { campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline)
