@@ -86,6 +86,24 @@ export async function sponsorAvailableStroops(sponsorPublic: string): Promise<{ 
   } catch { return null; }
 }
 
+/** How old (from its start) a warmed sponsor read may be when the floor check uses it. Used once. */
+export const WARM_SPONSOR_READ_MS = 5_000;
+type SponsorBalance = Awaited<ReturnType<typeof sponsorAvailableStroops>>;
+let warmed: { sponsorPublic: string; at: number; read: Promise<SponsorBalance> } | null = null;
+
+/** Starts the sponsor read the floor check will need, while the caller does its own steps (lib/server/stellar.ts). */
+export function warmSponsorBalance(sponsorPublic: string, now: () => number = Date.now): void {
+  warmed = { sponsorPublic, at: now(), read: sponsorAvailableStroops(sponsorPublic) };
+}
+
+/** The warmed read when it is this sponsor's, at most WARM_SPONSOR_READ_MS old and answered; otherwise a live read. */
+async function sponsorBalanceForCheck(sponsorPublic: string, now: () => number): Promise<SponsorBalance> {
+  const warm = warmed;
+  warmed = null;
+  const reused = warm && warm.sponsorPublic === sponsorPublic && now() - warm.at <= WARM_SPONSOR_READ_MS ? await warm.read : null;
+  return reused ?? sponsorAvailableStroops(sponsorPublic);
+}
+
 /**
  * Checks the sponsor's floor, then records the envelope against the wallet's daily limit, before anything is signed by
  * the sponsor or submitted. `{ ok: true }` only when both pass; a retry of the identical envelope (same outer hash) is
@@ -94,9 +112,10 @@ export async function sponsorAvailableStroops(sponsorPublic: string): Promise<{ 
 export async function authorizeSponsoredEnvelope(
   envelope: SponsoredEnvelope,
   policy: SponsorPolicy = sponsorPolicy(),
+  now: () => number = Date.now,
 ): Promise<{ ok: true } | { ok: false; reason: SponsorRefusal }> {
   if (!validEnvelope(envelope)) return { ok: false, reason: "unavailable" };
-  const sponsor = await sponsorAvailableStroops(envelope.sponsorPublic);
+  const sponsor = await sponsorBalanceForCheck(envelope.sponsorPublic, now);
   if (!sponsor) return { ok: false, reason: "unavailable" };
   const needed = policy.minXlmStroops + envelope.feeStroops + BigInt(envelope.newReserves) * sponsor.baseReserveStroops;
   if (sponsor.availableStroops < needed) return { ok: false, reason: "sponsor_low" };

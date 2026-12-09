@@ -87,7 +87,7 @@ type ActionOptions = {
 function causeV2Actions(options: ActionOptions = {}) {
   const registry = options.registry ?? off();
   const calls = { reads: [] as string[], prepares: [] as Array<{ contractId: string; method: string; args: unknown[] }>, intents: [] as Array<Record<string, unknown>>,
-    balances: 0, prices: 0, submits: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]> };
+    balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]> };
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
     "@stellar/stellar-sdk": sdk,
@@ -136,6 +136,7 @@ function causeV2Actions(options: ActionOptions = {}) {
         return options.prepare ? options.prepare(contractId, method, args) : { transactionXdr: "AAAA", feeStroops: "100000" };
       },
       preparedContractCallHashAs: () => "a".repeat(64),
+      prewarmSubmission() { calls.prewarms += 1; },
       async submitPreparedContractCallAs() { calls.submits += 1; return options.submit ? options.submit() : { ok: true, hash: "b".repeat(64), value: null }; },
       submittedTransactionStatus: async (hash: string) => ({ ok: true, hash, value: null }),
       txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
@@ -240,6 +241,7 @@ test("PR-09 [C1]: confirm checks the token and asset against the deployment the 
   assert.equal(receipt.asset, "USDC");
   assert.ok(!("quoteUsdPerXlm" in receipt));
   assert.deepEqual(ok.calls.reads, ["v3"]);
+  assert.equal(ok.calls.prewarms, 1, "the submit's reads start before the cause is read");
   for (const [label, intent] of [
     ["the XLM SAC on the USDC contract", donateIntent(IDS.v3, IDS.xlmSac, { asset: "USDC" })],
     ["a USDC review without its asset", donateIntent(IDS.v3, IDS.usdcSac)],
@@ -249,6 +251,7 @@ test("PR-09 [C1]: confirm checks the token and asset against the deployment the 
     const result = await api.causeV2ConfirmDonation("intent-1", false);
     assert.match(String(result.error), /The saved donation review is invalid\./, label);
     assert.equal(calls.submits, 0, label);
+    assert.equal(calls.prewarms, 0, `${label}: an invalid review starts no network read`);
   }
   // A failed submission: nested codes stay generic, a USDC line that no longer fits is named.
   const failed = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded],

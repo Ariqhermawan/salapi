@@ -1,7 +1,7 @@
 "use server";
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { disasterId, readContract, invokeAs, prepareContractCallAs, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
+import { disasterId, readContract, invokeAs, prepareContractCallAs, prewarmSubmission, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
 import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Events } from "@/lib/server/disasterV4Events";
@@ -161,6 +161,8 @@ function contributionCents(value: unknown): bigint | null {
 async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountUsd: string) {
   const amount = usdCentsToUsdcUnits(cents);
   if (amount <= 0n || amount > MAX_USDC_CONTRIBUTION_UNITS) return { ok: false as const, error: "Enter $1 or more." };
+  // The network and sponsor reads the submit needs run while the balances are read and the call is prepared.
+  prewarmSubmission();
   const balances = await readAccountBalances(signer.publicKey);
   if (!balances.ok || !balances.usdc || !/^\d{1,20}$/.test(balances.balance.availableStroops)) return usdcBalanceUnavailableResult();
   const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops: 0n });

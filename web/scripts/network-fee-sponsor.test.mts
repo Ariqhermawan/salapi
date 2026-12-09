@@ -48,6 +48,7 @@ type Api = {
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
   invokeAs(secret: string, contractId: string, method: string, args: xdr.ScVal[], options?: unknown, fee?: { sourcePays: true }): Promise<Result>;
+  prewarmSubmission(): void;
   NETWORK_FEE_SPONSOR_UNAVAILABLE: string; NETWORK_FEE_SPONSOR_DAILY_LIMIT: string; NETWORK_FEE_SPONSOR_FEE_CAP: string;
 };
 
@@ -57,8 +58,10 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
   const envelopes: Envelope[] = [];
   const policyLoads: string[] = [];
   const statusReads: string[] = [];
+  const warms: string[] = [];
+  let networkReads = 0;
   class Server {
-    async getNetwork() { return { passphrase: Networks.TESTNET }; }
+    async getNetwork() { networkReads++; return { passphrase: Networks.TESTNET }; }
     async getAccount(address: string) { return new sdk.Account(address, "100"); }
     async prepareTransaction(transaction: Transaction) {
       if (options.resourceFee === undefined) return transaction;
@@ -74,6 +77,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
   const policyModule = {
     authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.policy ?? { ok: true }; },
     feeBumpHashForInner: async (hash: string) => options.outerFor?.[hash] ?? null,
+    warmSponsorBalance: (sponsorPublic: string) => { warms.push(sponsorPublic); },
   };
   const dependencies: Record<string, unknown> = {
     "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
@@ -96,7 +100,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
       return dependencies[name];
     },
   });
-  return { api: sandboxModule.exports, sent, envelopes, policyLoads, statusReads };
+  return { api: sandboxModule.exports, sent, envelopes, policyLoads, statusReads, warms, networkReads: () => networkReads };
 }
 
 const transferArgs = () => [new Address(user.publicKey()).toScVal(), new Address(recipient.publicKey()).toScVal(),
@@ -275,8 +279,9 @@ test("invokeAs is sponsored while on, except for a server-held account that pays
 
 type PolicyApi = {
   sponsorPolicy(env?: Record<string, string | undefined>): { dailyLimit: number; minXlmStroops: bigint };
-  authorizeSponsoredEnvelope(envelope: Envelope, policy?: { dailyLimit: number; minXlmStroops: bigint }): Promise<Policy>;
+  authorizeSponsoredEnvelope(envelope: Envelope, policy?: { dailyLimit: number; minXlmStroops: bigint }, now?: () => number): Promise<Policy>;
   feeBumpHashForInner(hash: string): Promise<string | null>;
+  warmSponsorBalance(sponsorPublic: string, now?: () => number): void;
 };
 function policySetup(options: { native?: string; numSponsoring?: number; rpc?: { data?: unknown; error?: unknown }; horizonDown?: boolean; record?: unknown } = {}) {
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -287,9 +292,11 @@ function policySetup(options: { native?: string; numSponsoring?: number; rpc?: {
     fetch: async (url: string) => {
       requests.push(url);
       if (options.horizonDown) return { ok: false, json: async () => ({}) };
+      // The balance as it is when the read starts (a warmed read is started before the check uses it).
+      const native = options.native ?? "1000.0000000";
       if (url.includes("/accounts/")) return { ok: true, json: async () => ({ account_id: sponsor.publicKey(), subentry_count: 0,
         num_sponsoring: options.numSponsoring ?? 0, num_sponsored: 0,
-        balances: [{ asset_type: "native", balance: options.native ?? "1000.0000000", selling_liabilities: "0.0000000" }] }) };
+        balances: [{ asset_type: "native", balance: native, selling_liabilities: "0.0000000" }] }) };
       if (url.includes("/transactions/")) return { ok: true, json: async () => options.record ?? {} };
       return { ok: true, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] } }) };
     },
@@ -305,7 +312,7 @@ function policySetup(options: { native?: string; numSponsoring?: number; rpc?: {
   const sandboxed = sandboxModule.exports;
   const api: PolicyApi = { ...sandboxed,
     sponsorPolicy: env => plain(sandboxed.sponsorPolicy(env)),
-    authorizeSponsoredEnvelope: async (value, policy) => plain(await sandboxed.authorizeSponsoredEnvelope(value, policy)) };
+    authorizeSponsoredEnvelope: async (value, policy, now) => plain(await sandboxed.authorizeSponsoredEnvelope(value, policy, now)) };
   return { api, rpcCalls, requests };
 }
 const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(),
@@ -346,6 +353,50 @@ test("policy: the envelope is recorded under the daily limit only when the spons
     assert.deepEqual(plain(await run.api.authorizeSponsoredEnvelope(bad, policy)), { ok: false, reason: "unavailable" });
     assert.equal(run.requests.length, 0); assert.equal(run.rpcCalls.length, 0);
   }
+});
+
+test("policy: a warmed sponsor read stands in once, for that sponsor, at most 5 s old; otherwise the check reads live", async () => {
+  const policy = { dailyLimit: 3, minXlmStroops: 100_000_000n };
+  const options: { native?: string; horizonDown?: boolean } = { native: "1000.0000000" };
+  const run = policySetup(options);
+  let clock = 1_000_000; const now = () => clock;
+  const accountReads = () => run.requests.filter(url => url.includes("/accounts/")).length;
+  // Warmed at 1,000 XLM, then the sponsor drops below its floor: within 5 s the warmed read decides, and only once.
+  run.api.warmSponsorBalance(sponsor.publicKey(), now);
+  options.native = "5.0000000"; clock += 5_000;
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: true });
+  assert.equal(accountReads(), 1);
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
+  assert.equal(accountReads(), 2);
+  // Older than 5 s: ignored, the live read decides.
+  options.native = "1000.0000000"; run.api.warmSponsorBalance(sponsor.publicKey(), now);
+  options.native = "5.0000000"; clock += 5_001;
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
+  assert.equal(accountReads(), 4);
+  // Another sponsor's read is never used for this one.
+  options.native = "1000.0000000"; run.api.warmSponsorBalance(other.publicKey(), now);
+  options.native = "5.0000000";
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "sponsor_low" });
+  // A warmed read that failed is made again, live.
+  options.horizonDown = true; run.api.warmSponsorBalance(sponsor.publicKey(), now);
+  options.horizonDown = false; options.native = "1000.0000000";
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: true });
+});
+
+test("prewarm: off loads no policy and warms only the network read; on also warms the sponsor; each is used once", async () => {
+  const off = setup();
+  off.api.prewarmSubmission();
+  assert.deepEqual(off.policyLoads, []); assert.equal(off.networkReads(), 1);
+  const { intent, expected } = await prepared(off.api);
+  const networkBefore = off.networkReads();
+  assert.equal((await off.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected)).ok, true);
+  assert.equal(off.networkReads(), networkBefore, "the submit used the warmed network read");
+  assert.equal((await off.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected)).ok, true);
+  assert.equal(off.networkReads(), networkBefore + 1, "used once: the next submit reads again");
+  const on = setup(ON);
+  on.api.prewarmSubmission();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(on.warms, [sponsor.publicKey()]);
 });
 
 test("policy: Horizon maps an inner hash to its fee-bump, and only a real fee-bump record counts", async () => {
