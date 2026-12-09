@@ -319,3 +319,9 @@ test("the Welcome USDC receipt names Salapi with its logo in the From card (owne
   assert.ok(html.includes('<img class="causeCover" src="/salapi-mark-prototype.svg" alt="" aria-hidden="true" width="40" height="40"/>'), html);
   assert.doesNotMatch(html, /RiGift2Line/);
 });
+
+test("a Disaster Vault receipt shows the vault's piggy bank in its To card, as on Thank you (owner, 10 Dec 2026)", () => {
+  const html = render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } }));
+  assert.ok(html.includes('<img class="vaultPig" src="/prototype-ui/disaster-vault-funded-288.webp" alt="" aria-hidden="true" width="40" height="40"/>'), html);
+  assert.doesNotMatch(html, /RiSafe2Line/);
+});

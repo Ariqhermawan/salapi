@@ -70,20 +70,25 @@
 @keyframes ring { 0% { opacity: 0; scale: 1; } 12% { opacity: .5; } 100% { opacity: 0; scale: 1.9; } }
 .route { margin-bottom: 8px; }
 .side.side { font-size: 12px; line-height: 16px; }
-/* The arrow sits on the 8px gap between From and To, under the avatar's centre (card border, padding, half the 40px avatar). */
-.routeArrow { position: relative; z-index: 1; display: block; height: 8px; }
-.routeArrow > span { position: absolute; left: 37px; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: #fff; background: linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 0 0 4px var(--sl-canvas), 0 6px 12px -6px rgb(37 71 208 / .6); }
+/* The arrow sits in the gap between From and To, under the avatar's centre (card border, padding, half the 40px avatar), and
+   clears both photos (owner, 10 Dec 2026: it used to cover them). The gap grows where the rows tighten. */
+.routeArrow { position: relative; z-index: 1; display: block; height: 20px; }
+.routeArrow > span { position: absolute; left: 37px; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; color: #fff; background: linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 0 0 2px var(--sl-canvas), 0 4px 10px -4px rgb(37 71 208 / .55); }
+/* The Disaster Vault's piggy bank (Thank you and Home draw the same file), whole on the blue tint. */
+.vaultPig { flex: none; box-sizing: border-box; width: 40px; height: 40px; padding: 4px 2px; border-radius: 12px; object-fit: contain; background: var(--sl-primary-10); }
 .ids { margin-top: 8px; }
 .route + .ids { margin-top: 0; }
 /* A receipt never scrolls (owner, 10 Dec 2026): below 844 px tall its card and rows tighten (a 360 × 800 phone),
    below 800 px tighten again and below 730 px once more, so the escrow note still clears the pinned bar. */
 @media (max-height: 843px) {
+  .routeArrow { height: 22px; }
   .hero { padding: 10px 16px 12px; }
   .amount { font-size: 28px; line-height: 36px; }
   .heroAmount { margin-top: 4px; }
   .line.line { min-height: 48px; padding: 4px 0; }
 }
 @media (max-height: 799px) {
+  .routeArrow { height: 26px; }
   .hero { margin-bottom: 8px; padding: 8px 16px 10px; }
   .badge { width: 36px; height: 36px; }
   .badgeCheck svg { width: 20px; height: 20px; }
@@ -94,7 +99,7 @@
 }
 @media (max-height: 729px) {
   .line.line { min-height: 40px; padding: 0; }
-  .routeArrow { height: 6px; }
+  .routeArrow { height: 30px; }
   .route { margin-bottom: 6px; }
   .note { margin-top: 4px; font-size: 12px; line-height: 16px; }
 }

@@ -3,7 +3,7 @@
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
   RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
-  RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
+  RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -193,7 +193,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     receipt.asset.code === "USDC" ? "list" : "exact");
 
   const otherPic: ReactNode = receipt.grant && !context ? <img className={styles.causeCover} src="/salapi-mark-prototype.svg" alt="" aria-hidden width={40} height={40} />
-    : kind === "vault" || context?.type === "disaster-payout" ? <span className={review.rowIcon} aria-hidden><RiSafe2Line size={20} /></span>
+    : kind === "vault" || context?.type === "disaster-payout" ? <img className={styles.vaultPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" aria-hidden width={40} height={40} />
       : context && context.type !== "wallet-withdrawal" ? <span className={review.rowIcon} aria-hidden><RiGroupLine size={20} /></span>
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={40} alt="" />
           : other?.handle ? <span className={review.person} aria-hidden>{initials(other.handle)}</span>
@@ -243,7 +243,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       <span className={review.rowName}><strong>{value.name}</strong>{value.you ? <span className={styles.you}>{t("you")}</span> : null}</span></span>
   </div></section>;
   const route = (from: ReactNode, to: ReactNode) => <div className={styles.route}>
-    {from}<span className={styles.routeArrow} aria-hidden><span><RiArrowDownLine size={14} /></span></span>{to}
+    {from}<span className={styles.routeArrow} aria-hidden><span><RiArrowDownLine size={13} /></span></span>{to}
   </div>;
   // The other side's wallet, a contract routing ID and the Receipt ID, with View on Stellar under its label: one card, so
   // every receipt keeps to one screen. The organizer's view of an Anonymous tip shows no transaction to look the tipper
