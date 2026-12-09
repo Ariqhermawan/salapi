@@ -165,14 +165,14 @@ test("a USDC receipt is exact dollars: every unit, no unit after it, no ≈ and 
   assert.match(text(render(base({ ...usdc, kind: "payment", counterparty, direction: "received", amountStroops: "1000000000" }))), /\+\$100\.00(?!\d)/);
 });
 
-test("a USDC gift card never shows more than given, and a sub-cent gift has no sign", () => {
+// Owner decision (9 Dec 2026): the gift card is gone so the receipt fits one screen; its one amount is the exact one.
+test("a USDC gift receipt shows its one amount exactly, never more than given, and names the cause once", () => {
   const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const };
-  const card = (amountStroops: string) => text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops, context })));
-  assert.match(card("150000"), /−\$0\.01(?!\d)/);
-  assert.doesNotMatch(card("150000"), /−\$0\.02/);
-  // React escapes "<" in the markup.
-  assert.match(card("1"), /&lt; \$0\.01/);
-  assert.doesNotMatch(card("1"), /[+−]\s*(?:<|&lt;)/);
+  const receipt = (amountStroops: string) => text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops, context })));
+  assert.match(receipt("150000"), /−\$0\.015(?!\d)/);
+  assert.doesNotMatch(receipt("150000"), /\$0\.02/);
+  assert.equal(receipt("150000").match(/Clean water/g)?.length, 1, "the cause is named in its To row only");
+  assert.doesNotMatch(receipt("1"), /&lt; \$0\.01|\$0\.01(?!\d)/, "a sub-cent gift is never rounded up to a cent");
 });
 
 test("a USDC Cause donation splits in dollars with the contract's math, and its card and poster are to the cent", () => {
@@ -246,17 +246,15 @@ test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, i
   assert.match(text(render({ ...gift, usdAtTime: null }, { locale: "id" })), /Nilai tidak tersedia/);
 });
 
-test("a donation receipt's gift card sits on its cause's verified cover; without one, or on any other receipt, it is plain", () => {
+test("a donation receipt's To row shows its cause's verified cover as a thumbnail; without one, or on any other receipt, there is none", () => {
   const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/drafts/a/cover.webp";
   const gift = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2 as const, organizerFeeBps: 500 };
   const html = render(base({ context: { ...gift, coverSrc: cover } }));
-  assert.match(html, /class="giftCard" data-cover=""/);
-  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="giftCoverPhoto" loading="lazy"`));
-  assert.match(html, /class="giftCoverWash"/);
+  assert.match(html, new RegExp(`<img data-media="" src="${cover.replace(/[.]/g, "\\.")}" class="endCover" sizes="32px"/><span class="participant"><span class="endLabel">To</span>`));
   assert.doesNotMatch(html, /background-image|url\(/);
   for (const plain of [render(base({ context: gift })), render(base({ context: { ...gift, coverSrc: "javascript:alert(1)" } })),
     render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null, coverSrc: cover } as never })),
     render(base({ kind: "payment", counterparty }))]) {
-    assert.doesNotMatch(plain, /data-cover|giftCoverPhoto|giftCoverWash|data-media/);
+    assert.doesNotMatch(plain, /endCover|data-media/);
   }
 });

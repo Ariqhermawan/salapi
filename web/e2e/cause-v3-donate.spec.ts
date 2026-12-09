@@ -95,6 +95,31 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; Review send
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
+// Owner decision (9 Dec 2026): Review is one screen with nothing under the pinned Confirm bar, ticked or not.
+test("USDC cause: Review with a username fits one 390×844 screen and nothing sits under Confirm", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  await mockActions(page, answers);
+  await page.goto("/donate/v3-90001");
+  await page.getByTestId("cause-v2-donation-amount").fill("10");
+  await page.getByTestId("cause-v2-review-donation").click();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
+  await expect(page.getByTestId("cause-v2-show-username")).toContainText("@rina_p");
+  const fit = () => page.evaluate(() => {
+    const main = document.getElementById("app-content")!;
+    const last = document.querySelector('[data-testid="cause-v2-donate-review"]')!.lastElementChild!.getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="cause-v2-confirm-donation"]')!.parentElement!.getBoundingClientRect();
+    return { scrollHeight: main.scrollHeight, clientHeight: main.clientHeight, lastBottom: last.bottom, barTop: bar.top };
+  });
+  for (const ticked of [false, true]) {
+    if (ticked) await page.getByRole("checkbox", { name: "Donate anonymously" }).check();
+    // Polled: the rows rise into place, so the first frame can sit a few pixels low.
+    await expect.poll(async () => { const f = await fit(); return f.scrollHeight <= f.clientHeight && f.lastBottom <= f.barTop; }).toBe(true);
+    const { scrollHeight, clientHeight, lastBottom, barTop } = await fit();
+    expect(scrollHeight, "Review does not scroll").toBeLessThanOrEqual(clientHeight);
+    expect(lastBottom, "the last line ends above the Confirm bar").toBeLessThanOrEqual(barTop);
+  }
+});
+
 test("Review opens over Amount with no second page load; Back returns to Amount and cancels the reviewed intent", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, { ...answers, causeV2CancelDonation: { ok: true } });

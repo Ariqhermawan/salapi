@@ -87,24 +87,28 @@ function avatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: numbe
   c.restore();
 }
 
-/** The Disaster Vault mark: a small shield on the blue tint. */
-function shield(c: CanvasRenderingContext2D, cx: number, cy: number) {
+/** The Disaster Vault mark when its piggy bank cannot be read: a shield on the blue tint, `size` across. */
+function shield(c: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
+  const k = size / 20;
   c.beginPath();
-  c.arc(cx, cy, 10, 0, Math.PI * 2);
+  c.arc(cx, cy, 10 * k, 0, Math.PI * 2);
   c.fillStyle = TINT;
   c.fill();
   c.beginPath();
-  c.moveTo(cx, cy - 5);
-  c.lineTo(cx + 4, cy - 3.4);
-  c.lineTo(cx + 4, cy);
-  c.quadraticCurveTo(cx + 4, cy + 3.6, cx, cy + 5.2);
-  c.quadraticCurveTo(cx - 4, cy + 3.6, cx - 4, cy);
-  c.lineTo(cx - 4, cy - 3.4);
+  c.moveTo(cx, cy - 5 * k);
+  c.lineTo(cx + 4 * k, cy - 3.4 * k);
+  c.lineTo(cx + 4 * k, cy);
+  c.quadraticCurveTo(cx + 4 * k, cy + 3.6 * k, cx, cy + 5.2 * k);
+  c.quadraticCurveTo(cx - 4 * k, cy + 3.6 * k, cx - 4 * k, cy);
+  c.lineTo(cx - 4 * k, cy - 3.4 * k);
   c.closePath();
   c.strokeStyle = BLUE;
-  c.lineWidth = 1.4;
+  c.lineWidth = 1.4 * k;
   c.stroke();
 }
+
+/** The organizer's photo and the vault's piggy bank on the poster, as on the Thank you card (owner decision, 9 Dec 2026). */
+const FOOT_MARK = 28;
 
 const initial = (name: string) => name.replace(/^@/, "").charAt(0).toUpperCase();
 
@@ -121,13 +125,15 @@ export type GiftPosterInput = {
   amountLine: string;
   destinationLine: string;
   organizer: GiftPosterPerson & { label: string };
-  vault: { label: string; line: string };
+  /** `art`: the vault's piggy bank (a same-origin image), drawn at the organizer photo's size. */
+  vault: { label: string; line: string; art?: string | null };
 };
 
 /**
  * The 9:16 gift poster the Share sheet hands over (owner decision 9 Dec 2026, mockup "Revamp Thank you"): Salapi's
  * mark over a white card with the cause photo, the donor's photo and @username, "gave $1" with the amount in a chip,
- * the cause, and the organizer and the Disaster Vault's 1% side by side. The Thank you screen shows the same card.
+ * the cause, and the organizer and the Disaster Vault's 1% side by side, each with its 28 px photo or piggy bank and the
+ * vault's line wrapped to at most three lines. The Thank you screen shows the same card.
  * Words come translated; photos load as `load` allows, and one that cannot be read falls back to the initials.
  */
 export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | null> {
@@ -135,8 +141,9 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   const canvas = document.createElement("canvas");
   const c = canvas.getContext("2d");
   if (!c) return null;
-  const [photo, logo, mesh, face, host] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
-    input.donor?.photoUrl ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null]);
+  const [photo, logo, mesh, face, host, pig] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
+    input.donor?.photoUrl ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null,
+    input.vault.art ? load(input.vault.art) : null]);
   const width = 350;
   const height = width * H / W;
   const cardX = 28;
@@ -157,7 +164,16 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   const amountY = photoH + (input.donor ? 30 : 18);
   const titleY = amountY + (oneRow ? 1 : 2) * 44 + 2;
   const footY = titleY + title.length * 24 + 14;
-  const cardH = footY + 64;
+  // Organizer | Disaster Vault: two columns from the text's left edge to 12 px inside the card, a 28 px mark in each,
+  // and the value beside it (the vault's line on up to three lines).
+  const footW = cardX + cardW - 12 - textX;
+  const half = footW / 2;
+  const valueW = half - 10 - FOOT_MARK - 6;
+  c.font = `500 13px ${FONT}`;
+  const organizerLines = wrap(c, input.organizer.name, valueW, 1);
+  const vaultLines = wrap(c, input.vault.line, valueW, 3);
+  const block = Math.max(FOOT_MARK, vaultLines.length * 16);
+  const cardH = footY + 34 + block + 14;
   const top = (height - 48 - cardH) / 2;
   const cardY = top + 48;
   canvas.width = W;
@@ -243,25 +259,27 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
 
   // Organizer | Disaster Vault, as two columns under a hairline.
   const lineY = cardY + footY;
-  const half = textW / 2;
+  const middle = lineY + 34 + block / 2;
   c.fillStyle = "#e1e4ea";
-  c.fillRect(textX, lineY, textW, 1);
-  c.fillRect(textX + half, lineY + 12, 1, 40);
-  const column = (left: number, label: string, value: string, mark: (cx: number, cy: number) => void) => {
+  c.fillRect(textX, lineY, footW, 1);
+  c.fillRect(textX + half, lineY + 12, 1, block + 22);
+  const column = (left: number, label: string, lines: string[], mark: (cx: number, cy: number) => void) => {
     c.textAlign = "left";
     c.textBaseline = "top";
     c.font = `400 12px ${FONT}`;
     c.fillStyle = SOFT;
-    c.fillText(label, left, lineY + 12, half - 12);
-    mark(left + 10, lineY + 42);
+    c.fillText(label, left, lineY + 12, half - 10);
+    mark(left + FOOT_MARK / 2, middle);
     c.textAlign = "left";
     c.textBaseline = "middle";
-    c.font = `500 14px ${FONT}`;
+    c.font = `500 13px ${FONT}`;
     c.fillStyle = INK;
-    c.fillText(value, left + 26, lineY + 43, half - 38);
+    lines.forEach((line, index) => c.fillText(line, left + FOOT_MARK + 6, middle + (index - (lines.length - 1) / 2) * 16 + 1, valueW));
   };
-  column(textX, input.organizer.label, input.organizer.name, (cx, cy) => avatar(c, cx, cy, 20, host, initial(input.organizer.name), null));
-  column(textX + half + 12, input.vault.label, input.vault.line, (cx, cy) => shield(c, cx, cy));
+  column(textX, input.organizer.label, organizerLines, (cx, cy) => avatar(c, cx, cy, FOOT_MARK, host, initial(input.organizer.name), null));
+  column(textX + half + 10, input.vault.label, vaultLines, (cx, cy) => pig
+    ? c.drawImage(pig, cx - FOOT_MARK * 0.75, cy - FOOT_MARK / 2, FOOT_MARK * 1.5, FOOT_MARK)
+    : shield(c, cx, cy, FOOT_MARK));
   return toBlob(canvas);
 }
 

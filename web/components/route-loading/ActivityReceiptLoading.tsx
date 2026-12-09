@@ -20,7 +20,7 @@ export default function ActivityReceiptLoading() {
       <SkeletonLine width="52%" height={24} />
     </header>
     <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>
-    <span className={`${styles.block} sl-skel`} style={{ height: 184, marginBottom: 12 }} aria-hidden="true" />
+    <span className={`${styles.block} sl-skel`} style={{ height: 134, marginBottom: 12 }} aria-hidden="true" />
     <section className={`${receipt.rows} ${styles.cardLines}`} aria-hidden="true">
       <SkeletonLine width="64%" /><SkeletonLine width="48%" /><SkeletonLine width="72%" /><SkeletonLine width="40%" />
     </section>

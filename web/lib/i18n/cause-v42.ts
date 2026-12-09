@@ -145,7 +145,7 @@ export const CAUSE_V42_COPY = {
   "to {title}": ["sa {title}", "untuk {title}", "cho {title}"],
   "gave {amount}": ["nag-donate ng {amount}", "berdonasi {amount}", "đã quyên góp {amount}"],
   "Organized by": ["Inorganisa ni", "Digalang oleh", "Tổ chức bởi"],
-  "1% of this gift": ["1% ng donation na ito", "1% dari donasi ini", "1% khoản quyên góp này"],
+  "Gets 1% of this gift": ["Tatanggap ng 1% ng donation na ito", "Mendapat 1% dari donasi ini", "Nhận 1% khoản quyên góp này"],
   "Sending {amount} to {title}": ["Sine-send ang {amount} sa {title}", "Mengirim {amount} ke {title}", "Đang gửi {amount} đến {title}"],
   "Keep this page open.": ["Huwag munang isara ang page na ito.", "Jangan tutup halaman ini dulu.", "Vui lòng giữ trang này."],
   "Still sending to Stellar": ["Sine-send pa rin sa Stellar", "Masih mengirim ke Stellar", "Vẫn đang gửi lên Stellar"],
@@ -313,8 +313,9 @@ export const CAUSE_V42_COPY = {
   // Activity tab: donor list and organizer updates. On Review "Donate anonymously" starts unticked, so a donor with a
   // @username is shown by it; ticked, or without a username, they read Anonymous (owner decision, 7 Dec 2026).
   "Donate anonymously": ["Mag-donate bilang anonymous", "Donasi sebagai anonim", "Quyên góp ẩn danh"],
-  "Your @username is hidden in this cause's activity.": ["Nakatago ang @username mo sa activity ng fundraiser na ito.", "@username-mu disembunyikan di aktivitas galang dana ini.", "@username của bạn được ẩn trong hoạt động của mục đích này."],
-  "@{name} and your profile photo show in this cause's activity.": ["Makikita ang @{name} at larawan ng profile mo sa activity ng fundraiser na ito.", "@{name} dan foto profilmu tampil di aktivitas galang dana ini.", "@{name} và ảnh đại diện của bạn hiện trong hoạt động của mục đích này."],
+  // The box's line names what each state shows (owner decision, 9 Dec 2026).
+  "You appear as Anonymous in this cause's activity, with no @username or photo.": ["Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto.", "Bạn hiện là Ẩn danh trong hoạt động của mục đích này, không có @username hay ảnh."],
+  "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous.": ["Makikita ang @{name} at larawan ng profile mo sa activity ng fundraiser na ito. Lagyan ng tsek para lumabas kang Anonymous.", "@{name} dan foto profilmu tampil di aktivitas galang dana ini. Centang untuk tampil sebagai Anonim.", "@{name} và ảnh đại diện của bạn hiện trong hoạt động của mục đích này. Chọn ô này để hiện là Ẩn danh."],
   "You appear as Anonymous.": ["Lalabas kang Anonymous.", "Kamu tampil sebagai Anonim.", "Bạn hiện là Ẩn danh."],
   "Claim a username to show it.": ["Kumuha ng username para maipakita ito.", "Klaim username untuk menampilkannya.", "Tạo tên người dùng để hiển thị nhé."],
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],

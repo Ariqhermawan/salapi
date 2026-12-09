@@ -1,22 +1,22 @@
 /* v4.2 ReceiptView, index.css and ariq-review.css, scoped to the wallet receipt. */
-.screen { padding:16px 16px calc(112px + env(safe-area-inset-bottom)); }
-.header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; min-height:48px; margin:0 -16px 16px; padding:0 16px 0 20px; }
+.screen { padding:8px 16px calc(88px + env(safe-area-inset-bottom)); }
+.header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; min-height:48px; margin:0 -16px 8px; padding:0 16px 0 20px; }
 .header h1 { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:22px; line-height:28px; font-weight:500; }
 .back { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:999px; border:1px solid var(--sl-glass-line); background:var(--sl-glass-fill); color:var(--sl-sub); backdrop-filter:blur(20px); box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px rgb(14 18 27 / .09),inset 0 0 3px rgb(14 18 27 / .05),0 1px 2px rgb(14 18 27 / .06),0 4px 12px -4px rgb(14 18 27 / .12); }
-.hero { margin-bottom:12px; border-radius:24px; padding:20px 20px 18px; color:#fff; text-align:center; background:url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat,radial-gradient(110% 80% at 0% 0%,#ffffff29,transparent 62%),linear-gradient(180deg,#2547d0,#4d82ff); }
-.checkCircle { width:56px; height:56px; margin:0 auto 12px; display:grid; place-items:center; border-radius:999px; background:var(--sl-surface); color:#1fc16b; box-shadow:0 4px 12px rgb(14 18 27 / .12); animation:pop 320ms cubic-bezier(.23,1,.32,1) 80ms both; }
+.hero { margin-bottom:12px; border-radius:24px; padding:16px 16px 14px; color:#fff; text-align:center; background:url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat,radial-gradient(110% 80% at 0% 0%,#ffffff29,transparent 62%),linear-gradient(180deg,#2547d0,#4d82ff); }
+.checkCircle { flex:none; width:40px; height:40px; display:grid; place-items:center; border-radius:999px; background:var(--sl-surface); color:#1fc16b; box-shadow:0 4px 12px rgb(14 18 27 / .12); animation:pop 320ms cubic-bezier(.23,1,.32,1) 80ms both; }
 .amount { margin:0; font-size:36px; line-height:44px; font-weight:500; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
 .heroLine { margin:4px 0 0; color:rgb(255 255 255 / .86); font-size:18px; line-height:24px; font-weight:500; letter-spacing:-.015em; }
 .confirmed, .you { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; font-size:14px; line-height:20px; font-weight:500; white-space:nowrap; }
-.confirmed { margin-top:12px; color:var(--sl-success-ink); background:var(--sl-success-tint); }
+.confirmed { color:var(--sl-success-ink); background:var(--sl-success-tint); }
 .you { color:var(--sl-primary-ink); background:var(--sl-tint); }
 .rows { padding:4px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
-.row { position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:12px 0; color:var(--sl-ink); text-decoration:none; font-size:16px; line-height:24px; font-weight:500; letter-spacing:-.011em; }
+.row { position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:10px 0; color:var(--sl-ink); text-decoration:none; font-size:16px; line-height:24px; font-weight:500; letter-spacing:-.011em; }
 .row + .row, .route + .row { border-top:1px solid var(--sl-line); }
 .label { flex:none; font-size:16px; line-height:24px; color:var(--sl-sub); font-weight:400; }
 .row time { text-align:right; }
 .route { position:relative; }
-.end { justify-content:flex-start; gap:12px; }
+.end { justify-content:flex-start; gap:12px; padding:8px 0; }
 .endMark { flex:none; width:32px; height:32px; border-radius:999px; display:grid; place-items:center; background:#ebefff; font-size:12px; font-weight:500; line-height:16px; }
 .participant { display:block; min-width:0; flex:1; }
 .endLabel { display:block; font-size:14px; line-height:20px; color:var(--sl-sub); font-weight:400; letter-spacing:-.006em; }
@@ -40,7 +40,7 @@
 @media (prefers-reduced-motion:reduce) { .checkCircle,.drawCheck { animation:none; } }
 
 /* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css):
-   a donation's amount sits on the page with its gift card under it; the other kinds keep the blue hero. */
+   a donation's amount sits on the page; the other kinds keep the blue hero. */
 .screen { color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 .header h1 { font-size: 24px; line-height: 32px; }
 .back { position: relative; transition: scale 150ms ease-out; }
@@ -48,11 +48,26 @@
 .back:active { scale: .96; }
 .amount { font-size: 36px; line-height: 44px; }
 .native { margin: 2px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.amountPlain { margin-bottom: 12px; padding: 4px 20px 0; text-align: center; }
+.amountPlain { margin-bottom: 12px; padding: 0 20px; text-align: center; }
 .amountPlain .checkCircle { background: var(--sl-success-tint); box-shadow: none; }
 .amountPlain .native { color: var(--sl-sub); }
 .amountPlain .heroLine { color: var(--sl-sub); }
 .heroLine { font-size: 18px; line-height: 24px; }
+/* The check beside the amount, and "Confirmed" beside the date: one row each (owner decision, 9 Dec 2026). */
+.amountRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; }
+.heroMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 8px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.amountPlain .heroMeta { color: var(--sl-sub); }
+.help { margin-left: auto; }
+.help:active { scale: .96; }
+/* A gift's cause in its "To" row: the verified cover, small, and the whole title on as many lines as it takes. */
+.endCover { flex: none; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; background: var(--sl-fill); }
+.endName[data-wrap] > span:first-child { white-space: normal; overflow-wrap: anywhere; }
+/* The split under the route: compact lines that add up to the Total below them. */
+.split { min-height: 0; padding: 3px 0; font-size: 14px; line-height: 20px; }
+.split .label { font-size: 14px; line-height: 20px; }
+.row + .split.split { border-top: 0; }
+.route + .split.split { padding-top: 11px; border-top: 1px solid var(--sl-line); }
+.split + .total { margin-top: 8px; }
 .causeMark { border-radius: 6px; color: var(--sl-primary); background: #476cff1a; }
 .endMark { color: var(--sl-ink); }
 .endMark svg { width: 16px; height: 16px; }
@@ -66,29 +81,9 @@ a.row:active { opacity: .7; }
 .dock button { transition: scale 150ms ease-out; }
 .dock button:active { scale: .98; }
 
-/* The gift's own small card, as Activity lists it, on the cause's cover when there is one. */
-.gift { margin-bottom: 12px; }
-.giftCard { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 8px; align-items: center; width: 100%; padding: 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); background-position: center; background-size: cover; box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: scale 150ms ease-out; }
-.giftCard:active { scale: .98; }
-.giftIcon { grid-column: 1; grid-row: 1 / span 2; align-self: start; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); }
-/* Source activity-receipts.css `.act-card[data-cover]`: the gift's card on its cause's cover, washed with the card colour
-   (92% left, 78% right) so the words read in Light and in Dark; a lazy <img> under the wash, filling the card. */
-.giftCard[data-cover] { position: relative; isolation: isolate; overflow: hidden; }
-.giftCoverPhoto, .giftCoverWash { position: absolute; inset: 0; pointer-events: none; }
-.giftCoverPhoto { z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.giftCoverWash { z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)); }
-.giftCard[data-cover] .giftIcon { background: var(--sl-surface); box-shadow: 0 0 0 1px var(--sl-line); }
-.giftTop { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.giftKind { flex: none; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
-.giftWho { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
-.giftWho > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.giftMark { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: #476cff1a; color: var(--sl-primary); }
-.giftRow { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-width: 0; }
-.giftAmount { font-size: 24px; font-weight: 500; line-height: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.giftEnd { display: flex; align-items: center; gap: 4px; margin-left: auto; color: #a3a3a3; font-size: 14px; line-height: 20px; white-space: nowrap; }
 .posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
-@media (prefers-reduced-motion: reduce) { .back, .giftCard, .dock button, a.row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .endMark { background-color: var(--sl-tint); }
