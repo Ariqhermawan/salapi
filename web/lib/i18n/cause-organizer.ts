@@ -30,8 +30,9 @@ export const CAUSE_ORGANIZER_COPY = {
   "Goal & payout": ["Goal at payout", "Target & pencairan", "Mục tiêu & giải ngân"],
   "Preview": ["Preview", "Pratinjau", "Xem trước"],
   "Step {step} / {count}": ["Step {step} / {count}", "Langkah {step} / {count}", "Bước {step} / {count}"],
-  "This is your last unfinished cause. Keep editing it, or start a new one.": ["Ito ang huli mong fundraiser na hindi pa tapos. Ituloy ito, o magsimula ng bago.", "Ini galang dana terakhirmu yang belum selesai. Lanjutkan, atau mulai yang baru.", "Đây là mục đích gần nhất bạn chưa hoàn tất. Tiếp tục chỉnh sửa, hoặc bắt đầu mục đích mới."],
-  "Start a new cause": ["Magsimula ng bagong fundraiser", "Mulai galang dana baru", "Bắt đầu mục đích mới"],
+  "You have an unfinished cause, “{title}”.": ["May fundraiser ka pang hindi tapos, “{title}”.", "Kamu punya galang dana yang belum selesai, “{title}”.", "Bạn có một mục đích chưa hoàn tất, “{title}”."],
+  "You have an unfinished cause.": ["May fundraiser ka pang hindi tapos.", "Kamu punya galang dana yang belum selesai.", "Bạn có một mục đích chưa hoàn tất."],
+  "Continue it": ["Ituloy ito", "Lanjutkan", "Tiếp tục"],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "Create cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "Connecting your Salapi wallet…": ["Kinokonekta ang Salapi wallet mo…", "Menghubungkan dompet Salapi-mu…", "Đang kết nối ví Salapi của bạn…"],
@@ -601,7 +602,7 @@ export type CauseOrganizerCopy = (phrase: CauseOrganizerPhrase, vars?: Record<st
 
 const column = (locale: Locale | undefined) => locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
 const fill = (text: string, vars?: Record<string, string | number>) =>
-  vars ? Object.entries(vars).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), text) : text;
+  vars ? Object.entries(vars).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, () => String(value)), text) : text;
 
 export function causeOrganizerCopy(locale: Locale | undefined): CauseOrganizerCopy {
   const index = column(locale);

@@ -126,7 +126,7 @@ export type OrganizerProfileCopy = (phrase: OrganizerProfilePhrase, vars?: Recor
 
 const column = (locale: Locale | undefined) => locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
 const fill = (text: string, vars?: Record<string, string | number>) =>
-  vars ? Object.entries(vars).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), text) : text;
+  vars ? Object.entries(vars).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, () => String(value)), text) : text;
 
 export function organizerProfileCopy(locale: Locale | undefined): OrganizerProfileCopy {
   const index = column(locale);
