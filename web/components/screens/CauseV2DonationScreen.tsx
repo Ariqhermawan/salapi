@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseCircleFill, RiHandHeartLine, RiInformationFill, RiPercentLine,
   RiLoader4Line, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
@@ -43,9 +42,8 @@ import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
-import type { CauseCopyKey } from "@/lib/i18n/cause-v42";
 import type { CauseV2Display } from "./CauseV2DetailScreen";
-import PrototypeFeeStory, { type FeeStorySlide } from "./PrototypeFeeStory";
+import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -65,7 +63,6 @@ export type CauseV2DonateInitialReads = {
   signedIn: Promise<Awaited<ReturnType<typeof causeV1SignedInState>> | null> | null;
   pending: Promise<Awaited<ReturnType<typeof causeV2ReadPendingOperation>> | null> | null;
 };
-type StoryKey = "organizer" | "platform" | "cause";
 /** The server's balance answer for one amount (it adds the network fee and rereads the wallet). */
 type ServerShortfall = ShortfallFigures & { amount: string };
 const figures = (result: InsufficientBalanceResult): ShortfallFigures => ({ reason: result.reason, spendableStroops: result.spendableStroops,
@@ -76,8 +73,6 @@ const usdcFigures = (result: UsdcShortfallResult): UsdcShortfallFigures => ({ re
   xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
-/** Where each info button on Review opens the donor story (prototype `DONOR_AT`). */
-const DONOR_AT: Record<StoryKey, number> = { organizer: 0, platform: 2, cause: 4 };
 const AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
 const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -103,23 +98,6 @@ function readReceipt(value: unknown, campaignId: string, transactionHash: string
     || !["grossStroops", "vaultFeeStroops", "salapiFeeStroops", "organizerFeeStroops", "netStroops"]
       .every(key => typeof row[key] === "string" && /^\d+$/.test(row[key] as string))) return null;
   return row as DonationReceipt;
-}
-
-/** Ariq's board "pov donatur", one story in seven slides (prototype `donorStory`); the fifth follows the payout route. */
-function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean): FeeStorySlide[] {
-  const art = (name: string) => `/prototype-fee-story/story-${name}.png`;
-  const slide = (name: string, title: CauseCopyKey, body: CauseCopyKey) => ({ art: art(name), title: t(title), body: t(body) });
-  return [
-    slide("work", "Helping takes real work", "The organizer shops, travels, delivers the help and posts proof, often over many days."),
-    slide("share", "So they set a small share", "Up to 5%, set before the cause opens and never raised later. It covers their fuel, phone data and time. Some organizers choose 0%."),
-    slide("split", "Where your $10 goes", "At least $9.30 reaches the people in need. Up to $0.50 goes to the organizer, $0.10 keeps Salapi going and $0.10 goes to the Disaster Vault."),
-    slide("vault", "What's the Disaster Vault?", "A shared emergency fund. Every donation adds 1%, and when a flood, typhoon or earthquake strikes, 20% of the fund goes to two NGOs working on that disaster."),
-    inStages
-      ? slide("stages", "Paid in stages", "The need is checked before the cause opens. The organizer gets the family's part in stages, each unlocked by receipts for the last. Their own share waits for proof of delivery and your rating.")
-      : slide("two-steps", "Paid in two steps", "The need is checked before the cause opens, and the family's part goes straight to them. The organizer's share waits until they prove delivery and donors like you rate it."),
-    slide("refund", "Or your money comes back", "If the organizer can't prove delivery in time, whatever is still held, including their share, comes back to you."),
-    slide("helpers", "Fair pay keeps helpers going", "For many organizers, helping is their daily work. A small, visible share lets them support their own families while they help others, and inspires more people to start."),
-  ];
 }
 
 /**
@@ -197,8 +175,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const [receiptState, setReceiptState] = useState<ReceiptState>(step === "success" ? "checking" : "unavailable");
   const [receipt, setReceipt] = useState<DonationReceipt | null>(null);
   const [receiptError, setReceiptError] = useState("");
-  const [story, setStory] = useState<StoryKey | null>(null);
-  const [vaultInfo, setVaultInfo] = useState(false);
+  const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [sharing, setSharing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   // Whether the username lookup has answered: until then Review says it is checking and Confirm waits, so the line
@@ -277,7 +254,6 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
-  const slides = useMemo(() => donorStory(t, campaign.config.recurring && campaign.stages.length > 1), [t, campaign.config.recurring, campaign.stages.length]);
 
   const update = (next: string) => {
     if (!AMOUNT_DRAFT.test(next)) return;
@@ -718,7 +694,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizer}</strong></span><small>{t("Organizer fee")}</small></span>
             <strong className={styles.value}>{usd(split.organizerFee)}<small>{`${campaign.config.organizerFeeBps / 100}%`}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the organizer fee?")} aria-haspopup="dialog"
-              onClick={() => setStory("organizer")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
+              onClick={() => setInfo("organizer")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
           <section className={styles.breakdown}>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`} aria-hidden="true">
@@ -727,12 +703,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
               <span className={styles.rowMain}><strong>{t("Disaster Vault")}</strong></span>
               <strong className={styles.value}>{usd(split.vault)}<small>{causeDonationPart(split.vault, split.youPay)}</small></strong>
               <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the Disaster Vault?")} aria-haspopup="dialog"
-                onClick={() => setVaultInfo(true)}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
+                onClick={() => setInfo("vault")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
             <div className={styles.row}><span className={styles.rowIcon} aria-hidden="true"><RiPercentLine size={20} /></span>
               <span className={styles.rowMain}><strong>{t("Platform fee")}</strong></span>
               <strong className={styles.value}>{usd(split.salapi)}<small>{causeDonationPart(split.salapi, split.youPay)}</small></strong>
               <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the platform fee?")} aria-haspopup="dialog"
-                onClick={() => setStory("platform")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
+                onClick={() => setInfo("platform")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
           </section>
           <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
             <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
@@ -740,7 +716,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             <span className={styles.rowMain}><strong>{t("Cause receives")}</strong><small>{t("Arrives instantly.")}</small></span>
             <strong className={styles.value}>{usd(split.campaignReceives)}<small>{causeDonationPart(split.campaignReceives, split.youPay)}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What does the cause receive?")} aria-haspopup="dialog"
-              onClick={() => setStory("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
+              onClick={() => setInfo("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
           <div className={styles.showName} data-testid="cause-v2-show-username">
             <input id="cause-v2-show-username" type="checkbox" checked={anonymous} disabled={!handle || busy || handlePending}
@@ -846,32 +822,14 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
                 {busy ? t("Checking…") : t("Check status")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
     </div>, frame)}
 
-    <CauseSheet open={story !== null} onClose={() => setStory(null)} title={t("Where your donation goes")} bare closeLabel={t("Close")}>
-      {story && <PrototypeFeeStory key={story} slides={slides} start={DONOR_AT[story]} ariaLabel={t("Where your donation goes")} onDone={() => setStory(null)} />}
-    </CauseSheet>
+    <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"}
+      inStages={campaign.config.recurring && campaign.stages.length > 1} />
 
     {/* The app's own claim form (/username), in place: a claim brings the new name and leaves "Donate anonymously" as it
         was; Cancel leaves the donor Anonymous. After a registration was sent, Review is prepared again (see `reprepare`). */}
     <CauseSheet open={claiming} onClose={closeClaim} title={t("Choose a username")} closeLabel={t("Close")}>
       <UsernameOnboarding sheet={{ onClaimed: (name, submitted) => endClaim(name, submitted), onCancel: submitted => endClaim(null, submitted),
         onBusy: value => { claimBusy.current = value; if (value) claimSubmitted.current = true; } }} />
-    </CauseSheet>
-
-    <CauseSheet open={vaultInfo} onClose={() => setVaultInfo(false)} title={t("Disaster Vault")} closeLabel={t("Close")}>
-      <figure className={styles.vaultStory}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's vault drawing */}
-        <img src="/prototype-fee-story/illo-vault.png" alt="" /><figcaption>{t("A shared pool for the next disaster.")}</figcaption>
-      </figure>
-      <p className={source.sheetText}>{t("1% of every donation goes into the Disaster Vault, a shared pool for disaster relief. Every amount in and out is public on Stellar.")}{" "}
-        {t("It stays in this cause's escrow, and can be refunded, until a payout stage is released.")}</p>
-      <div className={styles.vaultRows}>
-        <div><span>{t("From this donation")}</span><strong>{split ? usd(split.vault) : "—"}</strong></div>
-        <div><span>{t("Network")}</span><strong>Stellar Testnet</strong></div>
-      </div>
-      <div className={source.sheetActions} style={{ marginTop: 12 }}>
-        <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={() => setVaultInfo(false)}>{t("Got it")}</button>
-        <Link href="/vault" className={`${source.btn} ${source.btnSecondary}`}>{t("See the vault")}</Link>
-      </div>
     </CauseSheet>
 
     {receiptSplit && <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={giftPoster}

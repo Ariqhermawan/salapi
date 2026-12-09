@@ -215,7 +215,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/CauseParts") return { CauseSheet: stubs.CauseSheet, CauseToast: named("CauseToast"),
         useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) };
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
-      if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
+      if (name === "@/components/cause/DonorFeeInfo") return { __esModule: true, default: named("DonorFeeInfo") };
       if (name === "@/components/wallet/SendingMark") return { SendingMark: named("SendingMark"), SendingDots: named("SendingDots"), sendingStyles: cssModule };
       if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
       // Thank you opens in place after Confirm: the address change is recorded like a route.
