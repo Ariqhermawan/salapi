@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { analytics, GA_SCRIPT_SRC, META_SCRIPT_SRC } from "@/lib/analytics";
+import { analytics, GA_SCRIPT_SRC, META_SCRIPT_SRC, X_SCRIPT_SRC } from "@/lib/analytics";
 
 type IdleWindow = Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number };
 let requested = false;
@@ -43,7 +43,8 @@ export default function ThirdPartyAnalytics() {
   useEffect(() => {
     const config = analytics.config;
     if (!pathname || !config || !analytics.pageView(pathname)) return;
-    loadWhenIdle([config.gaId && GA_SCRIPT_SRC(config.gaId), config.pixelId && META_SCRIPT_SRC].filter(Boolean));
+    loadWhenIdle([config.gaId && GA_SCRIPT_SRC(config.gaId), config.pixelId && META_SCRIPT_SRC, config.xPixelId && X_SCRIPT_SRC]
+      .filter((src): src is string => Boolean(src)));
   }, [pathname, consent]);
 
   return null;

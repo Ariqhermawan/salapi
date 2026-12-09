@@ -1,12 +1,14 @@
-// Google Analytics 4 (gtag.js) and the Meta Pixel (fbevents.js), behind one helper.
+// Google Analytics 4 (gtag.js), the Meta Pixel (fbevents.js) and the X Pixel (uwt.js), behind one helper.
 //
-// Off unless NEXT_PUBLIC_GA_MEASUREMENT_ID / NEXT_PUBLIC_META_PIXEL_ID is set: with neither, nothing loads and no
-// request leaves the browser. Also off in the local preview (its data is a demo, never a result).
+// Off unless NEXT_PUBLIC_GA_MEASUREMENT_ID / NEXT_PUBLIC_META_PIXEL_ID / NEXT_PUBLIC_X_PIXEL_ID is set: with none,
+// nothing loads and no request leaves the browser. Also off in the local preview (its data is a demo, never a result).
 //
-// Privacy, by construction:
-//   - Page views carry a path only: no query string, no hash, and the segments that name a person or a transaction
-//     (usernames, receipts, tx hashes, invite codes, rooms…) are replaced with ":id". /admin and /auth/* are never
-//     tracked. GA's page_location, page_referrer and page_title are always set to that sanitized path.
+// Privacy, by construction (GA and Meta; for X see the last point):
+//   - Page views carry a path only: no hash, and the segments that name a person or a transaction (usernames,
+//     receipts, tx hashes, invite codes, rooms…) are replaced with ":id". /admin and /auth/* are never tracked. GA's
+//     page_location, page_referrer and page_title are always set to that sanitized path. The one part of a query
+//     kept is the ad and campaign parameters (CAMPAIGN_KEYS: UTM tags and the Google, Meta and X click ids, with
+//     id-like values), so an ad click is credited to its ad; every other query parameter is dropped.
 //   - Events take only the allowlisted parameters below (value, currency, asset, method). No email, username,
 //     wallet address, user id, tx hash or cause id is ever passed.
 //   - GA: Google Signals and ad personalization off. The Google tag always sends one page_view when it starts
@@ -16,11 +18,20 @@
 //     first page view, and each later client navigation sends one page_view here.
 //   - Meta: no advanced matching, autoConfig (automatic button/metadata collection) off, its own history-change
 //     PageView off. fbevents.js reads the address bar itself, so a Meta event is never sent while the address bar
-//     holds a query string, a hash or a personal segment: it waits for the next page view at a clean address.
+//     holds a hash, a personal segment or any query parameter besides the campaign ones: it waits for the next page
+//     view at a clean address.
+//   - X: no email or phone (user parameters) is ever passed, and events take only value and currency. uwt.js cannot
+//     be held like fbevents.js: it sends the full address bar with every request, including its own automatic events
+//     (seen Dec 2026: `auto_long_site_dwell`, on its own timer). So X receives the full URL of the pages a visitor
+//     opens, query and personal segments included. Owner decision (Ariq, 2026-12-09), taken knowing this.
 //   - NEXT_PUBLIC_ANALYTICS_CONSENT_MODE=denied-until-consent loads nothing until grantAnalyticsConsent() is called.
 
 export type ConsentMode = "granted" | "denied-until-consent";
-export type AnalyticsConfig = { gaId: string; pixelId: string; consentMode: ConsentMode };
+export type AnalyticsConfig = {
+  gaId: string; pixelId: string; consentMode: ConsentMode;
+  /** The X Pixel id, and the X event id ("tw-<pixel>-<event>", created in X Events Manager) of each conversion. */
+  xPixelId?: string; xEvents?: Partial<Record<AnalyticsEvent, string>>;
+};
 
 /** The four conversions. Each fires only after the outcome is confirmed (a confirmed Testnet tx or a server ok). */
 export type AnalyticsEvent = "sign_up" | "donate" | "create_cause" | "send";
@@ -28,30 +39,75 @@ export type AnalyticsParams = { value?: number; currency?: "USD"; asset?: "USDC"
 
 const GA_ID = /^G-[A-Z0-9]{4,20}$/;
 const PIXEL_ID = /^\d{6,20}$/;
+export const X_PIXEL_ID = /^[a-z0-9]{4,12}$/;
+const EVENTS: readonly AnalyticsEvent[] = ["sign_up", "donate", "create_cause", "send"];
 
-export function analyticsConfig(env: { ga?: string; pixel?: string; consent?: string; localPreview?: boolean }): AnalyticsConfig | null {
+/** "sign_up=tw-abc12-def34,donate=tw-abc12-ghi56": each conversion's X event id, of this pixel only. */
+function xEventIds(pixelId: string, list = ""): Partial<Record<AnalyticsEvent, string>> {
+  const events: Partial<Record<AnalyticsEvent, string>> = {};
+  for (const pair of list.split(",")) {
+    const [name, id] = pair.split("=").map(part => part.trim());
+    if (EVENTS.includes(name as AnalyticsEvent) && new RegExp(`^tw-${pixelId}-[a-z0-9]{4,12}$`).test(id ?? "")) {
+      events[name as AnalyticsEvent] = id;
+    }
+  }
+  return events;
+}
+
+export function analyticsConfig(env: {
+  ga?: string; pixel?: string; x?: string; xEvents?: string; consent?: string; localPreview?: boolean;
+}): AnalyticsConfig | null {
   if (env.localPreview) return null;
   const gaId = (env.ga ?? "").trim();
   const pixelId = (env.pixel ?? "").trim();
+  const xPixelId = (env.x ?? "").trim();
   const config: AnalyticsConfig = {
     gaId: GA_ID.test(gaId) ? gaId : "",
     pixelId: PIXEL_ID.test(pixelId) ? pixelId : "",
     // Unset means granted (GA consent mode v2 defaults); any other value fails closed.
     consentMode: !env.consent?.trim() || env.consent.trim() === "granted" ? "granted" : "denied-until-consent",
+    ...(X_PIXEL_ID.test(xPixelId) ? { xPixelId, xEvents: xEventIds(xPixelId, env.xEvents) } : {}),
   };
-  return config.gaId || config.pixelId ? config : null;
+  return config.gaId || config.pixelId || config.xPixelId ? config : null;
 }
 
 // Literal process.env reads, so Next inlines them into the client bundle at build time.
 export const ANALYTICS = analyticsConfig({
   ga: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   pixel: process.env.NEXT_PUBLIC_META_PIXEL_ID,
+  x: process.env.NEXT_PUBLIC_X_PIXEL_ID,
+  xEvents: process.env.NEXT_PUBLIC_X_EVENT_IDS,
   consent: process.env.NEXT_PUBLIC_ANALYTICS_CONSENT_MODE,
   localPreview: process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1",
 });
 
 export const GA_SCRIPT_SRC = (id: string) => `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
 export const META_SCRIPT_SRC = "https://connect.facebook.net/en_US/fbevents.js";
+export const X_SCRIPT_SRC = "https://static.ads-twitter.com/uwt.js";
+
+/**
+ * Ad and campaign parameters: UTM tags, Google's click ids (gclid, gbraid, wbraid), Meta's fbclid and X's twclid. The
+ * landing page passes the same list on to the app (public/landing/landing.js; analytics.test checks they match).
+ */
+export const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+  "gclid", "gbraid", "wbraid", "fbclid", "twclid"];
+/** An id-like value: no "@", "/", "%" or other punctuation that could carry an address or a path. */
+const CAMPAIGN_VALUE = /^[\w .~+-]{1,200}$/;
+
+/**
+ * The ad and campaign parameters of a query, as "?key=value&…" ("" when there are none), and whether they are all the
+ * query holds (`only`): a page view may then go to a pixel that reads the address bar itself.
+ */
+export function campaignQuery(search: string): { query: string; only: boolean } {
+  const kept = new URLSearchParams();
+  let only = true;
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (CAMPAIGN_KEYS.includes(key) && CAMPAIGN_VALUE.test(value)) kept.append(key, value);
+    else only = false;
+  }
+  const query = kept.toString();
+  return { query: query ? "?" + query : "", only };
+}
 
 /**
  * Route rules for dynamic segments, matched by their literal segments. "k" keeps a public segment (a cause, a category,
@@ -131,6 +187,7 @@ export type AnalyticsWindow = {
   gtag?: Fn;
   fbq?: FbqStub;
   _fbq?: FbqStub;
+  twq?: Fn & { exe?: Fn; queue: unknown[]; version: string };
   sessionStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
 };
 
@@ -145,13 +202,13 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
   const heldGa: [string, AnalyticsParams][] = [];
   const listeners = new Set<() => void>();
 
-  /** fbevents.js sends the address bar itself: only while it holds no query, hash or personal segment. */
+  /** fbevents.js sends the address bar itself: only while it holds no hash, personal segment or non-campaign query. */
   function metaSafe(win: AnalyticsWindow): boolean {
-    if (win.location.search || win.location.hash) return false;
+    if (win.location.hash || !campaignQuery(win.location.search).only) return false;
     if (sanitizePath(win.location.pathname) !== win.location.pathname) return false;
     try {
       const ref = win.document.referrer ? new URL(win.document.referrer) : null;
-      if (ref && ref.origin === win.location.origin && (ref.search || ref.hash || sanitizePath(ref.pathname) !== ref.pathname)) return false;
+      if (ref && ref.origin === win.location.origin && (!campaignQuery(ref.search).only || ref.hash || sanitizePath(ref.pathname) !== ref.pathname)) return false;
     } catch { return false; }
     return true;
   }
@@ -176,6 +233,8 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
       if (metaSafe(win)) sendMeta(win, event, clean);
       else if (heldMeta.length < 10) heldMeta.push([event, clean]);
     }
+    const xEvent = config.xEvents?.[event];
+    if (xEvent) win.twq?.("event", xEvent, clean.value !== undefined && clean.currency ? { value: clean.value, currency: clean.currency } : {});
   }
 
   /** `track`, at most once per key in this tab (a reload or a second status check does not count twice). */
@@ -210,7 +269,7 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
     for (const [name, params] of heldGa.splice(0)) win.gtag("event", name, params);
   }
 
-  /** Sets up the fbq queue (no network). Returns whether the scripts may load now. */
+  /** Sets up the fbq and twq queues (no network). Returns whether the scripts may load now. */
   function start(): boolean {
     const win = getWindow();
     if (!config || !win || !consented) return false;
@@ -229,6 +288,18 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
       if (!win._fbq) win._fbq = fbq;
       fbq("set", "autoConfig", false, config.pixelId);
       fbq("init", config.pixelId);
+    }
+    if (config.xPixelId && !win.twq) {
+      // X's base code: queued until uwt.js loads. "config" is X's Site Visit (and Landing Page View after an ad
+      // click: uwt.js reads twclid from the address bar, then from its first-party cookie).
+      // ponytail: one Site Visit per page load; client navigations are not sent to X (uwt.js has no history
+      // listener). Send a "Page view" X event from pageView() if X ever needs every screen.
+      const twq = ((...args: unknown[]) => {
+        if (twq.exe) twq.exe(...args); else twq.queue.push(args);
+      }) as NonNullable<AnalyticsWindow["twq"]>;
+      twq.version = "1.1"; twq.queue = [];
+      win.twq = twq;
+      twq("config", config.xPixelId);
     }
     return true;
   }
@@ -261,7 +332,8 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
       }
       lastPath = path; lastSent = path;
       if (config.gaId) {
-        const page = { page_location: win.location.origin + path, page_referrer: referrer, page_title: path };
+        const campaign = campaignQuery(win.location.search).query;
+        const page = { page_location: win.location.origin + path + campaign, page_referrer: referrer, page_title: path };
         if (!gaStarted) startGa(win, config.gaId, page);
         else {
           win.gtag?.("set", page);
