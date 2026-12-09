@@ -155,9 +155,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const [doneTx, setDoneTx] = useState("");
   const pathname = usePathname();
   const search = useSearchParams();
-  const addressTx = stepProp === "review" && pathname?.endsWith("/success") ? search?.get("tx") ?? "" : "";
+  const addressTx = stepProp !== "success" && pathname?.endsWith("/success") ? search?.get("tx") ?? "" : "";
   const successTx = doneTx || (/^[a-f0-9]{64}$/.test(addressTx) ? addressTx : "");
-  const step: CauseV2DonateStep = successTx ? "success" : stepProp;
+  // Review also opens over Amount's own page (startReview): the address says which step this is, with no second load.
+  const step: CauseV2DonateStep = successTx ? "success" : stepProp === "amount" && pathname?.endsWith("/review") ? "review" : stepProp;
   const t = useCauseCopy();
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -470,7 +471,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       }
       setPreview(result);
       leaving.current = true;
-      router.push(causeV2DonatePath(id, "review", { amount }));
+      // Review needs nothing more from the server: the address moves on (a history entry, so Back returns to Amount),
+      // RouteMotion slides a fresh screen in, and it reads this review from sessionStorage like a reload would.
+      window.history.pushState(null, "", causeV2DonatePath(id, "review", { amount }));
     } catch (error) {
       setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
     } finally { if (!leaving.current) setBusy(false); }

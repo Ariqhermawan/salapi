@@ -580,24 +580,27 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
 async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet: { ownerId: string; address: string },
   amountUsd: string, cents: bigint) {
   const { deployment } = route;
-  const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
-  if (campaign.config.token !== deployment.tokenSac) throw new Error("Cause v2 is unavailable.");
+  // [B1] The cause's record, the pending check, both balances and the prepared call (read-only: no intent, nothing
+  // signed) run together, on the pinned contract and the route's campaign id. Each is awaited in the old order, so the
+  // first failing check still decides the answer, and nothing is used before the record verifies that contract and id;
+  // the intent is still made last. Each starts inside its own async call, so one that fails at once still answers in turn.
+  const campaignRead = readCauseV2Campaign(deployment, route.id);
+  const contractId = deployment.contractId ?? "";
+  const amount = usdCentsToUsdcUnits(cents);
+  const pendingRead = (async () => createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+    .eq("campaign_id", route.id).eq("action", "donate").in("status", ["submitting", "pending"])
+    .order("created_at", { ascending: false }).limit(1))();
+  const balancesRead = (async () => readAccountBalances(wallet.address))();
+  const preparing = (async () => prepareContractCallAs(wallet.address, contractId, "donate",
+    [sc.u64(BigInt(route.id)), sc.addr(wallet.address), sc.i128(amount)]))();
+  // Awaited below unless an earlier check answers first; either way a failure is never left unhandled.
+  for (const read of [campaignRead, pendingRead, balancesRead, preparing]) read.catch(() => {});
+  const { contractId: verified, campaign, now } = await campaignRead;
+  if (verified !== contractId || campaign.id !== route.id || campaign.config.token !== deployment.tokenSac)
+    throw new Error("Cause v2 is unavailable.");
   if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
     throw new Error("Cause funding is closed. Refresh before donating.");
-  const amount = usdCentsToUsdcUnits(cents);
-  const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
-  // [B1] The pending check, both balances and the prepared call (read-only: no intent, nothing signed) run together.
-  // Each is awaited in the old order, so the first failing check still decides the answer; the intent is still made last.
-  // A Supabase query is sent when it is first awaited: Promise.resolve sends it now.
-  const pendingRead = Promise.resolve(createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
-    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
-    .eq("campaign_id", campaign.id).eq("action", "donate").in("status", ["submitting", "pending"])
-    .order("created_at", { ascending: false }).limit(1));
-  const balancesRead = readAccountBalances(wallet.address);
-  const preparing = prepareContractCallAs(wallet.address, contractId, "donate", args);
-  // Awaited below unless an earlier check answers first; either way a failure is never left unhandled.
-  balancesRead.catch(() => {});
-  preparing.catch(() => {});
   const { data: pending, error: pendingError } = await pendingRead;
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
