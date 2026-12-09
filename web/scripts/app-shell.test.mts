@@ -48,6 +48,16 @@ test("the scroller keeps a pinned bar's room once, and only while that bar is dr
   assert.match(read("../components/screens/NotificationsScreen.module.css"), /\n\.screen \{ min-height: 100%; padding: 0 16px 24px;/);
 });
 
+test("Create's title bar and step bar float as one top bar, with the app's blur grown to their height", () => {
+  const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  const css = read("../components/screens/PrototypeCreateCauseScreen.module.css");
+  // One block holds both bars and names itself a top bar, so the shell's blur grows behind it once the page scrolls.
+  assert.match(screen, /<div className=\{styles\.top\} data-top-bar="" data-scrolled=\{scrolled\}>\n\s*<header className=\{styles\.header\}>[\s\S]*?<div className=\{styles\.stepHeader\}[\s\S]*?<\/div>\n\s*<\/div>\n\s*<\/div>\n\s*\{signInRequired/);
+  assert.match(css, /\n\.top \{ position:sticky; top:0; z-index:3; \}/);
+  assert.match(css, /\n:global\(\.sl-app-frame\):has\(\.top\) \{ --sl-top-bar-h:108px; \}/);
+  assert.match(read("../app/globals.css"), /\.sl-app-frame:has\(\[data-top-bar\]\[data-scrolled="true"\]\) \.sl-top-fade \{ height:calc\(8px \+ var\(--sl-top-bar-h, 48px\) \+ 48px\); \}/);
+});
+
 test("a pushed screen keeps its parent tab lit; no screen with the bar has nothing selected", () => {
   const expected: Record<string, string> = {
     "/": "/app", "/app": "/app", "/learn": "/app", "/learn/fund": "/app", "/docs": "/app", "/notifications": "/app", "/vault": "/app",

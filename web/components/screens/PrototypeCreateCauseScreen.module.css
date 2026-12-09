@@ -469,3 +469,11 @@
 :global([data-theme="dark"]) .cover { background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .emptyProgress { background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .feeBox .total { border-top-color: var(--sl-line); }
+
+/* The title bar and the step bar float as one block (owner decision 9 Dec 2026; the source floats the title bar
+   only). The block names itself a top bar, so the app's blur grows behind it once the page has scrolled, and the
+   blur is told the block's height: title bar 48 + 16 gap + step copy 20 + bar 6 + 6 + 12 = 108 px.
+   ponytail: a fixed height, the block is one line of each; measure it (source useBarHeight) if it ever wraps. */
+.top { position:sticky; top:0; z-index:3; }
+.top > .header { position:static; }
+:global(.sl-app-frame):has(.top) { --sl-top-bar-h:108px; }

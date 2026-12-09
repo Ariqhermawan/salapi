@@ -37,6 +37,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { trackOnce } from "@/lib/analytics";
 import PrototypeFeeStory, { organizerFeeStory } from "./PrototypeFeeStory";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
+import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
@@ -317,6 +318,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const searchParams = useSearchParams();
   const { locale } = useT();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
+  const scrolled = useScrolled();
   const tag = causeDateTag(locale);
   const categoryLabel = (name: string) => causeCategoryLabel(locale, name);
   // Cause v2-WASM actions name the deployment the page resolved (`contractId`); confirm and reconcile find theirs on the
@@ -911,18 +913,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
   return <div className={`${styles.screen} roomDoodleParityGuard`}>
-    <header className={styles.header}>
-      <IconButton ariaLabel={c("Back")} onClick={previous}>{Ico.back({})}</IconButton>
-      <h1>{c("Create cause")}</h1>
-    </header>
-    {signInRequired && liveError !== GUEST_SESSION_ERROR && <section className={styles.sessionNotice} role="alert">
-      <p>{liveError ? causeOrganizerText(locale, liveError) : c("Create cause is unavailable")}</p>
-      <button type="button" onClick={() => liveError === NO_WALLET_ERROR
-        ? router.push(`/wallet/setup?${new URLSearchParams({ next: "/create" })}`) : window.location.reload()}>
-        {liveError === NO_WALLET_ERROR ? c("Set up your wallet") : c("Try again")}
-      </button>
-    </section>}
-    <>
+    {/* The title bar and the step bar float together over the page, with the app's blur behind them once it has
+        scrolled (owner decision 9 Dec 2026: the source floats the title bar only, so the step bar scrolled away). */}
+    <div className={styles.top} data-top-bar="" data-scrolled={scrolled}>
+      <header className={styles.header}>
+        <IconButton ariaLabel={c("Back")} onClick={previous}>{Ico.back({})}</IconButton>
+        <h1>{c("Create cause")}</h1>
+      </header>
       <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${c(STEP_NAMES[step - 1])}`}>
         <div className={styles.stepCopy}>
           <span>{c("Step {step} / {count}", { step, count: STEP_COUNT })}</span>
@@ -932,6 +929,15 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           {STEP_NAMES.map((name, index) => <span key={name} data-active={step > index || undefined} />)}
         </div>
       </div>
+    </div>
+    {signInRequired && liveError !== GUEST_SESSION_ERROR && <section className={styles.sessionNotice} role="alert">
+      <p>{liveError ? causeOrganizerText(locale, liveError) : c("Create cause is unavailable")}</p>
+      <button type="button" onClick={() => liveError === NO_WALLET_ERROR
+        ? router.push(`/wallet/setup?${new URLSearchParams({ next: "/create" })}`) : window.location.reload()}>
+        {liveError === NO_WALLET_ERROR ? c("Set up your wallet") : c("Try again")}
+      </button>
+    </section>}
+    <>
       {resumedDraft && step === 1 && <section className={styles.sessionNotice} role="status">
         <p>{c("This is your last unfinished cause. Keep editing it, or start a new one.")}</p>
         <button type="button" disabled={saving} onClick={() => void startNewCause()}>{c("Start a new cause")}</button>
