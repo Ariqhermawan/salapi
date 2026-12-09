@@ -142,7 +142,9 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       const index = cursor++;
       if (!effectIndexes.has(index)) { effectIndexes.add(index); pendingEffects.push(effect); }
     },
-    useLayoutEffect() { cursor++; },
+    // Run once like useEffect: Hide balance is read in a layout effect (before the first paint); the measuring ones
+    // return at once here, with no DOM behind their refs.
+    useLayoutEffect(effect: () => void | (() => void)) { react.useEffect(effect); },
   };
   const jsx = (type: unknown, props: Record<string, unknown>, key?: string) => ({ type, props, key });
   let refreshCount = 0;

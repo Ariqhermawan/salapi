@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -11,8 +11,9 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
-import { knownOwner, PRIVATE_KEYS, readCached, revalidateCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, knownOwner, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
+import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -54,6 +55,18 @@ function LiveHome() {
   const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
 
+  // A cold start (the app was closed and opened again): the session cookie names the account at once, so the card this
+  // device kept for it (lib/ui/private-cache.ts, under an hour old) is drawn before the first paint instead of after
+  // getSession and the Server Action. After hydration, never in it: the server's HTML always has the skeleton.
+  useLayoutEffect(() => {
+    if (initialWallet) return;
+    const owner = sessionCookieOwner();
+    if (!owner) return;
+    rememberOwner(owner);
+    const kept = keptWallet(owner);
+    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
+  }, [initialWallet]);
+
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the Vault tile (public GETs). None waits for another.
   // Stale-while-revalidate: the card this tab last read for this account shows at once (never after a money write,
@@ -66,11 +79,21 @@ function LiveHome() {
     const kept = keptWallet(owner);
     if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
     try {
-      const { wallet: state, handle: name } = owner
+      const answer = owner
         ? await revalidateCached(owner, PRIVATE_KEYS.homeWallet, fresh => homeWalletOverview(fresh),
           value => value.ownerId === owner && !("ok" in value.wallet && value.wallet.ok === false))
         : await homeWalletOverview();
       if (request !== walletRequest.current) return;
+      // The server answered for no account or another one (signed out elsewhere): what was kept for this session's
+      // account leaves the device and the screen, and the answer belongs to no account of this session either. When
+      // Auth could not answer, it is a failed read like any other, never a sign-out.
+      if (owner && answer.ownerId !== owner) {
+        if (answer.ownerId === undefined) throw new Error("Authentication is unavailable.");
+        clearPrivateCache();
+        setHandle(null); setWallet(null); setWalletError("Your wallet balance is unavailable.");
+        return;
+      }
+      const { wallet: state, handle: name } = answer;
       setHandle(name);
       try { setWallet(requireWalletState(state)); }
       catch { if (!kept) setWalletError("Your wallet balance is unavailable."); }

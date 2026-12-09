@@ -127,12 +127,14 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
     const arrived = { handle: false, wallet: false, counts: false, email: false };
+    const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
       if (!arrived.handle || !arrived.wallet || !arrived.counts || !arrived.email || !fresh.counts?.ownerId) return;
       void privateCacheOwner().then(owner => {
+        // Not kept when a money write or a sign-out (any tab) dropped it while these reads ran.
         if (active && !signOutInFlight.current && owner && fresh.counts?.ownerId === owner && fresh.handle !== undefined && fresh.address && fresh.email)
-          writeCached(owner, PRIVATE_KEYS.you, { ...fresh, ownerId: owner });
+          writeCached(owner, PRIVATE_KEYS.you, { ...fresh, ownerId: owner }, { since });
       }).catch(() => {});
     };
     if (!isLocalPreview) {

@@ -222,6 +222,10 @@ export async function currentUserId(): Promise<string | null> {
   }
 }
 
+/** The account the request's session verifies: null only when there is no session; throws when Auth cannot answer,
+ *  so an outage is never taken for a sign-out (Home drops what the device kept only on a definite answer). */
+export function verifiedOwnerOrNull(): Promise<string | null> { return walletOwner(false); }
+
 /** Privileged D3 actions never provision a wallet or fall back to demo keys. */
 export async function getAuthenticatedSigner(expectedOwnerId?: string): Promise<Signer> {
   if (isLocalPreview) throw new Error("Local preview cannot use signer controls.");

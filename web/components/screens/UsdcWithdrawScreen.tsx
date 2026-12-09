@@ -148,7 +148,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   const enableUsdc = async () => {
     setLoadingTrustline(true); setError("");
     try {
-      const result = await enableWalletUsdc();
+      // The trustline's reserve moves the account's balance: every kept balance is read again, whatever the answer.
+      const result = await enableWalletUsdc().finally(invalidateMoneyReads);
       if (!result.ok) setError(result.error);
       await refresh();
     } catch { setError("USDC setup could not be confirmed. Refresh the wallet state before trying again."); }

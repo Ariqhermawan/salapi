@@ -235,7 +235,7 @@ test("Home reads its wallet in one Server Action and its Vault tile with a GET, 
   assert.match(action, /^"use server";/);
   // Both reads in one action, side by side; Home asks for a USDC wallet's network-fee figure (Settings does not, PR-12).
   // The verified owner comes back with them, so the browser keeps the card for that account only (instant taps).
-  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(fresh === true\), currentUserId\(\)\]\)/);
+  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(fresh === true\), verifiedOwnerOrNull\(\)\]\)/);
   const vault = source("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /readFeaturedDisaster\(causeKey\)\.then\(setFeaturedResponse/);
   assert.doesNotMatch(vault, /disasterV4FeaturedResponse/);
