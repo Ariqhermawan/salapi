@@ -238,11 +238,11 @@
 
 /* In the 390 x 844 handset the tiles end at 742 and the tab bar starts at 758 (source DESIGN.md: "the tiles from 650 to
    742 and the tab bar from 758"), so Home keeps 12 px under its last row. */
-@media (min-width:640px) {
+@media (min-width:640px) and (pointer:fine) {
   .liveHome { padding-bottom:12px; }
 }
 /* On a phone with no drawn status bar the source screen starts 16 px down and the header 6 px above that (`.screen`, `-mt-1.5`). */
-@media (max-width:639px) {
+@media (max-width:639px), (pointer:coarse) {
   .liveHome { padding-top:10px; }
 }
 /* The landing's "Try the App" handset is a 390 px iframe, so the rules above read it as a phone; it draws the status bar

@@ -73,9 +73,10 @@ test("Home fills the handset without scrolling and no scroller draws a bar", () 
   assert.match(globals, /\.sl-main:has\(\[data-testid="home-dashboard"\]\) \{ container:prototype-home-viewport \/ size; padding-bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 90px\); \}/);
   // 390 x 844 handset, on desktop (status bar 54, Home padding 2/12) and in the landing's iframe (status bar 56, padding
   // 0/12): the header starts at 56 and the tiles end at 742, 16 px over the tab bar at 758, as the source measures it.
-  const desktopBar = Number(/@media\(min-width:640px\) \{[\s\S]*?\.sl-preview-status-spacer \{ height:(\d+)px; \}/.exec(globals)?.[1]);
+  // The drawn handset is a computer's (mouse or trackpad); a touch screen shows the app itself (owner, 10 Dec 2026).
+  const desktopBar = Number(/@media\(min-width:640px\) and \(pointer:fine\) \{[\s\S]*?\.sl-preview-status-spacer \{ height:(\d+)px; \}/.exec(globals)?.[1]);
   const framedBar = Number(/html\[data-landing-embed="framed"\] \.sl-preview-status-spacer \{ flex:none; height:(\d+)px; \}/.exec(globals)?.[1]);
-  const desktopEnd = Number(/@media \(min-width:640px\) \{\s*\.liveHome \{ padding-bottom:(\d+)px; \}/.exec(home)?.[1]);
+  const desktopEnd = Number(/@media \(min-width:640px\) and \(pointer:fine\) \{\s*\.liveHome \{ padding-bottom:(\d+)px; \}/.exec(home)?.[1]);
   const framed = /:global\(html\[data-landing-embed="framed"\]\) \.liveHome \{ padding-top:(\d+); padding-bottom:(\d+)px; \}/.exec(home);
   assert.ok(framed, "missing the landing handset's Home padding");
   const basePaddingTop = Number(/^\.home \{[^}]*padding:(\d+)px 16px \d+px;/m.exec(home)?.[1]);

@@ -109,7 +109,7 @@
 .shortDoodle img { width:min(280px,100%); height:auto; aspect-ratio:1; opacity:.32; }
 .cta { position:absolute; z-index:5; right:16px; bottom:calc(12px + env(safe-area-inset-bottom)); left:16px; display:grid; grid-template-columns:1fr; gap:6px; height:64px; padding:5px; border:1px solid var(--sl-glass-line); border-radius:32px; background:var(--sl-glass-fill); -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 1px 0 #ffffff29,inset 0 -2px 6px #0e121b17,var(--sl-glass-shadow); pointer-events:auto; }
 .cta :global(.sl-btn) { width:100%; border-radius:999px; box-shadow:none!important; font-weight:500!important; }
-@media(min-width:640px) { .cta { bottom:22px; } }
+@media(min-width:640px) and (pointer:fine) { .cta { bottom:22px; } }
 .successCard { display:grid; justify-items:center; gap:11px; margin:20px 14px; padding:24px 18px 20px; border:1px solid #e5e7eb; border-radius:20px; background:var(--sl-surface); text-align:center; box-shadow:0 2px 5px #1118270d,0 5px 10px -8px #11182722; }
 .successMark { display:grid; width:48px; height:48px; place-items:center; border-radius:50%; background:#e7f7ee; color:#228452; }
 .successEyebrow { margin:0; color:#228452; font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; }
