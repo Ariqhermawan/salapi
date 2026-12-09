@@ -46,3 +46,20 @@ test("the deferred caret move never collapses a selection, so typing over a sele
   assert.match(tap, /requestAnimationFrame\(\(\) => \{ if \(document\.activeElement === input\) collapsedCaretToEnd\(input\); \}\)/);
   assert.match(tap, /if \(input\.selectionStart !== input\.selectionEnd\) return;/);
 });
+
+// Owner, 10 Dec 2026: money figures that change while the user watches roll with the source Money roll (no new library).
+test("Home's USDC balance and a cause's raised figure roll with the source Money; the outgoing digit is silent", () => {
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <Money key=\{currency\} value=\{display\} \/>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<Money value=\{raisedFigure\} \/> USDC<\/>/);
+  // The figure keeps the raised line's own size and colour: only the trailing "raised" word is the small grey label.
+  const causeCss = read("../components/cause/CauseSource.module.css");
+  assert.ok(causeCss.includes(".raised > span:last-child { color: var(--sl-sub);"));
+  assert.ok(!causeCss.includes(".raised > span {"));
+  // A still figure is one text node (a screen reader reads "118.45"); it splits into digits only while it rolls.
+  const card = read("../components/wallet/AmountCard.tsx");
+  assert.ok(card.includes("if (prev === null) return <span className={styles.money}>{cur}</span>;"));
+  assert.ok(card.includes("setTimeout(() => setState(now => now.cur === cur ? { cur, prev: null } : now), settleMs(moves))"));
+  // The outgoing digit is drawn by ::before; its alt text is empty so a screen reader hears only the new figure.
+  assert.match(read("../components/wallet/AmountCard.module.css"), /content: attr\(data-prev\); content: attr\(data-prev\) \/ "";/);
+  assert.match(read("../components/wallet/AmountCard.module.css"), /@media \(prefers-reduced-motion: reduce\)[^}]*animation: none/);
+});

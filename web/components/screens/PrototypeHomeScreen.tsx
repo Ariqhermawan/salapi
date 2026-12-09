@@ -30,6 +30,7 @@ import { showToast } from "@/lib/entry-toast";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { Money } from "@/components/wallet/AmountCard";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
@@ -523,7 +524,8 @@ function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, price
   return <>
     <div className={styles.balanceAmount} data-usdc-units={units.toString()}>
       <strong data-home-balance data-balance-currency={currency} data-balance-asset="USDC" aria-live="polite">
-        {display ?? (pricesLoading ? entry("Loading price…") : entry("Market price unavailable"))}
+        {/* The kept balance rolls to the fresh one (source Money roll, owner decision 10 Dec 2026); a new currency starts still. */}
+        {display !== null ? <Money key={currency} value={display} /> : pricesLoading ? entry("Loading price…") : entry("Market price unavailable")}
       </strong>
       <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={onCurrency}>
         {currency}<RiArrowDownSLine size={18} aria-hidden="true" />

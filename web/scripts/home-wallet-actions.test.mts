@@ -75,6 +75,8 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // The balance figure rolls through the source Money roll; here it is its plain text.
+      if (name === "@/components/wallet/AmountCard") return { Money: ({ value }: { value: string }) => value };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

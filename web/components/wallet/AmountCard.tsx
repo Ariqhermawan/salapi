@@ -3,7 +3,7 @@
 // Port of src/components/AmountCard.tsx, AmountField.tsx and Money.tsx: the big amount with four quick amounts.
 // The digits roll when a quick amount changes the figure (DESIGN.md, "Money moves"); the input stays the one
 // value that is read and edited. Amounts here are display strings only; callers convert them exactly.
-import { createContext, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import styles from "./AmountCard.module.css";
 
@@ -23,19 +23,30 @@ function compare(a: string, b: string) {
   return left === right ? 0 : left > right ? 1 : -1;
 }
 
-/** An amount whose changed digits roll: up when it grew, down when it shrank. Nothing plays on first sight. */
+/** The longest roll: the last digit's 30 ms stagger plus digitIn's 420 ms (AmountCard.module.css), with some slack. */
+const settleMs = (moved: number) => 470 + 30 * Math.max(0, moved - 1);
+
+/** An amount whose changed digits roll: up when it grew, down when it shrank. Nothing plays on first sight. A still
+ *  figure is one text node, so a screen reader reads "118.45" and not digit by digit; it splits only while it rolls. */
 export function Money({ value }: { value: string }) {
   const [state, setState] = useState({ cur: value, prev: null as string | null });
   if (state.cur !== value) setState({ cur: value, prev: state.cur });
   const { cur, prev } = state;
-  const dir = prev !== null && compare(cur, prev) < 0 ? "down" : "up";
+  const moves = prev === null ? 0 : [...cur].filter((ch, i) => DIGIT.test(ch) && prev[prev.length - cur.length + i] !== ch).length;
+  useEffect(() => {
+    if (prev === null) return;
+    const settle = setTimeout(() => setState(now => now.cur === cur ? { cur, prev: null } : now), settleMs(moves));
+    return () => clearTimeout(settle);
+  }, [cur, prev, moves]);
+  if (prev === null) return <span className={styles.money}>{cur}</span>;
+  const dir = compare(cur, prev) < 0 ? "down" : "up";
   let moved = 0;
   return <span className={styles.money} data-dir={dir}>
     {[...cur].map((ch, i) => {
       const right = cur.length - 1 - i;
       if (!DIGIT.test(ch)) return <span key={`t${right}`}>{ch}</span>;
-      const was = prev === null ? ch : prev[prev.length - 1 - right];
-      if (prev === null || was === ch) return <span key={`d${right}`} className={styles.digit}>{ch}</span>;
+      const was = prev[prev.length - 1 - right];
+      if (was === ch) return <span key={`d${right}`} className={styles.digit}>{ch}</span>;
       const old = was !== undefined && DIGIT.test(was) ? was : "";
       return <span key={`d${right}:${prev}>${ch}`} className={styles.digit} data-prev={old} style={{ "--i": moved++ } as CSSProperties}><span>{ch}</span></span>;
     })}
