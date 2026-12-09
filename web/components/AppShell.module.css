@@ -27,7 +27,7 @@
   font-family: var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif;
   animation: stripIn 300ms cubic-bezier(.32, .72, 0, 1) backwards;
 }
-@media (min-width: 640px) { .strip { bottom: calc(22px + 64px + 14px + 8px); } }
+@media (min-width: 640px) and (pointer:fine) { .strip { bottom: calc(22px + 64px + 14px + 8px); } }
 @keyframes stripIn { from { opacity: 0; transform: translateY(8px); } }
 .strip > svg { flex: none; }
 .stripText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
