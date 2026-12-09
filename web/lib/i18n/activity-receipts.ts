@@ -50,10 +50,9 @@ const copy = {
   yourWallet: ["Your wallet", "Wallet mo", "Wallet kamu", "Ví của bạn"],
   disasterVault: ["Disaster Vault", "Disaster Vault", "Disaster Vault", "Disaster Vault"],
   causeReceives: ["Cause receives", "Matatanggap ng cause", "Diterima galang dana", "Mục đích nhận được"],
-  organizerFee: ["Organizer fee · {percent}", "Organizer fee · {percent}", "Bagian penggalang dana · {percent}", "Phí người tổ chức · {percent}"],
-  vaultFee: ["Disaster Vault · 1%", "Disaster Vault · 1%", "Disaster Vault · 1%", "Disaster Vault · 1%"],
-  platformFee: ["Platform fee · 1%", "Platform fee · 1%", "Biaya platform · 1%", "Phí nền tảng · 1%"],
-  total: ["Total", "Kabuuan", "Total", "Tổng cộng"],
+  // A gift's parts, as on donate Review: the share of the gift is printed under each amount.
+  organizerFee: ["Organizer fee", "Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],
+  platformFee: ["Platform fee", "Platform fee", "Biaya platform", "Phí nền tảng"],
   feeHeld: ["Fee shares stay in the cause's escrow until a stage is paid out.", "Nasa escrow muna ng cause ang mga fee hanggang ma-pay out ang isang stage.", "Bagian biaya ditahan di escrow galang dana sampai satu tahap dicairkan.", "Phần phí được giữ trong escrow của mục đích cho đến khi một giai đoạn được chi trả."],
   receiptId: ["Receipt ID", "Receipt ID", "ID transaksi", "Mã biên lai"],
   recipientWallet: ["Recipient wallet", "Wallet ng tatanggap", "Wallet penerima", "Ví người nhận"],
