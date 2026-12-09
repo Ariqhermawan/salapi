@@ -72,3 +72,26 @@ export async function warmPrivateReads(): Promise<void> {
     pending.push(revalidateCached(owner, PRIVATE_KEYS.receive, fresh => readReceiveState(owner, fresh), keep));
   await Promise.allSettled(pending);
 }
+
+/** How long after a confirmed write Activity is asked again when its first answer does not list that write yet (the
+ *  history service can trail the network by a moment). */
+const ACTIVITY_RETRY_MS = 2_500;
+
+/**
+ * After a write the network confirmed (`hash`, as the confirm returned it): read Activity again in the background and keep
+ * it only once it lists that transaction, so opening Activity next shows it at once. A list from before the write is
+ * never kept (the screen then reads as before). Always a fresh read: the server's few-second cache may hold the old list.
+ */
+export async function keepActivityAfterWrite(hash: unknown): Promise<void> {
+  if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return;
+  const owner = await privateCacheOwner().catch(() => null);
+  if (!owner) return;
+  for (const wait of [0, ACTIVITY_RETRY_MS]) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    const since = Date.now();
+    const result = await readWalletActivity(null, AbortSignal.timeout(20_000), true).catch(() => null);
+    if (!result?.ok || result.ownerId !== owner) return;
+    // writeCached refuses an answer read before a later drop of the key (another write, here or in another tab).
+    if (result.items.some(item => item.hash === hash)) { writeCached(owner, PRIVATE_KEYS.activity, result, { since }); return; }
+  }
+}

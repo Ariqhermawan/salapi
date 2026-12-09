@@ -41,6 +41,7 @@ import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -496,6 +497,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           // Confirmed on Stellar. No amount, asset or recipient is sent (lib/analytics).
           track("send");
           clearUnresolved();
+          void keepActivityAfterWrite(r.hash);
           rememberRecentSendRecipient(mine, recipient.username, recipient.address);
           if (mine) setRecentRecipients(current => [recipient.username, ...current.filter(handle => handle !== recipient.username)].slice(0, 5));
           // A USDC receipt is exact dollars, and its poster the list figure ([C16]); the fee stays XLM.

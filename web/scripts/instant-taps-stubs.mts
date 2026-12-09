@@ -19,6 +19,7 @@ const privateRead = {
   ...privateCache,
   privateCacheOwner: async () => null,
   warmPrivateReads: async () => {},
+  keepActivityAfterWrite: async () => {},
   readReceiveState: async () => { throw new Error("Receive reads are not part of this test"); },
 };
 const shortReadCache = {
@@ -38,7 +39,7 @@ export function instantTapStub(name: string, resolve?: (name: string) => unknown
     forgetWalletUsername() {},
   };
   if (name === "@/lib/ui/private-cache" || name === "./private-cache") return privateCache;
-  if (name === "@/lib/ui/private-read") return privateRead;
+  if (name === "@/lib/ui/private-read" || name === "./private-read") return privateRead;
   if (name === "@/lib/server/shortReadCache" || name === "./shortReadCache") return shortReadCache;
   return undefined;
 }
