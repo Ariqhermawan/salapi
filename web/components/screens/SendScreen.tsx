@@ -93,17 +93,17 @@ function storedUnresolvedSend(): UnresolvedSend | null {
 
 export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false, initialSpending = null }: {
   initialTo?: string;
-  /** USDC Send while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md; app/send/page.tsx):
+  /** USDC Send while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE=on, FEE-SPONSORSHIP.md; app/send/(form)/page.tsx):
    *  the fee is not checked against the wallet's XLM, and the fee row reads "Network fee · Paid by Salapi". */
   networkFeeSponsored?: boolean;
   /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
-  /** The asset this viewer's Send moves, chosen on the server by the USDC rollout switch (app/send/page.tsx). XLM, the
+  /** The asset this viewer's Send moves, chosen on the server by the USDC rollout switch (app/send/(form)/page.tsx). XLM, the
    *  default, is the flow exactly as before; the screen never reads the switch itself. */
   sendAsset?: SendAsset;
   /** Dev/CI E2E harness only: a set Circle USDC line for USDC Send (null in production). */
   harnessUsdc?: UsdcSpendingBalance | null;
-  /** The spendable-balance read the page started while it rendered (app/send/page.tsx); the balance card checks it. */
+  /** The spendable-balance read the page started while it rendered (app/send/(form)/page.tsx); the balance card checks it. */
   initialSpending?: Promise<unknown> | null;
 }) {
   const { t, currency, locale } = useT();

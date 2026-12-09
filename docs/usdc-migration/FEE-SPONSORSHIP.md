@@ -114,7 +114,7 @@ opt-in `invokeSponsored` (`SALAPI_SPONSOR_SECRET`) fell back to the user silentl
 Only the network-fee rows change, in all four languages (en/tl/id/vi):
 
 - Send (USDC): Review and receipt rows read "Network fee · Paid by Salapi" (`SendScreen`, flag passed by
-  `app/send/page.tsx`).
+  `app/send/(form)/page.tsx`).
 - Cause v3 donate: the fee hint and the Review line (`CauseV2DonationScreen`).
 - USDC vault contribute: the fee hint (`TransparencyScreen`).
 - USDC organizer Tip: the fee check and the Review fee row (`TipScreen`, flag passed by
