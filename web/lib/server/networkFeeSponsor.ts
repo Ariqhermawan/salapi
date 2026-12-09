@@ -1,12 +1,13 @@
 import "server-only";
 
-import { availableBalanceFromHorizon } from "@/lib/available-balance";
+import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
+import { availableFromLedger } from "@/lib/available-balance";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
  * The policy half of network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). lib/server/stellar.ts builds the
  * fee-bump (or the sponsored-reserve transaction) and loads this module only while NETWORK_FEE_SPONSOR_MODE is `on`, so
- * with the mode off nothing here runs: no Horizon read, no database row.
+ * with the mode off nothing here runs: no network read, no database row.
  *
  * Before the sponsor signs anything, it must hold:
  *   1. the sponsor's available XLM (native less its reserve, which counts every reserve it sponsors, and liabilities)
@@ -17,6 +18,9 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
  */
 
 const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
+/** The RPC lib/server/stellar.ts submits through. It sits behind a CDN, so a new connection costs ~40 ms where Horizon's
+ *  costs ~750 ms from Singapore: the sponsor's account is read here, live, on every check. */
+const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const READ_TIMEOUT_MS = 4_000;
 const STROOPS_PER_XLM = 10_000_000n;
 
@@ -71,18 +75,65 @@ async function horizonJson(path: string): Promise<unknown> {
   return response.json();
 }
 
-/** The sponsor's available XLM in stroops, or null when it cannot be read (never a made-up zero or balance). */
-export async function sponsorAvailableStroops(sponsorPublic: string): Promise<{ availableStroops: bigint; baseReserveStroops: bigint } | null> {
+async function rpcResult(method: string, params?: unknown): Promise<Record<string, unknown>> {
+  const response = await fetch(RPC_URL, {
+    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }),
+  });
+  if (!response.ok) throw new Error("RPC read failed");
+  const result = (await response.json() as { result?: unknown })?.result;
+  if (!result || typeof result !== "object") throw new Error("RPC read failed");
+  return result as Record<string, unknown>;
+}
+
+/**
+ * How long the network's base reserve, once read, stands for it. It is a protocol parameter (0.5 XLM since 2019) that
+ * only a validator vote changes, unlike the sponsor's balance, which is read live on every check. RPC's only source for
+ * it is getLatestLedger, which carries the whole ledger's metadata (~0.5 MB, ~0.8 s), so it is read from Horizon.
+ */
+export const BASE_RESERVE_READ_MS = 60 * 60_000;
+let keptBaseReserve: { at: number; value: bigint } | null = null;
+
+/** The network's base reserve in stroops: the value read in the last BASE_RESERVE_READ_MS, else a live Horizon read.
+ *  Only an answered read is kept; a read in flight is never shared, so no check waits on one started elsewhere. */
+async function networkBaseReserve(now: () => number): Promise<bigint | null> {
+  if (keptBaseReserve && now() - keptBaseReserve.at <= BASE_RESERVE_READ_MS) return keptBaseReserve.value;
   try {
-    const [account, ledgers] = await Promise.all([
-      horizonJson(`accounts/${sponsorPublic}`),
-      horizonJson("ledgers?order=desc&limit=1"),
+    const ledgers = await horizonJson("ledgers?order=desc&limit=1") as { _embedded?: { records?: Array<{ base_reserve_in_stroops?: unknown }> } };
+    const value = ledgers?._embedded?.records?.[0]?.base_reserve_in_stroops;
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) return null;
+    keptBaseReserve = { at: now(), value: BigInt(value) };
+    return keptBaseReserve.value;
+  } catch { return null; }
+}
+
+/** Starts the base reserve read when none is kept (lib/server/stellar.ts calls it at Prepare). */
+export function warmBaseReserve(now: () => number = Date.now): void {
+  void networkBaseReserve(now);
+}
+
+/** The sponsor's available XLM in stroops, or null when it cannot be read (never a made-up zero or balance): its account
+ *  entry, read live from the ledger through the RPC, under the one reserve rule (lib/available-balance.ts) Horizon's
+ *  figures go through too. */
+export async function sponsorAvailableStroops(sponsorPublic: string, now: () => number = Date.now): Promise<{ availableStroops: bigint; baseReserveStroops: bigint } | null> {
+  try {
+    const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(sponsorPublic).xdrAccountId() }));
+    const [entries, baseReserveStroops] = await Promise.all([
+      rpcResult("getLedgerEntries", { keys: [key.toXDR("base64")] }),
+      networkBaseReserve(now),
     ]);
-    const ledger = (ledgers as { _embedded?: { records?: unknown[] } })?._embedded?.records?.[0];
-    const balance = availableBalanceFromHorizon(account, ledger, sponsorPublic);
-    const baseReserve = (ledger as { base_reserve_in_stroops?: unknown } | undefined)?.base_reserve_in_stroops;
-    if (!balance || typeof baseReserve !== "number" || !Number.isSafeInteger(baseReserve) || baseReserve <= 0) return null;
-    return { availableStroops: BigInt(balance.availableStroops), baseReserveStroops: BigInt(baseReserve) };
+    const found = Array.isArray(entries.entries) && entries.entries.length === 1 ? entries.entries[0] as { xdr?: unknown } : null;
+    if (typeof found?.xdr !== "string" || baseReserveStroops === null) return null;
+    const data = xdr.LedgerEntryData.fromXDR(found.xdr, "base64").toXdrObject();
+    if (!("account" in data)) return null;
+    const account = data.account;
+    if (account.accountId.type !== 0 || StrKey.encodeEd25519PublicKey(Buffer.from(account.accountId.ed25519)) !== sponsorPublic) return null;
+    const v1 = account.ext.v === 1 ? account.ext.v1 : null;
+    const v2 = v1?.ext.v === 2 ? v1.ext.v2 : null;
+    const balance = availableFromLedger({ nativeStroops: account.balance, liabilitiesStroops: v1?.liabilities.selling ?? 0n,
+      subentries: account.numSubEntries, sponsoring: v2?.numSponsoring ?? 0, sponsored: v2?.numSponsored ?? 0, baseReserveStroops });
+    return balance ? { availableStroops: BigInt(balance.availableStroops), baseReserveStroops } : null;
   } catch { return null; }
 }
 
@@ -93,7 +144,7 @@ let warmed: { sponsorPublic: string; at: number; read: Promise<SponsorBalance> }
 
 /** Starts the sponsor read the floor check will need, while the caller does its own steps (lib/server/stellar.ts). */
 export function warmSponsorBalance(sponsorPublic: string, now: () => number = Date.now): void {
-  warmed = { sponsorPublic, at: now(), read: sponsorAvailableStroops(sponsorPublic) };
+  warmed = { sponsorPublic, at: now(), read: sponsorAvailableStroops(sponsorPublic, now) };
 }
 
 /** The warmed read when it is this sponsor's, at most WARM_SPONSOR_READ_MS old and answered; otherwise a live read. */
@@ -101,7 +152,7 @@ async function sponsorBalanceForCheck(sponsorPublic: string, now: () => number):
   const warm = warmed;
   warmed = null;
   const reused = warm && warm.sponsorPublic === sponsorPublic && now() - warm.at <= WARM_SPONSOR_READ_MS ? await warm.read : null;
-  return reused ?? sponsorAvailableStroops(sponsorPublic);
+  return reused ?? sponsorAvailableStroops(sponsorPublic, now);
 }
 
 /**
