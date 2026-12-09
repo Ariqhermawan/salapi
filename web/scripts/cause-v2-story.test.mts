@@ -82,6 +82,22 @@ test("the cause page shows each beneficiary proof the metadata lists and the ser
   assert.match(detail, /<CauseGallery photos=\{proofPhotos\} at=\{proofPhoto\}/);
 });
 
+test("the cause's own video is the last thumbnail and the last gallery slide, never the cover", () => {
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  // One video from the verified manifest, kept apart from the photos (the image-only filter still picks the cover).
+  assert.match(detail, /const video = \(display\?\.media \?\? \[\]\)\.find\(item => item\.type === "video" && typeof item\.url === "string"\)\?\.url;/);
+  assert.match(detail, /const images = \(display\?\.media \?\? \[\]\)\.filter\(item => item\.type === "image"/);
+  assert.match(detail, /aria-label=\{t\("Play the cause video"\)\}\s+onClick=\{\(\) => setPhoto\(media\.photos\.length\)\}/);
+  assert.match(detail, /<CauseGallery photos=\{media\.photos\} video=\{media\.video\} at=\{photo\}/);
+  // The proof gallery stays photos only.
+  assert.doesNotMatch(detail, /<CauseGallery photos=\{proofPhotos\} video=/);
+  const parts = source("../components/cause/CauseParts.tsx");
+  assert.match(parts, /\{video && <div><video ref=\{player\} src=\{video\} controls playsInline preload="metadata" aria-label=\{labels\.video\} \/><\/div>\}/);
+  // Swiping past the video pauses it; its own controls keep the arrow keys.
+  assert.match(parts, /if \(current !== photos\.length\) player\.current\?\.pause\(\);/);
+  assert.match(parts, /\?\.tagName === "VIDEO"\) return;/);
+});
+
 test("a summary that was not cut stays as written", () => {
   const short = "Clean water for 40 families in Tarlac after the typhoon";
   assert.equal(causeSummaryExcerpt(short), short);

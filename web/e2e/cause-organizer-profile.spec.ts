@@ -203,10 +203,31 @@ test("Cause v2 shows the beneficiary proof under the story: photos open their ow
   await expect(gallery).toHaveCount(0);
 });
 
+test("Cause v2 shows the cause video as the last thumbnail and plays it as the last gallery slide", async ({ page }) => {
+  await page.route("**/cause-v1-qa-assets/cause.mp4*", route => route.fulfill({ status: 200, contentType: "video/mp4", body: "" }));
+  await harness(page, "?version=v2&video=1");
+  await expect(page.getByRole("button", { name: "Open photos and video, 4 in total" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open photo \d of 4$/ })).toHaveCount(2);
+  const tile = page.getByRole("button", { name: "Play the cause video" });
+  await expect(tile.locator("video")).toHaveAttribute("src", "/cause-v1-qa-assets/cause.mp4#t=0.1");
+  await tile.click();
+  const gallery = page.getByRole("dialog", { name: "Photos" });
+  await expect(gallery.getByText("4 of 4", { exact: true })).toBeVisible();
+  const player = gallery.locator('video[aria-label="Cause video"]');
+  await expect(player).toHaveAttribute("src", "/cause-v1-qa-assets/cause.mp4");
+  await expect(player).toHaveAttribute("controls", "");
+  await page.keyboard.press("ArrowLeft");
+  await expect(gallery.getByText("3 of 4", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+});
+
 test("Cause v2 keeps the full story and prototype share, save, and report actions", async ({ page }) => {
   await harness(page, "?version=v2");
-  // A cause published without beneficiary proof shows no proof block.
+  // A cause published without beneficiary proof shows no proof block, and one without a video shows no video tile.
   await expect(page.getByRole("heading", { name: "Proof for the beneficiary" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Play the cause video" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open photos, 3 in total" })).toBeVisible();
   const fullStory = "This is the full V2 story. ".repeat(20).trim();
   const story = page.locator("p").filter({ hasText: "This is the full V2 story." }).first();
   await expect(page.getByRole("button", { name: "Read more" })).toBeVisible();
