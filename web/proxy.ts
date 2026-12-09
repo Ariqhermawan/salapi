@@ -49,13 +49,15 @@ function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie =
 }
 
 // GA4 and the Meta Pixel (lib/analytics, components/ThirdPartyAnalytics): their hosts only when their ids are set.
+// Besides their own hosts, gtag posts to www.google.com/g/collect and fires www.googletagmanager.com/td and /a pixels,
+// and fbevents reports its errors as a connect.facebook.net//log/error image (all seen blocked on salapi.app, Dec 2026).
 function analyticsSources(directive: "script" | "connect" | "img"): string {
   const ga = /^G-[A-Z0-9]{4,20}$/.test((process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "").trim());
   const meta = /^\d{6,20}$/.test((process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "").trim());
   const sources = {
     script: [ga && "https://www.googletagmanager.com", meta && "https://connect.facebook.net"],
-    connect: [ga && "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com", meta && "https://www.facebook.com"],
-    img: [ga && "https://www.google-analytics.com", meta && "https://www.facebook.com"],
+    connect: [ga && "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com", meta && "https://www.facebook.com"],
+    img: [ga && "https://www.google-analytics.com https://www.googletagmanager.com", meta && "https://www.facebook.com https://connect.facebook.net"],
   }[directive].filter(Boolean);
   return sources.length ? " " + sources.join(" ") : "";
 }

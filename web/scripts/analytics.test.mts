@@ -234,8 +234,8 @@ test("CSP: analytics hosts only when their ids are set", async () => {
   assert.doesNotMatch([none("script-src"), none("connect-src"), none("img-src")].join(" "), /googletagmanager|google-analytics|analytics\.google|facebook/);
   const both = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345", NEXT_PUBLIC_META_PIXEL_ID: "1234567890" });
   assert.match(both("script-src"), /'strict-dynamic' https:\/\/www\.googletagmanager\.com https:\/\/connect\.facebook\.net$/);
-  assert.match(both("connect-src"), / https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.facebook\.com$/);
-  assert.match(both("img-src"), / https:\/\/www\.google-analytics\.com https:\/\/www\.facebook\.com$/);
+  assert.match(both("connect-src"), / https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.google\.com https:\/\/www\.facebook\.com$/);
+  assert.match(both("img-src"), / https:\/\/www\.google-analytics\.com https:\/\/www\.googletagmanager\.com https:\/\/www\.facebook\.com https:\/\/connect\.facebook\.net$/);
   assert.doesNotMatch(both("script-src"), /unsafe-inline|unsafe-eval|\*/);
   const gaOnly = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345" });
   assert.doesNotMatch([gaOnly("script-src"), gaOnly("connect-src"), gaOnly("img-src")].join(" "), /facebook/);
