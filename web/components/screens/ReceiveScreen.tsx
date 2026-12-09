@@ -221,11 +221,11 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     setSettingUpUsdc(true);
     setShareError("");
     try {
-      const result = await enableWalletUsdc();
+      // The trustline's reserve moves XLM: every kept balance (and this screen's kept read) is read again, whatever
+      // the answer and whether or not this screen is still open.
+      const result = await enableWalletUsdc().finally(invalidateMoneyReads);
       if (!active.current || revision.current !== request) return;
       if (!result.ok) { setShareError(result.error); return; }
-      // The trustline's reserve moved XLM: every kept balance (and this screen's kept read) is read again.
-      invalidateMoneyReads();
       const refreshed = await walletUsdcState();
       if (!active.current || revision.current !== request) return;
       if (!refreshed.ok || refreshed.address !== identity.address) {

@@ -6,6 +6,9 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { freshHeaders, knownOwner, PRIVATE_CACHE_INVALIDATED, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 
 type Result<T> = { path: string | null; status: "loading" | "ready" | "guest" | "unavailable"; value: T | null };
+/** How much older than its request a server-started read can be: the server's copy of a wallet's account
+ *  (lib/server/shortReadCache.ts, READ_TTL.account 4 s) and the Horizon read behind it (4 s timeout), with a margin. */
+const SERVER_COPY_MS = 10_000;
 /** No Server Action queue. Auth changes immediately discard old-owner results; cookie responses must match the
  * browser's current owner. Stale-while-revalidate (lib/ui/private-cache.ts): the last answer this tab kept for the same
  * owner and path shows at once and is replaced by the read that always follows; a money write drops it first. */
@@ -52,7 +55,11 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
         // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
         ? Promise.resolve(started).then(value => {
           if (!accept(value)) return viaFetch();
-          writeCached(expectedOwner, path, value);
+          // Read on the server for this page, maybe from its few-second copy (lib/server/shortReadCache.ts): never kept
+          // when this device dropped the path since shortly before the window loaded.
+          // ponytail: after a soft navigation that bound is the window's load, so a drop since then also skips keeping a
+          // good answer (safe: it is still shown, and the next read keeps it); use the navigation's start if that matters.
+          writeCached(expectedOwner, path, value, { since: (globalThis.performance?.timeOrigin ?? 0) - SERVER_COPY_MS });
           return value;
         }, () => viaFetch())
         : revalidateCached(expectedOwner, path, viaFetch, accept);
@@ -82,7 +89,8 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       });
       unsubscribe = () => data.subscription.unsubscribe();
     } catch { queueMicrotask(() => { if (active) setResult({ path, status: "unavailable", value: null }); }); }
-    const focus = () => read(owner.current);
+    // Before the session names the account, a focus would read as a guest (and drop what this device kept for it).
+    const focus = () => { if (ownerKnown) read(owner.current); };
     // A money write dropped this path's kept answer: read it again (the screen waits, never shows the old balance).
     const invalidated = (event: Event) => {
       const keys = (event as CustomEvent<unknown>).detail;

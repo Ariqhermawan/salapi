@@ -264,7 +264,8 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const quoteTimestamp = quoteUpdatedAt(checkedPrices);
   const quoteTimeText = quoteTimestamp === null ? null : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" }).format(quoteTimestamp);
 
-  useEffect(() => {
+  // Before the first paint: a balance kept from the last visit (app/page.tsx) can be drawn on it, never unmasked.
+  useLayoutEffect(() => {
     try { setHidden(window.localStorage.getItem(isLive ? LIVE_BALANCE_KEY : BALANCE_KEY) === "1"); }
     catch { setHidden(false); }
   }, [isLive]);
