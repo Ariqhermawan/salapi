@@ -111,6 +111,7 @@ function harness(options: Options = {}) {
       if (options.prepareError) throw new Error(options.prepareError);
       return { transactionXdr: "prepared-xdr", feeStroops: options.feeStroops ?? "120000" };
     },
+    prewarmSubmission() {}, // only starts reads: nothing is signed, written or sent
     async submitPreparedContractCallAs() {
       calls.submits += 1;
       return options.submitError ? { ok: false, error: options.submitError } : { ok: true, hash: "a".repeat(64) };

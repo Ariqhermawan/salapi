@@ -134,7 +134,9 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
       },
     }),
     "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`, ...stellar }),
+    // prewarmSubmission only starts reads (lib/server/stellar.ts); it signs, writes and submits nothing.
+    "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+      prewarmSubmission: () => {}, ...stellar }),
     ...extra,
   };
   const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;

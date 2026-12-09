@@ -20,6 +20,7 @@ import {
   FRIENDS,
   submittedTransactionStatus,
   prepareContractCallAs,
+  prewarmSubmission,
   submitPreparedContractCallAs,
   type TxResult,
 } from "@/lib/server/stellar";
@@ -494,6 +495,8 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     if (!sendContextMatches(payload.context, reviewedContext, payload.recipient))
       return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
 
+    // The network and sponsor reads the submit needs run while the username and wallet are checked.
+    prewarmSubmission();
     const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(payload.username)]);
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
     if (reviewError) return { ok: false as const, error: reviewError };
