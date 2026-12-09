@@ -430,9 +430,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       : t("{n} donor ratings, recorded on Stellar.", { n: stage.ratingsCount })}</p>
   </div>] : []);
 
-  const galleryLabels = { dialog: t("Photos"), close: t("Close photos"), previous: t("Previous photo"), next: t("Next photo"),
+  const photoLabels = { dialog: t("Photos"), close: t("Close photos"), previous: t("Previous photo"), next: t("Next photo"),
     count: (current: number, total: number) => t("{n} of {total}", { n: current, total }),
-    photo: (current: number, total: number) => t("Photo {n} of {total}", { n: current, total }), video: t("Cause video") };
+    photo: (current: number, total: number) => t("Photo {n} of {total}", { n: current, total }) };
+  // With the video as the last slide the gallery is no longer photos only, so its names stop saying so.
+  const galleryLabels = media.video ? { ...photoLabels, dialog: t("Photos and video"), close: t("Close"), previous: t("Previous"),
+    next: t("Next"), video: t("Cause video") } : photoLabels;
 
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail">
@@ -454,13 +457,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {(thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
         {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
-          aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: mediaTotal })} onClick={() => setPhoto(index + first)}>
+          aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
           {/* Verified public thumbnail, resized (lib/ui/optimized-media.ts). */}
           <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
         </button>)}
         {/* The video tile, as Create step 3 draws it (source MediaPicker): its first frame under a round play mark. The
             #t=0.1 fragment makes iOS Safari paint that frame, as no poster is made for the video. */}
-        {media.video && <button type="button" className={styles.thumbVideo} aria-label={t("Play the cause video")}
+        {media.video && <button type="button" className={styles.thumbVideo} aria-label={t("Open the cause video")}
           onClick={() => setPhoto(media.photos.length)}>
           <video src={`${media.video}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" />
           <span className={styles.thumbPlay} aria-hidden="true"><RiPlayFill size={16} /></span>
@@ -649,7 +652,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
     <CauseGallery photos={media.photos} video={media.video} at={photo} onClose={() => setPhoto(null)} labels={galleryLabels} />
     <CauseGallery photos={proofPhotos} at={proofPhoto} onClose={() => setProofPhoto(null)}
-      labels={{ ...galleryLabels, dialog: t("Proof for the beneficiary") }} />
+      labels={{ ...photoLabels, dialog: t("Proof for the beneficiary") }} />
 
     <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={drawPoster} fileName={`salapi-${savedId}.png`} text={link} onToast={toast.show} />
 

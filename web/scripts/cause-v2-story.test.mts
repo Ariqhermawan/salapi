@@ -87,7 +87,11 @@ test("the cause's own video is the last thumbnail and the last gallery slide, ne
   // One video from the verified manifest, kept apart from the photos (the image-only filter still picks the cover).
   assert.match(detail, /const video = \(display\?\.media \?\? \[\]\)\.find\(item => item\.type === "video" && typeof item\.url === "string"\)\?\.url;/);
   assert.match(detail, /const images = \(display\?\.media \?\? \[\]\)\.filter\(item => item\.type === "image"/);
-  assert.match(detail, /aria-label=\{t\("Play the cause video"\)\}\s+onClick=\{\(\) => setPhoto\(media\.photos\.length\)\}/);
+  assert.match(detail, /aria-label=\{t\("Open the cause video"\)\}\s+onClick=\{\(\) => setPhoto\(media\.photos\.length\)\}/);
+  // Photo names count the photos only, and with a video the gallery names itself photos and video; proof stays photos.
+  assert.match(detail, /t\("Open photo \{n\} of \{total\}", \{ n: index \+ first \+ 1, total: media\.photos\.length \}\)/);
+  assert.match(detail, /const galleryLabels = media\.video \? \{ \.\.\.photoLabels, dialog: t\("Photos and video"\)/);
+  assert.match(detail, /labels=\{\{ \.\.\.photoLabels, dialog: t\("Proof for the beneficiary"\) \}\}/);
   assert.match(detail, /<CauseGallery photos=\{media\.photos\} video=\{media\.video\} at=\{photo\}/);
   // The proof gallery stays photos only.
   assert.doesNotMatch(detail, /<CauseGallery photos=\{proofPhotos\} video=/);
@@ -96,6 +100,10 @@ test("the cause's own video is the last thumbnail and the last gallery slide, ne
   // Swiping past the video pauses it; its own controls keep the arrow keys.
   assert.match(parts, /if \(current !== photos\.length\) player\.current\?\.pause\(\);/);
   assert.match(parts, /\?\.tagName === "VIDEO"\) return;/);
+  // Opening on the video focuses its player; closing returns focus to the opener; photo alts count photos only.
+  assert.match(parts, /if \(at === photos\.length\) player\.current\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(parts, /return \(\) => opener\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(parts, /alt=\{labels\.photo\(index \+ 1, photos\.length\)\}/);
 });
 
 test("a summary that was not cut stays as written", () => {

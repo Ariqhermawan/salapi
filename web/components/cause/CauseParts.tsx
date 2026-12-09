@@ -142,9 +142,21 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   useEffect(() => { if (current !== photos.length) player.current?.pause(); }, [current, photos.length]);
   useEffect(() => {
     if (at === null) return;
-    const frame = window.requestAnimationFrame(() => { setCurrent(at); go(at, false); });
+    const frame = window.requestAnimationFrame(() => {
+      setCurrent(at);
+      go(at, false);
+      // The video is the one slide that has to be operated (photos need no focus: Escape and the arrows are global),
+      // so opening on it puts focus on its player instead of leaving it on the button now hidden behind the gallery.
+      if (at === photos.length) player.current?.focus({ preventScroll: true });
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [at, go]);
+  }, [at, go, photos.length]);
+  // Closing hands focus back to whatever opened the gallery.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => opener?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -168,7 +180,7 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
       onScroll={event => { const width = event.currentTarget.clientWidth; if (width) setCurrent(Math.round(event.currentTarget.scrollLeft / width)); }}>
       {photos.map((src, index) => <div key={`${src}-${index}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- verified public media, shown at its own aspect */}
-        <img src={src} alt={labels.photo(index + 1, total)} />
+        <img src={src} alt={labels.photo(index + 1, photos.length)} />
       </div>)}
       {video && <div><video ref={player} src={video} controls playsInline preload="metadata" aria-label={labels.video} /></div>}
     </div>
