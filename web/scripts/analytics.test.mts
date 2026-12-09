@@ -247,7 +247,10 @@ test("conversions fire at the confirmed outcome only (source check of the call s
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const donate = read("../components/screens/CauseV2DonationScreen.tsx");
   assert.match(donate, /if \(result\.ok\) \{ trackOnce\(result\.hash, "donate", donationParams\(result\)\); toSuccess/);
-  assert.match(donate, /setReceiptState\("confirmed"\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);
+  // The status read counts an expected donation once it confirms; Confirm own receipt shown at once counts nothing new.
+  assert.match(donate, /const showConfirmed = useCallback\(\(confirmed: DonationReceipt\) => \{\n\s+setReceipt\(confirmed\); setReceiptState\("confirmed"\);/);
+  assert.match(donate, /showConfirmed\(confirmed\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);
+  assert.equal(donate.match(/trackExpected\(/g)?.length, 1, "only the status read counts an expected donation");
   assert.match(read("../components/screens/SendScreen.tsx"), /if \(r\.ok\) \{\n\s+\/\/[^\n]*\n\s+track\("send"\);/);
   assert.match(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /function launched\([^)]*\) \{\n\s+\/\/[^\n]*\n\s+trackOnce\(`\$\{routeId \?\? ""\}:\$\{campaignId\}`, "create_cause"\)/);
   const signUp = read("../components/UsernameOnboarding.tsx").match(/track\("sign_up"/g) ?? [];

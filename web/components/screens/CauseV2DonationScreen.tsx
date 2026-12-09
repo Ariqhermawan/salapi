@@ -30,7 +30,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
-import { causeV2ReviewKey, readCauseV2Review } from "@/lib/cause-v2-donation-review";
+import { causeV2ReceiptKey, causeV2ReviewKey, readCauseV2Review, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
@@ -195,6 +195,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const owner = useRef<string | null>(null);
   const actionLock = useRef(false);
   const statusLock = useRef(false);
+  // Set once Amount or Review is moving on to the next step: its button stays busy until that screen replaces it.
+  const leaving = useRef(false);
+  // Success: whether Confirm's own receipt for this hash was kept in this tab (null until that is read).
+  const [fromConfirm, setFromConfirm] = useState<boolean | null>(step === "success" ? null : false);
 
   const tx = typeof transactionHash === "string" && /^[a-f0-9]{64}$/.test(transactionHash) ? transactionHash : "";
   const cents = amountCents(amount);
@@ -325,43 +329,74 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     return () => { active = false; };
   }, [auth, id, router, step, t]);
 
-  const checkStatus = useCallback(async () => {
+  const showConfirmed = useCallback((confirmed: DonationReceipt) => {
+    setReceipt(confirmed); setReceiptState("confirmed");
+    // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
+    try { confirmCauseV2Donation(sessionStorage, storageId, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
+    catch { /* Storage blocked: the cause page's server read still lists it. */ }
+  }, [storageId, tx]);
+
+  /** Reads the receipt for this hash. Quiet when Thank you already shows Confirm's own receipt: only a confirmed answer is used. */
+  const checkStatus = useCallback(async (quiet = false) => {
     if (!tx || statusLock.current) return;
     statusLock.current = true;
-    setBusy(true); setReceiptError(""); setReceiptState("checking");
+    if (!quiet) { setBusy(true); setReceiptError(""); setReceiptState("checking"); }
     try {
       const result = await causeV2CheckOperation(tx);
       if (result.ok) {
         // [C2] The receipt of this cause only: a v2-5 transaction is never shown under v3-5 (same campaign number).
         const confirmed = result.routeId === undefined || result.routeId === routeId ? readReceipt(result.receipt, campaign.id, tx) : null;
         if (confirmed) {
-          setReceipt(confirmed); setReceiptState("confirmed");
+          showConfirmed(confirmed);
           // A donation this tab submitted while it was still settling counts once it confirms (lib/analytics).
           trackExpected(tx, "donate", donationParams(confirmed));
-          // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
-          try { confirmCauseV2Donation(sessionStorage, storageId, tx, { grossStroops: confirmed.grossStroops, amountUsd: confirmed.amountUsd }, new Date()); }
-          catch { /* Storage blocked: the cause page's server read still lists it. */ }
         }
-        else { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
-      } else if ("pending" in result) {
+        else if (!quiet) { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
+      } else if (quiet) return;
+      else if ("pending" in result) {
         // The status check answered: still settling, or a terminal failure on Stellar.
         setReceiptState(result.pending ? "pending" : "failed"); setReceiptError(result.error);
       } else if ("hash" in result && result.hash) { setReceiptState("failed"); setReceiptError(result.error); }
       else { setReceiptState("unavailable"); setReceiptError(result.error); }
     } catch (error) {
+      if (quiet) return;
       setReceiptState("unavailable");
       setReceiptError(error instanceof Error ? error.message : t("Donation status could not be checked."));
-    } finally { statusLock.current = false; setBusy(false); }
-  }, [campaign.id, routeId, storageId, t, tx]);
+    } finally { statusLock.current = false; if (!quiet) setBusy(false); }
+  }, [campaign.id, routeId, showConfirmed, t, tx]);
+
+  // Success opened by Confirm in this tab: its receipt was confirmed on Stellar before Confirm answered, so Thank you
+  // shows it at once (with the name Review knew) while the status read runs behind it. A reload, another tab, account
+  // or cause finds nothing here and waits for the status read as before.
+  useEffect(() => {
+    if (step !== "success") return;
+    let active = true;
+    let saved: string | null = null;
+    try { if (tx) { saved = sessionStorage.getItem(causeV2ReceiptKey(tx)); sessionStorage.removeItem(causeV2ReceiptKey(tx)); } }
+    catch { /* Storage blocked: the status read decides. */ }
+    void (saved ? sessionOwnerId() : Promise.resolve(null)).then(ownerId => {
+      if (!active) return;
+      const kept = readCauseV2SavedReceipt(saved, { ownerId, routeId });
+      const confirmed = kept ? readReceipt(kept.receipt, campaign.id, tx) : null;
+      if (kept && confirmed) {
+        showConfirmed(confirmed);
+        if (kept.handle) { setHandle(current => current ?? kept.handle); setHandleChecked(true); }
+      }
+      setFromConfirm(!!confirmed);
+    });
+    return () => { active = false; };
+    // Read once, when Success opens for this hash.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, tx]);
 
   useEffect(() => {
-    if (step !== "success" || auth !== "signedIn") return;
+    if (step !== "success" || auth !== "signedIn" || fromConfirm === null) return;
     if (!tx) {
       const frameId = window.requestAnimationFrame(() => { setReceiptState("unavailable"); setReceiptError(t("This donation link has no transaction to check.")); });
       return () => window.cancelAnimationFrame(frameId);
     }
-    void Promise.resolve().then(checkStatus);
-  }, [auth, checkStatus, step, t, tx]);
+    void Promise.resolve().then(() => checkStatus(fromConfirm));
+  }, [auth, checkStatus, fromConfirm, step, t, tx]);
 
   const split = preview ? causeDonationCents(Math.round(Number(preview.amountUsd) * 100), {
     gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops, organizer: preview.organizerFeeStroops }) : null;
@@ -415,10 +450,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         return;
       }
       setPreview(result);
+      leaving.current = true;
       router.push(causeV2DonatePath(id, "review", { amount }));
     } catch (error) {
       setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
-    } finally { setBusy(false); }
+    } finally { if (!leaving.current) setBusy(false); }
   };
 
   const backToAmount = async () => {
@@ -432,9 +468,15 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     }
   };
 
-  const toSuccess = (hash: string) => {
+  const toSuccess = (hash: string, confirmed?: unknown) => {
     // Submitted from this tab: Success counts it once its receipt confirms (once, if it was already counted).
     expectConversion(hash, "donate");
+    leaving.current = true;
+    // Confirm's own receipt, for Success to show at once (only for this account, cause and hash).
+    if (confirmed && owner.current) {
+      try { sessionStorage.setItem(causeV2ReceiptKey(hash), JSON.stringify({ ownerId: owner.current, routeId, handle, receipt: confirmed })); }
+      catch { /* Success reads the status instead. */ }
+    }
     try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The hash is now the recovery key. */ }
     // How this donor chose to appear, for the cause page after Success confirms the receipt (lib/cause-v2-just-donated).
     try {
@@ -492,7 +534,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
       const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
-      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash); return; }
+      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); return; }
       if (isUsdcShortfall(result)) {
         // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
@@ -524,7 +566,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
       if (pending?.ok && pending.pending) toSuccess(pending.pending.transactionHash);
       else { setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : t("Donation status could not be verified. Check it before trying again.")); }
-    } finally { actionLock.current = false; setBusy(false); }
+    } finally { if (!leaving.current) { actionLock.current = false; setBusy(false); } }
   };
 
   // Back on Amount (or a cold donate link) returns to this cause, never to the catalog (prototype `useBack`).
