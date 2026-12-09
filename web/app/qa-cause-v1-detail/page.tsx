@@ -9,7 +9,7 @@ import { harnessSpendingBalance } from "@/lib/server/e2eHarness";
 
 /** Development-only visual harness. It is intentionally unavailable in production. */
 export default async function CauseV1DetailQaPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string; rate?: string; report?: string; version?: string; donate?: string; surface?: string; amount?: string; step?: string; paused?: string; activity?: string }>;
+  searchParams: Promise<{ tab?: string; rate?: string; report?: string; version?: string; donate?: string; surface?: string; amount?: string; step?: string; paused?: string; activity?: string; proof?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development" && process.env.SALAPI_E2E_HARNESS !== "1") notFound();
   const query = await searchParams;
@@ -58,7 +58,10 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     config: { ...campaign.config, organizerFeeBps: 500, fundingDeadline: query.donate === "1" || query.surface === "donate" ? "1801555200" : "1799999000" },
     stages: Array.from({ length: 3 }, (_, index) => ({ ...campaign.stages[0], title: `Payout stage ${index + 1}`, approvedAt: null })) };
   const v2Display = { place: "Jakarta, ID", coverSrc: "/cause-v1-qa-assets/cover.jpg", story: "This is the full V2 story. ".repeat(20),
-    media: metadata.media.map(({ url, type, cover }) => ({ url, type, cover })), goalUsdCents: null, organizerUsername: null };
+    media: metadata.media.map(({ url, type, cover }) => ({ url, type, cover })), goalUsdCents: null, organizerUsername: null,
+    // Beneficiary proof from Create step 2 (two photos and one video), shown under the story.
+    ...(query.proof === "1" ? { beneficiaryProofs: [{ url: "/cause-v1-qa-assets/gallery-2.jpg", mimeType: "image/jpeg" },
+      { url: "/cause-v1-qa-assets/gallery-3.jpg", mimeType: "image/jpeg" }, { url: "/cause-v1-qa-assets/proof.mp4", mimeType: "video/mp4" }] } : {}) };
   // The `salapi_e2e_balance` cookie (lib/server/e2eHarness) gives the amount step a set spendable balance.
   if (query.surface === "donate") return <CauseV2DonationScreen routeId="v2-90001" contractId="CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA"
     campaign={{ ...v2Campaign, paused: query.paused === "1" }} display={v2Display}

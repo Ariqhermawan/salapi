@@ -1200,10 +1200,14 @@ export async function readPublishedOrganizerCauses(contractId: string, creatorWa
 
 export async function readPublishedCatalogCause(contractId: string, draftId: string) {
   const { admin, origin } = adminOrThrow();
-  const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media`)
+  const { data, error } = await admin.from(tableFor(contractId)).select(`${PUBLIC_METADATA_COLUMNS},public_media,beneficiary_proofs`)
     .eq("draft_id", draftId).eq("contract_id", contractId).eq("status", "published")
     .abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
-  return error ? null : publicCatalogPublication(data, contractId, origin);
+  const publication = error ? null : publicCatalogPublication(data, contractId, origin);
+  // A published row's proofs were copied to the public bucket before it was marked published (publishCauseV1BeneficiaryProofs).
+  // A row whose proof list fails the check still shows the cause, without proofs. No private path leaves this function.
+  const proofs = publication ? publishedProofs(object(data)?.beneficiary_proofs, origin, publication.draftId) ?? [] : [];
+  return publication && { ...publication, proofs: proofs.map(({ url, mimeType, sha256 }) => ({ url, mimeType, sha256 })) };
 }
 
 export async function readPublishedCauseV1Metadata(draftIdValue: unknown, contractIdValue?: unknown) {

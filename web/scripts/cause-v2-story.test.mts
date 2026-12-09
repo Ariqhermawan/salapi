@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { causeSummaryExcerpt, causeV2StoryText } from "../lib/cause-v2-view.ts";
+import { causeSummaryExcerpt, causeV2BeneficiaryProofs, causeV2StoryText } from "../lib/cause-v2-view.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
@@ -54,6 +54,32 @@ test("without its story, a cut summary ends on a whole word or sentence, in ever
     assert.match(story.slice(kept.length), /^[\s,;:]/u, `${language}: ends on a word boundary`);
     assert.doesNotMatch(excerpt, /�|[\s,;:]…$/u, language);
   }
+});
+
+test("the cause page shows each beneficiary proof the metadata lists and the server published, nothing else", () => {
+  const base = "https://project.supabase.co/storage/v1/object/public/cause-campaign-v1-media/proof/d1/";
+  const photo = { url: `${base}a.jpg`, mimeType: "image/jpeg", sha256: "a".repeat(64) };
+  const video = { url: `${base}b.mp4`, mimeType: "video/mp4", sha256: "b".repeat(64) };
+  const stranger = { url: `${base}c.jpg`, mimeType: "image/jpeg", sha256: "c".repeat(64) };
+  const manifest = [video, { ...photo, sizeBytes: 10 }, { ...stranger, sha256: "d".repeat(64) }, { url: photo.url, mimeType: "video/mp4", sha256: photo.sha256 }, null, "x"];
+  // Metadata order, only files that match a published copy by URL, type and hash, and only the URL and type leave.
+  assert.deepEqual(causeV2BeneficiaryProofs(manifest, [photo, video, stranger]),
+    [{ url: video.url, mimeType: "video/mp4" }, { url: photo.url, mimeType: "image/jpeg" }]);
+  assert.deepEqual(causeV2BeneficiaryProofs(undefined, [photo]), []);
+  assert.deepEqual(causeV2BeneficiaryProofs([photo], []), []);
+
+  // The server reads the published row's own proof list (never a private path) and matches it to the chain-bound metadata.
+  const drafts = source("../lib/server/causeV1Drafts.ts");
+  assert.match(drafts, /select\(`\$\{PUBLIC_METADATA_COLUMNS\},public_media,beneficiary_proofs`\)/);
+  assert.match(drafts, /proofs: proofs\.map\(\(\{ url, mimeType, sha256 \}\) => \(\{ url, mimeType, sha256 \}\)\)/);
+  assert.match(source("../lib/server/causeCampaignV2.ts"),
+    /beneficiaryProofs: causeV2BeneficiaryProofs\(publication\.metadata\.beneficiaryProofs, publication\.proofs\)/);
+  // The Story card shows them: photos open their own gallery, a video plays in place.
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(detail, /<h3>\{t\("Proof for the beneficiary"\)\}<\/h3>/);
+  assert.match(detail, /onClick=\{\(\) => setProofPhoto\(index\)\}/);
+  assert.match(detail, /<video key=\{item\.url\} className=\{styles\.needProofVideo\} src=\{item\.url\} controls playsInline preload="metadata"/);
+  assert.match(detail, /<CauseGallery photos=\{proofPhotos\} at=\{proofPhoto\}/);
 });
 
 test("a summary that was not cut stays as written", () => {
