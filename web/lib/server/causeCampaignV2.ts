@@ -196,11 +196,11 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
   if (typeof username === "string" && /^[a-z0-9_]{3,32}$/.test(username)) organizerUsername = username;
   return { place: publication.projected.location, coverSrc: publication.projected.coverSrc,
     story: typeof publication.metadata.story === "string" ? publication.metadata.story : campaign.summary,
+    // Create step 2 promises donors see the beneficiary proof on the cause page: the published public copies only.
+    beneficiaryProofs: causeV2BeneficiaryProofs(publication.metadata.beneficiaryProofs, publication.proofs),
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
-    goalUsdCents: publication.projected.goalUsdCents, organizerUsername,
-    // Create step 2 promises donors see the beneficiary proof on the cause page: the published public copies only.
-    beneficiaryProofs: causeV2BeneficiaryProofs(publication.metadata.beneficiaryProofs, publication.proofs) };
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */

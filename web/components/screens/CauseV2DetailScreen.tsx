@@ -62,10 +62,10 @@ type Tab = "Activity" | "Proof" | "Reviews";
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
-  media?: Array<{ url: string; type: string; cover: boolean }>;
-  goalUsdCents?: number | null; organizerUsername?: string | null;
   /** Beneficiary proof from Create step 2: published public photos (JPEG) and at most one video. */
   beneficiaryProofs?: CauseBeneficiaryProof[];
+  media?: Array<{ url: string; type: string; cover: boolean }>;
+  goalUsdCents?: number | null; organizerUsername?: string | null;
 };
 
 /**
