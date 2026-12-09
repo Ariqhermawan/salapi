@@ -49,6 +49,7 @@ import PrototypeFeeStory, { type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import { replaceInPlace } from "@/components/RouteMotion";
@@ -555,7 +556,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     try {
       const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
-      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); return; }
+      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); void keepActivityAfterWrite(result.hash); return; }
       if (isUsdcShortfall(result)) {
         // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
