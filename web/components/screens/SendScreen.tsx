@@ -38,6 +38,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
+import { useExitValue } from "@/lib/ui/useExitDelay";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -225,6 +226,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     && withinAmountLimit && (isLocalPreview || usdcMode || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
+  // Close slides the Review sheet down for 200 ms (source BottomSheet) while it still shows the transfer it held: Close
+  // has already let the recipient go, so the sheet keeps its own copy. Send leaves at once (a new screen takes over).
+  const review = useExitValue(reviewOpen && recipient ? { recipient, handle: recipientHandle, photoUrl: shownIdentity?.photoUrl ?? null } : null,
+    (held, next) => held.recipient === next.recipient && held.handle === next.handle && held.photoUrl === next.photoUrl,
+    !!(transferPhase || done || unresolved));
+  const reviewShown = review !== null;
   const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
   const captureUsdc = useCallback((usdc: UsdcSpendingBalance | null) => setLiveUsdc(usdc), []);
   // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
@@ -344,7 +351,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   }, [recipient, locale]);
 
   useEffect(() => {
-    if (!reviewOpen || !reviewDialog.current) return;
+    if (!reviewShown || !reviewDialog.current) return;
     const dialog = reviewDialog.current;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = dialog.closest(".sl-app-frame");
@@ -365,7 +372,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       dialog.close();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, [reviewOpen]);
+  }, [reviewShown]);
 
   function retainUnresolved(value: UnresolvedSend): boolean {
     if (isLocalPreview) return false;
@@ -782,11 +789,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             {walletBelowMinimum ? <WalletButton chevron onClick={addMoney}>{m("Add money")}</WalletButton>
               : <WalletButton chevron disabled={pending || !valid} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
           </CtaBar> : null}
-          {reviewOpen && recipient ? (
-            <dialog ref={reviewDialog} className={styles.reviewDialog} aria-labelledby={reviewTitle}
-              onCancel={event => { event.preventDefault(); if (!pending && !submitting.current) discardRecipient(); }}
+          {review ? (
+            <dialog ref={reviewDialog} className={`${styles.reviewDialog} sl-sheet-dialog`} aria-labelledby={reviewTitle} data-closing={reviewOpen ? undefined : ""}
+              onCancel={event => { event.preventDefault(); if (reviewOpen && !pending && !submitting.current) discardRecipient(); }}
               onClick={event => {
-                if (event.target !== event.currentTarget || pending || submitting.current) return;
+                if (!reviewOpen || event.target !== event.currentTarget || pending || submitting.current) return;
                 const rect = event.currentTarget.getBoundingClientRect();
                 if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) discardRecipient();
               }}>
@@ -801,7 +808,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             <article className={styles.reviewTicket} aria-label={m("Transfer review details")}>
             <p className={styles.reviewTestnet}><span className={styles.summaryTag}>Testnet</span>{m("Test money only. It has no real value.")}</p>
             <div className={styles.reviewSummary}>
-              <strong className={styles.summaryAmount}>{reviewAmount(recipient.input)}</strong>
+              <strong className={styles.summaryAmount}>{reviewAmount(review.recipient.input)}</strong>
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
             {/* The sender (owner, 5 Dec 2026): their own photo (initials without one), "@username" with "You", as the
@@ -809,16 +816,16 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             <div className={styles.reviewPartyCard} data-testid="send-review-from">
               <AccountAvatar name={mine ?? w("You")} photoUrl={ownPhoto} size={40} alt="" />
               <div><strong className={styles.reviewFromName}><span>{mine ? `@${mine}` : w("You")}</span>{mine ? <span className={styles.reviewYou}>{w("You")}</span> : null}</strong>
-                {isLocalPreview ? <AvailableWalletBalance amountStroops={recipient.asset === "USDC" ? null : BigInt(recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
+                {isLocalPreview ? <AvailableWalletBalance amountStroops={review.recipient.asset === "USDC" ? null : BigInt(review.recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
                   : reviewAvailable ? <small>{w("{amount} available", { amount: reviewAvailable })}</small> : null}
               </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>
             <div className={styles.reviewPartyCard}>
-              <AccountAvatar name={recipientHandle} photoUrl={shownIdentity?.photoUrl ?? null} size={40} alt={`@${recipientHandle}`} />
-              <div><strong>@{recipientHandle}</strong>
-                {recipientHandle !== recipient.username ? <small>{m("Via alias @{username}", { username: recipient.username })}</small> : null}
-                <small>{walletShortAddress(recipient.address)}</small>
+              <AccountAvatar name={review.handle} photoUrl={review.photoUrl} size={40} alt={`@${review.handle}`} />
+              <div><strong>@{review.handle}</strong>
+                {review.handle !== review.recipient.username ? <small>{m("Via alias @{username}", { username: review.recipient.username })}</small> : null}
+                <small>{walletShortAddress(review.recipient.address)}</small>
               </div>
             </div>
             {/* Salapi charges nothing; an XLM Send shows its Stellar network fee under Transfer details (a USDC Send names no XLM). */}
@@ -830,12 +837,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <div className={styles.reviewEvidence}>
                 <p className={styles.verifiedRecipient}>{Ico.check({ c: T.moneyIn, size: 14 })}{isLocalPreview ? m("Example recipient") : m("Username registered on Stellar Testnet")}</p>
               <dl>
-                {recipient.asset === "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{formatUsdcExact(recipient.amountUnits)} (USDC)</dd></div>
-                  : <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(recipient.amountStroops)} Testnet XLM</dd></div>}
+                {review.recipient.asset === "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{formatUsdcExact(review.recipient.amountUnits)} (USDC)</dd></div>
+                  : <div className={styles.reviewDetailRow}><dt>{m("Amount")}</dt><dd>{exactXlm(review.recipient.amountStroops)} Testnet XLM</dd></div>}
                 {feeSponsored ? <div className={styles.reviewDetailRow} data-network-fee="sponsored"><dt>{m("Network fee")}</dt><dd>{m("Paid by Salapi")}</dd></div>
-                  : recipient.feeStroops && recipient.asset !== "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(recipient.feeStroops)} XLM</dd></div> : null}
+                  : review.recipient.feeStroops && review.recipient.asset !== "USDC" ? <div className={styles.reviewDetailRow}><dt>{m("Maximum network fee")}</dt><dd>{exactXlm(review.recipient.feeStroops)} XLM</dd></div> : null}
                 <div className={styles.reviewNetwork}><dt>{m("Network")}</dt><dd><span aria-hidden="true" />Stellar Testnet</dd></div>
-                <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{recipient.address}</span></details></dd></div>
+                <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{review.recipient.address}</span></details></dd></div>
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
               {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}

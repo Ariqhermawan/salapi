@@ -189,6 +189,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         USDC_UNITS_PER_DOLLAR: 10_000_000n };
       if (name === "@/lib/cause-usdc-lines") return { ENABLE_USDC_HREF: "/topup?method=usdc-faucet&cur=usdc" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
@@ -221,6 +222,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -570,6 +573,8 @@ function store() {
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
       } };
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -687,6 +692,8 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -1000,6 +1007,8 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       if (name === "@/lib/cause-date") return causeDate;
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },

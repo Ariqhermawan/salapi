@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import { createPortal } from "react-dom";
 import type { Locale } from "@/lib/i18n/config";
 import { formatCauseDate } from "@/lib/cause-date";
+import { useExitDelay } from "@/lib/ui/useExitDelay";
 import styles from "./CauseSource.module.css";
 
 const subscribeNothing = () => () => {};
@@ -68,11 +69,16 @@ export function LastDayClock({ seconds, label }: { seconds: number; label: (hour
   </span>;
 }
 
-/** Slides up inside the phone frame (prototype `BottomSheet`). Closes on the overlay and on Escape. */
+/** Slides up inside the phone frame (prototype `BottomSheet`). Closes on the overlay and on Escape. It stays mounted
+ *  while it slides out, showing what it last held, as the prototype's sheet does. */
 export function CauseSheet({ open, onClose, title, bare = false, children, closeLabel = "Close" }: {
   open: boolean; onClose: () => void; title: string; bare?: boolean; children: ReactNode; closeLabel?: string;
 }) {
   const layer = usePhoneLayer();
+  const mounted = useExitDelay(open);
+  const [shown, setShown] = useState({ title, children });
+  if (open && (shown.title !== title || shown.children !== children)) setShown({ title, children });
+  const content = open ? { title, children } : shown;
   const sheet = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   // The latest onClose, read when Escape is pressed. The open effect depends on `open` only: a caller's inline
@@ -109,13 +115,13 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
       if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
     };
   }, [open]);
-  if (!open || !layer) return null;
-  return createPortal(<div className={styles.sheetLayer} data-cause-sheet="">
-    <button type="button" className={styles.sheetOverlay} aria-label={closeLabel} onClick={onClose} />
-    <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+  if (!mounted || !layer) return null;
+  return createPortal(<div className={styles.sheetLayer} data-cause-sheet={open ? "" : undefined} data-open={open}>
+    <button type="button" className={styles.sheetOverlay} aria-label={closeLabel} tabIndex={open ? 0 : -1} onClick={onClose} />
+    <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={content.title} aria-hidden={!open} tabIndex={-1}>
       <div className={styles.sheetHandle} aria-hidden="true" />
-      <h2 className={bare ? styles.srOnly : styles.sheetTitle}>{title}</h2>
-      {children}
+      <h2 className={bare ? styles.srOnly : styles.sheetTitle}>{content.title}</h2>
+      {content.children}
     </div>
   </div>, layer);
 }
@@ -197,18 +203,21 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
 /** A short line at the bottom of the phone that leaves by itself (prototype `useToast`). */
 export function useCauseToast() {
   const [message, setMessage] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const show = useCallback((text: string) => {
     window.clearTimeout(timer.current);
     setMessage(text);
-    timer.current = window.setTimeout(() => setMessage(null), 2400);
+    setOpen(true);
+    timer.current = window.setTimeout(() => setOpen(false), 2400);
   }, []);
-  return { message, show };
+  return { message, open, show };
 }
 
-export function CauseToast({ message }: { message: string | null }) {
+/** The toast leaves by fading down (source `.toast[data-open='false']`, 150 ms): closed, it keeps its last line. */
+export function CauseToast({ message, open = true }: { message: string | null; open?: boolean }) {
   const layer = usePhoneLayer();
   if (!message || !layer) return null;
-  return createPortal(<p className={styles.toast} role="status" aria-live="polite">{message}</p>, layer);
+  return createPortal(<p className={styles.toast} role="status" aria-live="polite" data-open={open}>{message}</p>, layer);
 }

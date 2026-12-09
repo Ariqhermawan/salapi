@@ -14,8 +14,11 @@
 .toast[data-open="false"] { opacity:0; transform:translateY(8px); transition-duration:150ms; }
 @starting-style { .toast[data-open="true"] { opacity:0; transform:translateY(16px); } }
 
-.backdrop { position:absolute; inset:0; z-index:90; display:flex; align-items:flex-end; justify-content:center; background:var(--sl-overlay); pointer-events:auto; animation:fade 300ms cubic-bezier(.23,1,.32,1); }
-.sheet { box-sizing:border-box; display:grid; gap:0; width:100%; max-height:min(90%,720px); overflow:auto; padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 24px); border-top:1px solid var(--sl-line); border-radius:24px 24px 0 0; background:var(--sl-surface); color:var(--sl-ink); outline:none; animation:rise 300ms cubic-bezier(.23,1,.32,1); }
+.backdrop { position:absolute; inset:0; z-index:90; display:flex; align-items:flex-end; justify-content:center; background:var(--sl-overlay); pointer-events:auto; animation:fade 300ms cubic-bezier(.32,.72,0,1); }
+.sheet { box-sizing:border-box; display:grid; gap:0; width:100%; max-height:min(90%,720px); overflow:auto; padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 24px); border-top:1px solid var(--sl-line); border-radius:24px 24px 0 0; background:var(--sl-surface); color:var(--sl-ink); outline:none; animation:rise 300ms cubic-bezier(.32,.72,0,1); }
+/* Closing (source BottomSheet): 200 ms, the overlay fades while the sheet slides down; taps pass through. */
+.backdrop[data-open="false"] { pointer-events:none; background-color:transparent; transition:background-color 200ms cubic-bezier(.32,.72,0,1); }
+.backdrop[data-open="false"] .sheet { transform:translateY(100%); transition:transform 200ms cubic-bezier(.32,.72,0,1); }
 .handle { width:36px; height:4px; margin:0 auto 8px; border-radius:99px; background:var(--sl-fill); }
 .sheetHead { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:40px; margin-bottom:12px; }
 .sheetHead h2 { margin:0; color:var(--sl-ink); font-size:20px; font-weight:500; line-height:28px; letter-spacing:-.015em; }

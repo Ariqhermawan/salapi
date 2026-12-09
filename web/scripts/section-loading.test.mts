@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { memoizeSuccess } from "../lib/server/memoize-success.ts";
@@ -283,6 +283,25 @@ test("the cause page streams Activity and has a route-level frame; the landing v
   const heroReady = landing.slice(landing.indexOf("const heroReady"), landing.indexOf("void revealWhen"));
   assert.doesNotMatch(heroReady, /stats/i, "the hero veil waits for fonts and artwork, not for the Testnet figures");
   assert.match(source("../public/landing/lp.css"), /\.lp-stats\[data-state='loading'\] dd \{ visibility: visible;[^}]*animation: lp-stat-shimmer/);
+});
+
+test("tapped detail and flow screens draw their own frame at once while the server reads", () => {
+  // A folder's loading.tsx also wraps its deeper pages, so Send, the vault home and Donate's amount keep theirs in a route
+  // group around the screen itself: a success receipt or an archive page never swaps the screen before it for a blank.
+  for (const [route, frame] of [["activity/[id]", "ActivityReceiptLoading"], ["donate/[id]/(amount)", "DonateLoading"],
+    ["donate/[id]/review", "DonateLoading"], ["send/(form)", "SendLoading"], ["vault/(home)", "VaultLoading"],
+    ["vault/contribute", "VaultLoading"], ["vault/legacy-v4", "VaultLoading"], ["notifications", "NotificationsLoading"]] as const) {
+    assert.match(source(`../app/${route}/loading.tsx`), new RegExp(`<${frame} />`), `/${route} keeps its route-level frame`);
+    assert.match(source(`../components/route-loading/${frame}.tsx`), /role="status" aria-busy="true"|role="status"/);
+  }
+  for (const folder of ["send", "vault", "donate/[id]"])
+    assert.equal(existsSync(new URL(`../app/${folder}/loading.tsx`, import.meta.url)), false, `/${folder}: no folder-wide boundary`);
+  assert.match(source("../components/route-loading/VaultLoading.tsx"), /if \(pathname !== "\/vault" && pathname !== "\/vault\/legacy-v4"\) return null;/);
+});
+
+test("reduced motion stops every animation and transition in the app at once", () => {
+  assert.match(source("../app/globals.css"),
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);
 });
 
 test("every skeleton shimmer stands still under reduced motion and speaks one translated loading line", () => {

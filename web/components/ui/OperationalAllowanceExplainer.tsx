@@ -18,6 +18,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { T, Ico } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
+import { useExitDelay } from "@/lib/ui/useExitDelay";
 
 /* ───────────────────────── modal hygiene helper ───────────────────────── */
 function useModalA11y(open: boolean, onClose: () => void) {
@@ -46,16 +47,21 @@ function ModalShell({
   children: ReactNode;
 }) {
   useModalA11y(open, onClose);
-  if (!open) return null;
+  // Closed, it stays 200 ms while the card slides down and the dim fades (globals.css .sl-sheet-modal).
+  const mounted = useExitDelay(open);
+  if (!mounted) return null;
   return (
     <div
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
+      aria-hidden={!open}
+      className="sl-sheet-modal"
+      data-closing={open ? undefined : ""}
+      onClick={open ? onClose : undefined}
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(11,18,32,0.55)",
+        background: open ? "rgba(11,18,32,0.55)" : "transparent",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",

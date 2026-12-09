@@ -27,6 +27,8 @@ const labels = {
   tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", recorded: "Naka-record sa Stellar" },
   vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
 } as const;
+/** The screen's words, also drawn by its route loading frame (components/route-loading/NotificationsLoading.tsx). */
+export { labels as notificationLabels };
 
 type Locale = keyof typeof labels;
 const unreadLabels: Record<Locale, string> = { en: "New", id: "Baru", tl: "Bago", vi: "Mới" };

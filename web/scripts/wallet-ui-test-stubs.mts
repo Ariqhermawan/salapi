@@ -43,6 +43,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/lib/send-asset": sendAsset,
     "@/lib/ui/useSpendingBalance": { useSpendingBalance: () => ({ status: "guest", value: null, refresh() {} }), validSpendingResponse: () => false },
     "@/lib/ui/usd-short": { usdShort },
+    // A closed sheet leaves at once here (no slide-out timer in these harnesses).
+    "@/lib/ui/useExitDelay": { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value },
     "@/lib/ui/come-back": {
       takeKept: () => undefined,
       useAddMoney: () => () => record("/topup?next=%2Fsend"),

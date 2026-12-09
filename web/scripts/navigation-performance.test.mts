@@ -88,6 +88,9 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
   const invalidations = new Map<string, () => void>();
   const refs = [{ current: new Set<string>() }, { current: new Set<string>() }];
   let refIndex = 0;
+  // useState keeps its values across renders, by call order (the bar holds one: the tab just tapped).
+  const states: unknown[] = [];
+  let stateIndex = 0;
   const effects: (() => void | (() => void))[] = [];
   const timers: (() => void)[] = [];
   const warmed: string[] = [];
@@ -100,7 +103,11 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
     Date,
     exports, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "react") return { useRef: () => refs[refIndex++ % refs.length], useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } };
+      if (name === "react") return { useRef: () => refs[refIndex++ % refs.length], useState: (initial: unknown) => {
+        const index = stateIndex++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], (value: unknown) => { states[index] = value; }];
+      }, useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } };
       if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (name === "@phosphor-icons/react") return new Proxy({}, { get: () => () => null });
       if (name === "next/navigation") return {
@@ -129,7 +136,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
     },
   });
   return {
-    render: () => { refIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history,
+    render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history,
     warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
     runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
     setPath: updateLocation,
@@ -159,6 +166,21 @@ test("tab prefetch follows intent only, deduplicates, refreshes after invalidati
   assert.deepEqual(ui.pushes, [], "Clicking the current tab must not remount its reads");
   (tree.props.onNav as (id: string) => void)("/you");
   assert.deepEqual(ui.pushes, ["/you"]);
+});
+
+test("a tapped tab lights at once and stays lit until the path moves, then the path decides again", () => {
+  const ui = mountNavigation("/app");
+  const tree = ui.render()!;
+  assert.equal(tree.props.active, "/app");
+  (tree.props.onNav as (id: string) => void)("/you");
+  ui.setPath("/app"); // the router has not moved yet: the You screen is still loading
+  assert.equal(ui.render()!.props.active, "/you", "The tap lights its tab before the new screen arrives");
+  assert.equal(ui.render()!.props.active, "/you");
+  ui.setPath("/you");
+  assert.equal(ui.render()!.props.active, "/you");
+  ui.setPath("/app"); // Back
+  assert.equal(ui.render()!.props.active, "/app", "Once the path has moved, the old tap never lights a tab again");
+  assert.match(source("../app/globals.css"), /\.sl-tabbar-tab \{[^}]*transition:background-color 150ms ease, color 150ms ease;/);
 });
 
 test("after the screen's own reads go out, the other data-free tab screens are warmed in full once", () => {

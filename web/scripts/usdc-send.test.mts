@@ -165,7 +165,7 @@ test("the recipient's USDC line carries the room left under its limit, read with
 });
 
 test("the /send page passes the asset only for USDC, so the XLM screen renders with exactly its old props", () => {
-  const page = source("../app/send/page.tsx");
+  const page = source("../app/send/(form)/page.tsx");
   // The asset check starts beside the session gate; the spendable balance read the page starts streams to both screens.
   assert.match(page, /const asset = viewerSendAsset\(\);/);
   assert.match(page, /if \(await asset === "USDC"\)\n\s+return <SendScreen initialTo=\{recipient\} harnessBalance=\{harnessBalance\} sendAsset="USDC" harnessUsdc=\{await harnessUsdcSpending\(\)\}\n\s+networkFeeSponsored=\{networkFeeSponsored\(\)\} initialSpending=\{initialSpending\} \/>;/);

@@ -200,6 +200,10 @@ a.organizer:active { scale: 0.98; }
 .sheetText { margin: 0 0 16px; color: var(--sl-sub); font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; }
 .sheetActions { display: grid; gap: 8px; }
 .sheetActions2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Closing: it stays 200 ms while it slides down and the overlay fades (source BottomSheet, exit 200 ms). */
+.sheetLayer[data-open='false'] { pointer-events: none; }
+.sheetLayer[data-open='false'] .sheetOverlay { opacity: 0; transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sheetLayer[data-open='false'] .sheet { transform: translateY(100%); transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-fade { from { opacity: 0; } }
 
@@ -241,7 +245,9 @@ a.organizer:active { scale: 0.98; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
 .posterActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .posterCopy { margin-top: 8px; }
-.toast { position: absolute; z-index: 40; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-sans); text-align: center; pointer-events: none; animation: sheet-fade 220ms ease-out; }
+.toast { position: absolute; z-index: 40; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-sans); text-align: center; pointer-events: none; animation: sheet-fade 220ms ease-out; transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), transform 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+/* It leaves faster and quieter than it came (source `.toast[data-open='false']`). */
+.toast[data-open='false'] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
 
 /* ---- Missing page (prototype CauseMissing / EmptyState) ---- */
 .missingScreen { display: flex; min-height: 100%; flex-direction: column; padding: 0 16px 112px; color: var(--sl-ink); font-family: var(--font-sans); }

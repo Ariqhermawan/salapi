@@ -30,6 +30,7 @@ import {
   listPreviewTransfers,
   type PreviewTransfer,
 } from "@/lib/local-preview-history";
+import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import styles from "./ActivityRevamp.module.css";
 
@@ -181,6 +182,8 @@ export default function ActivityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [transfers, setTransfers] = useState<PreviewTransfer[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // A closed receipt sheet stays 200 ms on its row while it slides down (source BottomSheet).
+  const sheetFor = useExitValue(expanded);
   const ownerRef = useRef<string | null | undefined>(undefined);
   const requestId = useRef(0);
   const inFlight = useRef(false);
@@ -571,7 +574,7 @@ export default function ActivityScreen() {
                               {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
-                              {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
+                              {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
                                 locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={rowCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>

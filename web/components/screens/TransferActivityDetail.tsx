@@ -202,7 +202,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     }
   }
 
-  const header = <header className={styles.header} data-scrolled={scrolled}>
+  // `data-top-bar`: once scrolled, the frame's TopFade grows its blur down behind this bar (globals.css).
+  const header = <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
     <button type="button" className={styles.back} aria-label={m("Back")} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden /></button>
     <h1>{receiptTitle(receipt, locale)}</h1>
   </header>;
