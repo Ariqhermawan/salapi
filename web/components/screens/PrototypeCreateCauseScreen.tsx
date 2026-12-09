@@ -14,7 +14,7 @@ import {
   RiParentLine, RiRestaurantLine, RiSearchLine,
 } from "@remixicon/react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
-import { causeCreateOpen } from "@/app/cause-create-open-actions";
+import { causeCreateOpen, type CauseCreateUnfinished } from "@/app/cause-create-open-actions";
 import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
@@ -358,8 +358,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
   const [category, setCategory] = useState(startCategory);
   const [beneficiaryKind, setBeneficiaryKind] = useState<BeneficiaryKind | "">("");
-  // The account's last unfinished draft was opened on its own (no draft link): say so, and offer a blank one.
-  const [resumedDraft, setResumedDraft] = useState(false);
+  // Create opens empty; the account's newest started draft is offered on it as "Continue" (owner decision 9 Dec 2026).
+  const [unfinished, setUnfinished] = useState<CauseCreateUnfinished | null>(null);
   const [beneficiaryName, setBeneficiaryName] = useState(live ? "" : "Barangay San Roque reading room");
   const [location, setLocation] = useState(live ? "" : "Quezon City, PH");
   const [about, setAbout] = useState(live ? "" : "Forty children use the hall after school. I volunteer there on weekends.");
@@ -471,8 +471,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         if (typeof form.story === "string") setStory(form.story);
         if (typeof form.category === "string" && form.category) setCategory(form.category);
         if (typeof form.beneficiaryKind === "string") setBeneficiaryKind(beneficiaryKindOf(form.beneficiaryKind));
-        setResumedDraft("latest" in opened && [form.title, form.story, form.beneficiaryName]
-          .some(value => typeof value === "string" && value.trim() !== ""));
         if (typeof form.beneficiaryName === "string") setBeneficiaryName(form.beneficiaryName);
         if (typeof form.location === "string") setLocation(form.location);
         if (typeof form.about === "string") setAbout(form.about);
@@ -523,10 +521,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             setTransactionLink(`https://stellar.expert/explorer/testnet/tx/${saved.transactionHash}`);
         }
       } else if ("created" in opened && opened.created) {
-        // The account had no draft, so the open saved its first empty one (the same empty form as before).
+        // Create opened on an empty form, saved into an unstarted draft or a new one; a started draft is only offered.
         const created = opened.created;
         if (!created.ok) setLiveError(created.error);
         else setDraftId(created.draftId);
+        setUnfinished(opened.unfinished ?? null);
       }
       setSessionReady(true);
     })();
@@ -637,26 +636,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     setDraftId(saved.draftId);
     setLiveError("");
     return true;
-  }
-
-  // "Start a new cause" on a resumed draft: a new empty draft (the same empty form the first open saves) takes over the
-  // form. The old draft stays saved as it was; nothing is deleted.
-  async function startNewCause() {
-    if (!live || !ownerId || saving) return;
-    setSaving(true);
-    const created = await createActions.saveDraft(ownerId, null, { title: "", story: "", category: "", beneficiaryKind: "",
-      beneficiaryName: "", location: "", about: "", links: "", payout, goalCents: 0, fundingDeadline: "", organizerFeeBps: 0,
-      recurring: initialRecurring, stages: [] });
-    setSaving(false);
-    if (!created.ok) { setLiveError(created.error); return; }
-    setDraftId(created.draftId);
-    setLiveError("");
-    for (const url of objectUrls.current) URL.revokeObjectURL(url);
-    objectUrls.current.clear();
-    setTitle(""); setStory(""); setCategory(startCategory()); setBeneficiaryKind(""); setBeneficiaryName("");
-    setLocation(""); setAbout(""); setLinks(""); setProofFiles([]); setPhotos([]); setMainPhotoUrl(null);
-    setMediaReady(false); setPhotoIssue(""); setProofIssue(""); setGoal(""); setEndDate(dateInDays(30)); setEndTime("18:00"); setFee(5);
-    setRecurring(initialRecurring); setStages(initialRecurring ? blankStages() : []); setResumedDraft(false);
   }
 
   async function verifyIdentity() {
@@ -938,9 +917,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </button>
     </section>}
     <>
-      {resumedDraft && step === 1 && <section className={styles.sessionNotice} role="status">
-        <p>{c("This is your last unfinished cause. Keep editing it, or start a new one.")}</p>
-        <button type="button" disabled={saving} onClick={() => void startNewCause()}>{c("Start a new cause")}</button>
+      {unfinished && step === 1 && !title.trim() && !story.trim() && <section className={styles.sessionNotice} role="status">
+        <p>{unfinished.title ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.")}</p>
+        {/* A full load: Create reads its draft once, when it opens. Shown only while the new form is still empty, so
+            nothing typed here is left behind. */}
+        <button type="button" onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue it")}</button>
       </section>}
       {live && liveError && !signInRequired && <p className={styles.error} role="alert">{causeOrganizerText(locale, liveError)}</p>}
       {live && !sessionReady && <p className={styles.hint} role="status">{c("Connecting your Salapi wallet…")}</p>}

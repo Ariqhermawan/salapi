@@ -825,6 +825,48 @@ export async function readLatestOwnedCauseV1Draft(expectedOwnerId: unknown, cont
   }
 }
 
+/** Newest drafts Create looks through when it opens (ponytail: an unfinished draft older than these is not offered). */
+const CREATE_DRAFT_SCAN = 20;
+const DRAFT_TEXT_FIELDS = ["title", "story", "beneficiaryName", "location", "about", "links"] as const;
+
+/** True once the organizer has put something of their own in the draft: text, a goal, files, or a launch step.
+ *  The defaults the form fills in by itself (category, end date, fee, payout, recurring) do not count. */
+function draftStarted(row: Record<string, unknown>) {
+  const form = row.form_data && typeof row.form_data === "object" ? row.form_data as Record<string, unknown> : {};
+  return row.status !== "draft"
+    || DRAFT_TEXT_FIELDS.some(key => typeof form[key] === "string" && (form[key] as string).trim() !== "")
+    || (typeof form.goalCents === "number" && form.goalCents > 0)
+    || (Array.isArray(row.public_media) && row.public_media.length > 0)
+    || (Array.isArray(row.beneficiary_proofs) && row.beneficiary_proofs.length > 0);
+}
+
+/**
+ * What Create opens on (owner decision 9 Dec 2026, option A: Create always opens empty). The newest draft nobody has
+ * started yet, so the new cause is written into it instead of a new row on every visit, and the newest one with the
+ * organizer's own words or files in it, offered as "Continue". A submitted draft is neither: a launch in flight is
+ * opened by the latest-draft read, so its transaction is reconciled first.
+ */
+export async function readCauseCreateDrafts(expectedOwnerId: unknown, contractIdValue?: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    const contractId = draftContractId(contractIdValue);
+    const { admin } = adminOrThrow();
+    const { data, error } = await admin.from(tableFor(contractId)).select("draft_id, status, form_data, public_media, beneficiary_proofs")
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).eq("contract_id", contractId)
+      .in("status", ["draft", "media_uploaded", "prepared", "failed"])
+      .order("updated_at", { ascending: false }).limit(CREATE_DRAFT_SCAN);
+    if (error || !Array.isArray(data)) throw new Error("The cause draft could not be found.");
+    const rows = (data as Record<string, unknown>[]).filter(row => typeof row.draft_id === "string" && UUID.test(row.draft_id));
+    const empty = rows.find(row => !draftStarted(row));
+    const started = rows.find(draftStarted);
+    const form = started?.form_data && typeof started.form_data === "object" ? started.form_data as Record<string, unknown> : {};
+    return { ok: true as const, emptyDraftId: empty ? empty.draft_id as string : null,
+      unfinished: started ? { draftId: started.draft_id as string, title: typeof form.title === "string" ? form.title.trim() : "" } : null };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "The cause draft is unavailable." };
+  }
+}
+
 /**
  * [C1] The pinned Cause v2-WASM contract (v2 or v3) that holds this owner's draft, so a launch is reconciled on the
  * contract its own row names, never "current". Both deployments share the v2 drafts table, keyed by draft id.

@@ -319,3 +319,101 @@ test("cause metadata edit binds the updated story and title to the current campa
   assert.equal(goalMetadata.goal.netStroops, "12000000000");
   assert.equal(goalMetadata.stages[0].amountStroops, "12000000000");
 });
+
+test("Create opens empty: it writes into an unstarted draft and offers the newest started one as Continue", async () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
+  const row = (n: number, status: string, form: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ draft_id: id(n),
+    owner_id: ownerId, creator_wallet: walletAddress, contract_id: contractId, status, updated_at: `2026-12-09T0${9 - n}:00:00Z`,
+    form_data: form, public_media: [], beneficiary_proofs: [], ...extra });
+  const defaults = { category: "Community", payout: "ariq", organizerFeeBps: 500, recurring: false, fundingDeadline: "2027-01-08T11:00:00Z" };
+  const rows = [
+    { ...row(1, "draft", { title: "Not mine" }), owner_id: otherOwnerId },
+    row(2, "submitted", { title: "Launch in flight" }),
+    row(3, "draft", defaults),
+    row(4, "draft", { ...defaults, title: "  Rice for Nek Ijah  ", story: "Weekly rice." }),
+    row(5, "media_uploaded", defaults, { public_media: [{ url: "https://x.test/a.png", type: "image" }] }),
+    row(6, "draft", { ...defaults, story: "Older" }),
+  ];
+  const queries: Array<Record<string, unknown>> = [];
+  const admin = { from(table: string) {
+    assert.equal(table, "cause_campaign_v1_drafts");
+    const state: { filters: Record<string, unknown>; statuses?: unknown[]; order?: unknown; limit?: number } = { filters: {} };
+    queries.push(state);
+    const query = {
+      select() { return query; },
+      eq(key: string, value: unknown) { state.filters[key] = value; return query; },
+      in(key: string, values: unknown[]) { assert.equal(key, "status"); state.statuses = values; return query; },
+      order(key: string, options: unknown) { state.order = [key, options]; return query; },
+      limit(value: number) { state.limit = value; return query; },
+      async then(resolve: (value: unknown) => unknown) {
+        const found = rows.filter(r => Object.entries(state.filters).every(([key, value]) => r[key as keyof typeof r] === value)
+          && state.statuses!.includes(r.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+        return resolve({ data: found.slice(0, state.limit), error: null });
+      },
+    };
+    return query;
+  } };
+  const api = load<typeof import("../lib/server/causeV1Drafts.ts")>("../lib/server/causeV1Drafts.ts", {
+    sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
+  });
+  const drafts = await api.readCauseCreateDrafts(ownerId);
+  assert.deepEqual(JSON.parse(JSON.stringify(drafts)), { ok: true, emptyDraftId: id(3),
+    unfinished: { draftId: id(4), title: "Rice for Nek Ijah" } });
+  // A launch in flight (submitted) is never offered here: the latest-draft read opens it so it is reconciled first.
+  assert.deepEqual(queries[0].filters, { owner_id: ownerId, creator_wallet: walletAddress, contract_id: contractId });
+  assert.equal(JSON.stringify(queries[0].statuses), JSON.stringify(["draft", "media_uploaded", "prepared", "failed"]));
+  assert.equal(JSON.stringify(queries[0].order), JSON.stringify(["updated_at", { ascending: false }]));
+  // Media alone counts as started; with no unstarted draft left, Create saves a new one.
+  rows.splice(2, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(await api.readCauseCreateDrafts(ownerId))), { ok: true, emptyDraftId: null,
+    unfinished: { draftId: id(5), title: "" } });
+  assert.equal((await api.readCauseCreateDrafts(otherOwnerId)).ok, false);
+});
+
+test("Create's open action resumes only a launch in flight and otherwise opens an empty draft", async () => {
+  const session = { ok: true, ownerId, username: "ariq" };
+  const saves: unknown[][] = [];
+  const open = (latest: unknown, drafts: unknown) => load<typeof import("../app/cause-create-open-actions.ts")>(
+    "../app/cause-create-open-actions.ts", {
+      "./cause-v1-actions": {
+        causeV1Session: async () => session, causeV2ReadLatestDraft: async () => latest, causeV1ReadLatestDraft: async () => latest,
+        causeV1ReadDraft: async (_o: unknown, d: unknown) => ({ ok: true, draftId: d }), causeV2ReadDraft: async () => ({ ok: false }),
+        causeV1SaveDraft: async (...args: unknown[]) => { saves.push(args); return { ok: true, draftId: args[1] ?? "new" }; },
+        causeV2SaveDraft: async (...args: unknown[]) => { saves.push(args); return { ok: true, draftId: args[1] ?? "new" }; },
+      },
+      "@/lib/server/userWallet": { currentUserId: async () => ownerId },
+      "@/lib/server/causeV1Drafts": { readCauseCreateDrafts: async () => drafts },
+      "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
+    }).causeCreateOpen;
+  const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+  const started = { draftId, status: "draft", formData: { title: "Rice for Nek Ijah" } };
+  const offer = { ok: true, emptyDraftId: "empty", unfinished: { draftId, title: "Rice for Nek Ijah" } };
+
+  const submitted = { ok: true, draft: { ...started, status: "submitted", transactionHash: "a".repeat(64) } };
+  assert.deepEqual(plain(await open(submitted, offer)(2, contractId, "", false)), { session, latest: submitted, created: null });
+  assert.equal(saves.length, 0, "a launch in flight opens as it is; nothing is saved over it");
+
+  const opened = plain(await open({ ok: true, draft: started }, offer)(2, contractId, "", true));
+  assert.deepEqual(opened.latest, { ok: true, draft: null });
+  assert.deepEqual(opened.created, { ok: true, draftId: "empty" });
+  assert.deepEqual(opened.unfinished, offer.unfinished);
+  assert.equal(saves[0][1], "empty", "the unstarted draft is reused, not a new row on every visit");
+  assert.deepEqual(plain(saves[0][2]), { title: "", story: "", category: "", beneficiaryKind: "", beneficiaryName: "", location: "",
+    about: "", links: "", payout: "ariq", goalCents: 0, fundingDeadline: "", organizerFeeBps: 0, recurring: true, stages: [] });
+
+  await open({ ok: true, draft: null }, { ok: true, emptyDraftId: null, unfinished: null })(1, contractId, "", false);
+  assert.equal(saves[1][1], null);
+  const failed = plain(await open({ ok: true, draft: null }, { ok: false, error: "The cause draft is unavailable." })(1, contractId, "", false));
+  assert.deepEqual(failed.latest, { ok: false, error: "The cause draft is unavailable." });
+  assert.equal(saves.length, 2, "no draft is saved when the drafts could not be read");
+  assert.deepEqual(plain(await open(null, offer)(1, contractId, draftId, false)).requested, { ok: true, draftId });
+
+  const create = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.match(create, /setUnfinished\(opened\.unfinished \?\? null\)/);
+  assert.match(create, /window\.location\.assign\(draftPath\(unfinished\.draftId, 1\)\)\}>\{c\("Continue it"\)\}/);
+  assert.doesNotMatch(create, /resumedDraft|startNewCause/);
+});
