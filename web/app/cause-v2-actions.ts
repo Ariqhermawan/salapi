@@ -584,14 +584,24 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   if (campaign.config.token !== deployment.tokenSac) throw new Error("Cause v2 is unavailable.");
   if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
     throw new Error("Cause funding is closed. Refresh before donating.");
-  const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
+  const amount = usdCentsToUsdcUnits(cents);
+  const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
+  // [B1] The pending check, both balances and the prepared call (read-only: no intent, nothing signed) run together.
+  // Each is awaited in the old order, so the first failing check still decides the answer; the intent is still made last.
+  // A Supabase query is sent when it is first awaited: Promise.resolve sends it now.
+  const pendingRead = Promise.resolve(createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
     .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
     .eq("campaign_id", campaign.id).eq("action", "donate").in("status", ["submitting", "pending"])
-    .order("created_at", { ascending: false }).limit(1);
+    .order("created_at", { ascending: false }).limit(1));
+  const balancesRead = readAccountBalances(wallet.address);
+  const preparing = prepareContractCallAs(wallet.address, contractId, "donate", args);
+  // Awaited below unless an earlier check answers first; either way a failure is never left unhandled.
+  balancesRead.catch(() => {});
+  preparing.catch(() => {});
+  const { data: pending, error: pendingError } = await pendingRead;
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
-  const amount = usdCentsToUsdcUnits(cents);
-  const balances = await readAccountBalances(wallet.address);
+  const balances = await balancesRead;
   if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
   const usdc = balances.usdc;
   // While Salapi pays network fees (FEE-SPONSORSHIP.md) the donor's XLM pays none, so only the USDC amount is checked.
@@ -599,9 +609,8 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS) });
   if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
   const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
-  const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
   let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
-  try { prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args); }
+  try { prepared = await preparing; }
   catch (error) {
     const fresh = await readAccountBalances(wallet.address).catch(() => null);
     return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,

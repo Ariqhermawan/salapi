@@ -185,19 +185,44 @@ test("PR-09: each USDC shortfall is typed and nothing is prepared (no line, froz
     assert.equal(result.code, "usdc_shortfall", label);
     assert.equal(result.asset, "USDC", label);
     assert.equal(result.reason, reason, label);
-    assert.deepEqual(calls.prepares, [], `${label}: nothing prepared`);
-    assert.deepEqual(calls.intents, [], label);
+    // [B1] The read-only prepared call may run beside the balance read, but nothing is kept: no intent, no review.
+    assert.ok(calls.prepares.length <= 1, `${label}: at most the one read-only call`);
+    assert.deepEqual(calls.intents, [], `${label}: nothing prepared`);
+    assert.equal(result.intentId, undefined, label);
   }
   const unread = causeV2Actions({ balances: [{ ok: true, ownerId, balance: xlm("1000000000") }] });
   const unreadable = await unread.api.causeV2PrepareDonation("v3-5", "10.00");
   assert.equal(unreadable.code, "usdc_balance_unavailable");
-  assert.deepEqual(unread.calls.prepares, []);
+  assert.deepEqual(unread.calls.intents, []);
   // The prepared transaction's own fee is checked too: 0.2 XLM with 0.15 XLM available.
   const fee = causeV2Actions({ balances: [{ ...funded, balance: xlm("1500000") }], prepare: async () => ({ transactionXdr: "AAAA", feeStroops: "2000000" }) });
   const afterFee = await fee.api.causeV2PrepareDonation("v3-5", "10.00");
   assert.equal(afterFee.reason, "fee");
   assert.equal(afterFee.feeStroops, "2000000");
   assert.deepEqual(fee.calls.intents, []);
+});
+
+test("[B1] prepare runs the pending check, both balances and the read-only prepared call together, and answers in the old order", async () => {
+  const refused = async () => { throw new Error("HostError: Error(Contract, #13)"); };
+  // A donation still confirming wins over a missing line and a failing prepared call; nothing is kept, nothing left unhandled.
+  const blocked = causeV2Actions({ pending: [{ transaction_hash: "c".repeat(64) }], balances: [{ ...funded, usdc: line("0", false, false) }], prepare: refused });
+  assert.match(String((await blocked.api.causeV2PrepareDonation("v3-5", "10.00")).error), /A previous donation is still being confirmed/);
+  assert.deepEqual(blocked.calls.intents, []);
+  // A short USDC line wins over a failing prepared call.
+  const short = causeV2Actions({ balances: [{ ...funded, usdc: line("50000000") }], prepare: refused });
+  assert.equal((await short.api.causeV2PrepareDonation("v3-5", "10.00")).reason, "balance");
+  assert.deepEqual(short.calls.intents, []);
+  // Together: the prepared call is under way while the balance read is still out; the intent waits for every check.
+  let answer!: (value: unknown) => void;
+  const together = causeV2Actions({ balances: [new Promise(resolve => { answer = resolve; })] });
+  const result = together.api.causeV2PrepareDonation("v3-5", "10.00");
+  for (let n = 0; n < 10; n++) await Promise.resolve();
+  assert.equal(together.calls.prepares.length, 1, "started before the balance answered");
+  assert.equal(together.calls.balances, 1);
+  assert.deepEqual(together.calls.intents, []);
+  answer(funded);
+  assert.equal((await result).ok, true);
+  assert.equal(together.calls.intents.length, 1, "the intent is made last, once");
 });
 
 test("PR-09: a nested SAC #13 inside the cause contract is never decoded (it is the contract's BelowThreshold); both lines are read again", async () => {
