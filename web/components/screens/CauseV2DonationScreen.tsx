@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseCircleFill, RiHandHeartLine, RiInformationFill, RiPercentLine,
-  RiLoader4Line, RiShareLine, RiShieldLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
+  RiLoader4Line, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
@@ -89,6 +89,8 @@ function withChip(text: string, amount: string, className: string) {
 const HEART = "M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.8 0 6 3.8 4.5 7.3C19.5 16.4 12 21 12 21z";
 const SPARK = "M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z";
 const BURST = [HEART, HEART, SPARK, SPARK, SPARK, HEART];
+/** The Disaster Vault's piggy bank (Home's vault tile), on the Thank you card and its poster. */
+const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const readCauseV2Preview = (value: string | null, page: { campaignId: string; routeId: string; contractId: string }) =>
   readCauseV2Review<DonationPreview>(value, page);
@@ -439,7 +441,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const giftPoster = useCallback(() => receiptSplit ? drawGiftPoster({ cover, title: campaign.title, amount: given, amountLine: giftLine,
     destinationLine: t("to {title}", { title: campaign.title }), donor: handle ? { name: `@${handle}`, photoUrl: ownPhoto } : null,
     organizer: { label: t("Organized by"), name: organizer, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster Vault"), line: t("1% of this gift") },
+    vault: { label: t("Disaster Vault"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
   }) : Promise.resolve(null), [campaign.title, cover, giftLine, given, handle, organizer, organizerPhoto, ownPhoto, receiptSplit, t]);
 
   /** One place prepares the donation, so a later option (how the donor appears in Activity) is one argument away. */
@@ -741,8 +743,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             <input id="cause-v2-show-username" type="checkbox" checked={anonymous} disabled={!handle || busy || handlePending}
               aria-describedby="cause-v2-show-username-state" onChange={event => setAnonymous(event.target.checked)} />
             <span><label htmlFor="cause-v2-show-username"><strong>{t("Donate anonymously")}</strong></label>
-              <small id="cause-v2-show-username-state" role="status">{handle ? anonymous ? t("Your @username is hidden in this cause's activity.")
-                : t("@{name} and your profile photo show in this cause's activity.", { name: handle })
+              {/* Owner decision (9 Dec 2026): the line says what the box does either way, so it names the state now and
+                  the other one. Ticked, the cause's activity lists the gift as "Anonymous" with no name or photo. */}
+              <small id="cause-v2-show-username-state" role="status">{handle ? anonymous ? t("You appear as Anonymous in this cause's activity, with no @username or photo.")
+                : t("@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous.", { name: handle })
                 : handlePending ? t("Checking your username…") : <>{t("You appear as Anonymous.")}{" "}
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
@@ -789,8 +793,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
               <p className={styles.giftAmount}>{withChip(giftLine, given, styles.giftChip)}</p>
               <p className={styles.giftTitle}>{t("to {title}", { title: campaign.title })}</p>
               <div className={styles.giftFoot}>
-                <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={20} alt="" /><b>{organizer}</b></span></div>
-                <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true"><RiShieldLine size={12} /></i><b>{t("1% of this gift")}</b></span></div>
+                {/* Owner decision (9 Dec 2026): a larger organizer photo, the vault's piggy bank at the same size, and the
+                    vault's line says plainly that it gets 1% of the gift. The poster draws the same (lib/cause-gift-poster.ts). */}
+                <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={28} alt="" /><b>{organizer}</b></span></div>
+                <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
+                  <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{t("Gets 1% of this gift")}</b></span></div>
               </div>
             </figcaption>
           </figure>

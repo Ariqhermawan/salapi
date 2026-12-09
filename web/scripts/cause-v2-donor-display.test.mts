@@ -274,7 +274,7 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   assert.equal(box.props.checked, false, "unticked by default: the donor is shown by @username");
   assert.equal(box.props.disabled, false, "the donor can tick it");
   assert.match(text(ui.row(all)), /^Donate anonymously/);
-  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\./);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\. Tick to appear as Anonymous\./);
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "unticked sends showName = true");
   const anon = review({ handle: "rina_p" });
@@ -282,7 +282,7 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   (anon.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
   all = await anon.settle();
   assert.equal(anon.toggle(all).props.checked, true);
-  assert.match(text(anon.row(all)), /Your @username is hidden in this cause's activity\./);
+  assert.match(text(anon.row(all)), /You appear as Anonymous in this cause's activity, with no @username or photo\./);
   assert.doesNotMatch(text(anon.row(all)), /rina_p/, "a ticked box never names the donor");
   assert.deepEqual(plain(await anon.confirm()), [INTENT, false], "ticked sends the anonymous flag");
   assert.deepEqual(anon.calls.routes, ["/donate/v2-4/success"]);
@@ -464,8 +464,8 @@ test("the claim sheet cannot be closed while a claim is being written", async ()
 
 test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
   for (const [locale, claim, on] of [
-    ["id", "Klaim username untuk menampilkannya.", "@username-mu disembunyikan di aktivitas galang dana ini."],
-    ["tl", "Kumuha ng username para maipakita ito.", "Nakatago ang @username mo sa activity ng fundraiser na ito."],
+    ["id", "Klaim username untuk menampilkannya.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto."],
+    ["tl", "Kumuha ng username para maipakita ito.", "Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan."],
   ] as const) {
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
@@ -481,7 +481,7 @@ test("the Review box reads \"Donate anonymously\" in all 4 languages", async () 
   for (const [locale, label] of Object.entries(labels) as Array<[Locale, string]>) {
     const t = causeCopy(locale);
     assert.equal(t("Donate anonymously"), label, locale);
-    for (const key of ["Your @username is hidden in this cause's activity.", "@{name} and your profile photo show in this cause's activity."] as const) {
+    for (const key of ["You appear as Anonymous in this cause's activity, with no @username or photo.", "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous."] as const) {
       const line = t(key, { name: "rina_p" });
       assert.ok(line.length > 0 && (locale === "en" || line !== key), `${locale}: ${key}`);
     }
@@ -1061,7 +1061,7 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.equal(text(card.find(node => node.props.className === "giftName")), "@rina_p");
   assert.equal(text(card.find(node => node.props.className === "giftChip")), "$10");
   assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
-  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster Vault1% of this gift$/);
+  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster VaultGets 1% of this gift$/);
   // The doodle, light and dark, sits after the link.
   assert.deepEqual(nodes(all.find(node => node.props.className === "successDoodle")).filter(node => node.type === "img").map(node => node.props.src),
     ["/prototype-causes/doodle-share.png", "/prototype-causes/doodle-share-dark.png"]);

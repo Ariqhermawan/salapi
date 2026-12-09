@@ -3,7 +3,7 @@
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
   RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGift2Line, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
-  RiHome4Line, RiLeafLine, RiParentLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
+  RiHome4Line, RiLeafLine, RiParentLine, RiQuestionLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -18,14 +18,13 @@ import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
-import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
+import { anonymousTip, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
 import MediaImg from "@/components/ui/MediaImg";
 import {
   activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
-  signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
 import ReceiptMissing from "./ReceiptMissing";
@@ -72,7 +71,8 @@ function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel }: { label:
   </div>;
 }
 
-type End = { name: string; pic?: ReactNode; you?: boolean };
+/** `wrap`: the name may take more than one line (a cause's title, which the amount no longer repeats). */
+type End = { name: string; pic?: ReactNode; you?: boolean; wrap?: boolean };
 
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
@@ -134,12 +134,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // exactly as before.
   const atTime = activityValueAtTime(receipt);
   const noValue = t("valueUnavailable");
-  const listed = activityAmountText(receipt, "list");
   const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
-  const cardAmount = marketAmount || atTime ? signedAmount : signedAmountFigure(sign, listed);
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
   const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
@@ -148,7 +146,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
   // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
-  // The gift's card, the one Activity lists, sits on its cause's verified cover (source ReceiptView + ActivityCard).
+  // The cause's verified cover (source ReceiptView + ActivityCard), drawn small as the gift's "To" mark. Owner decision
+  // (9 Dec 2026): a receipt fits one screen, so the gift card that repeated the amount and the title is gone.
   const cardCover = gift ? donationRowCover(context) : null;
   const purposeHref = activityContextHref(context);
   const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
@@ -165,12 +164,15 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span> : gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
+  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span>
+    : gift && cardCover ? <MediaImg className={styles.endCover} src={cardCover} alt="" aria-hidden="true" width={32} height={32} decoding="async"
+      sizes="32px" maxWidth={256} />
+    : gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
     : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
       : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
           : <span className={styles.endMark} aria-hidden>{other?.handle ? initials(other.handle) : kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={16} /> : <RiUser3Line size={16} />}</span>;
-  const otherEnd: End = { name: peer, pic: otherPic };
+  const otherEnd: End = { name: peer, pic: otherPic, wrap: gift };
   const selfEnd: End = {
     name: me, you: Boolean(self?.handle),
     pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={32} alt="" />
@@ -182,7 +184,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       {value.pic}
       <span className={styles.participant}>
         <span className={styles.endLabel}>{t(side)}</span>
-        <span className={styles.endName}><span>{value.name}</span>{value.you && <span className={styles.you}>{t("you")}</span>}</span>
+        <span className={styles.endName} data-wrap={value.wrap ? "" : undefined}><span>{value.name}</span>{value.you && <span className={styles.you}>{t("you")}</span>}</span>
       </span>
     </div>;
   }
@@ -206,51 +208,39 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const header = <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
     <button type="button" className={styles.back} aria-label={m("Back")} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden /></button>
     <h1>{receiptTitle(receipt, locale)}</h1>
+    {/* Get help, a round button in the top bar so the receipt keeps to one screen (owner decision, 9 Dec 2026). */}
+    <Link href="/learn" className={`${styles.back} ${styles.help}`} aria-label={t("getHelp")}><RiQuestionLine size={20} aria-hidden /></Link>
   </header>;
 
+  // Owner decision (9 Dec 2026): every receipt fits one screen with its pinned bar. The check sits beside the amount,
+  // the date beside "Confirmed", and a gift's cause is named once, in its "To" row.
   return <div className={styles.screen} data-receipt-kind={kind}>
     {header}
     <section className={gift ? styles.amountPlain : styles.hero} aria-label={m("Amount")}>
-      <div className={styles.checkCircle} aria-hidden>
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
+      <div className={styles.amountRow}>
+        <div className={styles.checkCircle} aria-hidden>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </div>
+        <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
       </div>
-      <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
       {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
-      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}      <p className={styles.heroLine}>{peer}</p>
-      <span className={styles.confirmed}>{t("confirmed")}</span>
+      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
+      {gift ? null : <p className={styles.heroLine}>{peer}</p>}
+      <p className={styles.heroMeta}><span className={styles.confirmed}>{t("confirmed")}</span><time dateTime={receipt.createdAt}>{date}</time></p>
     </section>
-    {gift ? <div className={styles.gift}>
-      <Link href={purposeHref ?? "/causes"} className={styles.giftCard} data-cover={cardCover ? "" : undefined}>
-        {cardCover ? <>
-          <MediaImg className={styles.giftCoverPhoto} src={cardCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
-            sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
-          <span className={styles.giftCoverWash} aria-hidden="true" />
-        </> : null}
-        <span className={styles.giftIcon} aria-hidden><RiHandHeartLine size={20} /></span>
-        <span className={styles.giftTop}>
-          <span className={styles.giftKind}>{cardKindLabel(receipt, locale)}</span>
-          <span className={styles.giftWho}><span className={styles.giftMark} aria-hidden><CategoryMark category={context?.category} /></span><span>{peer}</span></span>
-        </span>
-        <span className={styles.giftRow}>
-          <span className={styles.giftAmount}>{cardAmount}</span>
-          <span className={styles.giftEnd}><time dateTime={receipt.createdAt}>{date}</time><RiArrowRightSLine size={20} aria-hidden /></span>
-        </span>
-      </Link>
-    </div> : null}
     <section className={styles.rows} aria-label={t("receipt")}>
       <div className={styles.route}>
         {incoming ? end("from", otherEnd) : end("from", selfEnd)}
         <span className={styles.routeArrow} aria-hidden><RiArrowDownLine size={14} /></span>
         {incoming ? end("to", selfEnd) : end("to", otherEnd)}
       </div>
-      <div className={styles.row}><span className={styles.label}>{t("date")}</span><time dateTime={receipt.createdAt}>{date}</time></div>
       {split ? <>
-        <div className={styles.row} data-receipt-split="cause"><span className={styles.label}>{t("causeReceives")}</span><span>{splitAmount(split.cause)}</span></div>
-        <div className={styles.row} data-receipt-split="organizer"><span className={styles.label}>{t("organizerFee", { percent: `${split.organizerFeeBps / 100}%` })}</span><span>{splitAmount(split.organizer)}</span></div>
-        <div className={styles.row} data-receipt-split="vault"><span className={styles.label}>{t("vaultFee")}</span><span>{splitAmount(split.vault)}</span></div>
-        <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
+        <div className={`${styles.row} ${styles.split}`} data-receipt-split="cause"><span className={styles.label}>{t("causeReceives")}</span><span>{splitAmount(split.cause)}</span></div>
+        <div className={`${styles.row} ${styles.split}`} data-receipt-split="organizer"><span className={styles.label}>{t("organizerFee", { percent: `${split.organizerFeeBps / 100}%` })}</span><span>{splitAmount(split.organizer)}</span></div>
+        <div className={`${styles.row} ${styles.split}`} data-receipt-split="vault"><span className={styles.label}>{t("vaultFee")}</span><span>{splitAmount(split.vault)}</span></div>
+        <div className={`${styles.row} ${styles.split}`} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
         <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{splitAmount(split.gross)}</span></div>
       </> : null}
       {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
@@ -266,7 +256,6 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     <section className={`${styles.rows} ${styles.links}`}>
       {about ? <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link> : null}
       {!hiddenTipper ? <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
-      <Link className={styles.row} href="/learn">{t("getHelp")}<RiArrowRightSLine size={20} aria-hidden /></Link>
     </section>
     {gift && context ? <ReceiptPosterSheet open={sharing === "poster"} onClose={() => setSharing(null)} onToast={showToast}
       fileName={`salapi-${context.causeVersion ? `v${context.causeVersion}-` : ""}${context.referenceId ?? "cause"}.png`}

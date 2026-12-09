@@ -45,10 +45,11 @@ test("v4 success receipt requires a verified Testnet hash and refreshes the pool
   assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountStroops: result\.amountStroops, amountUsd: result\.amountUsd \}\);\s*setPhase\("done"\)/);
   assert.match(screen, /<VaultContributionReceipt hash=\{done\.hash\} link=\{done\.link\} amountStroops=\{done\.amountStroops\} amountUsd=\{done\.amountUsd\}/);
   assert.match(screen, /vaultBalanceStroops=\{pool\?\.ok \? pool\.status\.balance : null\}/);
-  // The receipt carries the source heading, gift card, rows and a share sheet.
+  // The receipt carries the heading on one card with the vault's piggy bank (owner decision, 9 Dec 2026), the rows and a share sheet.
   assert.match(parts, /You gave \{amount\} to the Disaster Vault/);
   assert.match(parts, /The vault now holds \{amount\}/);
-  assert.match(parts, /<VaultGiftCard amount=\{amountLabel\} \/>/);
+  assert.match(parts, /<img src="\/prototype-ui\/disaster-vault-funded-288\.webp" alt="" width=\{120\} height=\{80\} \/>/);
+  assert.doesNotMatch(parts, /VaultGiftCard|doodle-coins\.png" alt="" \/>\s*<\/div>/, "no second poster and no doodle: the receipt fits one screen");
   assert.match(parts, /<VaultGiftShareSheet amount=\{amountLabel\}/);
   for (const row of ["To", "Amount", "Network", "Status", "Receipt ID"]) assert.match(parts, new RegExp(`label=\\{copy\\("${row}"\\)\\}`));
   assert.match(parts, /formatStroops\(amountStroops\)/, "the receipt keeps the exact stroop amount");
