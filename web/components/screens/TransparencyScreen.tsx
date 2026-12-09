@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowRightSLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiLoader4Line } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
@@ -439,7 +439,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           {isShort
             ? <button type="button" className={`${parts.button} ${parts.primary}`} onClick={addMoney}>{copy("Add money")}<RiArrowRightSLine size={18} aria-hidden="true" /></button>
             : <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} aria-busy={pending || undefined} onClick={contribute}>
-              {pending ? copy("Contributing…") : copy("Contribute")}
+              {pending ? copy("Contributing…") : copy("Contribute")}{pending && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}
             </button>}
         </PinnedBar>
       </div>

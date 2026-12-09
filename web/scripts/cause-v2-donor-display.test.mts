@@ -276,6 +276,21 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
+test("a Confirm in flight is the source busy button: disabled, aria-busy, \"Confirming…\" and a spinner in place", async () => {
+  const answer = deferred<unknown>();
+  const ui = review({ handle: "rina_p", account: { ...stellarAccount(), confirm: () => answer.promise } as unknown as ReturnType<typeof stellarAccount> });
+  let all = await ui.settle();
+  assert.equal(ui.confirmButton(all)?.props["aria-busy"], undefined);
+  assert.ok(!all.some(node => node.props.className === "sl-spin"), "no spinner before the press");
+  void (ui.confirmButton(all)!.props.onClick as () => Promise<void>)();
+  all = await ui.settle();
+  const busy = ui.confirmButton(all)!;
+  assert.equal(busy.props["aria-busy"], true);
+  assert.equal(busy.props.disabled, true);
+  assert.match(text(busy), /Confirming…/);
+  assert.ok(all.some(node => node.props.className === "sl-spin" && node.props["aria-hidden"] === "true"), "the spinner shows while it confirms");
+});
+
 test("while the username lookup answers, Review says it is checking: no Claim link, no flip, and Confirm waits", async () => {
   const lookup = deferred<string | null>();
   const ui = review({ handle: lookup.promise });
