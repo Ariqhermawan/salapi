@@ -377,6 +377,7 @@ test("Create opens empty: it writes into an unstarted draft and offers the newes
 test("Create's open action resumes only a launch in flight and otherwise opens an empty draft", async () => {
   const session = { ok: true, ownerId, username: "ariq" };
   const saves: unknown[][] = [];
+  const scans: unknown[][] = [];
   const open = (latest: unknown, drafts: unknown) => load<typeof import("../app/cause-create-open-actions.ts")>(
     "../app/cause-create-open-actions.ts", {
       "./cause-v1-actions": {
@@ -386,7 +387,7 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
         causeV2SaveDraft: async (...args: unknown[]) => { saves.push(args); return { ok: true, draftId: args[1] ?? "new" }; },
       },
       "@/lib/server/userWallet": { currentUserId: async () => ownerId },
-      "@/lib/server/causeV1Drafts": { readCauseCreateDrafts: async () => drafts },
+      "@/lib/server/causeV1Drafts": { readCauseCreateDrafts: async (...args: unknown[]) => { scans.push(args); return drafts; } },
       "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
     }).causeCreateOpen;
   const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -402,6 +403,8 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
   assert.deepEqual(opened.created, { ok: true, draftId: "empty" });
   assert.deepEqual(opened.unfinished, offer.unfinished);
   assert.equal(saves[0][1], "empty", "the unstarted draft is reused, not a new row on every visit");
+  assert.deepEqual(scans[0], [ownerId, contractId], "the drafts are read on the contract Create opened");
+  assert.equal(saves[0][3], contractId);
   assert.deepEqual(plain(saves[0][2]), { title: "", story: "", category: "", beneficiaryKind: "", beneficiaryName: "", location: "",
     about: "", links: "", payout: "ariq", goalCents: 0, fundingDeadline: "", organizerFeeBps: 0, recurring: true, stages: [] });
 
@@ -416,4 +419,9 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
   assert.match(create, /setUnfinished\(opened\.unfinished \?\? null\)/);
   assert.match(create, /window\.location\.assign\(draftPath\(unfinished\.draftId, 1\)\)\}>\{c\("Continue it"\)\}/);
   assert.doesNotMatch(create, /resumedDraft|startNewCause/);
+  // The organizer's own title goes into the notice as typed, `$` sequences included.
+  const copy = (await import("../lib/i18n/cause-organizer.ts")).causeOrganizerCopy;
+  assert.equal(copy("en")("You have an unfinished cause, “{title}”.", { title: "Need $$ for $& surgery" }),
+    "You have an unfinished cause, “Need $$ for $& surgery”.");
+  assert.equal(copy("id")("You have an unfinished cause, “{title}”.", { title: "$1" }), "Kamu punya galang dana yang belum selesai, “$1”.");
 });

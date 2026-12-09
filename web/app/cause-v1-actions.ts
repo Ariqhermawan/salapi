@@ -15,7 +15,7 @@ import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prep
   preparedContractCallHashAs, prepareContractCallsAs, preparedContractCallsHashAs, submitPreparedContractCallAs,
   submitPreparedContractCallsAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
-  readLatestOwnedCauseV1Draft, readOwnedCauseV1Draft, readSubmittedCauseV1Draft, saveCauseV1Draft,
+  readCauseCreateDrafts, readLatestOwnedCauseV1Draft, readOwnedCauseV1Draft, readSubmittedCauseV1Draft, saveCauseV1Draft,
   savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media,
   publishCauseV1BeneficiaryProofs, readOwnedPublishedCauseV1Metadata,
   saveEditedPublishedCauseV1Metadata, createCauseV1CoverEditTicket,
@@ -1467,15 +1467,25 @@ export async function causeV2CancelPublish(intentId: string) {
  * not offered any more and the wizard starts a new draft (or, for a link that names the old draft, opens the launched
  * cause). Null when there is nothing to resume, or when `contractId` is not this account's USDC deployment.
  */
+/** The Cause v2 draft a plain Create open brings over: a launch in flight first, else the newest started draft. Never an
+ *  empty one, because Create writes its empty form into an unstarted draft on every open (owner decision 9 Dec 2026). */
+async function legacyDraftToResume(ownerId: string, contractId: string) {
+  const latest = await readLatestOwnedCauseV1Draft(ownerId, contractId);
+  if (!latest.ok || !latest.draft || latest.draft.status === "submitted") return latest.ok ? latest.draft : null;
+  const drafts = await readCauseCreateDrafts(ownerId, contractId);
+  if (!drafts.ok || !drafts.unfinished) return null;
+  const draft = await readOwnedCauseV1Draft(ownerId, drafts.unfinished.draftId, contractId);
+  return draft.ok ? draft : null;
+}
+
 async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftId: unknown) {
   try {
     const target = causeV2DeploymentByContract(contractId);
     const legacy = causeDeployment("v2");
     if (!target || !legacy?.contractId || target.key === "v2" || typeof ownerId !== "string"
       || currentCauseDeployment(ownerId).contractId !== target.contractId) return null;
-    const old = draftId === null ? await readLatestOwnedCauseV1Draft(ownerId, legacy.contractId)
-      : await readOwnedCauseV1Draft(ownerId, draftId, legacy.contractId);
-    const found = !old.ok ? null : "draft" in old ? old.draft : old;
+    const found = draftId === null ? await legacyDraftToResume(ownerId, legacy.contractId)
+      : await readOwnedCauseV1Draft(ownerId, draftId, legacy.contractId).then(read => read.ok ? read : null);
     if (!found) return null;
     if (found.status === "submitted") return { ...found, contractId: legacy.contractId, routeKey: legacy.key };
     if (!["draft", "media_uploaded", "prepared", "failed"].includes(String(found.status))) return null;
