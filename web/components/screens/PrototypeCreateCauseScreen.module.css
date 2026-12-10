@@ -304,6 +304,9 @@
 .powered [data-brand-attribution="stellar"] img { height:17px!important; }
 .cta { position:absolute; right:16px; bottom:calc(12px + env(safe-area-inset-bottom,0px)); left:16px; z-index:40; display:grid; grid-template-columns:1fr; gap:6px; height:64px; padding:5px; border:1px solid var(--sl-glass-line); border-radius:32px; background:var(--sl-glass-fill); -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 1px 0 #ffffff29,inset 0 -2px 6px #0e121b17,var(--sl-glass-shadow); }
 .cta :global(.sl-btn) { width:100%; min-width:0; min-height:52px; padding:0 10px; border-radius:999px; }
+/* One line in the 64 px bar: a long label ("Connecting your Salapi wallet…" in Tagalog on a 320 px phone) ends in an
+   ellipsis rather than wrap and grow the button; the screen's status line reads it out whole. */
+.cta :global(.sl-btn) > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 [data-theme="dark"] .progress span { background:#333; }
 [data-theme="dark"] .progress span[data-active] { background:#4d82ff; }
 [data-theme="dark"] .kyc,[data-theme="dark"] .stageBlock { background:#292929; }
@@ -370,6 +373,10 @@
 .kyc button:active:not(:disabled) { scale:.96; }
 .kyc button:disabled { opacity:.45; }
 .kycDone { flex:none; color:#1fc16b; }
+/* The check's note while it is read keeps two lines, as Verify's ("none") and Try again's notes need on a phone, so the
+   Name field below stays put when the answer comes in. ponytail: an approved check (icon, no button) still shrinks
+   the row; drawing that state on the first paint needs the server to read Sumsub. */
+.kyc[data-kyc="loading"] small { min-height:40px; }
 @media (hover:hover) and (pointer:fine) { .kyc button:hover:not(:disabled) { background:var(--sl-surface-alt); } }
 
 /* Step 4: stages, the fee calc and the press feedback of the source controls. */
