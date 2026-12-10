@@ -1,8 +1,8 @@
 import { devices, expect, test, type BrowserContext } from "@playwright/test";
 import { TOKEN, expectGoogleRequest, harness, localTarget, ownButton, sha256 } from "./helpers/google-own-domain";
 
-// Salapi's own Google button (owner guide, Option B) in desktop Safari (WebKit) where Google's script is blocked: the
-// one place besides other desktop browsers where it still opens Google in a popup window. The popup signs in, stores
+// Salapi's own Google button (owner guide, Option B) in desktop Safari (WebKit), which has no account sheet like
+// Chrome's, so the tap opens Google in a popup window, as in other desktop browsers without one. The popup signs in, stores
 // its result (never the token), reports over BroadcastChannel (app documents carry production's COOP, so it is cut off
 // from Sign in as on salapi.app) and closes; Sign in then finishes. iPhone and iPad never use a popup (they go full page,
 // google-signin-own-domain.spec.ts). Everything is mocked (e2e/helpers/google-own-domain); nothing reaches Google or
@@ -13,14 +13,14 @@ test.beforeEach(async ({ baseURL }) => {
   test.skip(!localTarget(baseURL), "The sign-in harness runs only on a local dev or CI server");
 });
 
-/** Google's script blocked (an extension, a filter list): Sign in falls back from the GIS button to its own. */
+/** Sign in at the canonical origin never loads Google's button script; any request for it is refused and recorded. */
 async function blockGis(context: BrowserContext) {
   const blocked: string[] = [];
   await context.route("https://accounts.google.com/gsi/**", route => { blocked.push(route.request().url()); return route.abort(); });
   return blocked;
 }
 
-test("desktop Safari with Google's script blocked: the own button's popup signs in, reports and closes, and Sign in goes on", async ({ page, context, baseURL }) => {
+test("desktop Safari: the own button's popup signs in, reports and closes, and Sign in goes on, with no Google script", async ({ page, context, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
   const blocked = await blockGis(context);
@@ -29,7 +29,7 @@ test("desktop Safari with Google's script blocked: the own button's popup signs 
   await page.goto("/terms");
   await page.goto("/signin?next=%2Flearn");
   await expect(ownButton(page)).toBeEnabled();
-  expect(blocked.some(url => url.includes("/gsi/client"))).toBe(true);
+  expect(blocked).toEqual([]);
 
   const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
   const choose = popup.getByRole("button", { name: "Mock Google: choose account" });

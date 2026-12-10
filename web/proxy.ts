@@ -16,7 +16,9 @@
 // Identity Services button (Sign in, and Home's guest card) also allow exactly the
 // GIS origins Google lists (script, frame, connect, style under
 // accounts.google.com/gsi) and send Cross-Origin-Opener-Policy:
-// same-origin-allow-popups so its popup can report back. Every other page, the
+// same-origin-allow-popups so its popup can report back. Chrome's account sheet
+// behind Salapi's own button (lib/auth/google-sheet) fetches Google's config under
+// accounts.google.com/gsi/ too, through that connect-src entry. Every other page, the
 // admin host, and every page when the variable is unset, keep today's policy.
 // /auth/google/callback (Salapi's own Google button returns there, holding the ID
 // token for a moment) sends the same COOP: arriving from accounts.google.com puts it

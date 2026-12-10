@@ -14,7 +14,7 @@
     "test:home-fit": "node --experimental-strip-types --test scripts/home-fit.test.mts",
     "test:analytics": "node --experimental-strip-types --test scripts/analytics.test.mts",
     "test:signout": "node --experimental-strip-types --test scripts/settings-signout.test.mts",
-    "test:google-signin": "node --experimental-strip-types --test scripts/google-signin.test.mts scripts/google-signin-own-domain.test.mts",
+    "test:google-signin": "node --experimental-strip-types --test scripts/google-signin.test.mts scripts/google-signin-own-domain.test.mts scripts/google-signin-sheet.test.mts",
     "test:profile": "node --experimental-strip-types --test scripts/settings-profile-loading.test.mts scripts/settings-handle.test.mts",
     "test:photo": "node --experimental-strip-types --test scripts/account-photo.test.mts scripts/account-photo-ui.test.mts scripts/account-photo-csp.test.mts scripts/account-photo-read.test.mts scripts/public-account-photo.test.mts scripts/set-organizer-avatar.test.mts scripts/cause-organizer-lookup.test.mts scripts/organizer-trust-summary.test.mts",
     "test:performance": "node --experimental-strip-types --test scripts/navigation-performance.test.mts scripts/read-transport.test.mts scripts/vault-read-performance.test.mts scripts/vault-campaign-history.test.mts scripts/public-campaign-read.test.mts scripts/circles-identity-read.test.mts scripts/section-loading.test.mts scripts/media-performance.test.mts scripts/signed-in-reads.test.mts scripts/server-calls-round3.test.mts scripts/private-cache.test.mts scripts/server-read-thenable.test.mts",
