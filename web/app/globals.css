@@ -424,15 +424,19 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    that fits does not scroll. `:where` keeps this as weak as `.sl-main`, so a screen's own override still wins. */
 .sl-main { padding-bottom:env(safe-area-inset-bottom,0px); }
 :where(.sl-app-frame:has(> .sl-tabbar, [data-dock])) > .sl-main { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
-/* The wave mesh at the top of every screen, Home included (owner, 10 Dec 2026; the source's ariq-review.css
-   `.phone::before` left Home out). Drawn once, here, behind the content, and it stays put while a screen scrolls.
-   Screens leave their ground transparent so it shows; a card, a photo or a sticky bar may still lie over part of it. */
+/* The wave mesh behind every screen, top to bottom, Home included (owner, 10 Dec 2026; the source's ariq-review.css
+   `.phone::before` drew a 320 px band on every screen but Home). Drawn once, here, behind the content. The frame does
+   not scroll, so the mesh stays put while a screen scrolls over it (no background-attachment:fixed). The top is the
+   source's band at full strength; from 320 px down the mesh holds at 35%, fainter, so body text further down keeps
+   its contrast. page-pattern.webp is the band's home-card-pattern.webp with its mirror image under it, so the
+   640 px tile repeats with no break in the lines.
+   Screens leave their ground transparent so it shows; cards, photos, sheets and pinned bars keep their own fill. */
 .sl-app-frame::before {
-  content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
+  content:""; position:absolute; z-index:0; inset:0; pointer-events:none;
   background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  -webkit-mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
   -webkit-mask-composite:source-in;
-  mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
   mask-composite:intersect;
 }
 .sl-app-frame > .sl-main { background:transparent; }
