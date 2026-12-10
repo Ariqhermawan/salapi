@@ -94,8 +94,8 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // The balance figure rolls through the source Money roll; here it is its plain text.
-      if (name === "@/components/wallet/AmountCard") return { Money: ({ value }: { value: string }) => value };
+      // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -183,8 +183,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // The balance figure rolls through the source Money roll; here it is its plain text.
-      if (name === "@/components/wallet/AmountCard") return { Money: ({ value }: { value: string }) => value };
+      // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {
@@ -213,8 +213,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
 }
 
 /** Child components the interactive renderer draws in place, because the card's own figures live in them (PR-12, and the
- *  balance's Money roll since 10 Dec 2026). */
-const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance", "Money"]);
+ *  balance's MoneyFlow since 10 Dec 2026). */
+const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance", "MoneyFlow"]);
 
 function nodes(root: unknown): ElementNode[] {
   if (!root || typeof root !== "object") return [];
