@@ -64,8 +64,17 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   const award = 'href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer"';
   assert.equal(landing.split(award).length - 1, 2, "the chip and the phone eyebrow both link out");
   assert.doesNotMatch(landing, /<a[^>]*aibc\.world[^>]*data-leave/);
+  // Owner, 10 Dec 2026: the Stellar Instawards badge stands beside AIBC's, in the badge row and over the phone's
+  // headline, and opens the announcement on X; Powered by Stellar moves to the bar (from 768 px) or the foot.
+  const insta = 'href="https://x.com/salapiapp/status/2124381294864056560" target="_blank" rel="noopener noreferrer"';
+  assert.equal(landing.split(insta).length - 1, 2, "the chip and the phone eyebrow both link out");
+  assert.doesNotMatch(landing, /<a[^>]*x\.com[^>]*data-leave/);
+  assert.match(landing, /<div class="lp-bar">[\s\S]*<span class="lp-bar-powered">[\s\S]*<div class="lp-lang"/);
+  assert.doesNotMatch(landing, /class="lp-chip lp-(?:powered|docs)"/);
+  assert.match(css, /\.lp-bar-powered \{ display: none; \}\n@media \(min-width: 768px\) \{/);
   // The headline, in four parts so the first word of each line can be dimmed in every language.
-  for (const key of ["headDim1", "headRest1", "headDim2", "headRest2", "lead1", "lead2", "linkCauses", "linkSend", "awardLink"]) {
+  for (const key of ["headDim1", "headRest1", "headDim2", "headRest2", "lead1", "lead2", "linkCauses", "linkSend", "awardLink",
+    "awardShortBefore", "awardShortAfter", "instaBefore", "instaAfter", "instaShortAfter", "instaLink"]) {
     for (const locale of ["en", "id", "tl"]) {
       const block = js.split(`    ${locale}:`)[1].split(/\n    (?:en|id|tl):/)[0];
       assert.match(block, new RegExp(`\\b${key}: "`), `${locale}.${key}`);
@@ -141,6 +150,11 @@ test("a phone or tablet opens the app itself, full screen, and only a computer d
   assert.match(js, /const appHref = \(screen = ""\) => handheld \? withCampaign\(/);
   assert.match(js, /if \(appPage && handheld\) \{ location\.replace\(withCampaign\(appRouteFromHash\(\)\)\); return; \}/);
   assert.match(js, /if \(frame && appPage && !handheld\) \{/);
+  // A tablet (640-1023) has one column and no hand, like a phone (owner, 10 Dec 2026): the hero loads the app and the
+  // hand only from 1024 px, where the phone shows.
+  assert.equal(js.split('window.matchMedia("(min-width: 1024px)")').length - 1, 2);
+  assert.doesNotMatch(js, /min-width: 640px/);
+  assert.match(css, /@media \(min-width: 640px\) and \(max-width: 1023px\) \{\n[^}]*\}\n  \[data-lp='hero'\] \.stage-lp \.device-slot \{ display: none; \}/);
   const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(app, /@media\(min-width:640px\) and \(pointer:fine\) \{\n {2}\.sl-shell-preview \{/);
   assert.match(app, /@media\(max-width:639px\),\(pointer:coarse\) \{\n {2}\.sl-marketing \{ display:none; \}/);
