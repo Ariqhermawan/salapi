@@ -16,6 +16,7 @@ import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
 import { causeTrendStats } from "@/lib/cause-trending";
 import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
+import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { causeCampaignV1Id, CONTRACTS, invokeAs, readContract, sc, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -189,6 +190,10 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
   // The organizer's registered @username, read the way the catalog reads it (beside the publication check, not after
   // it); the wallet stays the identity on failure.
   const usernameRead = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(campaign.config.creator)]).catch(() => null);
+  // Their public photo (lib/public-account-photo.ts) beside it: someone with a published cause is shown by this page, as
+  // the organizer route shows them (lib/server/causeOrganizer.ts). Null on failure: the initials, as before.
+  const creator = campaign.config.creator;
+  const photoRead = readPublicAccountPhotos([creator]).then(({ photos }) => photos.get(creator) ?? null, () => null);
   const publication = await verifiedCauseV2Publication(campaign, contractId);
   if (!publication) return undefined;
   let organizerUsername: string | null = null;
@@ -200,7 +205,7 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
     beneficiaryProofs: causeV2BeneficiaryProofs(publication.metadata.beneficiaryProofs, publication.proofs),
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
-    goalUsdCents: publication.projected.goalUsdCents, organizerUsername };
+    goalUsdCents: publication.projected.goalUsdCents, organizerUsername, organizerPhotoUrl: await photoRead };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */

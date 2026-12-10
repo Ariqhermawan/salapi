@@ -27,13 +27,17 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
 }) {
   const parsed = causeV2RouteId(routeId);
   if (!parsed) notFound();
+  // The dev/CI harness record (null in production) lets E2E drive these real steps, before the pin check [C21];
+  // everything else reads its own pinned deployment on Stellar. That public read starts beside the session's.
+  const harness = causeV2HarnessDetail(parsed.routeId);
+  const route = harness ? null : causeV2Route(parsed.routeId);
+  const detailRead = harness ? Promise.resolve(harness)
+    : route ? publicCauseV2Detail(route.id, { allowUnlisted: true, deployment: route.deployment }) : Promise.resolve(null);
+  // A guest is sent to sign in before it is awaited: it must not be reported as unhandled meanwhile.
+  detailRead.catch(() => {});
   const account = await readAccountWallet();
   if (!account.ok && account.code === "guest")
     redirect(`/signin?${new URLSearchParams({ next: causeV2DonateGatePath(parsed.routeId, step, { amount, tx: transactionHash }) })}`);
-  // The dev/CI harness record (null in production) lets E2E drive these real steps, before the pin check [C21];
-  // everything else reads its own pinned deployment on Stellar.
-  const harness = causeV2HarnessDetail(parsed.routeId);
-  const route = harness ? null : causeV2Route(parsed.routeId);
   // Perf round 4: the screen's first reads (spendable balance, sign-in state, a donation still confirming) start here,
   // beside the cause read, instead of after hydration one after another. The same functions and guards run; each
   // answer streams to the screen, which uses it once in place of its first call. Never in the E2E harness.
@@ -42,7 +46,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
     signedIn: causeV1SignedInState().catch(() => null),
     pending: account.ok ? causeV2ReadPendingOperation(causeV2LinkId(parsed.routeId), "donate").catch(() => null) : null,
   };
-  const result = harness ?? (route ? await publicCauseV2Detail(route.id, { allowUnlisted: true, deployment: route.deployment }) : null);
+  const result = await detailRead;
   if (!result?.ok) notFound();
   // [C1] An archive deployment takes no new gift for this viewer: the page says so instead of offering a form. Only a
   // preview owner or `default` ever sees it (the harness phase cookie drives it in E2E, [C21]); while the rollout is off
