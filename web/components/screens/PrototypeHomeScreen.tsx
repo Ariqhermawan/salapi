@@ -553,13 +553,14 @@ function HomeVaultValue({ balance, exact, loading, fallback }: { balance: string
   const { locale } = useT();
   const { prices } = useMarketPrices();
   // The USDC vault is dollars, exactly (no quote, no "≈"); the XLM vault is a market estimate, as before.
-  if (exact !== null && !loading) return <>{exact}</>;
+  // A re-read that moves the pool rolls the figure (MoneyFlow); the first value, kept or read, is drawn still.
+  if (exact !== null && !loading) return <MoneyFlow value={exact} />;
   const value = balance === null ? null : formatMarketValue(balance, prices, locale);
   // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
   if (loading) return <span className={styles.tileValueLoading} role="status" aria-busy="true" data-home-vault-loading>
     <span className="sr-only">{entryCopy(locale, "Loading vault balance")}</span><span className={`${styles.tileValueSkeleton} sl-skel`} aria-hidden="true" />
   </span>;
-  return <>{value ? `≈ ${value}` : fallback}</>;
+  return value ? <>≈ <MoneyFlow value={value} /></> : <>{fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {

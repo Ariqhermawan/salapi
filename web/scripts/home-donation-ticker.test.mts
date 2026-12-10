@@ -9,7 +9,7 @@ import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { homeCauseHref, homeTickerCauses, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
 import { keepPublicCopy, readPublicCopy } from "../lib/home-public-copy.ts";
-import { markCatalogFresh } from "../lib/catalog-fresh.ts";
+import { catalogFreshQuery, markCatalogFresh } from "../lib/catalog-fresh.ts";
 import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
@@ -280,7 +280,7 @@ test("a v3 gift is USDC, exactly; once the phase is `default` the strip shows no
   assert.equal(render([cause("v2-29", "A water tank")], new Map([["v2-29", [anonymous("1")]]]), { prices: quote(), dollarsOnly: true }), "");
 });
 
-test("after this tab's own confirmed gift, Home's kept causes and LIVE strip from before it are not drawn (owner decision 4)", () => {
+test("after this tab's own confirmed gift, Home still draws its kept copy at once and reads past the warm copies (owner, 10 Dec: A)", () => {
   const store = new Map<string, string>(), session = new Map<string, string>();
   const window = { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } } };
   const sessionStorage = { getItem: (key: string) => session.get(key) ?? null, setItem: (key: string, value: string) => { session.set(key, value); } };
@@ -292,13 +292,12 @@ test("after this tab's own confirmed gift, Home's kept causes and LIVE strip fro
     keepPublicCopy("recent", { ids: "", donations: [] }, at);
     keepPublicCopy("vault", { balance: "225200000", asset: "USDC" }, at);
     markCatalogFresh(sessionStorage, `0a1b2c3d${"e".repeat(56)}`, at + 60_000);
+    // No skeleton after a gift: the copy from before it is drawn, and the read behind it asks past the edge.
     const after = readPublicCopy(at + 2 * 60_000);
-    assert.equal(after.catalog, undefined, "read before the gift");
-    assert.equal(after.recent, undefined, "read before the gift");
-    assert.equal(after.vault?.value.balance, "225200000", "the Vault part is not a catalog read");
-    // The catalog read after the gift (with `&fresh=`) is kept and drawn again.
-    keepPublicCopy("catalog", catalog, at + 90_000);
-    assert.deepEqual(readPublicCopy(at + 2 * 60_000).catalog?.value, catalog);
+    assert.deepEqual(after.catalog?.value, catalog);
+    assert.deepEqual(after.recent?.value, { ids: "", donations: [] });
+    assert.equal(after.vault?.value.balance, "225200000");
+    assert.equal(catalogFreshQuery(sessionStorage, at + 2 * 60_000), "&fresh=0a1b2c3d");
   } finally {
     delete (globalThis as { window?: unknown }).window;
     delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
