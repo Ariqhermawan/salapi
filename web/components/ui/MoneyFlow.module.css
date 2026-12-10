@@ -1,0 +1,7 @@
+/* A money figure (MoneyFlow.tsx): tabular digits that never wrap, as the source Money prints them. */
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* NumberFlow pads its figure by twice its mask height's half above and below, so a rolling digit fades out inside the
+   box (its own `round(nearest, var(--number-flow-mask-height, .25em) / 2, 1px)`, on the number and on each digit).
+   The same negative margin keeps the line exactly as tall as plain text and the digits on the text's baseline, so the
+   big amount lies over its input and nothing under a figure moves. */
+.flow { margin-block: calc(-2 * round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px)); }

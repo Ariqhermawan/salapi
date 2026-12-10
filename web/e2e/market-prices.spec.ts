@@ -214,7 +214,9 @@ test.describe("USDC on Home (PR-12), isolated browser QA", () => {
     await page.setViewportSize({ width: 393, height: 852 });
     const fixture = await setup(page, () => quote(Date.now()), usdcWallet);
     const { wallet, estimate } = await openHome(page, { estimateLine: false });
-    await expect(estimate).toHaveText("100.00");
+    // The figure is MoneyFlow (@number-flow/react): its whole text is its accessible name, while its shadow DOM holds
+    // 0-9 for each digit that can roll, so the text Playwright gathers is not the figure.
+    await expect(estimate.getByRole("img", { name: "100.00", exact: true })).toBeVisible();
     await expect(estimate).toHaveAttribute("data-balance-asset", "USDC");
     const fee = wallet.locator("[data-home-fee-line]");
     // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the second line names the asset, not a fee balance.
@@ -229,7 +231,7 @@ test.describe("USDC on Home (PR-12), isolated browser QA", () => {
     await wallet.getByRole("button", { name: "Balance shown in USDC. Change", exact: true }).click();
     await page.getByRole("radio", { name: /PHP · Philippine Peso/ }).click();
     // 100 USDC × ₱55.9888 per USDC: an estimate, so marked ≈; the exact USDC moves to the second line.
-    await expect(estimate).toHaveText("≈ ₱5,598.88");
+    await expect(estimate.getByRole("img", { name: "≈ ₱5,598.88", exact: true })).toBeVisible();
     await expect(fee).toHaveText("100.00 USDC");
     await expectCardFits(page, wallet);
     expect(fixture.calls.walletFailuresVerified).toBe(1);
