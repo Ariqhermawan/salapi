@@ -49,7 +49,9 @@ test("the landing reads its figures from the public route and never ships sample
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   assert.match(route, /readLandingStats/);
   assert.match(route, /every\(value => value === null\)[^]*status: 503[^]*no-store/);
-  assert.match(route, /s-maxage=300/);
+  // Live within about a minute (owner, 10 Dec 2026): the landing reads every 30 s, the edge and the server keep 30 s.
+  assert.match(route, /max-age=0, s-maxage=30, stale-while-revalidate=60/);
+  assert.match(server, /const FRESH_MS = 30_000;/);
   // Both catalogs, as "See all" lists them (browse scope); the catalogs themselves leave unlisted causes out.
   assert.match(server, /publicCauseV1Catalog\(before, true\)/);
   assert.match(server, /publicCauseV2Catalog\(offset, true, deployment\)/);
@@ -83,7 +85,15 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   assert.equal(usdFigure("20000000"), "$2");
   assert.equal(usdFigure("125000000"), "$12.50");
   assert.equal(usdFigure("12345670000000"), "$1,234,567");
-  assert.match(js, /raised: volume !== null \? usdFigure\(volume\)\n\s+: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFigure\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
+  // number-flow rolls the same dollars, truncated the same way, formatted by the page's locale.
+  const usdFlow = new Function("usdFigure", `${js.match(/function usdFlow\(units\) \{[^]*?\n {2}\}/)![0]} return usdFlow;`)(usdFigure) as
+    (units: string) => { text: string; value: string; format: Intl.NumberFormatOptions; prefix: string };
+  for (const units of ["20000000", "125000000", "611100000", "611190000", "12345670000000"]) {
+    const flow = usdFlow(units);
+    assert.equal(flow.prefix + new Intl.NumberFormat("en-US", flow.format).format(flow.value as unknown as number), usdFigure(units), units);
+    assert.equal(flow.text, usdFigure(units));
+  }
+  assert.match(js, /raised: volume !== null \? usdFlow\(volume\)\n\s+: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFlow\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
 });
 
 // Real encodings from Horizon Testnet (10 Dec 2026): the Circle USDC SAC, the native XLM SAC, the v3 cause contract.
