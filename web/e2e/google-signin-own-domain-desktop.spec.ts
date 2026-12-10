@@ -1,5 +1,5 @@
-import { devices, expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT_ID, TOKEN, expectGoogleRequest, harness, localTarget, ownButton, sha256, watchTabs } from "./helpers/google-own-domain";
+import { devices, expect, test } from "@playwright/test";
+import { CLIENT_ID, SHEET_AGAIN, SHEET_PAGE, SHEET_TOKEN, TOKEN, chromeSheet, expectGoogleRequest, harness, localTarget, ownButton, sha256, sheetButton, watchTabs } from "./helpers/google-own-domain";
 
 // Salapi's own Google button on desktop Chrome (owner guide sections 8 and 8b). With Chrome's account sheet (FedCM)
 // the tap asks Chrome for an ID token and Sign in finishes on the page; without it, or after the sheet was closed twice
@@ -11,38 +11,6 @@ test.use({ ...devices["Desktop Chrome"], serviceWorkers: "block" });
 test.beforeEach(async ({ baseURL }) => {
   test.skip(!localTarget(baseURL), "The sign-in harness runs only on a local dev or CI server");
 });
-
-/** A JWT-shaped token: the sheet passes nothing else on. */
-const SHEET_TOKEN = "mock-sheet.id-token.for-own-domain-e2e";
-type SheetCall = { context: string; mode: string; mediation: string; providers: { configURL: string; clientId: string; nonce: string; params: Record<string, string> }[] };
-
-/**
- * Chrome's sheet as Sign in sees it: FedCM with active mode, answering each request in turn with a token or a close
- * (Chrome's NetworkError). Requests and errors sent to window.reportError (the page error log) are recorded here, so
- * they survive the page leaving for the destination. Each document gets the same answers from the start.
- */
-async function chromeSheet(context: BrowserContext, answers: string[]) {
-  const log = { calls: [] as SheetCall[], reported: [] as string[] };
-  await context.exposeBinding("__e2eSheet", (_source, kind: "call" | "report", value: string) => {
-    if (kind === "call") log.calls.push(JSON.parse(value)); else log.reported.push(value);
-  });
-  await context.addInitScript((queue: string[]) => {
-    const send = (window as unknown as { __e2eSheet(kind: string, value: string): Promise<void> }).__e2eSheet;
-    window.reportError = (error: unknown) => { void send("report", error instanceof Error ? error.message : String(error)); };
-    Object.defineProperty(navigator.credentials, "get", { configurable: true, value(options: { mediation?: string; identity?: { mode?: string; providers?: unknown[] } }) {
-      const identity = options?.identity;
-      void identity?.mode; // Chrome reads it where it supports active mode.
-      if (!identity?.providers) return Promise.reject(new TypeError("providers required"));
-      void send("call", JSON.stringify({ ...identity, mediation: options.mediation }));
-      const answer = queue.shift() ?? "close";
-      return answer === "close" ? Promise.reject(new DOMException("The user closed the sheet", "NetworkError")) : Promise.resolve({ token: answer });
-    } });
-  }, answers);
-  return log;
-}
-const sheetButton = (page: Page) => page.locator('[data-google-signin="sheet"]').getByRole("button", { name: "Continue with Google" });
-const AGAIN = "Google's account list closed. Tap Continue with Google to choose an account again.";
-const PAGE = "Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.";
 
 test("desktop Chrome: Chrome's account sheet signs in on the page and lands on the destination, with no popup and no Google script", async ({ page, context, baseURL }) => {
   const origin = new URL(baseURL!).origin;
@@ -88,12 +56,12 @@ test("desktop Chrome: a closed sheet is offered once more, a second close sends 
   await page.goto("/signin?next=%2Flearn");
 
   await sheetButton(page).click();
-  await expect(page.getByRole("status").filter({ hasText: AGAIN })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: SHEET_AGAIN })).toBeVisible();
   await expect(sheetButton(page)).toBeEnabled();
   await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0); // No red message for a close.
 
   await sheetButton(page).click();
-  await expect(page.getByRole("status").filter({ hasText: PAGE })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: SHEET_PAGE })).toBeVisible();
   expect(sheet.calls).toHaveLength(2);
   expect(sheet.calls[1].providers[0].nonce).not.toBe(sheet.calls[0].providers[0].nonce);
   expect(sheet.reported).toEqual([]);
@@ -101,7 +69,7 @@ test("desktop Chrome: a closed sheet is offered once more, a second close sends 
   // The third tap opens Google's page (Option B) in the same tap.
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
   expectGoogleRequest(popup.url(), origin);
-  await expect(page.getByRole("status").filter({ hasText: PAGE })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: SHEET_PAGE })).toHaveCount(0);
   const closed = popup.waitForEvent("close");
   await popup.getByRole("button", { name: "Mock Google: choose account" }).click();
   await closed;
@@ -118,7 +86,7 @@ test("desktop Chrome: a sheet that fails is reported by name and the next tap op
   const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
   await page.goto("/signin");
   await sheetButton(page).click();
-  await expect(page.getByRole("status").filter({ hasText: PAGE })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: SHEET_PAGE })).toBeVisible();
   expect(sheet.reported).toEqual(["Google sign-in sheet failed: token:EmptyToken"]);
   expect(mocks.tokens).toEqual([]);
   expect(mocks.actions).toEqual([]);
