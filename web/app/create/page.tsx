@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCauseScreen";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -12,7 +11,10 @@ type CreateQuery = { kind?: string; version?: string; category?: string; draft?:
 export default async function CreateCausePage({ searchParams }: { searchParams: Promise<CreateQuery> }) {
   const query = await searchParams;
   const { kind, version: versionValue, category } = query;
-  if (isLocalPreview) return <Suspense fallback={null}><PrototypeCreateCauseScreen initialCategory={category} /></Suspense>;
+  // No Suspense around the screen: this page is rendered per request (it reads searchParams), so useSearchParams needs
+  // none, and its empty fallback showed a blank screen while Create's code loaded on a tab tap (owner's recording,
+  // 10 Dec 2026). Without it the screen before stays until Create is ready, and Create rises in as it is pushed.
+  if (isLocalPreview) return <PrototypeCreateCauseScreen initialCategory={category} />;
   // New Cause v1 donations are closed, so a new v1 cause could never be given to: the legacy v1 wizard (and a v1
   // draft's return link) opens the Cause v2 wizard instead. A v1 draft id means nothing to v2, so it is dropped.
   if (versionValue === "v1") {
@@ -32,6 +34,6 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   const ownerId = "ownerId" in wallet && typeof wallet.ownerId === "string" ? wallet.ownerId : null;
   try { deployment = currentCauseDeployment(ownerId); } catch { deployment = null; }
   const contractId = deployment?.contractId ?? null;
-  return <Suspense fallback={null}><PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
-    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"} /></Suspense>;
+  return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
+    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"} />;
 }

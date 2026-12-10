@@ -322,6 +322,13 @@
 .stepBody[data-enter="back"] { animation:enterBack 280ms cubic-bezier(.32,.72,0,1) backwards; }
 @keyframes enterForward { from { opacity:0; transform:translateX(16px); } }
 @keyframes enterBack { from { opacity:0; transform:translateX(-16px); } }
+/* react-bits BlurText, in CSS (owner, 10 Dec 2026: only real changes): the step's number and name, and a category just
+   picked, come in out of a light blur. Not on the first paint: the step copy only after Continue or Back, the
+   category only after a tap in the grid. */
+.stepCopy[data-enter] > *,.categoryValue[data-picked] { animation:blurIn 240ms cubic-bezier(.23,1,.32,1) backwards; }
+.stepCopy[data-enter] > strong { animation-delay:40ms; }
+@keyframes blurIn { from { opacity:0; filter:blur(4px); translate:0 4px; } }
+.fieldHint { transition:color 150ms ease-out; }
 .progress span[data-active] { background:var(--sl-fill); }
 .progress span::after { position:absolute; inset:0; border-radius:inherit; background:#335cff; content:""; transform:scaleX(0); transform-origin:left; transition:transform 300ms cubic-bezier(.65,0,.35,1); }
 .progress span[data-active]::after { transform:scaleX(1); }
@@ -421,7 +428,7 @@
 .organizer :global(.sl-cause-title) { font-weight:600; }
 .sheet > button:last-child { transition:scale 150ms ease-out; }
 .sheet > button:last-child:active { scale:.96; }
-@media (prefers-reduced-motion:reduce) { .stepBody[data-enter],.categoryMenu { animation:none; } .progress span::after,.categoryCell,.categoryTrigger,.addStage,.causeType { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .stepBody[data-enter],.categoryMenu,.stepCopy[data-enter] > *,.categoryValue[data-picked] { animation:none; } .progress span::after,.categoryCell,.categoryTrigger,.addStage,.causeType,.fieldHint { transition:none; } }
 .sessionNotice { display:grid; gap:12px; margin:0 0 12px; padding:16px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .sessionNotice p { margin:0; color:var(--sl-ink); font-size:16px; letter-spacing:-.011em; line-height:24px; }
 .sessionNotice button { justify-self:start; min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#476cff1a; color:var(--sl-primary); font:inherit; font-size:15px; font-weight:500; transition:transform 150ms ease-out; }
