@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import Image from "next/image";
+import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
 import { RiGroupLine } from "@remixicon/react";
@@ -181,7 +181,7 @@ function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
         <ul className={styles.totalRows}>
           {causes.map(({ card, href, raised, asset, finished }) => <li key={card.id}>
             <Link href={href} onClick={onClose}>
-              {card.image ? <Image src={card.image} width={40} height={40} alt="" unoptimized />
+              {card.image ? <MediaImage src={card.image} width={40} height={40} alt="" />
                 : <span className={styles.thumbnail} aria-hidden="true"><ImageSquare size={18} /></span>}
               <span className={styles.totalRowCopy}><strong className="sl-cause-title">{card.title}</strong><small>{finished ? c("Completed") : c("Running")}</small></span>
               <span className={styles.totalAmount}>{format(raised, asset)}</span>

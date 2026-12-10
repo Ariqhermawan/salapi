@@ -26,6 +26,7 @@ test("only https photos in the configured project's public Storage are optimized
     "https://other.supabase.co/storage/v1/object/public/x/y.jpg",          // another project
     `${ORIGIN}/storage/v1/object/sign/x/y.jpg?token=abc`,                  // a signed (private) object
     `${ORIGIN}/rest/v1/whatever`,                                          // not Storage
+    `${COVER}?v=2`,                                                        // a query: next.config's pattern has search ""
     "blob:https://salapi.app/123", "data:image/png;base64,AAAA", "", null, undefined,
   ]) assert.equal(isOptimizableMedia(other, ORIGIN), false, String(other));
   assert.equal(isOptimizableMedia(COVER, null), false, "no configured origin, nothing is rewritten");
@@ -75,6 +76,33 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(cause\.image\) && failed !== cause\.image\)/);
   assert.match(cards, /unoptimized=\{!optimize\}/);
+});
+
+test("no screen downloads a public Storage photo at its upload size (Supabase egress, 3 and 9 Dec 2026)", () => {
+  // Cached egress hit 12.71 GB on 3 Dec and 27.14 GB on 9 Dec, almost all of it cause photos fetched whole from
+  // Supabase. Every photo that can be in the public bucket goes through the optimizer, with a fallback to the original.
+  const image = source("../components/ui/MediaImage.tsx");
+  assert.match(image, /const optimize = isOptimizableMedia\(src\) && failed !== src;/);
+  assert.match(image, /unoptimized=\{!optimize\}/);
+  assert.match(image, /if \(optimize\) setFailed\(src\); else onError\?\.\(event\);/, "only a failed original reaches onError");
+  for (const [file, pattern, count] of [
+    ["../components/screens/CauseV1DetailScreen.tsx", /<MediaImage [^>]*src=\{(?:photo\.url|hero|proof\.url)\}/g, 5],
+    ["../components/screens/CauseV1DonationScreen.tsx", /<MediaImage src=\{cover\}/g, 2],
+    ["../components/D4CampaignGallery.tsx", /<MediaImage [^>]*src=\{(?:selectedPhoto|photo)\.src\}/g, 2],
+    ["../components/screens/OrganizerProfileScreen.tsx", /<MediaImage src=\{card\.image\}/g, 1],
+    ["../components/cause/CauseParts.tsx", /<MediaImg src=\{src\}/g, 1],
+    ["../components/cause/CauseActivityFeed.tsx", /<MediaImg key=\{item\.url\} src=\{item\.url\}/g, 1],
+    ["../components/screens/TransparencyScreen.tsx", /<MediaImg src=\{(?:item\.url|featured\.media\[photoIndex\]\.url)\}/g, 2],
+    ["../components/screens/CauseCreateLiveScreen.tsx", /<MediaImg src=\{coverSrc\}/g, 1],
+    ["../components/screens/PrototypeCreateCauseScreen.tsx", /<MediaImg src=\{(?:file\.url|photo\.url|photos\[effectiveMainPhotoIndex\]\.url)\}/g, 3],
+  ] as const) {
+    const text = source(file);
+    assert.equal(text.match(pattern)?.length ?? 0, count, file);
+    // A remaining `unoptimized` is only for a same-origin asset or a local preview (blob) URL.
+    for (const line of text.split("\n").filter(line => /\bunoptimized\b/.test(line)))
+      assert.match(line, /src="\/|src=\{src\} alt=\{`\$\{copy\.photo\}/, `${file}: ${line.trim()}`);
+    assert.doesNotMatch(text, /<img [^>]*src=\{(?:src|item\.url|coverSrc|featured\.media\[photoIndex\]\.url|photo\.url|file\.url)\}/, file);
+  }
 });
 
 test("Home's Disaster Vault tile draws a small copy of the vault art, not the 1080 px poster", () => {

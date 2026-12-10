@@ -169,6 +169,7 @@ function componentHarness(locale: typeof LOCALES[number], state: Partial<HookSta
       if (dependency === "react") return { ...React, useEffect: () => {}, useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; }, useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); } };
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; onError?: () => void }) => React.createElement("img", { src: props.src, alt: props.alt }) };
+      if (dependency === "@/components/ui/MediaImage") return { __esModule: true, default: (props: { src: string; alt: string }) => React.createElement("img", { src: props.src, alt: props.alt }) };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (dependency === "@/lib/i18n/campaign-gallery") return { campaignGalleryCopy };
       if (dependency === "@/lib/campaign-media") return helpers;
@@ -237,6 +238,7 @@ function editorHarness() {
       };
       if (dependency === "react/jsx-runtime") return jsxRuntime;
       if (dependency === "next/image") return { __esModule: true, default: "img" };
+      if (dependency === "@/components/ui/MediaImage") return { __esModule: true, default: "img" };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
       if (dependency === "@/lib/i18n/campaign-gallery") return { campaignGalleryCopy };
       if (dependency === "@/lib/campaign-media") return helpers;

@@ -29,7 +29,8 @@ export function isOptimizableMedia(src: string | null | undefined, origin = publ
   if (!src || !origin) return false;
   try {
     const url = new URL(src);
-    return url.origin === origin && url.pathname.startsWith(PUBLIC_MEDIA_PATH) && !url.username && !url.password;
+    // No query string: next.config's remotePattern has `search: ""`, so the optimizer would refuse it.
+    return url.origin === origin && url.pathname.startsWith(PUBLIC_MEDIA_PATH) && !url.search && !url.username && !url.password;
   } catch { return false; }
 }
 
