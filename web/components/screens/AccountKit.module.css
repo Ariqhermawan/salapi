@@ -102,6 +102,3 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .screen :is(button, a, summary, select):focus-visible, .sheet :is(button, a):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .back, .navRow, .btn, .sheet, .sheetOverlay, .toast { transition: none !important; }
-}

@@ -82,7 +82,6 @@
   .checkRow small { font-size: 12px; }
   .notConnected { margin-left: 0; margin-top: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .screen *, .screen *::before, .screen *::after { transition-duration: .01ms !important; } }
 
 /* Verify63 parity: "What you send" before the provider step, and the Tier ladder row on every result. */
 .sent { margin: 0 0 12px; padding: 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
@@ -99,7 +98,6 @@
 .tierCopy { display: grid; flex: 1; min-width: 0; }
 .tierCopy strong { font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .tierCopy small { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-@media (prefers-reduced-motion: reduce) { .tierRow { transition: none; } }
 /* Hover only where a pointer hovers (DESIGN.md "Motion"); a tap on a phone would leave it on. */
 @media (hover: hover) and (pointer: fine) {
   .back:hover { background: var(--sl-surface); }

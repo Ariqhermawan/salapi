@@ -159,4 +159,3 @@
 .feedAmount { display:grid; flex:none; justify-items:end; color:#1daf61; font-size:16px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
 .feedAmount small { color:var(--sl-soft); font-size:12px; font-weight:400; line-height:16px; }
 .screen > .primaryButton,.screen > .dangerButton { margin-top:4px; }
-@media (prefers-reduced-motion:reduce) { .emptyPrimary,.emptySecondary,.iconButton,.navRow,.tabs button,.editRow,.switch,.switch::after,.primaryButton,.secondaryButton,.tintButton,.dangerButton,.coverAdd { transition:none; } }

@@ -17,7 +17,7 @@
 .tile:active{transform:translateY(1px)}
 @media(hover:hover){.tile:hover{border-color:#86aceb;box-shadow:0 5px 13px -10px #173b6640}.tile:hover .art{transform:translate(-2px,-2px) rotate(-3deg);opacity:.36}}
 @container(max-width:350px){.picker{gap:7px}.tile{padding:13px 9px 10px;min-height:93px;border-radius:14px}.label{font-size:11px}.art{right:-21px;width:106px}.tile[data-category=all]{min-height:62px}}
-@media(prefers-reduced-motion:reduce){.tile,.art{transition:none}.tile:active,.tile:hover .art{transform:none}}
+@media(prefers-reduced-motion:reduce){.tile:active,.tile:hover .art{transform:none}}
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .tile { border-color: var(--sl-line); background-color: var(--sl-tint); color: var(--sl-ink); }

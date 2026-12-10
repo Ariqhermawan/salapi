@@ -86,4 +86,3 @@
   .footer { margin-top: 8px; }
 }
 @media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: var(--sl-surface-alt); } .tint:hover:not(:disabled) { background: #476cff26; } }
-@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .spinner { animation: none; } }

@@ -134,7 +134,3 @@
   .option:hover:not([aria-checked="true"]) { border-color: var(--sl-disabled); }
   .link:hover { text-decoration: underline; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .back, .option, .btn, .input { transition: none; }
-  .spinner { animation: none; }
-}

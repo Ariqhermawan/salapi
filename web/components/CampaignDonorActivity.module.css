@@ -77,7 +77,6 @@
   .amount { font-size: 15px; }
   .feed .comment { font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) { .detailsAction svg { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .feed { border-color: var(--sl-line); color: var(--sl-ink); }

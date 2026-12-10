@@ -110,7 +110,6 @@
   .overview { padding:12px; }
   .overview h2 { font-size:21px; }
 }
-@media (prefers-reduced-motion:reduce) { .header > a { transition:none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .overview > p { color: var(--sl-sub); }

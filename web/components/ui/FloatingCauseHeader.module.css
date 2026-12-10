@@ -78,6 +78,3 @@
 .pageTitle[data-step="1"] { font-size: 22px; line-height: 28px; }
 .pageTitle[data-step="2"] { font-size: 20px; line-height: 28px; }
 .pageTitle[data-title-in-bar] { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .header::before, .barTitle, .pageTitle { transition: none; }
-}

@@ -37,4 +37,3 @@
 .posterActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .posterActions > button:only-child { grid-column: 1 / -1; }
 .qrSource { position: absolute; top: 0; left: -10000px; width: 680px; height: 680px; overflow: hidden; visibility: hidden; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .copy { transition: none; } }

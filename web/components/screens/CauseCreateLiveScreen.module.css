@@ -50,4 +50,3 @@
 .secondary { border-color:var(--sl-line); background:var(--sl-surface); color:var(--sl-sub); }
 .primary:active,.secondary:active { scale:.96; }
 @media (hover:hover) and (pointer:fine) { .secondary:hover { background:var(--sl-surface-alt); } }
-@media (prefers-reduced-motion:reduce) { .card,.copyValue,.editLink,.primary,.secondary { transition:none; } }
