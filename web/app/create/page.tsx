@@ -2,9 +2,14 @@ import { redirect } from "next/navigation";
 import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCauseScreen";
 import { isLocalPreview } from "@/lib/local-preview";
 import { currentCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { readCauseKycOnServer } from "@/lib/server/causeKyc";
+import { readOwnedCauseV1Draft } from "@/lib/server/causeV1Drafts";
+import { harnessCreateStart } from "@/lib/server/e2eHarness";
 import { requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 
 export const metadata = { title: "Create a cause · Salapi", description: "Create a one-time or staged cause on Stellar Testnet." };
+
+const START_READ_MS = 2_500;
 
 type CreateQuery = { kind?: string; version?: string; category?: string; draft?: string; step?: string };
 
@@ -34,6 +39,28 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   const ownerId = "ownerId" in wallet && typeof wallet.ownerId === "string" ? wallet.ownerId : null;
   try { deployment = currentCauseDeployment(ownerId); } catch { deployment = null; }
   const contractId = deployment?.contractId ?? null;
+  const start = harnessCreateStart(query.draft) ?? await createStart(wallet, contractId, query);
   return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
-    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"} />;
+    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"}
+    initialDraft={start.draft} initialKyc={start.kyc} />;
+}
+
+/**
+ * A link that opens a started draft (Continue draft, or the way back from the identity check on step 2) is drawn whole
+ * on the first paint: its saved values and, on steps 2 to 5, the identity check. Filled in after the session action
+ * answered, they moved the fields below them (owner report, 10 Dec 2026). Reads only: a Cause v2 (XLM) draft that has
+ * to be copied to this account's deployment, a launched cause and anything unreadable are left to the action, as before.
+ * A read slower than START_READ_MS gives up the first paint, not the page: the action fills the draft in, as before.
+ */
+async function createStart(wallet: Awaited<ReturnType<typeof requireOrganizerSession>>, contractId: string | null, query: CreateQuery) {
+  const none = { draft: null, kyc: null };
+  if (!wallet.ok || !contractId || typeof query.draft !== "string" || !query.draft) return none;
+  const step = Number(query.step);
+  const reads = Promise.all([
+    readOwnedCauseV1Draft(wallet.ownerId, query.draft, contractId),
+    Number.isInteger(step) && step >= 2 && step <= 5 ? readCauseKycOnServer(wallet) : null,
+  ]).then(([draft, kyc]) => ({ draft: draft.ok && draft.status !== "published" ? draft : null, kyc }), () => none);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof none>(resolve => { timer = setTimeout(() => resolve(none), START_READ_MS); });
+  try { return await Promise.race([reads, late]); } finally { clearTimeout(timer); }
 }

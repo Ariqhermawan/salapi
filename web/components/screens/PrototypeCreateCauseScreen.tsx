@@ -131,6 +131,59 @@ const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
 const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () => ({ title: "", amountCents: null, dueDate: "" }));
+type SavedDraft = Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }>;
+const instant = (value: unknown) => {
+  const date = typeof value === "string" && value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+};
+const timeOfDay = (date: Date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+const withDueDates = (stages: StageDraft[], dues: Array<Date | null>) =>
+  stages.map((stage, index) => { const due = dues[index]; return due && !stage.dueDate ? { ...stage, dueDate: isoDay(due) } : stage; });
+
+/** A saved draft as the form shows it: the page's server read draws it on the first paint, the open action fills it in
+ *  otherwise. Its end and stage dates stay instants, turned into the phone's own day only once the page is in the
+ *  browser (server UTC and phone can sit on different days, React #418). */
+function savedDraftForm(saved: SavedDraft) {
+  const form = saved.formData && typeof saved.formData === "object" ? saved.formData as Record<string, unknown> : {};
+  const text = (key: string) => typeof form[key] === "string" ? form[key] as string : undefined;
+  const photos = Array.isArray(saved.publicMedia) ? saved.publicMedia.flatMap((value, index) => {
+    const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    if (typeof file.url !== "string" || (file.type !== "image" && file.type !== "video")) return [];
+    return [{ name: `${file.type === "image" ? "Cause photo" : "Cause video"} ${index + 1}`, url: file.url, kind: file.type, file: undefined } as Photo];
+  }) : [];
+  const cover = (Array.isArray(saved.publicMedia) ? saved.publicMedia : [])
+    .find(value => value && typeof value === "object" && (value as Record<string, unknown>).cover === true) as Record<string, unknown> | undefined;
+  const savedStages = Array.isArray(form.stages)
+    ? form.stages.map(value => value && typeof value === "object" ? value as Record<string, unknown> : {}) : undefined;
+  const stages = savedStages?.map((stage, index): StageDraft => {
+    const amountCents = typeof stage.amountCents === "number" && stage.amountCents > 0 ? stage.amountCents : null;
+    return { title: typeof stage.title === "string" ? stage.title : `Stage ${index + 1}`, amountCents,
+      amountText: amountCents === null ? "" : (amountCents / 100).toFixed(2), dueDate: "" };
+  });
+  const beneficiaryKind = text("beneficiaryKind");
+  const savedKey: unknown = "routeKey" in saved ? saved.routeKey : undefined;
+  const routeKey: "v2" | "v3" | undefined = savedKey === "v2" || savedKey === "v3" ? savedKey : undefined;
+  return {
+    routeKey,
+    title: text("title"), story: text("story"), category: text("category") || undefined,
+    beneficiaryKind: beneficiaryKind === undefined ? undefined : beneficiaryKindOf(beneficiaryKind),
+    beneficiaryName: text("beneficiaryName"), location: text("location"), about: text("about"), links: text("links"),
+    goal: typeof form.goalCents === "number" && form.goalCents > 0 ? (form.goalCents / 100).toFixed(2) : undefined,
+    deadline: instant(form.fundingDeadline),
+    fee: typeof form.organizerFeeBps === "number" ? form.organizerFeeBps / 100 : undefined,
+    recurring: typeof form.recurring === "boolean" ? form.recurring : undefined,
+    stages, stageDues: savedStages?.map(stage => instant(stage.dueAt)) ?? [],
+    photos, mainPhotoUrl: typeof cover?.url === "string" ? cover.url : photos.find(photo => photo.kind === "image")?.url ?? null,
+    proofFiles: Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
+      const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      return typeof file.url === "string" ? [{ name: `Beneficiary proof ${index + 1}`, url: file.url,
+        kind: typeof file.mimeType === "string" && file.mimeType.startsWith("video/") ? "video" as const : "image" as const }] : [];
+    }) : [],
+    mediaReady: typeof saved.status === "string" && ["media_uploaded", "prepared", "submitted", "failed", "published"].includes(saved.status),
+    pending: saved.status === "submitted",
+    transactionLink: typeof saved.transactionHash === "string" ? `https://stellar.expert/explorer/testnet/tx/${saved.transactionHash}` : "",
+  };
+}
 
 function CategoryArt({ name, size = 20 }: { name: string; size?: number }) {
   const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, name) ? PROTOTYPE_CATEGORY_ASSETS[name] : undefined;
@@ -318,9 +371,12 @@ const GUEST_SESSION_ERROR = "Sign in to start a cause.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
-  deploymentKey = "v2" }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
+  deploymentKey = "v2", initialDraft = null, initialKyc = null }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
   /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM) or `v3` (USDC). Every action names its contract. */
-  deploymentKey?: "v2" | "v3" } = {}) {
+  deploymentKey?: "v2" | "v3";
+  /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
+   *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
+  initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useT();
@@ -349,7 +405,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [recurringSetup] = useState(() => recurringCampaignPreviewSetup(previewQuery));
   const requestedDraftId = searchParams.get("draft") ?? searchParams.get("draftId") ?? "";
   const back = useGoBack("/");
+  const [restored] = useState(() => initialDraft ? savedDraftForm(initialDraft) : null);
+  const drawnDraftId = initialDraft?.draftId ?? null;
   const [step, setStep] = useState(() => {
+    if (restored?.pending) return 5;
     const requestedStep = Number(searchParams.get("step"));
     return Number.isInteger(requestedStep) && requestedStep >= 1 && requestedStep <= 5
       ? requestedStep : recurringSetup?.step ?? 1;
@@ -357,38 +416,44 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [enter, setEnter] = useState<"forward" | "back" | undefined>(undefined);
   // "Edit" on the review opens one step; that step then saves straight back to the review (source `fromReview`).
   const [fromReview, setFromReview] = useState(false);
-  const [title, setTitle] = useState(live ? "" : "A library for our barangay");
-  const [story, setStory] = useState(live ? "" : "Our barangay kids need a quiet place to read after school. Funds buy shelves, books and lights.");
+  const [title, setTitle] = useState(restored?.title ?? (live ? "" : "A library for our barangay"));
+  const [story, setStory] = useState(restored?.story ?? (live ? "" : "Our barangay kids need a quiet place to read after school. Funds buy shelves, books and lights."));
   const startCategory = () => {
     const requested = initialCategory ?? searchParams.get("category");
     return CATEGORIES.includes(requested ?? "") ? requested! : "Community";
   };
-  const [category, setCategory] = useState(startCategory);
-  const [beneficiaryKind, setBeneficiaryKind] = useState<BeneficiaryKind | "">("");
+  const [category, setCategory] = useState(() => restored?.category ?? startCategory());
+  const [beneficiaryKind, setBeneficiaryKind] = useState<BeneficiaryKind | "">(restored?.beneficiaryKind ?? "");
   // Create opens empty; the account's newest started draft is offered on it as "Continue" (owner decision 9 Dec 2026).
   const [unfinished, setUnfinished] = useState<CauseCreateUnfinished | null>(null);
-  const [beneficiaryName, setBeneficiaryName] = useState(live ? "" : "Barangay San Roque reading room");
-  const [location, setLocation] = useState(live ? "" : "Quezon City, PH");
-  const [about, setAbout] = useState(live ? "" : "Forty children use the hall after school. I volunteer there on weekends.");
-  const [links, setLinks] = useState("");
+  const [beneficiaryName, setBeneficiaryName] = useState(restored?.beneficiaryName ?? (live ? "" : "Barangay San Roque reading room"));
+  const [location, setLocation] = useState(restored?.location ?? (live ? "" : "Quezon City, PH"));
+  const [about, setAbout] = useState(restored?.about ?? (live ? "" : "Forty children use the hall after school. I volunteer there on weekends."));
+  const [links, setLinks] = useState(restored?.links ?? "");
   const [payout, setPayout] = useState(live ? "" : "meis_family");
-  const [proofFiles, setProofFiles] = useState<Photo[]>([]);
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [goal, setGoal] = useState(live ? "" : recurringSetup?.goal ?? "862.07");
+  const [proofFiles, setProofFiles] = useState<Photo[]>(restored?.proofFiles ?? []);
+  const [photos, setPhotos] = useState<Photo[]>(restored?.photos ?? []);
+  const [goal, setGoal] = useState(restored?.goal ?? (live ? "" : recurringSetup?.goal ?? "862.07"));
   // The default end date is the phone's own date + 30 days. Server (UTC) and phone can sit on different days, so it
   // is set once the page is in the browser, never during render (React #418 otherwise).
+  // A draft drawn from the server read gets its own end and stage days here too.
   const [endDate, setEndDate] = useState("");
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setEndDate(current => current || dateInDays(30)));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
   const [endTime, setEndTime] = useState("18:00");
-  const [recurring, setRecurring] = useState(recurringSetup !== null || initialRecurring);
-  const [stages, setStages] = useState<StageDraft[]>(recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
-  const [fee, setFee] = useState(5);
+  const [recurring, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
+  const [stages, setStages] = useState<StageDraft[]>(restored?.stages ?? recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const deadline = restored?.deadline;
+      setEndDate(current => current || (deadline ? isoDay(deadline) : dateInDays(30)));
+      if (deadline) setEndTime(timeOfDay(deadline));
+      if (restored?.stageDues.some(Boolean)) setStages(current => withDueDates(current, restored.stageDues));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [restored]);
+  const [fee, setFee] = useState(restored?.fee ?? 5);
   const [photoIssue, setPhotoIssue] = useState("");
   const [proofIssue, setProofIssue] = useState("");
-  const [mainPhotoUrl, setMainPhotoUrl] = useState<string | null>(null);
+  const [mainPhotoUrl, setMainPhotoUrl] = useState<string | null>(restored?.mainPhotoUrl ?? null);
   const [done, setDone] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [feeInfoOpen, setFeeInfoOpen] = useState(false);
@@ -396,19 +461,19 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [saving, setSaving] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
-  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftId, setDraftId] = useState<string | null>(initialDraft?.draftId ?? null);
   const [intentId, setIntentId] = useState<string | null>(null);
   const [launchSummary, setLaunchSummary] = useState("");
   // A USDC launch's own note (DESIGN [C26]): the payout wallet can't receive USDC yet, or is not on Stellar yet. Not a block.
   const [launchNote, setLaunchNote] = useState("");
   // A resumed launch still confirming on another deployment (a Cause v2 draft submitted before the switch, [C23]).
-  const [launchedKey, setLaunchedKey] = useState<"v2" | "v3">(deploymentKey);
+  const [launchedKey, setLaunchedKey] = useState<"v2" | "v3">(restored?.routeKey ?? deploymentKey);
   const [liveError, setLiveError] = useState("");
-  const [pendingPublish, setPendingPublish] = useState(false);
-  const [transactionLink, setTransactionLink] = useState("");
-  const [mediaReady, setMediaReady] = useState(false);
+  const [pendingPublish, setPendingPublish] = useState(restored?.pending ?? false);
+  const [transactionLink, setTransactionLink] = useState(restored?.pending ? restored.transactionLink : "");
+  const [mediaReady, setMediaReady] = useState(restored?.mediaReady ?? false);
   const [sessionReady, setSessionReady] = useState(!live);
-  const [kyc, setKyc] = useState<CauseKycView>(live ? "loading" : "none");
+  const [kyc, setKyc] = useState<CauseKycView>(initialKyc ?? (live ? "loading" : "none"));
   // The phone frame (the Continue bar's home) and the sheets' layer, read as the screen renders in the browser (none on
   // the server). Set from a mount effect they waited, on a direct load, behind the session action Create starts as it
   // mounts, so Continue and its "Connecting…" were missing until the wallet was ready.
@@ -465,68 +530,44 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         }
         savedDraft = latest.draft;
       }
-      if (savedDraft) {
+      // A draft the page already drew from its server read keeps what is on screen (and anything typed since).
+      if (savedDraft && savedDraft.draftId !== drawnDraftId) {
         const saved = savedDraft;
-        const savedKey = "routeKey" in saved && (saved.routeKey === "v2" || saved.routeKey === "v3") ? saved.routeKey : deploymentKey;
+        const restoredForm = savedDraftForm(saved);
+        const savedKey = restoredForm.routeKey ?? deploymentKey;
         setLaunchedKey(savedKey);
         if (saved.status === "published" && typeof saved.campaignId === "string" && version === 2) {
           router.replace(causeV2LivePath(saved.campaignId, savedKey));
           return;
         }
         setDraftId(saved.draftId);
-        const form = saved.formData && typeof saved.formData === "object" ? saved.formData as Record<string, unknown> : {};
-        if (typeof form.title === "string") setTitle(form.title);
-        if (typeof form.story === "string") setStory(form.story);
-        if (typeof form.category === "string" && form.category) setCategory(form.category);
-        if (typeof form.beneficiaryKind === "string") setBeneficiaryKind(beneficiaryKindOf(form.beneficiaryKind));
-        if (typeof form.beneficiaryName === "string") setBeneficiaryName(form.beneficiaryName);
-        if (typeof form.location === "string") setLocation(form.location);
-        if (typeof form.about === "string") setAbout(form.about);
-        if (typeof form.links === "string") setLinks(form.links);
-        if (typeof form.goalCents === "number" && form.goalCents > 0) setGoal((form.goalCents / 100).toFixed(2));
-        if (typeof form.fundingDeadline === "string" && form.fundingDeadline) {
-          const deadline = new Date(form.fundingDeadline);
-          if (Number.isFinite(deadline.getTime())) {
-            setEndDate(isoDay(deadline));
-            setEndTime(`${String(deadline.getHours()).padStart(2, "0")}:${String(deadline.getMinutes()).padStart(2, "0")}`);
-          }
+        if (restoredForm.title !== undefined) setTitle(restoredForm.title);
+        if (restoredForm.story !== undefined) setStory(restoredForm.story);
+        if (restoredForm.category !== undefined) setCategory(restoredForm.category);
+        if (restoredForm.beneficiaryKind !== undefined) setBeneficiaryKind(restoredForm.beneficiaryKind);
+        if (restoredForm.beneficiaryName !== undefined) setBeneficiaryName(restoredForm.beneficiaryName);
+        if (restoredForm.location !== undefined) setLocation(restoredForm.location);
+        if (restoredForm.about !== undefined) setAbout(restoredForm.about);
+        if (restoredForm.links !== undefined) setLinks(restoredForm.links);
+        if (restoredForm.goal !== undefined) setGoal(restoredForm.goal);
+        if (restoredForm.deadline) {
+          setEndDate(isoDay(restoredForm.deadline));
+          setEndTime(timeOfDay(restoredForm.deadline));
         }
-        if (typeof form.organizerFeeBps === "number") setFee(form.organizerFeeBps / 100);
-        if (typeof form.recurring === "boolean") setRecurring(form.recurring);
-        if (Array.isArray(form.stages)) setStages(form.stages.map((value, index) => {
-          const stage = value && typeof value === "object" ? value as Record<string, unknown> : {};
-          const due = typeof stage.dueAt === "string" && stage.dueAt ? new Date(stage.dueAt) : null;
-          const amountCents = typeof stage.amountCents === "number" && stage.amountCents > 0 ? stage.amountCents : null;
-          return { title: typeof stage.title === "string" ? stage.title : `Stage ${index + 1}`,
-            amountCents, amountText: amountCents === null ? "" : (amountCents / 100).toFixed(2),
-            dueDate: due && Number.isFinite(due.getTime()) ? isoDay(due) : "" };
-        }));
-        const restoredPhotos = Array.isArray(saved.publicMedia) ? saved.publicMedia.flatMap((value, index) => {
-          const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
-          if (typeof file.url !== "string" || (file.type !== "image" && file.type !== "video")) return [];
-          return [{ name: `${file.type === "image" ? "Cause photo" : "Cause video"} ${index + 1}`,
-            url: file.url, kind: file.type, file: undefined } as Photo];
-        }) : [];
-        setPhotos(restoredPhotos);
-        const mediaRaw = Array.isArray(saved.publicMedia) ? saved.publicMedia : [];
-        const cover = mediaRaw.find(value => value && typeof value === "object" && (value as Record<string, unknown>).cover === true) as Record<string, unknown> | undefined;
-        setMainPhotoUrl(typeof cover?.url === "string" ? cover.url : restoredPhotos.find(photo => photo.kind === "image")?.url ?? null);
-        const restoredProofs = Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
-          const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
-          return typeof file.url === "string" ? [{ name: `Beneficiary proof ${index + 1}`, url: file.url,
-            kind: typeof file.mimeType === "string" && file.mimeType.startsWith("video/") ? "video" as const : "image" as const }] : [];
-        }) : [];
-        setProofFiles(restoredProofs);
-        setMediaReady(typeof saved.status === "string"
-          && ["media_uploaded", "prepared", "submitted", "failed", "published"].includes(saved.status));
+        if (restoredForm.fee !== undefined) setFee(restoredForm.fee);
+        if (restoredForm.recurring !== undefined) setRecurring(restoredForm.recurring);
+        if (restoredForm.stages) setStages(withDueDates(restoredForm.stages, restoredForm.stageDues));
+        setPhotos(restoredForm.photos);
+        setMainPhotoUrl(restoredForm.mainPhotoUrl);
+        setProofFiles(restoredForm.proofFiles);
+        setMediaReady(restoredForm.mediaReady);
         if (saved.status === "published" && typeof saved.campaignId === "string") {
           setCreatedId(saved.campaignId);
           setDone(true);
-        } else if (saved.status === "submitted") {
+        } else if (restoredForm.pending) {
           setPendingPublish(true);
           setStep(5);
-          if (typeof saved.transactionHash === "string")
-            setTransactionLink(`https://stellar.expert/explorer/testnet/tx/${saved.transactionHash}`);
+          if (restoredForm.transactionLink) setTransactionLink(restoredForm.transactionLink);
         }
       } else if ("created" in opened && opened.created) {
         // Create opened on an empty form, saved into an unstarted draft or a new one; a started draft is only offered.
@@ -538,7 +579,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setSessionReady(true);
     })();
     return () => { active = false; };
-  }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router, deploymentKey]);
+  }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router, deploymentKey, drawnDraftId]);
 
   // A guest whose session ended after the page was served goes to sign in, and comes back here.
   useEffect(() => {
@@ -548,13 +589,15 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, [live, sessionReady, ownerId, liveError, router, searchParams]);
 
   // The identity check is read from the server-verified Sumsub status route, never from client state.
-  // The read starts as the page opens, beside the session read, and is shown once that session names the account.
+  // The read starts as the page opens, beside the session read, and is shown once that session names the account. A
+  // state the page already read on the server (a draft opened on step 2) is drawn as it is; only `unavailable` is read again.
+  const kycFromServer = !!initialKyc && initialKyc !== "unavailable";
   const kycRead = useRef<ReturnType<typeof readCauseKyc> | null>(null);
   useEffect(() => {
-    if (live && !kycRead.current) kycRead.current = readCauseKyc(fetch);
-  }, [live]);
+    if (live && !kycFromServer && !kycRead.current) kycRead.current = readCauseKyc(fetch);
+  }, [live, kycFromServer]);
   useEffect(() => {
-    if (!live || !ownerId) return;
+    if (!live || !ownerId || kycFromServer) return;
     let active = true;
     const read = kycRead.current ?? readCauseKyc(fetch);
     kycRead.current = null;
@@ -562,7 +605,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       if (active) setKyc(result === "guest" ? "unavailable" : result);
     });
     return () => { active = false; };
-  }, [live, ownerId]);
+  }, [live, ownerId, kycFromServer]);
 
   useEffect(() => {
     if (!live || !sessionReady || !draftId) return;

@@ -162,3 +162,30 @@ export async function googleSignInHarness(): Promise<{ clientId: string; supabas
     ...(ownOrigin ? { ownOrigin } : {}),
   };
 }
+
+/** The started draft `/create?draft=<this>&step=N` opens in the harness (a UUID, like every real draft id). */
+export const HARNESS_CREATE_DRAFT_ID = "00000000-0000-4000-8000-00000000e2e1";
+
+/**
+ * Create's server read for the harness draft: the harness has no session, so the page gets the started draft and an
+ * approved sandbox identity check from here, as a signed-in organizer's page reads them from Supabase. Null in
+ * production, and for any other draft id.
+ */
+export function harnessCreateStart(draftId: unknown) {
+  if (draftId !== HARNESS_CREATE_DRAFT_ID || !causeV2HarnessEnabled()) return null;
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const photo = "/circles/generated/barangay-library.png";
+  return {
+    kyc: "approved" as const,
+    draft: {
+      ok: true as const, draftId: HARNESS_CREATE_DRAFT_ID, status: "draft", campaignId: null, transactionHash: null, beneficiaryProofCount: 1,
+      formData: { title: "A library for our barangay", category: "Education",
+        story: "Our barangay kids need a quiet place to read after school. Funds buy shelves, books and lights.",
+        beneficiaryKind: "Organization", beneficiaryName: "Barangay San Roque reading room", location: "Quezon City, PH",
+        about: "Forty children use the hall after school. I volunteer there on weekends.", links: "", goalCents: 86_207,
+        fundingDeadline: inDays(20), organizerFeeBps: 300, recurring: false, stages: [] },
+      publicMedia: [{ url: photo, type: "image", cover: true }, { url: photo, type: "image" }, { url: photo, type: "image" }],
+      beneficiaryProofs: [{ url: photo, mimeType: "image/png" }],
+    },
+  };
+}
