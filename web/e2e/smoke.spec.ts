@@ -44,13 +44,12 @@ for (const route of ROUTES) {
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
     if (route === "/" && await page.locator("iframe.live-app").count()) {
       await expect(page.getByRole("heading", { name: /Community giving,.*traced on-chain\./ })).toBeVisible({ timeout: 12000 });
-      // The hero drops the handset below 640px (landing/lp.css), matching the
-      // prototype: at 430px the slot is display:none, at 700px it is 386x808.
-      // Assert both sides of that breakpoint so neither can regress silently.
+      // The hero draws the handset only from 1024px (landing/lp.css): a phone and a tablet have one column
+      // (owner, 10 Dec 2026). Assert both sides of that breakpoint so neither can regress silently.
       // A phone never loads the app behind the hidden handset; it loads once the handset shows (landing.js).
       await expect(page.locator(".device-slot")).toBeHidden({ timeout: 12000 });
       await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
-      await page.setViewportSize({ width: 900, height: 900 });
+      await page.setViewportSize({ width: 1280, height: 900 });
       await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app", { timeout: 12000 });
       await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
       await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
