@@ -19,6 +19,7 @@ import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
+import * as catalogFresh from "../lib/catalog-fresh.ts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
@@ -205,6 +206,53 @@ test("[C8] public API in `default`: v3 is the main list and Cause v1/v2 are the 
     await unpinned.api.causeMetadataGET("x", "v3"), await unpinned.api.causeFeaturedDisasterGET(get("/x"), "v3")])
     assert.equal(response.status, 404);
   assert.deepEqual(unpinned.reads, []);
+});
+
+test("a tab that just donated reads the catalog past both warm copies; a malformed `fresh` is refused (owner decision 4)", async () => {
+  const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const { api, reads } = publicRoutes(registry);
+  const warm = await api.causeCatalogGET(get("/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"), "v3");
+  assert.equal(warm.headers.get("Vercel-CDN-Cache-Control"), "max-age=60, stale-while-revalidate=86400");
+  const fresh = await api.causeCatalogGET(get("/api/public/cause-campaign-v3/catalog?offset=0&scope=browse&fresh=0a1b2c3d"), "v3");
+  assert.equal(fresh.status, 200);
+  assert.deepEqual((await fresh.json() as { page: unknown }).page, { contractId: "C", now: "1", nextOffset: null, causes: [{ id: "1" }] });
+  assert.equal(fresh.headers.get("Vercel-CDN-Cache-Control"), null, "never kept at the edge");
+  assert.equal(fresh.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(reads.map(read => `${read.reader}:${read.key}`), ["catalog:v3", "catalog:v3"]);
+  for (const bad of ["fresh=", "fresh=0A1B2C3D", "fresh=0a1b2c3", "fresh=0a1b2c3d4", "fresh=0a1b2c3d&fresh=0a1b2c3d", "fresh=zzzzzzzz"]) {
+    const answer = await api.causeCatalogGET(get(`/api/public/cause-campaign-v3/catalog?offset=0&${bad}`), "v3");
+    assert.equal(answer.status, 400, bad);
+  }
+  assert.equal(reads.length, 2, "a refused cursor reads nothing");
+  // The fresh read skips the shared snapshot too, not only the edge's copy.
+  assert.match(source("../lib/server/causePublicRoutes.ts"),
+    /if \(fresh !== null\) \{\s*const result = await publicCauseV2Catalog\(offset, scope === "browse", deployment!\);/);
+});
+
+test("the mark: the first 8 hex of the confirmed gift's hash, for 15 minutes in this tab; Causes and Home add it (owner decision 4)", () => {
+  const store = new Map<string, string>();
+  const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
+  const at = 1_800_000_000_000;
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at), "", "no gift, no mark");
+  catalogFresh.markCatalogFresh(storage, "nothex", at);
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at), "", "only a transaction hash marks");
+  catalogFresh.markCatalogFresh(storage, `0a1b2c3d${"e".repeat(56)}`, at);
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at), "&fresh=0a1b2c3d");
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at + catalogFresh.CATALOG_FRESH_MS - 1), "&fresh=0a1b2c3d");
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at + catalogFresh.CATALOG_FRESH_MS), "", "fifteen minutes later the warm copy is new enough");
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at - 1), "", "a mark from the future is ignored");
+  store.set(catalogFresh.CATALOG_FRESH_KEY, JSON.stringify({ tag: "0a1b2c3d&x=1", at }));
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at), "", "only the 8 hex ever reach a URL");
+  store.set(catalogFresh.CATALOG_FRESH_KEY, "{");
+  assert.equal(catalogFresh.catalogFreshQuery(storage, at), "");
+  assert.equal(catalogFresh.catalogFreshQuery(null, at), "", "no storage (the server)");
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  catalogFresh.markCatalogFresh(blocked, `0a1b2c3d${"e".repeat(56)}`, at);
+  assert.equal(catalogFresh.catalogFreshQuery(blocked, at), "");
+  // Success marks it when it reads the confirmed receipt; both catalog readers add it to the very URL they ask.
+  assert.match(source("../lib/cause-v2-just-donated.ts"), /markCatalogFresh\(storage, transactionHash, at\.getTime\(\)\);\s*try \{/);
+  for (const reader of ["../lib/home-campaigns.ts", "../components/screens/CauseV1CausesScreen.tsx"])
+    assert.match(source(reader), /\/catalog\?offset=\$\{offset\}&scope=browse\$\{catalogFreshQuery\(\)\}`/, reader);
 });
 
 test("[C21] the phase cookie lists the harness causes from the server's own rules, before the pin check", async () => {
@@ -490,7 +538,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     "@/lib/cause-deployment": routeIds, "@/lib/donate-catalog": donateCatalog, "@/lib/ui/cause-amounts": causeAmounts,
     "@/lib/cause-trending": causeTrending, "@/lib/organizer-rating": organizerRating, "@/lib/ui/usePublicAccountPhotos": {},
     "@/components/XlmDisplayProvider": {}, "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": causeSeedContent,
-    "@/lib/saved-causes": savedCauses,
+    "@/lib/saved-causes": savedCauses, "@/lib/catalog-fresh": catalogFresh,
   };
   runInNewContext(compile("../components/screens/CauseV1CausesScreen.tsx"), { exports, Error, BigInt, Number, Set, Map,
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },
