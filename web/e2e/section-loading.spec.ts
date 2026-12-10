@@ -209,6 +209,34 @@ test("the tab bar warms Donate after Home settles, so a tap shows its screen whi
   await expect(page.getByTestId("causes-loading")).toHaveCount(0);
 });
 
+// Owner, 10 Dec 2026: Donate entered as a shimmer and its cards popped in still, unlike Home and Activity. A switch back
+// now draws the list this tab read, so its cards are there as the screen enters and rise in with it.
+test("a tab switch back to Donate draws the list it read at once, and its cards rise in with the screen", async ({ page }) => {
+  await quotes(page);
+  let hold = false;
+  const donate = held();
+  const answer = donate.handler(route => route.fulfill({ json: v2Page }));
+  await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
+  await page.route("**/api/public/cause-campaign-v2/catalog*", route => hold ? answer(route) : route.fulfill({ json: v2Page }));
+  await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+  const card = page.getByRole("link", { name: /A community library in Jakarta/ }).first();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await page.goto("/causes");
+  await expect(card).toBeVisible();
+  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  hold = true;
+  await nav.getByRole("button", { name: "Donate", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("causes-loading")).toHaveCount(0);
+  // Marked as the screen entered: the part holding the card rises in its place (RouteMotion, globals.css [data-rise]).
+  expect(await card.evaluate(link => (link.closest(".sl-stagger > *") as HTMLElement | null)?.style.getPropertyValue("--rise"))).toMatch(/^[0-5]$/);
+  await donate.release();
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("causes-loading")).toHaveCount(0);
+});
+
 test.describe("the landing's phone page on a computer", () => {
   // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
   test.use({ isMobile: false, hasTouch: false });
