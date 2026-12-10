@@ -85,10 +85,20 @@ test("Home fills its Vault tile while the cause picks are still loading, and the
   await expect(page.getByTestId("home-cause-picks-loading")).toHaveCount(0);
   await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
 
-  // And the other way round: a slow Vault read shimmers its tile alone.
+  // A visit within ten minutes draws the figure this device read while the Vault is read again (owner decision 2).
+  const again = held();
+  await page.unroute("**/api/public/disaster-vault");
+  await page.route("**/api/public/disaster-vault", again.handler(route => route.fulfill({ json: { ok: true, balance: "156501600000" } })));
+  await page.reload();
+  await expect(vault).toContainText("≈");
+  await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
+  await again.release();
+
+  // And the other way round: with no copy on the device, a slow Vault read shimmers its tile alone.
   const pool = held();
   await page.unroute("**/api/public/disaster-vault");
   await page.route("**/api/public/disaster-vault", pool.handler(route => route.fulfill({ json: { ok: true, balance: "156501600000" } })));
+  await page.evaluate(() => localStorage.removeItem("salapi:home-public:v1"));
   await page.reload();
   await expect(page.locator("[data-home-vault-loading]")).toBeVisible();
   await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();

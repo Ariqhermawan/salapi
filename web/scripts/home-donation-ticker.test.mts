@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { homeCauseHref, homeTickerCauses, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
+import { keepPublicCopy, readPublicCopy } from "../lib/home-public-copy.ts";
 import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
@@ -240,15 +241,23 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(reduced, /\.item \{ transition: none; \}/);
 });
 
-test("Home reads the strip as soon as the picks are known, beside the wallet card, and keeps it with its catalog", () => {
+test("Home reads the strip as soon as the picks are known, beside the wallet card, and keeps it with its causes", () => {
   const page = read("../app/page.tsx");
-  const effect = page.slice(page.indexOf("useEffect(() => {\n    if (catalog.status"), page.indexOf("// Once Home has settled"));
-  assert.match(effect, /if \(catalog\.status !== "ready"\) return;/);
+  const effect = page.slice(page.indexOf("useEffect(() => {\n    if (!tickerIds) return;"), page.indexOf("// Once Home has settled"));
+  assert.match(page, /const tickerIds = catalog\.status === "ready" \? homeTickerCauses\(openHomeCauses\(catalog\)\)\.map\(cause => cause\.id\)\.join\(","\) : "";/);
   // A public GET: it never waited on the wallet card's Server Action, so it no longer waits for the screen to settle.
   assert.doesNotMatch(effect, /whenScreenSettled/);
-  assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(open, request\.signal\)/);
+  assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(tickerIds\.split\(","\)\.map\(id => \(\{ id \}\)\), request\.signal\)/);
+  assert.match(effect, /\}, \[tickerIds\]\);/);
   assert.match(effect, /return \(\) => \{ request\.abort\(\); \};/);
-  assert.match(page, /recentDonations: recent\?\.catalog === catalog \? recent\.donations : null,/);
+  // A re-read catalog with the same open causes keeps the strip it drew: it never drops out and comes back.
+  assert.match(page, /recentDonations: recent && recent\.ids === tickerIds \? recent\.donations : null,/);
+  // Owner decisions 1 and 2: the device's copy (under ten minutes) is drawn before the first paint, then read again.
+  const layout = page.slice(page.indexOf("useLayoutEffect(() => {\n    if (lastPublic.catalog"), page.indexOf("// Each section reads on its own"));
+  assert.match(layout, /const copy = readPublicCopy\(\);/);
+  assert.match(page, /keepPublicCopy\("catalog", next\);/);
+  assert.match(page, /keepPublicCopy\("recent", \{ ids: tickerIds, donations: \[\.\.\.donations\] \}\);/);
+  assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} \/>/);
@@ -268,4 +277,43 @@ test("a v3 gift is USDC, exactly; once the phase is `default` the strip shows no
     assert.doesNotMatch(html, /XLM|market estimate/);
   }
   assert.equal(render([cause("v2-29", "A water tank")], new Map([["v2-29", [anonymous("1")]]]), { prices: quote(), dollarsOnly: true }), "");
+});
+
+test("Home's public copy on the device: under ten minutes, well formed and same-origin photos only (owner decisions 1, 2)", () => {
+  const store = new Map<string, string>();
+  const window = { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } } };
+  Object.assign(globalThis, { window });
+  try {
+    const at = 1_800_000_000_000;
+    const cause = { id: "v3-4", title: "Clean water", category: "Community", coverSrc: null, createdAt: "1700000000", fundingDeadline: "1900000000",
+      goal: "1000000000", netTotal: "50000000", recentDonorCount: 1 };
+    const catalog = { status: "ready" as const, causes: [cause], now: "1800000000", listed: true };
+    const gift = { id: "g1", amountStroops: "10000000", createdAt: "1799999000", display: { kind: "public_handle" as const, handle: "ana", photoUrl: "/api/public/account-photo/ana" } };
+    keepPublicCopy("catalog", catalog, at);
+    keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [gift]]] }, at);
+    keepPublicCopy("vault", { balance: "225200000", asset: "USDC" }, at + 1000);
+    // Each part keeps its own time; all three are drawn while under ten minutes old.
+    const copy = readPublicCopy(at + 9 * 60_000);
+    assert.deepEqual(copy.catalog?.value, catalog);
+    assert.deepEqual(copy.recent?.value.donations, [["v3-4", [gift]]]);
+    assert.deepEqual(copy.vault, { at: at + 1000, value: { balance: "225200000", asset: "USDC" } });
+    // Ten minutes or older, or from the future (a wrong clock): not drawn.
+    const none = { catalog: undefined, recent: undefined, vault: undefined };
+    assert.deepEqual(readPublicCopy(at + 10 * 60_000 + 1000), none);
+    assert.deepEqual(readPublicCopy(at - 1), none);
+    // A malformed part (a figure that is not whole units, a photo from another origin) is dropped alone.
+    keepPublicCopy("catalog", { ...catalog, causes: [{ ...cause, netTotal: "5.5" }] }, at);
+    keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [{ ...gift, display: { ...gift.display, photoUrl: "https://evil.example/a.png" } }]]] }, at);
+    const partial = readPublicCopy(at + 1000);
+    assert.equal(partial.catalog, undefined);
+    assert.equal(partial.recent, undefined);
+    assert.equal(partial.vault?.value.balance, "225200000");
+    keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [{ ...gift, display: { ...gift.display, photoUrl: "//evil.example/a.png" } }]]] }, at);
+    assert.equal(readPublicCopy(at + 1000).recent, undefined);
+    // Unreadable storage reads as no copy.
+    store.set("salapi:home-public:v1", "{not json");
+    assert.deepEqual(readPublicCopy(at), {});
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
 });
