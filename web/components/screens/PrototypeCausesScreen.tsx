@@ -582,7 +582,8 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const title = savedOnly ? copy("Saved causes") : copy(headerCategory || "Causes");
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
-  return <div ref={main} className={styles.screen}>
+  // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).
+  return <div ref={main} className={`${styles.screen} sl-stagger`}>
     {savedOnly || categorySlugParam ? <header className={styles.header}>
       <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       {headerCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={headerCategory} /></span>}

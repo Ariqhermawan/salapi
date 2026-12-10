@@ -167,32 +167,37 @@ test("the skip link reads in the reader's language and stays the first thing the
   assert.match(read("../components/AppShell.tsx"), /className="sl-skip" href="#app-content">\{shellCopy\(locale, "Skip to content"\)\}/);
 });
 
-// Owner, 10 Dec 2026 ("only real changes"): what an entering screen already shows is marked to rise in, a list's first six
-// rows in order; nothing else is marked, so data that arrives later stays still.
-test("an entering screen marks its cards and its first six rows, in order, and nothing else", () => {
+// Owner, 10 Dec 2026 ("only real changes"): what an entering screen already shows is marked to rise in, a list's rows on
+// screen in order (from the sixth on with the sixth); nothing else is marked, so data that arrives later stays still.
+// You (10 Dec): its screen-reader heading took the first place and its Preferences rows, on screen, popped in.
+test("an entering screen marks its cards and every row on screen, in order, and nothing else", () => {
   const exports: Record<string, unknown> = {};
   const code = ts.transpileModule(read("../components/RouteMotion.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const animated = new Set<unknown>();
-  runInNewContext(code, { exports, require: () => ({}), getComputedStyle: (box: unknown) => ({ animationName: animated.has(box) ? "sl-skel" : "none" }) });
+  const nested = new Set<unknown>();
+  runInNewContext(code, { exports, require: () => ({}), window: { innerHeight: 800 }, getComputedStyle: (box: unknown) => ({ animationName: animated.has(box) ? "sl-skel" : "none" }) });
   const markEntering = exports.markEntering as (root: unknown) => void;
   type Done = (event: { target: unknown; animationName: string }) => void;
-  const node = (laidOut = true) => {
+  const node = (laidOut = true, top = 0, size = 40) => {
     const props = new Map<string, string>(); const attrs = new Set<string>(); const ends = new Set<Done>();
-    return { props, attrs, ends, style: { setProperty: (key: string, value: string) => props.set(key, value) },
-      getClientRects: () => laidOut ? [{}] : [], setAttribute: (name: string) => attrs.add(name), removeAttribute: (name: string) => attrs.delete(name),
+    return { props, attrs, ends, classList: { contains: (name: string) => name === "sl-stagger" && nested.has(props) }, style: { setProperty: (key: string, value: string) => props.set(key, value) },
+      getClientRects: () => laidOut ? [{}] : [], getBoundingClientRect: () => ({ top, width: laidOut ? size : 0, height: laidOut ? size : 0 }), setAttribute: (name: string) => attrs.add(name), removeAttribute: (name: string) => attrs.delete(name),
       addEventListener: (_: string, done: Done) => ends.add(done), removeEventListener: (_: string, done: Done) => ends.delete(done) };
   };
   const card = node();
-  const rows = Array.from({ length: 8 }, () => node());
+  // A heading for screen readers only (1 px), eight rows on screen, one below the fold (800 px), and a list of its own.
+  const list = node(true, 40); nested.add(list.props);
+  const rows = [node(true, 0, 1), ...Array.from({ length: 8 }, (_, index) => node(true, 50 + index * 90)), node(true, 820)];
   const hidden = node(false);
   const shimmer = node(); animated.add(shimmer);
-  markEntering({ querySelectorAll: (selector: string) => selector === ".sl-enter-rise" ? [card, hidden, shimmer] : selector === ".sl-stagger" ? [{ children: rows }] : [] });
+  markEntering({ querySelectorAll: (selector: string) => selector === ".sl-enter-rise" ? [card, hidden, shimmer] : selector === ".sl-stagger" ? [{ children: [list, ...rows] }] : [] });
   assert.ok(card.attrs.has("data-rise"));
-  assert.deepEqual(rows.map(row => row.props.get("--rise") ?? null), ["0", "1", "2", "3", "4", "5", null, null]);
-  assert.deepEqual(rows.map(row => row.attrs.has("data-rise")), [true, true, true, true, true, true, false, false]);
+  assert.deepEqual(rows.map(row => row.props.get("--rise") ?? null), [null, "0", "1", "2", "3", "4", "5", "5", "5", null]);
+  assert.deepEqual(rows.map(row => row.attrs.has("data-rise")), [false, true, true, true, true, true, true, true, true, false]);
   assert.equal(hidden.attrs.size + shimmer.attrs.size, 0, "a box not laid out, or with its own animation, is left alone");
+  assert.equal(list.attrs.size, 0, "a list inside a list is left to its own rows");
   // A child's animation ending does not end the rise; the rise's own end takes the mark away, once.
-  for (const done of [...card.ends]) done({ target: rows[0], animationName: "sl-rise-in" });
+  for (const done of [...card.ends]) done({ target: rows[1], animationName: "sl-rise-in" });
   assert.ok(card.attrs.has("data-rise"));
   for (const done of [...card.ends]) done({ target: card, animationName: "sl-rise-in" });
   assert.equal(card.attrs.has("data-rise"), false);

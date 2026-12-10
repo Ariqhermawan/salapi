@@ -26,6 +26,16 @@ const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview
 /** One row of one namespace: rows are keyed `${source}-${id}`, never merged into one id space (v2-5 is not v3-5). */
 type CatalogRow = { source: "v1" | CauseV2RouteKey; role: CauseCatalogListing["role"]; cause: CauseV2CatalogCause };
 type NamespaceCatalog<T> = { causes: T[]; now: string; listing: CauseCatalogListing };
+type Catalog = { causes: CatalogRow[]; now: string };
+
+/** The browse list as this tab last read it (verified, public). A tab switch back to Donate draws it at once, so its cards
+ *  are there as the screen enters and rise in with it, as Home's and Activity's do (owner, 10 Dec 2026); the read behind
+ *  replaces it. Ten minutes, like Home's public copy (lib/home-public-copy.ts); memory only, so a reload reads again. */
+let keptBrowse: { at: number; catalog: Catalog; usdcMain: boolean | null } | null = null;
+const KEPT_BROWSE_MS = 10 * 60_000;
+function keptBrowseCopy(savedOnly: boolean, now = Date.now()) {
+  return !savedOnly && keptBrowse && keptBrowse.at <= now && now - keptBrowse.at < KEPT_BROWSE_MS ? keptBrowse : null;
+}
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -362,12 +372,13 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
 }
 
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
-  const [catalog, setCatalog] = useState<{ causes: CatalogRow[]; now: string } | null>(null);
+  const [kept] = useState(() => keptBrowseCopy(initialSavedOnly));
+  const [catalog, setCatalog] = useState<Catalog | null>(kept?.catalog ?? null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // [C8] Whether the USDC catalog is the main list (null until a page says). Then the earlier Testnet archive links are
   // hidden (owner decision, 7 Dec 2026); while the phase is unknown they wait, so they never flash in and out.
-  const [usdcMainList, setUsdcMainList] = useState<boolean | null>(null);
+  const [usdcMainList, setUsdcMainList] = useState<boolean | null>(kept?.usdcMain ?? null);
   // The app's one shared quote (MarketPricesProvider), not a second request: the cards wait for its first answer so
   // a figure never switches unit under the reader, then follow it as it refreshes or ages.
   const { prices: marketPrices, loading: pricesLoading } = useMarketPrices();
@@ -415,11 +426,12 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   }, []);
 
   const refresh = useCallback(async (signal: AbortSignal) => {
+    let usdcMain: boolean | null = null;
     const result = await readCausesCatalog(signal, {
       archive: initialSavedOnly,
       usdcPhase: dollarsOnly,
       savedIds: waitSavedIds,
-      onUsdcMain: value => { if (!signal.aborted) setUsdcMainList(value); },
+      onUsdcMain: value => { usdcMain = value; if (!signal.aborted) setUsdcMainList(value); },
       onMain: main => {
         if (signal.aborted) return;
         setCatalog(main);
@@ -429,6 +441,7 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     if (signal.aborted) return;
     setCatalog(result);
     setError(null);
+    if (!initialSavedOnly) keptBrowse = { at: Date.now(), catalog: result, usdcMain };
   }, [initialSavedOnly, dollarsOnly, waitSavedIds]);
 
   useEffect(() => {
