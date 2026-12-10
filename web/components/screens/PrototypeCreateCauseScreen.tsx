@@ -4,7 +4,7 @@
 // Review → launched. Production renders this with `live` on Cause v2; the adapter swaps the source's
 // store for the owner-bound draft, upload, KYC route and the Prepare → Confirm → Reconcile publish.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
@@ -307,6 +307,8 @@ async function previewCoverDataUrl(file: File) {
 
 /** The launched screen, the source's `/create/live/:id`, under the deployment the cause launched on (`v2-N`, `v3-N`). */
 const causeV2LivePath = (id: string, key: "v2" | "v3" = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
+/** useSyncExternalStore for a DOM node that is there for the page's life: nothing to subscribe to. */
+const noStore = () => () => {};
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
@@ -402,8 +404,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [mediaReady, setMediaReady] = useState(false);
   const [sessionReady, setSessionReady] = useState(!live);
   const [kyc, setKyc] = useState<CauseKycView>(live ? "loading" : "none");
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  // The phone frame (the Continue bar's home) and the sheets' layer, read as the screen renders in the browser (none on
+  // the server). Set from a mount effect they waited, on a direct load, behind the session action Create starts as it
+  // mounts, so Continue and its "Connecting…" were missing until the wallet was ready.
+  const frame = useSyncExternalStore(noStore, () => document.querySelector<HTMLElement>(".sl-app-frame"), () => null);
+  const portalHost = useSyncExternalStore(noStore, () => document.getElementById("phone-layer") ?? document.body, () => null);
   const objectUrls = useRef(new Set<string>());
   const initializationStarted = useRef(false);
   const draftPath = (id: string, draftStep: number) => {
@@ -412,8 +417,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   useEffect(() => {
-    setFrame(document.querySelector<HTMLElement>(".sl-app-frame"));
-    setPortalHost(document.getElementById("phone-layer") ?? document.body);
     const urls = objectUrls.current;
     return () => { for (const url of urls) URL.revokeObjectURL(url); };
   }, []);
@@ -889,6 +892,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }
 
   const signInRequired = live && sessionReady && !ownerId;
+  // While the session is read, the (disabled) action says so in its own fixed-height bar.
+  const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
   return <div className={`${styles.screen} roomDoodleParityGuard`}>
@@ -925,7 +930,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     </section>}
     <>
       {live && liveError && !signInRequired && <p className={styles.error} role="alert">{causeOrganizerText(locale, liveError)}</p>}
-      {live && !sessionReady && <p className={styles.hint} role="status">{c("Connecting your Salapi wallet…")}</p>}
+      {/* Read out here; shown on the Continue button, so the form does not move up when the wallet is ready (owner's
+          recording, 10 Dec 2026: the card jumped by this line's height). */}
+      {connectingLabel && <p className={styles.srOnly} role="status">{connectingLabel}</p>}
 
       <div key={step} className={styles.stepBody} data-enter={enter}>
       {step === 1 && <section className={styles.card} data-step="1">
@@ -1047,7 +1054,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           <FieldHint tone={stageSum.tone}>{stageSum.text}</FieldHint>
         </div>}
         <div className={styles.dateGrid}><div><label htmlFor="cause-end">{c("Funding ends on")}</label><DatePicker id="cause-end" min={dateInDays(1)} max={dateInDays(365)} value={endDate} onChange={setEndDate} c={c} tag={tag} /></div><div><label htmlFor="cause-time">{c("At")}</label><TimePicker id="cause-time" value={endTime} onChange={setEndTime} c={c} /></div></div>
-        {daysUntilEnd !== null && <FieldHint>{c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>}
+        {/* Its line is kept while the phone's date is read (a frame after mount), so the fee below does not move. */}
+        <FieldHint>{daysUntilEnd === null ? " " : c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>
         <div className={styles.feeHeader}>
           <label htmlFor="cause-fee">{c("Organizer fee")}</label>
           <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeInfoOpen(true)}><RiInformationFill size={16} aria-hidden="true" /></button>
@@ -1114,10 +1122,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
     {frame && createPortal(<div className={styles.cta}>
       {step < 5 ? fromReview
-        ? <Btn disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : c("Save")}</Btn>
-        : <Btn trailing={Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : c("Continue")}</Btn>
+        ? <Btn disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
+        : <Btn trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
         : pendingPublish ? <Btn disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
-          : <Btn disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : c("Launch cause")}</Btn>}
+          : <Btn disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>}
     </div>, frame)}
     {portalHost && (reviewOpen || feeInfoOpen) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
