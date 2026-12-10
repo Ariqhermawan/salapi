@@ -49,44 +49,60 @@ test("the phone's scale never uses the tan(atan2()) length-to-number trick", () 
   assert.match(landing, /addEventListener\("resize", size\)/);
 });
 
-// From 1280 px wide the hero's switch leaves the bar and stands beside the hand, and the gaps between the figures open
-// up (prototype 2259e41, 2026-12-02). The figures are real Stellar Testnet counts (owner decision, 2026-12-02), so the
-// sample note is gone, as in the prototype.
-test("from 1280 the hero's switch stands beside the hand and the real figures carry no sample note", () => {
-  assert.match(css, /\.lp-stats \.lp-lang \{ display: none; \}/);
-  assert.match(css, /@media \(min-width: 1280px\) \{\s*\[data-lp='hero'\] \.lp-bar \.lp-lang \{ display: none; \}/);
-  assert.match(css, /\.lp-stats \.lp-lang \{ display: flex; position: absolute;/);
-  // Two switches in the markup, one in the bar and one after the figures; CSS shows exactly one at every width.
-  assert.equal(landing.match(/class="lp-lang"/g)?.length, 2);
-  assert.match(landing, /<\/dl>\s*(?:<!--[^]*?-->\s*)?<div class="lp-lang"/);
+// Variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one flag switch in the bar (the chosen flag a
+// pill with its code, no globe), the AIBC badge a link to the finalists' news, two action cards (Give, Send), and the
+// real Stellar Testnet figures (owner decision, 2026-12-02), so no sample note and no figure written into the page.
+test("the hero keeps one flag switch, links the AIBC badge out, and shows only real figures", () => {
+  assert.equal(landing.match(/class="lp-lang"/g)?.length, 1);
+  assert.match(landing, /<div class="lp-bar">[\s\S]*<div class="lp-lang"[\s\S]*<\/div>\s*<\/div>\s*<div class="device-slot">/);
+  for (const [lang, code] of [["en", "EN"], ["id", "ID"], ["tl", "PH"]]) {
+    assert.match(landing, new RegExp(`<button type="button" lang="${lang}" aria-label="[^"]+" title="[^"]+" aria-pressed="(?:true|false)" data-language="${lang}"><span class="lp-flag" aria-hidden="true"><svg[^]*?</svg></span><span class="lp-code">${code}</span></button>`));
+  }
+  assert.doesNotMatch((landing + css).replace(/<!--[^]*?-->|\/\*[^]*?\*\//g, ""), /globe/i);
+  assert.match(css, /\[data-lp='app'\] \.lp-flag \{ display: none; \}/);
+  // The finalist badge opens the news in a new tab and is not one of the app's own links.
+  const award = 'href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer"';
+  assert.equal(landing.split(award).length - 1, 2, "the chip and the phone eyebrow both link out");
+  assert.doesNotMatch(landing, /<a[^>]*aibc\.world[^>]*data-leave/);
+  // The headline, in four parts so the first word of each line can be dimmed in every language.
+  for (const key of ["headDim1", "headRest1", "headDim2", "headRest2", "lead1", "lead2", "linkCauses", "linkSend", "awardLink"]) {
+    for (const locale of ["en", "id", "tl"]) {
+      const block = js.split(`    ${locale}:`)[1].split(/\n    (?:en|id|tl):/)[0];
+      assert.match(block, new RegExp(`\\b${key}: "`), `${locale}.${key}`);
+    }
+  }
+  assert.match(landing, /<title>Salapi · Community giving, traced on-chain<\/title>/);
+  for (const words of ["save together", "Money for everyone", "Technology, invisible", "linkVaults"]) {
+    assert.ok(!landing.includes(words) && !js.includes(words), `old copy left: ${words}`);
+  }
   for (const words of ["statsNote", "Sample figures", "Angka contoh", "Halimbawa lang", "lp-stats-note"]) {
     assert.ok(!landing.includes(words) && !js.includes(words) && !css.includes(words), `sample note left: ${words}`);
   }
-  // No figure is written into the page: each starts empty and hidden until /api/public/landing-stats answers.
+  // No figure is written into the page: each starts empty, its place shimmering, until /api/public/landing-stats answers.
   assert.match(landing, /class="lp-stats"[^>]*data-state="loading"/);
-  for (const stat of ["organizers", "causes", "raised", "donors"]) assert.match(landing, new RegExp(`<div data-stat="${stat}"><dt[^>]*>[^<]+</dt><dd>&nbsp;</dd></div>`));
-  assert.doesNotMatch(landing, /\$186,420|4,816|>128<|>342</);
-  assert.match(js, /fetch\("\/api\/public\/landing-stats"/);
-  assert.match(css, /\.lp-stats\[data-state='loading'\] dl \{ visibility: hidden; \}/);
-  assert.match(css, /\.lp-stats\[data-state='off'\] dl \{ display: none; \}/);
-  assert.match(css, /\.lp-stats dl > div\[hidden\] \{ display: none; \}/);
-  // Wider gaps between the four figures: 48 from 640 wide, 40 on a short laptop, 32 on a small one.
-  for (const [query, gap] of [
-    ["\\(min-width: 640px\\)", 48],
-    ["\\(min-width: 1024px\\) and \\(max-height: 820px\\)", 40],
-    ["\\(min-width: 1024px\\) and \\(max-width: 1279px\\)", 32],
-  ] as const) {
-    assert.match(css, new RegExp(`@media ${query}[^@]*\\.lp-stats dl \\{[^}]*column-gap: ${gap}px;`));
+  for (const stat of ["organizers", "causes", "raised", "donors"]) {
+    assert.match(landing, new RegExp(`<div(?: class="lp-stat-hero")? data-stat="${stat}"><dt data-copy="stat\\w+">[^<]+</dt><dd>(?:<img[^>]*>)?<span class="lp-n">&nbsp;</span>`));
   }
+  assert.doesNotMatch(landing, /\$186,420|4,816|>128<|>342<|\$12,345|\$39\.53/);
+  assert.match(js, /fetch\("\/api\/public\/landing-stats"/);
+  assert.match(css, /\.lp-stats\[data-state='loading'\] \{ visibility: hidden; \}/);
+  assert.match(css, /\.lp-stats\[data-state='off'\] \{ display: none; \}/);
+  // The figure counts donations only until sends are counted too (handoff §6): never the "send volume" label on it.
+  assert.match(js, /statRaised: "Total raised"/);
+  assert.doesNotMatch(js, /send volume|sentUsdcUnits/i);
+  // The USDC tag shows only for a USDC figure.
+  assert.match(js, /unit\.hidden = !\(typeof stats\.raisedUsdcUnits === "string"/);
 });
 
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
+  // The two cards and Docs carry data-leave, so a touch screen opens the app itself (appHref) rather than the phone page.
+  for (const screen of ["causes", "send", "docs"]) assert.match(landing, new RegExp(`href="/landing\\?view=app#/${screen}" data-leave`));
   // Send's page sits in its `(form)` route group (the group is not part of the URL).
   for (const page of ["app", "causes", "vaults", "send/(form)", "docs"]) {
     assert.ok(existsSync(new URL(`../app/${page}/page.tsx`, import.meta.url)), `missing app/${page}/page.tsx`);
   }
   assert.match(landing, /href="\/landing\?view=app#\/causes"/);
-  assert.match(landing, /href="\/landing\?view=app#\/vaults"/);
+  assert.doesNotMatch(landing, /#\/vaults"/);
   assert.match(landing, /href="\/landing\?view=app#\/send"/);
   assert.match(landing, /href="\/landing\?view=app#\/docs"/);
   assert.doesNotMatch(landing, /(?:href|src)="(?:\/lp|[^\"]*\?lp(?:=|"))/);
@@ -100,6 +116,13 @@ test("phone transitions retain the prototype timing and reduced-motion path", ()
   assert.ok(js.includes("sessionStorage.setItem(veilKey"));
   assert.ok(landing.includes("sessionStorage.getItem('salapi-lp-veil')"));
   assert.match(css, /prefers-reduced-motion: reduce/);
+  // Owner, 10 Dec 2026 ("Hapus di HP"): no veil on a phone-sized window, no floor of its own on a cold visit, and the
+  // font blocks rather than swaps, so the text never changes face after it is drawn. A computer keeps its veil.
+  assert.match(landing, /removeItem\('salapi-lp-veil'\);\s*\} catch \{\}\s*(?:\/\/[^\n]*\n\s*)?if \(window\.matchMedia\?\.\('\(max-width: 639px\)'\)\.matches\) return;[\s\S]*insertAdjacentHTML/);
+  assert.doesNotMatch(js, /COLD_(?:MARK|FLOOR)_MS/);
+  assert.match(js, /return since !== null \? Math\.max\(readyAt, since \+ floor\) : readyAt;/);
+  assert.match(css, /font-display: block;/);
+  assert.doesNotMatch(css, /font-display: swap/);
   assert.match(css, /\.lp-veil-text \{[^}]*clip-path: none/);
 });
 
