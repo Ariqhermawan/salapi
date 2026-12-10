@@ -17,14 +17,24 @@ export function replaceInPlace(url: string) {
 }
 
 /** Marks what a screen that is entering already shows: each `.sl-enter-rise` rises in, and the first six children of a
- *  `.sl-stagger` list follow one another (globals.css [data-rise]). Anything drawn later (data that arrives) stays still. */
+ *  `.sl-stagger` list follow one another (globals.css [data-rise]). Anything drawn later (data that arrives) stays still.
+ *  A box not laid out, or one with its own animation (a shimmer), is left alone; the mark goes once the rise ends, so a
+ *  box hidden and shown again later does not rise a second time. */
 export function markEntering(root: HTMLElement) {
-  for (const element of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) element.setAttribute("data-rise", "");
+  const rise = (box: HTMLElement, place: number) => {
+    if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return;
+    box.style.setProperty("--rise", String(place));
+    box.setAttribute("data-rise", "");
+    const done = (event: AnimationEvent) => {
+      if (event.target !== box || event.animationName !== "sl-rise-in") return;
+      box.removeAttribute("data-rise");
+      box.removeEventListener("animationend", done);
+    };
+    box.addEventListener("animationend", done);
+  };
+  for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) rise(box, 0);
   for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger"))
-    [...list.children].slice(0, 6).forEach((row, place) => {
-      (row as HTMLElement).style.setProperty("--rise", String(place));
-      row.setAttribute("data-rise", "");
-    });
+    [...list.children].slice(0, 6).forEach((row, place) => rise(row as HTMLElement, place));
 }
 
 /** A new path gets a new screen and its direction, unless replaceInPlace announced it. */
