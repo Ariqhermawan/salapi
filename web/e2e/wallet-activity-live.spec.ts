@@ -31,6 +31,8 @@ const sources = {
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
   // Sheets stay 200 ms while they slide out (source BottomSheet).
   "@/lib/ui/useExitDelay": compile("lib/ui/useExitDelay.ts"),
+  // The list-shaped skeleton Activity shows while it has no kept page.
+  "@/components/ui/LoadingSkeleton": compile("components/ui/LoadingSkeleton.tsx"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
   "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
@@ -94,6 +96,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       '@/components/ui/kit':{Ico:new Proxy({},{get:()=>()=>null}),T:{action:'#4666e5'},IconButton:p=>React().createElement('button',{'aria-label':p.ariaLabel,onClick:p.onClick},p.children),PoweredByStellar:()=>React().createElement('p',null,'Powered by Stellar')},
       '@/components/ui/icons':{Ico:new Proxy({},{get:()=>()=>null})},
       './ActivityRevamp.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
+      './LoadingSkeleton.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
       './ActivityReceiptSheet.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})},
     };
     f.item=(id,amount='10000000')=>({id:id+':payment',hash:'a'.repeat(64),createdAt:'2026-10-08T09:00:00Z',direction:'received',amountStroops:amount,counterparty:'${counterparty}',kind:'payment',asset:require('@/lib/wallet-activity').XLM_ACTIVITY_ASSET,fee:{status:'unavailable'}});

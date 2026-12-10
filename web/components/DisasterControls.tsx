@@ -39,6 +39,9 @@ import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
 type EventFeed = Awaited<ReturnType<typeof disasterV4Events>>;
+/** The last public feed this tab read per vault (the same for every visitor; memory only): a return to the vault shows it
+ *  at once instead of skeleton rows, and the read that follows replaces it. */
+const keptFeeds = new Map<string, EventFeed>();
 type Review =
   | { method: "control"; action: "Pause" | "Unpause"; summary: string }
   | { method: "approve" | "execute"; id: string; summary: string };
@@ -114,7 +117,7 @@ export default function DisasterControls({
       ? "out"
       : "all";
   const [list, setList] = useState<Proposals | null>(null);
-  const [feed, setFeed] = useState<EventFeed | null>(null);
+  const [feed, setFeed] = useState<EventFeed | null>(() => keptFeeds.get(vaultKey) ?? null);
   const [before, setBefore] = useState("0");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
@@ -155,11 +158,12 @@ export default function DisasterControls({
           ? results[0].value
           : { ok: false, error: "Connection lost. Refresh before taking any signer action." },
       );
-      if (tab === "activity") setFeed(
-        results[1].status === "fulfilled" && results[1].value
-          ? results[1].value
-          : { ok: false, error: "Recent transactions are temporarily unavailable." },
-      );
+      if (tab === "activity") {
+        const next = results[1].status === "fulfilled" && results[1].value ? results[1].value : null;
+        if (next?.ok) keptFeeds.set(vaultKey, next);
+        // A failed refresh keeps a feed already shown (still real); with none it says so.
+        setFeed(current => next ?? (current?.ok ? current : { ok: false, error: "Recent transactions are temporarily unavailable." }));
+      }
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
@@ -232,17 +236,15 @@ export default function DisasterControls({
         <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
         <div role="tabpanel" id="disaster-panel-activity" aria-labelledby="disaster-tab-activity" className={`${styles.panel} ${styles.activityPanel}`}>
           <section className={styles.vaultBank} aria-label="Shared pool balance" aria-busy={loading || undefined}>
-            <div className={styles.vaultScene} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={styles.vaultArt} src="/illustrations/disaster-vault-empty.webp" alt="" width={720} height={480} />
-              <div className={styles.vaultGlassShimmer} />
-              <div className={styles.vaultTwinkles}><i /><i /><i /></div>
-            </div>
+            {/* The empty piggy means a verified zero balance (source Vault44), so a pool not read yet, or not
+                readable, never draws it: the same space waits, plain. */}
+            <div className={styles.vaultScene} aria-hidden="true"><span className={`${styles.vaultScenePending} sl-skel`} /></div>
             <div className={styles.vaultSummary}>
               <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
               {loading ? <>
                 <span className={vault.loadingLine} aria-hidden="true" />
-                <p className={styles.vaultNativeValue} role="status">{copy("Reading the configured v4 Testnet pool…")}</p>
+                <p className={styles.vaultNativeValue} role="status"><span className="sr-only">{copy("Reading the configured v4 Testnet pool…")}</span><span className="sl-skel" style={{ display: "inline-block", width: 120, height: 12, borderRadius: 6, verticalAlign: "middle" }} aria-hidden="true" /></p>
+                <p className={styles.activityContributionMeta} aria-hidden="true">{"\u00a0"}</p>
               </> : <>
                 <p className={styles.vaultMarketValue}>—</p>
                 <p className={styles.vaultNativeValue}>{copy("Testnet balance unavailable")}</p>

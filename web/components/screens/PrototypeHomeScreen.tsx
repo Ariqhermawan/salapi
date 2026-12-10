@@ -163,6 +163,8 @@ function quoteUpdatedAt(prices: MarketPriceResult): number | null {
 export type PrototypeHomeLiveData = {
   guest: boolean;
   handle: string | null;
+  /** A signed-in account whose @username is not read yet: the greeting row keeps its height, empty, rather than greet a guest. */
+  handlePending?: boolean;
   /** The wallet state from the server. `asset: "USDC"` means this user's money is USDC (usdcForUser), so the card shows
    *  USDC first; `usdcUnits` without it is the USDC an XLM-first wallet also holds ([C10]). A guest never has either. */
   wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
@@ -207,7 +209,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const causesLayout = search.get("causes") === "b" || search.get("causes") === "c" ? search.get("causes") : "a";
   const greeting = liveData && !liveData.guest && liveData.handle
     ? copy("Welcome, {username}").replace("{username}", `@${liveData.handle}`)
-    : copy("Welcome to Salapi");
+    : liveData && !liveData.guest && liveData.handlePending ? "" : copy("Welcome to Salapi");
 
   useLayoutEffect(() => {
     const heading = greetingRef.current;
