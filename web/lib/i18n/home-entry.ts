@@ -41,6 +41,17 @@ export const ENTRY_COPY = {
   ],
   // Salapi's own Google button and its return page (/auth/google/callback)
   "Opening Google…": ["Binubuksan ang Google…", "Membuka Google…", "Đang mở Google…"],
+  // Chrome's own account sheet behind that button (guide section 8b): closed once, then closed again or failed
+  "Google's account list closed. Tap Continue with Google to choose an account again.": [
+    "Nagsara ang listahan ng Google account. I-tap ang Tumuloy gamit ang Google para pumili ulit ng account.",
+    "Pilihan akun Google tertutup. Ketuk Lanjutkan dengan Google untuk pilih akun lagi.",
+    "Danh sách tài khoản Google đã đóng. Nhấn Tiếp tục với Google để chọn lại tài khoản.",
+  ],
+  "Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.": [
+    "Nagsara o hindi natapos ang listahan ng Google account. I-tap ulit ang Tumuloy gamit ang Google para tumuloy sa page ng Google.",
+    "Pilihan akun Google tertutup atau belum berhasil. Ketuk Lanjutkan dengan Google lagi untuk lanjut di halaman Google.",
+    "Danh sách tài khoản Google đã đóng hoặc chưa hoàn tất. Nhấn Tiếp tục với Google lần nữa để tiếp tục trên trang của Google.",
+  ],
   "Signed in — return to Salapi": ["Naka-sign in na — bumalik sa Salapi", "Berhasil masuk — kembali ke Salapi", "Đã đăng nhập — quay lại Salapi"],
   "Return to Salapi": ["Bumalik sa Salapi", "Kembali ke Salapi", "Quay lại Salapi"],
   "Sign-in cancelled": ["Na-cancel ang sign in", "Login dibatalkan", "Đã hủy đăng nhập"],

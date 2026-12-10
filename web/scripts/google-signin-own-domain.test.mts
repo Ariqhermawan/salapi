@@ -775,7 +775,7 @@ test("a removed button stops listening", async () => {
 });
 
 // ── Which way to Google ─────────────────────────────────────────────────────────────────────────────────────────
-test("the path: every iOS browser and the home-screen app full page, GIS first elsewhere with a popup only on desktop, today's flows off the canonical origin", () => {
+test("the path: Salapi's own button everywhere on the canonical origin (every iOS browser and the home-screen app full page, a popup only on desktop), today's flows off it", () => {
   const plan = (userAgent: string, origin: string, standalone = false, maxTouchPoints = 5) => googleSignInPlan({ userAgent, maxTouchPoints, origin, standalone });
   const app = "https://salapi.app";
   // iOS/iPadOS: Salapi's own button, full page in the same tab. Never a popup tab (it cannot close itself, and Sign in
@@ -793,17 +793,17 @@ test("the path: every iOS browser and the home-screen app full page, GIS first e
     ["iPad home-screen app", UA.ipad, true, 5],
   ];
   for (const [name, userAgent, standalone, touch] of ios) assert.deepEqual(plan(userAgent, app, standalone, touch), { button: "own", own: "redirect" }, name);
-  // Desktop browsers: GIS leads; where it is blocked (and behind "Other way to sign in with Google") Option B opens a
-  // popup window beside the page, which closes itself.
+  // Desktop browsers: Salapi's own button (Chrome's sheet first where Chrome has it); Option B opens a popup window
+  // beside the page, which closes itself.
   for (const [name, userAgent] of [["desktop Chrome", UA.desktopChrome], ["desktop Firefox", UA.desktopFirefox], ["desktop Safari", UA.desktopSafari], ["a real Mac", UA.ipad]]) {
-    assert.deepEqual(plan(userAgent, app, false, 0), { button: "identity", own: "popup" }, name);
+    assert.deepEqual(plan(userAgent, app, false, 0), { button: "own", own: "popup" }, name);
   }
-  // Android and other phones and tablets keep GIS first; Option B behind it goes full page, like iOS.
-  assert.deepEqual(plan(UA.androidChrome, app), { button: "identity", own: "redirect" }, "Android Chrome: GIS/FedCM, Option B full page behind it");
-  assert.deepEqual(plan(UA.androidTablet, app), { button: "identity", own: "redirect" }, "an Android tablet");
-  assert.deepEqual(plan(UA.androidChrome, app, true), { button: "identity", own: "redirect" }, "an installed Android app");
+  // Android and other phones and tablets: the same button; Option B goes full page, like iOS.
+  assert.deepEqual(plan(UA.androidChrome, app), { button: "own", own: "redirect" }, "Android Chrome: the sheet, Option B full page behind it");
+  assert.deepEqual(plan(UA.androidTablet, app), { button: "own", own: "redirect" }, "an Android tablet");
+  assert.deepEqual(plan(UA.androidChrome, app, true), { button: "own", own: "redirect" }, "an installed Android app");
   // An installed desktop app (a Safari web app keeps its own storage): full page, never a popup into another context.
-  assert.deepEqual(plan(UA.desktopSafari, app, true, 0), { button: "identity", own: "redirect" }, "an installed desktop app");
+  assert.deepEqual(plan(UA.desktopSafari, app, true, 0), { button: "own", own: "redirect" }, "an installed desktop app");
   assert.deepEqual(plan(UA.instagram, app), { button: "in-app", own: null }, "Google refuses app browsers");
   for (const origin of ["https://salapi-git-feature-ariq.vercel.app", "http://localhost:3000", "http://salapi.app", "https://www.salapi.app", "https://salapi.app.evil.example", "not a url"]) {
     assert.deepEqual(plan(UA.iphoneSafari, origin), { button: "fallback", own: null }, origin);
@@ -817,7 +817,7 @@ test("the path: every iOS browser and the home-screen app full page, GIS first e
   }
   // The local/CI harness stands in for the canonical origin.
   assert.deepEqual(googleSignInPlan({ userAgent: UA.iphoneSafari, maxTouchPoints: 5, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "own", own: "redirect" });
-  assert.deepEqual(googleSignInPlan({ userAgent: UA.desktopSafari, maxTouchPoints: 0, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "identity", own: "popup" });
+  assert.deepEqual(googleSignInPlan({ userAgent: UA.desktopSafari, maxTouchPoints: 0, origin: "http://localhost:4747", standalone: false }, "http://localhost:4747"), { button: "own", own: "popup" });
 });
 
 test("the home-screen app is recognised by navigator.standalone or display-mode", () => {
@@ -862,25 +862,36 @@ test("the root layout runs the fragment boot script in <head> under the CSP nonc
   assert.equal(tabBarHidden("/auth/google/callback", null, false), true);
 });
 
-test("Sign in's own button and 'Other way to sign in with Google' run Option B where it is on, the Supabase redirect elsewhere", () => {
+test("Sign in's own button runs Chrome's sheet while it is ready, else Option B in the same tap; the Supabase redirect off the canonical origin", () => {
   const source = code("../components/GoogleSignIn.tsx");
-  assert.match(source, /onClick=\{ownMode \? startOwn : onRedirect\}/);
-  assert.match(source, /className=\{styles\.own\} onClick=\{startOwn\}/);
+  assert.match(source, /className=\{styles\.own\} onClick=\{tapOwn\}/);
+  // No await before either request: both need the user's activation.
+  assert.match(source, /const tapOwn = \(\) => \{\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) \{ startOwn\(\); return; \}\s*setSheetNote\(null\);\s*void sheet\.run\(\)/);
+  // The sheet only in front of Option B, and "Other way to sign in with Google" goes straight to Option B.
+  assert.match(source, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && !!ownMode;/);
+  assert.match(source, /\{sheetOn \? <button type="button" className=\{styles\.other\} onClick=\{startOwn\}/);
+  assert.match(source, /onClick=\{onRedirect\}/);
+  // Leaving Sign in closes the sheet.
+  assert.match(source, /return \(\) => \{ alive = false; sheet\.dispose\(\);/);
+  // Real failures reach the page error log; closing the sheet never does (lib/auth/google-sheet).
+  assert.match(source, /log\(reason\) \{ try \{ window\.reportError\(new Error\(reason\)\); \}/);
   assert.match(source, /if \(button === "own"\) return ownRoot \?\? <>\{fallback\}<\/>;/);
-  assert.match(source, /if \(status === "unavailable"\) return ownRoot \?\? <>\{fallback\}<\/>;/);
+  assert.match(source, /if \(status === "unavailable"\) return <>\{fallback\}<\/>;/);
   assert.match(source, /const ownMode = own !== "none" \? own : null;/, "Sign in only: Home's card is a link to Sign in");
   assert.match(source, /data\.session\.user\.is_anonymous !== true/);
   assert.match(source, /ownControl\.current = control;[\s\S]*control\.resume\(\);\s*void control\.prepare\(\)/, "a reloaded Sign in finishes from the popup's result");
   // The click handler starts Option B with no await before it.
-  assert.match(source, /const startOwn = \(\) => \{\s*const result = ownControl\.current\?\.start\(latest\.current\.next, latest\.current\.invitedBy\);/);
+  assert.match(source, /const startOwn = \(\) => \{\s*setSheetNote\(null\);\s*const result = ownControl\.current\?\.start\(latest\.current\.next, latest\.current\.invitedBy\);/);
   assert.doesNotMatch(source, /localStorage|sessionStorage|id_token/);
-  // The page's origin only decides whether Option B is on; the redirect URI is the constant (googleCallbackUrl).
-  assert.deepEqual(source.match(/[\w.]*location\.origin[^,]*/g), ["window.location.origin"]);
+  // The page's origin decides whether Option B is on and is the sheet's ss_domain (Google's own script sends
+  // location.origin there too); Option B's redirect URI is the constant (googleCallbackUrl).
+  assert.deepEqual(source.match(/[\w.]*location\.origin[^,]*/g), ["window.location.origin", "window.location.origin }"]);
+  assert.match(source, /createGoogleSheet\(\{ clientId, origin: window\.location\.origin \}/);
   assert.match(source, /origin: window\.location\.origin, standalone: isStandaloneDisplay\(window\),\s*\}, ownOrigin\)/);
   // The standard four-colour G, unaltered.
   for (const colour of ["#EA4335", "#4285F4", "#FBBC05", "#34A853"]) assert.ok(source.includes(colour), colour);
   const css = read("../components/GoogleSignIn.module.css");
-  assert.match(css, /\.own \{[^}]*border: 1px solid #747775;[^}]*background: #fff; color: #1f1f1f;/);
-  assert.match(css, /\[data-theme="dark"\]\) \.own \{ border-color: #8e918f; background: #131314; color: #e3e3e3; \}/);
-  assert.match(css, /\.own \{[^}]*min-height: 44px;/);
+  // Sign in's Google button in the v4.2 source (52px, the screen's surface and line), the G always on a white field.
+  assert.match(css, /\.own \{[^}]*height: 52px; min-height: 52px;[^}]*border: 1px solid var\(--sl-line\);[^}]*background: var\(--sl-surface\);/);
+  assert.match(css, /\.gField \{[^}]*background: #fff;/);
 });

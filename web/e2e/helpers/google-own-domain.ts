@@ -115,6 +115,38 @@ export async function watchTabs(context: BrowserContext) {
   return tabs;
 }
 
+/** A JWT-shaped token: the sheet passes nothing else on. */
+export const SHEET_TOKEN = "mock-sheet.id-token.for-own-domain-e2e";
+export type SheetCall = { context: string; mode: string; mediation: string; providers: { configURL: string; clientId: string; nonce: string; params: Record<string, string> }[] };
+
+/**
+ * Chrome's sheet as Sign in sees it: FedCM with active mode, answering each request in turn with a token or a close
+ * (Chrome's NetworkError). Requests and errors sent to window.reportError (the page error log) are recorded here, so
+ * they survive the page leaving for the destination. Each document gets the same answers from the start.
+ */
+export async function chromeSheet(context: BrowserContext, answers: string[]) {
+  const log = { calls: [] as SheetCall[], reported: [] as string[] };
+  await context.exposeBinding("__e2eSheet", (_source, kind: "call" | "report", value: string) => {
+    if (kind === "call") log.calls.push(JSON.parse(value)); else log.reported.push(value);
+  });
+  await context.addInitScript((queue: string[]) => {
+    const send = (window as unknown as { __e2eSheet(kind: string, value: string): Promise<void> }).__e2eSheet;
+    window.reportError = (error: unknown) => { void send("report", error instanceof Error ? error.message : String(error)); };
+    Object.defineProperty(navigator.credentials, "get", { configurable: true, value(options: { mediation?: string; identity?: { mode?: string; providers?: unknown[] } }) {
+      const identity = options?.identity;
+      void identity?.mode; // Chrome reads it where it supports active mode.
+      if (!identity?.providers) return Promise.reject(new TypeError("providers required"));
+      void send("call", JSON.stringify({ ...identity, mediation: options.mediation }));
+      const answer = queue.shift() ?? "close";
+      return answer === "close" ? Promise.reject(new DOMException("The user closed the sheet", "NetworkError")) : Promise.resolve({ token: answer });
+    } });
+  }, answers);
+  return log;
+}
+export const sheetButton = (page: Page) => page.locator('[data-google-signin="sheet"]').getByRole("button", { name: "Continue with Google" });
+export const SHEET_AGAIN = "Google's account list closed. Tap Continue with Google to choose an account again.";
+export const SHEET_PAGE = "Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.";
+
 export const ownButton = (page: Page) => page.locator('[data-google-signin="own"]').getByRole("button", { name: "Continue with Google" });
 
 export function expectGoogleRequest(url: string, origin: string) {

@@ -10,6 +10,7 @@ import { createSupabaseBrowser, type SupabaseBrowserConfig } from "@/lib/supabas
 import { completeGoogleSignIn } from "@/app/google-signin-actions";
 import { GIS_SCRIPT_SRC, createGoogleButton, gisLocale, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
 import { GOOGLE_OWN_ORIGIN, createGoogleOwnDomain, googlePendingStorage, googleSignInPlan, isStandaloneDisplay, type GooglePhase } from "@/lib/auth/google-own-domain";
+import { createGoogleSheet, googleSheetSupported } from "@/lib/auth/google-sheet";
 import styles from "./GoogleSignIn.module.css";
 
 export type GoogleSignInConfig = {
@@ -36,6 +37,8 @@ const browserPlan = (ownOrigin: string) => googleSignInPlan({
 }, ownOrigin);
 const serverButton = (): Button => "pending";
 const serverOwn = (): Own => "none";
+const browserSheet = () => googleSheetSupported(window);
+const serverSheet = () => false;
 // Google's button follows the app's look: "outline" (white) in Light, "filled_black" in Dark, as Google's branding
 // allows, so the personalised "Continue as …" box never sits as a white slab on the dark Sign in screen.
 type GisTheme = "outline" | "filled_black";
@@ -70,11 +73,13 @@ type Props = {
  * goes only to signInWithIdToken on the cookie client; then the same post-login steps as /auth/callback run on the
  * server and the page is replaced by the destination, so Back never reopens Sign in.
  *
- * On Sign in at the canonical origin, Salapi's own button (Option B, lib/auth/google-own-domain) takes over where GIS
- * cannot run (iPhone and iPad, GIS blocked) and behind "Other way to sign in with Google": Google's screen names
- * salapi.app. On iPhone and iPad (every iOS browser and the home-screen app) and other phones, Google opens full page in
- * this tab and /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page
- * stays while Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
+ * On Sign in at the canonical origin, Salapi's own button leads (owner, 11 Dec 2026; guide section 8b, as Catatu does).
+ * In Chrome on desktop and Android a tap opens Chrome's own account sheet over this page (lib/auth/google-sheet).
+ * Where there is no sheet, after the sheet is closed twice or after it fails, the tap runs Option B
+ * (lib/auth/google-own-domain), as does "Other way to sign in with Google": Google's screen names salapi.app. On iPhone
+ * and iPad (every iOS browser and the home-screen app) and other phones, Google opens full page in this tab and
+ * /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page stays while
+ * Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
  */
 export default function GoogleSignIn({ config, next, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
   const { t, locale } = useT();
@@ -87,11 +92,16 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
   // here (owner, Dec 2026): GIS draws a personalised "Continue as <name> · <email>" button for a returning browser,
   // which looked broken on the blue card and showed the last account on a shared device.
   const ownMode = own !== "none" ? own : null;
+  // Chrome's account sheet, only in front of Option B (never without it).
+  const sheetOn = useSyncExternalStore(noSubscription, browserSheet, serverSheet) && !!ownMode;
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<GooglePhase>("idle");
   const [ownReady, setOwnReady] = useState(false);
+  // What a closed or failed sheet leaves to say: offer it once more, or say the next tap opens Google's page.
+  const [sheetNote, setSheetNote] = useState<"again" | "page" | null>(null);
   const ownControl = useRef<ReturnType<typeof createGoogleOwnDomain> | null>(null);
+  const sheetControl = useRef<ReturnType<typeof createGoogleSheet> | null>(null);
   // Sign in loads Google's script (~100 KB) at once: it is the page's purpose.
   const slot = useRef<HTMLDivElement>(null);
   // The latest props for a callback GIS holds across renders.
@@ -109,6 +119,34 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
     const top = window.top && window.top !== window.self && result.destination === "/" ? window.top : window;
     top.location.replace(result.destination);
   }, []);
+
+  // An ID token from Google (its button or Chrome's sheet) to the cookie session, then on as above. Failures carry a
+  // name for the page error log: Supabase's error code, never its message or the token.
+  const exchange = useCallback(async (token: string, rawNonce: string) => {
+    const { error } = await createSupabaseBrowser(supabase).auth.signInWithIdToken({ provider: "google", token, nonce: rawNonce });
+    if (error) throw Object.assign(new Error("Google sign-in was not accepted"), { name: `Supabase_${error.code ?? error.name}` });
+    await leave(latest.current.next, latest.current.invitedBy).catch(() => { throw Object.assign(new Error("Sign-in could not be completed"), { name: "Complete" }); });
+  }, [supabase, leave]);
+  const phaseChanged = useCallback((value: GooglePhase) => {
+    setPhase(value);
+    setBusy(value !== "idle");
+    latest.current.onBusyChange?.(value !== "idle");
+  }, []);
+
+  // Chrome's sheet: its nonce is ready before the button can be pressed; leaving Sign in closes it.
+  useEffect(() => {
+    if (!sheetOn) return;
+    let alive = true;
+    const sheet = createGoogleSheet({ clientId, origin: window.location.origin }, { credentials: navigator.credentials }, {
+      exchange,
+      onPhase(value) { if (alive) phaseChanged(value); },
+      // window.reportError reaches the page error log (components/ErrorReporter) like any uncaught error.
+      log(reason) { try { window.reportError(new Error(reason)); } catch { /* Never an error of its own. */ } },
+    });
+    sheetControl.current = sheet;
+    void sheet.prepare();
+    return () => { alive = false; sheet.dispose(); if (sheetControl.current === sheet) sheetControl.current = null; };
+  }, [sheetOn, clientId, exchange, phaseChanged]);
 
   // Option B: the next attempt (state and nonce) is ready before the button can be pressed.
   useEffect(() => {
@@ -132,9 +170,18 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
 
   // Inside the click: no await before the popup opens (desktop) or Google replaces this page (iOS, phones).
   const startOwn = () => {
+    setSheetNote(null);
     const result = ownControl.current?.start(latest.current.next, latest.current.invitedBy);
     // Storage blocked: the state cannot be checked on return, so the Supabase redirect is the last resort.
     if (result === "unavailable") onRedirect?.();
+  };
+  // Chrome's sheet while it is ready, else Option B in the same tap. Inside the click, with no await before either:
+  // both need the user's activation. Leaving for the destination after the sheet happens only once it signed in.
+  const tapOwn = () => {
+    const sheet = sheetControl.current;
+    if (!sheet?.ready()) { startOwn(); return; }
+    setSheetNote(null);
+    void sheet.run().then((outcome) => { if (outcome === "again" || outcome === "page") setSheetNote(outcome); });
   };
 
   useEffect(() => {
@@ -148,12 +195,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
       gisButton = createGoogleButton(api, container, {
         clientId, locale: gisLocale(locale), theme, width: container.clientWidth,
       }, {
-        async exchange(token, rawNonce) {
-          const auth = createSupabaseBrowser(supabase).auth;
-          const { error } = await auth.signInWithIdToken({ provider: "google", token, nonce: rawNonce });
-          if (error) throw new Error("Google sign-in was not accepted");
-          await leave(latest.current.next, latest.current.invitedBy);
-        },
+        exchange,
         onBusy(value) { if (alive) setBusy(value); latest.current.onBusyChange?.(value); },
         // Friendly and localized; provider codes and the token never reach the screen or a log.
         onError() { latest.current.onError(latest.current.failed); },
@@ -161,16 +203,20 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
       return gisButton.render().then((drawn) => { if (alive && drawn) setStatus("ready"); });
     }).catch(() => { if (alive) setStatus("unavailable"); });
     return () => { alive = false; gisButton?.dispose(); };
-  }, [button, clientId, supabase, locale, theme, leave]);
+  }, [button, clientId, locale, theme, exchange]);
 
   const locked = busy || disabled;
-  // Salapi's own button, drawn to Google's branding rules (guide section 11): the standard four-colour G on white,
-  // white pill with a #747775 outline (#131314 and #8E918F in dark), "Continue with Google", 44px tall.
-  const ownRoot = ownMode ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : "own"}>
-    <button type="button" className={styles.own} onClick={startOwn} disabled={locked || !ownReady} aria-busy={busy || !ownReady || undefined}>
+  // Salapi's own button, as Sign in's Google button in the v4.2 source (52px pill, the screen's surface, line and type)
+  // with Google's standard four-colour G on a white field (guide section 11), never a one-colour G.
+  const ownRoot = ownMode ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : sheetOn ? "sheet" : "own"}>
+    <button type="button" className={styles.own} onClick={tapOwn} disabled={locked || !ownReady} aria-busy={busy || !ownReady || undefined}>
       <span className={styles.gField} aria-hidden="true">{busy || !ownReady ? <span className={styles.ownSpinner} /> : <GoogleG />}</span>
       <span className={styles.ownLabel}>{phase === "signing" ? e("Signing you in…") : phase === "opening" ? e("Opening Google…") : t("signin.google")}</span>
     </button>
+    {sheetNote ? <p className={styles.note} role="status">{sheetNote === "again"
+      ? e("Google's account list closed. Tap Continue with Google to choose an account again.")
+      : e("Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.")}</p> : null}
+    {sheetOn ? <button type="button" className={styles.other} onClick={startOwn} disabled={locked || !ownReady}>{e("Other way to sign in with Google")}</button> : null}
   </div> : null;
 
   if (button === "own") return ownRoot ?? <>{fallback}</>;
@@ -180,8 +226,8 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
     <p className={styles.hint} role="note">{e("Google sign-in doesn't work in this app's browser. Open Salapi in Chrome or Safari.")}</p>
     {fallback}
   </>;
-  // GIS blocked or too slow: Option B on the canonical origin, today's control elsewhere.
-  if (status === "unavailable") return ownRoot ?? <>{fallback}</>;
+  // GIS blocked or too slow: today's control.
+  if (status === "unavailable") return <>{fallback}</>;
 
   return <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : status}>
     <div className={styles.slot}>
@@ -191,8 +237,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
         : status !== "ready" ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
           : null}
     </div>
-    {onRedirect || ownMode ? <button type="button" className={styles.other} onClick={ownMode ? startOwn : onRedirect} disabled={locked || (!!ownMode && !ownReady)}>
-      {e("Other way to sign in with Google")}</button> : null}
+    {onRedirect ? <button type="button" className={styles.other} onClick={onRedirect} disabled={locked}>{e("Other way to sign in with Google")}</button> : null}
   </div>;
 }
 

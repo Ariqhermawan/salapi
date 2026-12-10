@@ -193,7 +193,8 @@ export function isStandaloneDisplay(win: { navigator?: Navigator; matchMedia?: (
 
 export type GoogleEnvironment = { userAgent: string; maxTouchPoints: number; origin: string; standalone: boolean };
 export type GooglePlan = {
-  /** The main control: the official GIS button, Salapi's own button (Option B), today's control, or the in-app hint. */
+  /** The main control: the official GIS button, Salapi's own button (Chrome's account sheet, then Option B), today's
+   *  control, or the in-app hint. */
   button: "identity" | "own" | "fallback" | "in-app";
   /** How Option B runs on this page, or null where it is off (any origin but the canonical one, in-app browsers). */
   own: GoogleMode | null;
@@ -203,11 +204,12 @@ export type GooglePlan = {
 const MOBILE = /Android|Mobi/;
 
 /**
- * Which way to Google this page offers (guide section 10). The admin host keeps the Supabase redirect (it always asks
- * which account). iOS/iPadOS (every browser is WebKit, where Google requires redirect mode) gets Option B full page in
- * the same tab, in a Safari tab and in the home-screen app alike. Everywhere else the GIS button leads, with Option B
- * behind it when GIS is blocked and behind "Other way to sign in with Google": a popup window on desktop, full page on
- * a phone or tablet. Off the canonical origin, today's flows stay.
+ * Which way to Google this page offers (guide sections 8b and 10). The admin host keeps the Supabase redirect (it always
+ * asks which account). On the canonical origin Salapi's own button leads everywhere (owner, 11 Dec 2026): Chrome on
+ * desktop and Android shows its own account sheet (lib/auth/google-sheet), and where it cannot, the same tap runs
+ * Option B, a popup window on desktop and full page on a phone or tablet. iOS/iPadOS (every browser is WebKit, where
+ * Google requires redirect mode and there is no sheet) always goes full page in the same tab, in a Safari tab and in
+ * the home-screen app alike. Off the canonical origin, today's flows stay: the GIS button, or today's control on iOS.
  */
 export function googleSignInPlan(env: GoogleEnvironment, ownOrigin: string = GOOGLE_OWN_ORIGIN): GooglePlan {
   let hostname = "";
@@ -220,8 +222,8 @@ export function googleSignInPlan(env: GoogleEnvironment, ownOrigin: string = GOO
   // itself or bring Sign in back to the front, so the person lands somewhere unexpected: always full page there.
   const desktop = !ios && !env.standalone && !MOBILE.test(env.userAgent);
   const own: GoogleMode | null = hostname && env.origin === ownOrigin ? (desktop ? "popup" : "redirect") : null;
-  if (ios) return { button: own ? "own" : "fallback", own };
-  return { button: "identity", own };
+  if (own) return { button: "own", own };
+  return { button: ios ? "fallback" : "identity", own };
 }
 
 /**
