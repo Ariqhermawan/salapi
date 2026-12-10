@@ -2,7 +2,9 @@ import "server-only";
 
 import { isLocalPreview } from "@/lib/local-preview";
 import { rpc } from "@stellar/stellar-sdk";
-import { countLandingDonors, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { parseAdminIds } from "@/lib/admin-users";
+import { countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
 import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
@@ -26,7 +28,7 @@ const MAX_PAYMENT_PAGES = 50;
 const SENDER_READS_AT_ONCE = 5;
 const OPERATION_TABLES = ["cause_campaign_v1_operations", "cause_campaign_v2_operations"] as const;
 const WALLET = /^G[A-Z2-7]{55}$/;
-const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null, donors: null };
+const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null, donors: null, signups: null };
 
 let cached: { expires: number; value: Promise<LandingStats> } | null = null;
 
@@ -162,24 +164,36 @@ async function readVaultContributions(salapi: ReadonlySet<string>): Promise<stri
   } catch { return null; }
 }
 
+/** Sign-ups, segmented as the admin panel and the daily digest segment them; only the count leaves this function.
+ *  Null when the accounts cannot all be read. */
+async function readSignups(): Promise<number | null> {
+  if (!supabaseAdminConfigured()) return null;
+  try {
+    const { users } = await loadAdminDirectory();
+    return countSignups(users, new Set([...parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS), ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]));
+  } catch { return null; }
+}
+
 async function computeLandingStats(): Promise<LandingStats> {
   // The Sends count only beside the USDC figure, so they are read only once the phase is `default` [C8].
   const usdc = usdcListedPublicly();
   const wallets = usdc ? readSalapiWallets() : Promise.resolve(null);
-  const [causes, donations, sent, vault] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations(),
-    wallets.then(salapi => salapi && readConfirmedUsdcSends(salapi)), wallets.then(salapi => salapi && readVaultContributions(salapi))]);
-  if (!causes) return NONE;
+  const [causes, donations, sent, vault, signups] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations(),
+    wallets.then(salapi => salapi && readConfirmedUsdcSends(salapi)), wallets.then(salapi => salapi && readVaultContributions(salapi)), readSignups()]);
+  // Each figure stands on its own read: sign-ups survive a catalog that cannot be read, and the reverse.
+  if (!causes) return { ...NONE, signups };
   const summary = summarizeLandingCauses(causes);
   const donors = donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null;
   // Owner decision (7 Dec 2026): once the phase is `default` no figure is in XLM. The raised figure is then the USDC the
   // listed USDC causes raised, exact; the earlier XLM gifts are not converted into it. Phase only [C8].
   if (usdc)
-    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors };
+    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors, signups };
   return {
     organizers: summary.organizers,
     causes: summary.causes,
     raisedStroops: summary.raisedStroops,
     donors,
+    signups,
   };
 }
 
@@ -190,7 +204,7 @@ export async function readLandingStats(now = Date.now()): Promise<LandingStats |
     const value = computeLandingStats().catch(() => NONE);
     cached = { expires: now + FRESH_MS, value };
     void value.then(stats => {
-      if (cached?.value === value && (stats.causes === null || stats.sentUsdcUnits === null)) cached.expires = now + RETRY_MS;
+      if (cached?.value === value && (stats.causes === null || stats.sentUsdcUnits === null || stats.signups === null)) cached.expires = now + RETRY_MS;
     });
   }
   return cached.value;
