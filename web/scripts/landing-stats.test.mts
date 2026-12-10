@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { countLandingDonors, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
+import { countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const V2 = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -75,7 +75,7 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
   assert.match(server, /const usdc = usdcListedPublicly\(\);/);
-  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors \};/);
+  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors, signups \};/);
   assert.doesNotMatch(server, /usdcForUser/);
   // The USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did.
   assert.match(server, /filter\(deployment => deployment\.wasm === 2 && causeDeploymentListed\(deployment\)\)/);
@@ -95,6 +95,28 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
     assert.equal(flow.text, usdFigure(units));
   }
   assert.match(js, /raised: volume !== null \? usdFlow\(volume\)\n\s+: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFlow\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
+});
+
+test("sign-ups are the accounts the admin panel counts as real or team, and only the count leaves the server", () => {
+  const TEAM = "11111111-1111-4111-8111-111111111111";
+  const user = (id: string, extra: object = {}) => ({ id, created_at: "2026-12-10T00:00:00Z", email: `${id}@gmail.com`, ...extra });
+  const users = [
+    user("a"), user("b"), // real
+    user(TEAM.toUpperCase()), // team (IDs match case-insensitively): counted
+    user("sim", { app_metadata: { synthetic: true } }), // the closed simulation
+    user("load", { user_metadata: { is_load_test_user: true } }), // load test
+    user("qa", { email: "fixture@salapi.test" }), user("qa2", { email: "x@example.invalid" }), // test e-mail
+    user(TEAM.replace(/1$/, "2"), { email: "team@salapi.test" }), // a team ID with a test e-mail is still a test account
+  ];
+  assert.equal(countSignups(users, new Set([TEAM, TEAM.replace(/1$/, "2")])), 3);
+  assert.equal(countSignups(users, new Set()), 3);
+  assert.equal(countSignups([], new Set()), 0);
+  const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
+  assert.match(server, /const \{ users \} = await loadAdminDirectory\(\);\n\s+return countSignups\(users, new Set\(\[\.\.\.parseAdminIds\(process\.env\.SALAPI_ADMIN_USER_IDS\), \.\.\.parseAdminIds\(process\.env\.SALAPI_TEAM_USER_IDS\)\]\)\);/);
+  // A failed read is null for sign-ups alone, and a catalog that cannot be read leaves sign-ups standing.
+  assert.match(server, /async function readSignups\(\): Promise<number \| null> \{[^]*?\} catch \{ return null; \}\n\}/);
+  assert.match(server, /if \(!causes\) return \{ \.\.\.NONE, signups \};/);
+  assert.match(server, /donors,\n\s+signups,\n\s+\};/);
 });
 
 // Real encodings from Horizon Testnet (10 Dec 2026): the Circle USDC SAC, the native XLM SAC, the v3 cause contract.
