@@ -864,9 +864,6 @@
 @media (hover: hover) and (pointer: fine) {
   .showAll:hover { background: var(--sl-surface-alt); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .tab, .activityFilters button, .activityCard, .emptyState .sendButton, .showAll, .loadMore { transition: none; }
-}
 
 /* Public proof (source Activity55): one `.rows` card of plain title rows, no links. */
 .proofRows { margin: 12px 0 0; padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }

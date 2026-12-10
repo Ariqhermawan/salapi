@@ -23,7 +23,6 @@
 .actions .share { border-color:transparent; background:linear-gradient(180deg,#4b78fb,#3155dc); color:#fff; }
 .screen button:focus-visible,.screen a:focus-visible { outline:2px solid #335cff; outline-offset:3px; }
 @media(max-width:390px) { .actions { right:0; left:0; } }
-@media(prefers-reduced-motion:reduce) { .screen * { transition:none !important; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .header a { border-color: var(--sl-line); color: var(--sl-ink); }

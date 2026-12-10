@@ -73,4 +73,3 @@
   .supportLine strong { font-size: 21px; }
   .links { gap: 5px; }
 }
-@media (prefers-reduced-motion: reduce) { .screen * { transition: none !important; } }

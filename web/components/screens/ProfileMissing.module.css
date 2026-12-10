@@ -8,4 +8,3 @@
 .empty button { height:52px; margin-top:16px; padding:0 20px; border:1px solid var(--sl-line); border-radius:999px; background:var(--sl-surface); color:var(--sl-ink); font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
 .empty button:active { scale:.96; }
 @media (hover:hover) and (pointer:fine) { .empty button:hover { background:var(--sl-surface-alt); } }
-@media (prefers-reduced-motion:reduce) { .empty button { transition:none; } }

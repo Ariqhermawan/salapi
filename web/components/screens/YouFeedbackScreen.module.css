@@ -33,4 +33,3 @@
 .success { background: var(--sl-success-tint); color: var(--sl-success-ink); }
 .error { background: var(--sl-warning-tint); color: var(--sl-warning); }
 .kind:focus-visible, .kindBack:focus-visible, .stars > button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .kind, .kindBack, .stars > button, .textarea { transition: none; } }

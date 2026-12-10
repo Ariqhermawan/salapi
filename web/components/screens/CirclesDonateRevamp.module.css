@@ -141,6 +141,5 @@
   .allocationBar { margin-top: 12px; margin-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .screen * { transition: none !important; }
   .screen button:active { transform: none; }
 }

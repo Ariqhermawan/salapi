@@ -123,7 +123,6 @@
   .featuredCard .causeTitle { font-size: 20px; }
   .grid[data-layout="list"] .smallCard { grid-template-columns: minmax(105px, 35%) minmax(0, 1fr); }
 }
-@media (prefers-reduced-motion: reduce) { .causeCard { transition: none; } }
 .featuredCard .cardBody { padding: 11px 14px 12px; }
 .featuredCard .causeTitle { margin-top: 0; font-size: 18px; font-weight: 650; line-height: 23px; }
 .featuredCard .causeSub { margin-top: 3px; }

@@ -28,7 +28,6 @@
 @keyframes pop { from { opacity:0; transform:scale(.82); } to { opacity:1; transform:scale(1); } }
 @keyframes trace { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
 @media (min-width:640px) and (pointer:fine) { .dock { bottom:22px; } }
-@media (prefers-reduced-motion:reduce) { .drawCheck { animation:none; } }
 
 /* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css). */
 .screen { color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
@@ -122,4 +121,3 @@ a.row:active { opacity: .7; }
 
 .posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
-@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row, .causeLink { transition: none; } .badgeCheck, .ring { animation: none; } }

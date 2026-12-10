@@ -96,7 +96,6 @@
   .emptyFooter { transform:none; }
   .emptyPage { min-height:760px; padding:8px 18.5px 82px; }
 }
-@media (prefers-reduced-motion:reduce) { .ways a { transition:none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .olderRooms button { color: var(--sl-primary-ink); }

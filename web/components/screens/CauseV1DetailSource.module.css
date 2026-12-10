@@ -190,4 +190,3 @@
 @keyframes sheet-in { from { transform:translateY(24px); opacity:.7; } to { transform:translateY(0); opacity:1; } }
 @keyframes spin { to { transform:rotate(360deg); } }
 @media(max-width:380px) { .hero { height:226px; } .fundingAmounts > strong { font-size:16px; } }
-@media(prefers-reduced-motion:reduce) { .progress > span,.sheet { transition:none; animation:none; } }
