@@ -367,7 +367,7 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
 
 /** The LIVE strip's donations for the Cause v2/v3 causes among the first eight open ones, one read per namespace that
  *  has any; none asked, none read. */
-export async function readHomeRecentDonations(openCauses: readonly HomeCause[], abort: AbortSignal): Promise<HomeRecentDonations> {
+export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal): Promise<HomeRecentDonations> {
   const ticker = homeTickerCauses(openCauses);
   const groups = (["v2", "v3"] as const).map(key => ({ key,
     ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);

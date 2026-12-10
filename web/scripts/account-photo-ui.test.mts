@@ -30,7 +30,8 @@ async function flush() { for (let turn = 0; turn < 12; turn++) await Promise.res
 // Execute the actual hook with isolated React hooks and auth/read/action boundaries.
 // These fixtures prove lifecycle/state behavior, not real Supabase or browser E2E.
 type AuthSession = { user: { id: string } } | null;
-function hookHarness({ preview = false, configured = true, initialOwner = ownerId as string | null, signOutPending = undefined as (() => boolean) | undefined } = {}) {
+function hookHarness({ preview = false, configured = true, initialOwner = ownerId as string | null, signOutPending = undefined as (() => boolean) | undefined,
+  cookieOwner = null as string | null, kept = null as photoHelpers.AccountPhoto | null } = {}) {
   const state: unknown[] = [];
   const refs: { current: unknown }[] = [];
   const reads: ReturnType<typeof deferred<photoHelpers.AccountPhotoResult>>[] = [];
@@ -44,6 +45,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
   let timeoutId = 0;
   let stateCursor = 0, refCursor = 0;
   let effect: (() => void | (() => void)) | undefined;
+  let layout: (() => void) | undefined;
   let authEvent: ((event: string, session: AuthSession) => void) | undefined;
   const exports = {} as { useAccountPhoto: typeof import("../components/useAccountPhoto").useAccountPhoto };
   runInNewContext(compile("../components/useAccountPhoto.ts"), {
@@ -58,11 +60,16 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
     },
     require(dependency: string) {
       if (dependency === "react") return {
-        useState(initial: unknown) { const i = stateCursor++; if (i >= state.length) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], (next: unknown) => { state[i] = next; }]; },
+        useState(initial: unknown) { const i = stateCursor++; if (i >= state.length) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], (next: unknown) => { state[i] = typeof next === "function" ? next(state[i]) : next; }]; },
         useRef(initial: unknown) { const i = refCursor++; return refs[i] ?? (refs[i] = { current: initial }); },
         useCallback: (callback: unknown) => callback,
         useEffect: (callback: () => void | (() => void)) => { effect = callback; },
+        useLayoutEffect: (callback: () => void) => { layout = callback; },
       };
+      // The device's copy (lib/ui/private-cache.ts) holds `kept` for its own owner only.
+      if (dependency === "@/lib/ui/private-cache" && kept) return { ...(instantTapStub(dependency) as object),
+        readCached: (owner: string | null, key: string) => owner === kept.ownerId && key === "account-photo" ? { value: kept, at: 0 } : null };
+      if (dependency === "@/lib/ui/session-owner") return { sessionCookieOwner: () => cookieOwner };
       if (dependency === "@/lib/account-photo") return photoHelpers;
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview };
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
@@ -87,7 +94,8 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
   const render = () => { stateCursor = refCursor = 0; return exports.useAccountPhoto(signOutPending); };
   render(); const cleanup = effect!();
   const runReloads = () => { const tasks = [...reloadTasks.values()]; reloadTasks.clear(); for (const callback of tasks) callback(); };
-  return { render, reads, upload, restore, remove, calls, auth: (event: string, session: AuthSession = event === "SIGNED_OUT" ? null : { user: { id: ownerId } }) => authEvent!(event, session), cleanup, remountEffect: () => effect!(), focus: () => listeners.get("focus")?.(), listeners, reloadTasks, runReloads, location };
+  const drawKept = () => layout?.();
+  return { drawKept, render, reads, upload, restore, remove, calls, auth: (event: string, session: AuthSession = event === "SIGNED_OUT" ? null : { user: { id: ownerId } }) => authEvent!(event, session), cleanup, remountEffect: () => effect!(), focus: () => listeners.get("focus")?.(), listeners, reloadTasks, runReloads, location };
 }
 
 test("hook starts neutral, reads the verified owner, and uploads once even with two immediate clicks", async () => {
@@ -358,4 +366,24 @@ test("actual avatar renders provider photo without leaking a referrer, retries a
   onError(changed); assert.match(renderToStaticMarkup(exports.default(changedProps)), /<img[^>]*new-owned\.jpg/);
   const loading = renderToStaticMarkup(exports.default({ ...props, loading: true }));
   assert.doesNotMatch(loading, /<img|data-avatar-name/); assert.match(loading, /sl-skel/);
+});
+
+test("a page load draws the photo this device kept for the session cookie's account before its first paint (owner decision 6)", () => {
+  // The hydrating render is neutral; the layout effect then draws the kept profile for the cookie's own account.
+  const h = hookHarness({ cookieOwner: ownerId, kept: profile() });
+  assert.equal(h.render().status, "loading");
+  h.drawKept();
+  assert.equal(h.render().status, "ready");
+  assert.equal(h.render().profile?.ownerId, ownerId);
+  h.cleanup?.();
+  // No session cookie, another account's cookie, or a copy kept for another account: nothing is drawn early.
+  for (const options of [{ cookieOwner: null, kept: profile() }, { cookieOwner: otherId, kept: profile() }, { cookieOwner: otherId, kept: profile(ownerId) }]) {
+    const other = hookHarness(options);
+    other.drawKept();
+    assert.equal(other.render().status, "loading");
+    assert.equal(other.render().profile, null);
+    other.cleanup?.();
+  }
+  // Kept on the device now, not in this tab's memory only.
+  assert.doesNotMatch(readFileSync(new URL("../components/useAccountPhoto.ts", import.meta.url), "utf8"), /persist: false/);
 });
