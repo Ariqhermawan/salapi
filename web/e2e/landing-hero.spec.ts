@@ -129,8 +129,45 @@ test.describe("links", () => {
     await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
     await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
-    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$61.11");
+    // The figure rolls with number-flow (owner, 10 Dec 2026), which draws its digits in a shadow tree.
+    const raised = page.locator(".lp-stats [data-stat='raised'] number-flow");
+    await expect(raised).toHaveJSProperty("value", "61.11");
+    await expect(raised).toHaveJSProperty("numberPrefix", "$");
     await expect(page.locator(".lp-unit")).toBeVisible();
     await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
+  });
+});
+
+// Owner, 10 Dec 2026: leaving for Try the App before the figures answered, then Back, left the panel empty (the page
+// came back from the back/forward cache with its read cut short). The figures are read again on Back, and while the
+// page is open a new figure rolls in with number-flow.
+test.describe("live figures", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
+
+  test("Back after leaving before the figures answered still shows them, and a new figure rolls in", async ({ page }) => {
+    let figures: object = FIGURES.today;
+    // The first read is cut off by leaving, as a browser does to a page it puts in the back/forward cache.
+    let reads = 0;
+    await page.route("**/api/public/landing-stats", async route => {
+      if (++reads === 1) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        await route.abort().catch(() => {});
+        return;
+      }
+      await route.fulfill({ json: { ok: true, stats: figures } }).catch(() => {});
+    });
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "loading");
+    await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try the App", exact: true }).click();
+    await page.waitForURL(/view=app/);
+    await page.waitForTimeout(2000);
+    await page.goBack();
+    await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
+    const donors = page.locator(".lp-stats [data-stat='donors'] number-flow");
+    await expect(donors).toHaveJSProperty("value", "6");
+
+    figures = { ...FIGURES.today, donors: 7 };
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(donors).toHaveJSProperty("value", "7");
   });
 });

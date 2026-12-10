@@ -9,8 +9,10 @@ import { usdcListedPublicly } from "@/lib/server/usdcRollout";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 
-const FRESH_MS = 5 * 60_000;
-const RETRY_MS = 30_000;
+// The landing reads its figures every 30 s while it is open (owner, 10 Dec 2026: a gift, a Send or a new cause shows
+// within about a minute), so a server instance keeps them for 30 s, and 15 s after a failed read.
+const FRESH_MS = 30_000;
+const RETRY_MS = 15_000;
 const MAX_PAGES = 50;
 const MAX_DONATIONS = 10_000;
 const MAX_WALLETS = 50_000;
@@ -162,7 +164,7 @@ async function computeLandingStats(): Promise<LandingStats> {
   };
 }
 
-/** The landing's figures, kept for five minutes per server instance (thirty seconds after a failed read). */
+/** The landing's figures, kept for thirty seconds per server instance (fifteen after a failed read). */
 export async function readLandingStats(now = Date.now()): Promise<LandingStats | null> {
   if (isLocalPreview) return null;
   if (!cached || cached.expires <= now) {

@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // number-flow's own browser build, copied by scripts/vendor-landing-number-flow.mjs.
+    "public/landing/number-flow/**",
   ]),
 ]);
 

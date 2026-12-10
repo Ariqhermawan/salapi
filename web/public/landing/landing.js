@@ -239,23 +239,54 @@
     return typeof raised === "string" && UNITS.test(raised) && typeof sent === "string" && UNITS.test(sent)
       ? (BigInt(raised) + BigInt(sent)).toString() : null;
   }
+  // The same dollars as usdFigure, as a decimal string number-flow rolls: cents below $1,000, truncated, never rounded.
+  function usdFlow(units) {
+    const value = BigInt(units);
+    const whole = value / 10000000n;
+    const hundredths = (value % 10000000n) / 100000n;
+    const cents = whole < 1000n && hundredths !== 0n;
+    const digits = cents ? 2 : 0;
+    return { text: usdFigure(units), value: cents ? `${whole}.${String(hundredths).padStart(2, "0")}` : String(whole),
+      format: { minimumFractionDigits: digits, maximumFractionDigits: digits }, prefix: "$" };
+  }
+  function countFlow(count, format) {
+    return Number.isSafeInteger(count) ? { text: format.format(count), value: String(count), format: {}, prefix: "" } : null;
+  }
+  // number-flow (github.com/barvian/number-flow), copied into /landing/number-flow/ by
+  // scripts/vendor-landing-number-flow.mjs: the static page has no bundler. Until it loads (or if it cannot), the
+  // figure is plain text.
+  let flowLoaded = false;
+  if (statsRow && !appPage) import("/landing/number-flow/index.js").then(() => { flowLoaded = true; renderStats(); }, () => {});
+  // Only a real change rolls (owner, 10 Dec 2026): the first figure, the switch from text, and a language switch are
+  // drawn in place, with no count from zero.
+  function showFigure(place, figure) {
+    if (!flowLoaded || figure.value === undefined) { place.textContent = figure.text; return; }
+    let flow = place.querySelector("number-flow");
+    const fresh = !flow;
+    if (fresh) place.replaceChildren(flow = document.createElement("number-flow"));
+    flow.animated = !fresh && flow.value !== figure.value;
+    flow.locales = numberLocale();
+    flow.format = figure.format;
+    flow.numberPrefix = figure.prefix;
+    flow.update(figure.value);
+  }
   function renderStats() {
     if (!statsRow || !stats) return;
     const format = new Intl.NumberFormat(numberLocale());
     const volume = volumeUnits(stats);
     const figures = {
-      organizers: Number.isSafeInteger(stats.organizers) ? format.format(stats.organizers) : null,
-      causes: Number.isSafeInteger(stats.causes) ? format.format(stats.causes) : null,
-      raised: volume !== null ? usdFigure(volume)
-        : typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits) ? usdFigure(stats.raisedUsdcUnits)
-        : typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? xlmFigure(stats.raisedStroops) : null,
-      donors: Number.isSafeInteger(stats.donors) ? format.format(stats.donors) : null,
+      organizers: countFlow(stats.organizers, format),
+      causes: countFlow(stats.causes, format),
+      raised: volume !== null ? usdFlow(volume)
+        : typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits) ? usdFlow(stats.raisedUsdcUnits)
+        : typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? { text: xlmFigure(stats.raisedStroops) } : null,
+      donors: countFlow(stats.donors, format),
     };
     let shown = 0;
     statsRow.querySelectorAll("[data-stat]").forEach((figure) => {
       const value = figures[figure.dataset.stat];
       figure.hidden = value === null;
-      if (value !== null) { figure.querySelector(".lp-n").textContent = value; shown += 1; }
+      if (value !== null) { showFigure(figure.querySelector(".lp-n"), value); shown += 1; }
     });
     // The USDC tag stands beside a USDC figure only; an XLM figure (a local preview) says "XLM" itself.
     const unit = statsRow.querySelector(".lp-unit");
@@ -267,15 +298,32 @@
     }
     statsRow.dataset.state = shown ? "ready" : "off";
   }
-  if (statsRow && !appPage) fetch("/api/public/landing-stats", {
-    headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
-  }).then((response) => (response.ok ? response.json() : null)).then((body) => {
-    stats = body?.ok === true && body.stats && typeof body.stats === "object" ? body.stats : {};
-    renderStats();
-  }).catch(() => {
-    stats = {};
-    renderStats();
-  });
+  // The figures follow Testnet while the page is open (owner, 10 Dec 2026): they are read again every 30 s while the
+  // page is in view, when it comes back into view, and when Back restores it from the back/forward cache, where a read
+  // cut short by leaving would otherwise keep the row hidden. A failed read keeps the figures already shown.
+  const STATS_EVERY_MS = 30000;
+  let statsRead = 0;
+  function loadStats() {
+    if (!statsRow || appPage) return;
+    const read = ++statsRead;
+    fetch("/api/public/landing-stats", {
+      headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
+    }).then((response) => (response.ok ? response.json() : null)).then((body) => {
+      if (read !== statsRead) return;
+      if (body?.ok === true && body.stats && typeof body.stats === "object") stats = body.stats;
+      else stats ??= {};
+      renderStats();
+    }).catch(() => {
+      if (read !== statsRead) return;
+      stats ??= {};
+      renderStats();
+    });
+  }
+  loadStats();
+  if (statsRow && !appPage) {
+    setInterval(() => { if (document.visibilityState === "visible") loadStats(); }, STATS_EVERY_MS);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadStats(); });
+  }
 
   const isReduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
@@ -371,6 +419,7 @@
     root.removeAttribute("data-lp-leaving");
     document.querySelectorAll("[data-pressed]").forEach((pressed) => pressed.removeAttribute("data-pressed"));
     try { sessionStorage.removeItem(veilKey); } catch {}
+    loadStats();
   });
 
   // Silk Drift, matching the landing's WebGL2 shader; the CSS gradient remains the fallback.

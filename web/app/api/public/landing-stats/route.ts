@@ -11,6 +11,6 @@ export async function GET() {
     return Response.json({ ok: false, error: "Landing figures are unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   return Response.json({ ok: true, stats }, {
-    headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" },
+    headers: { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60" },
   });
 }

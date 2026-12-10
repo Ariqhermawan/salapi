@@ -107,7 +107,7 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   for (const stats of [{ raisedUsdcUnits: "395300000" }, { raisedUsdcUnits: "395300000", sentUsdcUnits: null },
     { raisedUsdcUnits: "395300000", sentUsdcUnits: "1.5" }, { raisedUsdcUnits: null, sentUsdcUnits: "215800000" },
     { raisedStroops: "395300000", sentUsdcUnits: "215800000" }]) assert.equal(volumeUnits(stats), null, JSON.stringify(stats));
-  assert.match(js, /raised: volume !== null \? usdFigure\(volume\)/);
+  assert.match(js, /raised: volume !== null \? usdFlow\(volume\)/);
   assert.match(js, /label\.dataset\.copy = volume !== null \? "statVolume" : "statRaised";/);
   // The USDC tag shows only for a USDC figure.
   assert.match(js, /unit\.hidden = !\(typeof stats\.raisedUsdcUnits === "string"/);
@@ -191,4 +191,24 @@ test("a phone or tablet opens the app itself, full screen, and only a computer d
   walk(new URL("../app/", import.meta.url));
   walk(new URL("../components/", import.meta.url));
   assert.deepEqual(bare, []);
+});
+
+test("the figures stay live, come back after Back, and roll with number-flow only when they change", async () => {
+  // Owner, 10 Dec 2026: a gift, a Send or a new cause shows while the page is open, and Back never leaves the row empty.
+  assert.match(js, /const STATS_EVERY_MS = 30000;/);
+  assert.match(js, /setInterval\(\(\) => \{ if \(document\.visibilityState === "visible"\) loadStats\(\); \}, STATS_EVERY_MS\);/);
+  assert.match(js, /addEventListener\("visibilitychange", \(\) => \{ if \(document\.visibilityState === "visible"\) loadStats\(\); \}\)/);
+  assert.match(js, /window\.addEventListener\("pageshow", \(event\) => \{\s*if \(!event\.persisted\) return;[^]*?loadStats\(\);\s*\}\);/);
+  // Only the newest read draws, and a failed read keeps the figures already shown.
+  assert.match(js, /if \(read !== statsRead\) return;\s*if \(body\?\.ok === true && body\.stats && typeof body\.stats === "object"\) stats = body\.stats;\s*else stats \?\?= \{\};/);
+  // No count from zero: the first figure and a language switch are drawn in place, a changed value rolls.
+  assert.match(js, /flow\.animated = !fresh && flow\.value !== figure\.value;/);
+  assert.match(js, /import\("\/landing\/number-flow\/index\.js"\)/);
+  // The copy in public/landing/number-flow is number-flow's own browser build, as the vendor script makes it.
+  const { NUMBER_FLOW_FILES, target, vendored } = await import("./vendor-landing-number-flow.mjs");
+  for (const name of NUMBER_FLOW_FILES) {
+    assert.equal(readFileSync(new URL(name.replace(/\.mjs$/, ".js"), target), "utf8"), vendored(name),
+      `public/landing/number-flow/${name} is stale: run node scripts/vendor-landing-number-flow.mjs`);
+  }
+  assert.ok(existsSync(new URL("LICENSE.md", target)));
 });
