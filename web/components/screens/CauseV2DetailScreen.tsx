@@ -44,6 +44,7 @@ import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
 import { Money } from "@/components/wallet/AmountCard";
+import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import styles from "@/components/cause/CauseSource.module.css";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
@@ -173,6 +174,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     const video = (display?.media ?? []).find(item => item.type === "video" && typeof item.url === "string")?.url;
     return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url), video };
   }, [display?.media, display?.coverSrc]);
+  // Donate's loading frame draws this card at once (owner decision 5), the same cover and organizer Donate shows.
+  const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
+  useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName }); },
+    [savedId, campaign.title, media.cover, organizerName]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
   const mediaTotal = media.photos.length + (media.video ? 1 : 0);
   const proofPhotos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
@@ -403,7 +408,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   const go = (to: string) => { setOptions(false); router.push(to); };
   const link = typeof window === "undefined" ? `/cause/${savedId}` : `${window.location.origin}/cause/${savedId}`;
-  const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
   const reachNote = [reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
     reach.daysLeft && reach.daysLeft > 0 ? (reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })) : ""].filter(Boolean).join(" · ");
   const drawPoster = useCallback(() => drawCausePoster({
