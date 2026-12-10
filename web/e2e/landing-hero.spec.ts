@@ -20,6 +20,8 @@ async function openHero(page: Page, language: string, figures: object) {
   await page.addInitScript(lang => localStorage.setItem("salapi-lp-language", lang), language);
   await page.goto("/landing", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
+  // Measure the figures as they finally stand: rolling with number-flow, which loads on its own after the page.
+  await expect(page.locator(".lp-stats [data-stat='raised'] number-flow")).toBeAttached();
 }
 
 async function expectOneScreen(page: Page) {

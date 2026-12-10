@@ -204,6 +204,8 @@ test("the figures stay live, come back after Back, and roll with number-flow onl
   // No count from zero: the first figure and a language switch are drawn in place, a changed value rolls.
   assert.match(js, /flow\.animated = !fresh && flow\.value !== figure\.value;/);
   assert.match(js, /import\("\/landing\/number-flow\/index\.js"\)/);
+  // number-flow's fade room above and below each figure is taken back, so the panel is as tall as with plain text.
+  assert.match(css, /\.lp-n number-flow \{ margin-block: calc\(-2 \* round\(nearest, calc\(var\(--number-flow-mask-height, 0\.25em\) \/ 2\), 1px\)\); \}/);
   // The copy in public/landing/number-flow is number-flow's own browser build, as the vendor script makes it.
   const { NUMBER_FLOW_FILES, target, vendored } = await import("./vendor-landing-number-flow.mjs");
   for (const name of NUMBER_FLOW_FILES) {

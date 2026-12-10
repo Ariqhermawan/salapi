@@ -406,6 +406,9 @@ a.lp-chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* number-flow draws its digits in its own shadow tree, where background-clip: text cannot reach, so the rolling figure
    is plain white (the gradient above only ran white to a light blue). */
 .lp-stats .lp-stat-hero .lp-n:has(number-flow) { background: none; color: #fff; }
+/* number-flow pads its digits by its mask height, above and below, so a rolling digit fades in; the same negative margin
+   keeps each figure's line exactly as tall as the plain text it replaces (else a phone's landing outgrows one screen). */
+.lp-n number-flow { margin-block: calc(-2 * round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px)); }
 /* While the counts load, each figure's own place shimmers, the size of its digits (still under reduced motion). */
 .lp-stats[data-state='loading'] .lp-n {
   visibility: visible; inline-size: 2.4em; block-size: 0.8em; margin-block: 0.125em; border-radius: 0.2em; color: transparent;
