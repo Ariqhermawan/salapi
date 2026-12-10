@@ -5,7 +5,8 @@ import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { readLandingStats } from "@/lib/server/landingStats";
 import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
 import { sendTelegram } from "@/lib/server/telegram";
-import { accountSegment, markTeam, parseAdminIds } from "@/lib/admin-users";
+import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
+import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
 import { formatDigest, type DigestStats } from "@/lib/ops-messages";
 
 // The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
@@ -19,13 +20,19 @@ const ROWS = 1000;
 /** A second run inside this window sends nothing (the cron secret already gates the route; this bounds a repeat). */
 const COOLDOWN_MS = HOUR_MS;
 const UNITS = /^\d{1,30}$/;
+const DONATION_TABLES = ["cause_campaign_v1_operations", "cause_campaign_v2_operations"] as const;
 
 const settle = <T>(read: () => Promise<T>): Promise<T | null> => read().then(value => value, () => null);
 
-async function signups(since: number): Promise<DigestStats["signups"]> {
+/** Every auth account, team marked, read once for the sign-ups and the donation split. */
+async function accounts(): Promise<AdminAuthUser[]> {
   const { users } = await loadAdminDirectory();
   const team = new Set([...parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS), ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]);
-  const marked = markTeam(users, team);
+  return markTeam(users, team);
+}
+
+async function signups(since: number, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["signups"]> {
+  const marked = await directory;
   const recent = (iso: string | null | undefined, from: number) => Boolean(iso) && Date.parse(iso!) >= from;
   const real = marked.filter(user => accountSegment(user) === "real");
   return {
@@ -34,6 +41,32 @@ async function signups(since: number): Promise<DigestStats["signups"]> {
     totalReal: real.length,
     signedIn48h: real.filter(user => recent(user.last_sign_in_at, since - WINDOW_HOURS * HOUR_MS)).length,
   };
+}
+
+/** Confirmed Cause gifts in the window, from the donate records Salapi's Confirm writes (v1 table: v1; v2 table: v2 and
+ *  v3), dated by confirmation. The asset comes from the pinned deployment of each row's contract; a row that cannot be
+ *  read, or a full page, fails the whole figure rather than undercount it. */
+async function donations(since: string, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["donations"]> {
+  const db = createSupabaseAdmin();
+  const tables = await Promise.all(DONATION_TABLES.map(table => db.from(table).select("owner_id, contract_id, amount_stroops")
+    .eq("action", "donate").eq("status", "confirmed").gte("confirmed_at", since).limit(ROWS)));
+  let usdc = 0n, xlm = 0n;
+  const owners: string[] = [];
+  for (const { data, error } of tables) {
+    if (error || !data || data.length >= ROWS) throw new Error("Donations unreadable.");
+    for (const row of data) {
+      const asset = causeDeploymentByContract(row.contract_id)?.asset;
+      if (!asset || typeof row.amount_stroops !== "string" || !UNITS.test(row.amount_stroops)) throw new Error("Donation row unreadable.");
+      if (asset === "USDC") usdc += BigInt(row.amount_stroops); else xlm += BigInt(row.amount_stroops);
+      owners.push(String(row.owner_id));
+    }
+  }
+  const users = await directory.catch(() => null);
+  const segments = users && new Map(users.map(user => [user.id, accountSegment(user)]));
+  const of = (segment: string) => owners.filter(owner => segments?.get(owner) === segment).length;
+  const real = of("real"), team = of("team");
+  return { count: owners.length, donors: new Set(owners).size, usdcUnits: usdc.toString(), xlmStroops: xlm.toString(),
+    split: segments ? { real, team, other: owners.length - real - team } : null };
 }
 
 async function gas(since: number): Promise<DigestStats["gas"]> {
@@ -96,8 +129,9 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
   const last = await previousVolume();
   if (last && now.getTime() - last.at < COOLDOWN_MS) return { ok: true, sent: false, telegram: "skipped", recent: true };
   const sinceMs = now.getTime() - WINDOW_HOURS * HOUR_MS, since = new Date(sinceMs).toISOString();
-  const [users, landing, gasPart, health, errorPart, feedbackPart, reportPart] = await Promise.all([
-    settle(() => signups(sinceMs)), settle(() => readLandingStats()), settle(() => gas(sinceMs)),
+  const directory = accounts();
+  const [users, gifts, landing, gasPart, health, errorPart, feedbackPart, reportPart] = await Promise.all([
+    settle(() => signups(sinceMs, directory)), settle(() => donations(since, directory)), settle(() => readLandingStats()), settle(() => gas(sinceMs)),
     settle(() => readUsdcGrantHealth()), settle(() => errors(since)), settle(() => feedback(since)), settle(() => reports(since)),
   ]);
   // The landing's own rule: donations, Sends and vault contributions, each read in full, or no total at all.
@@ -111,6 +145,7 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
     volume: total === null ? null : { totalUnits: total, previousUnits: last?.units ?? null },
     causes: landing?.causes ?? null,
     donors: landing?.donors ?? null,
+    donations: gifts,
     gas: gasPart,
     grants: health?.grants.ok ? { paid24h: health.grants.paid24h, open: health.grants.open, failed: health.grants.failed } : null,
     treasury: !treasury ? null : !treasury.configured ? "not configured" : treasury.ok ? "readable" : "unreadable",
