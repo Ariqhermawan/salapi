@@ -3,7 +3,8 @@
   src: url("/landing/assets/outfit-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
-  font-display: swap;
+  /* Block, not swap: with no veil on a phone the text must not change face after it is drawn (owner, 10 Dec 2026). */
+  font-display: block;
 }
 
 :root {
@@ -90,7 +91,8 @@ button { font: inherit; color: inherit; }
   .device-btn-power { right: -3px; top: 220px; height: 92px; }
 }
 
-/* The pre-script veil draws the same phone and screen blocks as the prototype. */
+/* The pre-script veil draws the same phone and screen blocks as the prototype. A computer only: a phone-sized window
+   has no veil (owner, 10 Dec 2026, "Hapus di HP"), so its rules start at 640 px. */
 #lp-veil {
   position: fixed; inset: 0; z-index: 2147483000;
   display: grid; place-items: center; overflow: hidden;
@@ -101,12 +103,9 @@ button { font: inherit; color: inherit; }
     #0a1540;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 300ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 300ms;
-  --s: min(0.6, (var(--vh-n) - 248) / 868, (var(--vw-n) - 96) / 414);
-  --grow: max(var(--vw-n) / (414 * var(--s)), (var(--vh-n) - 48) / (868 * var(--s)));
-  padding-top: 48px;
+  --s: min(1, (var(--vh-n) - 160) / 868);
   --t: 0ms; --floor: 1300ms;
 }
-@media (min-width: 640px) { #lp-veil { --s: min(1, (var(--vh-n) - 160) / 868); padding-top: 0; } }
 /* The bar is 72 from 640 wide (2026-12-02): the phone page's phone sits 88 down, 24 over its foot. */
 @media (min-width: 900px) { #lp-veil { --s: min(1, (var(--vh-n) - 112) / 868); padding-top: 64px; } }
 #lp-veil[data-state="on"] {
@@ -132,10 +131,6 @@ button { font: inherit; color: inherit; }
 #lp-veil[data-play="out"] .lp-veil-line { animation: lp-veil-undraw calc(var(--floor) * 0.4) cubic-bezier(0.65, 0, 0.35, 1) calc(var(--t) + var(--floor) * 0.55) both; }
 #lp-veil[data-play="late"] .lp-veil-art { animation: lp-veil-in 200ms cubic-bezier(0.32, 0.72, 0, 1) 300ms both; }
 #lp-veil[data-play="late"] .lp-veil-sheen { --t: 0ms; --floor: 400ms; }
-@media (max-width: 639px) {
-  .lp-veil-art { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
-  #lp-veil[data-state="off"][data-play] .lp-veil-art { transform: scale(var(--grow)); }
-}
 @keyframes lp-veil-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes lp-veil-undraw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
 @keyframes lp-veil-in { from { opacity: 0; } }
