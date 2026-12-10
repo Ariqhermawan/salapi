@@ -54,7 +54,8 @@ function cardGeometry(page: Page) {
       kind: card.getAttribute("data-pick"), card: box(card), figure: box(figure), bar: box(card.querySelector('[role="img"]')),
       tag: box(card.querySelector('[class*="tag"]')), title: titleStyle.display === "none" ? null : box(title),
       titleLine: parseFloat(titleStyle.lineHeight) * zoom, figureLine: parseFloat(getComputedStyle(figure).lineHeight) * zoom,
-      figureText: figure.textContent, figureSize: getComputedStyle(figure).fontSize,
+      // The figure rolls through MoneyFlow (@number-flow/react): its digits live in a shadow root, its label holds the figure.
+      figureText: figure.querySelector("[aria-label]")?.getAttribute("aria-label") ?? figure.textContent, figureSize: getComputedStyle(figure).fontSize,
       figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth) * zoom,
     };
   }));
