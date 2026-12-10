@@ -898,6 +898,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       <header className={styles.header}>
         <IconButton ariaLabel={c("Back")} onClick={previous}>{Ico.back({})}</IconButton>
         <h1>{c("Create cause")}</h1>
+        {/* The account's started draft, offered in the title bar's own row so the form never moves or scrolls when it
+            arrives (owner decision 8, 10 Dec 2026). A full load: Create reads its draft once, when it opens. Shown only
+            while the new form is still empty, so nothing typed here is left behind. */}
+        {unfinished && step === 1 && !title.trim() && !story.trim() && <button type="button" className={styles.draftButton}
+          aria-label={unfinished.title ? `${c("Continue draft")}: ${unfinished.title}` : c("Continue draft")}
+          title={unfinished.title ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.")}
+          onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue draft")}</button>}
       </header>
       <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${c(STEP_NAMES[step - 1])}`}>
         <div className={styles.stepCopy}>
@@ -917,12 +924,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </button>
     </section>}
     <>
-      {unfinished && step === 1 && !title.trim() && !story.trim() && <section className={styles.sessionNotice} role="status">
-        <p>{unfinished.title ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.")}</p>
-        {/* A full load: Create reads its draft once, when it opens. Shown only while the new form is still empty, so
-            nothing typed here is left behind. */}
-        <button type="button" onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue it")}</button>
-      </section>}
       {live && liveError && !signInRequired && <p className={styles.error} role="alert">{causeOrganizerText(locale, liveError)}</p>}
       {live && !sessionReady && <p className={styles.hint} role="status">{c("Connecting your Salapi wallet…")}</p>}
 
