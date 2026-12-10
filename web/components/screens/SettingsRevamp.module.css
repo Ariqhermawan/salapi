@@ -16,6 +16,7 @@
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 18px; font-weight: 500; letter-spacing: -.015em; line-height: 24px; overflow-wrap: anywhere; }
 .profileNamePlaceholder { color: var(--sl-sub); }
+.profileNameSkeleton { display: block; width: 132px; max-width: 100%; height: 16px; margin: 4px 0; border-radius: 6px; }
 .profileSub { display: block; margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 .profileSignIn { flex: none; height: 52px; min-height: 52px !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 16px !important; font-weight: 500 !important; }
 .walletCopy { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--sl-sub); font: inherit; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: opacity 150ms ease-out; }

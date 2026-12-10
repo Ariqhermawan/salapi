@@ -5,7 +5,7 @@ import { requireWalletState } from "@/lib/wallet-state";
 // Fundraising and Preferences groups, the help rows and a lone Sign out row that asks first.
 // Unavailable features stay labelled instead of resembling enabled controls.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiLockLine,
@@ -102,6 +102,12 @@ function keptYou(): YouKept | null {
   return kept && kept.ownerId === owner ? kept : null;
 }
 
+const subscribeNever = () => () => {};
+/** No Supabase session cookie in this browser (`sb-<ref>-auth-token`, or its chunks): it cannot be signed in, and every
+ *  read You makes answers as a guest's. Any session cookie, even one that turns out stale, leaves You waiting for its
+ *  reads as before. */
+const noSessionCookie = () => !/(?:^|;\s*)sb-[^=]*-auth-token/.test(document.cookie ?? "");
+
 export default function SettingsScreen({ version }: { version?: string } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
@@ -109,6 +115,10 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const router = useRouter();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
+  // A guest's card from the first render when You is opened in the app (a tab tap): no 40 px jump when the Sign in
+  // button and its note arrive. False in the server's HTML and while a page load hydrates (the server snapshot), so
+  // both agree; the card follows right after.
+  const cookieGuest = useSyncExternalStore(subscribeNever, () => configured && noSessionCookie(), () => false);
   const [name, setName] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : kept?.handle ?? null);
   const [nameStatus, setNameStatus] = useState<"loading" | "ready" | "error">(isLocalPreview || kept ? "ready" : "loading");
   const [addr, setAddr] = useState<string>(isLocalPreview ? PREVIEW_WALLET.address : kept?.address ?? "");
@@ -286,8 +296,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
 
   // A known registry handle has precedence. Without a handle, wait for the
   // verified account email instead of briefly presenting a generic identity.
-  const profileStatus = nameStatus !== "ready" || name
-    ? nameStatus : !authChecked ? "loading" : authFailed ? "error" : "ready";
+  const profileStatus = cookieGuest && !name && !supaEmail && nameStatus !== "error" && !authFailed ? "ready"
+    : nameStatus !== "ready" || name ? nameStatus : !authChecked ? "loading" : authFailed ? "error" : "ready";
   const signedIn = isLocalPreview || Boolean(supaEmail) || Boolean(name);
   const display = profileStatus === "loading" ? c.profileLoading
     : profileStatus === "error" ? c.profileUnavailable
@@ -334,7 +344,11 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
             : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>
-          <span className={`${styles.profileName}${profileStatus === "loading" ? ` ${styles.profileNamePlaceholder}` : ""}`}>{display}</span>
+          {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
+              screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
+          {profileStatus === "loading" ? <span className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
+            <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
+          </span> : <span className={styles.profileName}>{display}</span>}
           {/* Loading keeps the wallet line's height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span> : signedIn ? <>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
