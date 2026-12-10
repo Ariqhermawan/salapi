@@ -110,9 +110,10 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
     </div>
     {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
-      {/* The three pick tiles shimmer in their places while the Testnet catalog is read. */}
-      <span className="sr-only">{copy("Loading Testnet causes…")}</span>
+      {/* The three pick tiles shimmer in their places while the Testnet catalog is read, in the shape three picks take:
+          the first spans the row. The spoken line comes after them, so the grid's first child is a tile. */}
       {[0, 1, 2].map(key => <span key={key} className={`${styles.tileSkeleton} sl-skel`} aria-hidden="true" />)}
+      <span className="sr-only">{copy("Loading Testnet causes…")}</span>
     </div> : unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
       <div role="status">{copy("Causes could not be loaded. Please try again.")}</div>
       <button type="button" onClick={onRetry}>{copy("Retry")}</button>

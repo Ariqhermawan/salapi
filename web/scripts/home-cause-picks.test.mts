@@ -28,7 +28,7 @@ const popover = {
   Content: ({ children, ...props }: Record<string, unknown>) => React.createElement("div", { role: "dialog", "aria-label": props["aria-label"], "data-popover": "" }, children as React.ReactNode),
 };
 
-function render(causes: HomeCause[], { locale = "en", search = "" } = {}) {
+function render(causes: HomeCause[], { locale = "en", search = "", loading = false } = {}) {
   const picks = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(code, {
     exports: picks,
@@ -56,7 +56,7 @@ function render(causes: HomeCause[], { locale = "en", search = "" } = {}) {
       throw new Error(`Unexpected HomeCausePicks dependency: ${name}`);
     },
   });
-  return renderToStaticMarkup(React.createElement(picks.default, { causes, listed: causes.length > 0, now: String(NOW), loading: false, unavailable: false, onRetry() {} }));
+  return renderToStaticMarkup(React.createElement(picks.default, { causes, listed: causes.length > 0, now: String(NOW), loading, unavailable: false, onRetry() {} }));
 }
 
 const NOW = 1_800_000_000;
@@ -76,6 +76,14 @@ const live = [
 ];
 const tiles = (html: string) => [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(.*?)<\/button>/g)]
   .map(([, checked, inner]) => ({ checked: checked === "true", label: inner.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&"), art: /<img src="([^"]+)"/.exec(inner)?.[1] ?? null }));
+
+// Owner recording, 10 Dec 2026: the placeholder was three tiles in a 2 + 1 grid, a shape the picks never take. The grid
+// spans its first child, so that child is a tile (1 + 2, as three picks draw), and the spoken line comes after them.
+test("the loading picks shimmer in the shape three picks take: the first tile spans the row", () => {
+  const html = render([], { loading: true });
+  assert.match(html, /data-testid="home-cause-picks-loading"><span class="tileSkeleton sl-skel" aria-hidden="true"><\/span>/);
+  assert.match(html, /<span class="sr-only">Loading Testnet causes…<\/span><\/div>/);
+});
 
 test("Home's Category dropdown shows every category in the prototype's order, not only the six that hold a cause", () => {
   const html = render(live);
