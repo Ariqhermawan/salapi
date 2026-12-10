@@ -198,7 +198,7 @@ const COPY: Record<Locale, DocsCopy> = {
     privacy: "Privacy", terms: "Mga tuntunin", github: "GitHub",
   },
   id: {
-    title: "Dokumen", back: "Kembali", chip: "Stellar Testnet",
+    title: "Docs", back: "Kembali", chip: "Stellar Testnet",
     lead: "Aturan yang bisa dibaca. Bukti yang bisa dicek.",
     intro: "Cara kontrak Salapi menyimpan dan mencairkan dana, alamat kontraknya, dan cara mengeceknya sendiri. Hanya uang uji coba.",
     preview: "Pratinjau desain lokal: data contoh. Tidak ada kontrak yang dibaca atau diubah.",
