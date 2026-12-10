@@ -96,9 +96,19 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   assert.match(js, /fetch\("\/api\/public\/landing-stats"/);
   assert.match(css, /\.lp-stats\[data-state='loading'\] \{ visibility: hidden; \}/);
   assert.match(css, /\.lp-stats\[data-state='off'\] \{ display: none; \}/);
-  // The figure counts donations only until sends are counted too (handoff §6): never the "send volume" label on it.
-  assert.match(js, /statRaised: "Total raised"/);
-  assert.doesNotMatch(js, /send volume|sentUsdcUnits/i);
+  // Owner decision (10 Dec 2026, q1): the figure is donations plus confirmed USDC Sends, under "Donation & send volume",
+  // only when both were read in full; otherwise it stays donations alone under "Total raised".
+  assert.match(js, /statRaised: "Total raised", statVolume: "Donation & send volume"/);
+  for (const locale of ["id", "tl"]) assert.match(js.split(`    ${locale}:`)[1], /statRaised: "[^"]+", statVolume: "[^"]+"/);
+  const volumeUnits = new Function(`const UNITS = /^(?:0|[1-9]\\d{0,38})$/;
+    ${js.match(/function volumeUnits\(stats\) \{[^]*?\n {2}\}/)![0]} return volumeUnits;`)() as (stats: object) => string | null;
+  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000" }), "611100000");
+  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "0" }), "395300000");
+  for (const stats of [{ raisedUsdcUnits: "395300000" }, { raisedUsdcUnits: "395300000", sentUsdcUnits: null },
+    { raisedUsdcUnits: "395300000", sentUsdcUnits: "1.5" }, { raisedUsdcUnits: null, sentUsdcUnits: "215800000" },
+    { raisedStroops: "395300000", sentUsdcUnits: "215800000" }]) assert.equal(volumeUnits(stats), null, JSON.stringify(stats));
+  assert.match(js, /raised: volume !== null \? usdFigure\(volume\)/);
+  assert.match(js, /label\.dataset\.copy = volume !== null \? "statVolume" : "statRaised";/);
   // The USDC tag shows only for a USDC figure.
   assert.match(js, /unit\.hidden = !\(typeof stats\.raisedUsdcUnits === "string"/);
 });
