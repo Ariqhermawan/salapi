@@ -91,7 +91,9 @@ test("existing rooms drop links to the closed list and to new rooms, and other e
   assert.match(read("../components/Wallet.tsx"), /href=\{arisanHref\("\/vaults"\)\}/);
   assert.match(read("../components/screens/PrototypeLearnScreen.tsx"), /guide\.href && guide\.link && !closedArisanRoute\(guide\.href\)/);
   assert.match(read("../components/screens/LearnArticleScreen.tsx"), /\{closedArisanRoute\(CTA_ROUTE\[topic\]\) \? null : <LearnCTA/);
-  assert.match(read("../app/docs/page.tsx"), /\{arisanClosed \? null : <Link href="\/arisan"/);
+  // /docs (10 Dec 2026) states the closure and links no Arisan list.
+  assert.doesNotMatch(read("../components/screens/DocsScreen.tsx"), /href="\/arisan/);
+  assert.match(read("../lib/i18n/docs.ts"), /Arisan is closed to new rooms/);
   const dictionaries = read("../lib/i18n/dictionaries.ts");
   assert.equal((dictionaries.match(/    closedNotice: "/g) ?? []).length, 4, "EN/TL/ID/VI closed notice");
 });
