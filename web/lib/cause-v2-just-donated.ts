@@ -1,4 +1,5 @@
 import { CAUSE_V2_ACTIVITY_DONATIONS, type CauseV2Activity, type CauseV2ActivityDonation } from "./cause-v2-activity.ts";
+import { markCatalogFresh } from "./catalog-fresh.ts";
 
 /**
  * The Cause v2 donation this tab just made, handed from the donate flow to the cause page that opens after it.
@@ -53,6 +54,8 @@ export function rememberCauseV2Donation(storage: SessionStore, entry: Omit<Cause
 /** Success read the confirmed receipt for this hash: the record becomes a donation the cause page may list. */
 export function confirmCauseV2Donation(storage: SessionStore, campaignId: string, transactionHash: string,
   receipt: { grossStroops: string; amountUsd: string | null }, at: Date) {
+  // Every catalog read in this tab now skips the warm copies from before this gift (owner decision 4).
+  markCatalogFresh(storage, transactionHash, at.getTime());
   try {
     const row = parse(storage.getItem(JUST_DONATED_KEY));
     if (!row || row.campaignId !== campaignId || row.transactionHash !== transactionHash) return;

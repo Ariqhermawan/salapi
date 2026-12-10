@@ -10,6 +10,7 @@ import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 
 // Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
 // read-path pieces behind that: shared deployment checks, public GETs beside Server Actions, edge caching that never
@@ -299,6 +300,27 @@ test("tapped detail and flow screens draw their own frame at once while the serv
   for (const folder of ["send", "vault", "donate/[id]", "activity"])
     assert.equal(existsSync(new URL(`../app/${folder}/loading.tsx`, import.meta.url)), false, `/${folder}: no folder-wide boundary`);
   assert.match(source("../components/route-loading/VaultLoading.tsx"), /if \(pathname !== "\/vault" && pathname !== "\/vault\/legacy-v4"\) return null;/);
+});
+
+test("Donate's frame draws the card the cause page just showed, never its figures (owner decision 5)", () => {
+  assert.equal(keptCauseCard("v3-1"), null, "opened by a link: the shimmering card");
+  keepCauseCard("v3-1", { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
+  assert.deepEqual(keptCauseCard("v3-1"), { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
+  assert.equal(keptCauseCard("v3-2"), null, "only the cause it was kept for");
+  for (let n = 2; n <= 21; n++) keepCauseCard(`v3-${n}`, { title: `Cause ${n}`, cover: null, organizer: "GABCDE…WXYZ" });
+  assert.equal(keptCauseCard("v3-1"), null, "past 20 causes the oldest goes");
+  assert.equal(keptCauseCard("v3-21")?.title, "Cause 21");
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(detail, /useEffect\(\(\) => \{ keepCauseCard\(savedId, \{ title: campaign\.title, cover: media\.cover \?\? null, organizer: organizerName \}\); \},/);
+  assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\}/, "kept under the id its Donate opens");
+  const frame = source("../components/route-loading/DonateLoading.tsx");
+  assert.match(frame, /const card = typeof params\?\.id === "string" \? keptCauseCard\(params\.id\) : null;/);
+  // Donate's own card markup and sizes; the bar and the "raised of" line shimmer, with no figure in them.
+  assert.match(frame, /<MediaImg src=\{card\.cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /<MediaImg src=\{cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
+  assert.match(frame, /<span className=\{`\$\{donate\.miniProgress\} sl-skel`\} \/><small><span className=\{`\$\{styles\.figureLine\} sl-skel`\} \/><\/small>/);
+  assert.doesNotMatch(frame, /netTotal|\.goal|raisedCents|usdShort|formatXlm/);
+  assert.match(frame, /\{review \? card \? <p>\{card\.title\}<\/p> : <SkeletonLine width="60%" \/> : null\}/);
 });
 
 test("reduced motion stops every animation and transition in the app at once", () => {

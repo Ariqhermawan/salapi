@@ -9,3 +9,5 @@
 .block { display: block; border-radius: 20px; }
 .stack { display: grid; gap: 12px; }
 .cardLines { display: grid; gap: 12px; padding: 20px; }
+/* Donate's cause card from the cause page (owner decision 5): its "raised of" line shimmers in the line's own height. */
+.figureLine { display: inline-block; width: 64%; height: 12px; border-radius: 6px; vertical-align: middle; }
