@@ -110,14 +110,29 @@ test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no st
   const png = await sharp(new URL("../public/illustrations/home-card-pattern.png", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
   const webp = await sharp(new URL("../public/illustrations/home-card-pattern.webp", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
   assert.ok(png.equals(webp), "identical pixels");
-  for (const css of ["../app/globals.css", "../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
-    "../components/screens/SignInPreview.module.css", "../components/screens/KycTierRevamp.module.css",
+  // Sign in and KYC draw no copy of the mesh: the frame's one (globals.css `.sl-app-frame::before`) shows through them.
+  for (const css of ["../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
     "../components/screens/PrototypeArisanListScreen.module.css", "../components/screens/PrototypeArisanRoomScreen.module.css",
     "../components/screens/TransferActivityDetail.module.css"]) {
     const text = source(css);
     assert.doesNotMatch(text, /home-card-pattern\.png/, css);
     assert.match(text, /home-card-pattern\.webp/, css);
   }
+});
+
+test("the page's mesh is the shell's pattern over its mirror image, so its tile repeats down the page without a break", async () => {
+  const { default: sharp } = await import("sharp");
+  const file = (name: string) => readFileSync(new URL(`../public/illustrations/${name}`, import.meta.url));
+  // A mask reads only the alpha channel; lossless WebP may rewrite the colour of fully transparent pixels.
+  const alpha = (image: ReturnType<typeof sharp>) => image.ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  const band = await alpha(sharp(file("home-card-pattern.webp")));
+  const mirror = await alpha(sharp(file("home-card-pattern.webp")).flip());
+  const page = await alpha(sharp(file("page-pattern.webp")));
+  assert.deepEqual([page.info.width, page.info.height], [band.info.width, band.info.height * 2]);
+  assert.ok(page.data.equals(Buffer.concat([band.data, mirror.data])), "lossless: the band, then the band flipped upside down");
+  const globals = source("../app/globals.css");
+  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*url\('\/illustrations\/page-pattern\.webp'\) 0 0 \/ 100% 640px repeat-y/);
+  assert.doesNotMatch(globals, /url\('\/illustrations\/home-card-pattern/);
 });
 
 test("a first visit installs the service worker only after the screen settles; a controlled page registers at once", () => {

@@ -43,7 +43,9 @@ test.describe("sign-in safety", () => {
       await expect(main.getByRole("link", { name: "privacy", exact: true })).toHaveAttribute("href", "/privacy");
       await expect(main.getByRole("link", { name: "terms", exact: true })).toBeVisible();
       await expect(main.getByRole("img", { name: "Stellar" })).toBeInViewport();
-      await expect(screen).toHaveCSS("background-color", "rgb(247, 247, 247)");
+      // The screen lets the frame's page colour and wave mesh show through (globals.css `.sl-app-frame::before`).
+      await expect(screen).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(page.locator(".sl-app-frame")).toHaveCSS("background-color", "rgb(247, 247, 247)");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
 
@@ -51,7 +53,7 @@ test.describe("sign-in safety", () => {
     await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: new URL(page.url()).origin }]);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(screen).toHaveCSS("background-color", "rgb(23, 23, 23)");
+    await expect(page.locator(".sl-app-frame")).toHaveCSS("background-color", "rgb(23, 23, 23)");
     await page.context().clearCookies({ name: "salapi-theme" });
     await page.reload();
 
