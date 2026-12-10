@@ -1,0 +1,44 @@
+/* /docs on the v4.2 account kit (AccountKit.module.css) and Learn13 accordions (PrototypeLearnScreen.module.css):
+   the same --sl-* tokens, type scale, cards and motion, Light and Dark (app/globals.css). */
+.intro { display: grid; justify-items: start; gap: 8px; }
+.lead { margin: 4px 0 0; font: 600 24px/30px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.02em; text-wrap: balance; }
+.sub { margin: 0; color: var(--sl-sub); font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* A contract: name and role, then the short id, copy and Stellar Expert. Under 360 px the id moves under the role. */
+.contract { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 8px; min-height: 56px; padding: 10px 0; }
+.contract + .contract, .fold > summary + .contract { border-top: 1px solid var(--sl-line); }
+.contractCopy { min-width: 0; }
+.contractName { display: block; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; overflow-wrap: anywhere; }
+.contractRole { display: block; color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; overflow-wrap: anywhere; }
+.contractId { flex: none; color: var(--sl-sub); font: 500 13px/20px var(--font-geist-mono), ui-monospace, monospace; }
+.icon { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-primary-ink); cursor: pointer; transition: scale 150ms ease-out; }
+.icon::after { content: ''; position: absolute; inset: -4px; }
+.icon:active { scale: .96; }
+@media (max-width: 359px) {
+  .contract { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .contractId { grid-row: 2; grid-column: 1; }
+  .contract > .icon { grid-row: 1 / span 2; }
+}
+
+/* Folded groups (Archive, milestones): a 52 px summary row like the Learn accordion. */
+.fold { margin-top: 12px; }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; list-style: none; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary svg { flex: none; color: var(--sl-sub); transition: rotate 200ms cubic-bezier(.32, .72, 0, 1); }
+.fold[open] > summary svg { rotate: 180deg; }
+
+.linkRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 0; border-top: 1px solid var(--sl-line); color: var(--sl-ink); font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; text-decoration: none; transition: opacity 150ms ease-out; }
+.linkRow svg { flex: none; color: var(--sl-soft); }
+.linkRow:active { opacity: .7; }
+.note { margin: 0; padding: 12px 0 16px; border-top: 1px solid var(--sl-line); color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; }
+
+.limits { margin: 0; list-style: none; color: var(--sl-sub); font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
+.limits li { padding: 12px 0; }
+.limits li + li { border-top: 1px solid var(--sl-line); }
+
+@media (hover: hover) and (pointer: fine) {
+  .icon:hover { border-color: var(--sl-primary-ink); }
+  .linkRow:hover { opacity: .7; }
+}
+@media (prefers-reduced-motion: reduce) { .icon, .fold > summary svg, .linkRow { transition: none; } }

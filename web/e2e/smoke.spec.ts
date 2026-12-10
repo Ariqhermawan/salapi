@@ -55,7 +55,12 @@ for (const route of ROUTES) {
       await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
     } else if (route === "/docs") {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
-      await expect(page.getByText("Public evidence")).toBeVisible({ timeout: 12000 });
+      await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible({ timeout: 12000 });
+      // Contract ids are short with copy and Stellar Expert, never a 56-character line (owner, 10 Dec 2026).
+      await expect(page.getByText("CAJB…TLBH", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open Causes · USDC on Stellar Expert" }))
+        .toHaveAttribute("href", "https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH");
+      expect(await page.locator("#app-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } else if (route === "/privacy" || route === "/terms") {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 12000 });
     } else {

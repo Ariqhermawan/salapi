@@ -225,7 +225,7 @@ test("recurring routes and confirmation persistence cover all seven actions", ()
 test("D5 rules and public Testnet contract are discoverable from the app", () => {
   const screen = readFileSync(new URL("../components/screens/RecurringCampaignScreen.tsx", import.meta.url), "utf8");
   const transparency = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  const docs = readFileSync(new URL("../app/docs/page.tsx", import.meta.url), "utf8");
+  const docs = ["../app/docs/page.tsx", "../lib/i18n/docs.ts", "../components/screens/DocsScreen.tsx"].map(file => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
   const contract = "CDI6V4XTDDDAVW5GLJE6JOZ4AZO3TWCUJ54ZWYOTQFUNX4HXIJVPKK24";
   assert.match(screen, /Verify D5 contract/);
   assert.match(screen, /file was not uploaded/);
@@ -238,6 +238,6 @@ test("D5 rules and public Testnet contract are discoverable from the app", () =>
   assert.doesNotMatch(transparency, /This local preview does not query or update D5/);
   assert.match(transparency, /Read the documented D5 rules/);
   assert.match(docs, /recurringCampaignId/);
-  assert.match(docs, /Contributions fill scheduled payout stages in order/);
+  assert.match(docs, /contributions fill scheduled payout stages in order/);
   assert.match(docs, /mode=recurring/);
 });
