@@ -27,7 +27,9 @@ export function OrganizerRowView({ wallet, handle, place, photoUrl, rating }: {
   </Link> : <section className={styles.row} aria-label="Organizer">{body}</section>;
 }
 
-export default function CauseOrganizerRow({ wallet, place }: { wallet: string; place?: string }) {
+/** `handle` and `photoUrl` as the page's server read them; without one (none, or that read failed) the public read below names them. */
+export default function CauseOrganizerRow({ wallet, place, handle, photoUrl }: { wallet: string; place?: string; handle?: string | null; photoUrl?: string | null }) {
   const organizer = usePublicCauseOrganizer(wallet);
-  return <OrganizerRowView wallet={wallet} handle={organizer?.handle ?? null} place={place} photoUrl={organizer?.photoUrl ?? null} rating={organizer?.rating} />;
+  return <OrganizerRowView wallet={wallet} handle={handle || organizer?.handle || null} place={place}
+    photoUrl={photoUrl || organizer?.photoUrl || null} rating={organizer?.rating} />;
 }
