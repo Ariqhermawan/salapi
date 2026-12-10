@@ -89,7 +89,7 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   }
   // No figure is written into the page: each starts empty, its place shimmering, until /api/public/landing-stats answers.
   assert.match(landing, /class="lp-stats"[^>]*data-state="loading"/);
-  for (const stat of ["organizers", "causes", "raised", "donors"]) {
+  for (const stat of ["signups", "organizers", "causes", "raised", "donors"]) {
     assert.match(landing, new RegExp(`<div(?: class="lp-stat-hero")? data-stat="${stat}"><dt data-copy="stat\\w+">[^<]+</dt><dd>(?:<img[^>]*>)?<span class="lp-n">&nbsp;</span>`));
   }
   assert.doesNotMatch(landing, /\$186,420|4,816|>128<|>342<|\$12,345|\$39\.53/);

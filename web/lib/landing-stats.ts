@@ -1,4 +1,5 @@
 import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { accountSegment, markTeam, type AdminAuthUser } from "./admin-users.ts";
 import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./wallet-activity.ts";
 
 /** The landing hero's four figures, counted from Stellar Testnet (owner decision, 2 Dec 2026: real Testnet counts
@@ -22,6 +23,9 @@ export type LandingStats = {
   vaultUsdcUnits?: string | null;
   /** Distinct donor wallets: confirmed Salapi donations to those causes, never fewer than one cause's own count. */
   donors: number | null;
+  /** Sign-ups (owner, 10 Dec 2026): accounts the admin panel and the daily digest count as real or team, so no
+   *  simulation, load-test or test-email account. The count only; read apart from the figures above. */
+  signups: number | null;
 };
 
 export type LandingStatsCause = { contractId: string; id: string; creatorWallet: string; total: string; donorCount: number;
@@ -33,7 +37,7 @@ const STROOPS = /^(?:0|[1-9]\d{0,38})$/;
 const WALLET = /^G[A-Z2-7]{55}$/;
 
 /** Count the public causes. Throws on a malformed row so a bad read never turns into a wrong figure. */
-export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<LandingStats, "donors"> & { causeDonorFloor: number } {
+export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<LandingStats, "donors" | "signups"> & { causeDonorFloor: number } {
   const keys = new Set<string>();
   const organizers = new Set<string>();
   let raised = 0n;
@@ -53,6 +57,11 @@ export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<Landin
   // Only a count that holds a USDC cause carries a USDC figure, so a count of XLM causes reads exactly as before.
   return { organizers: organizers.size, causes: keys.size, raisedStroops: raised.toString(),
     ...(causes.some(cause => cause.asset === "USDC") ? { raisedUsdcUnits: usdc.toString() } : {}), causeDonorFloor: floor };
+}
+
+/** Accounts whose admin segment is real or team (`accountSegment`, team marked from the server's ID lists). */
+export function countSignups(users: readonly AdminAuthUser[], teamIds: ReadonlySet<string>): number {
+  return markTeam(users, teamIds).filter(user => ["real", "team"].includes(accountSegment(user))).length;
 }
 
 /** Distinct donor wallets among confirmed donations to the public causes. A wallet counts once, whatever it gave to. */
