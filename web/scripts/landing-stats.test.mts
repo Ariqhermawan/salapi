@@ -231,7 +231,7 @@ test("a confirmed write counts the figures again after the response and hands th
   // A confirmed gift, Vault contribution or USDC Send also carries its exact amount, added before the full count.
   const hooks: Array<[string, RegExp]> = [
     ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(\{ add: \{ kind: "send", from: payload\.sender, to: payload\.recipient, units: saved\.amount \}, sendHash: result\.hash \}\);/],
-    ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\{ add: \{ kind: "gift", contractId, unlisted: campaign\.unlisted === true, units: amount \} \}\);\n    return \{ ok: true as const, \.\.\.receipt/],
+    ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\{ add: \{ kind: "gift", contractId, campaignId: campaign\.id, unlisted: campaign\.unlisted === true, units: amount \} \}\);\n    return \{ ok: true as const, \.\.\.receipt/],
     ["../app/cause-v2-actions.ts", /if \(receipt\.action === "donate" \|\| receipt\.action === "refund"\) refreshLandingStatsAfter\(\);/],
     ["../app/disaster-v4-actions.ts", /if \(sent\.ok\) \{\n    refreshLandingStatsAfter\(\{ add: \{ kind: "vault", contractId: id, units: amount \} \}\);/],
     ["../app/cause-v1-actions.ts", /refreshLandingStatsAfter\(\);\n  return \{ ok: true as const, campaignId,/],
@@ -245,7 +245,8 @@ test("a confirmed write counts the figures again after the response and hands th
   assert.match(server, /return vault\?\.asset === "USDC" && vault\.contractId === add\.contractId \? "vaultUsdcUnits" : null;/);
   assert.match(server, /return deployment\?\.asset === "USDC" && causeDeploymentListed\(deployment\) && !add\.unlisted \? "raisedUsdcUnits" : null;/);
   assert.match(server, /if \(!usdcListedPublicly\(\)\) return null;/);
-  assert.match(server, /if \(add\.to === add\.from\) return;\n    const recipient = await admin\.from\("wallets"\)\.select\("public_key"\)\.eq\("public_key", add\.to\)\.limit\(1\);\n    if \(recipient\.error \|\| !recipient\.data\?\.length\) return;/);
+  assert.match(server, /if \(add\.to === add\.from\) return;\n    const recipient = await admin\.from\("wallets"\)\.select\("public_key"\)\.eq\("public_key", add\.to\)\.limit\(1\)\.abortSignal\(AbortSignal\.timeout\(3_000\)\);\n    if \(recipient\.error \|\| !recipient\.data\?\.length\) return;/);
+  assert.match(server, /if \(add\.kind === "gift" && \(await readPublishedCausesByCampaign\(add\.contractId, \[add\.campaignId\]\)\)\.length !== 1\) return;/);
   assert.match(server, /rpc\("publish_landing_stats", \{ p_stats: \{ \[field\]: next \}, p_as_of: new Date\(\)\.toISOString\(\) \}\)/);
   assert.match(read("../app/cause-v2-actions.ts"), /hash, "confirmed", receipt\);\n    \/\/ Pausing, unlisting or ending a cause[^\n]*\n    refreshLandingStatsAfter\(\);/);
   // A count that read nothing never replaces a good one.

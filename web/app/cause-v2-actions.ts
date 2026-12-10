@@ -710,7 +710,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       salapiFeeStroops: split.salapi.toString(), organizerFeeStroops: split.organizer.toString(),
       netStroops: split.net.toString(), transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
-    refreshLandingStatsAfter({ add: { kind: "gift", contractId, unlisted: campaign.unlisted === true, units: amount } });
+    refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: campaign.id, unlisted: campaign.unlisted === true, units: amount } });
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
   } catch (error) { return fail(error); }
 }

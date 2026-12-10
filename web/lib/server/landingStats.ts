@@ -8,6 +8,7 @@ import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, s
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
+import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { causeDeploymentListed, causeV2DeploymentByContract, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
 import { RPC_URL } from "@/lib/server/stellar";
 import { publicVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
@@ -247,7 +248,7 @@ async function horizonHas(hash: string) {
 
 /** A confirmed amount that moves the landing's volume at once: a gift to a cause, a Vault contribution or a USDC Send. */
 export type LandingVolumeAdd =
-  | { kind: "gift"; contractId: string; unlisted: boolean; units: bigint }
+  | { kind: "gift"; contractId: string; campaignId: string; unlisted: boolean; units: bigint }
   | { kind: "vault"; contractId: string; units: bigint }
   | { kind: "send"; from: string; to: string; units: bigint };
 
@@ -274,16 +275,18 @@ async function addToVolume(add: LandingVolumeAdd) {
   // The count holds only a Send to another Salapi wallet (sumSalapiUsdcSends).
   if (add.kind === "send") {
     if (add.to === add.from) return;
-    const recipient = await admin.from("wallets").select("public_key").eq("public_key", add.to).limit(1);
+    const recipient = await admin.from("wallets").select("public_key").eq("public_key", add.to).limit(1).abortSignal(AbortSignal.timeout(3_000));
     if (recipient.error || !recipient.data?.length) return;
   }
-  const { data, error } = await admin.from("landing_stats_snapshot").select("stats").eq("id", 1).maybeSingle();
+  // ...and only a cause the public catalog lists, which needs its published row (publicCauseV2Catalog).
+  if (add.kind === "gift" && (await readPublishedCausesByCampaign(add.contractId, [add.campaignId])).length !== 1) return;
+  const { data, error } = await admin.from("landing_stats_snapshot").select("stats").eq("id", 1).abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
   const stats: Record<string, unknown> = !error && data?.stats && typeof data.stats === "object" ? data.stats : {};
   const next = addVolumeUnits(stats[field], add.units);
   if (next === null) return;
   // ponytail: read, then write. Two amounts in the same instant can drop one, and a count that already holds this one
   // and lands first can show it twice; the full count just after corrects both. An atomic add in SQL if writes get busy.
-  await admin.rpc("publish_landing_stats", { p_stats: { [field]: next }, p_as_of: new Date().toISOString() });
+  await admin.rpc("publish_landing_stats", { p_stats: { [field]: next }, p_as_of: new Date().toISOString() }).abortSignal(AbortSignal.timeout(3_000));
 }
 
 /** What a confirmed write tells the landing: an amount to add at once, and a Send's hash to wait for on Horizon. */
