@@ -307,12 +307,15 @@ test("the USDC grant starts only from sign-in, POST actions and the cron: no pag
   assert.deepEqual(importers("usdcGrantSchedule"), ["app/wallet-setup-actions.ts", "lib/server/post-login.ts"]);
   // The sign-in steps run in the OAuth callback (which already creates the wallet) and the ID-token server action only.
   assert.deepEqual(importers("post-login"), ["app/auth/callback/route.ts", "app/google-signin-actions.ts"]);
-  // The state machine itself: the cron sweep, the server actions file, the scheduler and the admin snapshot's read.
+  // The state machine itself: the cron sweep, the server actions file, the scheduler, and the reads of the admin snapshot
+  // and the daily digest (both behind the cron secret).
   assert.deepEqual(importers("usdcGrants"), ["app/api/cron/admin-snapshot/route.ts", "app/api/cron/usdc-grants/route.ts",
-    "app/usdc-wallet-actions.ts", "lib/server/usdcGrantSchedule.ts"]);
+    "app/usdc-wallet-actions.ts", "lib/server/dailyDigest.ts", "lib/server/usdcGrantSchedule.ts"]);
   for (const file of ["app/usdc-wallet-actions.ts", "app/wallet-setup-actions.ts"]) assert.match(text(file), /^"use server";/, file);
   assert.match(text("app/api/cron/admin-snapshot/route.ts"), /import \{ readUsdcGrantHealth \} from "@\/lib\/server\/usdcGrants";/,
     "the snapshot only reads the grant counts");
+  assert.match(text("lib/server/dailyDigest.ts"), /import \{ readUsdcGrantHealth \} from "@\/lib\/server\/usdcGrants";/,
+    "the digest only reads the grant counts");
   assert.match(text("app/api/cron/usdc-grants/route.ts"), /import \{ sweepUsdcGrants \} from "@\/lib\/server\/usdcGrants";/);
 });
 test("actual wallet setup page awaits URL parameters only, no auth/provision/funding dependency on GET", async () => {
