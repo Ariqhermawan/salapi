@@ -261,7 +261,7 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
   assert.deepEqual(tabsToWarm("/"), ["/causes", "/activity", "/you"]);
   assert.deepEqual(tabsToWarm("/you"), ["/app", "/causes", "/activity"]);
   assert.ok(!tabsToWarm("/vault").includes("/create" as never));
-  for (const [tab, page] of [["/causes", "../app/causes/page.tsx"], ["/activity", "../app/activity/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
+  for (const [tab, page] of [["/causes", "../app/causes/page.tsx"], ["/activity", "../app/activity/(list)/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
     const code = source(page);
     assert.doesNotMatch(code, /\bawait\b|cookies\(|headers\(|createSupabaseServer|readContract/, `${tab}'s server part must carry no data to be kept in a prefetch`);
   }
@@ -294,7 +294,9 @@ test("tapped detail and flow screens draw their own frame at once while the serv
     assert.match(source(`../app/${route}/loading.tsx`), new RegExp(`<${frame} />`), `/${route} keeps its route-level frame`);
     assert.match(source(`../components/route-loading/${frame}.tsx`), /role="status" aria-busy="true"|role="status"/);
   }
-  for (const folder of ["send", "vault", "donate/[id]"])
+  // Activity's list draws itself as its frame (no data on the server), in a group so a receipt keeps its own.
+  assert.match(source("../app/activity/(list)/loading.tsx"), /<ActivityScreen \/>/);
+  for (const folder of ["send", "vault", "donate/[id]", "activity"])
     assert.equal(existsSync(new URL(`../app/${folder}/loading.tsx`, import.meta.url)), false, `/${folder}: no folder-wide boundary`);
   assert.match(source("../components/route-loading/VaultLoading.tsx"), /if \(pathname !== "\/vault" && pathname !== "\/vault\/legacy-v4"\) return null;/);
 });

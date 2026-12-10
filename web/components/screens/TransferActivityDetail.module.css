@@ -63,6 +63,12 @@
 .ring + .ring { animation-delay: 620ms; }
 .badgeCheck { display: grid; place-items: center; background: #fff; color: #12a150; box-shadow: 0 10px 20px -10px rgb(18 161 80 / .7); animation: badgePop 420ms cubic-bezier(.2,0,0,1) 60ms both; }
 .badgeCheck .drawCheck { animation-delay: 260ms; animation-duration: 380ms; }
+/* The server's draw of a receipt first drawn from its Activity row: the check carries on (--drawn is minus the time
+   already played), never starts again. */
+.screen[data-drawn] .ring { animation-delay: calc(300ms + var(--drawn)); }
+.screen[data-drawn] .ring + .ring { animation-delay: calc(620ms + var(--drawn)); }
+.screen[data-drawn] .badgeCheck { animation-delay: calc(60ms + var(--drawn)); }
+.screen[data-drawn] .badgeCheck .drawCheck { animation-delay: calc(260ms + var(--drawn)); }
 .status { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; max-width: 100%; min-height: 26px; margin: 6px 0 0; padding: 0 12px; border-radius: 13px; background: rgb(255 255 255 / .18); font-size: 14px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: 999px; background: #3ddc84; }
 .status > span, .status time { font-weight: 400; color: rgb(255 255 255 / .8); }
