@@ -64,7 +64,7 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
-  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto,
+  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -76,6 +76,7 @@ function loadScreen({
   getUser?: () => Promise<AuthResult>;
   routerPush?: (path: string) => void;
   accountPhoto?: { status: string; profile: unknown };
+  cookie?: string;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
@@ -85,7 +86,7 @@ function loadScreen({
     Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }),
   }, { get(target, key) { return Reflect.get(target, key) ?? box; } });
   runInNewContext(compiled, {
-    exports: screen, fetch: forbidden, window: { location: {} }, document: { documentElement: { dataset: { theme: "light" } } },
+    exports: screen, fetch: forbidden, window: { location: {} }, document: { documentElement: { dataset: { theme: "light" } }, cookie },
     localStorage: { getItem: (key: string) => { assert.equal(key, "salapi_notif"); return null; }, setItem: forbidden },
     require(dependency: string) {
       if (dependency === "react") return hooks;
@@ -658,4 +659,29 @@ test("preview identity is immediately ready and invokes no real handle, wallet o
   assert.deepEqual(h.calls, { handle: 0, wallet: 0, auth: 0 });
   assert.equal(h.snapshot().nameStatus, "ready");
   assert.equal(h.snapshot().name, PREVIEW_WALLET.handle);
+});
+
+// A tab tap to You renders on the client (useSyncExternalStore's client snapshot): with no Supabase session cookie the
+// browser cannot be signed in, so the guest card is drawn at once and nothing below it moves when the reads settle.
+// The server's HTML (renderToStaticMarkup takes the server snapshot) stays neutral, as the tests above require.
+const clientRender = { ...React, useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot() } as typeof React;
+for (const locale of LOCALES) {
+  test(`${locale}: You opened in the app with no session cookie draws the guest card at once`, () => {
+    const html = renderToStaticMarkup(React.createElement(loadScreen({ locale, hooks: clientRender, cookie: "theme=dark" })));
+    profileState(html, "ready");
+    assert.ok(html.includes(accountCopy(locale).guestAccount));
+    assert.ok(html.includes(accountCopy(locale).guestAccountDetails));
+    assert.ok(html.includes(translate(locale, "signin.signIn")));
+    assert.ok(!html.includes(accountCopy(locale).profileLoading));
+  });
+}
+test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
+  for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {
+    const html = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie })));
+    profileState(html, "loading");
+    assertNoDefaultIdentity(html);
+  }
+  const unconfigured = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie: "", configured: false })));
+  // Without Supabase the cookie decides nothing: You stays as it was.
+  profileState(unconfigured, "loading");
 });
