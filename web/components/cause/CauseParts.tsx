@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import type { Locale } from "@/lib/i18n/config";
 import { formatCauseDate } from "@/lib/cause-date";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./CauseSource.module.css";
 
 const subscribeNothing = () => () => {};
@@ -185,8 +186,7 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
     <div ref={strip} className={styles.galleryStrip}
       onScroll={event => { const width = event.currentTarget.clientWidth; if (width) setCurrent(Math.round(event.currentTarget.scrollLeft / width)); }}>
       {photos.map((src, index) => <div key={`${src}-${index}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- verified public media, shown at its own aspect */}
-        <img src={src} alt={labels.photo(index + 1, photos.length)} />
+        <MediaImg src={src} alt={labels.photo(index + 1, photos.length)} sizes="100vw" minWidth={640} />
       </div>)}
       {video && <div><video ref={player} src={video} controls playsInline preload="metadata" aria-label={labels.video} /></div>}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import MediaImage from "@/components/ui/MediaImage";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -157,7 +158,7 @@ function CauseV1Gallery({ layer, photos, initialIndex, onClose }: {
     }}>
       {photos.map((photo, index) => <div key={photo.url}>
         <div className={styles.galleryImageWrap}>
-          <Image src={photo.url} fill sizes="100vw" alt={`Cause photo ${index + 1} of ${photos.length}`} unoptimized />
+          <MediaImage src={photo.url} fill sizes="100vw" alt={`Cause photo ${index + 1} of ${photos.length}`} />
         </div>
       </div>)}
     </div>
@@ -552,7 +553,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       } />
 
       <div className={styles.hero}>
-        {hero ? <><Image className={styles.heroImage} src={hero} fill priority sizes="100vw" alt="" unoptimized />
+        {hero ? <><MediaImage className={styles.heroImage} src={hero} fill priority sizes="100vw" alt="" />
           <button type="button" className={styles.heroHitArea} aria-label={`Open photos, ${photos.length} in total`} onClick={() => setImage(heroIndex)} />
         </> : <div className={styles.emptyImage}>No cover photo</div>}
         <div className={styles.heroCategories}><span className={styles.category} data-category={categoryKey}>{campaign.category}</span></div>
@@ -561,7 +562,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       {photos.length > 1 && <div className={styles.thumbs} aria-label="Cause photos">
         {photos.filter((_, index) => index !== heroIndex).map(photo => <button type="button" key={photo.url}
           aria-label={`Open photo ${photos.indexOf(photo) + 1} of ${photos.length}`} onClick={() => setImage(photos.indexOf(photo))}>
-          <Image src={photo.url} width={72} height={52} alt="" unoptimized />
+          <MediaImage src={photo.url} width={72} height={52} alt="" />
         </button>)}
       </div>}
 
@@ -611,7 +612,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         {!!proofs.length && <div className={styles.proofPhotos} aria-label="Beneficiary proof files">
           {proofs.map(proof => <a href={proof.url} target="_blank" rel="noreferrer" key={proof.sha256} aria-label="Open beneficiary proof">
             {proof.mimeType.startsWith("image/")
-              ? <Image src={proof.url} width={88} height={88} alt="Beneficiary proof" unoptimized />
+              ? <MediaImage src={proof.url} width={88} height={88} alt="Beneficiary proof" />
               : <span>{proof.mimeType === "application/pdf" ? "PDF proof" : "Open proof"}</span>}
           </a>)}
         </div>}
@@ -767,7 +768,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
 
     <CauseV1Sheet layer={layer} open={shareOpen} id="cause-v1-share" title="Share" onClose={() => setShareOpen(false)}>
       <div className={styles.sharePoster}>
-        <div className={styles.shareCover}>{hero && <Image src={hero} fill sizes="100vw" alt="" unoptimized />}</div>
+        <div className={styles.shareCover}>{hero && <MediaImage src={hero} fill sizes="100vw" alt="" />}</div>
         <div className={styles.shareContent}>
           <small>{metadata.beneficiary?.wallet === campaign.config.creator && metadata.beneficiary.username
             ? `Organized by @${metadata.beneficiary.username}` : `Organized by ${shortened(campaign.config.creator)}`}</small>
