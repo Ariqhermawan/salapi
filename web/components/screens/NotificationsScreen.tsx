@@ -347,7 +347,7 @@ export default function NotificationsScreen() {
         </section> : null}
         {groups.map(group => <section className={styles.group} aria-label={group.title} key={group.title}>
           <h2>{group.title}</h2>
-          <ul className={styles.list}>{group.entries.map(entry => {
+          <ul className={`${styles.list} sl-stagger`}>{group.entries.map(entry => {
             const Icon = FEED_ICON[entry.kind];
             return <li className={styles.item} key={entry.id}>
               <Link className={styles.row} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>

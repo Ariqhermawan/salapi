@@ -235,7 +235,7 @@ export default function DisasterControls({
       <section aria-label="Disaster Vault controls">
         <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
         <div role="tabpanel" id="disaster-panel-activity" aria-labelledby="disaster-tab-activity" className={`${styles.panel} ${styles.activityPanel}`}>
-          <section className={styles.vaultBank} aria-label="Shared pool balance" aria-busy={loading || undefined}>
+          <section className={`${styles.vaultBank} sl-enter-rise`} aria-label="Shared pool balance" aria-busy={loading || undefined}>
             {/* The empty piggy means a verified zero balance (source Vault44), so a pool not read yet, or not
                 readable, never draws it: the same space waits, plain. */}
             <div className={styles.vaultScene} aria-hidden="true"><span className={`${styles.vaultScenePending} sl-skel`} /></div>
@@ -538,7 +538,7 @@ export default function DisasterControls({
 
       {tab === "activity" && (
         <div role="tabpanel" id="disaster-panel-activity" aria-labelledby="disaster-tab-activity" className={`${styles.panel} ${styles.activityPanel}`}>
-          <section className={styles.vaultBank} aria-label="Shared pool balance">
+          <section className={`${styles.vaultBank} sl-enter-rise`} aria-label="Shared pool balance">
             <div className={styles.vaultScene} aria-hidden="true">
               <svg width="0" height="0" className={styles.vaultOptics} aria-hidden="true">
                 <filter id="disaster-vault-rim" colorInterpolationFilters="sRGB">

@@ -486,7 +486,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards}`} aria-label={m("Confirmed wallet transfers")}>
+                    <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
                       {filteredItems.map((receipt) => {
                         const received = receipt.direction === "received";
                         const context = receipt.context;

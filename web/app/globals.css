@@ -31,7 +31,15 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 @keyframes sl-enter-forward{from{opacity:0;transform:translateX(16px)}}
 @keyframes sl-enter-back{from{opacity:0;transform:translateX(-16px)}}
 @keyframes sl-enter-fade{from{opacity:0}}
+/* Owner, 10 Dec 2026 ("only real changes"): as a screen is pushed or switched to, its cards rise in and its rows follow
+   one another (react-bits style, in CSS). RouteMotion marks only what is on screen as it enters ([data-rise], --rise =
+   the row's place, first six), so nothing moves on a first load or when data arrives later. Fill `backwards` only, and
+   none while a dialog is open inside, as for the route itself. */
+.sl-route[data-enter] [data-rise]{animation:sl-rise-in 300ms cubic-bezier(.32,.72,0,1) backwards;animation-delay:calc(var(--rise,0) * 50ms)}
+.sl-route[data-enter] [data-rise]:has([aria-modal="true"]){animation:none}
+@keyframes sl-rise-in{from{opacity:0;translate:0 8px}}
 @media(prefers-reduced-motion:reduce){.sl-state-enter,.sl-route[data-enter]{animation:none}}
+@media(prefers-reduced-motion:reduce){.sl-route[data-enter] [data-rise]{animation:none}}
 
 /* ── Invisible Rails — design tokens ─────────────────────────────── */
 @theme {
