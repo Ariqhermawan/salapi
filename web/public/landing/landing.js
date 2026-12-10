@@ -49,7 +49,7 @@
       linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkCausesNote: "Mga layuning may patunay sa Stellar",
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
-      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume ng donasyon at padala", statDonors: "Donor",
+      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume ng ambag, padala", statDonors: "Donor",
       tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
     },
   };
