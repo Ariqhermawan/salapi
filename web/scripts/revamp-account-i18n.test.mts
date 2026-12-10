@@ -104,6 +104,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/flow-exit") return { FLOW_EXITS: { verify: (dest: string) => ({ dest, inFlow: () => false }) } };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
+      if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/components/ui/flags") return { Flag: () => null };
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };

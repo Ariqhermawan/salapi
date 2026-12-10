@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { INSTALL_BOOT_SCRIPT, INSTALL_EVENT } from "../lib/install-boot.ts";
+import { installHelp } from "../lib/ui/install.ts";
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const UA = {
+  androidChrome: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+  androidWebView: "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36",
+  whatsapp: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WhatsApp/24.1",
+  instagram: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 Instagram 350.0",
+  iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  iphoneChrome: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1",
+  ipad: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+  firefoxAndroid: "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0",
+};
+
+test("each browser gets the right way to install", () => {
+  assert.equal(installHelp(UA.androidChrome, 5), "menu");
+  assert.equal(installHelp(UA.firefoxAndroid, 5), "menu");
+  assert.equal(installHelp(UA.androidWebView, 5), "inapp");
+  assert.equal(installHelp(UA.whatsapp, 5), "inapp");
+  assert.equal(installHelp(UA.instagram, 5), "inapp");
+  assert.equal(installHelp(UA.iphoneSafari, 5), "ios");
+  assert.equal(installHelp(UA.iphoneChrome, 5), "ios-other");
+  assert.equal(installHelp(UA.ipad, 5), "ios", "iPadOS says Macintosh but has a touch screen");
+  assert.equal(installHelp(UA.ipad, 0), "menu", "a Mac is not an iPad");
+});
+
+test("the boot script keeps Chrome's one-time event and leaves the browser's own prompt alone", () => {
+  assert.match(INSTALL_BOOT_SCRIPT, /addEventListener\('beforeinstallprompt',function\(e\)\{w\.__salapiInstall\.prompt=e;/);
+  assert.match(INSTALL_BOOT_SCRIPT, /addEventListener\('appinstalled'/);
+  assert.ok(INSTALL_BOOT_SCRIPT.includes(INSTALL_EVENT));
+  assert.doesNotMatch(INSTALL_BOOT_SCRIPT, /preventDefault/);
+  new Function(INSTALL_BOOT_SCRIPT); // parses
+  assert.match(source("../app/layout.tsx"), /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: INSTALL_BOOT_SCRIPT \}\} \/>/);
+});
+
+test("You shows Install Salapi outside the installed app, with the browser's dialog first and steps otherwise", () => {
+  const screen = source("../components/screens/SettingsScreen.tsx");
+  assert.match(screen, /\{install !== "hidden" \? <SettingRow/);
+  assert.match(screen, /if \(install !== "prompt" \|\| help === "inapp"\) return setInstallSteps\(help\);/);
+  assert.match(screen, /if \(outcome === "unavailable"\) setInstallSteps\(help\);/);
+  const copy = source("../lib/i18n/app-shell.ts");
+  for (const phrase of ["Install Salapi", "Install from Safari", "Install on this device", "Open in your browser first"]) assert.ok(copy.includes(`"${phrase}": [`), phrase);
+});
