@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { countLandingDonors, sumSalapiUsdcSends, summarizeLandingCauses, type LandingStatsCause } from "../lib/landing-stats.ts";
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { countLandingDonors, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const V2 = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -74,7 +75,7 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
   assert.match(server, /const usdc = usdcListedPublicly\(\);/);
-  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, donors \};/);
+  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors \};/);
   assert.doesNotMatch(server, /usdcForUser/);
   // The USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did.
   assert.match(server, /filter\(deployment => deployment\.wasm === 2 && causeDeploymentListed\(deployment\)\)/);
@@ -138,5 +139,45 @@ test("the landing reads Sends from the chain only for wallets that confirmed a U
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   assert.match(server, /\.eq\("action", "username_send"\)\s*\.eq\("payload->>asset", "USDC"\)\.not\("consumed_at", "is", null\)/);
   assert.match(server, /url\.searchParams\.set\("include_failed", "false"\)/);
-  assert.match(server, /usdc \? readConfirmedUsdcSends\(\) : null/);
+  assert.match(server, /const wallets = usdc \? readSalapiWallets\(\) : Promise\.resolve\(null\);/);
+  assert.match(server, /wallets\.then\(salapi => salapi && readConfirmedUsdcSends\(salapi\)\)/);
+});
+
+test("the landing reads vault contributions from the public USDC vault itself, one ledger read for every Salapi wallet", () => {
+  const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
+  assert.match(server, /const vault = vaultDeployment\(publicVaultKey\(\)\);\n\s+if \(!vault\?\.contractId \|\| vault\.asset !== "USDC"\) return null;/);
+  assert.match(server, /sumVaultContributions\(vault\.contractId, \[\.\.\.salapi\], keys => server\.getLedgerEntries\(\.\.\.keys\)\)/);
+  assert.match(server, /wallets\.then\(salapi => salapi && readVaultContributions\(salapi\)\)/);
+});
+
+test("vault contributions add up exactly: no entry is zero, 200 wallets per read, and any answer it cannot account for throws", async () => {
+  const vault = Address.contract(Buffer.alloc(32, 7)).toString();
+  const other = Address.contract(Buffer.alloc(32, 9)).toString();
+  const wallets = Array.from({ length: 205 }, () => Keypair.random().publicKey());
+  const amounts = new Map([[wallets[0], 12_500_000n], [wallets[3], 1n], [wallets[204], 30_000_000n]]);
+  const entry = (wallet: string, value: xdr.ScVal = nativeToScVal(amounts.get(wallet) ?? 0n, { type: "i128" }), contract = vault) => {
+    const key = vaultContributionKey(contract, wallet);
+    if (key.type !== "contractData") throw Error("Not a contract data key");
+    const { contractData } = key;
+    return { key, val: xdr.LedgerEntryData.contractData(new xdr.ContractDataEntry({ ext: xdr.ExtensionPoint.v0(),
+      contract: contractData.contract, key: contractData.key, durability: contractData.durability, val: value })) };
+  };
+  const reads: number[] = [];
+  const honest = async (keys: xdr.LedgerKey[]) => {
+    reads.push(keys.length);
+    const asked = new Set(keys.map(key => key.toXDR("base64")));
+    return { entries: [...amounts.keys()].map(wallet => entry(wallet)).filter(item => asked.has(item.key.toXDR("base64"))) };
+  };
+  assert.equal(await sumVaultContributions(vault, wallets, honest), 42_500_001n);
+  assert.deepEqual(reads, [200, 5]);
+  assert.equal(await sumVaultContributions(vault, [], honest), 0n);
+  const answer = (entries: unknown[]) => async () => ({ entries }) as Awaited<ReturnType<typeof honest>>;
+  const one = [wallets[0]];
+  for (const [name, entries] of [
+    ["another wallet's entry", [entry(wallets[1])]],
+    ["the same entry twice", [entry(wallets[0]), entry(wallets[0])]],
+    ["another contract's entry", [entry(wallets[0], undefined, other)]],
+    ["a value that is not i128", [entry(wallets[0], nativeToScVal(5, { type: "u32" }))]],
+    ["a negative amount", [entry(wallets[0], nativeToScVal(-1n, { type: "i128" }))]],
+  ] as const) await assert.rejects(sumVaultContributions(vault, one, answer([...entries])), Error, name);
 });

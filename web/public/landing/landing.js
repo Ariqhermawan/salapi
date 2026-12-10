@@ -232,12 +232,13 @@
     return `$${format.format(whole)}${point}${String(hundredths).padStart(2, "0")}`;
   }
   const UNITS = /^(?:0|[1-9]\d{0,38})$/;
-  // Owner decision (10 Dec 2026, q1): donations plus the USDC Sends between Salapi users, both read in full on Testnet.
-  // Until the Sends are counted the figure is donations alone, under "Total raised"; nothing is estimated.
+  // Owner decisions (10 Dec 2026): donations plus the USDC Sends between Salapi users (q1), plus what Salapi wallets
+  // gave the Disaster Vault directly, each read in full on Testnet. Until all three are counted the figure is donations
+  // alone, under "Total raised"; nothing is estimated.
   function volumeUnits(stats) {
-    const raised = stats.raisedUsdcUnits, sent = stats.sentUsdcUnits;
-    return typeof raised === "string" && UNITS.test(raised) && typeof sent === "string" && UNITS.test(sent)
-      ? (BigInt(raised) + BigInt(sent)).toString() : null;
+    const parts = [stats.raisedUsdcUnits, stats.sentUsdcUnits, stats.vaultUsdcUnits];
+    return parts.every((part) => typeof part === "string" && UNITS.test(part))
+      ? parts.reduce((sum, part) => sum + BigInt(part), 0n).toString() : null;
   }
   // The same dollars as usdFigure, as a decimal string number-flow rolls: cents below $1,000, truncated, never rounded.
   function usdFlow(units) {

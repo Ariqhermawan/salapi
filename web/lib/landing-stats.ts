@@ -1,4 +1,4 @@
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./wallet-activity.ts";
 
 /** The landing hero's four figures, counted from Stellar Testnet (owner decision, 2 Dec 2026: real Testnet counts
@@ -17,6 +17,9 @@ export type LandingStats = {
   /** Beside the USDC figure only: the Testnet USDC Salapi users sent one another (Send and organizer tips), confirmed
    *  on-chain, in seven-decimal units. Null when it could not be read in full; the landing then shows donations alone. */
   sentUsdcUnits?: string | null;
+  /** Beside the USDC figure only: the Testnet USDC Salapi wallets gave the public Disaster Vault directly, exact, in
+   *  seven-decimal units. Null when it could not be read in full; the landing then shows donations alone. */
+  vaultUsdcUnits?: string | null;
   /** Distinct donor wallets: confirmed Salapi donations to those causes, never fewer than one cause's own count. */
   donors: number | null;
 };
@@ -89,6 +92,49 @@ export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWal
     const units = activityXlmToStroops(change.amount);
     if (!units) throw new Error("Invalid USDC amount.");
     total += BigInt(units);
+  }
+  return total;
+}
+
+// Owner (10 Dec 2026): a Disaster Vault contribution adds to the landing's volume like a donation or a Send. The vault
+// keeps each wallet's direct contributions in one persistent entry, DataKey::Contribution(wallet), that only ever adds
+// (contracts/disaster-v4 `contribute`): payouts and the 1% a cause donation sends the vault never touch it, so the sum
+// is exact and nothing is counted twice.
+/** getLedgerEntries reads at most 200 keys at once. */
+const LEDGER_KEYS_PER_READ = 200;
+
+export function vaultContributionKey(vault: string, wallet: string): xdr.LedgerKey {
+  return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(vault).toScAddress(),
+    key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Contribution"), new Address(wallet).toScVal()]),
+    durability: xdr.ContractDataDurability.persistent,
+  }));
+}
+
+export type ReadLedgerEntries = (keys: xdr.LedgerKey[]) => Promise<{ entries: ReadonlyArray<{ key: xdr.LedgerKey; val: xdr.LedgerEntryData }> }>;
+
+/** The exact units these wallets gave `vault` directly, one ledger read per 200 wallets; a wallet with no entry never
+ *  contributed. Throws on an answer it cannot account for, so a partial read never becomes a figure. */
+export async function sumVaultContributions(vault: string, wallets: readonly string[], read: ReadLedgerEntries): Promise<bigint> {
+  let total = 0n;
+  for (let start = 0; start < wallets.length; start += LEDGER_KEYS_PER_READ) {
+    const keys = wallets.slice(start, start + LEDGER_KEYS_PER_READ).map(wallet => vaultContributionKey(vault, wallet));
+    const requested = new Set(keys.map(key => key.toXDR("base64")));
+    const { entries } = await read(keys);
+    if (!Array.isArray(entries) || entries.length > keys.length) throw new Error("Invalid contribution read.");
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      const id = entry.key.toXDR("base64");
+      if (!requested.has(id) || seen.has(id)) throw new Error("Unexpected contribution entry.");
+      seen.add(id);
+      if (entry.val.type !== "contractData" || entry.key.type !== "contractData") throw new Error("Mismatched contribution entry.");
+      const data = entry.val.contractData, key = entry.key.contractData;
+      if (!data.contract.equals(key.contract) || !data.key.equals(key.key) || data.durability.value !== key.durability.value
+        || data.val.type !== "scvI128") throw new Error("Mismatched contribution entry.");
+      const amount = scValToNative(data.val);
+      if (typeof amount !== "bigint" || amount < 0n) throw new Error("Invalid contribution amount.");
+      total += amount;
+    }
   }
   return total;
 }

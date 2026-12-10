@@ -1,10 +1,13 @@
 import "server-only";
 
 import { isLocalPreview } from "@/lib/local-preview";
-import { countLandingDonors, sumSalapiUsdcSends, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { rpc } from "@stellar/stellar-sdk";
+import { countLandingDonors, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
 import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { RPC_URL } from "@/lib/server/stellar";
+import { publicVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
 import { usdcListedPublicly } from "@/lib/server/usdcRollout";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
@@ -115,22 +118,26 @@ async function readPayments(wallet: string): Promise<unknown[]> {
 /** User-to-user USDC Sends confirmed on Stellar Testnet, in exact units (owner decision, 10 Dec 2026). Every wallet that
  *  ever confirmed a USDC Send review is read from the chain, and only its direct USDC transfers to another Salapi wallet
  *  count. Null when any part cannot be read in full. */
-async function readConfirmedUsdcSends(): Promise<string | null> {
+/** Every Salapi wallet, or null when they cannot all be read. */
+async function readSalapiWallets(): Promise<ReadonlySet<string> | null> {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const admin = createSupabaseAdmin();
-    const [wallets, reviews] = await Promise.all([
-      admin.from("wallets").select("public_key").limit(MAX_WALLETS),
-      admin.from("wallet_confirmation_intents").select("wallet_address").eq("action", "username_send")
-        .eq("payload->>asset", "USDC").not("consumed_at", "is", null).limit(MAX_SEND_REVIEWS),
-    ]);
-    if (wallets.error || reviews.error || !Array.isArray(wallets.data) || !Array.isArray(reviews.data)
-      || wallets.data.length >= MAX_WALLETS || reviews.data.length >= MAX_SEND_REVIEWS) return null;
+    const wallets = await createSupabaseAdmin().from("wallets").select("public_key").limit(MAX_WALLETS);
+    if (wallets.error || !Array.isArray(wallets.data) || wallets.data.length >= MAX_WALLETS) return null;
     const salapi = new Set<string>();
     for (const row of wallets.data as Array<Record<string, unknown>>) {
       if (typeof row.public_key !== "string" || !WALLET.test(row.public_key)) return null;
       salapi.add(row.public_key);
     }
+    return salapi;
+  } catch { return null; }
+}
+
+async function readConfirmedUsdcSends(salapi: ReadonlySet<string>): Promise<string | null> {
+  try {
+    const reviews = await createSupabaseAdmin().from("wallet_confirmation_intents").select("wallet_address").eq("action", "username_send")
+      .eq("payload->>asset", "USDC").not("consumed_at", "is", null).limit(MAX_SEND_REVIEWS);
+    if (reviews.error || !Array.isArray(reviews.data) || reviews.data.length >= MAX_SEND_REVIEWS) return null;
     const senders = [...new Set((reviews.data as Array<Record<string, unknown>>).map(row => row.wallet_address))]
       .filter((wallet): wallet is string => typeof wallet === "string" && salapi.has(wallet));
     let total = 0n;
@@ -144,18 +151,30 @@ async function readConfirmedUsdcSends(): Promise<string | null> {
   } catch { return null; }
 }
 
+/** What Salapi wallets gave the public USDC Disaster Vault directly, read from the vault itself (one ledger read per 200
+ *  wallets), so nothing is recorded at Confirm. Null when the public vault is not the USDC one or a read fails. */
+async function readVaultContributions(salapi: ReadonlySet<string>): Promise<string | null> {
+  const vault = vaultDeployment(publicVaultKey());
+  if (!vault?.contractId || vault.asset !== "USDC") return null;
+  try {
+    const server = new rpc.Server(RPC_URL, { timeout: 10_000 });
+    return (await sumVaultContributions(vault.contractId, [...salapi], keys => server.getLedgerEntries(...keys))).toString();
+  } catch { return null; }
+}
+
 async function computeLandingStats(): Promise<LandingStats> {
   // The Sends count only beside the USDC figure, so they are read only once the phase is `default` [C8].
   const usdc = usdcListedPublicly();
-  const [causes, donations, sent] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations(),
-    usdc ? readConfirmedUsdcSends() : null]);
+  const wallets = usdc ? readSalapiWallets() : Promise.resolve(null);
+  const [causes, donations, sent, vault] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations(),
+    wallets.then(salapi => salapi && readConfirmedUsdcSends(salapi)), wallets.then(salapi => salapi && readVaultContributions(salapi))]);
   if (!causes) return NONE;
   const summary = summarizeLandingCauses(causes);
   const donors = donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null;
   // Owner decision (7 Dec 2026): once the phase is `default` no figure is in XLM. The raised figure is then the USDC the
   // listed USDC causes raised, exact; the earlier XLM gifts are not converted into it. Phase only [C8].
   if (usdc)
-    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, donors };
+    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors };
   return {
     organizers: summary.organizers,
     causes: summary.causes,

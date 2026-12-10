@@ -212,6 +212,10 @@ export default function ActivityScreen() {
     inFlight.current = true;
     controller.current = new AbortController();
     const currentRequest = ++requestId.current;
+    // A background read follows a signal that something moved (the live stream, a write, Try again). It skips the
+    // server's few-second cache, which can still hold the list from just before that movement: without this a donation
+    // Horizon listed a moment after Activity opened stayed hidden until a reload (owner report, 10 Dec 2026).
+    const signalled = background;
     // Stale-while-revalidate: the first page this tab last read for this owner shows at once, and this read replaces it.
     const kept = !cursor && !background ? readCached<WalletActivityResult>(requestedOwner, PRIVATE_KEYS.activity) : null;
     const shown = kept && kept.value.ok && kept.value.ownerId === requestedOwner ? kept.value : null;
@@ -228,7 +232,7 @@ export default function ActivityScreen() {
       const signal = AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]);
       // The newest page is shared with a read already in flight (Home's warm-up) and kept for the next visit.
       const result = cursor ? await readWalletActivity(cursor, signal)
-        : await revalidateCached(requestedOwner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh),
+        : await revalidateCached(requestedOwner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh || signalled),
           value => value.ok && value.ownerId === requestedOwner);
       if (!mounted.current || currentRequest !== requestId.current || ownerRef.current !== requestedOwner) return;
       if (!result.ok && result.code === "unauthenticated") {

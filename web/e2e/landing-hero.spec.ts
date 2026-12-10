@@ -5,8 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 // at today's real size and at a larger one, so the check does not wait on Production data. Both count the Sends too, so
 // the longer "Donation & send volume" label is the one that has to fit.
 const FIGURES = {
-  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", raisedStroops: null, donors: 6 },
-  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "100000000000", sentUsdcUnits: "23450000000", raisedStroops: null, donors: 12345 },
+  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "0", raisedStroops: null, donors: 6 },
+  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "100000000000", sentUsdcUnits: "23450000000", vaultUsdcUnits: "0", raisedStroops: null, donors: 12345 },
 };
 const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
 // Narrower phones: the bar must still fit one row (no sideways scroll), with room to spare for other fonts.
