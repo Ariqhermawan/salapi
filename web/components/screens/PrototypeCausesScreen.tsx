@@ -611,7 +611,8 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       {rows.map(row => <CategoryRow key={row.category} {...row} live={live} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
     </div>}
     {ready && !savedOnly && showGrid && shown.length > 0 && (!categorySlugParam || pageCategory) &&
-      <div className={styles.grid} aria-label={copy("Causes")}>{shown.map(cause => <SmallCard key={cause.id} cause={cause} live={live} />)}</div>}
+      // The cards on screen as Causes is opened follow one another in (RouteMotion, owner 10 Dec 2026); a page read later stays still.
+      <div className={`${styles.grid} sl-stagger`} aria-label={copy("Causes")}>{shown.map(cause => <SmallCard key={cause.id} cause={cause} live={live} />)}</div>}
 
     {savedOnly && ready && (savedCauseList.status === "loading" || savedCauseList.status === "guest") &&
       <div className={styles.notice} role="status"><p>{copy("Loading saved causes…")}</p></div>}

@@ -238,6 +238,14 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
   for (const slide of slides) { assert.match(slide, /\bbackwards\b/); assert.doesNotMatch(slide, /\bforwards\b|\bboth\b|filter|will-change|contain/); }
   assert.match(css, /\.sl-route:has\(\[aria-modal="true"\]\)\{animation:none}/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-state-enter,\.sl-route\[data-enter\]\{animation:none}}/);
+  // Cards and rows that rise in as a screen enters (owner, 10 Dec 2026) obey the same rules: backwards only, none under
+  // an open dialog or with reduced motion, and only what RouteMotion marked as the screen entered.
+  const rise = css.match(/\.sl-route\[data-enter\] \[data-rise\]\{([^}]+)\}/)?.[1];
+  assert.ok(rise);
+  assert.match(rise, /\bbackwards\b/); assert.doesNotMatch(rise, /\bforwards\b|\bboth\b|filter|will-change|contain/);
+  assert.match(css, /\.sl-route\[data-enter\] \[data-rise\]:has\(\[aria-modal="true"\]\)\{animation:none}/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-route\[data-enter\] \[data-rise\]\{animation:none}}/);
+  assert.match(route, /if \(!enter \|\| marked\.current === key \|\| !screen\.current\) return;/, "marked once per entering screen");
 });
 
 test("visible app frame explicitly contains fixed dialogs without a transformed scroll wrapper", () => {

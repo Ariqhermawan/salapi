@@ -313,7 +313,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
 
   return (
-    <div className={styles.screen}>
+    // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
+    <div className={`${styles.screen} sl-stagger`}>
       {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       <h1 className={styles.srOnly}>{t("settings.you")}</h1>
