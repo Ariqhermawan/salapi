@@ -1,0 +1,164 @@
+// The team's Telegram messages (feedback, cause reports, the daily digest), after Catatu's monitoring guide. Pure, so
+// the tests read exactly what the team receives. Rules: every value from a user or from data is escaped (parse_mode
+// HTML); data that could not be read says "belum tersedia", never 0; the digest carries counts and error messages
+// only, never an email or what a user wrote.
+
+const USDC_DECIMALS = 7;
+
+export function escapeTelegram(value: unknown): string {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function wibTime(date: Date): string {
+  return `${new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date)} WIB`;
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const who = (username: string | null) => (username ? `@${escapeTelegram(username)}` : "akun tanpa username");
+
+const FEEDBACK_TITLE: Record<string, string> = {
+  bug: "🐛 LAPOR BUG", suggestion: "💡 SARAN", question: "❓ PERTANYAAN",
+};
+
+export type FeedbackAlert = {
+  kind: "app_feedback" | "campaign_feedback" | "campaign_report";
+  category: string;
+  message: string;
+  username: string | null;
+  campaignId?: string;
+  photos: number;
+  at: Date;
+};
+
+export function feedbackAlert(input: FeedbackAlert): string {
+  const rating = /^Rating: ([1-5])\/5\b/.exec(input.message)?.[1];
+  const title = input.kind === "campaign_report" ? "🚩 LAPORAN CAUSE (D4)"
+    : input.kind === "campaign_feedback" ? "💬 FEEDBACK CAUSE (D4)"
+    : rating ? "⭐ RATING SALAPI" : FEEDBACK_TITLE[input.category] ?? "💬 FEEDBACK";
+  return [
+    `<b>${title}</b>`,
+    "",
+    `Dari: ${who(input.username)}`,
+    rating ? `Rating: ${"★".repeat(Number(rating))}${"☆".repeat(5 - Number(rating))} (${rating}/5)` : `Kategori: ${escapeTelegram(input.category)}`,
+    ...(input.campaignId ? [`Cause: #${escapeTelegram(input.campaignId)}`] : []),
+    ...(input.photos ? [`Foto bukti: ${input.photos} (privat, buka dari Supabase)`] : []),
+    "",
+    `"${escapeTelegram(clip(input.message.trim(), 700))}"`,
+    "",
+    `🕒 ${wibTime(input.at)} · tabel app_feedback`,
+  ].join("\n");
+}
+
+export type CauseReportAlert = {
+  reportId: string;
+  causeId: string;
+  subjectType: string;
+  reason: string;
+  details: string;
+  username: string | null;
+  photos: number;
+  at: Date;
+};
+
+export function causeReportAlert(input: CauseReportAlert): string {
+  return [
+    "<b>🚩 LAPORAN CAUSE BARU</b>",
+    "",
+    `Dari: ${who(input.username)}`,
+    `Cause: ${escapeTelegram(input.causeId)} · ${escapeTelegram(input.subjectType)}`,
+    `Alasan: ${escapeTelegram(input.reason)}`,
+    `Foto bukti: ${input.photos}`,
+    "",
+    `"${escapeTelegram(clip(input.details.trim(), 700))}"`,
+    "",
+    `🆔 ${escapeTelegram(input.reportId)}`,
+    `🕒 ${wibTime(input.at)} · admin.salapi.app (Laporan cause)`,
+  ].join("\n");
+}
+
+export type DigestStats = {
+  windowHours: number;
+  signups: { real: number; team: number; totalReal: number; signedIn48h: number } | null;
+  /** Landing "Donation & send volume" in USDC units, and the figure the previous digest recorded. */
+  volume: { totalUnits: string; previousUnits: string | null } | null;
+  causes: number | null;
+  donors: number | null;
+  gas: { availableStroops: string; paidStroops: string; paidTx: number; unlanded: number | null } | "missing" | "off" | null;
+  grants: { paid24h: number; open: number; failed: number } | null;
+  treasury: "readable" | "unreadable" | "not configured" | null;
+  errors: { total: number; identities: number; top: string | null; topCount: number } | null;
+  feedback: { total: number; byKind: Record<string, number> } | null;
+  reports: { received: number; open: number } | null;
+};
+
+const NA = "belum tersedia";
+const num = (n: number) => n.toLocaleString("id-ID");
+
+/** USDC or XLM units (7 decimals) as "1.234,56", exact: BigInt, never a float. */
+export function units(value: string | bigint, digits = 2): string {
+  const n = BigInt(value), negative = n < 0n, abs = negative ? -n : n;
+  const scale = 10n ** BigInt(USDC_DECIMALS - digits);
+  const rounded = (abs + scale / 2n) / scale;
+  const whole = rounded / 10n ** BigInt(digits), fraction = rounded % 10n ** BigInt(digits);
+  const text = `${num(Number(whole))}${digits ? `,${fraction.toString().padStart(digits, "0")}` : ""}`;
+  return negative ? `-${text}` : text;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  bug: "bug", suggestion: "saran/rating", question: "pertanyaan", campaign_feedback: "feedback cause", campaign_report: "laporan cause D4",
+};
+
+function attention(stats: DigestStats): string[] {
+  const lines: string[] = [];
+  if (stats.gas === "missing") lines.push("🔴 Akun sponsor gas tidak ada di Testnet: transaksi pengguna tidak bisa dibayari.");
+  if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
+  if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
+  return lines;
+}
+
+export function formatDigest(stats: DigestStats, at: Date): string {
+  const day = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(at);
+  const s = stats.signups, v = stats.volume, g = stats.gas, e = stats.errors, f = stats.feedback, r = stats.reports;
+  const delta = v && v.previousUnits !== null ? BigInt(v.totalUnits) - BigInt(v.previousUnits) : null;
+  const feedbackKinds = f ? Object.entries(f.byKind).map(([kind, count]) => `${KIND_LABEL[kind] ?? escapeTelegram(kind)} ${num(count)}`).join(", ") : "";
+  const lines: (string | null)[] = [
+    ...attention(stats),
+    `<b>📊 SALAPI DAILY DIGEST · ${escapeTelegram(day)}</b>`,
+    `Window: ${stats.windowHours} jam terakhir · Stellar Testnet`,
+    e === null ? `⚪ Log error aplikasi ${NA}.`
+      : e.total === 0 ? "🟢 Tidak ada error aplikasi tercatat pada window ini."
+      : "🟡 Ada log error yang perlu ditinjau; bukan ukuran tingkat kegagalan.",
+    "",
+    "<b>👥 PENGGUNA</b>",
+    s ? `   Pendaftar baru: ${num(s.real)} asli · ${num(s.team)} tim` : `   Pendaftar: ${NA}`,
+    s ? `   Total akun asli: ${num(s.totalReal)}` : null,
+    s ? `   Login 48 jam: ${num(s.signedIn48h)} akun asli` : null,
+    "   Asli: di luar tim, simulasi, load test, dan akun QA.",
+    "",
+    "<b>💸 VOLUME (donasi, Send, Disaster Vault)</b>",
+    v ? `   Total: $${units(v.totalUnits)}${delta === null ? "" : ` · ${delta < 0n ? "-" : "+"}$${units(delta < 0n ? -delta : delta)} sejak digest sebelumnya`}` : `   Total: ${NA}`,
+    `   Donatur: ${stats.donors ?? NA} · Cause: ${stats.causes ?? NA}`,
+    "",
+    "<b>⛽ GAS SPONSOR</b>",
+    g === "off" ? "   Sponsor gas tidak aktif."
+      : g === "missing" ? "   Akun sponsor tidak ada di Testnet."
+      : g ? `   Saldo di luar reserve: ${units(g.availableStroops)} XLM\n   Dibayar: ${units(g.paidStroops, 4)} XLM · ${num(g.paidTx)} transaksi${g.unlanded ? `\n   Belum masuk ledger: ${num(g.unlanded)}` : ""}`
+      : `   ${NA}`,
+    "",
+    "<b>🎁 GRANT USDC</b>",
+    stats.grants ? `   Dibayar 24 jam: ${num(stats.grants.paid24h)} · antre: ${num(stats.grants.open)} · gagal: ${num(stats.grants.failed)}` : `   Grant: ${NA}`,
+    `   Treasury: ${stats.treasury === "readable" ? "terbaca" : stats.treasury === "unreadable" ? "tidak terbaca" : stats.treasury === "not configured" ? "belum dikonfigurasi" : NA}`,
+    "",
+    "<b>⚠ LOG ERROR APLIKASI</b>",
+    e ? `   Total: ${num(e.total)} · ${num(e.identities)} identitas pengguna/perangkat` : `   ${NA}`,
+    e?.top ? `   Top: ${escapeTelegram(clip(e.top, 160))} ×${num(e.topCount)}` : null,
+    e && e.total ? "   Satu log tidak selalu berarti satu transaksi gagal." : null,
+    "",
+    "<b>💬 FEEDBACK & LAPORAN</b>",
+    f ? `   Feedback baru: ${num(f.total)}${feedbackKinds ? ` (${feedbackKinds})` : ""}` : `   Feedback: ${NA}`,
+    r ? `   Laporan cause baru: ${num(r.received)} · masih terbuka: ${num(r.open)}` : `   Laporan cause: ${NA}`,
+    "",
+    "🔗 admin.salapi.app",
+  ];
+  return lines.filter((line): line is string => line !== null).join("\n");
+}

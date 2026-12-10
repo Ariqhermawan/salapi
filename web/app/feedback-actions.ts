@@ -7,6 +7,8 @@ import { supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env"
 import { isLocalPreview } from "@/lib/local-preview";
 import { campaignState, publicCampaignForFeedback } from "@/app/campaign-actions";
 import { currentWalletPublicKey } from "@/lib/server/userWallet";
+import { alertTeamAbout } from "@/lib/server/telegram";
+import { feedbackAlert } from "@/lib/ops-messages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CAMPAIGN_ID = /^(?:0|[1-9][0-9]{0,19})$/;
@@ -89,6 +91,9 @@ export async function submitFeedback(input: {
       if (!error && data === "rate_limited") return { ok: false as const, error: "You have sent a few messages recently. Please try again in 10 minutes." };
       return { ok: false as const, error: "Feedback could not be saved. Try again later." };
     }
+    // The team hears of it at once on Telegram (Catatu's feedback guide); a Telegram failure never fails the feedback.
+    const kind = input.kind, category = input.category, message = input.message;
+    alertTeamAbout(ownerId, username => feedbackAlert({ kind, category, message, username, campaignId, photos: evidencePaths.length, at: new Date() }));
     return { ok: true as const };
   } catch {
     if (evidencePaths.length) await createSupabaseAdmin().storage.from(REPORT_BUCKET).remove(evidencePaths).catch(() => undefined);
