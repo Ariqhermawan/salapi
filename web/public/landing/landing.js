@@ -36,7 +36,7 @@
       linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkCausesNote: "Galang dana dengan bukti di Stellar",
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
-      statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Total donasi & kiriman", statDonors: "Donatur",
+      statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Volume donasi & kirim uang", statDonors: "Donatur",
       tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
     },
     tl: {
@@ -49,7 +49,7 @@
       linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkCausesNote: "Mga layuning may patunay sa Stellar",
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
-      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Donasyon at padala", statDonors: "Donor",
+      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume: ambag, padala", statDonors: "Donor",
       tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
     },
   };
