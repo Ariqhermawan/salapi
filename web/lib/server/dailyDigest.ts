@@ -6,6 +6,7 @@ import { readLandingStats } from "@/lib/server/landingStats";
 import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
 import { sendTelegram } from "@/lib/server/telegram";
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
+import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
 import { formatDigest, type DigestStats } from "@/lib/ops-messages";
 
@@ -130,9 +131,9 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
   if (last && now.getTime() - last.at < COOLDOWN_MS) return { ok: true, sent: false, telegram: "skipped", recent: true };
   const sinceMs = now.getTime() - WINDOW_HOURS * HOUR_MS, since = new Date(sinceMs).toISOString();
   const directory = accounts();
-  const [users, gifts, landing, gasPart, health, errorPart, feedbackPart, reportPart] = await Promise.all([
+  const [users, gifts, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart] = await Promise.all([
     settle(() => signups(sinceMs, directory)), settle(() => donations(since, directory)), settle(() => readLandingStats()), settle(() => gas(sinceMs)),
-    settle(() => readUsdcGrantHealth()), settle(() => errors(since)), settle(() => feedback(since)), settle(() => reports(since)),
+    settle(() => readUsdcGrantHealth()), settle(() => errors(since)), settle(() => feedback(since)), settle(() => countOpenFeedback()), settle(() => reports(since)),
   ]);
   // The landing's own rule: donations, Sends and vault contributions, each read in full, or no total at all.
   const parts = [landing?.raisedUsdcUnits, landing?.sentUsdcUnits, landing?.vaultUsdcUnits];
@@ -151,6 +152,7 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
     treasury: !treasury ? null : !treasury.configured ? "not configured" : treasury.ok ? "readable" : "unreadable",
     errors: errorPart,
     feedback: feedbackPart,
+    openFeedback,
     reports: reportPart,
   };
   const message = formatDigest(stats, now);

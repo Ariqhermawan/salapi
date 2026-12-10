@@ -91,10 +91,13 @@ export type DigestStats = {
   treasury: "readable" | "unreadable" | "not configured" | null;
   errors: { total: number; identities: number; top: string | null; topCount: number } | null;
   feedback: { total: number; byKind: Record<string, number> } | null;
+  /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
+  openFeedback: number | null;
   reports: { received: number; open: number } | null;
 };
 
 const NA = "belum tersedia";
+const FEEDBACK_URL = "https://admin.salapi.app/?section=feedback&amp;state=open";
 const num = (n: number) => n.toLocaleString("id-ID");
 
 /** USDC or XLM units (7 decimals) as "1.234,56", exact: BigInt, never a float. */
@@ -163,9 +166,10 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>💬 FEEDBACK & LAPORAN</b>",
     f ? `   Feedback baru: ${num(f.total)}${feedbackKinds ? ` (${feedbackKinds})` : ""}` : `   Feedback: ${NA}`,
+    `   Belum ditangani: ${stats.openFeedback === null ? NA : num(stats.openFeedback)}`,
     r ? `   Laporan cause baru: ${num(r.received)} · masih terbuka: ${num(r.open)}` : `   Laporan cause: ${NA}`,
     "",
-    "🔗 admin.salapi.app",
+    `🔗 admin.salapi.app · <a href="${FEEDBACK_URL}">Feedback belum ditangani</a>`,
   ];
   return lines.filter((line): line is string => line !== null).join("\n");
 }

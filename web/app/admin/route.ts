@@ -19,6 +19,8 @@ import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderGasFeePanel } from "@/lib/admin-gas-fee";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
+import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/lib/admin-feedback-view";
+import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -47,6 +49,17 @@ export async function GET(request: Request): Promise<Response> {
       const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
+    }
+    if (params.get("section") === "feedback") {
+      // Feedback from the app's forms, with "Tandai selesai" / "Buka lagi" (lib/server/adminFeedback.ts).
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const filter = adminFeedbackFilter(params);
+      const notice = params.get("notice");
+      const result = await listFeedbackForModerators(filter);
+      return new Response(renderAdminDocument("Feedback · Salapi Admin", renderFeedbackInbox(viewer, {
+        rows: result.ok ? result.rows : [], more: result.ok && result.more, error: !result.ok, filter,
+        notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
+      })), { status: result.ok ? 200 : 503, headers: HEADERS });
     }
     if (params.get("section") === "cause-reviews") {
       // Written Cause v2 reviews: hide (or show again) one at a time. Hiding only sets a flag the app never renders.
@@ -166,7 +179,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews")
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -176,6 +189,15 @@ export async function POST(request: Request): Promise<Response> {
     if (!body) return new Response("Bad Request", { status: 400, headers: HEADERS });
     fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
+  if (section === "feedback") {
+    const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
+      Location: new URL(adminFeedbackUrl(adminFeedbackFilter(requestUrl.searchParams), notice), requestUrl).href } });
+    const ids = fields.getAll("feedbackId"), handled = fields.getAll("handled");
+    if ([...fields.keys()].some(key => key !== "feedbackId" && key !== "handled") || ids.length !== 1 || handled.length !== 1
+      || (handled[0] !== "1" && handled[0] !== "0")) return back("unavailable");
+    const result = await setFeedbackHandled({ id: ids[0], handled: handled[0] === "1", actorId: access.userId });
+    return back(result.ok ? "updated" : "unavailable");
+  }
   if (section === "cause-reviews") {
     // Back to the same filter and page the moderator was on.
     const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
