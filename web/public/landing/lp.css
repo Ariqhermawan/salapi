@@ -453,8 +453,19 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
   [data-lp='hero'] .lp-lang button[aria-pressed='true'] { padding-right: 10px; }
   [data-lp='hero'] .lp-flag { width: 24px; height: 24px; }
   [data-lp='hero'] .lp-code { font-size: 12px; }
-  /* Indonesian's two tabs (Beranda, Coba aplikasinya) and the switch keep one row at 360 px. */
-  @media (max-width: 379px) { [data-lp='hero'] .lp-tab { font-size: 15px; } }
+  /* The two tabs and the flag switch keep one row down to 320 px in every language, with room to spare (Indonesian,
+     "Beranda" and "Coba aplikasinya", is the longest: CI's Linux fonts drew it 3 px wider than Windows and ran the
+     switch off a 360 px window). The tabs tighten first, then the switch. */
+  @media (max-width: 399px) { [data-lp='hero'] .lp-bar { --lp-tab-pad: 8px; --lp-tab-gap: 2px; } }
+  @media (max-width: 379px) {
+    [data-lp='hero'] .lp-tab { font-size: 14px; }
+    [data-lp='hero'] .lp-lang { padding: 2px; }
+    [data-lp='hero'] .lp-lang button { min-width: 28px; height: 28px; padding: 3px; gap: 4px; }
+    [data-lp='hero'] .lp-lang button[aria-pressed='true'] { padding-right: 8px; }
+    [data-lp='hero'] .lp-flag { width: 22px; height: 22px; }
+    [data-lp='hero'] .lp-code { font-size: 11px; }
+  }
+  @media (max-width: 339px) { [data-lp='hero'] .lp-tab { font-size: 13px; } }
 
   [data-lp='hero'] .stage-lp { min-height: 100svh; }
   [data-lp='hero'] .stage-lp .lp {

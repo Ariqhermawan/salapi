@@ -8,6 +8,8 @@ const FIGURES = {
   larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "123450000000", raisedStroops: null, donors: 12345 },
 };
 const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
+// Narrower phones: the bar must still fit one row (no sideways scroll), with room to spare for other fonts.
+const NARROW = [320, 340] as const;
 const COMPUTERS = [[1024, 700], [1180, 820], [1280, 760], [1440, 900]] as const;
 
 async function openHero(page: Page, language: string, figures: object) {
@@ -32,6 +34,16 @@ async function expectOneScreen(page: Page) {
   expect(fit).toEqual({ scroll: [0, 0], outside: 0 });
 }
 
+// The tabs and the switch keep 8 px between them and from the window's edge: CI's fonts are a little wider than Windows'.
+async function expectBarFits(page: Page) {
+  const bar = await page.evaluate(() => {
+    const tabs = document.querySelector(".lp-tabs")!.getBoundingClientRect();
+    const lang = document.querySelector(".lp-lang")!.getBoundingClientRect();
+    return { across: document.documentElement.scrollWidth - innerWidth, roomy: lang.left - tabs.right >= 8 && innerWidth - lang.right >= 8 };
+  });
+  expect(bar).toEqual({ across: 0, roomy: true });
+}
+
 for (const [figuresName, figures] of Object.entries(FIGURES)) {
   for (const language of ["en", "id", "tl"]) {
     test.describe(`${language}, ${figuresName}'s figures`, () => {
@@ -42,8 +54,16 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
             await page.setViewportSize({ width, height });
             await openHero(page, language, figures);
             await expectOneScreen(page);
+            await expectBarFits(page);
             // Owner, 10 Dec 2026 ("Hapus di HP"): a phone draws the page as it loads, with no veil.
             await expect(page.locator("#lp-veil")).toHaveCount(0);
+          });
+        }
+        for (const width of NARROW) {
+          test(`${width} wide keeps the bar in one row`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 640 });
+            await openHero(page, language, figures);
+            await expectBarFits(page);
           });
         }
       });
