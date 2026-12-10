@@ -15,7 +15,6 @@
 @keyframes orbit{to{transform:rotate(360deg)}}
 @keyframes float{50%{transform:translateY(-5px)}}
 @keyframes pulse{50%{opacity:.3}}
-@media(prefers-reduced-motion:reduce){.satellite,.plane,.spark,.dots i{animation:none}}
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .wait { border-color: var(--sl-line); color: var(--sl-ink); }

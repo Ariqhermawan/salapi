@@ -60,7 +60,7 @@
   .notice:lang(tl) { margin-bottom: 4px; }
   .tools:lang(tl) { margin-bottom: 3px; }
 }
-@media (prefers-reduced-motion: reduce) { .startCampaign, .categoryPicker summary, .categoryPicker summary > svg { transition: none; } .startCampaign:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .startCampaign:active { transform: none; } }
 
 .catalog { margin-top: 6px; color: var(--sl-ink); }
 .header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 44px; align-items: center; gap: 4px; }

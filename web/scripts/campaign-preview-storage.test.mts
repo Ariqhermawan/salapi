@@ -237,14 +237,16 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
   assert.equal(slides.length, 3);
   for (const slide of slides) { assert.match(slide, /\bbackwards\b/); assert.doesNotMatch(slide, /\bforwards\b|\bboth\b|filter|will-change|contain/); }
   assert.match(css, /\.sl-route:has\(\[aria-modal="true"\]\)\{animation:none}/);
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-state-enter,\.sl-route\[data-enter\]\{animation:none}}/);
+  // Reduced motion stops the entry through the one global switch (source index.css), not a rule of its own.
+  const reducedMotion = /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/;
+  assert.match(css, reducedMotion);
+  assert.doesNotMatch(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^{}]*\.sl-(?:state-enter|route)/);
   // Cards and rows that rise in as a screen enters (owner, 10 Dec 2026) obey the same rules: backwards only, none under
   // an open dialog or with reduced motion, and only what RouteMotion marked as the screen entered.
   const rise = css.match(/\.sl-route\[data-enter\] \[data-rise\]\{([^}]+)\}/)?.[1];
   assert.ok(rise);
   assert.match(rise, /\bbackwards\b/); assert.doesNotMatch(rise, /\bforwards\b|\bboth\b|filter|will-change|contain/);
   assert.match(css, /\.sl-route\[data-enter\] \[data-rise\]:has\(\[aria-modal="true"\]\)\{animation:none}/);
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.sl-route\[data-enter\] \[data-rise\]\{animation:none}}/);
   assert.match(route, /if \(!enter \|\| marked\.current === key \|\| !screen\.current\) return;/, "marked once per entering screen");
 });
 

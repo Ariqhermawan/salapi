@@ -349,7 +349,6 @@
   .summaryAmount { font-size: 34px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .preset { transition: none; } }
 
 /* v4.2 Send (src/screens/Send46.tsx): the To card's list, the amount card's lines and the in-page receipt. */
 .liveComposer { display:grid; gap:12px; }
@@ -374,5 +373,4 @@
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails > summary { color:var(--sl-ink); font-weight:500; }
 .explorerRow { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-primary); font:500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration:none; }
-@media (prefers-reduced-motion:reduce) { .match { transition:none; } }
 .liveComposer .refreshQuote { color:var(--sl-primary); font:500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration:none; }

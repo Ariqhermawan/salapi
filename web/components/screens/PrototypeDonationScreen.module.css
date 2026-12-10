@@ -194,7 +194,6 @@
 .success > .successDoodle { --n: 3; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
 @media (prefers-reduced-motion: reduce) {
-  .checkCircle, .success > *, .badgeCore, .badgeCore path { animation: none; }
   .badgeCore path { stroke-dashoffset: 0; }
   .ripple, .burst { display: none; }
 }

@@ -308,7 +308,9 @@ test("reduced motion stops every animation and transition in the app at once", (
 
 test("every skeleton shimmer stands still under reduced motion and speaks one translated loading line", () => {
   const globals = source("../app/globals.css");
-  assert.match(globals, /@media \(prefers-reduced-motion: reduce\) \{\s*\.sl-rise[^}]*\}\s*\.sl-skel \{ animation: none; \}/);
+  // The one global switch stills the shimmer (source index.css); no file keeps a reduced-motion rule of its own for it.
+  assert.match(globals, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);
+  assert.doesNotMatch(globals, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^@]*\.sl-skel/);
   const skeleton = source("../components/ui/LoadingSkeleton.tsx");
   assert.match(skeleton, /role="status" aria-busy="true"/);
   assert.match(skeleton, /<span className="sr-only">\{label\}<\/span>/);

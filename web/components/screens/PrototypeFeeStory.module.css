@@ -13,7 +13,6 @@
 .dots > button::before { width:8px; height:8px; border-radius:999px; background:#e2e5ec; content:""; transition:width 180ms ease-out,background-color 180ms ease-out; }
 .dots > button[aria-current]::before { width:20px; background:#335cff; }
 [data-theme="dark"] .slide > img { border-color:#333; }
-@media(prefers-reduced-motion:reduce) { .dots > button::before { transition:none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .dots > button::before { background-color: var(--sl-surface-alt); }

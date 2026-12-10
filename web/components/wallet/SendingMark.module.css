@@ -30,4 +30,3 @@
 @keyframes orbitOuter { to { rotate: 596deg; } }
 @keyframes float { 50% { translate: 0 -7px; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .sending, .orbit, .orbitOuter, .spark, .tile, .dots > span { animation: none; } }

@@ -53,7 +53,6 @@
 .primaryButton:disabled,.secondaryButton:disabled { opacity:.45; }
 .copyLink { margin-top:8px; }
 @media (hover:hover) and (pointer:fine) { .secondaryButton:hover:not(:disabled) { background:var(--sl-surface-alt); } }
-@media (prefers-reduced-motion:reduce) { .toast,.backdrop,.sheet,.checkDraw { animation:none; transition:none; } }
 
 .screenHeader { position:sticky; top:0; z-index:3; display:flex; min-height:48px; align-items:center; gap:12px; margin:0 -16px 16px; padding:0 16px 0 20px; background:linear-gradient(180deg,var(--sl-canvas) 70%,transparent); }
 .screenHeader h1 { min-width:0; margin:0; overflow:hidden; color:var(--sl-ink); font-size:24px; font-weight:500; line-height:32px; text-overflow:ellipsis; white-space:nowrap; }

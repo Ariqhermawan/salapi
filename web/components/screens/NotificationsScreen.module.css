@@ -27,4 +27,3 @@
 .error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--sl-warning-tint); color: #a03e27; font-size: 14px; line-height: 20px; }
 .error button { flex: none; min-height: 36px; padding: 6px 8px; border: 0; background: transparent; color: #a03e27; font: inherit; font-weight: 600; cursor: pointer; }
 .screen button:focus-visible, .screen a:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .row, .signIn { transition: none; } }

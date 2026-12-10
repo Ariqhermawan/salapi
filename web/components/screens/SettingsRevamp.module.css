@@ -69,6 +69,3 @@ button.row:disabled { cursor: default; opacity: .6; }
   .rowTrailing { max-width: 45%; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .screen *, .screen *::before, .screen *::after, .signOutConfirm { transition: none !important; }
-}

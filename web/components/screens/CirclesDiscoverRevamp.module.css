@@ -84,7 +84,6 @@
   .cardBody h2 { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .screen * { transition: none !important; }
   .screen a:active, .screen button:active { transform: none; }
 }
 .donationMark { position: absolute; top: 8px; right: 8px; max-width: 48%; text-align: right; }

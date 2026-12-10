@@ -5,7 +5,6 @@
 .modes a:hover { background: #f8faff; }
 .modes a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .discovery p { margin: 8px 3px 0; font-size: 10px; line-height: 1.5; }
-@media (prefers-reduced-motion: reduce) { .modes a { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .discovery { color: var(--sl-sub); }

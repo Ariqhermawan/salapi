@@ -13,4 +13,3 @@
 .legal a::after { content: ''; position: absolute; inset: -12px -8px; }
 .powered { margin-top: 16px; display: flex; justify-content: center; }
 .guide summary:focus-visible, .legal a:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; border-radius: 4px; }
-@media (prefers-reduced-motion: reduce) { .guide summary svg { transition: none; } }
