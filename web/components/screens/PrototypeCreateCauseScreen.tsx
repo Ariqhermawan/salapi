@@ -154,13 +154,15 @@ function menuPlace(trigger: HTMLElement | null): { width: number; offset: number
 function CategoryPicker({ id, value, onChange, label, c }: { id: string; value: string; onChange: (name: string) => void; label: (name: string) => string; c: CauseOrganizerCopy }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Set by a tap in the grid, so the new choice blurs in then; a draft read in changes it in place.
+  const [picked, setPicked] = useState(false);
   const [trigger, mount] = useState<HTMLButtonElement | null>(null);
   const place = open ? menuPlace(trigger) : undefined;
   const match = query.trim().toLocaleLowerCase();
   const shown = CATEGORIES.filter(name => !match || [name, label(name)].some(text => text.toLocaleLowerCase().includes(match)));
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
     <Popover.Trigger ref={mount} id={id} className={styles.categoryTrigger} aria-label={c("Category: {category}. Change", { category: label(value) })}>
-      <span className={styles.categoryValue}><CategoryArt name={value} />{label(value)}</span>
+      <span key={value} className={styles.categoryValue} data-picked={picked || undefined}><CategoryArt name={value} />{label(value)}</span>
       <RiArrowDownSLine size={20} aria-hidden="true" className={styles.categoryChevron} />
     </Popover.Trigger>
     <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
@@ -175,7 +177,7 @@ function CategoryPicker({ id, value, onChange, label, c }: { id: string; value: 
         </label>
         {shown.length > 0 ? <div className={styles.categoryGrid} role="radiogroup" aria-label={c("Cause categories")}>
           {shown.map(name => <button key={name} type="button" role="radio" aria-checked={value === name} className={styles.categoryCell}
-            onClick={() => { onChange(name); setOpen(false); setQuery(""); }}>
+            onClick={() => { setPicked(true); onChange(name); setOpen(false); setQuery(""); }}>
             <span className={styles.categoryCellArt} aria-hidden="true"><CategoryArt name={name} size={32} /></span>
             <span className={styles.categoryCellName}>{label(name)}</span>
           </button>)}
@@ -309,6 +311,8 @@ async function previewCoverDataUrl(file: File) {
 const causeV2LivePath = (id: string, key: "v2" | "v3" = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
 /** useSyncExternalStore for a DOM node that is there for the page's life: nothing to subscribe to. */
 const noStore = () => () => {};
+/** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
+const CTA_MOTION = { transition: "scale 150ms ease-out, background .18s, box-shadow .18s, opacity 200ms ease-out" };
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
@@ -896,7 +900,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
-  return <div className={`${styles.screen} roomDoodleParityGuard`}>
+  return <div className={`${styles.screen} roomDoodleParityGuard sl-stagger`}>
     {/* The title bar and the step bar float together over the page, with the app's blur behind them once it has
         scrolled (owner decision 9 Dec 2026: the source floats the title bar only, so the step bar scrolled away). */}
     <div className={styles.top} data-top-bar="" data-scrolled={scrolled}>
@@ -912,7 +916,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue draft")}</button>}
       </header>
       <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${c(STEP_NAMES[step - 1])}`}>
-        <div className={styles.stepCopy}>
+        <div key={step} className={styles.stepCopy} data-enter={enter}>
           <span>{c("Step {step} / {count}", { step, count: STEP_COUNT })}</span>
           <strong>{c(STEP_NAMES[step - 1])}</strong>
         </div>
@@ -1122,10 +1126,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
     {frame && createPortal(<div className={styles.cta}>
       {step < 5 ? fromReview
-        ? <Btn disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
-        : <Btn trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
-        : pendingPublish ? <Btn disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
-          : <Btn disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>}
+        ? <Btn style={CTA_MOTION} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
+        : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
+        : pendingPublish ? <Btn style={CTA_MOTION} disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
+          : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>}
     </div>, frame)}
     {portalHost && (reviewOpen || feeInfoOpen) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
