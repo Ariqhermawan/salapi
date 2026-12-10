@@ -15,6 +15,8 @@
   const copy = {
     en: {
       heroTitle: "Salapi · Community giving, traced on-chain", appTitle: "Salapi · Try the App", by: "by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
+      awardShortBefore: "", awardShortAfter: "2026 Finalist", instaBefore: "", instaAfter: "Instawards $10K Winner", instaShortAfter: "Instawards $10K",
+      instaLink: "Stellar Instawards $10K Winner, opens x.com in a new tab",
       awardLink: "AIBC Manila 2026 Finalist, opens aibc.world in a new tab", poweredBy: "Powered by", docs: "Docs",
       headDim1: "Community", headRest1: "giving,", headDim2: "traced", headRest2: "on-chain.",
       lead1: "Fund local causes and see every donation on the Stellar ledger.", lead2: "Send USDC to friends with just an @username.",
@@ -26,6 +28,8 @@
     },
     id: {
       heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
+      awardShortBefore: "Finalis", awardShortAfter: "2026", instaBefore: "Pemenang", instaAfter: "Instawards $10K", instaShortAfter: "Instawards $10K",
+      instaLink: "Pemenang Stellar Instawards $10K, membuka x.com di tab baru",
       awardLink: "Finalis AIBC Manila 2026, membuka aibc.world di tab baru", poweredBy: "Didukung oleh", docs: "Dokumen",
       headDim1: "Donasi", headRest1: "komunitas,", headDim2: "terlacak", headRest2: "on-chain.",
       lead1: "Dukung galang dana lokal dan lihat setiap donasi di ledger Stellar.", lead2: "Kirim USDC ke teman cukup dengan @username.",
@@ -37,6 +41,8 @@
     },
     tl: {
       heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
+      awardShortBefore: "Finalist", awardShortAfter: "2026", instaBefore: "Nanalo ng $10K sa", instaAfter: "Instawards", instaShortAfter: "Instawards $10K",
+      instaLink: "Nanalo ng $10K sa Stellar Instawards, bubuksan ang x.com sa bagong tab",
       awardLink: "Finalist AIBC Manila 2026, bubuksan ang aibc.world sa bagong tab", poweredBy: "Pinapagana ng", docs: "Docs",
       headDim1: "Bayanihang", headRest1: "tulong,", headDim2: "nakatala", headRest2: "on-chain.",
       lead1: "Tumulong sa mga lokal na layunin at makita ang bawat donasyon sa Stellar ledger.", lead2: "Magpadala ng USDC sa kaibigan gamit lang ang @username.",
@@ -62,8 +68,8 @@
     document.title = appPage ? words.appTitle : words.heroTitle;
     document.querySelectorAll("[data-copy]").forEach((element) => {
       const key = element.dataset.copy;
-      if (key === "awardBefore") element.textContent = words[key] ? `${words[key]} ` : "";
-      else if (key === "awardAfter") element.textContent = ` ${words[key]}`;
+      if (/Before$/.test(key)) element.textContent = words[key] ? `${words[key]} ` : "";
+      else if (/After$/.test(key)) element.textContent = ` ${words[key]}`;
       else if (words[key] !== undefined) element.textContent = words[key];
     });
     document.querySelectorAll("[data-copy-aria]").forEach((element) => {
@@ -176,8 +182,9 @@
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
     setInterval(() => { if (!document.hidden) followFrame(); }, 1000);
   } else if (frame && !appPage) {
-    // The hero shows the phone only from 640 px wide; a phone never loads the app behind a hidden picture.
-    const wide = window.matchMedia("(min-width: 640px)");
+    // The hero shows the phone only from 1024 px wide (a computer; a phone and a tablet have one column, owner,
+    // 10 Dec 2026), and never loads the app behind a hidden picture.
+    const wide = window.matchMedia("(min-width: 1024px)");
     const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = withCampaign(frameSrc); };
     show();
     wide.addEventListener?.("change", show);
@@ -348,7 +355,7 @@
     document.fonts?.ready ?? Promise.resolve(),
     decoded("/landing/assets/heart-art-line.png"),
     decoded("/landing/assets/doodle-send.webp"),
-    ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
+    ...(window.matchMedia("(min-width: 1024px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
   ]);
   void revealWhen(appPage ? Promise.all([document.fonts?.ready ?? Promise.resolve(), frameReady]) : heroReady);
 
