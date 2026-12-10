@@ -212,7 +212,6 @@
 .home[data-fit="short"] .vaultPig { width:30px; height:18px; }
 .home[data-fit="short"] .vaultPig img { height:38px; }
 
-:global(html[data-theme="light"]) .home { background:linear-gradient(180deg,#fff,var(--sl-canvas) 360px); }
 
 
 .liveHome .actions { padding:8px 0; }

@@ -122,7 +122,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   --sl-skel-shine: #f2f4f8;
   --sl-focus: #335cff;            /* :focus-visible ring, --primary-base (source index.css) */
   --sl-trust: #0e1730;            /* .og-trust: Salapi's navy block (ariq-review.css) */
-  --sl-pattern: #335cff;          /* the wave mesh at the top of every screen but Home (ariq-review.css .phone::before) */
+  --sl-pattern: #335cff;          /* the wave mesh at the top of every screen (ariq-review.css .phone::before) */
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -424,16 +424,25 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    that fits does not scroll. `:where` keeps this as weak as `.sl-main`, so a screen's own override still wins. */
 .sl-main { padding-bottom:env(safe-area-inset-bottom,0px); }
 :where(.sl-app-frame:has(> .sl-tabbar, [data-dock])) > .sl-main { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
-.sl-app-frame:has(> .sl-preview-banner)::before {
-  content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none;
+/* The wave mesh behind every screen, top to bottom, Home included (owner, 10 Dec 2026; the source's ariq-review.css
+   `.phone::before` drew a 320 px band on every screen but Home). Drawn once, here, behind the content. The frame does
+   not scroll, so the mesh stays put while a screen scrolls over it (no background-attachment:fixed). The top is the
+   source's band at full strength; from 320 px down the mesh holds at 35%, fainter, so body text further down keeps
+   its contrast. page-pattern.webp is the band's home-card-pattern.webp with its mirror image under it, so the
+   640 px tile repeats with no break in the lines.
+   Screens leave their ground transparent so it shows; cards, photos, sheets and pinned bars keep their own fill. */
+.sl-app-frame::before {
+  content:""; position:absolute; z-index:0; inset:0; pointer-events:none;
   background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  -webkit-mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
   -webkit-mask-composite:source-in;
-  mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
+  mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
   mask-composite:intersect;
 }
-.sl-app-frame:has(> .sl-preview-banner) > .sl-main { background:transparent; }
-.sl-app-frame:has([data-testid="prototype-home"])::before { content:none; }
+.sl-app-frame > .sl-main { background:transparent; }
+/* Home's ground runs from --page-top down to the page (source; flat in Dark, where both are #171717). It is the
+   frame's, under the mesh: on Home's own box it would cover the mesh. */
+.sl-app-frame:has([data-testid="prototype-home"],[data-testid="home-dashboard"]) { background-image:linear-gradient(180deg,var(--sl-page-top),var(--sl-canvas) 360px); }
 .sl-shell-preview { background:var(--sl-canvas); }
 .sl-app-frame-preview { background:var(--sl-canvas); color:var(--sl-ink); }
 html[data-local-preview="true"] .sl-main { position:relative; }
@@ -463,13 +472,6 @@ html[data-landing-embed="framed"] .sl-preview-island { position:absolute; top:25
    indicator and no lifted tab bar (the source's phone page draws no device on a phone). Only the desktop handset has them. */
 html[data-landing-embed="framed"] .sl-preview-home-indicator { position:absolute; bottom:8px; left:50%; z-index:9; display:block; width:134px; height:5px; translate:-50% 0; border-radius:99px; background:var(--sl-ink); opacity:.55; pointer-events:none; }
 html[data-landing-embed="framed"] .sl-app-frame-preview .sl-tabbar { bottom:22px; }
-.sl-app-frame-preview::before {
-  content:""; position:absolute; z-index:0; inset:0 0 auto; height:320px; pointer-events:none; background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent);
-  -webkit-mask-composite:source-in; mask:url('/illustrations/home-card-pattern.webp') center / 100% 100% no-repeat,linear-gradient(180deg,#000 20%,transparent); mask-composite:intersect;
-}
-.sl-app-frame-preview:has([data-testid="prototype-home"],[data-testid="home-dashboard"])::before { content:none; }
-.sl-app-frame-preview > .sl-main { background:transparent; }
 .sl-preview-banner { display:flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; padding:7px 10px; background:var(--sl-tint); color:var(--sl-primary-ink); font-size:10px; font-weight:650; letter-spacing:.02em; border-bottom:1px solid var(--sl-line); }
 .sl-preview-dot { width:5px; height:5px; border-radius:50%; background:var(--sl-primary); }
 .sl-skip { position:fixed; left:16px; top:-80px; z-index:999; padding:12px 18px; border-radius:12px; background:var(--sl-surface); color:var(--sl-primary); border:2px solid var(--sl-focus); }

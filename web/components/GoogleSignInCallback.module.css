@@ -2,7 +2,7 @@
 .screen {
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
   box-sizing: border-box; display: flex; flex: 1 0 auto; min-height: 100%; flex-direction: column; padding: 16px 16px 20px;
-  background: var(--sl-canvas); color: var(--sl-ink); font-family: var(--font);
+  color: var(--sl-ink); font-family: var(--font);
 }
 :global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
 :global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }

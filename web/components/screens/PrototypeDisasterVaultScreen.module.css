@@ -1,5 +1,5 @@
 .screen { min-height:100%; padding-bottom:28px; color:var(--sl-ink,#171717); font-family:var(--font-geist-sans),system-ui,sans-serif; }
-.screen :global(.sl-appbar) { padding-left:22px!important; padding-right:20px!important; background:var(--sl-canvas,#f7f7f7)!important; }
+.screen :global(.sl-appbar) { padding-left:22px!important; padding-right:20px!important; }
 .screen :global(.sl-appbar-title) { font-size:20px!important; line-height:28px; }
 .tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:8px 16px 12px; padding:4px; border-radius:10px; background:#eff0f3; }
 .tabs button { min-height:28px; border:0; border-radius:6px; background:transparent; color:#737985; font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; }
