@@ -3,9 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 // The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
 // sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
 // at today's real size and at a larger one, so the check does not wait on Production data. Both count the Sends too, so
-// the longer "Donation & send volume" label is the one that has to fit.
+// the longer "Donation & send volume" label is the one that has to fit. Sign-ups joined as a fourth count (owner, 10 Dec
+// 2026) and grow first, so a set has them in the thousands; the larger set keeps three counts, as when the sign-ups read
+// fails: four counts in the thousands do not fit the narrowest panel (1180 x 820) in Filipino.
 const FIGURES = {
-  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "0", raisedStroops: null, donors: 6 },
+  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "0", raisedStroops: null, donors: 6, signups: 33 },
+  "more sign-ups": { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "0", raisedStroops: null, donors: 6, signups: 1234 },
   larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "100000000000", sentUsdcUnits: "23450000000", vaultUsdcUnits: "0", raisedStroops: null, donors: 12345 },
 };
 const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
@@ -137,6 +140,24 @@ test.describe("links", () => {
     await expect(raised).toHaveJSProperty("numberPrefix", "$");
     await expect(page.locator(".lp-unit")).toBeVisible();
     await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
+  });
+
+  // Owner, 10 Dec 2026: Sign-ups stands second, after the amount; a window 800 px tall or more stacks each count's doodle
+  // over its figure, a shorter one keeps it beside the figure.
+  test("Sign-ups stands after the amount, stacked on a tall window and in one row on a short one", async ({ page }) => {
+    await openHero(page, "en", FIGURES.today);
+    await expect(page.locator(".lp-stats [data-stat]")).toHaveCount(5);
+    expect(await page.locator(".lp-stats [data-stat]").evaluateAll(figures => figures.map(figure => (figure as HTMLElement).dataset.stat)))
+      .toEqual(["raised", "signups", "organizers", "causes", "donors"]);
+    const signups = page.locator(".lp-stats [data-stat='signups']");
+    await expect(signups.locator("dt")).toHaveText("Sign-ups");
+    await expect(signups.locator("number-flow")).toHaveJSProperty("value", "33");
+    await expect(signups.locator("img.lp-ic")).toHaveAttribute("src", "/landing/assets/icon-signups.webp");
+    const below = () => signups.evaluate(figure => figure.querySelector(".lp-n")!.getBoundingClientRect().top
+      >= figure.querySelector(".lp-ic")!.getBoundingClientRect().bottom - 1);
+    expect(await below()).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 760 });
+    expect(await below()).toBe(false);
   });
 });
 
