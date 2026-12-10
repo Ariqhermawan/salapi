@@ -110,8 +110,8 @@ test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no st
   const png = await sharp(new URL("../public/illustrations/home-card-pattern.png", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
   const webp = await sharp(new URL("../public/illustrations/home-card-pattern.webp", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
   assert.ok(png.equals(webp), "identical pixels");
+  // Sign in and KYC draw no copy of the mesh: the frame's one (globals.css `.sl-app-frame::before`) shows through them.
   for (const css of ["../app/globals.css", "../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
-    "../components/screens/SignInPreview.module.css", "../components/screens/KycTierRevamp.module.css",
     "../components/screens/PrototypeArisanListScreen.module.css", "../components/screens/PrototypeArisanRoomScreen.module.css",
     "../components/screens/TransferActivityDetail.module.css"]) {
     const text = source(css);

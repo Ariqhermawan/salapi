@@ -4,16 +4,7 @@
   --primary-base: var(--sl-primary); --alpha-primary-10: var(--sl-primary-10); --text-strong-950: var(--sl-ink); --text-sub-600: var(--sl-sub); --stroke-soft-200: var(--sl-line);
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
   box-sizing: border-box; display: flex; flex: 1 0 auto; min-height: 100%; flex-direction: column; padding: 16px 16px 20px;
-  position: relative; isolation: isolate; background: var(--sl-canvas); color: var(--text-strong-950); font-family: var(--font);
-}
-/* The screen paints its own ground in the page colour of the theme, so it also draws the frame's wave pattern at its
-   top, as the source's sign-in does (`.sl-app-frame-preview::before`). */
-.screen::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 320px; pointer-events: none; background: var(--sl-pattern);
-  -webkit-mask: url("/illustrations/home-card-pattern.webp") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
-  -webkit-mask-composite: source-in;
-  mask: url("/illustrations/home-card-pattern.webp") center / 100% 100% no-repeat, linear-gradient(180deg, #000 20%, transparent);
-  mask-composite: intersect;
+  position: relative; isolation: isolate; color: var(--text-strong-950); font-family: var(--font);
 }
 :global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
 :global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }
