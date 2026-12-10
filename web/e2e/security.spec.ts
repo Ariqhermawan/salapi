@@ -79,9 +79,9 @@ test.describe("the landing's phone page on a computer", () => {
     const pages = page.getByRole("navigation", { name: "Pages", exact: true });
     await expect(page.locator(".lp-try")).toHaveCount(0);
     await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-    // From 1280 wide the hero's switch leaves the bar and stands beside the hand, at the figures' end.
-    await expect(page.locator(".lp-bar .lp-lang")).toBeHidden();
-    await expect(page.locator(".lp-stats .lp-lang")).toBeVisible();
+    // One language switch, in the bar, at every width (variant B, 10 Dec 2026).
+    await expect(page.locator(".lp-bar .lp-lang")).toBeVisible();
+    await expect(page.locator(".lp-lang")).toHaveCount(1);
     await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app", { timeout: 12000 });
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
     const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
@@ -161,7 +161,7 @@ test("a phone's Try the App opens the app itself, full screen, with no landing b
   await expect(page.locator(".device-slot")).toHaveCSS("display", "none");
   await expect(page.locator(".lp-bar")).toBeVisible();
   await expect(page.locator(".lp-bar .lp-lang")).toBeVisible();
-  await expect(page.locator(".lp-stats .lp-lang")).toBeHidden();
+  await expect(page.locator(".lp-lang")).toHaveCount(1);
   await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).not.toBeVisible();
   const tryApp = pages.getByRole("link", { name: "Try the App", exact: true });
   await expect(tryApp).toHaveAttribute("href", "/app");

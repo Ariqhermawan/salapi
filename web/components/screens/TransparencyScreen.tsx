@@ -216,19 +216,20 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const featured = featuredResponse?.ok ? featuredResponse.featured : null;
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
-  // `keep`: only a visit's first read is kept for the next visit. A read after this screen's own write is shown here but
-  // never kept, so the next /vault waits for its own read (owner decision 7 is open: plan-v42 and the instant-screens handoff).
-  const refresh = useCallback(async (keep = false) => {
+  // Every pool read is kept for the next visit, the one after this screen's own Contribute too (owner decision 7, 10 Dec
+  // 2026): Done opens /vault on the balance read after the write. A read that started before a money write (any tab)
+  // dropped the key is never kept (lib/ui/private-cache.ts), so a balance from before the write is never drawn.
+  const refresh = useCallback(async () => {
     // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
     // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
     // [C19] The running disaster from the causes whose fees fund this vault (Cause v2 for CB76, the USDC deployment for usdc-v4).
     const feed = readFeaturedDisaster(causeKey).then(setFeaturedResponse, () => setFeaturedResponse({ ok: false, error: FEATURED_DISASTER_UNAVAILABLE }));
-    const owner = keep === true ? privateCacheOwner().catch(() => null) : null;
+    const owner = privateCacheOwner().catch(() => null);
     const since = Date.now();
     const state = disasterV4State(vaultKey).then(next => {
       setPool(next);
       // Kept for the next visit only if no money write (any tab) dropped it while this read ran.
-      if (next.ok && owner) void owner.then(account => writeCached(account, vaultPoolKey(vaultKey), next, { since }));
+      if (next.ok) void owner.then(account => writeCached(account, vaultPoolKey(vaultKey), next, { since }));
     }, () => setPool({
       ok: false,
       error: "The pool couldn't be loaded. Please try again.",
@@ -236,7 +237,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     await Promise.allSettled([state, feed]);
   }, [vaultKey, causeKey]);
   useEffect(() => {
-    const initialLoad = setTimeout(() => void refresh(true), 0);
+    const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [refresh]);
   useEffect(() => {

@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <meta name="theme-color" content="#08102e" />
-  <meta name="description" content="Community money, with a clearer view of every step. Give with proof, save together, and send by name." />
-  <title>Salapi · Money for everyone</title>
+  <meta name="description" content="Community giving, traced on-chain. Fund local causes with proof on Stellar and send USDC by @username." />
+  <title>Salapi · Community giving, traced on-chain</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preload" href="/landing/assets/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/landing/landing.css" />
@@ -42,6 +42,8 @@
         carry = (sessionStorage.getItem('salapi-lp-veil') || '').split(' ');
         sessionStorage.removeItem('salapi-lp-veil');
       } catch {}
+      // No veil on a phone-sized window: the page draws as it loads (owner, 10 Dec 2026, "Hapus di HP").
+      if (window.matchMedia?.('(max-width: 639px)').matches) return;
       let since = Number(carry[0]) || 0;
       const floor = Number(carry[1]) || 1300;
       const play = carry[2] === 'out' ? 'out' : 'in';
@@ -83,16 +85,26 @@
   </script>
 
   <div class="lp-bg" aria-hidden="true"><canvas class="lp-bg-canvas"></canvas></div>
+  <!-- The rice stalk drawn once (the finalist badge holds its name between two of them, as a laurel holds an award's). -->
+  <svg class="lp-sprite" aria-hidden="true" focusable="false">
+    <symbol id="lp-padi" viewBox="0 0 16 30">
+      <path d="M12.5 29C4.5 24 3.2 13 9 4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      <ellipse cx="5.40" cy="23.18" rx="0.95" ry="2.35" transform="rotate(-78.7 5.40 23.18)"/><ellipse cx="4.44" cy="20.44" rx="0.95" ry="2.35" transform="rotate(-68.9 4.44 20.44)"/><ellipse cx="3.93" cy="17.57" rx="0.95" ry="2.35" transform="rotate(-59.5 3.93 17.57)"/><ellipse cx="3.87" cy="14.61" rx="0.95" ry="2.35" transform="rotate(-50.6 3.87 14.61)"/><ellipse cx="4.26" cy="11.63" rx="0.95" ry="2.35" transform="rotate(-42 4.26 11.63)"/><ellipse cx="5.09" cy="8.67" rx="0.95" ry="2.35" transform="rotate(-33.8 5.09 8.67)"/><ellipse cx="6.35" cy="5.78" rx="0.95" ry="2.1" transform="rotate(-25.6 6.35 5.78)"/><ellipse cx="7.53" cy="20.5" rx="0.85" ry="2.1" transform="rotate(27.3 7.53 20.5)"/><ellipse cx="6.97" cy="18.15" rx="0.85" ry="2.1" transform="rotate(36.8 6.97 18.15)"/><ellipse cx="6.79" cy="15.69" rx="0.85" ry="2.1" transform="rotate(45.9 6.79 15.69)"/><ellipse cx="6.99" cy="13.16" rx="0.85" ry="2.1" transform="rotate(54.6 6.99 13.16)"/><ellipse cx="7.56" cy="10.61" rx="0.85" ry="2.1" transform="rotate(63 7.56 10.61)"/><ellipse cx="8.51" cy="8.08" rx="0.85" ry="2.1" transform="rotate(71.1 8.51 8.08)"/><ellipse cx="9.82" cy="3.14" rx="0.95" ry="2.2" transform="rotate(33.2 9.82 3.14)"/>
+    </symbol>
+    <symbol id="lp-arrow" viewBox="0 0 24 24"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></symbol>
+  </svg>
   <main class="stage stage-lp">
     <div class="lp-bar">
       <nav class="lp-tabs" aria-label="Pages" data-copy-aria="tabsLabel">
         <a class="lp-tab" href="/landing" data-tab="hero" data-copy="tabHome" aria-current="page">Home</a>
         <a class="lp-tab" href="/landing?view=app" data-tab="app" data-copy="tabApp">Try the App</a>
       </nav>
+      <!-- One switch for both pages: round flags on the hero, the chosen one a pill with its code (no globe, Ariq,
+           10 Dec 2026); the phone page keeps its text codes (lp.css). -->
       <div class="lp-lang" role="group" aria-label="Language" data-copy-aria="language">
-        <button type="button" lang="en" aria-label="English" aria-pressed="true" data-language="en">EN</button>
-        <button type="button" lang="id" aria-label="Bahasa Indonesia" aria-pressed="false" data-language="id">ID</button>
-        <button type="button" lang="tl" aria-label="Filipino" aria-pressed="false" data-language="tl">PH</button>
+        <button type="button" lang="en" aria-label="English" title="English" aria-pressed="true" data-language="en"><span class="lp-flag" aria-hidden="true"><svg viewBox="0 0 20 20"><rect width="20" height="20" fill="#fff"/><path fill="#b22234" d="M0 0h20v1.54H0zM0 3.08h20v1.54H0zM0 6.15h20v1.54H0zM0 9.23h20v1.54H0zM0 12.31h20v1.54H0zM0 15.38h20v1.54H0zM0 18.46h20V20H0z"/><rect width="10" height="10.77" fill="#3c3b6e"/><g fill="#fff"><circle cx="2" cy="2.2" r=".65"/><circle cx="5" cy="2.2" r=".65"/><circle cx="8" cy="2.2" r=".65"/><circle cx="3.5" cy="5.4" r=".65"/><circle cx="6.5" cy="5.4" r=".65"/><circle cx="2" cy="8.6" r=".65"/><circle cx="5" cy="8.6" r=".65"/><circle cx="8" cy="8.6" r=".65"/></g></svg></span><span class="lp-code">EN</span></button>
+        <button type="button" lang="id" aria-label="Bahasa Indonesia" title="Bahasa Indonesia" aria-pressed="false" data-language="id"><span class="lp-flag" aria-hidden="true"><svg viewBox="0 0 20 20"><rect width="20" height="10" fill="#e70011"/><rect y="10" width="20" height="10" fill="#fff"/></svg></span><span class="lp-code">ID</span></button>
+        <button type="button" lang="tl" aria-label="Filipino" title="Filipino" aria-pressed="false" data-language="tl"><span class="lp-flag" aria-hidden="true"><svg viewBox="0 0 20 20"><rect width="20" height="10" fill="#0038a8"/><rect y="10" width="20" height="10" fill="#ce1126"/><path fill="#fff" d="M0 0l13 10L0 20z"/><circle cx="4.4" cy="10" r="1.9" fill="#fcd116"/><g fill="#fcd116"><circle cx="1.6" cy="2.9" r=".75"/><circle cx="1.6" cy="17.1" r=".75"/><circle cx="10" cy="10" r=".75"/></g></svg></span><span class="lp-code">PH</span></button>
       </div>
     </div>
     <div class="device-slot">
@@ -115,72 +127,54 @@
       <span>Salapi.</span>
     </a>
 
+    <!-- The hero: Ariq's variant B "Editorial", phone layout C (mockup landing-b.html, 10 Dec 2026). -->
     <section class="lp" aria-label="Salapi">
       <header class="lp-top">
-        <div class="lp-brand-block">
-          <p class="lp-name"><img src="/landing/assets/salapi-mark.svg" width="42" height="42" alt="" />Salapi.</p>
-          <p class="lp-by" data-copy="by">Salapi by Catatu</p>
+        <div class="lp-brand">
+          <p class="lp-name"><img src="/landing/assets/salapi-mark.svg" width="44" height="44" alt="" />Salapi.</p>
+          <p class="lp-by" data-copy="by">by Catatu</p>
+          <a class="lp-docs-sm" href="/landing?view=app#/docs" data-leave><span data-copy="docs">Docs</span><svg width="13" height="13" aria-hidden="true"><use href="#lp-arrow" /></svg></a>
         </div>
-        <span class="lp-rule" aria-hidden="true"></span>
-        <div class="lp-credits">
-          <p class="lp-award">
-            <svg class="lp-padi" viewBox="0 0 16 30" width="14" height="26" fill="currentColor" aria-hidden="true">
-              <path d="M12.5 29C4.5 24 3.2 13 9 4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-              <ellipse cx="5.40" cy="23.18" rx="0.95" ry="2.35" transform="rotate(-78.7 5.40 23.18)"/><ellipse cx="4.44" cy="20.44" rx="0.95" ry="2.35" transform="rotate(-68.9 4.44 20.44)"/><ellipse cx="3.93" cy="17.57" rx="0.95" ry="2.35" transform="rotate(-59.5 3.93 17.57)"/><ellipse cx="3.87" cy="14.61" rx="0.95" ry="2.35" transform="rotate(-50.6 3.87 14.61)"/><ellipse cx="4.26" cy="11.63" rx="0.95" ry="2.35" transform="rotate(-42 4.26 11.63)"/><ellipse cx="5.09" cy="8.67" rx="0.95" ry="2.35" transform="rotate(-33.8 5.09 8.67)"/><ellipse cx="6.35" cy="5.78" rx="0.95" ry="2.1" transform="rotate(-25.6 6.35 5.78)"/><ellipse cx="7.53" cy="20.5" rx="0.85" ry="2.1" transform="rotate(27.3 7.53 20.5)"/><ellipse cx="6.97" cy="18.15" rx="0.85" ry="2.1" transform="rotate(36.8 6.97 18.15)"/><ellipse cx="6.79" cy="15.69" rx="0.85" ry="2.1" transform="rotate(45.9 6.79 15.69)"/><ellipse cx="6.99" cy="13.16" rx="0.85" ry="2.1" transform="rotate(54.6 6.99 13.16)"/><ellipse cx="7.56" cy="10.61" rx="0.85" ry="2.1" transform="rotate(63 7.56 10.61)"/><ellipse cx="8.51" cy="8.08" rx="0.85" ry="2.1" transform="rotate(71.1 8.51 8.08)"/><ellipse cx="9.82" cy="3.14" rx="0.95" ry="2.2" transform="rotate(33.2 9.82 3.14)"/>
-            </svg>
-            <span><span class="lp-award-before" data-copy="awardBefore"></span><b>AIBC</b><span class="lp-award-after" data-copy="awardAfter"> Manila 2026 Finalist</span></span>
-            <svg class="lp-padi" viewBox="0 0 16 30" width="14" height="26" fill="currentColor" aria-hidden="true" style="transform:scaleX(-1)">
-              <path d="M12.5 29C4.5 24 3.2 13 9 4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-              <ellipse cx="5.40" cy="23.18" rx="0.95" ry="2.35" transform="rotate(-78.7 5.40 23.18)"/><ellipse cx="4.44" cy="20.44" rx="0.95" ry="2.35" transform="rotate(-68.9 4.44 20.44)"/><ellipse cx="3.93" cy="17.57" rx="0.95" ry="2.35" transform="rotate(-59.5 3.93 17.57)"/><ellipse cx="3.87" cy="14.61" rx="0.95" ry="2.35" transform="rotate(-50.6 3.87 14.61)"/><ellipse cx="4.26" cy="11.63" rx="0.95" ry="2.35" transform="rotate(-42 4.26 11.63)"/><ellipse cx="5.09" cy="8.67" rx="0.95" ry="2.35" transform="rotate(-33.8 5.09 8.67)"/><ellipse cx="6.35" cy="5.78" rx="0.95" ry="2.1" transform="rotate(-25.6 6.35 5.78)"/><ellipse cx="7.53" cy="20.5" rx="0.85" ry="2.1" transform="rotate(27.3 7.53 20.5)"/><ellipse cx="6.97" cy="18.15" rx="0.85" ry="2.1" transform="rotate(36.8 6.97 18.15)"/><ellipse cx="6.79" cy="15.69" rx="0.85" ry="2.1" transform="rotate(45.9 6.79 15.69)"/><ellipse cx="6.99" cy="13.16" rx="0.85" ry="2.1" transform="rotate(54.6 6.99 13.16)"/><ellipse cx="7.56" cy="10.61" rx="0.85" ry="2.1" transform="rotate(63 7.56 10.61)"/><ellipse cx="8.51" cy="8.08" rx="0.85" ry="2.1" transform="rotate(71.1 8.51 8.08)"/><ellipse cx="9.82" cy="3.14" rx="0.95" ry="2.2" transform="rotate(33.2 9.82 3.14)"/>
-            </svg>
-          </p>
-          <p class="lp-foot">
-            <span class="lp-powered"><span data-copy="poweredBy">Powered by</span><span class="logo-mask" role="img" aria-label="Stellar" data-copy-aria="stellar" style="--src:url('/landing/assets/stellar.png');width:64px;height:16px"></span></span>
-            <span class="lp-foot-rule" aria-hidden="true"></span>
-            <a href="/landing?view=app#/docs" class="lp-doc" data-leave><span data-copy="docs">Public documentation</span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg></a>
-          </p>
+        <div class="lp-chips">
+          <a class="lp-chip lp-award" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer" aria-label="AIBC Manila 2026 Finalist, opens aibc.world in a new tab" data-copy-aria="awardLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="awardBefore"></span><b>AIBC</b><span data-copy="awardAfter"> Manila 2026 Finalist</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a>
+          <span class="lp-chip lp-powered"><span data-copy="poweredBy">Powered by</span><img class="lp-stellar" src="/landing/assets/stellar.png" width="64" height="16" alt="Stellar" /></span>
+          <a class="lp-chip lp-docs" href="/landing?view=app#/docs" data-leave><span data-copy="docs">Docs</span><svg width="14" height="14" aria-hidden="true"><use href="#lp-arrow" /></svg></a>
         </div>
       </header>
 
-      <span class="lp-space" aria-hidden="true"></span>
-      <h1 class="lp-title"><span data-copy="headline1">Money for everyone.</span><br /><span data-copy="headline2">Technology, invisible.</span></h1>
-      <div class="lp-sub">
-        <p data-copy="sub1">Community money, with a clearer view of every step.</p>
-        <img class="lp-art" src="/landing/assets/heart-art-line.png" width="221" height="143" alt="Two people sharing a blue heart" data-copy-alt="artAlt" />
-        <p data-copy="sub2">Give with proof, save together, and send by name.</p>
+      <span class="lp-space lp-space-top" aria-hidden="true"></span>
+      <div class="lp-copy">
+        <a class="lp-chip lp-award lp-eyebrow" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer" aria-label="AIBC Manila 2026 Finalist, opens aibc.world in a new tab" data-copy-aria="awardLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="awardBefore"></span><b>AIBC</b><span data-copy="awardAfter"> Manila 2026 Finalist</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a>
+        <h1 class="lp-title"><span class="lp-dim" data-copy="headDim1">Community</span> <span data-copy="headRest1">giving,</span><br /><span class="lp-dim" data-copy="headDim2">traced</span> <span data-copy="headRest2">on-chain.</span></h1>
+        <p class="lp-lead"><b data-copy="lead1">Fund local causes and see every donation on the Stellar ledger.</b><span data-copy="lead2">Send USDC to friends with just an @username.</span></p>
       </div>
-      <nav class="lp-links" aria-label="Try Salapi" data-copy-aria="linksLabel">
-        <a href="/landing?view=app#/causes" class="lp-link" data-leave>
-          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M5.00488 9.00268C5.55717 9.00268 6.00488 9.45039 6.00488 10.0027C7.63965 10.0027 9.14352 10.5631 10.3349 11.5022L12.5049 11.5027C13.837 11.5027 15.0339 12.0815 15.8579 13.0014L19.0049 13.0027C20.9972 13.0027 22.7173 14.1679 23.521 15.8541C21.1562 18.9747 17.3268 21.0027 13.0049 21.0027C10.2142 21.0027 7.85466 20.3994 5.944 19.3447C5.80557 19.7283 5.43727 20.0027 5.00488 20.0027H2.00488C1.4526 20.0027 1.00488 19.555 1.00488 19.0027V10.0027C1.00488 9.45039 1.4526 9.00268 2.00488 9.00268H5.00488ZM6.00589 12.0027L6.00488 17.0238L6.05024 17.0572C7.84406 18.3176 10.183 19.0027 13.0049 19.0027C16.0089 19.0027 18.8035 17.847 20.84 15.8732L20.9729 15.7397L20.8537 15.6393C20.3897 15.2763 19.8205 15.051 19.2099 15.0096L19.0049 15.0027L16.8932 15.0017C16.9663 15.3236 17.0049 15.6586 17.0049 16.0027V17.0027H8.00488V15.0027L14.7949 15.0017L14.7605 14.9232C14.38 14.1296 13.593 13.568 12.6693 13.508L12.5049 13.5027L9.57547 13.5025C8.66823 12.5772 7.40412 12.003 6.00589 12.0027ZM4.00488 11.0027H3.00488V18.0027H4.00488V11.0027ZM13.6513 3.57806L14.0046 3.93183L14.3584 3.57806C15.3347 2.60175 16.9177 2.60175 17.894 3.57806C18.8703 4.55437 18.8703 6.13728 17.894 7.11359L14.0049 11.0027L10.1158 7.11359C9.13948 6.13728 9.13948 4.55437 10.1158 3.57806C11.0921 2.60175 12.675 2.60175 13.6513 3.57806ZM11.53 4.99227C11.3564 5.16584 11.3372 5.43526 11.4714 5.62938L11.5289 5.69831L14.0039 8.17368L16.4798 5.69938C16.6533 5.52581 16.6726 5.25639 16.5376 5.06152L16.4798 4.99227C16.3062 4.81871 16.0368 4.79942 15.8417 4.93457L15.7724 4.99249L14.0033 6.76111L12.236 4.9912L12.1679 4.93442C11.973 4.79942 11.7036 4.81871 11.53 4.99227Z"/></svg>
-          <span data-copy="linkCauses">Give with clarity</span>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
+
+      <nav class="lp-actions" aria-label="Try Salapi" data-copy-aria="linksLabel">
+        <a class="lp-action lp-action-give" href="/landing?view=app#/causes" data-leave aria-describedby="lp-give-note">
+          <img class="lp-action-art" src="/landing/assets/heart-art-line.png" width="663" height="429" alt="" />
+          <span class="lp-action-t"><span data-copy="linkCauses">Give with clarity</span><svg width="18" height="18" aria-hidden="true"><use href="#lp-arrow" /></svg></span>
+          <span class="lp-action-d" id="lp-give-note" data-copy="linkCausesNote" aria-hidden="true">Causes with proof on Stellar</span>
         </a>
-        <a href="/landing?view=app#/vaults" class="lp-link" data-leave>
-          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M20.0833 15.1999L21.2854 15.9212C21.5221 16.0633 21.5989 16.3704 21.4569 16.6072C21.4146 16.6776 21.3557 16.7365 21.2854 16.7787L12.5144 22.0412C12.1977 22.2313 11.8021 22.2313 11.4854 22.0412L2.71451 16.7787C2.47772 16.6366 2.40093 16.3295 2.54301 16.0927C2.58523 16.0223 2.64413 15.9634 2.71451 15.9212L3.9166 15.1999L11.9999 20.0499L20.0833 15.1999ZM20.0833 10.4999L21.2854 11.2212C21.5221 11.3633 21.5989 11.6704 21.4569 11.9072C21.4146 11.9776 21.3557 12.0365 21.2854 12.0787L11.9999 17.6499L2.71451 12.0787C2.47772 11.9366 2.40093 11.6295 2.54301 11.3927C2.58523 11.3223 2.64413 11.2634 2.71451 11.2212L3.9166 10.4999L11.9999 15.3499L20.0833 10.4999ZM12.5144 1.30864L21.2854 6.5712C21.5221 6.71327 21.5989 7.0204 21.4569 7.25719C21.4146 7.32757 21.3557 7.38647 21.2854 7.42869L11.9999 12.9999L2.71451 7.42869C2.47772 7.28662 2.40093 6.97949 2.54301 6.7427C2.58523 6.67232 2.64413 6.61343 2.71451 6.5712L11.4854 1.30864C11.8021 1.11864 12.1977 1.11864 12.5144 1.30864ZM11.9999 3.33233L5.88723 6.99995L11.9999 10.6676L18.1126 6.99995L11.9999 3.33233Z"/></svg>
-          <span data-copy="linkVaults">Save together</span>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
-        </a>
-        <a href="/landing?view=app#/send" class="lp-link" data-leave>
-          <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20C13.6418 20 15.1681 19.5054 16.4381 18.6571L17.5476 20.3214C15.9602 21.3818 14.0523 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12V13.5C22 15.433 20.433 17 18.5 17C17.2958 17 16.2336 16.3918 15.6038 15.4659C14.6942 16.4115 13.4158 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C13.1258 7 14.1647 7.37209 15.0005 8H17V13.5C17 14.3284 17.6716 15 18.5 15C19.3284 15 20 14.3284 20 13.5V12ZM12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9Z"/></svg>
-          <span data-copy="linkSend">Send by @</span>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"/></svg>
+        <a class="lp-action lp-action-send" href="/landing?view=app#/send" data-leave aria-describedby="lp-send-note">
+          <img class="lp-action-art" src="/landing/assets/doodle-send.webp" width="720" height="465" alt="" />
+          <span class="lp-action-t"><span data-copy="linkSend">Send by @username</span><svg width="18" height="18" aria-hidden="true"><use href="#lp-arrow" /></svg></span>
+          <span class="lp-action-d" id="lp-send-note" data-copy="linkSendNote" aria-hidden="true">USDC to a name, not an address</span>
         </a>
       </nav>
-      <!-- Real Stellar Testnet counts, filled by landing.js from /api/public/landing-stats. -->
-      <section class="lp-stats" aria-label="Salapi in numbers" data-copy-aria="statsLabel" data-state="loading">
-        <dl>
-          <div data-stat="organizers"><dt data-copy="statOrganizers">Registered organizers</dt><dd>&nbsp;</dd></div>
-          <div data-stat="causes"><dt data-copy="statCauses">Causes</dt><dd>&nbsp;</dd></div>
-          <div data-stat="raised"><dt data-copy="statRaised">Total raised</dt><dd>&nbsp;</dd></div>
-          <div data-stat="donors"><dt data-copy="statDonors">Donors</dt><dd>&nbsp;</dd></div>
-        </dl>
-        <!-- The hero's switch from 1280 px wide, beside the hand; narrower, lp.css hides it and the bar's one shows. -->
-        <div class="lp-lang" role="group" aria-label="Language" data-copy-aria="language">
-          <button type="button" lang="en" aria-label="English" aria-pressed="true" data-language="en">EN</button>
-          <button type="button" lang="id" aria-label="Bahasa Indonesia" aria-pressed="false" data-language="id">ID</button>
-          <button type="button" lang="tl" aria-label="Filipino" aria-pressed="false" data-language="tl">PH</button>
-        </div>
-      </section>
+
+      <div class="lp-nums">
+        <!-- Real Stellar Testnet counts, filled by landing.js from /api/public/landing-stats. -->
+        <section class="lp-stats" aria-label="Salapi in numbers" data-copy-aria="statsLabel" data-state="loading">
+          <p class="lp-live"><span class="lp-dot" aria-hidden="true"></span><span class="lp-live-t" data-copy="live">Live on Stellar Testnet</span></p>
+          <dl>
+            <div class="lp-stat-hero" data-stat="raised"><dt data-copy="statRaised">Total raised</dt><dd><span class="lp-n">&nbsp;</span><span class="lp-unit" hidden><img src="/home-money/usdc.svg" width="26" height="26" alt="" />USDC</span></dd></div>
+            <div data-stat="organizers"><dt data-copy="statOrganizers">Registered organizers</dt><dd><img class="lp-ic" src="/landing/assets/icon-organizers.webp" width="192" height="192" alt="" /><span class="lp-n">&nbsp;</span></dd></div>
+            <div data-stat="causes"><dt data-copy="statCauses">Causes</dt><dd><img class="lp-ic" src="/landing/assets/icon-causes.webp" width="192" height="192" alt="" /><span class="lp-n">&nbsp;</span></dd></div>
+            <div data-stat="donors"><dt data-copy="statDonors">Donors</dt><dd><img class="lp-ic" src="/landing/assets/icon-donors.webp" width="192" height="192" alt="" /><span class="lp-n">&nbsp;</span></dd></div>
+          </dl>
+        </section>
+        <p class="lp-powered-foot"><span data-copy="poweredBy">Powered by</span><img class="lp-stellar" src="/landing/assets/stellar.png" width="64" height="16" alt="Stellar" /></p>
+      </div>
       <span class="lp-space" aria-hidden="true"></span>
     </section>
   </main>

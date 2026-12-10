@@ -392,6 +392,26 @@ test("a money write drops every balance and movement, asks the server for a fres
   assert.deepEqual(fresh, [true, false]);
 });
 
+test("the Vault keeps the pool it read after its own Contribute, never one read before it (owner decision 7)", async () => {
+  const browser = tab(), cache = browser.load();
+  cache.rememberOwner(ownerA);
+  const key = "vault-pool:usdc-v4";
+  cache.writeCached(ownerA, key, { ok: true, vaultKey: "usdc-v4", balance: "125200000" });
+  // A read the screen started before the Contribute, then the Contribute's confirmed write drops the key.
+  const before = DeviceDate.now();
+  cache.invalidateMoneyReads();
+  cache.writeCached(ownerA, key, { ok: true, vaultKey: "usdc-v4", balance: "125200000" }, { since: before });
+  assert.equal(cache.readCached(ownerA, key), null, "a balance read before the write is never kept");
+  // The read after the write is kept, so Done opens /vault on it.
+  cache.writeCached(ownerA, key, { ok: true, vaultKey: "usdc-v4", balance: "225200000" }, { since: DeviceDate.now() });
+  assert.equal((cache.readCached(ownerA, key)?.value as { balance: string }).balance, "225200000");
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /const refresh = useCallback\(async \(\) => \{/);
+  assert.match(screen, /const owner = privateCacheOwner\(\)\.catch\(\(\) => null\);\s*const since = Date\.now\(\);/);
+  assert.match(screen, /if \(next\.ok\) void owner\.then\(account => writeCached\(account, vaultPoolKey\(vaultKey\), next, \{ since \}\)\);/);
+  assert.doesNotMatch(screen, /keep === true/);
+});
+
 /** useOwnedAccountRead with React, Supabase Auth and fetch replaced, sharing one tab's cache module. */
 function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
   const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void }[] = [];
@@ -551,7 +571,7 @@ test("only display reads go through the server's copy: money flows still read Ho
 
 test("Home starts the LIVE strip beside the wallet card and warms Activity, Send and Receive once it has settled", () => {
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const strip = home.slice(home.indexOf("useEffect(() => {\n    if (catalog.status"), home.indexOf("return <PrototypeHomeScreen liveData"));
+  const strip = home.slice(home.indexOf("useEffect(() => {\n    if (!tickerIds) return;"), home.indexOf("return <PrototypeHomeScreen liveData"));
   assert.doesNotMatch(strip.slice(0, strip.indexOf("// Once Home has settled")), /whenScreenSettled/);
   assert.match(strip, /return whenScreenSettled\(\(\) => \{ void warmPrivateReads\(\)\.catch\(\(\) => \{\}\); \}\);/);
   const warm = readFileSync(new URL("../lib/ui/private-read.ts", import.meta.url), "utf8");
