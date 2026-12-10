@@ -58,7 +58,7 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult } = {}) {
   const preview = options.preview ?? false;
   let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
@@ -158,6 +158,10 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, localPreviewUsername: () => PREVIEW_WALLET.handle };
       if (dependency === "@/lib/local-preview-history") return { listPreviewTransfers: () => previewTransfers };
       if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      // A soft navigation: this tab already knows the account and kept its first page of Activity.
+      const kept = options.kept;
+      if (kept?.ok && dependency === "@/lib/ui/private-cache") return { ...(instantTapStub(dependency) as object), knownOwner: () => kept.ownerId,
+        readCached: (owner: string, key: string) => owner === kept.ownerId && key === "/api/account/activity" ? { value: kept } : null };
       if (instantTapStub(dependency)) return instantTapStub(dependency);
       throw Error(`Unexpected dependency: ${dependency}`);
     },
@@ -197,9 +201,17 @@ function state(tree: Element) { return nodes(tree).find((node) => node.props["da
 test("initial authenticated lookup has an accessible loading state, not fake empty history", () => {
   const h = mount();
   assert.equal(state(h.tree), "loading");
-  assert.ok(nodes(h.tree).some((node) => node.props.role === "status" && text(node).includes(activityCopy("en")("checking"))));
+  // A list-shaped skeleton (SkeletonRows: role=status, the label spoken) stands where the rows will be.
+  assert.ok(nodes(h.tree).some((node) => node.type === "SkeletonRows" && node.props.label === activityCopy("en")("checking")));
   assert.doesNotMatch(text(h.tree), /Your history is in the explorer|No confirmed XLM transfers yet/);
   assert.equal(h.historyRequests.length, 0);
+  h.unmount();
+});
+test("a soft navigation draws the kept list on the first render, never the loading skeleton", () => {
+  const h = mount({ kept: pageResult([item()]) });
+  assert.equal(state(h.tree), "ready");
+  assert.ok(!nodes(h.tree).some((node) => node.type === "SkeletonRows"));
+  assert.ok(nodes(h.tree).some((node) => node.props["data-activity-receipt-trigger"] === "101:sac-0"));
   h.unmount();
 });
 test("a signed-out viewer sees sign-in without any personal-history lookup", async () => {

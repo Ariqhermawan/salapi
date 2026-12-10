@@ -21,6 +21,7 @@ import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 type HomeLiveData = {
   guest: boolean;
   handle: string | null;
+  handlePending?: boolean;
   wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
@@ -281,6 +282,13 @@ test("live Home passes only open verified Cause v1 data and retains the Testnet 
   assert.doesNotMatch(html, /SAMPLE/);
 });
 
+test("a signed-in Home never greets as a guest while its @username is still being read", () => {
+  const live = { guest: false, handle: null, wallet: null, walletLoading: true, walletError: "", vaultBalanceStroops: null, vaultLoading: true,
+    catalog: { status: "loading" }, onRetryWallet() {}, onRetryCatalog() {} } as unknown as HomeLiveData;
+  assert.doesNotMatch(render({ ...live, handlePending: true }), /Welcome to Salapi/);
+  // Read, and the account has no @username yet: the plain welcome, as before.
+  assert.match(render({ ...live, handlePending: false }), /Welcome to Salapi/);
+});
 test("live Home hands the LIVE strip the Cause v2 donations read after it settled, for the open causes only", () => {
   const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", netTotal: "25000000", recentDonorCount: 0 };
   const data = (recentDonations: Map<string, unknown[]> | null) => render({

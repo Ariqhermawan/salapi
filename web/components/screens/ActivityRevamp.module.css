@@ -234,11 +234,6 @@
 }
 .refresh:disabled,
 .loadMore:disabled { opacity: .6; cursor: wait; }
-.loadingState { padding: 24px 0; text-align: center; }
-.loadingState h2 { font-size: 19px; letter-spacing: -.5px; }
-.loadingState p { margin-top: 9px; color: #617a9e; font-size: 12px; line-height: 1.6; }
-.loadingOrbit { display: grid; place-items: center; position: relative; margin: 0 auto 18px; width: 68px; height: 68px; background: #e3ecff; border-radius: 50%; }
-.loadingOrbit::before { position: absolute; content: ""; inset: -5px; border: 3px solid #d2def6; border-top-color: #2563eb; border-radius: 50%; animation: activity-spin 1.2s linear infinite; }
 .personalTimeline .receiptButton { min-height: 66px; }
 .personalTimeline .receiptButton time { color: #61758e; font-size: 11px; }
 .incomingIcon { background: #e0f4eb; border-color: #b6dfd1; }
@@ -246,8 +241,6 @@
 .transactionLink { display: inline-flex; align-items: center; min-height: 44px; color: #1553d6; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .loadMore { width: 100%; min-height: 44px; border: 1px solid #d0ddee; background: var(--sl-surface); border-radius: 11px; font: inherit; font-size: 12px; font-weight: 650; color: #1553d6; cursor: pointer; }
 .error button { min-height: 44px; }
-@keyframes activity-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .loadingOrbit::before { animation: none; } }
 .timeline {
   list-style: none;
   margin: 21px 0 0;
@@ -892,9 +885,6 @@
 :global([data-theme="dark"]) .proofTeaser small { color: var(--sl-sub); }
 :global([data-theme="dark"]) .proofTeaser b { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .sectionHeading p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .loadingState p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .loadingOrbit { background-color: var(--sl-tint); }
-:global([data-theme="dark"]) .loadingOrbit::before { border-color: var(--sl-line); }
 :global([data-theme="dark"]) .personalTimeline .receiptButton time { color: var(--sl-sub); }
 :global([data-theme="dark"]) .incomingIcon { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
 :global([data-theme="dark"]) .transactionLink { color: var(--sl-primary-ink); }

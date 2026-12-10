@@ -11,7 +11,7 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
-import { clearPrivateCache, knownOwner, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, knownOwner, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
@@ -36,13 +36,23 @@ function keptWallet(owner: string | null) {
   if (!kept || kept.ownerId !== owner) return null;
   try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle }; } catch { return null; }
 }
+type KeptHandle = { ownerId: string; handle: string | null };
+/** The account's @username as Home last read it (null: it has none), or undefined when this device has no answer. A money
+ *  write drops the balance (keptWallet) but never this, so Home never greets a signed-in account as a guest after one. */
+function keptHandle(owner: string | null): string | null | undefined {
+  const kept = readCached<KeptHandle>(owner, PRIVATE_KEYS.homeHandle)?.value;
+  return kept && kept.ownerId === owner && (kept.handle === null || typeof kept.handle === "string") ? kept.handle : undefined;
+}
 
 function LiveHome() {
   const photo = useAccountPhoto();
   const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const [initialWallet] = useState(() => keptWallet(knownOwner()));
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(initialWallet?.wallet ?? null);
-  const [handle, setHandle] = useState<string | null>(initialWallet?.handle ?? null);
+  // undefined: a signed-in account whose @username this device has not read yet (its greeting row waits, empty). On a
+  // page load no account is known yet, so the server's HTML and the first render agree ("Welcome to Salapi").
+  const [handle, setHandle] = useState<string | null | undefined>(() =>
+    initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : null);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
@@ -64,7 +74,9 @@ function LiveHome() {
     if (!owner) return;
     rememberOwner(owner);
     const kept = keptWallet(owner);
-    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
+    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); return; }
+    // Before the first paint: the kept name, or an empty greeting row (never "Welcome to Salapi" for a signed-in account).
+    setHandle(keptHandle(owner));
   }, [initialWallet]);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
@@ -78,6 +90,8 @@ function LiveHome() {
     if (request !== walletRequest.current) return;
     const kept = keptWallet(owner);
     if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
+    else { const name = keptHandle(owner); if (name !== undefined) setHandle(name); }
+    const since = Date.now();
     try {
       const answer = owner
         ? await revalidateCached(owner, PRIVATE_KEYS.homeWallet, fresh => homeWalletOverview(fresh),
@@ -95,11 +109,16 @@ function LiveHome() {
       }
       const { wallet: state, handle: name } = answer;
       setHandle(name);
-      try { setWallet(requireWalletState(state)); }
+      try {
+        setWallet(requireWalletState(state));
+        // The name on its own key (kept with the same answer the card keeps), so a money write leaves it.
+        if (owner) writeCached(owner, PRIVATE_KEYS.homeHandle, { ownerId: owner, handle: name } satisfies KeptHandle, { since });
+      }
       catch { if (!kept) setWalletError("Your wallet balance is unavailable."); }
     } catch {
       if (request !== walletRequest.current || kept) return;
-      setHandle(null);
+      // A name this device already read stays; one never read falls back to the plain greeting.
+      setHandle(current => current === undefined ? null : current);
       setWalletError("Your wallet balance is unavailable.");
     }
   }, []);
@@ -180,7 +199,8 @@ function LiveHome() {
 
   return <PrototypeHomeScreen liveData={{
     guest,
-    handle,
+    handle: handle ?? null,
+    handlePending: handle === undefined,
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,

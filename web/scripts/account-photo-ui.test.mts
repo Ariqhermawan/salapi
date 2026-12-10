@@ -58,7 +58,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
     },
     require(dependency: string) {
       if (dependency === "react") return {
-        useState(initial: unknown) { const i = stateCursor++; if (i >= state.length) state[i] = initial; return [state[i], (next: unknown) => { state[i] = next; }]; },
+        useState(initial: unknown) { const i = stateCursor++; if (i >= state.length) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], (next: unknown) => { state[i] = next; }]; },
         useRef(initial: unknown) { const i = refCursor++; return refs[i] ?? (refs[i] = { current: initial }); },
         useCallback: (callback: unknown) => callback,
         useEffect: (callback: () => void | (() => void)) => { effect = callback; },

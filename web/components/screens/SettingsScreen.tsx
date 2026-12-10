@@ -15,7 +15,7 @@ import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { youOverview, type YouCounts } from "@/app/you-read-actions";
-import { clearPrivateCache, PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, knownOwner, PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner } from "@/lib/ui/private-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -93,6 +93,14 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
 type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts };
+/** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
+ *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
+ *  first render agree, and the effect below fills it. */
+function keptYou(): YouKept | null {
+  const owner = knownOwner();
+  const kept = owner ? readCached<YouKept>(owner, PRIVATE_KEYS.you)?.value : null;
+  return kept && kept.ownerId === owner ? kept : null;
+}
 
 export default function SettingsScreen({ version }: { version?: string } = {}) {
   const { t, locale, currency } = useT();
@@ -100,11 +108,12 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const p = accountParityCopy(locale);
   const router = useRouter();
   const configured = !isLocalPreview && supabaseConfigured();
-  const [name, setName] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : null);
-  const [nameStatus, setNameStatus] = useState<"loading" | "ready" | "error">(isLocalPreview ? "ready" : "loading");
-  const [addr, setAddr] = useState<string>(isLocalPreview ? PREVIEW_WALLET.address : "");
-  const [supaEmail, setSupaEmail] = useState<string | null>(null);
-  const [authChecked, setAuthChecked] = useState(!configured);
+  const [kept] = useState(() => configured ? keptYou() : null);
+  const [name, setName] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : kept?.handle ?? null);
+  const [nameStatus, setNameStatus] = useState<"loading" | "ready" | "error">(isLocalPreview || kept ? "ready" : "loading");
+  const [addr, setAddr] = useState<string>(isLocalPreview ? PREVIEW_WALLET.address : kept?.address ?? "");
+  const [supaEmail, setSupaEmail] = useState<string | null>(kept?.email ?? null);
+  const [authChecked, setAuthChecked] = useState(!configured || kept !== null);
   const [authFailed, setAuthFailed] = useState(false);
   const [loadError, setLoadError] = useState<AccountCopyKey | "">("");
   const [signOutPending, setSignOutPending] = useState(false);
@@ -117,8 +126,9 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
   // From You's one read (youOverview), shown only for the account the photo read verified too.
-  const [ownedCounts, setOwnedCounts] = useState<YouCounts | null>(null);
-  const counts = useAccountCounts(photo.profile?.ownerId ?? null, ownedCounts);
+  const [ownedCounts, setOwnedCounts] = useState<YouCounts | null>(kept?.counts ?? null);
+  // While the photo read runs, kept counts belong to the account the kept copy was verified for; the read then decides.
+  const counts = useAccountCounts(photo.profile?.ownerId ?? (photo.status === "loading" ? kept?.ownerId ?? null : null), ownedCounts);
   const [toast, showToast] = useToast();
   const theme = useThemeChoice();
 
@@ -324,7 +334,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>
           <span className={`${styles.profileName}${profileStatus === "loading" ? ` ${styles.profileNamePlaceholder}` : ""}`}>{display}</span>
-          {profileStatus !== "ready" ? null : signedIn ? <>
+          {/* Loading keeps the wallet line's height, so nothing below moves when the profile arrives. */}
+          {profileStatus !== "ready" ? <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span> : signedIn ? <>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
               <span>{copiedAddress ? c.copied : shortAddr}</span>
               {copiedAddress ? Ico.check({ size: 14, c: T.action }) : <CopySimple size={14} aria-hidden="true" />}
