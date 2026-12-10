@@ -315,7 +315,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     <RiGoogleFill size={16} aria-hidden="true" />{liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
   </Link>;
 
-  return <div ref={homeRef} className={`${styles.home}${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
+  return <div ref={homeRef} className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
       {/* The mark is a picture, not a control (source `Home08`). */}
       <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>

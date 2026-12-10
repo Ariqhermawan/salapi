@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { activeTab, routeEnter, routeRank, tabBarHidden } from "../lib/ui/app-tabs.ts";
 import { compareStamp } from "../lib/app-update.ts";
 import { SHELL_COPY, shellCopy } from "../lib/i18n/app-shell.ts";
+import ts from "typescript";
+import { runInNewContext } from "node:vm";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -163,4 +165,36 @@ test("the skip link reads in the reader's language and stays the first thing the
   assert.match(layout, /<I18nProvider>\s*<SkipLink \/>/, "first inside the language provider");
   assert.equal(shellCopy("id", "Skip to content"), "Langsung ke konten");
   assert.match(read("../components/AppShell.tsx"), /className="sl-skip" href="#app-content">\{shellCopy\(locale, "Skip to content"\)\}/);
+});
+
+// Owner, 10 Dec 2026 ("only real changes"): what an entering screen already shows is marked to rise in, a list's first six
+// rows in order; nothing else is marked, so data that arrives later stays still.
+test("an entering screen marks its cards and its first six rows, in order, and nothing else", () => {
+  const exports: Record<string, unknown> = {};
+  const code = ts.transpileModule(read("../components/RouteMotion.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const animated = new Set<unknown>();
+  runInNewContext(code, { exports, require: () => ({}), getComputedStyle: (box: unknown) => ({ animationName: animated.has(box) ? "sl-skel" : "none" }) });
+  const markEntering = exports.markEntering as (root: unknown) => void;
+  type Done = (event: { target: unknown; animationName: string }) => void;
+  const node = (laidOut = true) => {
+    const props = new Map<string, string>(); const attrs = new Set<string>(); const ends = new Set<Done>();
+    return { props, attrs, ends, style: { setProperty: (key: string, value: string) => props.set(key, value) },
+      getClientRects: () => laidOut ? [{}] : [], setAttribute: (name: string) => attrs.add(name), removeAttribute: (name: string) => attrs.delete(name),
+      addEventListener: (_: string, done: Done) => ends.add(done), removeEventListener: (_: string, done: Done) => ends.delete(done) };
+  };
+  const card = node();
+  const rows = Array.from({ length: 8 }, () => node());
+  const hidden = node(false);
+  const shimmer = node(); animated.add(shimmer);
+  markEntering({ querySelectorAll: (selector: string) => selector === ".sl-enter-rise" ? [card, hidden, shimmer] : selector === ".sl-stagger" ? [{ children: rows }] : [] });
+  assert.ok(card.attrs.has("data-rise"));
+  assert.deepEqual(rows.map(row => row.props.get("--rise") ?? null), ["0", "1", "2", "3", "4", "5", null, null]);
+  assert.deepEqual(rows.map(row => row.attrs.has("data-rise")), [true, true, true, true, true, true, false, false]);
+  assert.equal(hidden.attrs.size + shimmer.attrs.size, 0, "a box not laid out, or with its own animation, is left alone");
+  // A child's animation ending does not end the rise; the rise's own end takes the mark away, once.
+  for (const done of [...card.ends]) done({ target: rows[0], animationName: "sl-rise-in" });
+  assert.ok(card.attrs.has("data-rise"));
+  for (const done of [...card.ends]) done({ target: card, animationName: "sl-rise-in" });
+  assert.equal(card.attrs.has("data-rise"), false);
+  assert.equal(card.ends.size, 0);
 });
