@@ -249,6 +249,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     "@/lib/server/causeV1Trending": strict("trending", {}),
     "@/lib/cause-trending": strict("cause-trending", {}),
     "@/lib/server/causeDeployments": registry.causes,
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) },
     "@/lib/server/memoize-success": memoize,
     "@/lib/server/stellar": strict("stellar", {
       CONTRACTS: { usernameRegistry: "registry" }, causeCampaignV1Id: () => IDS.v1, sc: { u64: (value: bigint) => value },

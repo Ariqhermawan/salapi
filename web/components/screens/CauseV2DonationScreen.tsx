@@ -39,6 +39,7 @@ import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import AccountAvatar from "@/components/AccountAvatar";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
+import MediaImg from "@/components/ui/MediaImg";
 import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -161,7 +162,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const organizer = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
   // Read on Review (the organizer row) and on Thank you (the gift card and its poster). Thank you also shows the donor's
   // own photo (owner, 9 Dec 2026), the same private read as Send's From row; a guest reads nothing.
-  const organizerPhoto = usePublicCauseOrganizer(step === "review" || step === "success" ? campaign.config.creator : null)?.photoUrl ?? null;
+  // The page's server read usually has it; without one (none, or that read failed) it is looked up here.
+  const organizerRead = usePublicCauseOrganizer((step === "review" || step === "success") && !display?.organizerPhotoUrl ? campaign.config.creator : null);
+  const organizerPhoto = display?.organizerPhotoUrl || organizerRead?.photoUrl || null;
   const ownPhoto = useOwnAccountPhoto(step === "success");
   const [amount, setAmount] = useState(() => initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
   const [auth, setAuth] = useState<Auth>("checking");
@@ -627,8 +630,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
       {step === "amount" && <>
         <section className={styles.causeCard}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- verified public cover */}
-          {cover ? <img src={cover} width={72} height={72} alt="" /> : <span className={styles.coverBlank} aria-hidden="true" />}
+          {cover ? <MediaImg src={cover} width={72} height={72} alt="" sizes="72px" maxWidth={256} /> : <span className={styles.coverBlank} aria-hidden="true" />}
           <div><strong className="sl-cause-title">{campaign.title}</strong><small>{organizer}</small>
             {BigInt(campaign.goal) > 0n && <>
               <span className={styles.miniProgress} aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(campaign.netTotal) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
@@ -761,8 +763,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
           <figure className={styles.gift}>
             <div className={styles.giftPhoto} data-bare={cover ? undefined : ""} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element -- verified public cover */}
-              {cover && <img src={cover} alt="" />}
+              {cover && <MediaImg src={cover} alt="" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} />}
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <span className={styles.giftBrand}><img src="/salapi-mark-prototype.svg" alt="" width={24} height={24} />Salapi</span>
               {handle && <span className={styles.giftAvatar}><AccountAvatar name={handle} photoUrl={ownPhoto} size={40} alt="" /></span>}

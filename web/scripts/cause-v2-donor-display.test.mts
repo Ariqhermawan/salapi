@@ -109,7 +109,8 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
-  check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null } = {}) {
+  check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null,
+  serverPhoto = undefined as string | null | undefined } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -205,6 +206,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
+      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: named("MediaImg") };
       // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
       // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
       if (name === "@/lib/ui/useOwnAccountPhoto") return { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null };
@@ -231,7 +233,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
   const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
     step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
-    display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null },
+    display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null,
+      ...(serverPhoto !== undefined ? { organizerPhotoUrl: serverPhoto } : {}) },
     campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
       config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
@@ -1049,6 +1052,22 @@ test("Review's organizer row shows the organizer's public photo from the organiz
   const initials = plainAll.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
   assert.equal(nodes(initials?.props.children).some(node => node.type === plainUi.stubs.AccountAvatar), false);
   assert.equal(text(initials), "MA");
+});
+
+// The donate route reads the organizer's photo with the page (lib/server/causeCampaignV2 publicCauseV2Display): Review
+// draws it on its first render and never looks the organizer up again. Without one (none, or that read failed) it asks.
+test("Review draws the organizer's photo the page read on the server, with no organizer lookup", async () => {
+  const photo = "/api/public/account-photo/GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY?v=BBBBBBBBBBBBBBBB";
+  const ui = review({ handle: "rina_p", serverPhoto: photo, organizerPhoto: "/not-this-one" });
+  const all = await ui.settle();
+  const slot = all.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
+  assert.equal(nodes(slot?.props.children).find(node => node.type === ui.stubs.AccountAvatar)?.props.photoUrl, photo);
+  assert.deepEqual(ui.organizerLookups.filter(Boolean), []);
+
+  const fallback = review({ handle: "rina_p", serverPhoto: null, organizerPhoto: "/looked-up" });
+  const looked = (await fallback.settle()).find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
+  assert.equal(nodes(looked?.props.children).find(node => node.type === fallback.stubs.AccountAvatar)?.props.photoUrl, "/looked-up");
+  assert.equal(fallback.organizerLookups.filter(Boolean).length > 0, true);
 });
 
 test("Thank you's gift card shows the donor's own photo and the organizer's public photo, the amount in a chip, and Share draws the same", async () => {
