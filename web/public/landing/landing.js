@@ -14,30 +14,36 @@
   const languages = ["en", "id", "tl"];
   const copy = {
     en: {
-      heroTitle: "Salapi · Money for everyone", appTitle: "Salapi · Try the App", by: "Salapi by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
-      poweredBy: "Powered by", docs: "Public documentation", headline1: "Money for everyone.", headline2: "Technology, invisible.",
-      sub1: "Community money, with a clearer view of every step.", artAlt: "Two people sharing a blue heart", sub2: "Give with proof, save together, and send by name.",
-      linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkVaults: "Save together", linkSend: "Send by @",
+      heroTitle: "Salapi · Community giving, traced on-chain", appTitle: "Salapi · Try the App", by: "by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
+      awardLink: "AIBC Manila 2026 Finalist, opens aibc.world in a new tab", poweredBy: "Powered by", docs: "Docs",
+      headDim1: "Community", headRest1: "giving,", headDim2: "traced", headRest2: "on-chain.",
+      lead1: "Fund local causes and see every donation on the Stellar ledger.", lead2: "Send USDC to friends with just an @username.",
+      linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkCausesNote: "Causes with proof on Stellar",
+      linkSend: "Send by @username", linkSendNote: "USDC to a name, not an address",
       phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
-      statsLabel: "Salapi in numbers", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors",
+      statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors",
       tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App",
     },
     id: {
-      heroTitle: "Salapi · Uang untuk semua", appTitle: "Salapi · Coba aplikasinya", by: "Salapi oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
-      poweredBy: "Didukung oleh", docs: "Dokumentasi publik", headline1: "Uang untuk semua.", headline2: "Teknologi tak terasa.",
-      sub1: "Uang komunitas, tiap langkahnya terlihat jelas.", artAlt: "Dua orang berbagi hati biru", sub2: "Donasi dengan bukti, arisan, dan kirim lewat nama.",
-      linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkVaults: "Menabung bersama", linkSend: "Kirim ke @",
+      heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
+      awardLink: "Finalis AIBC Manila 2026, membuka aibc.world di tab baru", poweredBy: "Didukung oleh", docs: "Dokumen",
+      headDim1: "Donasi", headRest1: "komunitas,", headDim2: "terlacak", headRest2: "on-chain.",
+      lead1: "Dukung galang dana lokal dan lihat setiap donasi di ledger Stellar.", lead2: "Kirim USDC ke teman cukup dengan @username.",
+      linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkCausesNote: "Galang dana dengan bukti di Stellar",
+      linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
-      statsLabel: "Salapi dalam angka", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur",
+      statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur",
       tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
     },
     tl: {
-      heroTitle: "Salapi · Pera para sa lahat", appTitle: "Salapi · Subukan ang App", by: "Salapi ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
-      poweredBy: "Pinapagana ng", docs: "Dokumentasyon", headline1: "Pera para sa lahat.", headline2: "Teknolohiyang tago.",
-      sub1: "Pera ng komunidad, malinaw ang bawat hakbang.", artAlt: "Dalawang taong naghahatian ng asul na puso", sub2: "Donasyong may patunay, ipon, padala sa pangalan.",
-      linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkVaults: "Ipon ng grupo", linkSend: "Padala sa @",
+      heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
+      awardLink: "Finalist AIBC Manila 2026, bubuksan ang aibc.world sa bagong tab", poweredBy: "Pinapagana ng", docs: "Docs",
+      headDim1: "Bayanihang", headRest1: "tulong,", headDim2: "nakatala", headRest2: "on-chain.",
+      lead1: "Tumulong sa mga lokal na layunin at makita ang bawat donasyon sa Stellar ledger.", lead2: "Magpadala ng USDC sa kaibigan gamit lang ang @username.",
+      linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkCausesNote: "Mga layuning may patunay sa Stellar",
+      linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
-      statsLabel: "Salapi sa mga numero", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor",
+      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor",
       tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
     },
   };
@@ -62,12 +68,7 @@
     });
     document.querySelectorAll("[data-copy-aria]").forEach((element) => {
       const key = element.dataset.copyAria;
-      if (key === "stellar") return;
       if (words[key] !== undefined) element.setAttribute("aria-label", words[key]);
-    });
-    document.querySelectorAll("[data-copy-alt]").forEach((element) => {
-      const key = element.dataset.copyAlt;
-      if (words[key] !== undefined) element.setAttribute("alt", words[key]);
     });
     document.querySelectorAll("[data-language]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.language === lang));
@@ -200,7 +201,7 @@
     if (frame && appPage) frame.src = withCampaign(appRouteFromHash());
   });
 
-  // The four figures are real Stellar Testnet counts (owner decision, 2026-12-02). Until they arrive the row keeps its
+  // The figures are real Stellar Testnet counts (owner decision, 2026-12-02). Until they arrive the row keeps its
   // room, hidden; a figure that could not be counted is left out, and with none the row goes. Nothing stands in.
   function numberLocale() { return root.lang === "id" ? "id-ID" : root.lang === "tl" ? "en-PH" : "en-US"; }
   function xlmFigure(stroops) {
@@ -238,8 +239,11 @@
     statsRow.querySelectorAll("[data-stat]").forEach((figure) => {
       const value = figures[figure.dataset.stat];
       figure.hidden = value === null;
-      if (value !== null) { figure.querySelector("dd").textContent = value; shown += 1; }
+      if (value !== null) { figure.querySelector(".lp-n").textContent = value; shown += 1; }
     });
+    // The USDC tag stands beside a USDC figure only; an XLM figure (a local preview) says "XLM" itself.
+    const unit = statsRow.querySelector(".lp-unit");
+    if (unit) unit.hidden = !(typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits));
     statsRow.dataset.state = shown ? "ready" : "off";
   }
   if (statsRow && !appPage) fetch("/api/public/landing-stats", {
@@ -256,12 +260,11 @@
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
   const LEAVE_MS = 200, FLOOR_MS = 1300, BACK_FLOOR_MS = 850, REDUCED_FLOOR_MS = 500;
-  const COLD_MARK_MS = 300, COLD_FLOOR_MS = 800, MAX_WAIT_MS = 3000;
+  const MAX_WAIT_MS = 3000;
   function floorFor(way) { return isReduced() ? REDUCED_FLOOR_MS : way === "in" ? FLOOR_MS : BACK_FLOOR_MS; }
-  function revealAt(readyAt, since, start, floor) {
-    if (since !== null) return Math.max(readyAt, since + floor);
-    if (readyAt - start < COLD_MARK_MS) return readyAt;
-    return Math.max(readyAt, start + COLD_FLOOR_MS);
+  function revealAt(readyAt, since, floor) {
+    // A cold visit lifts the veil as soon as the hero is drawn: no floor of its own (owner, 10 Dec 2026).
+    return since !== null ? Math.max(readyAt, since + floor) : readyAt;
   }
   function leaveTo(href, pressed) {
     if (!veil) return location.assign(href);
@@ -314,7 +317,7 @@
     await nextFrame();
     const since = Number(veil.dataset.since) || null;
     const floor = isReduced() ? REDUCED_FLOOR_MS : Number(veil.dataset.floor) || FLOOR_MS;
-    const target = revealAt(Date.now(), since, performance.timeOrigin, floor);
+    const target = revealAt(Date.now(), since, floor);
     await delay(target - Date.now());
     veil.dataset.state = "off";
     const rest = () => veil.dataset.state === "off" && delete veil.dataset.play;
@@ -330,6 +333,7 @@
   const heroReady = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
     decoded("/landing/assets/heart-art-line.png"),
+    decoded("/landing/assets/doodle-send.webp"),
     ...(window.matchMedia("(min-width: 640px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
   ]);
   void revealWhen(appPage ? Promise.all([document.fonts?.ready ?? Promise.resolve(), frameReady]) : heroReady);
