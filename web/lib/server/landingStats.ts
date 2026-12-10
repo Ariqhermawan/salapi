@@ -4,11 +4,12 @@ import { after } from "next/server";
 import { isLocalPreview } from "@/lib/local-preview";
 import { rpc } from "@stellar/stellar-sdk";
 import { parseAdminIds } from "@/lib/admin-users";
-import { countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
-import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
+import { causeDeploymentListed, causeV2DeploymentByContract, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
 import { RPC_URL } from "@/lib/server/stellar";
 import { publicVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
 import { usdcListedPublicly } from "@/lib/server/usdcRollout";
@@ -245,10 +246,57 @@ async function horizonHas(hash: string) {
   }
 }
 
+/** A confirmed amount that moves the landing's volume at once: a gift to a cause, a Vault contribution or a USDC Send. */
+export type LandingVolumeAdd =
+  | { kind: "gift"; contractId: string; campaignId: string; unlisted: boolean; units: bigint }
+  | { kind: "vault"; contractId: string; units: bigint }
+  | { kind: "send"; from: string; to: string; units: bigint };
+
+/** The figure an amount belongs to, only where the full count counts it too (a listed USDC cause, the public USDC
+ *  Vault, a USDC Send), so a figure never rolls up and then back down. */
+function volumeField(add: LandingVolumeAdd): "raisedUsdcUnits" | "vaultUsdcUnits" | "sentUsdcUnits" | null {
+  // The volume is a USDC figure only once the phase is `default` [C8].
+  if (!usdcListedPublicly()) return null;
+  if (add.kind === "send") return "sentUsdcUnits";
+  if (add.kind === "vault") {
+    const vault = vaultDeployment(publicVaultKey());
+    return vault?.asset === "USDC" && vault.contractId === add.contractId ? "vaultUsdcUnits" : null;
+  }
+  const deployment = causeV2DeploymentByContract(add.contractId);
+  return deployment?.asset === "USDC" && causeDeploymentListed(deployment) && !add.unlisted ? "raisedUsdcUnits" : null;
+}
+
+/** Adds a confirmed amount to the figure open landings show, about a second after the Thank you screen; the full count
+ *  right after still replaces it with what Stellar and Supabase say. */
+async function addToVolume(add: LandingVolumeAdd) {
+  const field = volumeField(add);
+  if (!field || !supabaseAdminConfigured()) return;
+  const admin = createSupabaseAdmin();
+  // The count holds only a Send to another Salapi wallet (sumSalapiUsdcSends).
+  if (add.kind === "send") {
+    if (add.to === add.from) return;
+    const recipient = await admin.from("wallets").select("public_key").eq("public_key", add.to).limit(1).abortSignal(AbortSignal.timeout(3_000));
+    if (recipient.error || !recipient.data?.length) return;
+  }
+  // ...and only a cause the public catalog lists, which needs its published row (publicCauseV2Catalog).
+  if (add.kind === "gift" && (await readPublishedCausesByCampaign(add.contractId, [add.campaignId])).length !== 1) return;
+  const { data, error } = await admin.from("landing_stats_snapshot").select("stats").eq("id", 1).abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
+  const stats: Record<string, unknown> = !error && data?.stats && typeof data.stats === "object" ? data.stats : {};
+  const next = addVolumeUnits(stats[field], add.units);
+  if (next === null) return;
+  // ponytail: read, then write. Two amounts in the same instant can drop one, and a count that already holds this one
+  // and lands first can show it twice; the full count just after corrects both. An atomic add in SQL if writes get busy.
+  await admin.rpc("publish_landing_stats", { p_stats: { [field]: next }, p_as_of: new Date().toISOString() }).abortSignal(AbortSignal.timeout(3_000));
+}
+
+/** What a confirmed write tells the landing: an amount to add at once, and a Send's hash to wait for on Horizon. */
+export type LandingChange = { add?: LandingVolumeAdd; sendHash?: string };
+
 let refreshing: Promise<void> | null = null;
 let refreshAgain = false;
 
-async function refresh(sendHash?: string) {
+async function refresh({ add, sendHash }: LandingChange = {}) {
+  if (add) await addToVolume(add).catch(() => {});
   if (sendHash) await horizonHas(sendHash);
   if (refreshing) { refreshAgain = true; return refreshing; }
   refreshing = (async () => {
@@ -273,9 +321,11 @@ async function refresh(sendHash?: string) {
  * figures again now, past the 30 s cache, and hand them to open landings (owner, 11 Dec 2026: "bikin jadi instan aja
  * angkanya"). It runs after the response, so it never slows or fails the write. Only confirmed results trigger it, and
  * nothing public can: the read is as heavy as the 30 s one. A Send's hash waits for Horizon, which its figure reads.
+ * A confirmed amount (`add`) moves the volume first, so it rolls about a second after the Thank you screen instead of
+ * after the full count (4 to 10 s on Production, 11 Dec 2026).
  */
-export function refreshLandingStatsAfter(sendHash?: string): void {
+export function refreshLandingStatsAfter(change?: LandingChange): void {
   if (isLocalPreview) return;
-  const run = () => refresh(sendHash).catch(() => {});
+  const run = () => refresh(change).catch(() => {});
   try { after(run); } catch { void run(); }
 }

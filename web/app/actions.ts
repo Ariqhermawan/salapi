@@ -517,8 +517,8 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
         organizerWallet: payload.context.organizerWallet, asset: saved.asset, amountUnits: saved.amount.toString(),
         showUsername: payload.context.showUsername, transactionHash: result.hash }).catch(() => null) : undefined;
       const tipField = payload.context ? { tipId: tip?.id ?? null } : {};
-      // A USDC Send between Salapi wallets is part of the landing's volume: its figures are counted again now.
-      if (saved.asset === "USDC") refreshLandingStatsAfter(result.hash);
+      // A USDC Send between Salapi wallets is part of the landing's volume: its amount is added now, then counted again.
+      if (saved.asset === "USDC") refreshLandingStatsAfter({ add: { kind: "send", from: payload.sender, to: payload.recipient, units: saved.amount }, sendHash: result.hash });
       return saved.asset === "USDC"
         ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits, ...tipField }
         : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
