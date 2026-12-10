@@ -5,7 +5,7 @@ import {
   RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
   RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -77,17 +77,23 @@ function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: {
 
 type End = { name: string; pic?: ReactNode; you?: boolean };
 
+/** When each receipt was first drawn from its Activity row (app/activity/[id]/loading.tsx), until the server's own
+ *  draw of it takes over: that one carries the check's motion on from there instead of playing it again. */
+const drawnFromRow = new Map<string, number>();
+
 /** The room the pinned bar keeps under a receipt: .screen's padding-bottom in TransferActivityDetail.module.css. */
 const DOCK_ROOM = 88;
 
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
 // a gift to a cause, a Vault contribution, a room deposit or refund, a payout and a withdrawal.
-export default function TransferActivityDetail({ receipt, address, identities, unavailable }: {
+export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false }: {
   receipt: WalletActivityItem | null;
   address: string | null;
   identities: WalletActivityIdentity[];
   unavailable: boolean;
+  /** Drawn from the row Activity already holds, while the server reads the same movement. */
+  fromRow?: boolean;
 }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
@@ -95,6 +101,16 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const t = receiptCopy(locale);
   const goBack = useGoBack("/activity");
   const [layer, setLayer] = useState<HTMLElement | null>(null);
+  const drawnKey = receipt ? `${receipt.hash}.${receipt.id}` : "";
+  // How long ago the row's draw of this receipt began (ms), or null: then the check plays from its start.
+  const [playedMs] = useState(() => {
+    const at = fromRow ? undefined : drawnFromRow.get(drawnKey);
+    return at === undefined ? null : Math.round(performance.now() - at);
+  });
+  useEffect(() => {
+    if (!drawnKey) return;
+    if (fromRow) drawnFromRow.set(drawnKey, performance.now()); else drawnFromRow.delete(drawnKey);
+  }, [drawnKey, fromRow]);
   const [scrolled, setScrolled] = useState(false);
   const [sharing, setSharing] = useState<"poster" | "vault" | "transfer" | null>(null);
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
@@ -104,10 +120,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   useEffect(() => {
     const scroller = document.getElementById("app-content");
     const track = () => setScrolled((scroller?.scrollTop ?? 0) > 2);
-    const frame = window.requestAnimationFrame(() => {
-      setLayer(document.getElementById("phone-layer"));
-      track();
-    });
+    const frame = window.requestAnimationFrame(track);
     scroller?.addEventListener("scroll", track, { passive: true });
     return () => {
       window.cancelAnimationFrame(frame);
@@ -120,6 +133,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // The 88 px under it (the pinned bar's room, .screen in the stylesheet) keeps its full size.
   const screenRef = useRef<HTMLDivElement>(null);
   const shown = Boolean(receipt);
+  // The pinned bar is in the first paint (a draw that replaces the row's must not lose it for a frame).
+  useLayoutEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
   useLayoutEffect(() => {
     const scroller = document.getElementById("app-content");
     const screen = screenRef.current;
@@ -310,7 +325,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // (mockups R3 and A, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
   // popping in, drawing itself and sending out two rings, once; then the amount, with a USDC chip when it moved USDC
   // ("$" is one USDC), and one "Confirmed · date" pill. The other side is named once, in its From or To card.
-  return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}>
+  return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}
+    {...playedMs !== null ? { "data-drawn": "", style: { "--drawn": `${-playedMs}ms` } as CSSProperties } : {}}>
     {header}
     <section className={styles.hero} aria-label={m("Amount")}>
       <div className={styles.heroTop}>

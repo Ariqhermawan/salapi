@@ -325,3 +325,32 @@ test("a Disaster Vault receipt shows the vault's piggy bank in its To card, as o
   assert.ok(html.includes('<img class="vaultPig" src="/prototype-ui/disaster-vault-funded-288.webp" alt="" aria-hidden="true" width="40" height="40"/>'), html);
   assert.doesNotMatch(html, /RiSafe2Line/);
 });
+
+test("a receipt opened from an Activity row is drawn from that row at once; any other waits in its frame", () => {
+  const loading = ts.transpileModule(readFileSync(new URL("../app/activity/[id]/loading.tsx", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const row = base();
+  const id = walletActivity.walletActivityDetailHref(row)!.slice("/activity/".length);
+  const page = { ok: true, ownerId: "owner-a", address, items: [row], nextCursor: null, identities: [] };
+  function draw(kept: unknown, owner: string | null, routeId = id) {
+    const exports = {} as { default: React.ComponentType };
+    runInNewContext(loading, { exports, require(name: string) {
+      if (name === "react") return React;
+      if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "next/navigation") return { useParams: () => ({ id: routeId }) };
+      if (name === "@/components/route-loading/ActivityReceiptLoading") return { default: () => React.createElement("i", { "data-frame": "" }) };
+      if (name === "@/components/screens/TransferActivityDetail") return { default: (props: { receipt: WalletActivityItem; address: string; fromRow?: boolean }) =>
+        React.createElement("b", { "data-receipt": props.receipt.id, "data-address": props.address, "data-from-row": String(props.fromRow) }) };
+      if (name === "@/lib/ui/private-cache") return { PRIVATE_KEYS: { activity: "/api/account/activity" }, knownOwner: () => owner,
+        readCached: (asked: string, key: string) => kept && asked === owner && key === "/api/account/activity" ? { value: kept } : null };
+      if (name === "@/lib/wallet-activity") return walletActivity;
+      throw Error(`Unexpected loading dependency ${name}`);
+    } });
+    return renderToStaticMarkup(React.createElement(exports.default));
+  }
+  assert.equal(draw(page, "owner-a"), `<b data-receipt="${row.id}" data-address="${address}" data-from-row="true"></b>`);
+  assert.match(draw(page, null), /data-frame/, "a page load knows no account yet");
+  assert.match(draw({ ...page, ownerId: "owner-b" }, "owner-a"), /data-frame/, "never another account's list");
+  assert.match(draw({ ...page, ok: false }, "owner-a"), /data-frame/);
+  assert.match(draw(page, "owner-a", `${"b".repeat(64)}.25791987282128897.sac-0`), /data-frame/, "a receipt the kept page does not hold");
+});
