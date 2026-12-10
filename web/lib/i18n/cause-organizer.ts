@@ -32,7 +32,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Step {step} / {count}": ["Step {step} / {count}", "Langkah {step} / {count}", "Bước {step} / {count}"],
   "You have an unfinished cause, “{title}”.": ["May fundraiser ka pang hindi tapos, “{title}”.", "Kamu punya galang dana yang belum selesai, “{title}”.", "Bạn có một mục đích chưa hoàn tất, “{title}”."],
   "You have an unfinished cause.": ["May fundraiser ka pang hindi tapos.", "Kamu punya galang dana yang belum selesai.", "Bạn có một mục đích chưa hoàn tất."],
-  "Continue it": ["Ituloy ito", "Lanjutkan", "Tiếp tục"],
+  "Continue draft": ["Ituloy ang draft", "Lanjutkan draf", "Tiếp tục bản nháp"],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "Create cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "Connecting your Salapi wallet…": ["Kinokonekta ang Salapi wallet mo…", "Menghubungkan dompet Salapi-mu…", "Đang kết nối ví Salapi của bạn…"],

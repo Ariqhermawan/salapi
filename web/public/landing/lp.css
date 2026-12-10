@@ -218,14 +218,15 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
   [data-lp='hero'] .stage-lp .phone { border-radius: 53px; clip-path: inset(0 round 53px); }
 }
 
-/* Tablet: the panel above, the phone in its hand under it. The hand sits in the middle, not the phone. */
-@media (min-width: 640px) {
-  [data-lp='hero'] .stage-lp {
-    align-items: center; gap: 24px; padding: 0 0 96px;
-    --device-s: min(1, (var(--vh-n) - 48) / 868, (var(--vw-n) - 48) / 700);
-  }
-  [data-lp='hero'] .stage-lp .device-slot { margin-left: calc(54px * var(--device-s)); }
-  [data-lp='hero'] .stage-lp .lp { width: 100%; max-width: 880px; padding: calc(var(--lp-bar) + 12px) 40px 24px; }
+/* Tablet (640-1023): one column, as on a phone, and no hand (owner, 10 Dec 2026): a touch tablet opens the app itself,
+   so the drawn phone is a computer's. The words keep 640 px at most, in the desktop's type; the spare height goes above
+   the headline and under the figures. The panel is one window tall at least; with a large text size the page scrolls. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  [data-lp='hero'] .stage-lp { align-items: center; padding: 0; min-height: 100svh; }
+  [data-lp='hero'] .stage-lp .device-slot { display: none; }
+  [data-lp='hero'] .stage-lp .lp { width: 100%; max-width: 720px; min-height: 100svh; padding: calc(var(--lp-bar) + clamp(12px, 2.4dvh, 24px)) 40px clamp(16px, 3dvh, 32px); }
+  [data-lp='hero'] .stage-lp .lp-title { font-size: clamp(40px, min(9vw, 6.6dvh), 72px); }
+  [data-lp='hero'] .stage-lp .lp-space { min-height: 16px; }
 }
 
 /* Desktop: the panel at the left, the phone in the hand in the column to its right, the panel one window tall (taller
@@ -283,7 +284,9 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 .lp-name { display: flex; align-items: center; gap: 12px; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
 .lp-name img { flex: none; width: 44px; height: 44px; }
 .lp-by { font-size: 16px; color: var(--lp-ink-2); padding-left: 18px; border-left: 1px solid var(--lp-line); }
-.lp-docs-sm { display: none; }
+/* Docs is the small link at the end of the brand row at every width: the badge row holds the two awards (owner,
+   10 Dec 2026). */
+.lp-docs-sm { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 15px; font-weight: 500; color: var(--lp-ink-2); }
 
 .lp-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .lp-chip {
@@ -434,11 +437,41 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
 .lp-powered-foot { display: none; }
 .lp-eyebrow { display: none; }
 
-/* Under 1100 px the badge row loses Docs: it moves to the end of the brand row, as small text. */
-@media (max-width: 1100px) {
-  [data-lp='hero'] .stage-lp .lp { padding-left: 40px; }
-  .lp-chips .lp-docs { display: none; }
-  .lp-docs-sm { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 15px; font-weight: 500; color: var(--lp-ink-2); }
+/* Under 1100 px the panel keeps 40 px at its left, not 72. */
+@media (max-width: 1100px) { [data-lp='hero'] .stage-lp .lp { padding-left: 40px; } }
+
+/* Powered by Stellar, from 768 px, stands at the bar's left over the panel's left edge (owner, 10 Dec 2026): the badge
+   row keeps the two awards, and three or four chips would not fit one row at 1280. Narrower, the tabs need that room
+   (Indonesian and Filipino meet it at 640 px), so a phone and a small tablet show it as the line under the figures. */
+.lp-bar-powered { display: none; }
+@media (min-width: 768px) {
+  [data-lp='hero'] .lp-bar-powered {
+    --lp-edge: calc(max(0px, (100vw - 720px) / 2) + 40px);
+    grid-column: 2; grid-row: 1; justify-self: start; margin-left: calc(var(--lp-edge) - var(--lp-gutter));
+    display: inline-flex; align-items: center; gap: 8px; pointer-events: auto;
+    font-size: 15px; font-weight: 500; color: var(--lp-ink-2); white-space: nowrap;
+  }
+}
+@media (min-width: 1024px) { [data-lp='hero'] .lp-bar-powered { --lp-edge: 40px; } }
+@media (min-width: 1101px) { [data-lp='hero'] .lp-bar-powered { --lp-edge: 72px; } }
+/* A phone and a small tablet (under 768): the badge row goes. Both awards stand over the headline in their short words,
+   side by side (a narrow phone takes 11 px, then tighter chips, before a second row); Powered by Stellar is the line
+   under the figures. */
+@media (max-width: 767px) {
+  .lp-chips { display: none; }
+  .lp-eyebrow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .lp-eyebrow .lp-chip { height: 28px; padding: 0 8px; gap: 4px; font-size: 12px; }
+  .lp-eyebrow .lp-padi { width: 9px; height: 17px; }
+  .lp-eyebrow .lp-award b { margin-right: 3px; }
+  @media (max-width: 379px) { .lp-eyebrow { gap: 5px; } .lp-eyebrow .lp-chip { padding: 0 6px; gap: 3px; font-size: 11px; } }
+  @media (max-width: 339px) { .lp-eyebrow { gap: 4px; } .lp-eyebrow .lp-chip { padding: 0 5px; gap: 2px; } }
+  .lp-powered-foot {
+    display: flex; align-items: center; gap: 10px; margin-top: var(--lp-g, 20px);
+    font-size: 9.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--lp-ink-2);
+  }
+  .lp-powered-foot::before, .lp-powered-foot::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4)); }
+  .lp-powered-foot::after { background: linear-gradient(90deg, rgb(255 255 255 / 0.4), transparent); }
+  .lp-powered-foot .lp-stellar { height: 17px; filter: brightness(0) invert(1) drop-shadow(0 0 10px rgb(157 184 255 / 0.75)); }
 }
 
 /* Phone: one screen, no scroll (layout C, picked 10 Dec 2026). The four groups (brand, headline, cards, numbers) share
@@ -479,11 +512,6 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
   .lp-name img { width: 34px; height: 34px; }
   .lp-by { font-size: 13px; padding-left: 12px; }
   .lp-docs-sm { font-size: 13px; }
-  /* The badge row goes: the finalist badge stands over the headline, Powered by Stellar at the foot, Docs in the
-     brand row. */
-  .lp-chips { display: none; }
-  .lp-eyebrow { display: inline-flex; height: 28px; margin-bottom: 10px; padding: 0 9px; gap: 5px; font-size: 12.5px; }
-  .lp-eyebrow .lp-padi { width: 10px; height: 19px; }
   .lp-title { font-size: clamp(32px, min(10.4vw, 5.4dvh), 44px); line-height: 1.04; }
   .lp-lead { margin-top: var(--lp-g); font-size: clamp(13px, 3.6vw, 14px); }
   .lp-lead b { color: rgb(238 242 255 / 0.82); }
@@ -527,14 +555,6 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
   .lp-stats .lp-ic { width: clamp(34px, 5.2dvh, 46px); margin-bottom: 2px; }
   .lp-stats .lp-n { font-size: clamp(19px, 5.6vw, 22px); }
   .lp-stats dt { font-size: 9.5px; letter-spacing: 0.07em; margin-top: 2px; }
-
-  .lp-powered-foot {
-    display: flex; align-items: center; gap: 10px; margin-top: var(--lp-g);
-    font-size: 9.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--lp-ink-2);
-  }
-  .lp-powered-foot::before, .lp-powered-foot::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4)); }
-  .lp-powered-foot::after { background: linear-gradient(90deg, rgb(255 255 255 / 0.4), transparent); }
-  .lp-powered-foot .lp-stellar { height: 17px; filter: brightness(0) invert(1) drop-shadow(0 0 10px rgb(157 184 255 / 0.75)); }
 }
 /* A short phone (700 px tall or less, as 390 x 664 in Safari with its toolbar): the lead's second line goes (the Send
    card says the same), the cards and icons get smaller. */

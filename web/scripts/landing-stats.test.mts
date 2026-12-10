@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { countLandingDonors, summarizeLandingCauses, type LandingStatsCause } from "../lib/landing-stats.ts";
+import { countLandingDonors, sumSalapiUsdcSends, summarizeLandingCauses, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const V2 = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -71,7 +71,8 @@ test("a USDC cause's units are counted apart and never added to the XLM figure; 
 test("once the phase is `default` the landing's raised figure is USDC, never XLM; phase only [C8]", () => {
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
-  assert.match(server, /if \(usdcListedPublicly\(\)\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", donors \};/);
+  assert.match(server, /const usdc = usdcListedPublicly\(\);/);
+  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, donors \};/);
   assert.doesNotMatch(server, /usdcForUser/);
   // The USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did.
   assert.match(server, /filter\(deployment => deployment\.wasm === 2 && causeDeploymentListed\(deployment\)\)/);
@@ -82,5 +83,50 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   assert.equal(usdFigure("20000000"), "$2");
   assert.equal(usdFigure("125000000"), "$12.50");
   assert.equal(usdFigure("12345670000000"), "$1,234,567");
-  assert.match(js, /raised: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFigure\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
+  assert.match(js, /raised: volume !== null \? usdFigure\(volume\)\n\s+: typeof stats\.raisedUsdcUnits === "string" && UNITS\.test\(stats\.raisedUsdcUnits\) \? usdFigure\(stats\.raisedUsdcUnits\)\n\s+: typeof stats\.raisedStroops === "string"/);
+});
+
+// Real encodings from Horizon Testnet (10 Dec 2026): the Circle USDC SAC, the native XLM SAC, the v3 cause contract.
+const USDC_SAC = { type: "Address", value: "AAAAEgAAAAFQRc1ewHKado/VrQJQWFLfTwKNzoMOWsUiCbpISDsvAQ==" };
+const XLM_SAC = { type: "Address", value: "AAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQ==" };
+const CAUSE_V3 = { type: "Address", value: "AAAAEgAAAAESH/GkzaaunQNt0Y3HohSzD/EPtERJQYrQciF9NHV32Q==" };
+const TRANSFER = { type: "Sym", value: "AAAADwAAAAh0cmFuc2Zlcg==" };
+const DONATE = { type: "Sym", value: "AAAADwAAAAZkb25hdGUAAA==" };
+const USDC = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+const invoke = (call: object[], change: object, successful = true) => ({ type: "invoke_host_function", transaction_successful: successful,
+  parameters: call, asset_balance_changes: [{ type: "transfer", ...change }] });
+
+test("only a confirmed USDC Send from this wallet to another Salapi wallet counts, in exact units", () => {
+  const [me, friend, stranger, treasury] = ["A", "B", "C", "D"].map(wallet);
+  const salapi = new Set([me, friend]);
+  const records = [
+    invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.0000000" }), // a Send: counted
+    invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "0.0000001" }), // one unit: counted
+    invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "5.0000000" }, false), // failed: never moved
+    invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: stranger, amount: "2.0000000" }), // not a Salapi wallet
+    invoke([USDC_SAC, TRANSFER], { ...USDC, from: friend, to: me, amount: "3.0000000" }), // received: the sender counts it
+    invoke([XLM_SAC, TRANSFER], { asset_type: "native", from: me, to: friend, amount: "81.2143541" }), // XLM Send
+    invoke([CAUSE_V3, DONATE], { ...USDC, from: me, to: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH", amount: "1.0000000" }), // donation
+    { type: "payment", transaction_successful: true, ...USDC, from: me, to: friend, amount: "4.0000000" }, // classic: a withdrawal
+    { type: "payment", transaction_successful: true, ...USDC, from: treasury, to: me, amount: "100.0000000" }, // the grant
+    { type: "create_account", transaction_successful: true, funder: treasury, account: me, starting_balance: "0.0000000" },
+  ];
+  assert.equal(sumSalapiUsdcSends(records, me, salapi), 10_000_001n);
+  assert.equal(sumSalapiUsdcSends([], me, salapi), 0n);
+});
+
+test("an unreadable USDC transfer stops the Send count instead of becoming a figure", () => {
+  const [me, friend] = ["A", "B"].map(wallet);
+  const salapi = new Set([me, friend]);
+  assert.throws(() => sumSalapiUsdcSends([invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.5e3" })], me, salapi));
+  assert.throws(() => sumSalapiUsdcSends([{ ...invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1" }), asset_balance_changes: [] }], me, salapi));
+  assert.throws(() => sumSalapiUsdcSends([{ type: "payment" }], me, salapi));
+  assert.throws(() => sumSalapiUsdcSends([null], me, salapi));
+});
+
+test("the landing reads Sends from the chain only for wallets that confirmed a USDC Send review", () => {
+  const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
+  assert.match(server, /\.eq\("action", "username_send"\)\s*\.eq\("payload->>asset", "USDC"\)\.not\("consumed_at", "is", null\)/);
+  assert.match(server, /url\.searchParams\.set\("include_failed", "false"\)/);
+  assert.match(server, /usdc \? readConfirmedUsdcSends\(\) : null/);
 });
