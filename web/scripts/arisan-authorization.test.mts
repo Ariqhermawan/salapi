@@ -121,7 +121,7 @@ function setup(options: Options = {}) {
     },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
-    "@/lib/server/stellar": {
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: "isolated-token", usernameRegistry: "isolated-registry" },
       arisanRoomsId: () => "isolated-arisan", paluwaganId: () => "isolated-paluwagan",
       FRIENDS: [friendOne, friendTwo].map((publicKey, index) => ({

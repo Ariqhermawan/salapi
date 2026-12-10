@@ -401,7 +401,7 @@ test("exported Server Action accepts only the cursor and delegates to the curren
   const result: WalletActivityResult = { ok: true, ownerId: "authenticated-a", address, items: [], nextCursor: null };
   const api = isolated<{ walletActivity(cursor?: unknown, extraWallet?: string): Promise<WalletActivityResult> }>(code("../app/actions.ts"), {
     "@/lib/server/walletActivity": { async currentWalletActivity(cursor: unknown) { calls.push(cursor); return result; } },
-    "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
     "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
     "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
@@ -422,7 +422,7 @@ test("direct unauthenticated exported Server Action reaches actual authorization
     const backend = setup(options);
     const forbidden = new Proxy({}, { get() { return () => { throw Error("Forbidden action dependency"); }; } });
     const api = isolated<{ walletActivity(cursor?: string): Promise<WalletActivityResult> }>(code("../app/actions.ts"), {
-      "@/lib/server/walletActivity": backend.api, "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
+      "@/lib/server/walletActivity": backend.api, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
       "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
       "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
       "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,
@@ -444,7 +444,7 @@ test("cookie-switch race binds returned history to server-verified owner B, neve
   const backend = setup({ authResult: { data: { user: { id: "authenticated-b" } }, error: null }, dbResult: { data: { public_key: other }, error: null } });
   const forbidden = new Proxy({}, { get() { return () => { throw Error("Forbidden action dependency"); }; } });
   const api = isolated<{ walletActivity(cursor?: string | null, callerOwner?: string): Promise<WalletActivityResult> }>(code("../app/actions.ts"), {
-    "@/lib/server/walletActivity": backend.api, "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
+    "@/lib/server/walletActivity": backend.api, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": forbidden, "@/lib/money": money, "@/lib/server/userWallet": forbidden,
     "./disaster-actions": forbidden, "@/lib/supabase/env": forbidden, "@/lib/supabase/admin": forbidden,
     "@/lib/local-preview": { isLocalPreview: false }, "@/lib/arisan-list": forbidden, "@/lib/recipient-review": forbidden,
     "@/lib/server/xlmDeposit": forbidden, "@/lib/server/arisanCommitment": forbidden, "@/lib/server/confirmationIntent": forbidden,

@@ -84,7 +84,7 @@ function walletSetup(options: { reads?: Read[]; readThrows?: Error; saveError?: 
     } },
     "@supabase/supabase-js": { isAuthSessionMissingError },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/server/stellar": { FRIENDBOT: "https://isolated.invalid", demoPublic: () => { calls.demo++; return "demo-public"; } },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { FRIENDBOT: "https://isolated.invalid", demoPublic: () => { calls.demo++; return "demo-public"; } },
     // Network semantics are exercised with the actual helper in readiness tests.
     // This existing identity suite treats saved/winner fixtures as active.
     "@/lib/server/walletReadiness": { ensureTestnetAccount: async (address: string) => {
@@ -400,7 +400,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const dependencies = {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => ({ ok: true, publicKey: arisanSender }) },
-    "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token" },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token" },
       prewarmSubmission: () => {}, // only starts reads: nothing is signed, written or sent
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",

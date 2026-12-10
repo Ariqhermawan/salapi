@@ -67,7 +67,7 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
   const calls = { ids: [] as number[], members: [] as number[], identity: 0, signers: 0, submissions: 0 };
   const me = "isolated-readonly-public";
   const api = loadModule<{ arisanList(cursor?: unknown): Promise<Page> }>(actionCode, {
-    "@/lib/server/stellar": { arisanRoomsId: () => "isolated-contract", FRIENDS: [], CONTRACTS: {},
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { arisanRoomsId: () => "isolated-contract", FRIENDS: [], CONTRACTS: {},
       sc: { u32: (value: number) => value }, stroopsToPesos: (value: bigint) => Number(value) * 6.5 / 10000000, fmtPeso: (value: number) => String(value),
       invokeAs: () => { calls.submissions++; throw new Error("Read-only discovery must not submit"); },
       readContract: async (_contract: string, method: string, args: number[] = []) => {

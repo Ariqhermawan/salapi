@@ -90,6 +90,7 @@ function harness() {
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: origin, supabaseAdminConfigured: () => true };
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
+      if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
       if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
       throw new Error(`Unexpected dependency ${name}`);
@@ -263,6 +264,7 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
       if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({}), consumeConfirmationIntent: async () => ({}),
         createConfirmationIntent: async () => ({}), cancelConfirmationIntent: async () => false };
       if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => ({}) };
+      if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token" },
         readContract: async (_contract: string, method: string) => { assert.equal(method, "campaign"); calls.push("campaign-record"); return campaign; },
         sc: { u64: (value: bigint) => value }, prepareContractCallAs() {}, preparedContractCallHashAs() {},

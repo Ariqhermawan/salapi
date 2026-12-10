@@ -55,7 +55,7 @@ function setup(replies: Reply[]) {
     } }) },
     "@/lib/server/walletReadiness": { ensureTestnetAccount: forbid },
     "@/lib/server/walletCrypto": { encryptSecret: forbid, decryptSecret: () => { calls.decrypts++; return "isolated-secret"; } },
-    "@/lib/server/stellar": { demoPublic: forbid },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { demoPublic: forbid },
   };
   const wallet = load<{ getAuthenticatedSigner(): Promise<{ demo: boolean; publicKey: string }> }>(walletCode, shared);
   const authorization = load(authorizationCode, shared);
@@ -64,7 +64,7 @@ function setup(replies: Reply[]) {
     "@/lib/server/userWallet": wallet, "@/lib/server/arisanAuthorization": authorization,
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
-    "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
       sc: { u32: (value: unknown) => value, addr: (value: unknown) => value },
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },
       txLink: (hash: string) => `https://isolated.invalid/${hash}`,

@@ -79,7 +79,7 @@ test("latest draft recovery queries only the signed-in owner, wallet and configu
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
   });
   const result = await api.readLatestOwnedCauseV1Draft(ownerId);
@@ -108,7 +108,7 @@ test("pending donation lookup is bound to the current owner, wallet, contract, c
   const api = load<typeof import("../lib/server/causeV1Operations.ts")>("../lib/server/causeV1Operations.ts", {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_operations"); return query; } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
   });
   const result = await api.readPendingCauseV1Donation(ownerId, "7");
   assert.equal(JSON.stringify(result), JSON.stringify({ campaignId: "7", status: "pending", transactionHash: "b".repeat(64) }));
@@ -142,7 +142,7 @@ test("legacy v1 donation recovery remains read-only while new preparation and co
       assert.equal(expectedAddress, walletAddress);
       return { ok: true, ownerId, balance: { availableStroops: "0", nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", checkedAt: "2026-11-30T00:00:00Z" } };
     } },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
       readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token"
         : method === "clock" ? 1_800_000_000n : campaign,
@@ -259,7 +259,7 @@ test("cause metadata edit binds the updated story and title to the current campa
       },
     },
     "@/lib/server/userWallet": {},
-    "@/lib/server/stellar": {
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, str: (value: string) => value,
         bytes: (value: Uint8Array) => value },
@@ -357,7 +357,7 @@ test("Create opens empty: it writes into an unstarted draft and offers the newes
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
   });
   const drafts = await api.readCauseCreateDrafts(ownerId);
@@ -388,7 +388,7 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
       },
       "@/lib/server/userWallet": { currentUserId: async () => ownerId },
       "@/lib/server/causeV1Drafts": { readCauseCreateDrafts: async (...args: unknown[]) => { scans.push(args); return drafts; } },
-      "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
+      "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
     }).causeCreateOpen;
   const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
   const started = { draftId, status: "draft", formData: { title: "Rice for Nek Ijah" } };

@@ -37,6 +37,7 @@ import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
 import { arisanNewRoomsOpen, isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { recipientReviewError, recipientUsername, RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipient-review";
@@ -516,6 +517,8 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
         organizerWallet: payload.context.organizerWallet, asset: saved.asset, amountUnits: saved.amount.toString(),
         showUsername: payload.context.showUsername, transactionHash: result.hash }).catch(() => null) : undefined;
       const tipField = payload.context ? { tipId: tip?.id ?? null } : {};
+      // A USDC Send between Salapi wallets is part of the landing's volume: its figures are counted again now.
+      if (saved.asset === "USDC") refreshLandingStatsAfter(result.hash);
       return saved.asset === "USDC"
         ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits, ...tipField }
         : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
