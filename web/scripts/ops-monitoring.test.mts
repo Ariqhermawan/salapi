@@ -35,6 +35,7 @@ const FULL: DigestStats = {
   signups: { real: 3, team: 1, totalReal: 33, signedIn48h: 12 },
   volume: { totalUnits: "1802300000", previousUnits: "1522300000" },
   causes: 13, donors: 7,
+  donations: { count: 4, donors: 3, usdcUnits: "125000000", xlmStroops: "0", split: { real: 3, team: 1, other: 0 } },
   gas: { availableStroops: "1234500000", paidStroops: "123000", paidTx: 15, unlanded: 0 },
   grants: { paid24h: 2, open: 0, failed: 0 },
   treasury: "readable",
@@ -58,10 +59,10 @@ test("the digest states each figure, the change in volume since the last digest,
 });
 
 test("data that could not be read is 'belum tersedia', never 0; problems lead the message", () => {
-  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, gas: null, grants: null,
+  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grants: null,
     treasury: null, errors: null, feedback: null, reports: null };
   const message = formatDigest(none, AT);
-  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Grant: belum tersedia",
+  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Donasi 24 jam: belum tersedia", "Grant: belum tersedia",
     "Treasury: belum tersedia", "Feedback: belum tersedia", "Laporan cause: belum tersedia"]) assert.ok(message.includes(line), line);
   assert.doesNotMatch(message, /: 0\b/);
   const bad = formatDigest({ ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
@@ -71,6 +72,22 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(bad, /🔴 Treasury USDC tidak terbaca/);
   assert.match(bad, /Total: \$10,00 · -\$5,00 sejak digest sebelumnya/);
   assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0 } }, AT), /🟢 Tidak ada error/);
+});
+
+test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadable account split", () => {
+  const usdc = formatDigest(FULL, AT);
+  assert.match(usdc, /Donasi 24 jam: 4 donasi · \$12,50 USDC · 3 donatur\n   Dari akun: 3 asli · 1 tim\n/);
+  assert.doesNotMatch(usdc, /Donasi 24 jam:[^\n]*XLM|lain/);
+  assert.match(usdc, /hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk/);
+  const mixed = formatDigest({ ...FULL, donations: { count: 6, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000",
+    split: { real: 4, team: 1, other: 1 } } }, AT);
+  assert.match(mixed, /Donasi 24 jam: 6 donasi · \$12,50 USDC · 3,50 XLM · 4 donatur/, "XLM on its own, never converted or added");
+  assert.match(mixed, /Dari akun: 4 asli · 1 tim · 1 lain/);
+  const zero = formatDigest({ ...FULL, donations: { count: 0, donors: 0, usdcUnits: "0", xlmStroops: "0", split: { real: 0, team: 0, other: 0 } } }, AT);
+  assert.match(zero, /Donasi 24 jam: 0 donasi · \$0,00 USDC · 0 donatur\n/, "a read that found none is 0");
+  assert.doesNotMatch(zero, /Dari akun/);
+  assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia/);
+  assert.match(formatDigest({ ...FULL, donations: null }, AT), /Donasi 24 jam: belum tersedia/);
 });
 
 test("amounts are exact seven-decimal integers, never floats", () => {
@@ -140,4 +157,10 @@ test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the 
   assert.match(digest, /accountSegment\(user\) === "real"/, "team, simulation, load test and QA accounts are not counted as real");
   assert.match(digest, /from\("monitoring_digests"\)\.insert/);
   assert.doesNotMatch(digest, /select\([^)]*email/);
+  // 24-hour gifts: confirmed donate records only, dated by confirmation, all-or-nothing, BigInt sums.
+  assert.match(digest, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)\.gte\("confirmed_at", since\)/);
+  assert.match(digest, /DONATION_TABLES = \["cause_campaign_v1_operations", "cause_campaign_v2_operations"\]/);
+  assert.match(digest, /data\.length >= ROWS\) throw/);
+  assert.match(digest, /causeDeploymentByContract\(row\.contract_id\)\?\.asset/);
+  assert.doesNotMatch(digest, /Number\(row\.amount_stroops|parseFloat/);
 });
