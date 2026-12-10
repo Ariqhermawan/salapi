@@ -30,14 +30,14 @@
       heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
       awardShortBefore: "Finalis", awardShortAfter: "2026", instaBefore: "Pemenang", instaAfter: "Instawards $10K", instaShortAfter: "Instawards $10K",
       instaLink: "Pemenang Stellar Instawards $10K, membuka x.com di tab baru",
-      awardLink: "Finalis AIBC Manila 2026, membuka aibc.world di tab baru", poweredBy: "Didukung oleh", docs: "Dokumen",
+      awardLink: "Finalis AIBC Manila 2026, membuka aibc.world di tab baru", poweredBy: "Didukung oleh", docs: "Docs",
       headDim1: "Donasi", headRest1: "komunitas,", headDim2: "terlacak", headRest2: "on-chain.",
       lead1: "Dukung galang dana lokal dan lihat setiap donasi di ledger Stellar.", lead2: "Kirim USDC ke teman cukup dengan @username.",
       linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkCausesNote: "Galang dana dengan bukti di Stellar",
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
       statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Volume donasi & kirim uang", statDonors: "Donatur",
-      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
+      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App",
     },
     tl: {
       heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
@@ -50,7 +50,7 @@
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
       statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume: ambag, padala", statDonors: "Donor",
-      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
+      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan",
     },
   };
 
@@ -314,6 +314,12 @@
       if (event.defaultPrevented || !plainClick(event) || (link.target && link.target !== "_self")) return;
       if (link.dataset.tab === root.dataset.lp) return event.preventDefault();
       event.preventDefault();
+      // On the phone page, the Docs tab only changes the screen inside the phone (hashchange), not the page.
+      const next = new URL(link.href);
+      if (appPage && next.pathname === location.pathname && next.search === location.search) {
+        location.hash = next.hash;
+        return;
+      }
       leaveTo(link.href, link);
     });
   });
