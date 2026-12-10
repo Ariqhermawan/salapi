@@ -196,7 +196,7 @@
 .card label { display:block; margin:16px 0 6px; color:var(--sl-ink); font-size:16px; font-weight:500; letter-spacing:-.011em; line-height:24px; }
 .card h1 + label,.card[data-step="2"] > .sub + .beneficiaryKind,.card[data-step="2"] > .beneficiaryKind + label { margin-top:0; }
 .card input:not([type=file]):not([type=range]),.card textarea,.card select { display:block; box-sizing:border-box; width:100%; height:44px; min-height:44px; padding:0 12px; border:1px solid var(--sl-line); border-radius:10px; outline:none; background:var(--sl-surface-alt); color:var(--sl-ink); font-size:16px; font-weight:400; letter-spacing:-.011em; line-height:24px; }
-.card textarea { height:132px; min-height:132px; padding:10px 12px; resize:none; }
+.card textarea { height:124px; min-height:124px; padding:10px 12px; resize:none; } /* source .textarea 124 px */
 .card textarea.about { height:88px; min-height:88px; }
 .card input:focus,.card textarea:focus,.card select:focus { border-color:#6686ff; box-shadow:0 0 0 3px #335cff1c; }
 .card > small { display:block; margin-top:6px; color:var(--sl-sub); font-size:14px; line-height:20px; }
@@ -419,6 +419,25 @@
 .sessionNotice p { margin:0; color:var(--sl-ink); font-size:16px; letter-spacing:-.011em; line-height:24px; }
 .sessionNotice button { justify-self:start; min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#476cff1a; color:var(--sl-primary); font:inherit; font-size:15px; font-weight:500; transition:transform 150ms ease-out; }
 .sessionNotice button:active { transform:scale(.96); }
+/* "Continue draft": a text button at the right of the 48 px title row, so the offer adds no height (owner decision 8,
+   10 Dec 2026). It keeps a 44 px target and takes at most 42% of the row, wrapping to two 18 px lines in a long
+   language; the screen title then gives way with an ellipsis rather than wrap and grow the row. */
+.draftButton { flex:0 0 auto; max-width:42%; min-height:44px; margin-left:auto; padding:0 4px 0 8px; border:0; border-radius:12px; background:transparent; color:var(--sl-primary-ink); font:500 15px/18px var(--font-geist-sans),system-ui,sans-serif; text-align:right; overflow-wrap:anywhere; transition:scale 150ms ease-out; }
+.draftButton:active { scale:.96; }
+.draftButton:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
+.header:has(.draftButton) h1 { flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (prefers-reduced-motion:reduce) { .draftButton { transition:none; } }
+/* Step 1 is one page (owner decision 8, 10 Dec 2026): at source sizes it needs 780 px. On a shorter phone (360x640) the
+   story box and the gaps give way first, as Home's short tier does (PR #317); text keeps its size and nothing is
+   clipped, so enlarged text still scrolls. Powered by then ends 12 px above Continue (its top is 76 px up). */
+@media (max-height:779px) {
+  .screen:has(.card[data-step="1"]) { padding-bottom:88px; }
+  .card[data-step="1"] { padding-block:16px; }
+  .card[data-step="1"] > h1 { margin-bottom:8px; }
+  .card[data-step="1"] > label:not(h1 + label) { margin-top:10px; }
+  .card[data-step="1"] > textarea { height:68px; min-height:68px; }
+  .powered { margin-top:8px; }
+}
 
 /* Small tap targets get a 44px hit area without moving the layout (source sizes kept). */
 .feeInfo { position:relative; } /* .removePhoto is already absolute, which also anchors its ::after hit area */
