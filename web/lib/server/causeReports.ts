@@ -16,6 +16,8 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2ReportTarget } from "@/lib/server/causeCampaignV2";
 import { causeDeployment } from "@/lib/server/causeDeployments";
+import { alertTeamAbout } from "@/lib/server/telegram";
+import { causeReportAlert } from "@/lib/ops-messages";
 
 const TABLE = "cause_reports";
 export const CAUSE_REPORT_EVIDENCE_BUCKET = "campaign-report-evidence";
@@ -206,7 +208,9 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
       await removeEvidence(attempted);
       return unavailable();
     }
-    return { ok: true as const, reportId: result.reportId, status: "received" as const };
+    const reportId = result.reportId;
+    alertTeamAbout(reporterId, username => causeReportAlert({ reportId, causeId, subjectType: subject.type, reason, details, username, photos: paths.length, at: new Date() }));
+    return { ok: true as const, reportId, status: "received" as const };
   } catch {
     await removeEvidence(attempted);
     return unavailable();

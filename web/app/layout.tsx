@@ -5,6 +5,7 @@ import "@fontsource-variable/outfit";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import PwaRegister from "@/components/PwaRegister";
+import ErrorReporter from "@/components/ErrorReporter";
 import InboxBell from "@/components/InboxBell";
 import { I18nProvider } from "@/components/I18nProvider";
 import InstallBanner from "@/components/InstallBanner";
@@ -126,6 +127,7 @@ export default async function RootLayout({
       <body className="min-h-dvh">
         <ThemeController choice={themeChoice}>
         <PwaRegister />
+        <ErrorReporter build={appBuild()} />
         <InboxBell />
         <I18nProvider>
           <SkipLink />

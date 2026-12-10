@@ -1,0 +1,38 @@
+name: Daily digest
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # 08:00 WIB every day
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: daily-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send the daily digest to the team's Telegram
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n')
+          test "${#CRON_SECRET}" -ge 32
+          response=$(curl --fail --silent --show-error --max-time 75 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://salapi.app/api/cron/daily-digest)
+          # The repository is public: the log shows pass/fail lines only, never the figures. They are in Telegram and in
+          # the monitoring_digests table.
+          if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
+            echo "::error::The daily digest did not report ok."
+            exit 1
+          fi
+          telegram=$(printf '%s' "$response" | jq -r '.telegram // "unknown"')
+          echo "Digest: ok · Telegram: $telegram"
+          if [ "$telegram" = "failed" ]; then echo "::warning::Telegram did not accept the digest."; fi
+          if [ "$telegram" = "not configured" ]; then echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set in Vercel Production."; fi
