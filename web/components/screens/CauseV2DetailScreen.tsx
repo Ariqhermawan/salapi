@@ -67,6 +67,8 @@ export type CauseV2Display = {
   beneficiaryProofs?: CauseBeneficiaryProof[];
   media?: Array<{ url: string; type: string; cover: boolean }>;
   goalUsdCents?: number | null; organizerUsername?: string | null;
+  /** The organizer's public photo URL (null: initials), read with the page. */
+  organizerPhotoUrl?: string | null;
 };
 
 /**
@@ -482,7 +484,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </Link>
       </section>}
 
-      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} />
+      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
+        photoUrl={display?.organizerPhotoUrl} />
 
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>

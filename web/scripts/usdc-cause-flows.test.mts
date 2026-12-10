@@ -316,7 +316,7 @@ function linesModule(accounts: Record<string, unknown | null | "error">, receive
   const rpc = { Server: class { async getLedgerEntries() { calls.instance += 1; return { entries: [{ val: instance }] }; } } };
   const lines = load("../lib/server/causeUsdcLines.ts", {
     "@stellar/stellar-sdk": { ...sdk, rpc },
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
+    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
     "@/lib/server/usdcWallet": {
       async readTestnetAccount(address: string) {
         calls.horizon.push(address);
@@ -805,7 +805,7 @@ test("PR-08: the catalog projection takes the USDC goal shape only for the USDC 
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV1Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
   });
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {
     const uri = `https://salapi.app/api/public/${namespace}/metadata/${draftId}`;

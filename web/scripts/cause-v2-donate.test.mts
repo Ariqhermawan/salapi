@@ -44,8 +44,9 @@ test("donate steps live on their own routes and a guest signs in before the amou
 
   const route = source("../components/screens/CauseV2DonationRoute.tsx");
   assert.match(route, /const account = await readAccountWallet\(\);\n\s+if \(!account\.ok && account\.code === "guest"\)\n\s+redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: causeV2DonateGatePath\(parsed\.routeId, step/);
-  // The gate runs before the cause is read, so a guest never sees the amount form first.
-  assert.ok(route.indexOf("readAccountWallet()") < route.indexOf("publicCauseV2Detail("));
+  // The gate answers before the cause is awaited (its public read starts beside the session's), so a guest never sees
+  // the amount form first.
+  assert.ok(route.indexOf("redirect(`/signin") < route.indexOf("await detailRead"));
   const detailAlias = source("../app/cause/[id]/page.tsx");
   assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
   for (const step of ["donate/[id]/(amount)/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
