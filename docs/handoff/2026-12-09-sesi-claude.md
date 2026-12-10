@@ -2,7 +2,7 @@
 
 Ini catatan serah terima untuk Claude, Codex, atau AI lain yang melanjutkan pekerjaan Salapi. Isinya: apa yang sudah dikerjakan, efek sebelum/sesudah, apa yang belum, cara kerja yang dipakai, dan jebakan teknis yang ditemukan.
 
-Status ditulis pada 9 Desember 2026 sekitar 10:30 WIB, saat ujung `main` masih `ae093f7`. Dokumen ini adalah snapshot. Untuk keadaan terbaru tetap cek `origin/main`, [plan v4.2](../product/plan-v42.md), dan [`CLAUDE.md`](../../CLAUDE.md). Kalau dokumen ini bertentangan dengan kode, kode yang benar.
+Status ditulis pada 9 Desember 2026 sekitar 10:30 WIB, saat ujung `main` masih `ae093f7`. Pada 10 Desember sekitar 09:30 WIB ditambah §7, berisi 21 PR yang di-merge sesi lain sesudahnya (#302 sampai #322, ujung `main` `0976b61`). Dokumen ini adalah snapshot. Untuk keadaan terbaru tetap cek `origin/main`, [plan v4.2](../product/plan-v42.md), dan [`CLAUDE.md`](../../CLAUDE.md). Kalau dokumen ini bertentangan dengan kode, kode yang benar.
 
 ## 1. Ringkasan
 
@@ -89,8 +89,8 @@ Keputusan owner untuk Create dan Cause tercatat di plan v4.2, baris "Wizard Crea
 | Draft uji di @sopranos | Akun uji ini menyimpan draft "School shoes for Sitio Bagong Pag-asa" dan satu draft kosong. Draft ini tidak publik. | Boleh dibiarkan. Menghapusnya butuh izin Ariq. |
 | Tawaran "Lanjutkan" | Hanya memindai 20 draft terbaru (`CREATE_DRAFT_SCAN`). Setelah reload `/create?draft=<kosong>`, tawarannya tidak muncul lagi sampai Create dibuka ulang tanpa link. | Naikkan batasnya bila ada akun dengan lebih dari 20 draft. |
 | Sponsor fee | Enable USDC manual dari wallet 0 XLM belum dites. Trustline di layar referral belum disponsori. Mainnet butuh kode sungguhan. | Lihat [FEE-SPONSORSHIP.md](../usdc-migration/FEE-SPONSORSHIP.md). |
-| Mockup Activity A/B | Ditahan. Ariq belum memilih. | Jangan diimplementasikan sebelum ada pilihan. |
-| PR #261 (terjemahan cause) | Masih terbuka sejak 7 Des. Menyentuh `cause-v1-actions.ts`, `cause-v1-recovery.test.mts`, dan `usdc-cause-flows.test.mts`. Merge-tree dengan `main` per 9 Des bersih. | Gabungkan `main` ke cabangnya sebelum merge. |
+| Mockup Activity A/B | Selesai di sesi lain: owner memilih layout B, di-merge lewat #320 (§7). | Tidak ada. |
+| PR #261 (terjemahan cause) | Masih terbuka sejak 7 Des. Menyentuh `cause-v1-actions.ts`, `cause-v1-recovery.test.mts`, dan `usdc-cause-flows.test.mts`. Per 10 Des konflik dengan `main` di `web/package.json`. | Gabungkan `main` ke cabangnya dan selesaikan konflik sebelum merge. |
 
 ## 4. Cara kerja yang dipakai
 
@@ -147,4 +147,101 @@ Alur lengkapnya ada di [`CLAUDE.md`](../../CLAUDE.md) §3. Yang benar-benar dija
 
 ## 6. Kalau mau melanjutkan
 
-Mulai dari tabel §3. Tiap baris punya kebutuhan yang jelas. Untuk keputusan produk yang belum dijawab (misalnya mockup Activity), tanya Ariq dulu, catat jawabannya di plan, baru implementasikan.
+Mulai dari tabel §3 dan §7.8. Tiap baris punya kebutuhan yang jelas. Untuk keputusan produk yang belum dijawab, tanya Ariq dulu, catat jawabannya di plan, baru implementasikan.
+
+## 7. Sesudah snapshot: dikerjakan sesi lain, 9 sampai 10 Des
+
+Ditambahkan 10 Des sekitar 09:30 WIB dari deskripsi dan komentar PR di GitHub, plus dua handoff yang tadinya hanya ada di folder worktree dan sekarang disalin ke folder ini:
+
+- [2026-12-09-donate-speed.md](2026-12-09-donate-speed.md): brief percepatan donasi (Grup A sampai D) dan cara mengukurnya.
+- [2026-12-10-try-the-app.md](2026-12-10-try-the-app.md): handoff #321.
+
+Ringkasan per PR di bawah ini diambil dari PR-nya, bukan diuji ulang oleh sesi ini. Yang dicek ulang pada 10 Des pagi hanya keadaan `main`:
+
+- `salapi.app/version.json` menunjukkan `4.2.0 · 0976b61`.
+- Deploy Production untuk `0976b61` berstatus `success`.
+- CI `main` dan E2E deployed untuk `0976b61` hijau.
+
+### 7.1 Kecepatan donasi
+
+| PR | Merge | Sebelum | Sesudah |
+|---|---|---|---|
+| #302 | 9 Des 11:34 | Confirm mengecek status transaksi sekali per detik. `TRY_AGAIN_LATER` jatuh ke penantian 30 detik lalu "status unknown". | Status dicek tiap 300 ms dengan batas waktu 30 detik. Saat `TRY_AGAIN_LATER`, envelope yang sama persis dikirim ulang maksimal 3 kali, tanpa tanda tangan ulang. Berlaku untuk semua write. |
+| #304 | 9 Des 11:52 | Prepare donasi USDC membaca donasi pending, saldo, dan simulasi satu per satu. | Ketiganya dimulai bersamaan. Urutan pesan error tetap, dan intent tetap dibuat paling akhir. |
+| #303 | 9 Des 12:00 | Thank you menunggu tiga Server Action berurutan setelah Confirm, dan tombol aktif lagi sebelum layar berikutnya muncul. | Thank you langsung tampil dari receipt Confirm. Tombol tetap sibuk sampai pindah layar. |
+| #308 | 9 Des 18:22 | Setelah Confirm, Review tetap tampil dengan "Confirming…" (seperti source). | Layar Sending (sama dengan Send) tampil, lalu Thank you terbuka di tempat. Ini keputusan owner D1 opsi A, menyimpang dari source, dan sudah tercatat di plan. |
+| #309 | 9 Des 18:48 | Cek floor sponsor membaca Horizon dengan koneksi dingin sebelum setiap write bersponsor. | Akun sponsor dibaca live lewat RPC. Base reserve disimpan 1 jam per instance. Rumus dan batas sponsor tidak berubah. |
+| #310 | 9 Des 19:16 | Activity setelah write menunggu server. | Activity dibaca ulang di latar, dan disimpan di perangkat hanya bila sudah memuat hash yang baru dikonfirmasi. |
+| #312 | 9 Des 21:41 | Review donasi butuh 3,6 sampai 4,3 detik karena di-render ulang di server. | Review terbuka di tempat. Back tetap membatalkan intent. |
+
+Hasil ukur sesudah #302 sampai #304 ada di [komentar PR #303](https://github.com/Ariqhermawan/salapi/pull/303):
+
+- **Membaik:**
+  - Confirm menjawab 0,64 sampai 0,99 detik setelah ledger tertutup.
+  - Langkah dari simpan operasi ke reservasi sponsor turun dari 1,86 sampai 1,93 detik menjadi 1,13 sampai 1,24 detik.
+  - Thank you tampil 0,01 detik setelah layar dipasang.
+- **Belum membaik:** Prepare masih 2,3 sampai 2,5 detik dan belum terbukti lebih cepat.
+- **Transaksi uji:** pengukuran ini memakai transaksi Testnet sungguhan dari akun uji @sopranos, yaitu tiga donasi $1, satu Send $1, dan satu kontribusi Vault $1. Semuanya dibayar sponsor.
+
+### 7.2 Motion
+
+| PR | Merge | Sebelum | Sesudah |
+|---|---|---|---|
+| #305 | 9 Des 12:10 | Tombol sibuk tidak berputar, dan layar sukses muncul tanpa animasi. | Tombol sibuk menampilkan spinner dengan `aria-busy` dan tetap disabled. Layar sukses naik masuk seperti source. |
+| #311 | 9 Des 20:20 | Tap ke receipt Activity, Donate, Send, Vault, atau Notifications tidak memberi respons sampai server menjawab. | Layar itu langsung menggambar frame sendiri lewat `loading.tsx` di route group `send/(form)`, `vault/(home)`, dan `donate/[id]/(amount)`. Motion tap dan transisi sama dengan source. |
+| #322 | 10 Des 03:36 | Saldo Home dan "raised" berganti tanpa animasi, dan screen reader membacanya per digit. | Angka bergulir dengan `Money` yang sudah ada (bukan library number-flow), dan screen reader membaca angka utuh. |
+
+### 7.3 Thank you, struk, dan Activity
+
+| PR | Merge | Sebelum | Sesudah |
+|---|---|---|---|
+| #307 | 9 Des 17:02 | Thank you memakai centang kecil dan poster gambar. Tombol putih di bar aksi kaca nyaris tak terlihat. | Thank you mendapat lencana hijau beranimasi dan kartu hadiah HTML berisi foto cause, foto donor, dan foto organizer. Poster Share berukuran 9:16. Semua bar aksi yang dipin memakai `--sl-cta-fill` yang lebih gelap. Keputusan owner, tercatat di plan. |
+| #313 | 9 Des 22:17 | Struk, sukses Vault, dan Review harus di-scroll, dan "Donate anonymously" tidak menjelaskan efeknya. | Ketiganya muat satu layar di 390 × 844 dan 360 × 800. Teks anonim menjelaskan kedua keadaan dalam 4 bahasa. |
+| #315 | 9 Des 23:23 | Struk donasi berantakan, dan bagian cause tidak punya persentase. | Struk memakai kartu Review: From, To, satu kartu pembagian (organizer, Vault, platform) beserta %, dan "Cause receives" beserta %. |
+| #317 | 10 Des 00:40 | Struk donasi masih memakai kartu lama. | Struk donasi memakai kartu biru seperti kartu saldo Home: centang beranimasi sekali, From → To, dan tombol info di tiap bagian. |
+| #318 | 10 Des 00:53 | Struk selain donasi memakai kartu lama, dan hijau di atas biru sulit dibaca di Dark. | Semua struk memakai kartu biru. Transfer berjudul Received atau Sent. |
+| #319 | 10 Des 01:14 | Welcome USDC menampilkan ikon hadiah sebagai pengirim. | Pengirimnya Salapi dengan logo Salapi, dan ikon hadiah menjadi ikon baris. |
+| #320 | 10 Des 03:13 | Kartu Activity memakai chevron dan tanpa gambar. | Layout B pilihan owner: doodle per jenis transaksi, foto cause untuk Donated, dan pihak lawan disebut (`to @x`, `for <cause>`). Panah struk 22 px, dan Vault memakai celengan. |
+| #314 | 9 Des 23:13 | Di iPad Safari, judul cause di Home terpotong ("Glov…") dan progress bar hilang. | Badan kartu dipaksa selebar kartu. Bug ini tidak bisa direproduksi di WebKit Playwright. |
+
+### 7.4 Landing dan "Try the App"
+
+| PR | Merge | Sebelum | Sesudah |
+|---|---|---|---|
+| #321 | 10 Des 03:26 | Di iPad, app tampil di dalam mockup iPhone. Di Android, app tampil di iframe di bawah bilah landing. | Layar sentuh (`pointer: coarse`) membuka `/app` layar penuh. Bingkai HP hanya untuk `(min-width:640px) and (pointer:fine)`. Tap sampai Home di Android turun dari 1.369 ms menjadi 234 ms. Rincian di [handoff-nya](2026-12-10-try-the-app.md). |
+
+### 7.5 Analytics
+
+| PR | Merge | Sebelum | Sesudah |
+|---|---|---|---|
+| #306 | 9 Des 16:31 | Parameter iklan terbuang sebelum sampai ke GA4 dan Meta, dan belum ada X Pixel. | Parameter `utm_*`, `gclid`, `fbclid`, dan `twclid` dipertahankan untuk GA4 dan Meta. X Pixel hanya aktif bila `NEXT_PUBLIC_X_PIXEL_ID` diisi di env. |
+
+### 7.6 Pilot Sprint 2 Week 3
+
+| PR | Merge | Isi | Keadaan |
+|---|---|---|---|
+| #316 | 10 Des 00:29 | Kontrak terpisah `contracts/sprint2-campaign` untuk USDC: rilis dana butuh 2 dari 3 persetujuan, dan refund mengembalikan seluruh kontribusi. Route terpisah `/sprint-2/settlement` dan migrasi `20261209123000_sprint2_settlement_receipts`. | Dicek 10 Des: route 404 di Production, dan migrasinya belum tercatat di Production. Kontrak belum di-deploy. Deploy menunggu persetujuan tertulis soal treasury, fee platform, dan batas. [`docs/instawards/sprint-2-week-3.md`](../instawards/sprint-2-week-3.md) mencatat pergantian aset dari XLM (SOW) ke USDC. |
+
+### 7.7 Perubahan dokumen di `main`
+
+- `docs/product/plan-v42.md` mendapat tiga baris keputusan owner 9 Des: Thank you dan bar aksi, layar tunggu Sending, serta struk/Review satu layar.
+- Aturan bingkai berdasarkan pointer dari #321 **belum** masuk plan.
+
+### 7.8 Yang masih terbuka dari PR-PR ini
+
+| Hal | Keadaan | Yang dibutuhkan |
+|---|---|---|
+| Perangkat nyata | iPad Safari (#314, #321), iPad dengan trackpad, dan safe area iPhone (#317) baru dicek lewat emulasi. | Owner mengecek di iPad dan HP sendiri. |
+| Struk, Activity, dan roll saldo dengan akun sungguhan | #315 sampai #320 dan #322 butuh akun yang login dengan transaksi baru. | Dicek owner, atau di browser pane dengan akun uji. |
+| Prepare donasi | Masih 2,3 sampai 2,5 detik walau sudah paralel (#304). | Ukur waktu per fungsi sebelum mengklaim percepatan. |
+| Grup D2, D3, D4 dari brief donasi | Belum dikerjakan. Ketiganya mengubah pengaman sponsor, arti "ok", atau TTL. | Keputusan Ariq dulu. |
+| Plan v4.2 untuk #321 | Penyimpangan bingkai berdasarkan pointer baru tercatat di PR. | Tulis ke `plan-v42.md`. |
+| Lebar kolom app di iPad | Sekarang kolom 390 px di tengah, sama dengan source. | Keputusan owner. |
+| Play Store | Belum ada TWA, dan `/.well-known/assetlinks.json` masih 404. | Izin owner untuk rilis Android. |
+| Struk di layar kecil | Struk donasi masih bergulir 94 px di 375 × 667 (#313). | Follow-up kecil. |
+| Avatar organizer di struk | Belum tampil karena receipt tidak membawa identitas organizer (#315). | Perubahan server. |
+| Pilot Sprint 2 | Migrasi belum diterapkan dan kontrak belum di-deploy. | Persetujuan tertulis dan otoritas kontrak dari Ariq. |
+| Konversi iklan | Konversi X, Meta, dan GA end-to-end belum dicek (#306). | Cek dengan akun yang login setelah env X diisi. |
+| Aksesibilitas angka bergulir | VoiceOver dan TalkBack belum dites (#322). | Tes dengan perangkat nyata. |
+| E2E flaky | `e2e/market-prices.spec.ts:306` pernah gagal sekali di lokal saat paralel. | Selidiki bila muncul di CI. |
+| PR lama | #83 dan #99 menyentuh berkas yang sama dengan #321 dan #322. #261 konflik di `web/package.json`. | Gabungkan `main` dulu bila dihidupkan lagi. |
