@@ -17,8 +17,9 @@
  *   fresh, and then removes it (one attempt, one record). An answer for another state leaves the waiting record alone.
  *   Google receives the SHA-256 of the raw nonce, Supabase the raw value.
  * - A popup also leaves a one-time result {state, outcome, next, by, ts} (never the token) for the Sign in page. The
- *   window that finishes claims it first, so the post-login steps run once, and a Sign in tab that was reloaded while
- *   Google was in front still finishes from it. A session alone never counts as this attempt's success.
+ *   window that finishes claims it first (Sign in also marks the attempt taken, for a result that has not reached it
+ *   yet), so the post-login steps run once, and a Sign in tab that was reloaded while Google was in front still
+ *   finishes from it. A session alone never counts as this attempt's success.
  * - The ID token leaves the address bar and history before any app code runs (GOOGLE_RETURN_BOOT_SCRIPT), and goes
  *   only to signInWithIdToken: never stored, logged, posted to another window or sent anywhere else.
  */
@@ -37,6 +38,7 @@ export const GOOGLE_PENDING_MAX_AGE_MS = 15 * 60_000;
 export const GOOGLE_RESULT_KEY = "salapi.google-signin.result.v1";
 /** The popup closes (or is left) seconds after it writes the result: five minutes is ample and keeps it short-lived. */
 export const GOOGLE_RESULT_MAX_AGE_MS = 5 * 60_000;
+export const GOOGLE_TAKEN_KEY = "salapi.google-signin.taken.v1";
 export const GOOGLE_SIGNIN_CHANNEL = "salapi-google-signin";
 export const GOOGLE_POPUP_NAME = "salapi-google-signin";
 const GOOGLE_POPUP_FEATURES = "popup,width=480,height=640";
@@ -153,14 +155,32 @@ export function readGoogleResult(storage: KeyStore | null, now = Date.now()): Go
 }
 
 /**
+ * Sign in's note that it took the attempt over, written as it acts on the popup's signal. The signal can reach Sign in
+ * before the popup's result does (the callback runs in another process, and WebKit carries localStorage between
+ * processes apart from BroadcastChannel), so Sign in's claim can find nothing and leave the result behind. This note
+ * still reaches the popup long before "Return to Salapi" can be pressed, and outlives Sign in moving on. Only the state
+ * and the time, short-lived like the result; the next attempt's note replaces it.
+ */
+function markGoogleResultTaken(storage: KeyStore | null, state: string, now: number) {
+  try { storage?.setItem(GOOGLE_TAKEN_KEY, JSON.stringify({ state, ts: now })); } catch { /* Blocked storage: no result to hand over either. */ }
+}
+
+function takenBySignIn(storage: KeyStore | null, state: string, now: number): boolean {
+  try {
+    const value = JSON.parse(storage?.getItem(GOOGLE_TAKEN_KEY) ?? "null") as Record<string, unknown> | null;
+    return value?.state === state && typeof value.ts === "number" && fresh(value.ts, now, GOOGLE_RESULT_MAX_AGE_MS);
+  } catch { return false; }
+}
+
+/**
  * Take the result for `state` (any state when null), so no other window acts on it. Whoever claims it finishes; a
- * popup that finds it already claimed knows the Sign in page took over.
+ * popup that finds it already claimed, or marked taken by Sign in, knows the Sign in page took over.
  */
 export function claimGoogleResult(storage: KeyStore | null, state: string | null, now = Date.now()): GoogleResult | null {
   const result = readGoogleResult(storage, now);
   if (!result || (state !== null && result.state !== state)) return null;
   remove(storage, GOOGLE_RESULT_KEY);
-  return result;
+  return takenBySignIn(storage, result.state, now) ? null : result;
 }
 
 /** The iOS home-screen app (or any installed display), where a popup would open in another storage context: full page. */
@@ -340,15 +360,21 @@ export function createGoogleOwnDomain(
     } catch { return false; }
   }
 
+  /** This window acts on the attempt: claim the popup's result, and mark it taken for a result not readable here yet. */
+  function takeOver(state: string) {
+    markGoogleResultTaken(storage, state, now());
+    claimGoogleResult(storage, state, now());
+  }
+
   /**
-   * The post-login steps for an attempt that signed in. The popup's result is claimed first, so a popup that cannot
+   * The post-login steps for an attempt that signed in. The popup's result is taken over first, so a popup that cannot
    * close leaves them to this window instead of running them again.
    */
   async function finish(attempt: { state: string; next: string; by: string | null }) {
     if (busy || disposed) return;
     current = null;
     busy = true;
-    claimGoogleResult(storage, attempt.state, now());
+    takeOver(attempt.state);
     handlers.onPhase("signing");
     try {
       if (!await handlers.hasSession()) throw new Error("No session after Google");
@@ -368,7 +394,7 @@ export function createGoogleOwnDomain(
     if (type === "done") { void finish(attempt); return; }
     // Closing Google or saying no is not an error; the popup says what happened.
     current = null;
-    claimGoogleResult(storage, attempt.state, now());
+    takeOver(attempt.state);
     if (type === "failed") handlers.onError();
   }
 
