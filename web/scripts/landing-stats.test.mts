@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
+import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const V2 = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -204,6 +204,16 @@ test("vault contributions add up exactly: no entry is zero, 200 wallets per read
   ] as const) await assert.rejects(sumVaultContributions(vault, one, answer([...entries])), Error, name);
 });
 
+test("a confirmed amount is added to a volume figure exactly, and only to a figure that is already a count", () => {
+  assert.equal(addVolumeUnits("675300000", 10000000n), "685300000");
+  assert.equal(addVolumeUnits("0", 1n), "1");
+  // Beyond 2^53: bigint, never a float.
+  assert.equal(addVolumeUnits("9007199254740993", 2n), "9007199254740995");
+  for (const current of [undefined, null, 675300000, "", "-1", "01", "1.5", "12a"]) assert.equal(addVolumeUnits(current, 1n), null, String(current));
+  assert.equal(addVolumeUnits("100", 0n), null);
+  assert.equal(addVolumeUnits("100", -5n), null);
+});
+
 test("a confirmed write counts the figures again after the response and hands them to open landings (owner, 11 Dec 2026)", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const server = read("../lib/server/landingStats.ts");
@@ -218,17 +228,25 @@ test("a confirmed write counts the figures again after the response and hands th
   assert.match(route, /supabaseConfigured\(\) \? \{ url: SUPABASE_URL\.replace\(\/\\\/\+\$\/, ""\), key: SUPABASE_ANON \}/);
   assert.doesNotMatch(route, /request|searchParams/);
   // Each write that changes a figure, only once the app has confirmed it.
+  // A confirmed gift, Vault contribution or USDC Send also carries its exact amount, added before the full count.
   const hooks: Array<[string, RegExp]> = [
-    ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(result\.hash\);/],
-    ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\);\n    return \{ ok: true as const, \.\.\.receipt/],
+    ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(\{ add: \{ kind: "send", from: payload\.sender, to: payload\.recipient, units: saved\.amount \}, sendHash: result\.hash \}\);/],
+    ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\{ add: \{ kind: "gift", contractId, unlisted: campaign\.unlisted === true, units: amount \} \}\);\n    return \{ ok: true as const, \.\.\.receipt/],
     ["../app/cause-v2-actions.ts", /if \(receipt\.action === "donate" \|\| receipt\.action === "refund"\) refreshLandingStatsAfter\(\);/],
-    ["../app/disaster-v4-actions.ts", /if \(sent\.ok\) \{\n    refreshLandingStatsAfter\(\);/],
+    ["../app/disaster-v4-actions.ts", /if \(sent\.ok\) \{\n    refreshLandingStatsAfter\(\{ add: \{ kind: "vault", contractId: id, units: amount \} \}\);/],
     ["../app/cause-v1-actions.ts", /refreshLandingStatsAfter\(\);\n  return \{ ok: true as const, campaignId,/],
     ["../lib/server/post-login.ts", /if \(isNewAccount\(account\)\) refreshLandingStatsAfter\(\);/],
   ];
   for (const [file, hook] of hooks) assert.match(read(file), hook, file);
-  // A gift, a refund (and either reconciled late), and a pause, unlist or end (confirmed or reconciled late).
-  assert.equal(read("../app/cause-v2-actions.ts").match(/refreshLandingStatsAfter\(\)/g)?.length, 5);
+  // A refund (and a gift or refund reconciled late), and a pause, unlist or end (confirmed or reconciled late).
+  assert.equal(read("../app/cause-v2-actions.ts").match(/refreshLandingStatsAfter\(\)/g)?.length, 4);
+  // The amount goes first, only into a figure the full count counts too, and never stops the full count.
+  assert.match(server, /if \(add\) await addToVolume\(add\)\.catch\(\(\) => \{\}\);\n  if \(sendHash\) await horizonHas\(sendHash\);/);
+  assert.match(server, /return vault\?\.asset === "USDC" && vault\.contractId === add\.contractId \? "vaultUsdcUnits" : null;/);
+  assert.match(server, /return deployment\?\.asset === "USDC" && causeDeploymentListed\(deployment\) && !add\.unlisted \? "raisedUsdcUnits" : null;/);
+  assert.match(server, /if \(!usdcListedPublicly\(\)\) return null;/);
+  assert.match(server, /if \(add\.to === add\.from\) return;\n    const recipient = await admin\.from\("wallets"\)\.select\("public_key"\)\.eq\("public_key", add\.to\)\.limit\(1\);\n    if \(recipient\.error \|\| !recipient\.data\?\.length\) return;/);
+  assert.match(server, /rpc\("publish_landing_stats", \{ p_stats: \{ \[field\]: next \}, p_as_of: new Date\(\)\.toISOString\(\) \}\)/);
   assert.match(read("../app/cause-v2-actions.ts"), /hash, "confirmed", receipt\);\n    \/\/ Pausing, unlisting or ending a cause[^\n]*\n    refreshLandingStatsAfter\(\);/);
   // A count that read nothing never replaces a good one.
   assert.match(server, /if \(Object\.values\(\(await value\)\.stats\)\.every\(figure => figure === null\) && previous\) cached = previous;/);

@@ -36,6 +36,12 @@ export type LandingDonation = { contractId: string; campaignId: string; wallet: 
 const STROOPS = /^(?:0|[1-9]\d{0,38})$/;
 const WALLET = /^G[A-Z2-7]{55}$/;
 
+/** A volume figure plus an amount the app just confirmed, or null when the figure is not a count yet (the full count
+ *  right after sets it). Units are exact (7 decimals), never floats. */
+export function addVolumeUnits(current: unknown, units: bigint): string | null {
+  return typeof current === "string" && STROOPS.test(current) && units > 0n ? (BigInt(current) + units).toString() : null;
+}
+
 /** Count the public causes. Throws on a malformed row so a bad read never turns into a wrong figure. */
 export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<LandingStats, "donors" | "signups"> & { causeDonorFloor: number } {
   const keys = new Set<string>();

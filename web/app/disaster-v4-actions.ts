@@ -185,7 +185,7 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   const sent = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
     { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
   if (sent.ok) {
-    refreshLandingStatsAfter();
+    refreshLandingStatsAfter({ add: { kind: "vault", contractId: id, units: amount } });
     return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd };
   }
   if (sent.pending) return { ok: false as const, pending: true as const, hash: sent.hash, link: txLink(sent.hash), error: sent.error };
