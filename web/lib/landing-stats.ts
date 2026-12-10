@@ -1,3 +1,6 @@
+import { Address, xdr } from "@stellar/stellar-sdk";
+import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./wallet-activity.ts";
+
 /** The landing hero's four figures, counted from Stellar Testnet (owner decision, 2 Dec 2026: real Testnet counts
  *  replace the sample figures, and the "Sample figures" note goes). A figure with no reliable source is null, and the
  *  landing leaves it out rather than show a stand-in. */
@@ -11,6 +14,9 @@ export type LandingStats = {
   /** Once the phase is `default` (owner decision, 7 Dec 2026: no XLM figure after the flip), the landing's raised figure
    *  is the Testnet USDC donated to the listed USDC causes, in seven-decimal units, exact dollars. Absent before. */
   raisedUsdcUnits?: string | null;
+  /** Beside the USDC figure only: the Testnet USDC Salapi users sent one another (Send and organizer tips), confirmed
+   *  on-chain, in seven-decimal units. Null when it could not be read in full; the landing then shows donations alone. */
+  sentUsdcUnits?: string | null;
   /** Distinct donor wallets: confirmed Salapi donations to those causes, never fewer than one cause's own count. */
   donors: number | null;
 };
@@ -54,4 +60,35 @@ export function countLandingDonors(causes: LandingStatsCause[], donations: Landi
     if (WALLET.test(donation.wallet) && visible.has(`${donation.contractId}:${donation.campaignId}`)) wallets.add(donation.wallet);
   }
   return Math.max(wallets.size, causeDonorFloor);
+}
+
+// Owner decision (10 Dec 2026, landing q1): the landing's amount also counts user-to-user USDC Sends confirmed on
+// Stellar Testnet, never the sign-up grant, a referral reward, a payout, refund or withdrawal, XLM or a sponsor's fee.
+// Only a direct USDC SAC `transfer` qualifies (that is all Send and an organizer tip sign): a donation calls its cause
+// contract, a withdrawal is a classic payment, a grant or referral comes from the treasury, which is no Salapi wallet.
+const SEND_CONTRACT = new Address(USDC_TESTNET_SAC).toScVal().toXDR("base64");
+const SEND_METHOD = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
+
+/** The exact USDC units `sender` sent to other Salapi wallets in these Horizon `/payments` records. Throws on a record
+ *  it cannot read, so a partial read never becomes a figure. */
+export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWallets: ReadonlySet<string>): bigint {
+  let total = 0n;
+  for (const record of records) {
+    if (!record || typeof record !== "object") throw new Error("Invalid payment record.");
+    const raw = record as Record<string, unknown>;
+    if (raw.transaction_successful === false) continue;
+    if (raw.transaction_successful !== true) throw new Error("Unconfirmed payment record.");
+    if (raw.type !== "invoke_host_function") continue;
+    const [contract, method] = Array.isArray(raw.parameters) ? raw.parameters as Array<Record<string, unknown> | null> : [];
+    if (contract?.type !== "Address" || contract.value !== SEND_CONTRACT || method?.type !== "Sym" || method.value !== SEND_METHOD) continue;
+    const changes = raw.asset_balance_changes;
+    if (!Array.isArray(changes) || changes.length !== 1) throw new Error("Unexpected USDC transfer record.");
+    const change = changes[0] as Record<string, unknown> | null;
+    if (change?.type !== "transfer" || change.asset_code !== "USDC" || change.asset_issuer !== USDC_TESTNET_ISSUER) continue;
+    if (change.from !== sender || change.to === sender || typeof change.to !== "string" || !salapiWallets.has(change.to)) continue;
+    const units = activityXlmToStroops(change.amount);
+    if (!units) throw new Error("Invalid USDC amount.");
+    total += BigInt(units);
+  }
+  return total;
 }

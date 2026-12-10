@@ -9,6 +9,7 @@ import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } f
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
+import { catalogFreshQuery } from "@/lib/catalog-fresh";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
@@ -120,7 +121,8 @@ async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey): Promise
   let offset = 0;
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, {
+    // After this tab's own donation, past the warm copies (lib/catalog-fresh.ts).
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse${catalogFreshQuery()}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal,
       headers: { Accept: "application/json" },
     });

@@ -99,6 +99,9 @@
         <a class="lp-tab" href="/landing" data-tab="hero" data-copy="tabHome" aria-current="page">Home</a>
         <a class="lp-tab" href="/landing?view=app" data-tab="app" data-copy="tabApp">Try the App</a>
       </nav>
+      <!-- Powered by Stellar stands at the bar's left on the hero from 768 px (owner, 10 Dec 2026), leaving the badge row to
+           the two awards; narrower it stays in the badge row (a tablet under 768) or at the foot (a phone). -->
+      <span class="lp-bar-powered"><span data-copy="poweredBy">Powered by</span><img class="lp-stellar" src="/landing/assets/stellar.png" width="64" height="16" alt="Stellar" /></span>
       <!-- One switch for both pages: round flags on the hero, the chosen one a pill with its code (no globe, Ariq,
            10 Dec 2026); the phone page keeps its text codes (lp.css). -->
       <div class="lp-lang" role="group" aria-label="Language" data-copy-aria="language">
@@ -127,7 +130,8 @@
       <span>Salapi.</span>
     </a>
 
-    <!-- The hero: Ariq's variant B "Editorial", phone layout C (mockup landing-b.html, 10 Dec 2026). -->
+    <!-- The hero: Ariq's variant B "Editorial", phone layout C (mockup landing-b.html, 10 Dec 2026), with the Stellar
+         Instawards badge beside AIBC's and a tablet in one column (owner, 10 Dec 2026). -->
     <section class="lp" aria-label="Salapi">
       <header class="lp-top">
         <div class="lp-brand">
@@ -137,14 +141,13 @@
         </div>
         <div class="lp-chips">
           <a class="lp-chip lp-award" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer" aria-label="AIBC Manila 2026 Finalist, opens aibc.world in a new tab" data-copy-aria="awardLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="awardBefore"></span><b>AIBC</b><span data-copy="awardAfter"> Manila 2026 Finalist</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a>
-          <span class="lp-chip lp-powered"><span data-copy="poweredBy">Powered by</span><img class="lp-stellar" src="/landing/assets/stellar.png" width="64" height="16" alt="Stellar" /></span>
-          <a class="lp-chip lp-docs" href="/landing?view=app#/docs" data-leave><span data-copy="docs">Docs</span><svg width="14" height="14" aria-hidden="true"><use href="#lp-arrow" /></svg></a>
+          <a class="lp-chip lp-award lp-insta" href="https://x.com/salapiapp/status/2124381294864056560" target="_blank" rel="noopener noreferrer" aria-label="Stellar Instawards $10K Winner, opens x.com in a new tab" data-copy-aria="instaLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="instaBefore"></span><b>Stellar</b><span data-copy="instaAfter"> Instawards $10K Winner</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a>
         </div>
       </header>
 
       <span class="lp-space lp-space-top" aria-hidden="true"></span>
       <div class="lp-copy">
-        <a class="lp-chip lp-award lp-eyebrow" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer" aria-label="AIBC Manila 2026 Finalist, opens aibc.world in a new tab" data-copy-aria="awardLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="awardBefore"></span><b>AIBC</b><span data-copy="awardAfter"> Manila 2026 Finalist</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a>
+        <div class="lp-eyebrow"><a class="lp-chip lp-award" href="https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/" target="_blank" rel="noopener noreferrer" aria-label="AIBC Manila 2026 Finalist, opens aibc.world in a new tab" data-copy-aria="awardLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><span data-copy="awardShortBefore"></span><b>AIBC</b><span data-copy="awardShortAfter"> 2026 Finalist</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a><a class="lp-chip lp-award lp-insta" href="https://x.com/salapiapp/status/2124381294864056560" target="_blank" rel="noopener noreferrer" aria-label="Stellar Instawards $10K Winner, opens x.com in a new tab" data-copy-aria="instaLink"><svg class="lp-padi" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg><span><b>Stellar</b><span data-copy="instaShortAfter"> Instawards $10K</span></span><svg class="lp-padi lp-padi-r" width="14" height="26" fill="currentColor" aria-hidden="true"><use href="#lp-padi" /></svg></a></div>
         <h1 class="lp-title"><span class="lp-dim" data-copy="headDim1">Community</span> <span data-copy="headRest1">giving,</span><br /><span class="lp-dim" data-copy="headDim2">traced</span> <span data-copy="headRest2">on-chain.</span></h1>
         <p class="lp-lead"><b data-copy="lead1">Fund local causes and see every donation on the Stellar ledger.</b><span data-copy="lead2">Send USDC to friends with just an @username.</span></p>
       </div>

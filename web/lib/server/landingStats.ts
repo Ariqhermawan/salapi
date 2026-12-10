@@ -1,7 +1,7 @@
 import "server-only";
 
 import { isLocalPreview } from "@/lib/local-preview";
-import { countLandingDonors, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { countLandingDonors, sumSalapiUsdcSends, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
 import { causeDeploymentListed, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
@@ -13,7 +13,14 @@ const FRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 const MAX_PAGES = 50;
 const MAX_DONATIONS = 10_000;
+const MAX_WALLETS = 50_000;
+const MAX_SEND_REVIEWS = 50_000;
+const HORIZON = "https://horizon-testnet.stellar.org";
+const PAYMENTS_PAGE = 200;
+const MAX_PAYMENT_PAGES = 50;
+const SENDER_READS_AT_ONCE = 5;
 const OPERATION_TABLES = ["cause_campaign_v1_operations", "cause_campaign_v2_operations"] as const;
+const WALLET = /^G[A-Z2-7]{55}$/;
 const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null, donors: null };
 
 let cached: { expires: number; value: Promise<LandingStats> } | null = null;
@@ -77,15 +84,76 @@ async function readConfirmedDonations(): Promise<LandingDonation[] | null> {
   } catch { return null; }
 }
 
+/** One wallet's whole confirmed payment history from Horizon, oldest first. Throws unless it is read to its end. */
+async function readPayments(wallet: string): Promise<unknown[]> {
+  const records: unknown[] = [];
+  let cursor = "";
+  for (let page = 0; page < MAX_PAYMENT_PAGES; page += 1) {
+    const url = new URL(`/accounts/${wallet}/payments`, HORIZON);
+    url.searchParams.set("order", "asc");
+    url.searchParams.set("limit", String(PAYMENTS_PAGE));
+    url.searchParams.set("include_failed", "false");
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000), headers: { Accept: "application/json" } });
+    // A wallet Horizon has never seen sent nothing.
+    if (response.status === 404 && page === 0) return records;
+    if (!response.ok) throw new Error("Payments unavailable.");
+    const body = await response.json() as { _embedded?: { records?: unknown } };
+    const batch = body?._embedded?.records;
+    if (!Array.isArray(batch) || batch.length > PAYMENTS_PAGE) throw new Error("Invalid payments page.");
+    records.push(...batch);
+    if (batch.length < PAYMENTS_PAGE) return records;
+    const next = (batch.at(-1) as { paging_token?: unknown } | undefined)?.paging_token;
+    if (typeof next !== "string" || !/^\d{1,20}$/.test(next) || next === cursor) throw new Error("Payments cursor did not advance.");
+    cursor = next;
+  }
+  throw new Error("Payment history is too long to count.");
+}
+
+/** User-to-user USDC Sends confirmed on Stellar Testnet, in exact units (owner decision, 10 Dec 2026). Every wallet that
+ *  ever confirmed a USDC Send review is read from the chain, and only its direct USDC transfers to another Salapi wallet
+ *  count. Null when any part cannot be read in full. */
+async function readConfirmedUsdcSends(): Promise<string | null> {
+  if (!supabaseAdminConfigured()) return null;
+  try {
+    const admin = createSupabaseAdmin();
+    const [wallets, reviews] = await Promise.all([
+      admin.from("wallets").select("public_key").limit(MAX_WALLETS),
+      admin.from("wallet_confirmation_intents").select("wallet_address").eq("action", "username_send")
+        .eq("payload->>asset", "USDC").not("consumed_at", "is", null).limit(MAX_SEND_REVIEWS),
+    ]);
+    if (wallets.error || reviews.error || !Array.isArray(wallets.data) || !Array.isArray(reviews.data)
+      || wallets.data.length >= MAX_WALLETS || reviews.data.length >= MAX_SEND_REVIEWS) return null;
+    const salapi = new Set<string>();
+    for (const row of wallets.data as Array<Record<string, unknown>>) {
+      if (typeof row.public_key !== "string" || !WALLET.test(row.public_key)) return null;
+      salapi.add(row.public_key);
+    }
+    const senders = [...new Set((reviews.data as Array<Record<string, unknown>>).map(row => row.wallet_address))]
+      .filter((wallet): wallet is string => typeof wallet === "string" && salapi.has(wallet));
+    let total = 0n;
+    // ponytail: a few senders today; past ~200 senders, keep a Send record at Confirm instead of reading every history.
+    for (let start = 0; start < senders.length; start += SENDER_READS_AT_ONCE) {
+      const sums = await Promise.all(senders.slice(start, start + SENDER_READS_AT_ONCE)
+        .map(async sender => sumSalapiUsdcSends(await readPayments(sender), sender, salapi)));
+      for (const sum of sums) total += sum;
+    }
+    return total.toString();
+  } catch { return null; }
+}
+
 async function computeLandingStats(): Promise<LandingStats> {
-  const [causes, donations] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations()]);
+  // The Sends count only beside the USDC figure, so they are read only once the phase is `default` [C8].
+  const usdc = usdcListedPublicly();
+  const [causes, donations, sent] = await Promise.all([readPublicCauses().catch(() => null), readConfirmedDonations(),
+    usdc ? readConfirmedUsdcSends() : null]);
   if (!causes) return NONE;
   const summary = summarizeLandingCauses(causes);
   const donors = donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null;
   // Owner decision (7 Dec 2026): once the phase is `default` no figure is in XLM. The raised figure is then the USDC the
   // listed USDC causes raised, exact; the earlier XLM gifts are not converted into it. Phase only [C8].
-  if (usdcListedPublicly())
-    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", donors };
+  if (usdc)
+    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, donors };
   return {
     organizers: summary.organizers,
     causes: summary.causes,
@@ -101,7 +169,7 @@ export async function readLandingStats(now = Date.now()): Promise<LandingStats |
     const value = computeLandingStats().catch(() => NONE);
     cached = { expires: now + FRESH_MS, value };
     void value.then(stats => {
-      if (cached?.value === value && stats.causes === null) cached.expires = now + RETRY_MS;
+      if (cached?.value === value && (stats.causes === null || stats.sentUsdcUnits === null)) cached.expires = now + RETRY_MS;
     });
   }
   return cached.value;

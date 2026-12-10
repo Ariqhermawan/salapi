@@ -2,14 +2,17 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
 // sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
-// at today's real size and at a larger one, so the check does not wait on Production data.
+// at today's real size and at a larger one, so the check does not wait on Production data. Both count the Sends too, so
+// the longer "Donation & send volume" label is the one that has to fit.
 const FIGURES = {
-  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", raisedStroops: null, donors: 6 },
-  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "123450000000", raisedStroops: null, donors: 12345 },
+  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", raisedStroops: null, donors: 6 },
+  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "100000000000", sentUsdcUnits: "23450000000", raisedStroops: null, donors: 12345 },
 };
 const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
 // Narrower phones: the bar must still fit one row (no sideways scroll), with room to spare for other fonts.
 const NARROW = [320, 340] as const;
+// Tablets in portrait (iPad Mini, iPad, iPad Air, iPad Pro 11): one column with no phone (owner, 10 Dec 2026).
+const TABLETS = [[768, 1024], [810, 1080], [820, 1180], [834, 1194]] as const;
 const COMPUTERS = [[1024, 700], [1180, 820], [1280, 760], [1440, 900]] as const;
 
 async function openHero(page: Page, language: string, figures: object) {
@@ -34,12 +37,17 @@ async function expectOneScreen(page: Page) {
   expect(fit).toEqual({ scroll: [0, 0], outside: 0 });
 }
 
-// The tabs and the switch keep 8 px between them and from the window's edge: CI's fonts are a little wider than Windows'.
+// The tabs and the switch keep 8 px between them and from the window's edge, and Powered by Stellar (in the bar from
+// 768 px) 16 px from the tabs: CI's fonts are a little wider than Windows'.
 async function expectBarFits(page: Page) {
   const bar = await page.evaluate(() => {
     const tabs = document.querySelector(".lp-tabs")!.getBoundingClientRect();
     const lang = document.querySelector(".lp-lang")!.getBoundingClientRect();
-    return { across: document.documentElement.scrollWidth - innerWidth, roomy: lang.left - tabs.right >= 8 && innerWidth - lang.right >= 8 };
+    const powered = document.querySelector(".lp-bar-powered")!.getBoundingClientRect();
+    return {
+      across: document.documentElement.scrollWidth - innerWidth,
+      roomy: lang.left - tabs.right >= 8 && innerWidth - lang.right >= 8 && (powered.width === 0 || tabs.left - powered.right >= 16),
+    };
   });
   expect(bar).toEqual({ across: 0, roomy: true });
 }
@@ -67,6 +75,19 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
           });
         }
       });
+      test.describe("tablets", () => {
+        test.use({ isMobile: false, hasTouch: true });
+        for (const [width, height] of TABLETS) {
+          test(`${width} x ${height} is one column on one screen, with no phone`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openHero(page, language, figures);
+            await expectOneScreen(page);
+            await expectBarFits(page);
+            await expect(page.locator(".device-slot")).toBeHidden();
+            await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
+          });
+        }
+      });
       test.describe("computers", () => {
         test.use({ isMobile: false, hasTouch: false });
         for (const [width, height] of COMPUTERS) {
@@ -74,6 +95,7 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
             await page.setViewportSize({ width, height });
             await openHero(page, language, figures);
             await expectOneScreen(page);
+            await expectBarFits(page);
           });
         }
       });
@@ -84,18 +106,30 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
 test.describe("links", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
 
-  test("the AIBC badge opens the finalists' news in a new tab and the cards open the app's screens", async ({ page }) => {
+  test("the award badges open their news in a new tab and the cards open the app's screens", async ({ page }) => {
     await openHero(page, "en", FIGURES.today);
-    const award = page.locator(".lp-chips .lp-award");
+    const award = page.locator(".lp-chips .lp-award:not(.lp-insta)");
     await expect(award).toHaveAttribute("href", "https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/");
     await expect(award).toHaveAttribute("target", "_blank");
     await expect(award).toHaveAttribute("rel", "noopener noreferrer");
+    // Owner, 10 Dec 2026: the Stellar Instawards badge stands beside AIBC's and opens the announcement on X.
+    const insta = page.getByRole("link", { name: "Stellar Instawards $10K Winner, opens x.com in a new tab", exact: true });
+    await expect(insta).toHaveAttribute("href", "https://x.com/salapiapp/status/2124381294864056560");
+    await expect(insta).toHaveAttribute("target", "_blank");
+    await expect(insta).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(insta).toHaveText(/Stellar\s*Instawards \$10K Winner/);
+    // Powered by Stellar moves to the bar, over the panel's left edge.
+    const powered = await page.evaluate(() => [
+      document.querySelector(".lp-bar-powered")!.getBoundingClientRect().left,
+      document.querySelector(".lp-name")!.getBoundingClientRect().left,
+    ]);
+    expect(Math.abs(powered[0] - powered[1])).toBeLessThanOrEqual(1);
     const cards = page.getByRole("navigation", { name: "Try Salapi", exact: true });
     await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/landing?view=app#/causes");
     await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
-    await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Total raised");
-    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$39.53");
+    await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
+    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$61.11");
     await expect(page.locator(".lp-unit")).toBeVisible();
     await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
   });

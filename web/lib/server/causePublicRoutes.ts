@@ -66,14 +66,23 @@ function featuredSnapshot(deployment: NonNullable<ReturnType<typeof causeDeploym
   return read;
 }
 
-/** `?offset=N[&scope=browse]`: one catalog page of the namespace, with its `role` and `listed` from the phase [C8]. */
+/** `&fresh=` as lib/catalog-fresh.ts writes it: the first 8 hex of the asking tab's own confirmed donation. */
+const FRESH = /^[a-f0-9]{8}$/;
+
+/**
+ * `?offset=N[&scope=browse][&fresh=<8 hex>]`: one catalog page of the namespace, with its `role` and `listed` from the
+ * phase [C8]. `fresh` (owner decision 4, 10 Dec 2026) reads the page past both warm copies and keeps it on neither, so
+ * the tab that just donated sees the new total; every other visitor keeps the warm copy.
+ */
 export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   const query = new URL(request.url).searchParams;
   const offsetText = query.get("offset") ?? "0";
   const offset = Number(offsetText);
   const scope = query.get("scope");
-  if ([...query.keys()].some(name => name !== "offset" && name !== "scope") || query.getAll("offset").length > 1
+  const fresh = query.get("fresh");
+  if ([...query.keys()].some(name => name !== "offset" && name !== "scope" && name !== "fresh") || query.getAll("offset").length > 1
     || query.getAll("scope").length > 1 || (scope !== null && scope !== "browse")
+    || query.getAll("fresh").length > 1 || (fresh !== null && !FRESH.test(fresh))
     || !/^(?:0|[1-9]\d{0,5})$/.test(offsetText) || !Number.isSafeInteger(offset)) {
     return Response.json({ ok: false, error: "Invalid Cause v2 catalog cursor." }, { status: 400, headers: noStore });
   }
@@ -88,6 +97,10 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   // An unlisted namespace reads nothing on Stellar: its page is empty, the same for every visitor.
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
+  if (fresh !== null) {
+    const result = await publicCauseV2Catalog(offset, scope === "browse", deployment!);
+    return Response.json(result.ok ? { ...result, ...listing } : result, { status: result.ok ? 200 : 503, headers: noStore });
+  }
   const result = await catalogSnapshot(deployment!)(offset, scope === "browse");
   return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: catalogEdge(noStore) })
     : Response.json(result, { status: 503, headers: noStore });
