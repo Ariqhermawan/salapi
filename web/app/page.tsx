@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
+import { keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { requireWalletState } from "@/lib/wallet-state";
 import {
-  openHomeCauses, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses,
+  homeTickerCauses, openHomeCauses, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses,
   type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations,
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -26,10 +27,14 @@ export default function Home() {
 
 type HomeWalletOverview = Awaited<ReturnType<typeof homeWalletOverview>>;
 type HomeCatalogState = HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
+/** The LIVE strip's donations with the ticker causes they were read for (ids joined by ","): a re-read catalog with the
+ *  same open causes keeps the strip, so it never drops out and comes back. */
+type HomeRecent = { ids: string; donations: HomeRecentDonations };
 /** Home's public sections as last drawn in this tab (the same for every visitor): a return to Home shows them at once
- *  and reads them again behind. Kept in memory only, never storage. */
-const lastPublic: { catalog: HomeCatalogState | null; recent: { catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null;
-  vault: HomeVaultFigure | null } = { catalog: null, recent: null, vault: null };
+ *  and reads them again behind. */
+const lastPublic: { catalog: HomeCatalogState | null; recent: HomeRecent | null; vault: HomeVaultFigure | null } =
+  { catalog: null, recent: null, vault: null };
+
 /** The wallet card's last verified answer for this tab's account (lib/ui/private-cache.ts), or null. */
 function keptWallet(owner: string | null) {
   const kept = readCached<HomeWalletOverview>(owner, PRIVATE_KEYS.homeWallet)?.value;
@@ -59,8 +64,8 @@ function LiveHome() {
   const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(lastPublic.vault);
   const [vaultLoading, setVaultLoading] = useState(!lastPublic.vault);
   const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? { status: "loading", causes: [], now: "0" });
-  // The LIVE strip's donations, kept with the catalog they were read for, so a reloaded catalog never shows old ones.
-  const [recent, setRecent] = useState<{ catalog: HomeCauseCatalog; donations: HomeRecentDonations } | null>(lastPublic.recent);
+  // The LIVE strip's donations, kept with the causes they were read for, so a catalog with other causes never shows them.
+  const [recent, setRecent] = useState<HomeRecent | null>(lastPublic.recent);
   const walletRequest = useRef(0);
   const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
@@ -78,6 +83,18 @@ function LiveHome() {
     // Before the first paint: the kept name, or an empty greeting row (never "Welcome to Salapi" for a signed-in account).
     setHandle(keptHandle(owner));
   }, [initialWallet]);
+
+  // The public sections this device last read (under ten minutes old) before the first paint, when this tab has none.
+  useLayoutEffect(() => {
+    if (lastPublic.catalog && lastPublic.recent && lastPublic.vault) return;
+    const copy = readPublicCopy();
+    if (!lastPublic.catalog && copy.catalog) { lastPublic.catalog = copy.catalog.value; setCatalog(copy.catalog.value); }
+    if (!lastPublic.recent && copy.recent) {
+      lastPublic.recent = { ids: copy.recent.value.ids, donations: new Map(copy.recent.value.donations) };
+      setRecent(lastPublic.recent);
+    }
+    if (!lastPublic.vault && copy.vault) { lastPublic.vault = copy.vault.value; setVaultFigure(copy.vault.value); setVaultLoading(false); }
+  }, []);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the Vault tile (public GETs). None waits for another.
@@ -142,6 +159,7 @@ function LiveHome() {
         const same = drawn?.status === "ready" && JSON.stringify(drawn) === JSON.stringify(next);
         if (!same) lastPublic.catalog = next;
         setCatalog(current => same && current === drawn ? current : next);
+        keepPublicCopy("catalog", next);
       }
     } catch {
       if (!request.signal.aborted) setCatalog(current => current.status === "ready" ? current : { status: "unavailable", causes: [], now: "0" });
@@ -155,7 +173,7 @@ function LiveHome() {
     if (!lastPublic.vault) setVaultLoading(true);
     try {
       const figure = await readHomeVaultBalance(request.signal);
-      if (!request.signal.aborted) { lastPublic.vault = figure; setVaultFigure(figure); }
+      if (!request.signal.aborted) { lastPublic.vault = figure; setVaultFigure(figure); if (figure) keepPublicCopy("vault", figure); }
     } catch {
       if (!request.signal.aborted && !lastPublic.vault) setVaultFigure(null);
     } finally {
@@ -173,22 +191,23 @@ function LiveHome() {
     };
   }, [loadWallet, loadCatalog, loadVault]);
 
-  // The LIVE strip reads as soon as the picks are known: a public GET, so it runs beside the wallet card's Server Action
-  // instead of after it. A failed read leaves the strip out, as the prototype does with no donations.
+  // The LIVE strip reads as soon as the picks are known (from this device's copy, that is beside the catalog's own
+  // re-read): a public GET, so it runs beside the wallet card's Server Action instead of after it. A failed read leaves
+  // the strip out, as the prototype does with no donations; one the copy drew stays.
+  const tickerIds = catalog.status === "ready" ? homeTickerCauses(openHomeCauses(catalog)).map(cause => cause.id).join(",") : "";
   useEffect(() => {
-    if (catalog.status !== "ready") return;
-    const open = openHomeCauses(catalog);
-    if (!open.length) return;
+    if (!tickerIds) return;
     const request = new AbortController();
-    readHomeRecentDonations(open, request.signal)
+    readHomeRecentDonations(tickerIds.split(",").map(id => ({ id })), request.signal)
       .then(donations => {
         if (request.signal.aborted) return;
-        lastPublic.recent = { catalog, donations };
-        setRecent({ catalog, donations });
+        lastPublic.recent = { ids: tickerIds, donations };
+        setRecent(lastPublic.recent);
+        keepPublicCopy("recent", { ids: tickerIds, donations: [...donations] });
       })
       .catch(() => { /* No strip. */ });
     return () => { request.abort(); };
-  }, [catalog]);
+  }, [tickerIds]);
 
   // Once Home has settled, the first tap on Activity, Send or Receive is warmed: their private reads run now, in the
   // background, as plain GETs (never the Server Action queue). A guest reads nothing.
@@ -209,7 +228,7 @@ function LiveHome() {
     vaultExactLabel: vaultFigure?.asset === "USDC" ? formatUsdcList(vaultFigure.balance) : null,
     vaultLoading,
     catalog,
-    recentDonations: recent?.catalog === catalog ? recent.donations : null,
+    recentDonations: recent && recent.ids === tickerIds ? recent.donations : null,
     usdcSignInGrant,
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
