@@ -83,15 +83,21 @@ export type DigestStats = {
   volume: { totalUnits: string; previousUnits: string | null } | null;
   causes: number | null;
   donors: number | null;
+  /** Confirmed Cause gifts (v1, v2, v3) in the window, from Salapi's own donate records. USDC and XLM apart, never
+   *  converted; `split` is null when the accounts could not be read. */
+  donations: { count: number; donors: number; usdcUnits: string; xlmStroops: string; split: { real: number; team: number; other: number } | null } | null;
   gas: { availableStroops: string; paidStroops: string; paidTx: number; unlanded: number | null } | "missing" | "off" | null;
   grants: { paid24h: number; open: number; failed: number } | null;
   treasury: "readable" | "unreadable" | "not configured" | null;
   errors: { total: number; identities: number; top: string | null; topCount: number } | null;
   feedback: { total: number; byKind: Record<string, number> } | null;
+  /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
+  openFeedback: number | null;
   reports: { received: number; open: number } | null;
 };
 
 const NA = "belum tersedia";
+const FEEDBACK_URL = "https://admin.salapi.app/?section=feedback&amp;state=open";
 const num = (n: number) => n.toLocaleString("id-ID");
 
 /** USDC or XLM units (7 decimals) as "1.234,56", exact: BigInt, never a float. */
@@ -118,7 +124,7 @@ function attention(stats: DigestStats): string[] {
 
 export function formatDigest(stats: DigestStats, at: Date): string {
   const day = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(at);
-  const s = stats.signups, v = stats.volume, g = stats.gas, e = stats.errors, f = stats.feedback, r = stats.reports;
+  const s = stats.signups, v = stats.volume, d = stats.donations, g = stats.gas, e = stats.errors, f = stats.feedback, r = stats.reports;
   const delta = v && v.previousUnits !== null ? BigInt(v.totalUnits) - BigInt(v.previousUnits) : null;
   const feedbackKinds = f ? Object.entries(f.byKind).map(([kind, count]) => `${KIND_LABEL[kind] ?? escapeTelegram(kind)} ${num(count)}`).join(", ") : "";
   const lines: (string | null)[] = [
@@ -138,6 +144,10 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "<b>💸 VOLUME (donasi, Send, Disaster Vault)</b>",
     v ? `   Total: $${units(v.totalUnits)}${delta === null ? "" : ` · ${delta < 0n ? "-" : "+"}$${units(delta < 0n ? -delta : delta)} sejak digest sebelumnya`}` : `   Total: ${NA}`,
     `   Donatur: ${stats.donors ?? NA} · Cause: ${stats.causes ?? NA}`,
+    d ? `   Donasi ${stats.windowHours} jam: ${num(d.count)} donasi · $${units(d.usdcUnits)} USDC${BigInt(d.xlmStroops) > 0n ? ` · ${units(d.xlmStroops)} XLM` : ""} · ${num(d.donors)} donatur`
+      : `   Donasi ${stats.windowHours} jam: ${NA}`,
+    d?.count ? `   Dari akun: ${d.split ? `${num(d.split.real)} asli · ${num(d.split.team)} tim${d.split.other ? ` · ${num(d.split.other)} lain` : ""}` : NA}` : null,
+    "   Donasi: hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk.",
     "",
     "<b>⛽ GAS SPONSOR</b>",
     g === "off" ? "   Sponsor gas tidak aktif."
@@ -156,9 +166,10 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>💬 FEEDBACK & LAPORAN</b>",
     f ? `   Feedback baru: ${num(f.total)}${feedbackKinds ? ` (${feedbackKinds})` : ""}` : `   Feedback: ${NA}`,
+    `   Belum ditangani: ${stats.openFeedback === null ? NA : num(stats.openFeedback)}`,
     r ? `   Laporan cause baru: ${num(r.received)} · masih terbuka: ${num(r.open)}` : `   Laporan cause: ${NA}`,
     "",
-    "🔗 admin.salapi.app",
+    `🔗 admin.salapi.app · <a href="${FEEDBACK_URL}">Feedback belum ditangani</a>`,
   ];
   return lines.filter((line): line is string => line !== null).join("\n");
 }

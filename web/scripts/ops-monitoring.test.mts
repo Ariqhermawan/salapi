@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox, type AdminFeedbackRow } from "../lib/admin-feedback-view.ts";
 import { causeReportAlert, escapeTelegram, feedbackAlert, formatDigest, units, type DigestStats } from "../lib/ops-messages.ts";
 import { isNoise, parseClientError, safeUrl } from "../lib/client-errors.ts";
 
@@ -35,11 +38,13 @@ const FULL: DigestStats = {
   signups: { real: 3, team: 1, totalReal: 33, signedIn48h: 12 },
   volume: { totalUnits: "1802300000", previousUnits: "1522300000" },
   causes: 13, donors: 7,
+  donations: { count: 4, donors: 3, usdcUnits: "125000000", xlmStroops: "0", split: { real: 3, team: 1, other: 0 } },
   gas: { availableStroops: "1234500000", paidStroops: "123000", paidTx: 15, unlanded: 0 },
   grants: { paid24h: 2, open: 0, failed: 0 },
   treasury: "readable",
   errors: { total: 5, identities: 3, top: "TypeError: <x> is undefined", topCount: 3 },
   feedback: { total: 2, byKind: { bug: 1, suggestion: 1 } },
+  openFeedback: 5,
   reports: { received: 0, open: 1 },
 };
 
@@ -52,17 +57,19 @@ test("the digest states each figure, the change in volume since the last digest,
   assert.match(message, /Saldo di luar reserve: 123,45 XLM/);
   assert.match(message, /Dibayar: 0,0123 XLM · 15 transaksi/);
   assert.match(message, /Top: TypeError: &lt;x&gt; is undefined ×3/);
-  assert.match(message, /Feedback baru: 2 \(bug 1, saran\/rating 1\)/);
+  assert.match(message, /Feedback baru: 2 \(bug 1, saran\/rating 1\)\n   Belum ditangani: 5\n/);
+  assert.match(message, /🔗 admin\.salapi\.app · <a href="https:\/\/admin\.salapi\.app\/\?section=feedback&amp;state=open">Feedback belum ditangani<\/a>$/);
+  assert.match(formatDigest({ ...FULL, openFeedback: 0 }, AT), /Belum ditangani: 0\n/, "a read that found none is 0");
   assert.doesNotMatch(message, /🔴/);
   assert.doesNotMatch(message, /\n\n\n/);
 });
 
 test("data that could not be read is 'belum tersedia', never 0; problems lead the message", () => {
-  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, gas: null, grants: null,
-    treasury: null, errors: null, feedback: null, reports: null };
+  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grants: null,
+    treasury: null, errors: null, feedback: null, openFeedback: null, reports: null };
   const message = formatDigest(none, AT);
-  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Grant: belum tersedia",
-    "Treasury: belum tersedia", "Feedback: belum tersedia", "Laporan cause: belum tersedia"]) assert.ok(message.includes(line), line);
+  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Donasi 24 jam: belum tersedia", "Grant: belum tersedia",
+    "Treasury: belum tersedia", "Feedback: belum tersedia", "Belum ditangani: belum tersedia", "Laporan cause: belum tersedia"]) assert.ok(message.includes(line), line);
   assert.doesNotMatch(message, /: 0\b/);
   const bad = formatDigest({ ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
     volume: { totalUnits: "100000000", previousUnits: "150000000" } }, AT);
@@ -71,6 +78,22 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(bad, /🔴 Treasury USDC tidak terbaca/);
   assert.match(bad, /Total: \$10,00 · -\$5,00 sejak digest sebelumnya/);
   assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0 } }, AT), /🟢 Tidak ada error/);
+});
+
+test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadable account split", () => {
+  const usdc = formatDigest(FULL, AT);
+  assert.match(usdc, /Donasi 24 jam: 4 donasi · \$12,50 USDC · 3 donatur\n   Dari akun: 3 asli · 1 tim\n/);
+  assert.doesNotMatch(usdc, /Donasi 24 jam:[^\n]*XLM|lain/);
+  assert.match(usdc, /hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk/);
+  const mixed = formatDigest({ ...FULL, donations: { count: 6, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000",
+    split: { real: 4, team: 1, other: 1 } } }, AT);
+  assert.match(mixed, /Donasi 24 jam: 6 donasi · \$12,50 USDC · 3,50 XLM · 4 donatur/, "XLM on its own, never converted or added");
+  assert.match(mixed, /Dari akun: 4 asli · 1 tim · 1 lain/);
+  const zero = formatDigest({ ...FULL, donations: { count: 0, donors: 0, usdcUnits: "0", xlmStroops: "0", split: { real: 0, team: 0, other: 0 } } }, AT);
+  assert.match(zero, /Donasi 24 jam: 0 donasi · \$0,00 USDC · 0 donatur\n/, "a read that found none is 0");
+  assert.doesNotMatch(zero, /Dari akun/);
+  assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia/);
+  assert.match(formatDigest({ ...FULL, donations: null }, AT), /Donasi 24 jam: belum tersedia/);
 });
 
 test("amounts are exact seven-decimal integers, never floats", () => {
@@ -140,4 +163,122 @@ test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the 
   assert.match(digest, /accountSegment\(user\) === "real"/, "team, simulation, load test and QA accounts are not counted as real");
   assert.match(digest, /from\("monitoring_digests"\)\.insert/);
   assert.doesNotMatch(digest, /select\([^)]*email/);
+  // 24-hour gifts: confirmed donate records only, dated by confirmation, all-or-nothing, BigInt sums.
+  assert.match(digest, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)\.gte\("confirmed_at", since\)/);
+  assert.match(digest, /DONATION_TABLES = \["cause_campaign_v1_operations", "cause_campaign_v2_operations"\]/);
+  assert.match(digest, /data\.length >= ROWS\) throw/);
+  assert.match(digest, /causeDeploymentByContract\(row\.contract_id\)\?\.asset/);
+  assert.doesNotMatch(digest, /Number\(row\.amount_stroops|parseFloat/);
+});
+
+// Feedback handling (20261211090000_app_feedback_status.sql). The server module runs in a VM against a small table fake.
+const FEEDBACK_ID = "00000000-0000-4000-8000-0000000000f1";
+const REPORTER = "00000000-0000-4000-8000-000000000001";
+const ADMIN = "00000000-0000-4000-8000-0000000000aa";
+const PHOTO_PATH = `${REPORTER}/36/00000000-0000-4000-8000-0000000000e1.jpg`;
+
+function feedbackServer(options: { rows?: Record<string, unknown>[]; fail?: boolean; count?: number | null } = {}) {
+  const calls: { table: string; ops: unknown[][] }[] = [];
+  const builder = (table: string) => {
+    const ops: unknown[][] = [];
+    calls.push({ table, ops });
+    const result = () => {
+      if (options.fail) return { data: null, error: { message: "down" }, count: null };
+      if (ops.some(op => op[0] === "update")) return { data: { id: FEEDBACK_ID }, error: null };
+      if (table === "wallets") return { data: [{ user_id: REPORTER, username: "ana" }], error: null };
+      if (ops.some(op => op[0] === "select" && (op[2] as { head?: boolean } | undefined)?.head)) return { data: null, error: null, count: options.count ?? 0 };
+      return { data: options.rows ?? [], error: null };
+    };
+    const chain: Record<string, unknown> = {};
+    for (const name of ["select", "eq", "order", "range", "in", "abortSignal", "update"]) chain[name] = (...args: unknown[]) => { ops.push([name, ...args]); return chain; };
+    chain.maybeSingle = async () => result();
+    chain.then = (resolve: (value: unknown) => unknown) => resolve(result());
+    return chain;
+  };
+  const fake = { from: builder, storage: { from: () => ({ createSignedUrls: async (paths: string[]) => ({ error: null,
+    data: paths.map(path => ({ path, signedUrl: `/storage/v1/object/sign/campaign-report-evidence/${path}?token=t` })) }) }) } };
+  const exports = {} as Record<string, (...args: never[]) => Promise<unknown>>;
+  const code = ts.transpileModule(source("../lib/server/adminFeedback.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  runInNewContext(code, { exports, AbortSignal, Date, URL, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/lib/local-preview") return { isLocalPreview: false };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
+    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://db.example.supabase.co", supabaseAdminConfigured: () => true };
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return { calls, list: exports.listFeedbackForModerators as (input?: object) => Promise<{ ok: boolean; rows?: AdminFeedbackRow[]; more?: boolean }>,
+    set: exports.setFeedbackHandled as (input: object) => Promise<{ ok: boolean }>, count: exports.countOpenFeedback as () => Promise<number | null> };
+}
+
+test("feedback handling writes only status, handled_at and handled_by, for one valid id, and counts open rows", async () => {
+  const server = feedbackServer();
+  assert.deepEqual(JSON.parse(JSON.stringify(await server.set({ id: FEEDBACK_ID, handled: true, actorId: ADMIN }))), { ok: true });
+  const [handle] = server.calls;
+  const update = handle.ops.find(op => op[0] === "update")![1] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(update).sort(), ["handled_at", "handled_by", "status"]);
+  assert.equal(update.status, "handled");
+  assert.equal(update.handled_by, ADMIN);
+  assert.ok(handle.ops.some(op => op[0] === "eq" && op[1] === "id" && op[2] === FEEDBACK_ID));
+  await server.set({ id: FEEDBACK_ID, handled: false, actorId: ADMIN });
+  assert.deepEqual(JSON.parse(JSON.stringify(server.calls[1].ops.find(op => op[0] === "update")![1])), { status: "open", handled_at: null, handled_by: null });
+  for (const bad of [{ id: "nope", handled: true, actorId: ADMIN }, { id: FEEDBACK_ID, handled: "1", actorId: ADMIN }, { id: FEEDBACK_ID, handled: true, actorId: "x" }])
+    assert.equal((await server.set(bad)).ok, false);
+  assert.equal(server.calls.length, 2, "an invalid request reaches no table");
+  assert.equal(await feedbackServer({ count: 3 }).count(), 3);
+  assert.equal(await feedbackServer({ fail: true }).count(), null, "unreadable is null, never 0");
+  const counted = feedbackServer({ count: 3 });
+  await counted.count();
+  assert.ok(counted.calls[0].ops.some(op => op[0] === "eq" && op[1] === "status" && op[2] === "open"));
+});
+
+test("the feedback list joins usernames, signs only the reporter's own photo paths, and fails closed", async () => {
+  const row = { id: FEEDBACK_ID, user_id: REPORTER, kind: "campaign_report", category: "fraud", message: "Fake <b>photos</b>", campaign_id: "36",
+    evidence_paths: [PHOTO_PATH, "someone-else/36/x.jpg"], created_at: "2026-12-10T03:00:00Z", status: "open", handled_at: null };
+  const server = feedbackServer({ rows: [row] });
+  const result = await server.list({ state: "open" });
+  assert.ok(result.ok);
+  const [first] = result.rows!;
+  assert.equal(first.username, "ana");
+  assert.equal(first.photos[0], `https://db.example.supabase.co/storage/v1/object/sign/campaign-report-evidence/${PHOTO_PATH}?token=t`);
+  assert.equal(first.photos[1], null, "a path outside the reporter's folder is never signed");
+  assert.ok(server.calls[0].ops.some(op => op[0] === "eq" && op[1] === "status" && op[2] === "open"));
+  assert.equal((await feedbackServer({ fail: true }).list()).ok, false);
+});
+
+test("the feedback inbox escapes what users wrote and posts one id with the filter kept", () => {
+  const viewer = { viewerId: ADMIN, viewerEmail: "admin@example.com", appUrl: "https://salapi.app" };
+  const row: AdminFeedbackRow = { id: FEEDBACK_ID, userId: REPORTER, username: "a<b", kind: "campaign_report", category: "fraud",
+    message: "<script>alert(1)</script>", campaignId: "36", createdAt: "2026-12-10T03:00:00Z", status: "open", handledAt: null,
+    photos: ["https://db.example.supabase.co/storage/v1/object/sign/campaign-report-evidence/x.jpg?token=t&x=1", null] };
+  const page = String(renderFeedbackInbox(viewer, { rows: [row], filter: { state: "open" } }));
+  assert.doesNotMatch(page, /<script>/);
+  assert.match(page, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(page, /@a&lt;b/);
+  assert.match(page, /<form method="post" action="\/\?section=feedback&amp;state=open">/);
+  assert.match(page, /name="feedbackId" value="00000000-0000-4000-8000-0000000000f1"/);
+  assert.match(page, /name="handled" value="1">Tandai selesai</);
+  assert.match(page, /token=t&amp;x=1" target="_blank" rel="noopener noreferrer">Foto 1</);
+  assert.match(page, /Foto 2 tidak tersedia/);
+  const handled = String(renderFeedbackInbox(viewer, { rows: [{ ...row, status: "handled", handledAt: "2026-12-10T05:00:00Z" }] }));
+  assert.match(handled, /name="handled" value="0">Buka lagi</);
+  assert.match(String(renderFeedbackInbox(viewer, { error: true })), /Feedback tidak tersedia/);
+  assert.deepEqual(adminFeedbackFilter(new URLSearchParams("state=handled&offset=50")), { state: "handled", offset: 50 });
+  assert.deepEqual(adminFeedbackFilter(new URLSearchParams("state=x&offset=-1")), {});
+  assert.equal(adminFeedbackUrl({ state: "open", offset: 50 }, "updated"), "/?section=feedback&state=open&offset=50&notice=updated");
+});
+
+test("wiring: status is additive, server-only, and only an admin POST from the panel changes it", () => {
+  const migration = source("../supabase/migrations/20261211090000_app_feedback_status.sql");
+  assert.match(migration, /add column if not exists status text not null default 'open' check \(status in \('open', 'handled'\)\)/);
+  assert.match(migration, /grant update \(status, handled_at, handled_by\) on public\.app_feedback to service_role;/);
+  assert.doesNotMatch(migration, /\b(drop table|delete from|update public|truncate|to (anon|authenticated))\b/i, "additive, no client grant");
+  assert.doesNotMatch(source("../app/feedback-actions.ts"), /status/, "the submit path never writes a status");
+  const route = source("../app/admin/route.ts");
+  assert.match(route, /section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback"/);
+  assert.match(route, /setFeedbackHandled\(\{ id: ids\[0\], handled: handled\[0\] === "1", actorId: access\.userId \}\)/);
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.ok(post.indexOf('if (access.status !== "admin")') < post.indexOf("setFeedbackHandled("), "the admin gate runs first");
+  assert.ok(post.indexOf("origin !== requestUrl.origin") < post.indexOf("setFeedbackHandled("), "same-origin form posts only");
+  assert.match(source("../lib/admin-view.ts"), /<a href="\/\?section=feedback&amp;state=open">Feedback<\/a>/);
+  assert.match(source("../lib/server/dailyDigest.ts"), /settle\(\(\) => countOpenFeedback\(\)\)/);
 });
