@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import MediaImage from "@/components/ui/MediaImage";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import { campaignGalleryCopy } from "@/lib/i18n/campaign-gallery";
@@ -90,7 +91,7 @@ export default function D4CampaignGallery(props: Props) {
           else setIndex(event.key === "Home" ? 0 : photos.length - 1);
         }}>
         {failed.includes(selectedPhoto.src) ? <p className={styles.empty}>{copy.missing}</p>
-          : <Image key={selectedPhoto.src} src={selectedPhoto.src} alt={selectedPhoto.alt || `${copy.photo} ${displayedIndex + 1}`} fill sizes="(max-width: 600px) 100vw, 600px" unoptimized
+          : <MediaImage key={selectedPhoto.src} src={selectedPhoto.src} alt={selectedPhoto.alt || `${copy.photo} ${displayedIndex + 1}`} fill sizes="(max-width: 600px) 100vw, 600px"
             onError={() => setFailed(value => value.includes(selectedPhoto.src) ? value : [...value, selectedPhoto.src])} className={styles.image} />}
         {photos.length > 1 && <><button type="button" className={`${styles.arrow} ${styles.left}`} aria-label={copy.previous} onClick={() => move(-1)}>‹</button>
           <button type="button" className={`${styles.arrow} ${styles.right}`} aria-label={copy.next} onClick={() => move(1)}>›</button></>}
@@ -98,7 +99,7 @@ export default function D4CampaignGallery(props: Props) {
       </div>
       <div className={styles.thumbnails}>{photos.map((photo, position) => <button key={`${position}:${photo.src}`} type="button" aria-label={`${copy.thumbnail} ${position + 1}`}
         aria-pressed={position === displayedIndex} className={`${styles.thumbnail} ${position === displayedIndex ? styles.selected : ""}`} onClick={() => setIndex(position)}>
-        {failed.includes(photo.src) ? <span>{position + 1}</span> : <Image src={photo.src} alt="" fill sizes="72px" unoptimized className={styles.image}
+        {failed.includes(photo.src) ? <span>{position + 1}</span> : <MediaImage src={photo.src} alt="" fill sizes="72px" className={styles.image}
           onError={() => setFailed(value => value.includes(photo.src) ? value : [...value, photo.src])} />}
       </button>)}</div>
       {selectedPhoto.caption && <p className={styles.caption}>{selectedPhoto.caption}</p>}

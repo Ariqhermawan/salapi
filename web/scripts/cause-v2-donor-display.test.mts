@@ -698,6 +698,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       // A closed sheet leaves at once here (no slide-out timer in this harness).
       if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
+      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: (props: { src: string; alt?: string }) => React.createElement("img", { src: props.src, alt: props.alt ?? "" }) };
       throw Error(`Unexpected dependency ${name}`);
     },
   });
@@ -1013,6 +1014,7 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       // A closed sheet leaves at once here (no slide-out timer in this harness).
       if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
+      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: (props: { src: string; alt?: string }) => React.createElement("img", { src: props.src, alt: props.alt ?? "" }) };
       throw Error(`Unexpected dependency ${name}`);
     },
   });
