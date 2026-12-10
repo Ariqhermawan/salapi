@@ -2,10 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
 // sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
-// at today's real size and at a larger one, so the check does not wait on Production data.
+// at today's real size and at a larger one, so the check does not wait on Production data. Both count the Sends too, so
+// the longer "Donation & send volume" label is the one that has to fit.
 const FIGURES = {
-  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", raisedStroops: null, donors: 6 },
-  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "123450000000", raisedStroops: null, donors: 12345 },
+  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", raisedStroops: null, donors: 6 },
+  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "100000000000", sentUsdcUnits: "23450000000", raisedStroops: null, donors: 12345 },
 };
 const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
 // Narrower phones: the bar must still fit one row (no sideways scroll), with room to spare for other fonts.
@@ -94,8 +95,8 @@ test.describe("links", () => {
     await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/landing?view=app#/causes");
     await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
-    await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Total raised");
-    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$39.53");
+    await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
+    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$61.11");
     await expect(page.locator(".lp-unit")).toBeVisible();
     await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
   });

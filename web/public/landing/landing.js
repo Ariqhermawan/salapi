@@ -21,7 +21,7 @@
       linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkCausesNote: "Causes with proof on Stellar",
       linkSend: "Send by @username", linkSendNote: "USDC to a name, not an address",
       phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
-      statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statDonors: "Donors",
+      statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statVolume: "Donation & send volume", statDonors: "Donors",
       tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App",
     },
     id: {
@@ -32,7 +32,7 @@
       linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkCausesNote: "Galang dana dengan bukti di Stellar",
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
-      statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statDonors: "Donatur",
+      statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Total donasi & kiriman", statDonors: "Donatur",
       tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba aplikasinya",
     },
     tl: {
@@ -43,7 +43,7 @@
       linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkCausesNote: "Mga layuning may patunay sa Stellar",
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
-      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statDonors: "Donor",
+      statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Donasyon at padala", statDonors: "Donor",
       tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan ang App",
     },
   };
@@ -225,13 +225,22 @@
     return `$${format.format(whole)}${point}${String(hundredths).padStart(2, "0")}`;
   }
   const UNITS = /^(?:0|[1-9]\d{0,38})$/;
+  // Owner decision (10 Dec 2026, q1): donations plus the USDC Sends between Salapi users, both read in full on Testnet.
+  // Until the Sends are counted the figure is donations alone, under "Total raised"; nothing is estimated.
+  function volumeUnits(stats) {
+    const raised = stats.raisedUsdcUnits, sent = stats.sentUsdcUnits;
+    return typeof raised === "string" && UNITS.test(raised) && typeof sent === "string" && UNITS.test(sent)
+      ? (BigInt(raised) + BigInt(sent)).toString() : null;
+  }
   function renderStats() {
     if (!statsRow || !stats) return;
     const format = new Intl.NumberFormat(numberLocale());
+    const volume = volumeUnits(stats);
     const figures = {
       organizers: Number.isSafeInteger(stats.organizers) ? format.format(stats.organizers) : null,
       causes: Number.isSafeInteger(stats.causes) ? format.format(stats.causes) : null,
-      raised: typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits) ? usdFigure(stats.raisedUsdcUnits)
+      raised: volume !== null ? usdFigure(volume)
+        : typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits) ? usdFigure(stats.raisedUsdcUnits)
         : typeof stats.raisedStroops === "string" && /^(?:0|[1-9]\d{0,38})$/.test(stats.raisedStroops) ? xlmFigure(stats.raisedStroops) : null,
       donors: Number.isSafeInteger(stats.donors) ? format.format(stats.donors) : null,
     };
@@ -244,6 +253,11 @@
     // The USDC tag stands beside a USDC figure only; an XLM figure (a local preview) says "XLM" itself.
     const unit = statsRow.querySelector(".lp-unit");
     if (unit) unit.hidden = !(typeof stats.raisedUsdcUnits === "string" && UNITS.test(stats.raisedUsdcUnits));
+    const label = statsRow.querySelector("[data-stat='raised'] dt");
+    if (label) {
+      label.dataset.copy = volume !== null ? "statVolume" : "statRaised";
+      label.textContent = copy[language(root.lang) ?? "en"][label.dataset.copy];
+    }
     statsRow.dataset.state = shown ? "ready" : "off";
   }
   if (statsRow && !appPage) fetch("/api/public/landing-stats", {
