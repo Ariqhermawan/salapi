@@ -265,6 +265,8 @@ for (const locale of LOCALES) {
     assert.ok(html.includes(accountCopy(locale).profileLoading));
     assert.ok(html.includes("profileAvatarPlaceholder"));
     assert.ok(html.includes("profileNamePlaceholder"));
+    // The loading line is a shimmer the width of a name; its words are for screen readers only (handoff 10 Dec 2026).
+    assert.ok(html.includes(`<span class="srOnly">${accountCopy(locale).profileLoading}</span><span class="profileNameSkeleton sl-skel" aria-hidden="true"></span>`));
   });
 }
 

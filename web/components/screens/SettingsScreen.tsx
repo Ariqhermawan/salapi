@@ -333,7 +333,11 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
             : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
         <span className={styles.profileCopy}>
-          <span className={`${styles.profileName}${profileStatus === "loading" ? ` ${styles.profileNamePlaceholder}` : ""}`}>{display}</span>
+          {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
+              screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
+          {profileStatus === "loading" ? <span className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
+            <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
+          </span> : <span className={styles.profileName}>{display}</span>}
           {/* Loading keeps the wallet line's height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span> : signedIn ? <>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
