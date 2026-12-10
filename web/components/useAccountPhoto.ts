@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { saveAccountPhoto, restoreGooglePhoto, removePhoto } from "@/app/account-photo-actions";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -8,20 +8,32 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
 import { knownOwner, PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
+import { sessionCookieOwner } from "@/lib/ui/session-owner";
 
 const PHOTO_CHANGED = "salapi:account-photo-changed";
 type PhotoState = { status: "loading" | "ready" | "error"; profile: AccountPhoto | null; code: AccountPhotoCode | null };
 
 export function useAccountPhoto(isSignOutPending?: () => boolean) {
   const enabled = !isLocalPreview && supabaseConfigured();
-  // A soft navigation already knows the account: the profile this tab last read for it (memory only) is the first render,
-  // so the avatar is drawn at once; the read below still runs and replaces it. A page load knows no account yet.
+  // A soft navigation already knows the account: the profile this device last read for it is the first render, so the
+  // avatar is drawn at once; the read below still runs and replaces it. A page load knows no account yet (see below).
   const [state, setState] = useState<PhotoState>(() => {
     const owner = enabled ? knownOwner() : null;
     const kept = owner ? readCached<AccountPhoto>(owner, PRIVATE_KEYS.photo)?.value : null;
     return kept?.ownerId === owner && kept ? { status: "ready", profile: kept, code: kept.warning ?? null }
       : { status: enabled ? "loading" : "ready", profile: null, code: null };
   });
+  // Owner decision 6 (10 Dec 2026): the profile is kept on this device for up to an hour (lib/ui/private-cache.ts), so a
+  // page load draws the avatar before its first paint once hydrated: the session cookie names the account, as it does for
+  // Home's card. The server's HTML and the hydrating render stay neutral; the read below still runs and replaces it.
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const owner = sessionCookieOwner();
+    const kept = owner ? readCached<AccountPhoto>(owner, PRIVATE_KEYS.photo)?.value : null;
+    if (!owner || !kept || kept.ownerId !== owner) return;
+    rememberOwner(owner);
+    setState(current => current.status === "loading" ? { status: "ready", profile: kept, code: kept.warning ?? null } : current);
+  }, [enabled]);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<"saved" | "restored" | "removed" | AccountPhotoCode | null>(null);
   const version = useRef(0);
@@ -42,7 +54,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
     if (!enabled || !active.current || !requestedOwner || ownerTransitionPending.current
       || (inFlight.current && mutationOwner.current === requestedOwner)) return;
     const request = ++version.current;
-    // The profile this tab last read for this owner (memory only, never storage) shows while it is read again.
+    // The profile this device last read for this owner (under an hour old) shows while it is read again.
     rememberOwner(requestedOwner);
     const kept = readCached<AccountPhoto>(requestedOwner, PRIVATE_KEYS.photo)?.value;
     if (kept?.ownerId === requestedOwner) {
@@ -62,7 +74,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
           return;
         }
         owner.current = result.profile.ownerId;
-        writeCached(requestedOwner, PRIVATE_KEYS.photo, result.profile, { persist: false });
+        writeCached(requestedOwner, PRIVATE_KEYS.photo, result.profile);
         setState({ status: "ready", profile: result.profile, code: result.profile.warning ?? null });
       } else {
         owner.current = null;
@@ -177,7 +189,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
         setState({ status: "error", profile: null, code: "account_changed" });
         setMessage("account_changed"); return;
       }
-      writeCached(expectedOwner, PRIVATE_KEYS.photo, result.profile, { persist: false });
+      writeCached(expectedOwner, PRIVATE_KEYS.photo, result.profile);
       setState({ status: "ready", profile: result.profile, code: result.profile.warning ?? null });
       setMessage(kind);
       // Only invalidate other mounted readers. No token, URL or private photo
