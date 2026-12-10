@@ -101,7 +101,9 @@ html[data-site='lp'] { --lp-bar: 48px; }
 [data-lp='hero'] .lp-tab, [data-lp='hero'] .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: var(--lp-ink-3); }
 [data-lp='hero'] .lp-tab[aria-current='page'], [data-lp='hero'] .lp-tab[data-pressed] { color: var(--lp-ink); }
 @media (hover: hover) and (pointer: fine) { [data-lp='hero'] .lp-tab:not([aria-current='page']):hover { color: var(--lp-ink); } }
-@media (min-width: 640px) { [data-lp='hero'] .lp-tab { font-size: 18px; } }
+/* Three tabs (Docs joined Home and Try the App, owner 10 Dec 2026) keep 16 px until 1024 px: at 18 they ran into the
+   language switch at 640 and into Powered by Stellar at 768 (Indonesian). */
+@media (min-width: 1024px) { [data-lp='hero'] .lp-tab { font-size: 18px; } }
 [data-lp='app'] .lp-tab, [data-lp='app'] .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: var(--text-sub-600); }
 [data-lp='app'] .lp-tab[aria-current='page'], [data-lp='app'] .lp-tab[data-pressed] { color: var(--text-strong-950); }
 [data-lp='app'] .lp-tab:focus-visible { outline-color: var(--text-strong-950); }
@@ -286,7 +288,6 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 .lp-by { font-size: 16px; color: var(--lp-ink-2); padding-left: 18px; border-left: 1px solid var(--lp-line); }
 /* Docs is the small link at the end of the brand row at every width: the badge row holds the two awards (owner,
    10 Dec 2026). */
-.lp-docs-sm { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 15px; font-weight: 500; color: var(--lp-ink-2); }
 
 .lp-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .lp-chip {
@@ -303,7 +304,7 @@ html[data-lp-leaving] .lp { opacity: 0; filter: blur(4px); }
 .lp-stellar { height: 16px; width: auto; filter: brightness(0) invert(1); }
 a.lp-chip { transition: background 150ms, box-shadow 150ms; }
 @media (hover: hover) { a.lp-chip:hover { background: rgb(255 255 255 / 0.16); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.34); } }
-a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+a.lp-chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* The two flexible spaces (desktop): the spare height, split above the headline and under the numbers. */
 .lp-space { flex: 1 1 0; min-height: 20px; }
@@ -490,6 +491,8 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
      "Beranda" and "Coba aplikasinya", is the longest: CI's Linux fonts drew it 3 px wider than Windows and ran the
      switch off a 360 px window). The tabs tighten first, then the switch. */
   @media (max-width: 399px) { [data-lp='hero'] .lp-bar { --lp-tab-pad: 8px; --lp-tab-gap: 2px; } }
+  /* With Docs as a third tab, a phone under 360 px tightens the tabs once more so CI's wider fonts keep the 8 px. */
+  @media (max-width: 359px) { [data-lp='hero'] .lp-bar { --lp-tab-pad: 6px; } }
   @media (max-width: 379px) {
     [data-lp='hero'] .lp-tab { font-size: 14px; }
     [data-lp='hero'] .lp-lang { padding: 2px; }
@@ -511,7 +514,6 @@ a.lp-chip:focus-visible, .lp-docs-sm:focus-visible { outline: 2px solid #fff; ou
   .lp-name { font-size: 28px; gap: 9px; }
   .lp-name img { width: 34px; height: 34px; }
   .lp-by { font-size: 13px; padding-left: 12px; }
-  .lp-docs-sm { font-size: 13px; }
   .lp-title { font-size: clamp(32px, min(10.4vw, 5.4dvh), 44px); line-height: 1.04; }
   .lp-lead { margin-top: var(--lp-g); font-size: clamp(13px, 3.6vw, 14px); }
   .lp-lead b { color: rgb(238 242 255 / 0.82); }

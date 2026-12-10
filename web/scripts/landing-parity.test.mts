@@ -113,6 +113,16 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   assert.match(js, /unit\.hidden = !\(typeof stats\.raisedUsdcUnits === "string"/);
 });
 
+test("Docs is the bar's third tab, beside Try the App, in short words that fit a 320 px phone", () => {
+  // Owner, 10 Dec 2026: Docs moves from the logo row to the tab bar at every size, so Indonesian and Filipino take
+  // shorter tab words. On the phone page the Docs tab only changes the phone's screen (no veil, no page load).
+  assert.match(landing, /data-copy="tabApp">Try the App<\/a>\s*<a class="lp-tab" href="\/landing\?view=app#\/docs" data-leave data-copy="docs">Docs<\/a>\s*<\/nav>/);
+  assert.doesNotMatch(landing, /lp-docs-sm/);
+  assert.match(js.split("    id:")[1], /tabApp: "Coba App"[\s\S]*?docs: "Docs"|docs: "Docs"[\s\S]*?tabApp: "Coba App"/);
+  assert.match(js.split("    tl:")[1], /tabApp: "Subukan"/);
+  assert.match(js, /if \(appPage && next\.pathname === location\.pathname && next\.search === location\.search\) \{\s*location\.hash = next\.hash;/);
+});
+
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
   // The two cards and Docs carry data-leave, so a touch screen opens the app itself (appHref) rather than the phone page.
   for (const screen of ["causes", "send", "docs"]) assert.match(landing, new RegExp(`href="/landing\\?view=app#/${screen}" data-leave`));
