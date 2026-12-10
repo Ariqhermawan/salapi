@@ -18,18 +18,30 @@ export function telegramConfigured(env: NodeJS.ProcessEnv = process.env): boolea
 
 export async function sendTelegram(html: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch): Promise<TelegramResult> {
   if (!telegramConfigured(env)) return { ok: false, configured: false };
+  const token = env.TELEGRAM_BOT_TOKEN!.trim();
   try {
-    const response = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN!.trim()}/sendMessage`, {
+    const response = await fetcher(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID!.trim(), text: html.slice(0, MAX_TEXT), parse_mode: "HTML", disable_web_page_preview: true }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    // The response body is not read or logged: an error page could echo the token-bearing URL.
+    if (!response.ok) console.error("[telegram] sendMessage rejected", response.status, await rejection(response, token));
     return { ok: response.ok, configured: true };
-  } catch {
+  } catch (error) {
+    // The name only ("TimeoutError", "TypeError"): a fetch error's message could carry the token-bearing URL.
+    console.error("[telegram] sendMessage failed", error instanceof Error ? error.name : "unknown error");
     return { ok: false, configured: true };
   }
+}
+
+/** Telegram's own reason ("Bad Request: chat not found"), so a failure can be diagnosed from the logs. Only the JSON
+ *  `description`, capped, with the token cut out should it ever appear: never the URL, the chat id or the body. */
+async function rejection(response: Response, token: string): Promise<string> {
+  try {
+    const body = await response.json() as { description?: unknown } | null;
+    return typeof body?.description === "string" ? body.description.split(token).join("[token]").slice(0, 200) : "no description";
+  } catch { return "unreadable response"; }
 }
 
 
