@@ -38,8 +38,6 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-route[data-enter] [data-rise]{animation:sl-rise-in 300ms cubic-bezier(.32,.72,0,1) backwards;animation-delay:calc(var(--rise,0) * 50ms)}
 .sl-route[data-enter] [data-rise]:has([aria-modal="true"]){animation:none}
 @keyframes sl-rise-in{from{opacity:0;translate:0 8px}}
-@media(prefers-reduced-motion:reduce){.sl-state-enter,.sl-route[data-enter]{animation:none}}
-@media(prefers-reduced-motion:reduce){.sl-route[data-enter] [data-rise]{animation:none}}
 
 /* ── Invisible Rails — design tokens ─────────────────────────────── */
 @theme {
@@ -370,11 +368,6 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
   );
   animation: s-shimmer 1.4s infinite;
 }
-@media (prefers-reduced-motion: reduce) {
-  .s-anim-up,
-  .s-anim-pop { animation: none; }
-  .s-skeleton::after { animation: none; }
-}
 
 /* ── Claude Design motion (ported from salapi/tokens.jsx) ────────── */
 .sl-mono { font-family: var(--font-geist-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
@@ -392,10 +385,6 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 @keyframes sl-fly { 0% { transform: translate(0,0) rotate(-10deg); opacity:1 } 60% { opacity:1 } 100% { transform: translate(180px,-160px) rotate(20deg); opacity:0 } }
 .sl-fly { animation: sl-fly .8s cubic-bezier(.4,0,.6,1) forwards; }
 @keyframes sl-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1 } 100% { transform: translateY(120px) rotate(540deg); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) {
-  .sl-rise,.sl-tick,.sl-pulse,.sl-spin,.sl-fly { animation: none; }
-  .sl-skel { animation: none; }
-}
 
 /* ── Desktop browser frame — the app as a phone on a calm dark backdrop.
    Mobile is untouched (full-screen app); this only kicks in ≥1024px. ── */
@@ -601,7 +590,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
   .sl-preview-device { position:relative; border-radius:0; background:var(--sl-canvas); }
   .sl-app-frame-preview { position:relative; width:100%; height:100%; max-width:390px; border-radius:0; box-shadow:none; }
 }
-@media(prefers-reduced-motion:reduce) { .sl-main { scroll-behavior:auto; } .sl-btn,.sl-card,.sl-row { transition:none; } }
+@media(prefers-reduced-motion:reduce) { .sl-main { scroll-behavior:auto; } }
 /* A bottom sheet drawn as a modal <dialog> (Send's Review, the organizer's Total raised, a receipt) or as a fixed
    layer (.sl-sheet-modal, its card the one child): the source BottomSheet motion, up in 300 ms and down in 200 ms
    with the dim fading alongside. `data-closing` holds it on screen for those 200 ms (lib/ui/useExitDelay.ts).
@@ -651,11 +640,6 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-dotpulse { animation: sl-dotpulse 2.4s ease-in-out infinite; }
 .sl-lift { transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1); }
 .sl-lift:active { transform: scale(0.98); }
-@media (prefers-reduced-motion: reduce) {
-  .sl-dial, .sl-dial-rev, .sl-breathe, .sl-ripple, .sl-glow,
-  .sl-dotpulse { animation: none; }
-  .sl-lift { transition: none; }
-}
 
 
 .sl-organizer-rating {

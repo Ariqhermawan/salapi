@@ -24,4 +24,3 @@
 .skeletonRow { display: flex; gap: 10px; height: 214px; overflow: hidden; }
 .skeletonRow span { flex: 0 0 156px; border-radius: 16px; background: linear-gradient(110deg,#edf0f5 8%,#f8f9fb 18%,#edf0f5 33%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position-x: -200%; } }
-@media (prefers-reduced-motion: reduce) { .card, .skeletonRow span { transition: none; animation: none; } }

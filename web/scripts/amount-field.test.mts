@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { formatToData } from "number-flow/lite";
+import { moneyFlowParts } from "../lib/ui/money-flow.ts";
+import { formatUsdcList } from "../lib/usdc-money.ts";
+import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -47,19 +51,60 @@ test("the deferred caret move never collapses a selection, so typing over a sele
   assert.match(tap, /if \(input\.selectionStart !== input\.selectionEnd\) return;/);
 });
 
-// Owner, 10 Dec 2026: money figures that change while the user watches roll with the source Money roll (no new library).
-test("Home's USDC balance and a cause's raised figure roll with the source Money; the outgoing digit is silent", () => {
-  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <Money key=\{currency\} value=\{display\} \/>/);
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<Money value=\{raisedFigure\} \/> USDC<\/>/);
+// Owner, 10 Dec 2026 (decision 11 and §3 "only real changes"): money figures that change while the user watches roll
+// with @number-flow/react, through one wrapper, MoneyFlow, in place of the source Money roll (PR #322).
+test("Home's USDC balance, a cause's raised figure and the amount card roll through MoneyFlow", () => {
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <MoneyFlow key=\{currency\} value=\{display\} \/>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<MoneyFlow value=\{raisedFigure\} \/> USDC<\/>/);
   // The figure keeps the raised line's own size and colour: only the trailing "raised" word is the small grey label.
   const causeCss = read("../components/cause/CauseSource.module.css");
   assert.ok(causeCss.includes(".raised > span:last-child { color: var(--sl-sub);"));
   assert.ok(!causeCss.includes(".raised > span {"));
-  // A still figure is one text node (a screen reader reads "118.45"); it splits into digits only while it rolls.
+  // The big amount rolls when a quick amount sets it; the ≈ figure under it answers at once while the field has focus.
   const card = read("../components/wallet/AmountCard.tsx");
-  assert.ok(card.includes("if (prev === null) return <span className={styles.money}>{cur}</span>;"));
-  assert.ok(card.includes("setTimeout(() => setState(now => now.cur === cur ? { cur, prev: null } : now), settleMs(moves))"));
-  // The outgoing digit is drawn by ::before; its alt text is empty so a screen reader hears only the new figure.
-  assert.match(read("../components/wallet/AmountCard.module.css"), /content: attr\(data-prev\); content: attr\(data-prev\) \/ "";/);
-  assert.match(read("../components/wallet/AmountCard.module.css"), /@media \(prefers-reduced-motion: reduce\)[^}]*animation: none/);
+  assert.match(card, /\{!typing \? <span className=\{styles\.roll\}[^>]*aria-hidden><MoneyFlow value=\{text \|\| "0"\} \/><\/span> : null\}/);
+  assert.match(card, /return <MoneyFlow value=\{value\} animated=\{!useContext\(Typing\)\} \/>;/);
+  assert.doesNotMatch(card, /function Money\b|settleMs|data-prev/);
+  assert.doesNotMatch(read("../components/wallet/AmountCard.module.css"), /digitIn|digitOut|data-prev/);
+  // NumberFlow animates only a changed value, never its first one, and follows reduced motion (its default).
+  const flow = read("../components/ui/MoneyFlow.tsx");
+  assert.match(flow, /^"use client";/);
+  assert.match(flow, /import NumberFlow from "@number-flow\/react";/);
+  assert.doesNotMatch(flow, /respectMotionPreference=|willChange=|trend=/);
+  assert.match(flow, /if \(!parts\) return <span className=\{styles\.money\}>\{value\}<\/span>;/);
+  // The whole figure stays readable (its shadow DOM holds 0-9 per digit), and the roll's padding takes no line height.
+  assert.match(flow, /role="img" aria-label=\{value\}/);
+  assert.match(read("../components/ui/MoneyFlow.module.css"), /\.flow \{ margin-block: calc\(-2 \* round\(nearest, calc\(var\(--number-flow-mask-height, 0\.25em\) \/ 2\), 1px\)\); \}/);
+  assert.equal(JSON.parse(read("../package.json")).dependencies["@number-flow/react"], "0.6.2");
+});
+
+// Golden texts compare characters, so NumberFlow must print every figure exactly as the app's formatter did.
+test("MoneyFlow's parts print the formatter's text again, character for character, from an exact decimal string", () => {
+  const usdc = (units: bigint) => formatUsdcList(units).replace("$", "");
+  const local = (intl: string, currency: string, text: string, digits: number) =>
+    `≈ ${new Intl.NumberFormat(intl, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(text as `${number}`)}`;
+  const figures = [
+    // Home: USDC beside its chip, and the estimate in PHP, IDR and VND (formatUsdcLocal, zeroDisplay).
+    usdc(0n), usdc(1n), usdc(1_234_567_890n), usdc(999_999_999_999_999n), "0.00",
+    local("en-PH", "PHP", "5598.88", 2), local("en-PH", "PHP", "0", 2), local("en-PH", "PHP", "1234567.05", 2),
+    local("id-ID", "IDR", "1234567", 0), local("id-ID", "IDR", "1600", 0), local("id-ID", "IDR", "0", 0),
+    local("vi-VN", "VND", "2550000", 0), local("vi-VN", "VND", "999", 0), local("vi-VN", "VND", "0", 0),
+    // A cause's raised figure and the ≈ XLM under the big amount.
+    "1,234.56", formatXlmDisplay(123_456_789n, 2), formatXlmDisplay(1n, 2), formatXlmDisplay(10_000_000_000_000_000n, 2),
+    // The big amount as typed (Send's six digits and two decimals, Withdraw's nine and seven).
+    "0", "5", "5.", ".5", "12.5", "0.05", "1000", "999999.99", "123456789.1234567",
+  ];
+  for (const text of figures) {
+    const parts = moneyFlowParts(text);
+    assert.ok(parts, text);
+    assert.match(parts.value, /^\d+(?:\.\d+)?$/, text);
+    const printed = formatToData(parts.value, new Intl.NumberFormat(parts.locale, parts.format), parts.prefix, parts.suffix);
+    assert.equal(printed.valueAsString, text);
+  }
+  // The point in rupiah and dong is grouping; elsewhere a single point is the decimal point.
+  assert.equal(moneyFlowParts(local("id-ID", "IDR", "1234", 0))?.value, "1234");
+  assert.equal(moneyFlowParts(local("vi-VN", "VND", "1234", 0))?.value, "1234");
+  assert.equal(moneyFlowParts("1.234")?.value, "1.234");
+  // What NumberFlow would print differently stays plain text: a leading zero, two numbers, no number.
+  for (const text of ["007", "$5.00 + 20 XLM", "Loading price…", ""]) assert.equal(moneyFlowParts(text), null, text);
 });

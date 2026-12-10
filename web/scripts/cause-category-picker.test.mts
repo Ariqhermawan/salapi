@@ -259,7 +259,8 @@ test("picker CSS retains bounded grid, 44px native touch targets, visible labels
   });
   assert.ok(rules(".art").some(rule => declaration(rule, "pointer-events") === "none"));
   assert.ok(rules(".tile:focus-visible").some(rule => Number.parseFloat(declaration(rule, "outline") ?? "0") > 0));
-  for (const selector of [".tile", ".art"]) assert.ok(rules(selector).some(rule => reducedMotion(rule) && declaration(rule, "transition") === "none"));
+  // Transitions stop under reduced motion through the one global switch in globals.css; the picker keeps only its still hover.
+  assert.match(source("../app/globals.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);
   assert.ok(rules(".tile:hover .art").some(rule => reducedMotion(rule) && declaration(rule, "transform") === "none"));
 });
 

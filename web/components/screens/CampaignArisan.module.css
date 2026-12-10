@@ -120,7 +120,6 @@
 .arisanEmpty .arisanUnavailable { max-width: 300px; margin-top: 8px; color: #8a6c35; font-size: 11px; line-height: 16px; }
 @keyframes loading { to { background-position: -200% 0; } }
 @media (max-width:380px) { .body { padding-inline: 14px; } .hero { padding: 20px 16px; grid-template-columns: minmax(0,1fr) 80px; } .doodle { width: 80px; height: 90px; } .formGrid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion:reduce) { .skeleton { animation: none; } .roomLink { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .screen { color: var(--sl-ink); }

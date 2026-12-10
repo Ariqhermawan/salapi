@@ -31,7 +31,6 @@ a.navRow:active { opacity: .7; }
 .preference input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #2563eb; }
 .screen :focus-visible { outline: 3px solid #93b6ff; outline-offset: 3px; }
 @media (max-width: 360px) { .screen { padding-inline: 12px; } .card { padding: 15px; } .rows { padding-inline: 12px; } }
-@media (prefers-reduced-motion: reduce) { .header button, .navRow { transition: none; } }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .card a, :global([data-theme="dark"]) .card button { color: var(--sl-primary-ink); }

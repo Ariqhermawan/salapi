@@ -271,7 +271,8 @@ test("detail organizer styles do not override nested verification badge layout o
   assert.doesNotMatch(css, /\.organizerProfile\s+div\s*>\s*span\s*\{/);
   assert.match(css, /\.organizerProfile\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\) 28px;/);
   assert.match(css, /\.organizerName\s*\{[^}]*overflow-wrap:\s*anywhere;/);
-  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.organizerProfile\s*\{\s*transition:\s*none;/);
+  // Its transition stops under reduced motion through the one global switch in globals.css.
+  assert.match(source("../app/globals.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);
 });
 
 test("all category and original sort combinations render membership and baseline comparators without seed mutation", () => {

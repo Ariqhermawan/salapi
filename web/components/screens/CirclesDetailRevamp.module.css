@@ -193,11 +193,6 @@
   text-underline-offset: 3px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .organizerProfile {
-    transition: none;
-  }
-}
 
 .progressCard {
   margin-top: 12px;

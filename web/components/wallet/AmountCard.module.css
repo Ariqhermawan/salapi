@@ -1,6 +1,6 @@
-/* The big amount (src/components/AmountCard.tsx, AmountField.tsx, Money.tsx; src/styles/amount.css and the Money
-   block of src/index.css). A quick amount sets the figure from outside the field and its digits roll; while the
-   field has focus it shows its own text with the caret. The rolling figure lies exactly over the input's text. */
+/* The big amount (src/components/AmountCard.tsx, AmountField.tsx; src/styles/amount.css). A quick amount sets the
+   figure from outside the field and its digits roll (MoneyFlow); while the field has focus it shows its own text with
+   the caret. The rolling figure lies exactly over the input's text. */
 .card { border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); padding: 20px; text-align: center; }
 .card[data-off='true'] { opacity: 0.45; }
 .label { color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
@@ -22,15 +22,3 @@
 /* The prototype's amount field draws no box when focused (src/index.css .amount-input: outline none): the caret is the
    focus cue, in the primary colour so it reads in light and dark. Higher specificity than the global :focus-visible ring. */
 .figure .input, .figure .input:focus, .figure .input:focus-visible { outline: none; box-shadow: none; caret-color: var(--sl-primary); }
-.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.digit { position: relative; display: inline-block; }
-.digit[data-prev] > span { display: inline-block; animation: digitIn 420ms cubic-bezier(0.32, 0.72, 0, 1) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
-.digit[data-prev]::before { content: attr(data-prev); content: attr(data-prev) / ""; position: absolute; inset: 0; text-align: center; pointer-events: none; animation: digitOut 260ms cubic-bezier(0.32, 0.72, 0, 1) forwards; animation-delay: calc(var(--i, 0) * 30ms); }
-@keyframes digitIn { from { opacity: 0; translate: 0 calc(var(--roll, 1) * 0.5em); filter: blur(3px); } }
-@keyframes digitOut { to { opacity: 0; translate: 0 calc(var(--roll, 1) * -0.5em); filter: blur(3px); } }
-.money[data-dir='down'] { --roll: -1; }
-@media (prefers-reduced-motion: reduce) {
-  .digit[data-prev] > span, .digit[data-prev]::before { animation: none; }
-  .digit[data-prev]::before { content: none; }
-  .preset { transition: none; }
-}

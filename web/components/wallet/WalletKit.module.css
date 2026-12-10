@@ -228,9 +228,7 @@ button.method:active, a.method:active { scale: 0.98; }
 
 :where(.screen, .ctaBar, .sheetDialog) :is(button, a, input):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .check, .checkDraw, .entrance > *, .sheetDialog, .sheetDialog::backdrop, .busy { animation: none; }
-  .sheetDialog, .sheetDialog::backdrop { transition: none; }
-  .btn, .preset, .method, .iconBtn, .copyValue, .swap > *, .segmented button { transition: none; }
+  .sheetDialog::backdrop { animation: none; transition: none; }
 }
 
 /* The currency choice (CurrencyChoice, .option.cur-option, .segmented.cur-seg). */

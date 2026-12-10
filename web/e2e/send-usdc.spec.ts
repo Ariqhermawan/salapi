@@ -99,7 +99,11 @@ test("rollout off (no phase cookie): Send is the XLM screen as before, even with
   await f.amount.fill("5");
   // The XLM limit with its quote, exactly as before: 10 XLM less the 0.1 XLM fee ceiling, at $0.125.
   await expect(f.main.getByText("Available $1.23", { exact: true })).toBeVisible();
-  await expect(f.main).toContainText("≈ 40.00 XLM");
+  // The ≈ figure is MoneyFlow (@number-flow/react): its whole text is its accessible name (its shadow DOM holds 0-9 for
+  // each digit that can roll, so the text Playwright gathers is not the figure).
+  const equivalent = f.main.getByRole("img", { name: "40.00", exact: true });
+  await expect(equivalent).toBeVisible();
+  await expect(equivalent.locator("..")).toHaveText(/^≈ .+ XLM$/);
   // $5 is 40 XLM; more than the 9.9 XLM that fits, so the XLM line answers, never a USDC one.
   await expect(f.main.locator("[data-shortfall]")).toHaveAttribute("data-shortfall", "balance");
   await f.amount.fill("1");

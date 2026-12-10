@@ -147,4 +147,3 @@
 .slide > *:active { scale: .98; }
 .totalRows a:active { opacity: .7; }
 @media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled), .emptyAction:hover { background: var(--sl-surface-alt); } }
-@media (prefers-reduced-motion: reduce) { .follow, .donate, .flag, .tabs button, .layout button, .dots button, .leadFigure dt button, .emptyAction, .slide > *, .totalRows a { transition: none; } }

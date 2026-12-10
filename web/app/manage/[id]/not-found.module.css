@@ -7,4 +7,3 @@
 .empty p { margin:4px 0 0; color:var(--sl-sub); font-size:16px; line-height:24px; letter-spacing:-.011em; }
 .empty button { height:52px; margin-top:16px; padding:0 20px; border:0; border-radius:999px; background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
 .empty button:active { scale:.96; }
-@media (prefers-reduced-motion:reduce) { .empty button { transition:none; } }

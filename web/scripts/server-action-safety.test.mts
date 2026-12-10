@@ -1204,13 +1204,17 @@ test("transfer motion remains semantic and honors reduced motion without hiding 
   const successSource = readFileSync(new URL("../components/ui/SuccessMotion.tsx", import.meta.url), "utf8");
   const successCss = readFileSync(new URL("../components/ui/SuccessMotion.module.css", import.meta.url), "utf8");
   assert.match(pendingSource, /role="status" aria-live="polite"/);
-  assert.match(pendingCss, /prefers-reduced-motion:reduce/); assert.match(successCss, /prefers-reduced-motion:reduce/);
+  // Reduced motion stops every animation through the one global switch (globals.css, source index.css); a file keeps
+  // a reduced-motion rule only for a still state of its own (the success check drawn in full).
+  const globalsCss = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(globalsCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);
+  for (const css of [pendingCss, sendingCss, sendCss]) assert.doesNotMatch(css, /prefers-reduced-motion/);
+  assert.match(successCss, /prefers-reduced-motion:reduce/);
   assert.match(sendSource, /role="status" aria-live="polite" aria-atomic="true"/);
   // The Sending mark (src/components/SendingMark.tsx) carries the plane and its still drawing for reduced motion.
   assert.match(sendSource, /<SendingMark \/>/); assert.match(sendSource, /<SendingDots \/>/);
   assert.match(sendingSource, /sending\.gif/); assert.match(sendingSource, /sending-still\.png/);
-  assert.match(sendingSource, /prefers-reduced-motion: reduce/); assert.match(sendingCss, /prefers-reduced-motion: reduce/);
-  assert.match(sendCss, /prefers-reduced-motion/);
+  assert.match(sendingSource, /prefers-reduced-motion: reduce/);
   assert.match(successSource, /role="status"/); assert.match(successCss, /stroke-dashoffset:0/);
   assert.doesNotMatch(pendingSource + successSource, /setTimeout|setInterval/);
   assert.match(successSource, /span className={styles.markWrap}/);
