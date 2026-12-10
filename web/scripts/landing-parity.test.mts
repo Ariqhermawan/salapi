@@ -97,14 +97,18 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
   assert.match(css, /\.lp-stats\[data-state='loading'\] \{ visibility: hidden; \}/);
   assert.match(css, /\.lp-stats\[data-state='off'\] \{ display: none; \}/);
   // Owner decision (10 Dec 2026, q1): the figure is donations plus confirmed USDC Sends, under "Donation & send volume",
-  // only when both were read in full; otherwise it stays donations alone under "Total raised".
+  // only when all three (donations, Sends, vault contributions) were read in full; otherwise it stays donations alone.
   assert.match(js, /statRaised: "Total raised", statVolume: "Donation & send volume"/);
   for (const locale of ["id", "tl"]) assert.match(js.split(`    ${locale}:`)[1], /statRaised: "[^"]+", statVolume: "[^"]+"/);
   const volumeUnits = new Function(`const UNITS = /^(?:0|[1-9]\\d{0,38})$/;
     ${js.match(/function volumeUnits\(stats\) \{[^]*?\n {2}\}/)![0]} return volumeUnits;`)() as (stats: object) => string | null;
-  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000" }), "611100000");
-  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "0" }), "395300000");
+  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "0" }), "611100000");
+  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "0", vaultUsdcUnits: "0" }), "395300000");
+  // A Disaster Vault contribution adds like a donation or a Send (owner, 10 Dec 2026).
+  assert.equal(volumeUnits({ raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "50000000" }), "661100000");
   for (const stats of [{ raisedUsdcUnits: "395300000" }, { raisedUsdcUnits: "395300000", sentUsdcUnits: null },
+    { raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000" }, { raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: null },
+    { raisedUsdcUnits: "395300000", sentUsdcUnits: "215800000", vaultUsdcUnits: "-1" },
     { raisedUsdcUnits: "395300000", sentUsdcUnits: "1.5" }, { raisedUsdcUnits: null, sentUsdcUnits: "215800000" },
     { raisedStroops: "395300000", sentUsdcUnits: "215800000" }]) assert.equal(volumeUnits(stats), null, JSON.stringify(stats));
   assert.match(js, /raised: volume !== null \? usdFlow\(volume\)/);

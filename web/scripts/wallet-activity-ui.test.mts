@@ -66,7 +66,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   const cleanups = new Map<number, () => void>();
   const timers = new Map<number, () => void>();
   const authRequests: ReturnType<typeof deferred<{ data: { user: { id: string } | null }; error?: { name: string } }>>[] = [];
-  const historyRequests: { cursor: string | null; deferred: ReturnType<typeof deferred<WalletActivityResult>> }[] = [];
+  const historyRequests: { cursor: string | null; fresh?: boolean; deferred: ReturnType<typeof deferred<WalletActivityResult>> }[] = [];
   const watchers: { address: string; changed: () => Promise<void>; closed: boolean }[] = [];
   const previewTransfers: { id: string; createdAt: string; senderAddress: string; recipientHandle: string; recipientAddress: string; pesos: number; amountStroops: string }[] = [];
   const routeReplacements: string[] = [];
@@ -125,7 +125,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
         return sheetExports;
       }
       if (dependency === "@/app/actions") return { walletActivity(nextCursor: string | null = null) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, deferred: next }); return next.promise; }, prepareUsernameSend: forbidden, confirmUsernameSend: forbidden };
-      if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity(nextCursor: string | null) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, deferred: next }); return next.promise; } };
+      if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity(nextCursor: string | null, _signal: unknown, fresh = false) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, fresh, deferred: next }); return next.promise; } };
       if (dependency === "@/lib/ui/watchWalletActivity") return { watchWalletActivity(address: string, changed: () => Promise<void>) {
         const watcher = { address, changed, closed: false }; watchers.push(watcher); return () => { watcher.closed = true; };
       } };
@@ -819,6 +819,29 @@ test("events arriving while an older page is loading queue exactly one fresh hea
   assert.equal(h.historyRequests.length, 3); assert.equal(h.historyRequests[2].cursor, null);
   h.historyRequests[2].deferred.resolve(pageResult([item("110:payment", "received", "20000000"), item()], "100")); await h.flush();
   assert.match(text(h.tree), /\+2 XLM/); h.unmount();
+});
+
+test("a movement the live stream reports is read past the server's short cache, so a new donation shows without a reload", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  // Opening Activity may share the server's few-second cache with a read just before it.
+  assert.equal(h.historyRequests[0].fresh, false);
+  h.historyRequests[0].deferred.resolve(pageResult([item()], "101")); await h.flush();
+  // Horizon lists the donation a moment later and the stream says so: that read must not get the cached list back.
+  void h.watchers[0].changed(); await h.flush();
+  assert.equal(h.historyRequests[1].cursor, null);
+  assert.equal(h.historyRequests[1].fresh, true);
+  h.historyRequests[1].deferred.resolve(pageResult([item("110:payment", "received", "20000000"), item()], "101")); await h.flush();
+  assert.match(text(h.tree), /\+2 XLM/); h.unmount();
+});
+
+test("a stream event queued behind an older page is read fresh too", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult([item()], "101")); await h.flush();
+  h.click("Load earlier transfers"); await h.flush();
+  assert.equal(h.historyRequests[1].fresh, false);
+  void h.watchers[0].changed(); await h.flush();
+  h.historyRequests[1].deferred.resolve(pageResult([item("90:payment")], "90")); await h.flush();
+  assert.equal(h.historyRequests[2].cursor, null);
+  assert.equal(h.historyRequests[2].fresh, true); h.unmount();
 });
 
 test("a nonoverlapping new head resets the cursor rather than leave a hidden page gap", async () => {
