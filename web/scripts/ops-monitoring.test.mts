@@ -282,3 +282,80 @@ test("wiring: status is additive, server-only, and only an admin POST from the p
   assert.match(source("../lib/admin-view.ts"), /<a href="\/\?section=feedback&amp;state=open">Feedback<\/a>/);
   assert.match(source("../lib/server/dailyDigest.ts"), /settle\(\(\) => countOpenFeedback\(\)\)/);
 });
+
+// Telegram's HTML mode (Bot API "HTML style"): only its own tags, balanced, and every <, > and & outside a tag written as
+// an entity. Telegram refuses the whole message otherwise, so every template is checked with hostile sample data.
+const TELEGRAM_TAGS = new Set(["b", "i", "a", "code", "pre"]);
+const ENTITY = /&(?:amp|lt|gt|quot|#\d{1,7}|#x[0-9a-f]{1,6});/gi;
+function assertTelegramHtml(text: string, label: string) {
+  const open: string[] = [];
+  for (const token of text.matchAll(/<(\/?)([a-z]+)((?:\s+[a-z]+="[^"<>]*")*)>|[<>]|&[^;\s&<>]{0,10};?/gi)) {
+    const [whole, closing, tag, attributes] = token;
+    if (whole.startsWith("&")) { assert.match(whole, new RegExp(`^${ENTITY.source}$`, "i"), `${label}: bare & in "${whole}"`); continue; }
+    assert.ok(tag, `${label}: bare ${whole}`);
+    assert.ok(TELEGRAM_TAGS.has(tag), `${label}: <${tag}> is not a Telegram tag`);
+    if (closing) { assert.equal(open.pop(), tag, `${label}: </${tag}> closes nothing`); continue; }
+    for (const [, name, value] of (attributes ?? "").matchAll(/\s+([a-z]+)="([^"]*)"/gi)) {
+      assert.ok(tag === "a" && name === "href", `${label}: attribute ${name} on <${tag}>`);
+      assert.doesNotMatch(value.replace(ENTITY, ""), /&/, `${label}: bare & in href`);
+    }
+    open.push(tag);
+  }
+  assert.deepEqual(open, [], `${label}: unclosed tags`);
+}
+
+test("every Telegram template is valid Telegram HTML, whatever users and data put in it", () => {
+  const hostile = `<b>x</b> & <a href="y">z</a> &amp "q" 5 > 4 &#xZZ;`;
+  const digests: [string, DigestStats][] = [
+    ["full", FULL],
+    ["none", { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grants: null,
+      treasury: null, errors: null, feedback: null, openFeedback: null, reports: null }],
+    ["problems", { ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
+      volume: { totalUnits: "100000000", previousUnits: "150000000" }, donations: { count: 2, donors: 2, usdcUnits: "1", xlmStroops: "35000000", split: null } }],
+    ["hostile", { ...FULL, errors: { total: 1, identities: 1, top: hostile, topCount: 1 }, feedback: { total: 1, byKind: { [hostile]: 1 } } }],
+  ];
+  for (const [label, stats] of digests) assertTelegramHtml(formatDigest(stats, AT), `digest ${label}`);
+  for (const kind of ["app_feedback", "campaign_feedback", "campaign_report"] as const)
+    for (const message of [hostile, "Rating: 4/5. & <i>", "x".repeat(900)])
+      assertTelegramHtml(feedbackAlert({ kind, category: hostile, message, username: hostile, campaignId: "36", photos: 2, at: AT }), `feedback ${kind}`);
+  assertTelegramHtml(feedbackAlert({ kind: "app_feedback", category: "bug", message: "Rating: 5/5 ok", username: null, photos: 0, at: AT }), "rating");
+  assertTelegramHtml(causeReportAlert({ reportId: hostile, causeId: hostile, subjectType: hostile, reason: hostile, details: hostile, username: hostile, photos: 1, at: AT }), "cause report");
+  // The checker itself catches what Telegram refuses.
+  for (const bad of ["<b>A & B</b>", "<b>open", "</b>", "<u>x</u>", "5 > 4", `<a href="x?a=1&b=2">l</a>`, `<b class="x">y</b>`])
+    assert.throws(() => assertTelegramHtml(bad, "bad"), assert.AssertionError, bad);
+});
+
+function telegramModule(console: { error: (...args: unknown[]) => void }) {
+  const exports = {} as { sendTelegram: (html: string, env: Record<string, string>, fetcher: typeof fetch) => Promise<{ ok: boolean; configured: boolean }> };
+  const code = ts.transpileModule(source("../lib/server/telegram.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  runInNewContext(code, { exports, AbortSignal, JSON, Error, console, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "next/server") return { after() {} };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { throw new Error("not used"); } };
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return exports;
+}
+
+test("a refused Telegram send logs the status and Telegram's reason only, never the token, URL or chat id", async () => {
+  const TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz012345";
+  const env = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: "-1001234567890" };
+  const logged: unknown[][] = [];
+  const { sendTelegram } = telegramModule({ error: (...args) => logged.push(args) });
+  let sentTo = "";
+  const refused = await sendTelegram("<b>x</b>", env, (async (url: string) => { sentTo = url;
+    return new Response(JSON.stringify({ ok: false, error_code: 400, description: `Bad Request: chat not found ${TOKEN}` }), { status: 400 }); }) as unknown as typeof fetch);
+  assert.deepEqual({ ...refused }, { ok: false, configured: true });
+  assert.ok(sentTo.includes(TOKEN), "the token is only in the request URL");
+  assert.deepEqual(logged[0], ["[telegram] sendMessage rejected", 400, "Bad Request: chat not found [token]"]);
+  await sendTelegram("x", env, (async () => new Response("<html>bad gateway</html>", { status: 502 })) as unknown as typeof fetch);
+  assert.deepEqual(logged[1], ["[telegram] sendMessage rejected", 502, "unreadable response"]);
+  await sendTelegram("x", env, (async (url: string) => { throw new TypeError(`fetch failed ${url}`); }) as unknown as typeof fetch);
+  assert.deepEqual(logged[2], ["[telegram] sendMessage failed", "TypeError"]);
+  const ok = await sendTelegram("x", env, (async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch);
+  assert.equal(ok.ok, true);
+  assert.equal(logged.length, 3, "a sent message logs nothing");
+  for (const line of logged.flat().map(String)) {
+    assert.ok(!line.includes(TOKEN) && !line.includes("api.telegram.org") && !line.includes(env.TELEGRAM_CHAT_ID), line);
+  }
+});
