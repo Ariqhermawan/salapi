@@ -38,6 +38,8 @@ import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, TwoL
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
+import { knownOwner, readCached, vaultPoolKey, writeCached } from "@/lib/ui/private-cache";
+import { privateCacheOwner } from "@/lib/ui/private-read";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
@@ -95,6 +97,15 @@ function centsOf(text: string): number | null {
   if (!/^\d{1,6}(?:\.\d{0,2})?$/.test(text)) return null;
   const [whole, fraction = ""] = text.split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+/** The pool this account last read for this vault (lib/ui/private-cache.ts, dropped by any money write): a soft
+ *  navigation draws it at once instead of an empty vault. The same account read it, so its guardian role is its own;
+ *  every guardian action is checked again on the server. */
+function keptPool(vaultKey: string): Pool | null {
+  const owner = knownOwner();
+  const kept = owner ? readCached<Pool>(owner, vaultPoolKey(vaultKey))?.value : null;
+  return kept?.ok && kept.vaultKey === vaultKey ? kept : null;
 }
 
 export function isGuardian(pool: Pool | null) {
@@ -183,7 +194,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const exitFlow = useExitFlow();
   const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
-  const [pool, setPool] = useState<Pool | null>(null);
+  const [pool, setPool] = useState<Pool | null>(() => keptPool(vaultKey));
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -205,19 +216,27 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const featured = featuredResponse?.ok ? featuredResponse.featured : null;
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
-  const refresh = useCallback(async () => {
+  // `keep`: only a visit's first read is kept for the next visit. A read after this screen's own write is shown here but
+  // never kept, so the next /vault waits for its own read (owner decision 7 is open: plan-v42 and the instant-screens handoff).
+  const refresh = useCallback(async (keep = false) => {
     // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
     // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
     // [C19] The running disaster from the causes whose fees fund this vault (Cause v2 for CB76, the USDC deployment for usdc-v4).
     const feed = readFeaturedDisaster(causeKey).then(setFeaturedResponse, () => setFeaturedResponse({ ok: false, error: FEATURED_DISASTER_UNAVAILABLE }));
-    const state = disasterV4State(vaultKey).then(setPool, () => setPool({
+    const owner = keep === true ? privateCacheOwner().catch(() => null) : null;
+    const since = Date.now();
+    const state = disasterV4State(vaultKey).then(next => {
+      setPool(next);
+      // Kept for the next visit only if no money write (any tab) dropped it while this read ran.
+      if (next.ok && owner) void owner.then(account => writeCached(account, vaultPoolKey(vaultKey), next, { since }));
+    }, () => setPool({
       ok: false,
       error: "The pool couldn't be loaded. Please try again.",
     }));
     await Promise.allSettled([state, feed]);
   }, [vaultKey, causeKey]);
   useEffect(() => {
-    const initialLoad = setTimeout(() => void refresh(), 0);
+    const initialLoad = setTimeout(() => void refresh(true), 0);
     return () => clearTimeout(initialLoad);
   }, [refresh]);
   useEffect(() => {

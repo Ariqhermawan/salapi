@@ -32,17 +32,23 @@ export const FRESH_READ_HEADER = "x-salapi-fresh";
 
 export const PRIVATE_KEYS = {
   homeWallet: "home-wallet",
+  /** Home's @username on its own: a money write drops the balance beside it, never the name (only a username claim does). */
+  homeHandle: "home-handle",
   activity: "/api/account/activity",
   spending: "/api/account/spending",
   receive: "/api/account/receive",
+  /** You's @username, wallet address, email and cause counts: nothing a money write changes, so it stays after one. */
   you: "you-overview",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
 } as const;
 
+/** The Disaster Vault pool last read for this account (its balance, and the viewer's guardian role), per vault. */
+export const vaultPoolKey = (vaultKey: string) => `vault-pool:${vaultKey}`;
+
 /** Keys whose value includes a balance or a movement: dropped after any money write. */
 export function isMoneyKey(key: string): boolean {
-  return key === PRIVATE_KEYS.homeWallet || key === PRIVATE_KEYS.you || key === PRIVATE_KEYS.causeNotices
+  return key === PRIVATE_KEYS.homeWallet || key === PRIVATE_KEYS.causeNotices || key.startsWith("vault-pool:")
     || key.startsWith("/api/account/") || key.startsWith("/api/arisan/") || key.startsWith("/api/cause-reports");
 }
 

@@ -204,7 +204,7 @@ test("an answer read before a money write or a sign-out is never kept or shown i
   assert.equal(other.readCached(ownerA, "/api/account/activity"), null, "never shown, though that window has not heard");
   before.resolve({ ok: true, ownerId: ownerA, balance: "10" });
   await pending;
-  other.writeCached(ownerA, "you-overview", { ownerId: ownerA, balance: "10" }, { since: youReadAt });
+  other.writeCached(ownerA, "/api/account/receive", { ownerId: ownerA, balance: "10" }, { since: youReadAt });
   assert.deepEqual(kept(phone.store), [], "never kept");
   // The writing window reads again at once and keeps the answer from after the write.
   await one.revalidateCached(ownerA, "/api/account/spending", async () => ({ ok: true, ownerId: ownerA, balance: "7" }), () => true);
@@ -370,14 +370,16 @@ test("a money write drops every balance and movement, asks the server for a fres
   const events: unknown[] = [];
   browser.window.addEventListener("salapi:private-read-invalidated", event => events.push((event as { detail: unknown }).detail));
   cache.rememberOwner(ownerA);
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "account-photo"])
+  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4", "account-photo", "you-overview", "home-handle"])
     cache.writeCached(ownerA, key, { ok: true, ownerId: ownerA });
   const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
   const pending = cache.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
   cache.invalidateMoneyReads();
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive"])
+  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4"])
     assert.equal(cache.readCached(ownerA, key), null, `${key} is dropped`);
-  assert.notEqual(cache.readCached(ownerA, "account-photo"), null, "the photo did not change");
+  // Nothing in these changes with a payment: the photo, You (name, wallet, email, counts) and Home's @username.
+  for (const key of ["account-photo", "you-overview", "home-handle"])
+    assert.notEqual(cache.readCached(ownerA, key), null, `${key} did not change`);
   assert.ok((events[0] as string[]).includes("/api/account/spending"), "mounted screens hear which keys to read again");
   // The read that started before the write finishes with the old balance: returned to its caller, never kept.
   before.resolve({ ok: true, ownerId: ownerA, balance: "old" });

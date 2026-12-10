@@ -7,14 +7,21 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
-import { PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
+import { knownOwner, PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
 
 const PHOTO_CHANGED = "salapi:account-photo-changed";
 type PhotoState = { status: "loading" | "ready" | "error"; profile: AccountPhoto | null; code: AccountPhotoCode | null };
 
 export function useAccountPhoto(isSignOutPending?: () => boolean) {
   const enabled = !isLocalPreview && supabaseConfigured();
-  const [state, setState] = useState<PhotoState>({ status: enabled ? "loading" : "ready", profile: null, code: null });
+  // A soft navigation already knows the account: the profile this tab last read for it (memory only) is the first render,
+  // so the avatar is drawn at once; the read below still runs and replaces it. A page load knows no account yet.
+  const [state, setState] = useState<PhotoState>(() => {
+    const owner = enabled ? knownOwner() : null;
+    const kept = owner ? readCached<AccountPhoto>(owner, PRIVATE_KEYS.photo)?.value : null;
+    return kept?.ownerId === owner && kept ? { status: "ready", profile: kept, code: kept.warning ?? null }
+      : { status: enabled ? "loading" : "ready", profile: null, code: null };
+  });
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<"saved" | "restored" | "removed" | AccountPhotoCode | null>(null);
   const version = useRef(0);

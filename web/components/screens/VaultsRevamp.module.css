@@ -1984,6 +1984,8 @@
 
 /* Live Disaster Vault activity follows the prototype card and segmented-filter layout. */
 .vaultScene { position: relative; aspect-ratio: 3 / 2; overflow: hidden; isolation: isolate; background: transparent; }
+/* The vault picture's place while the pool is read: no piggy, which would read as an empty vault. */
+.vaultScenePending { position: relative; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 20px; }
 .vaultScene::before, .vaultScene::after { position: absolute; z-index: 0; inset: -3%; pointer-events: none; content: ""; }
 .vaultScene::before { background: conic-gradient(at 2% -5%, transparent 78deg, #ffda872d 95deg, #ffda8778 116deg, #ffda8780 132deg, #ffda8778 148deg, #ffda872d 169deg, transparent 187deg); mask-image: radial-gradient(ellipse 88% 115% at 2% -5%, black, #000c 34%, #0006 66%, transparent); filter: blur(5px); }
 .vaultScene::after { background: conic-gradient(at 98% -4%, transparent 194deg, color-mix(in srgb, var(--sl-primary, #3155dc) 54%, transparent) 218deg 231deg, transparent 251deg); mask-image: radial-gradient(ellipse 34% 59% at 98% -4%, black, #0009 48%, transparent); filter: blur(3px); }

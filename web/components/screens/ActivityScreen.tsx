@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
-import { PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
+import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
@@ -162,6 +163,14 @@ function mergeHistory(current: PersonalHistory, result: Extract<WalletActivityRe
   return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
 }
 
+/** The account this tab already knows (a soft navigation) and the first page it kept for it: the first render shows the
+ *  list, never "Checking…". The read below still runs and replaces it. A page load knows no account yet. */
+function keptActivity(): { owner: string; history: PersonalHistory } | null {
+  const owner = knownOwner();
+  const kept = owner ? readCached<WalletActivityResult>(owner, PRIVATE_KEYS.activity)?.value : null;
+  return owner && kept?.ok && kept.ownerId === owner ? { owner, history: mergeHistory(emptyHistory, kept, owner, null, false) } : null;
+}
+
 export default function ActivityScreen() {
   const { currency, locale } = useT();
   const m = moneyCopy(locale);
@@ -173,10 +182,11 @@ export default function ActivityScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab: Tab = searchParams.get("tab") === "proof" ? "proof" : "personal";
-  const [owner, setOwner] = useState<string | null | undefined>(isLocalPreview ? null : undefined);
+  const [initial] = useState(() => isLocalPreview ? null : keptActivity());
+  const [owner, setOwner] = useState<string | null | undefined>(isLocalPreview ? null : initial?.owner);
   const [authError, setAuthError] = useState(false);
   const [authAttempt, setAuthAttempt] = useState(0);
-  const [history, setHistory] = useState<PersonalHistory>(emptyHistory);
+  const [history, setHistory] = useState<PersonalHistory>(initial?.history ?? emptyHistory);
   const [filter, setFilter] = useState<WalletActivityFilter>("all");
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -184,7 +194,7 @@ export default function ActivityScreen() {
   const [expanded, setExpanded] = useState<string | null>(null);
   // A closed receipt sheet stays 200 ms on its row while it slides down (source BottomSheet).
   const sheetFor = useExitValue(expanded);
-  const ownerRef = useRef<string | null | undefined>(undefined);
+  const ownerRef = useRef<string | null | undefined>(initial?.owner);
   const requestId = useRef(0);
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -418,10 +428,8 @@ export default function ActivityScreen() {
           {!isLocalPreview ? (
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
-                <div className={styles.loadingState} role="status" aria-live="polite" aria-busy="true">
-                  <span className={styles.loadingOrbit} aria-hidden="true">{Ico.sparkle({ size: 28, c: T.action })}</span>
-                  <h2>{h("checking")}</h2>
-                </div>
+                // Shaped like the list it stands for, so the rows take its place without a jump.
+                <SkeletonRows label={h("checking")} rows={5} testId="activity-loading" />
               ) : authError ? (
                 <div className={styles.error} role="alert">
                   <strong>{m("Your account could not be checked. Try again.")}</strong>

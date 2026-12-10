@@ -3,11 +3,11 @@
 // keep nothing, so every read goes through as it did before the caches; scripts/private-cache.test.mts tests the real
 // modules.
 const PRIVATE_KEYS = {
-  homeWallet: "home-wallet", activity: "/api/account/activity", spending: "/api/account/spending",
+  homeWallet: "home-wallet", homeHandle: "home-handle", activity: "/api/account/activity", spending: "/api/account/spending",
   receive: "/api/account/receive", you: "you-overview", photo: "account-photo", causeNotices: "inbox-cause-notices",
 };
 const privateCache = {
-  PRIVATE_KEYS, PRIVATE_CACHE_INVALIDATED: "salapi:private-read-invalidated", FRESH_READ_HEADER: "x-salapi-fresh",
+  PRIVATE_KEYS, vaultPoolKey: (vaultKey: string) => `vault-pool:${vaultKey}`, PRIVATE_CACHE_INVALIDATED: "salapi:private-read-invalidated", FRESH_READ_HEADER: "x-salapi-fresh",
   PRIVATE_CACHE_MAX_AGE_MS: 60 * 60_000,
   isMoneyKey: () => false,
   rememberOwner() {}, knownOwner: () => null, readCached: () => null, writeCached() {},
@@ -38,6 +38,8 @@ export function instantTapStub(name: string, resolve?: (name: string) => unknown
     },
     forgetWalletUsername() {},
   };
+  // Shallow harnesses keep the loading list as one element: its label is what they check.
+  if (name === "@/components/ui/LoadingSkeleton") return { SkeletonLine: "SkeletonLine", SkeletonRows: "SkeletonRows" };
   if (name === "@/lib/ui/private-cache" || name === "./private-cache") return privateCache;
   if (name === "@/lib/ui/private-read" || name === "./private-read") return privateRead;
   if (name === "@/lib/server/shortReadCache" || name === "./shortReadCache") return shortReadCache;
