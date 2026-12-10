@@ -34,8 +34,3 @@ export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now(
   const mark = readMark(storage, now);
   return mark ? `&fresh=${mark.tag}` : "";
 }
-
-/** When this tab's own gift was confirmed, while its mark stands: a public copy read before it is not drawn. */
-export function catalogFreshSince(storage?: SessionStore | null, now = Date.now()): number | null {
-  return readMark(storage, now)?.at ?? null;
-}

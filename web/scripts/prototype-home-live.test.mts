@@ -701,3 +701,10 @@ test("[C25] a guest never sees a USDC figure; while USDC rolls out the pill offe
   // A signed-in Home never shows the guest offer, flag or not.
   assert.doesNotMatch(render({ ...liveData(), usdcSignInGrant: true }), /Sign in to get 100 Testnet USDC|data-usdc-grant/);
 });
+
+test("the Vault tile's figure rolls when a re-read moves the pool, and is drawn still the first time (owner, 10 Dec 2026)", () => {
+  const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
+  assert.match(source, /if \(exact !== null && !loading\) return <MoneyFlow value=\{exact\} \/>;/);
+  // The "≈" stays plain text outside the roll, so it is read as text.
+  assert.match(source, /return value \? <>≈ <MoneyFlow value=\{value\} \/><\/> : <>\{fallback\}<\/>;/);
+});

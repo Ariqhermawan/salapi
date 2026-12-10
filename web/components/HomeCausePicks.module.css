@@ -37,7 +37,9 @@
 /* The figure is the prototype's t-label-xs at 16 px line height (`.hc-p-tile .hc-c-foot > .t-label-xs`). */
 .foot { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; font-weight: 500; line-height: 16px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 6px; border-radius: 99px; background: #ffffff47; overflow: hidden; }
-.progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); }
+/* The fill is the full track slid left by what is still to raise, so a new total slides it (transform, not width) in
+   step with the figure's roll; the track clips it. */
+.progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); transition: translate 900ms cubic-bezier(0.32, 0.72, 0, 1); }
 .noPhoto { background: linear-gradient(135deg, var(--sl-tint), var(--sl-surface-alt)); }
 .noPhoto > :is(img, svg) { position: absolute; top: 6px; right: 6px; width: auto; height: 40px; }
 .picks > :first-child .noPhoto > :is(img, svg), .picks[data-count="2"] > :last-child .noPhoto > :is(img, svg) { height: 56px; }

@@ -48,6 +48,8 @@ function render(causes: HomeCause[], { locale = "en", search = "", loading = fal
         return React.createElement("img", { src, alt, ...rest });
       } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+      // The figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/lib/home-campaigns") return homeCampaigns;
       if (name === "@/components/CausePeek") return { default: () => null };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
@@ -140,6 +142,10 @@ test("a pick card keeps its bar and figure inside the card: the title takes the 
   }
   assert.match(cards[2], /aria-label="78\.89% of goal"/);
   assert.match(cards[2], /<span aria-hidden="true">78\.89%<\/span>/);
+  // A re-read that moves the total rolls the figure (MoneyFlow) and slides the bar with it, as a transform (owner, 10 Dec 2026).
+  assert.match(cards[2], /<span class="progress" role="img" aria-label="78\.89% of goal"><span style="translate:-21\.11% 0"><\/span><\/span>/);
+  assert.match(read("../components/HomeCausePicks.tsx"), /<span aria-hidden="true"><MoneyFlow value=\{progressLabel\} \/><\/span>/);
+  assert.match(css, /^\.progress > span \{[^}]*transition: translate 900ms cubic-bezier\(0\.32, 0\.72, 0, 1\); \}/m);
   // The card packs from its foot, so a card too short for everything gives up its tag, not its bar.
   assert.match(css, /^\.tile \{[^}]*flex-direction: column; justify-content: flex-end; gap: 4px; padding: 8px 10px 9px;[^}]*overflow: hidden;/m);
   // The body is never shorter than the bar's row (min-height stays auto), the title's box takes what is left.
