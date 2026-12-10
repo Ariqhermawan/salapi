@@ -588,7 +588,9 @@ export default function ActivityScreen() {
                           return (
                           <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
                             <div className={styles.receiptBody}>
-                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
+                              {/* Default prefetch: a row on screen fetches only its receipt's frame (app/activity/[id]/loading.tsx, no data), so a
+                                  tap draws the receipt from this row at once. */}
+                              {detailHref ? <Link href={detailHref} {...cardProps}>{card}</Link> :
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}

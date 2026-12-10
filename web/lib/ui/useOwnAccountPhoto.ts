@@ -8,7 +8,7 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 
 const KEEP_MS = 60_000;
 /** One read per tab per minute, shared by every screen that shows the person their own end of a movement. */
-let cached: { at: number; read: Promise<string | null> } | null = null;
+let cached: { at: number; read: Promise<string | null>; url?: string | null } | null = null;
 
 function readOwnPhoto(): Promise<string | null> {
   const now = Date.now();
@@ -16,7 +16,9 @@ function readOwnPhoto(): Promise<string | null> {
   const read = readAccountPhotoClient()
     .then(result => result.ok && result.profile.source !== "initials" ? result.profile.photoUrl : null)
     .catch(() => null);
-  cached = { at: now, read };
+  const entry: NonNullable<typeof cached> = { at: now, read };
+  void read.then(url => { entry.url = url; });
+  cached = entry;
   return read;
 }
 
@@ -26,7 +28,8 @@ function readOwnPhoto(): Promise<string | null> {
  * screens (the Send review's From row, their receipts). `enabled` false (no account, a guest) reads nothing.
  */
 export function useOwnAccountPhoto(enabled = true): string | null {
-  const [photo, setPhoto] = useState<string | null>(null);
+  // A read this tab already answered draws on the first render (a receipt drawn twice keeps its photo).
+  const [photo, setPhoto] = useState<string | null>(() => cached && Date.now() - cached.at < KEEP_MS ? cached.url ?? null : null);
   const allowed = enabled && !isLocalPreview && supabaseConfigured();
   useEffect(() => {
     if (!allowed) return;
