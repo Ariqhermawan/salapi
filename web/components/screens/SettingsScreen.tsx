@@ -8,7 +8,7 @@ import { requireWalletState } from "@/lib/wallet-state";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
-  RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiLockLine,
+  RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiInstallLine, RiLockLine,
   RiMoneyDollarCircleLine, RiNotification3Line, RiPencilFill, RiQuestionLine, RiShieldKeyholeLine, RiTranslate2, RiUser3Line, RiUserAddLine,
 } from "@remixicon/react";
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
@@ -41,6 +41,7 @@ import { BottomSheet, useToast } from "./AccountKit";
 import { useAccountCounts } from "./useAccountCounts";
 import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
+import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
 import styles from "./SettingsRevamp.module.css";
 
 /** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
@@ -133,6 +134,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const install = useInstallState();
+  const [installSteps, setInstallSteps] = useState<InstallHelp | null>(null);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
   // From You's one read (youOverview), shown only for the account the photo read verified too.
@@ -488,6 +491,22 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             });
           }}
         />
+        {/* "Install Salapi" (Catatu's PWA guide §3, owner request 10 Dec 2026; not in source v4.2): the browser's own dialog
+            when it has one, otherwise the steps for this browser. Hidden in the installed app (lib/ui/install.ts). */}
+        {install !== "hidden" ? <SettingRow
+          icon={<RiInstallLine size={20} aria-hidden="true" />}
+          title={shellCopy(locale, "Install Salapi")}
+          sub={shellCopy(locale, "Open it from your home screen, without the browser bar")}
+          trailing={chevron}
+          onClick={() => {
+            const help = installHelp(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+            if (install !== "prompt" || help === "inapp") return setInstallSteps(help);
+            void promptInstall().then(outcome => {
+              if (outcome === "accepted") showToast(shellCopy(locale, "Salapi is installed"));
+              if (outcome === "unavailable") setInstallSteps(help);
+            });
+          }}
+        /> : null}
       </section>
 
       {signedIn ? <section className={styles.support} aria-label={t("settings.signOut")}>
@@ -498,6 +517,25 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
 
       <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>
         <AccountPhotoEditor photo={photo} name={avatarName} />
+      </BottomSheet>
+      <BottomSheet open={installSteps !== null} onClose={() => setInstallSteps(null)}
+        title={shellCopy(locale, installSteps === "inapp" ? "Open in your browser first" : installSteps === "menu" ? "Install on this device" : "Install from Safari")}
+        closeLabel={shellCopy(locale, "Done")}>
+        <div className={styles.installSteps}>
+          {installSteps === "inapp" ? <p>{shellCopy(locale, "This page is open inside another app. Tap ⋮ and choose Open in Chrome (or Open in Safari on iPhone), then install from there.")}</p>
+            : installSteps === "menu" ? <>
+              <p>{shellCopy(locale, "Open the browser menu (⋮ or ⋯) and choose Install app or Add to Home screen.")}</p>
+              <p>{shellCopy(locale, "If Salapi is already installed, open it from your home screen.")}</p>
+            </> : <>
+              {installSteps === "ios-other" ? <p>{shellCopy(locale, "Open this page in Safari first.")}</p> : null}
+              <ol>
+                <li>{shellCopy(locale, "1. Tap Share in Safari (on newer iPhones it is in the ⋯ menu)")}</li>
+                <li>{shellCopy(locale, "2. Choose Add to Home Screen")}</li>
+                <li>{shellCopy(locale, "3. Tap Add")}</li>
+              </ol>
+            </>}
+          <Btn kind="secondary" onClick={() => setInstallSteps(null)}>{shellCopy(locale, "Done")}</Btn>
+        </div>
       </BottomSheet>
       <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
         <div className={styles.signOutActions}>

@@ -22,6 +22,20 @@ export const SHELL_COPY = {
   "Go to Home": ["Pumunta sa Home", "Ke Beranda", "Về Trang chủ"],
   "Done": ["Tapos na", "Selesai", "Xong"],
   "Skip to content": ["Pumunta sa content", "Langsung ke konten", "Chuyển đến nội dung"],
+  // Install Salapi (Catatu's PWA guide §3, owner request 10 Dec 2026; not in source v4.2).
+  "Install Salapi": ["I-install ang Salapi", "Install Salapi", "Cài đặt Salapi"],
+  "Open it from your home screen, without the browser bar": ["Buksan mula sa home screen, walang browser bar", "Buka dari layar utama, tanpa bilah browser", "Mở từ màn hình chính, không có thanh trình duyệt"],
+  "Salapi is installed": ["Naka-install na ang Salapi", "Salapi sudah terpasang", "Đã cài đặt Salapi"],
+  "Install from Safari": ["I-install mula sa Safari", "Install dari Safari", "Cài đặt từ Safari"],
+  "Open this page in Safari first.": ["Buksan muna ang page na ito sa Safari.", "Buka halaman ini di Safari dulu.", "Mở trang này bằng Safari trước."],
+  "1. Tap Share in Safari (on newer iPhones it is in the ⋯ menu)": ["1. I-tap ang Share sa Safari (nasa ⋯ menu ito sa mga bagong iPhone)", "1. Ketuk Bagikan di Safari (di iPhone baru ada di menu ⋯)", "1. Chạm Chia sẻ trong Safari (trên iPhone mới, nút này nằm trong menu ⋯)"],
+  "2. Choose Add to Home Screen": ["2. Piliin ang Add to Home Screen", "2. Pilih Tambahkan ke Layar Utama", "2. Chọn Thêm vào MH chính"],
+  "3. Tap Add": ["3. I-tap ang Add", "3. Ketuk Tambah", "3. Chạm Thêm"],
+  "Install on this device": ["I-install sa device na ito", "Install di perangkat ini", "Cài đặt trên thiết bị này"],
+  "Open the browser menu (⋮ or ⋯) and choose Install app or Add to Home screen.": ["Buksan ang menu ng browser (⋮ o ⋯) at piliin ang Install app o Add to Home screen.", "Buka menu browser (⋮ atau ⋯), lalu pilih Instal aplikasi atau Tambahkan ke layar utama.", "Mở menu trình duyệt (⋮ hoặc ⋯) rồi chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính."],
+  "If Salapi is already installed, open it from your home screen.": ["Kung naka-install na ang Salapi, buksan ito mula sa home screen.", "Kalau Salapi sudah terpasang, buka dari layar utama.", "Nếu đã cài Salapi, hãy mở từ màn hình chính."],
+  "Open in your browser first": ["Buksan muna sa browser", "Buka di browser dulu", "Mở bằng trình duyệt trước"],
+  "This page is open inside another app. Tap ⋮ and choose Open in Chrome (or Open in Safari on iPhone), then install from there.": ["Nakabukas ang page na ito sa loob ng ibang app. I-tap ang ⋮ at piliin ang Open in Chrome (o Open in Safari sa iPhone), saka mag-install doon.", "Halaman ini terbuka di dalam aplikasi lain. Ketuk ⋮ lalu pilih Buka di Chrome (atau Buka di Safari di iPhone), lalu install dari sana.", "Trang này đang mở bên trong một ứng dụng khác. Chạm ⋮ rồi chọn Mở bằng Chrome (hoặc Mở bằng Safari trên iPhone), sau đó cài đặt từ đó."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type ShellPhrase = keyof typeof SHELL_COPY;

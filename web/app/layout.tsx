@@ -6,6 +6,7 @@ import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
+import { INSTALL_BOOT_SCRIPT } from "@/lib/install-boot";
 import InboxBell from "@/components/InboxBell";
 import { I18nProvider } from "@/components/I18nProvider";
 import InstallBanner from "@/components/InstallBanner";
@@ -123,6 +124,8 @@ export default async function RootLayout({
         {/* On /auth/google/callback only: the ID token leaves the address bar and history before the router,
             analytics or any app code can read the URL (lib/auth/google-own-domain). Elsewhere it does nothing. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
+        {/* Keeps Chrome's one-time install event for You › Install Salapi (lib/ui/install.ts). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <ThemeController choice={themeChoice}>
