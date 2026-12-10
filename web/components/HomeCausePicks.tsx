@@ -30,6 +30,7 @@ import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import CausePeek from "@/components/CausePeek";
 import MediaImg from "@/components/ui/MediaImg";
+import MoneyFlow from "@/components/ui/MoneyFlow";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
@@ -139,8 +140,10 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
                 keep theirs, so they are never cut off. */}
             <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
             <span className={styles.foot}>
-              <span className={styles.progress} role="img" aria-label={copy("{percent} of goal").replace("{percent}", progressLabel)}><span style={{ width: `${progress}%` }} /></span>
-              <span aria-hidden="true">{progressLabel}</span>
+              <span className={styles.progress} role="img" aria-label={copy("{percent} of goal").replace("{percent}", progressLabel)}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></span>
+              {/* A re-read that moves the total rolls the figure and slides the bar with it (owner, 10 Dec 2026); the first
+                  value, kept or read, is drawn still. */}
+              <span aria-hidden="true"><MoneyFlow value={progressLabel} /></span>
             </span>
           </span>
         </button>;
