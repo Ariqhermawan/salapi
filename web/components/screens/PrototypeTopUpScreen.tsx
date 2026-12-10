@@ -10,9 +10,9 @@ import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { comeBack, comeBackPath } from "@/lib/ui/come-back";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CurrencyChoice, Doodle, ListRow, MethodCard, PoweredBy, Rows, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { BrandBadge, BrandMarks, CARDS, E_WALLETS, ID_BANKS, PH_BANKS } from "@/components/wallet/BrandMarks";
+import { BrandBadge, BrandMarks, CARDS, E_WALLETS, GLOBAL_CARDS, ID_BANKS, PH_BANKS } from "@/components/wallet/BrandMarks";
 
-type Currency = "IDR" | "PHP" | "USDC";
+type Currency = "IDR" | "PHP" | "USDC" | "Global";
 
 export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initialAmount, localPreview = isLocalPreview, next }: { onFaucet: () => void; initialCurrency?: Currency; initialAmount?: string; localPreview?: boolean; next?: string }) {
   const router = useRouter();
@@ -34,6 +34,8 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
     { id: "IDR" as const, name: w("Indonesian rupiah"), description: w("QRIS, virtual account or card") },
     { id: "PHP" as const, name: w("Philippine peso"), description: w("Bank transfer or card") },
     { id: "USDC" as const, name: "USDC", description: w("From a crypto wallet on Stellar") },
+    // Owner decision 10 Dec 2026 (plan-v42): cards for other countries, Coming soon until a card partner is connected.
+    { id: "Global" as const, name: w("Other countries"), icon: "/prototype-money/global.png", extra: <BrandMarks brands={GLOBAL_CARDS} label={w("Card networks:")} /> },
   ];
 
   return <div className={kit.screen} data-topup-screen="true">
@@ -61,6 +63,8 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
           <MethodCard badge={<RiBankCardLine size={18} aria-hidden />} name={w("Debit or credit card")} note={live ? w("Visa or Mastercard") : disconnected} tag={soon} disabled={!live}
             extra={<BrandMarks brands={CARDS} label={w("Card networks:")} />} onClick={() => openProvider("card", currency)} />
         </>}
+        {currency === "Global" && <MethodCard badge={<RiBankCardLine size={18} aria-hidden />} name={w("Debit or credit card")} note={disconnected}
+          tag={w("Coming soon")} disabled extra={<BrandMarks brands={GLOBAL_CARDS} label={w("Card networks:")} />} />}
         {currency === "USDC" && <>
           {/* The crypto path: one network, who pays its fee, and the memo. The row opens Receive, which holds the address. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}

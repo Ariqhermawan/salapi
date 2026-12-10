@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RiBankLine, RiWalletLine } from "@remixicon/react";
+import { RiBankCardLine, RiBankLine, RiWalletLine } from "@remixicon/react";
 import { myHandle } from "@/app/actions";
 import { cancelWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUsdc, prepareWalletUsdcWithdrawal, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
@@ -18,10 +18,11 @@ import { useAddMoney } from "@/lib/ui/come-back";
 import AmountCard from "@/components/wallet/AmountCard";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { BrandMarks, CARDS } from "@/components/wallet/BrandMarks";
 import styles from "./PrototypeWithdrawScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
-type Currency = "IDR" | "PHP" | "USDC";
+type Currency = "IDR" | "PHP" | "USDC" | "Global";
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 type Prepared = Extract<Awaited<ReturnType<typeof prepareWalletUsdcWithdrawal>>, { ok: true }>;
 type Receipt = Awaited<ReturnType<typeof confirmWalletUsdcWithdrawal>> | { ok: false; pending: true; error: string };
@@ -107,6 +108,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     { id: "IDR" as const, name: w("Indonesian rupiah"), description: w("To an Indonesian bank account") },
     { id: "PHP" as const, name: w("Philippine peso"), description: w("To a Philippine bank account") },
     { id: "USDC" as const, name: "USDC", description: w("To a crypto wallet on Stellar") },
+    // Owner decision 10 Dec 2026 (plan-v42): debit card payouts for other countries, Coming soon like the banks.
+    { id: "Global" as const, name: w("Other countries"), icon: "/prototype-money/global.png", extra: <BrandMarks brands={CARDS} label={w("Card networks:")} /> },
   ];
   const choose = (next: Currency) => router.replace(`/withdraw?cur=${next.toLowerCase()}`);
   const presets = SHARES.map(([label, percent]) => {
@@ -212,9 +215,12 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     </div> : <>
       <CurrencyChoice value={currency} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />
       {currency !== "USDC" ? <>
-        {/* Bank payouts are not connected: the method is visible and greyed, and no bank details are asked for. */}
-        <MethodCard badge={<RiBankLine size={18} aria-hidden />} name={w("Bank account")} note={w("Payout provider not connected yet")} tag={w("Coming soon")} disabled />
-        <p className={styles.bankNote}>{w("No bank details are collected or stored here.")} <button type="button" className={kit.link} onClick={() => choose("USDC")}>{w("Withdraw USDC instead")}</button></p>
+        {/* Bank and card payouts are not connected: the method is visible and greyed, and no bank or card details are asked for. */}
+        {currency === "Global"
+          ? <MethodCard badge={<RiBankCardLine size={18} aria-hidden />} name={w("Debit card")} note={w("Payout provider not connected yet")} tag={w("Coming soon")} disabled
+            extra={<BrandMarks brands={CARDS} label={w("Card networks:")} />} />
+          : <MethodCard badge={<RiBankLine size={18} aria-hidden />} name={w("Bank account")} note={w("Payout provider not connected yet")} tag={w("Coming soon")} disabled />}
+        <p className={styles.bankNote}>{currency === "Global" ? w("No card details are collected or stored here.") : w("No bank details are collected or stored here.")} <button type="button" className={kit.link} onClick={() => choose("USDC")}>{w("Withdraw USDC instead")}</button></p>
         <Doodle />
         <CtaBar><WalletButton chevron disabled>{w("Continue")}</WalletButton></CtaBar>
       </> : <>
