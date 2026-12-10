@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import {
   GOOGLE_AUTHORIZE_ENDPOINT, GOOGLE_CALLBACK_PATH, GOOGLE_CALLBACK_URL, GOOGLE_OWN_ORIGIN, GOOGLE_PENDING_KEY, GOOGLE_PENDING_MAX_AGE_MS,
-  GOOGLE_POPUP_NAME, GOOGLE_RESULT_KEY, GOOGLE_RESULT_MAX_AGE_MS, GOOGLE_RETURN_BOOT_SCRIPT, GOOGLE_SIGNIN_CHANNEL,
+  GOOGLE_POPUP_NAME, GOOGLE_RESULT_KEY, GOOGLE_RESULT_MAX_AGE_MS, GOOGLE_RETURN_BOOT_SCRIPT, GOOGLE_SIGNIN_CHANNEL, GOOGLE_TAKEN_KEY,
   announceGoogleResult, claimGoogleResult, createGoogleOwnDomain, finishGoogleReturn, googleAuthorizeUrl, googleCallbackUrl, googlePendingStorage,
   googleSignInPlan, googleSignal, isStandaloneDisplay, prepareGoogleAttempt, readGoogleResult, readGoogleSignal, saveGoogleResult, savePending,
   takeGoogleReturnFragment, takePending,
@@ -240,6 +240,33 @@ test("the popup's result is one-time, short-lived, guarded, and never carries th
   assert.equal(saveGoogleResult(blocked, result), false);
   assert.equal(saveGoogleResult(null, result), false);
   assert.equal(claimGoogleResult(blocked, pending.state, now), null);
+});
+
+test("a result Sign in marked taken is not the popup's to finish; another attempt's, a stale or a malformed mark change nothing", () => {
+  const now = 1_800_000_000_000;
+  const state = "a".repeat(32);
+  const result: GoogleResult = { state, outcome: "signed-in", next: "/learn", by: null, ts: now - 1000 };
+  // The popup's own storage: its result, plus whatever Sign in's mark looks like by the time it is pressed.
+  const popupStorage = (mark?: unknown) => {
+    const storage = memoryStorage();
+    saveGoogleResult(storage, result);
+    if (mark !== undefined) storage.setItem(GOOGLE_TAKEN_KEY, typeof mark === "string" ? mark : JSON.stringify(mark));
+    return storage;
+  };
+  const taken = popupStorage({ state, ts: now - 1000 });
+  assert.equal(claimGoogleResult(taken, state, now), null, "Sign in took it over");
+  assert.equal(taken.data.has(GOOGLE_RESULT_KEY), false, "and the result is gone, so nothing acts on it later");
+  assert.equal(claimGoogleResult(popupStorage({ state, ts: now - GOOGLE_RESULT_MAX_AGE_MS }), state, now), null, "at the limit, still fresh");
+  for (const [name, mark] of [
+    ["no mark (Sign in closed or never heard)", undefined],
+    ["another attempt's mark", { state: "b".repeat(32), ts: now }],
+    ["a stale mark", { state, ts: now - GOOGLE_RESULT_MAX_AGE_MS - 1 }],
+    ["a mark from the future", { state, ts: now + 1 }],
+    ["a mark without a time", { state }],
+    ["a malformed mark", "{"],
+  ] as const) {
+    assert.deepEqual(claimGoogleResult(popupStorage(mark), state, now), result, name);
+  }
 });
 
 test("cancelling at Google is quiet, other Google errors and refused tokens fail, and none of them sign in", async () => {
@@ -703,6 +730,35 @@ test("'done' heard before the popup's result is readable here: the result reachi
   for (const listener of hidden.documentListeners.get("visibilitychange") ?? []) listener();
   await settle();
   assert.equal(hidden.calls.complete.length, 1);
+});
+
+test("'done' that outruns the popup's result: Sign in marks the attempt taken, so a popup that cannot close hands over", async () => {
+  const h = openerHarness();
+  await h.control.prepare();
+  h.control.start("/learn", "rina_p");
+  const state = h.attempts[0].state;
+  h.broadcast({ type: "done", state });
+  await settle();
+  assert.deepEqual(h.calls.complete, [{ next: "/learn", by: "rina_p" }], "finished with nothing readable here yet");
+  const mark = h.storage.data.get(GOOGLE_TAKEN_KEY)!;
+  assert.deepEqual(JSON.parse(mark), { state, ts: 1_800_000_000_000 }, "only the state and the time, never the token or nonce");
+  // The popup still holds its result; Sign in's mark has reached it by the time "Return to Salapi" is pressed.
+  const popup = memoryStorage({ [GOOGLE_TAKEN_KEY]: mark });
+  saveGoogleResult(popup, { state, outcome: "signed-in", next: "/learn", by: "rina_p", ts: 1_800_000_000_000 });
+  assert.equal(claimGoogleResult(popup, state, 1_800_000_000_000), null);
+  // The result reaching this tab after it moved on finishes nothing again.
+  h.popupResult("signed-in", state, "/learn", "rina_p");
+  h.storageEvent(GOOGLE_RESULT_KEY, h.storage.data.get(GOOGLE_RESULT_KEY)!);
+  await settle();
+  assert.equal(h.calls.complete.length, 1);
+
+  // Cancelling is taken over the same way: the popup hands back to this tab instead of opening Sign in again.
+  const cancelled = openerHarness();
+  await cancelled.control.prepare();
+  cancelled.control.start("/learn", null);
+  cancelled.broadcast({ type: "cancelled", state: cancelled.attempts[0].state });
+  await settle();
+  assert.equal(JSON.parse(cancelled.storage.data.get(GOOGLE_TAKEN_KEY)!).state, cancelled.attempts[0].state);
 });
 
 test("a removed button stops listening", async () => {
