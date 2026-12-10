@@ -28,6 +28,7 @@ import { causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, curr
   type CauseDeployment } from "@/lib/server/causeDeployments";
 import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
 const APP_ORIGIN = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
@@ -456,6 +457,8 @@ async function submitPublish(intent: Awaited<ReturnType<typeof consumeConfirmati
   }, campaignId, result.hash);
   if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
     link: txLink(result.hash), error: published.error };
+  // A new cause (and maybe a new organizer) on the landing's figures.
+  refreshLandingStatsAfter();
   return { ok: true as const, campaignId, ...launchedRoute(contractId, campaignId), hash: result.hash, link: txLink(result.hash), draftId: draft.draftId };
 }
 

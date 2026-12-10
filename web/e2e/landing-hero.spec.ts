@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
 // The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
 // sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
@@ -192,5 +192,52 @@ test.describe("live figures", () => {
     figures = { ...FIGURES.today, donors: 7 };
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(donors).toHaveJSProperty("value", "7");
+  });
+  test("a confirmed change rolls an open landing at once over Realtime, and an older read never steps it back", async ({ page }) => {
+    // Owner, 11 Dec 2026 ("bikin jadi instan aja angkanya"): the server writes the figures' row after a confirmed write
+    // and the page follows it over Supabase Realtime, mocked here at the socket.
+    const at = Date.now();
+    let read = { stats: FIGURES.today as object, asOf: at };
+    let reads = 0;
+    await page.route("**/api/public/landing-stats", route => { reads += 1;
+      return route.fulfill({ json: { ok: true, ...read, live: { url: "https://e2e-landing.supabase.co", key: "e2e.anon.key" } } }); });
+    let socket: WebSocketRoute | null = null;
+    const joins: Array<Record<string, unknown>> = [];
+    await page.routeWebSocket(/^wss:\/\/e2e-landing\.supabase\.co\/realtime\/v1\/websocket\?apikey=e2e\.anon\.key&vsn=1\.0\.0$/, ws => {
+      socket = ws;
+      ws.onMessage(message => {
+        const data = JSON.parse(String(message));
+        if (data.event !== "phx_join") return;
+        joins.push(data.payload);
+        ws.send(JSON.stringify({ topic: data.topic, event: "phx_reply", payload: { status: "ok", response: {} }, ref: data.ref }));
+      });
+    });
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
+    const donors = page.locator(".lp-stats [data-stat='donors'] number-flow");
+    const signups = page.locator(".lp-stats [data-stat='signups'] number-flow");
+    await expect(donors).toHaveJSProperty("value", "6");
+    await expect.poll(() => joins.length).toBe(1);
+    expect(joins[0]).toMatchObject({ access_token: "e2e.anon.key",
+      config: { postgres_changes: [{ event: "UPDATE", schema: "public", table: "landing_stats_snapshot" }] } });
+
+    const push = (stats: object, asOf: number) => socket!.send(JSON.stringify({ topic: "realtime:landing-stats", event: "postgres_changes",
+      payload: { data: { type: "UPDATE", schema: "public", table: "landing_stats_snapshot", record: { id: 1, stats, as_of: new Date(asOf).toISOString() } } }, ref: null }));
+    push({ ...FIGURES.today, donors: 7, signups: 34 }, at + 5000);
+    await expect(donors).toHaveJSProperty("value", "7");
+    await expect(signups).toHaveJSProperty("value", "34");
+
+    // An edge copy of the 30 s read made before that change, and an older push, are both ignored.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(() => reads).toBe(2);
+    push({ ...FIGURES.today, donors: 5 }, at + 1000);
+    await page.waitForTimeout(500);
+    await expect(donors).toHaveJSProperty("value", "7");
+    await expect(signups).toHaveJSProperty("value", "34");
+
+    // A newer read still draws as before.
+    read = { stats: { ...FIGURES.today, donors: 8, signups: 34 }, asOf: at + 10000 };
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(donors).toHaveJSProperty("value", "8");
   });
 });

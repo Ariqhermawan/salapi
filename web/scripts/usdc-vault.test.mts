@@ -130,7 +130,7 @@ function harness(options: Options = {}) {
     async currentWalletPublicKey() { return options.wallet === undefined ? signer : options.wallet; },
     async getAuthenticatedSigner() { return { demo: false, publicKey: signer, secret: "fixture" }; },
   };
-  const shared = { "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
+  const shared = { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule, "@/lib/server/usdcRollout": registry.rollout };
   const pool = run("../lib/server/disasterV4Pool.ts", shared, registry.env);
   const viewer = run("../lib/server/vaultViewer.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,

@@ -303,8 +303,15 @@
   // The figures follow Testnet while the page is open (owner, 10 Dec 2026): they are read again every 30 s while the
   // page is in view, when it comes back into view, and when Back restores it from the back/forward cache, where a read
   // cut short by leaving would otherwise keep the row hidden. A failed read keeps the figures already shown.
+  // They are also followed live (owner, 11 Dec 2026: "bikin jadi instan aja angkanya"): after a gift, a Vault
+  // contribution, a USDC Send, a new cause or a new account that the app confirmed, the server counts again and writes
+  // the one-row `landing_stats_snapshot`, which this page follows over Supabase Realtime, so the changed figures roll
+  // within seconds. Each count carries the time it was made, and the page never steps back to an older one (an edge
+  // copy of the 30 s read can be older than a live change).
   const STATS_EVERY_MS = 30000;
   let statsRead = 0;
+  let statsAt = 0;
+  let live = null;
   function loadStats() {
     if (!statsRow || appPage) return;
     const read = ++statsRead;
@@ -312,8 +319,10 @@
       headers: { Accept: "application/json" }, credentials: "omit", signal: AbortSignal.timeout?.(8000),
     }).then((response) => (response.ok ? response.json() : null)).then((body) => {
       if (read !== statsRead) return;
-      if (body?.ok === true && body.stats && typeof body.stats === "object") stats = body.stats;
+      const at = Number(body?.asOf) || 0;
+      if (body?.ok === true && body.stats && typeof body.stats === "object" && at >= statsAt) { stats = body.stats; statsAt = at; }
       else stats ??= {};
+      if (body?.live && !live) followLive(body.live);
       renderStats();
     }).catch(() => {
       if (read !== statsRead) return;
@@ -321,10 +330,65 @@
       renderStats();
     });
   }
+  // A minimal Supabase Realtime client (Phoenix protocol over one WebSocket): the page has no bundler, and it only needs
+  // one table's updates. The socket is open only while the page is in view, so a hidden tab holds no connection and
+  // the back/forward cache keeps the page; coming back reads the figures again and reopens it.
+  function followLive({ url, key }) {
+    if (typeof url !== "string" || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || typeof key !== "string" || !key) return;
+    const topic = "realtime:landing-stats";
+    let socket = null;
+    let ref = 0;
+    let tries = 0;
+    const send = (ws, event, payload, to = topic) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ topic: to, event, payload, ref: String(++ref), join_ref: "1" }));
+    };
+    const open = () => {
+      if (socket || document.visibilityState !== "visible") return;
+      const current = socket = new WebSocket(`${url.replace("https://", "wss://")}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
+      let beat = 0;
+      current.onopen = () => {
+        send(current, "phx_join", { config: { broadcast: { self: false }, presence: { key: "" }, private: false,
+          postgres_changes: [{ event: "UPDATE", schema: "public", table: "landing_stats_snapshot" }] },
+          // A legacy anon key is a JWT and goes as the token too; a publishable key is read from the address alone.
+          ...(key.split(".").length === 3 ? { access_token: key } : {}) });
+        beat = setInterval(() => send(current, "heartbeat", {}, "phoenix"), 25000);
+      };
+      current.onmessage = (message) => {
+        let data = null;
+        try { data = JSON.parse(message.data); } catch { return; }
+        // A refused join, a channel error or a table Realtime cannot follow closes the socket, which retries later; an accepted one resets the wait.
+        if (data?.topic === topic && (data.event === "phx_error" || (["phx_reply", "system"].includes(data.event) && data.payload?.status === "error"))) { current.close(); return; }
+        if (data?.topic === topic && data.event === "phx_reply" && data.payload?.status === "ok") tries = 0;
+        const row = data?.event === "postgres_changes" ? data.payload?.data?.record : null;
+        const at = Date.parse(row?.as_of);
+        if (!row?.stats || typeof row.stats !== "object" || !(at > statsAt)) return;
+        // The row keeps a figure's last value when one count could not read it, so it only ever adds to what is shown.
+        stats = { ...stats, ...row.stats };
+        statsAt = at;
+        renderStats();
+      };
+      current.onclose = () => {
+        clearInterval(beat);
+        if (socket !== current) return;
+        socket = null;
+        setTimeout(open, Math.min(30000, 1000 * 2 ** tries++));
+      };
+    };
+    const close = () => {
+      const current = socket;
+      socket = null;
+      current?.close();
+    };
+    live = { open, close };
+    open();
+  }
   loadStats();
   if (statsRow && !appPage) {
     setInterval(() => { if (document.visibilityState === "visible") loadStats(); }, STATS_EVERY_MS);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadStats(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") { loadStats(); live?.open(); } else live?.close();
+    });
+    window.addEventListener("pagehide", () => live?.close());
   }
 
   const isReduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -422,6 +486,7 @@
     document.querySelectorAll("[data-pressed]").forEach((pressed) => pressed.removeAttribute("data-pressed"));
     try { sessionStorage.removeItem(veilKey); } catch {}
     loadStats();
+    live?.open();
   });
 
   // Silk Drift, matching the landing's WebGL2 shader; the CSS gradient remains the fallback.

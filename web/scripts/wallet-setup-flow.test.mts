@@ -71,6 +71,7 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
       }, signOut() { throw new Error("Wallet setup must not sign out an exchanged valid session"); } } };
     } };
     // The 100 USDC grant is handed to the scheduler (which runs it in after(), only while USDC_GRANT_MODE=signup).
+    if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
     if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) {
       assert.equal(calls.prepare, 1, "only once the wallet is ready"); calls.grants.push(userId); return true; } };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() {
@@ -181,6 +182,7 @@ function actionHarness({ preview = false, fails = false } = {}) {
   runInNewContext(compile("../app/wallet-setup-actions.ts"), { exports, require(name: string) {
     if (name === "@/lib/local-preview") return { isLocalPreview: preview };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() { calls.prepare++; if (fails) throw new Error(`Fixture verified-auth/setup failure ${secret}`); return { publicKey: address, secret, demo: false }; } };
+    if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
     if (name === "@/lib/server/usdcGrantSchedule") return { async scheduleUsdcGrantForCurrentUser() {
       assert.equal(calls.prepare, 1, "only once the wallet is ready"); calls.grants++; return true; } };
     throw new Error(`Unexpected setup action dependency ${name}`);

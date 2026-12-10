@@ -135,7 +135,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     }),
     "@/lib/server/causeDeployments": registry.causes,
     // prewarmSubmission only starts reads (lib/server/stellar.ts); it signs, writes and submits nothing.
-    "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
       prewarmSubmission: () => {}, ...stellar }),
     ...extra,
   };
@@ -302,7 +302,7 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     } });
     return exports;
   };
-  const shared = { "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
+  const shared = { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule };
   const pool = run("../lib/server/disasterV4Pool.ts", shared);
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool,

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { after } from "next/server";
 import { isLocalPreview } from "@/lib/local-preview";
 import { rpc } from "@stellar/stellar-sdk";
 import { parseAdminIds } from "@/lib/admin-users";
@@ -26,11 +27,12 @@ const HORIZON = "https://horizon-testnet.stellar.org";
 const PAYMENTS_PAGE = 200;
 const MAX_PAYMENT_PAGES = 50;
 const SENDER_READS_AT_ONCE = 5;
+const HORIZON_WAITS = 15;
 const OPERATION_TABLES = ["cause_campaign_v1_operations", "cause_campaign_v2_operations"] as const;
 const WALLET = /^G[A-Z2-7]{55}$/;
 const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null, donors: null, signups: null };
 
-let cached: { expires: number; value: Promise<LandingStats> } | null = null;
+let cached: { expires: number; value: Promise<LandingStatsAt> } | null = null;
 
 /** The Cause v2-WASM catalogs the landing counts: pinned and publicly listed (phase only, [C8]). The USDC catalog is
  *  listed only in `default`; its units are counted apart (`asset`), never added to an XLM figure. */
@@ -197,15 +199,83 @@ async function computeLandingStats(): Promise<LandingStats> {
   };
 }
 
-/** The landing's figures, kept for thirty seconds per server instance (fifteen after a failed read). */
-export async function readLandingStats(now = Date.now()): Promise<LandingStats | null> {
+/** One count of the figures and when it started: a landing keeps the newest count it has seen, wherever it came from. */
+export type LandingStatsAt = { stats: LandingStats; asOf: number };
+
+/** A fresh count, also handed to open landings (the one-row `landing_stats_snapshot`, followed over Supabase Realtime).
+ *  The row only changes when a figure does and only moves forward in time; a figure this count could not read keeps
+ *  its last value there. Best effort: a failed write leaves the landings on their 30 s read. */
+function countNow(): Promise<LandingStatsAt> {
+  const asOf = Date.now();
+  return computeLandingStats().catch(() => NONE).then(async stats => {
+    if (supabaseAdminConfigured()) {
+      try { await createSupabaseAdmin().rpc("publish_landing_stats", { p_stats: stats, p_as_of: new Date(asOf).toISOString() }); } catch { /* best effort */ }
+    }
+    return { stats, asOf };
+  });
+}
+
+function keep(value: Promise<LandingStatsAt>, now: number) {
+  cached = { expires: now + FRESH_MS, value };
+  void value.then(({ stats }) => {
+    if (cached?.value === value && (stats.causes === null || stats.sentUsdcUnits === null || stats.signups === null)) cached.expires = now + RETRY_MS;
+  });
+}
+
+/** The landing's figures with the time they were counted, kept for thirty seconds per server instance (fifteen after a
+ *  failed read). */
+export async function readLandingStatsAt(now = Date.now()): Promise<LandingStatsAt | null> {
   if (isLocalPreview) return null;
-  if (!cached || cached.expires <= now) {
-    const value = computeLandingStats().catch(() => NONE);
-    cached = { expires: now + FRESH_MS, value };
-    void value.then(stats => {
-      if (cached?.value === value && (stats.causes === null || stats.sentUsdcUnits === null || stats.signups === null)) cached.expires = now + RETRY_MS;
-    });
+  if (!cached || cached.expires <= now) keep(countNow(), now);
+  return cached!.value;
+}
+
+/** The landing's figures alone (the daily digest's). */
+export async function readLandingStats(): Promise<LandingStats | null> {
+  return (await readLandingStatsAt())?.stats ?? null;
+}
+
+/** Waits, at most 15 s, until Horizon has the confirmed transaction, so a Send it carries is in the count. */
+async function horizonHas(hash: string) {
+  if (!/^[0-9a-f]{64}$/.test(hash)) return;
+  for (let tries = 0; tries < HORIZON_WAITS; tries += 1) {
+    const response = await fetch(`${HORIZON}/transactions/${hash}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5_000) }).catch(() => null);
+    if (response?.ok) return;
+    await new Promise(resolve => setTimeout(resolve, 1_000));
   }
-  return cached.value;
+}
+
+let refreshing: Promise<void> | null = null;
+let refreshAgain = false;
+
+async function refresh(sendHash?: string) {
+  if (sendHash) await horizonHas(sendHash);
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = (async () => {
+    // ponytail: one count at a time per instance and a burst folds into one more; a queue per figure if writes get busy.
+    try {
+      do {
+        refreshAgain = false;
+        const now = Date.now();
+        const previous = cached;
+        const value = countNow();
+        keep(value, now);
+        // A count that read nothing never replaces a good one.
+        if (Object.values((await value).stats).every(figure => figure === null) && previous) cached = previous;
+      } while (refreshAgain);
+    } finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+
+/**
+ * After a write the app has confirmed (a gift, a Vault contribution, a USDC Send, a new cause, a new account), count the
+ * figures again now, past the 30 s cache, and hand them to open landings (owner, 11 Dec 2026: "bikin jadi instan aja
+ * angkanya"). It runs after the response, so it never slows or fails the write. Only confirmed results trigger it, and
+ * nothing public can: the read is as heavy as the 30 s one. A Send's hash waits for Horizon, which its figure reads.
+ */
+export function refreshLandingStatsAfter(sendHash?: string): void {
+  if (isLocalPreview) return;
+  const run = () => refresh(sendHash).catch(() => {});
+  try { after(run); } catch { void run(); }
 }

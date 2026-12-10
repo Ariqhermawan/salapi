@@ -5,6 +5,7 @@ import { safeAppFallback } from "@/lib/ui/app-navigation";
 import { prepareAuthenticatedWallet } from "@/lib/server/userWallet";
 import { prepareSignupSource } from "@/lib/server/referrals";
 import { scheduleUsdcGrant } from "@/lib/server/usdcGrantSchedule";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { ownerWithoutUsername } from "@/lib/server/usernameOnboarding";
 import { referralSignupEligible, signupReturnPath } from "@/lib/referral";
 import { signInClaimPath } from "@/lib/username-onboarding";
@@ -65,6 +66,8 @@ export async function finishSignIn(target: PostLoginTarget, account?: SignedInAc
   // The admin host needs only the session. Wallet setup, and its /wallet/setup recovery page, belong to the app
   // host (that page is a 404 on admin.*).
   if (target.adminHost) return target.next;
+  // A new account is a new sign-up on the landing's figures.
+  if (isNewAccount(account)) refreshLandingStatsAfter();
   const final = target.landingRoot ? "/" : signupReturnPath(target.next);
   const heard = await prepareSignupSource(target.next).catch(() => null);
   const claimPath = target.landingRoot ? null : signInClaimPath(final);

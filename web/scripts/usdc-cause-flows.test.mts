@@ -124,7 +124,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       },
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/stellar": {
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(_contract: string, method: string) {
@@ -316,7 +316,7 @@ function linesModule(accounts: Record<string, unknown | null | "error">, receive
   const rpc = { Server: class { async getLedgerEntries() { calls.instance += 1; return { entries: [{ val: instance }] }; } } };
   const lines = load("../lib/server/causeUsdcLines.ts", {
     "@stellar/stellar-sdk": { ...sdk, rpc },
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
+    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
     "@/lib/server/usdcWallet": {
       async readTestnetAccount(address: string) {
         calls.horizon.push(address);
@@ -442,7 +442,7 @@ function causeV1Actions(options: PublishOptions = {}) {
       async cancelConfirmationIntent() { return true; },
     },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
-    "@/lib/server/stellar": {
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
       CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
@@ -699,7 +699,7 @@ function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCo
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
-    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
+    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
   });
   return { drafts, rows, log, storage };
 }
@@ -805,7 +805,7 @@ test("PR-08: the catalog projection takes the USDC goal shape only for the USDC 
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV1Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
   });
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {
     const uri = `https://salapi.app/api/public/${namespace}/metadata/${draftId}`;
@@ -849,7 +849,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
     "@/lib/server/causeDeployments": off().causes,
     "@/lib/server/causeV1Drafts": { async readOwnedPublishedCauseV1Metadata() {
       return { ok: true, metadataHash: "f".repeat(64), metadataJson: JSON.stringify(published), media: [] }; } },
-    "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
       async prepareContractCallsAs() { return { transactionXdr: "AAAA", feeStroops: "100" }; }, txLink: (hash: string) => hash },
   }, off().env);
   const result = await run().causeV2PrepareGoalEdit("v3-5", "30.00");

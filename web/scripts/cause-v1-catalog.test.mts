@@ -101,11 +101,11 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
   };
   const drafts = load("../lib/server/causeV1Drafts.ts", { sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
-    "@/lib/server/confirmationIntent": {}, "@/lib/server/stellar": chain,
+    "@/lib/server/confirmationIntent": {}, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": chain,
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }) });
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
     "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 4]]),
       // Cause 6: three donors and the creator's own gift, which Trending never counts.
       donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 9n }], [wallet(7), { latest: now - 60, net: 5n }],
@@ -170,7 +170,7 @@ test("Donate browse shows listed proof and release history without exposing ende
   assert.equal(result.page.causes[0].ratings?.sum, 9);
 });
 
-const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/stellar": {}, "@/lib/cause-trending": causeTrending });
+const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {}, "@/lib/cause-trending": causeTrending });
 const cursor = (ledger: number, tx = 0xffff_ffff) => `${((BigInt(ledger) << 32n) | BigInt(tx)).toString().padStart(19, "0")}-${tx === 0xffff_ffff ? "4294967295" : "0000000001"}`;
 
 function donation(id: bigint, donor: string, ledger: number, time = now - 30, options: { diagnosticOnly?: boolean; feeBump?: boolean; network?: string } = {}) {
@@ -417,7 +417,7 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, ownerId: owner.ownerId, code: "unavailable" }) },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 0.12 } } } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => owner }, "@/lib/server/userWallet": {},
-    "@/lib/server/stellar": { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
       sc: { addr: (address: string) => address, str: (handle: string) => handle },
       async readContract(id: string, method: string, args: string[]) {
         if (id === contract) return method === "version" ? 1 : method === "token" ? token : BigInt(now);

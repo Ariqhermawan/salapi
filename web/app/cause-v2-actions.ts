@@ -26,6 +26,7 @@ import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { usdcForUser } from "@/lib/server/usdcRollout";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { readContract, sc, prepareContractCallAs, prewarmSubmission,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
@@ -709,6 +710,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       salapiFeeStroops: split.salapi.toString(), organizerFeeStroops: split.organizer.toString(),
       netStroops: split.net.toString(), transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
+    refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
   } catch (error) { return fail(error); }
 }
@@ -896,6 +898,7 @@ export async function causeV2ConfirmRefund(intentId: string) {
     const receipt = { campaignId: campaign.id, amountStroops: amount.toString(), action: "refund",
       transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
+    refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
   } catch (error) { return fail(error); }
 }
@@ -970,6 +973,8 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
       receipt = { campaignId, amountStroops: payload.amountStroops, action: "refund", transactionHash: status.hash, transactionLink: txLink(status.hash) };
     } else throw new Error("This transaction is not a Cause v2 operation.");
     await updateOperation(wallet.ownerId, wallet.address, contractId, status.hash, "confirmed", receipt);
+    // A gift or refund changes the landing's figures; reconciled late, it still updates them now.
+    if (receipt.action === "donate" || receipt.action === "refund") refreshLandingStatsAfter();
     return { ok: true as const, routeId, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }
@@ -1095,6 +1100,8 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
     const receipt = { campaignId: campaign.id, action: operation.action, value: checked.value,
       transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
+    // Pausing, unlisting or ending a cause changes which causes (and organizers) the landing counts.
+    refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
   } catch (error) { return fail(error); }
 }
@@ -1134,6 +1141,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     const receipt = { campaignId: String(data.campaign_id), action: String(data.action), value: payload.value ?? null,
       transactionHash: status.hash, transactionLink: txLink(status.hash) };
     await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "confirmed", receipt);
+    refreshLandingStatsAfter();
     return { ok: true as const, routeId, receipt, hash: status.hash, link: txLink(status.hash) };
   } catch (error) { return fail(error); }
 }

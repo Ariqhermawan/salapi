@@ -203,3 +203,47 @@ test("vault contributions add up exactly: no entry is zero, 200 wallets per read
     ["a negative amount", [entry(wallets[0], nativeToScVal(-1n, { type: "i128" }))]],
   ] as const) await assert.rejects(sumVaultContributions(vault, one, answer([...entries])), Error, name);
 });
+
+test("a confirmed write counts the figures again after the response and hands them to open landings (owner, 11 Dec 2026)", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const server = read("../lib/server/landingStats.ts");
+  const route = read("../app/api/public/landing-stats/route.ts");
+  // After the response, one count at a time per instance, past the 30 s cache; a Send first waits for Horizon.
+  assert.match(server, /try \{ after\(run\); \} catch \{ void run\(\); \}/);
+  assert.match(server, /if \(refreshing\) \{ refreshAgain = true; return refreshing; \}/);
+  assert.match(server, /if \(sendHash\) await horizonHas\(sendHash\);/);
+  assert.match(server, /rpc\("publish_landing_stats", \{ p_stats: stats, p_as_of: new Date\(asOf\)\.toISOString\(\) \}\)/);
+  // The route says when its figures were counted and where to follow them; no parameter reaches past the cache.
+  assert.match(route, /\{ ok: true, stats, asOf: read\.asOf, live \}/);
+  assert.match(route, /supabaseConfigured\(\) \? \{ url: SUPABASE_URL\.replace\(\/\\\/\+\$\/, ""\), key: SUPABASE_ANON \}/);
+  assert.doesNotMatch(route, /request|searchParams/);
+  // Each write that changes a figure, only once the app has confirmed it.
+  const hooks: Array<[string, RegExp]> = [
+    ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(result\.hash\);/],
+    ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\);\n    return \{ ok: true as const, \.\.\.receipt/],
+    ["../app/cause-v2-actions.ts", /if \(receipt\.action === "donate" \|\| receipt\.action === "refund"\) refreshLandingStatsAfter\(\);/],
+    ["../app/disaster-v4-actions.ts", /if \(sent\.ok\) \{\n    refreshLandingStatsAfter\(\);/],
+    ["../app/cause-v1-actions.ts", /refreshLandingStatsAfter\(\);\n  return \{ ok: true as const, campaignId,/],
+    ["../lib/server/post-login.ts", /if \(isNewAccount\(account\)\) refreshLandingStatsAfter\(\);/],
+  ];
+  for (const [file, hook] of hooks) assert.match(read(file), hook, file);
+  // A gift, a refund (and either reconciled late), and a pause, unlist or end (confirmed or reconciled late).
+  assert.equal(read("../app/cause-v2-actions.ts").match(/refreshLandingStatsAfter\(\)/g)?.length, 5);
+  assert.match(read("../app/cause-v2-actions.ts"), /hash, "confirmed", receipt\);\n    \/\/ Pausing, unlisting or ending a cause[^\n]*\n    refreshLandingStatsAfter\(\);/);
+  // A count that read nothing never replaces a good one.
+  assert.match(server, /if \(Object\.values\(\(await value\)\.stats\)\.every\(figure => figure === null\) && previous\) cached = previous;/);
+});
+
+test("the live figures' row is public to read, written only by the server, and only moves forward", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261211120000_landing_stats_snapshot.sql", import.meta.url), "utf8");
+  assert.match(sql, /enable row level security/);
+  assert.match(sql, /for select to anon, authenticated using \(true\)/);
+  assert.match(sql, /grant select on public\.landing_stats_snapshot to anon, authenticated;/);
+  assert.match(sql, /grant select, insert, update on public\.landing_stats_snapshot to service_role;/);
+  assert.doesNotMatch(sql, /grant (insert|update|delete|all)[^;]*to (anon|authenticated)/);
+  assert.match(sql, /alter publication supabase_realtime add table public\.landing_stats_snapshot;/);
+  assert.match(sql, /s\.as_of < p_as_of and s\.stats is distinct from merged\.stats/);
+  assert.match(sql, /s\.stats \|\| jsonb_strip_nulls\(p_stats\)/);
+  assert.match(sql, /revoke all on function public\.publish_landing_stats\(jsonb, timestamptz\) from public, anon, authenticated;/);
+  assert.match(sql, /grant execute on function public\.publish_landing_stats\(jsonb, timestamptz\) to service_role;/);
+});

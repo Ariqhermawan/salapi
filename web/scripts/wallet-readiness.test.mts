@@ -326,7 +326,7 @@ function walletFixture(options: { initial?: Row | null; raceWinner?: Row; respon
     "@stellar/stellar-sdk": { Keypair: { fromSecret: (secret: string) => Keypair.fromSecret(secret), random: () => { calls.mints++; return calls.mints === 1 ? generated : winner; } } },
     "@supabase/supabase-js": { isAuthSessionMissingError },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/server/stellar": { demoPublic: () => { calls.demos++; return options.demoPublicKey ?? "isolated-demo"; } },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { demoPublic: () => { calls.demos++; return options.demoPublicKey ?? "isolated-demo"; } },
     "@/lib/server/walletReadiness": net.readiness,
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { createSupabaseServer: async () => {
@@ -539,7 +539,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
   const api = load<{ walletState(options?: { networkFee?: boolean }): Promise<WalletState>;
     topUpSandbox(): Promise<{ nativeStroops: string }>;
     withdrawSandbox(requested: number): Promise<{ nativeStroops: string }> }>("../app/actions.ts", {
-    "@/lib/server/stellar": {
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       getNativeBalance: async (address: string) => {
         calls.balances++; if (options.balanceError) throw options.balanceError;
         return options.wallet ? options.wallet.net.readiness.getTestnetNativeBalance(address) : options.balance ?? 1_000_000_000n;

@@ -303,6 +303,7 @@ function postLogin(options: { heard?: string | null; signupThrows?: boolean; wal
       if (options.walletFails) throw new Error("Fixture provisioning failure S-SECRET");
       return { publicKey: "GFIXTURE", secret: "S-SECRET", demo: false };
     } };
+    if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
     if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) { grants.push(userId); return false; } };
     throw new Error(`Unexpected post-login dependency ${name}`);
   } });

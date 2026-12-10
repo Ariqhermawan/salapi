@@ -10,6 +10,7 @@ import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall } from "@/lib/spend-check";
 import { isLocalPreview } from "@/lib/local-preview";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 import { disasterV4Deployment, disasterV4DeploymentRead, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
 import { pinnedVaultDeployments, vaultDeploymentForAction, type VaultDeployment } from "@/lib/server/vaultDeployments";
@@ -183,7 +184,10 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   if (!withFee.ok) return usdcShortfallResult(withFee);
   const sent = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
     { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
-  if (sent.ok) return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd };
+  if (sent.ok) {
+    refreshLandingStatsAfter();
+    return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd };
+  }
   if (sent.pending) return { ok: false as const, pending: true as const, hash: sent.hash, link: txLink(sent.hash), error: sent.error };
   return vaultUsdcFailure(sent.error, { amountUnits: amount, feeStroops, ...await reread() });
 }

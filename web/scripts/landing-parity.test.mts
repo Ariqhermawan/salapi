@@ -201,10 +201,16 @@ test("the figures stay live, come back after Back, and roll with number-flow onl
   // Owner, 10 Dec 2026: a gift, a Send or a new cause shows while the page is open, and Back never leaves the row empty.
   assert.match(js, /const STATS_EVERY_MS = 30000;/);
   assert.match(js, /setInterval\(\(\) => \{ if \(document\.visibilityState === "visible"\) loadStats\(\); \}, STATS_EVERY_MS\);/);
-  assert.match(js, /addEventListener\("visibilitychange", \(\) => \{ if \(document\.visibilityState === "visible"\) loadStats\(\); \}\)/);
-  assert.match(js, /window\.addEventListener\("pageshow", \(event\) => \{\s*if \(!event\.persisted\) return;[^]*?loadStats\(\);\s*\}\);/);
+  assert.match(js, /addEventListener\("visibilitychange", \(\) => \{\s*if \(document\.visibilityState === "visible"\) \{ loadStats\(\); live\?\.open\(\); \} else live\?\.close\(\);/);
+  assert.match(js, /window\.addEventListener\("pageshow", \(event\) => \{\s*if \(!event\.persisted\) return;[^]*?loadStats\(\);\s*live\?\.open\(\);\s*\}\);/);
   // Only the newest read draws, and a failed read keeps the figures already shown.
-  assert.match(js, /if \(read !== statsRead\) return;\s*if \(body\?\.ok === true && body\.stats && typeof body\.stats === "object"\) stats = body\.stats;\s*else stats \?\?= \{\};/);
+  assert.match(js, /if \(read !== statsRead\) return;\s*const at = Number\(body\?\.asOf\) \|\| 0;\s*if \(body\?\.ok === true && body\.stats && typeof body\.stats === "object" && at >= statsAt\) \{ stats = body\.stats; statsAt = at; \}\s*else stats \?\?= \{\};/);
+  // Live (owner, 11 Dec 2026): the page follows the figures' row over Supabase Realtime while in view, never steps back
+  // to an older count, and closes the socket when hidden or left, so the back/forward cache keeps the page.
+  assert.match(js, /table: "landing_stats_snapshot"/);
+  assert.match(js, /if \(!row\?\.stats \|\| typeof row\.stats !== "object" \|\| !\(at > statsAt\)\) return;/);
+  assert.match(js, /\/\^https:\\\/\\\/\[a-z0-9-\]\+\\\.supabase\\\.co\$\//);
+  assert.match(js, /window\.addEventListener\("pagehide", \(\) => live\?\.close\(\)\);/);
   // No count from zero: the first figure and a language switch are drawn in place, a changed value rolls.
   assert.match(js, /flow\.animated = !fresh && flow\.value !== figure\.value;/);
   assert.match(js, /import\("\/landing\/number-flow\/index\.js"\)/);
