@@ -240,4 +240,23 @@ test.describe("live figures", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(donors).toHaveJSProperty("value", "8");
   });
+  test("a failed first read keeps the row's place and tries again soon, so the row never drops out", async ({ page }) => {
+    // Owner, 11 Dec 2026 ("kadang ke load kadang engga"): a slow first read dropped the row for 30 s and moved the hero.
+    let reads = 0;
+    await page.route("**/api/public/landing-stats", route => (++reads <= 2
+      ? route.fulfill({ status: 503, json: { ok: false, error: "Landing figures are unavailable." } })
+      : route.fulfill({ json: { ok: true, stats: FIGURES.today } })));
+    await page.addInitScript(() => {
+      const states: string[] = [];
+      Object.assign(window, { lpStates: states });
+      new MutationObserver(records => records.forEach(record => {
+        const element = record.target as HTMLElement;
+        if (element.classList?.contains("lp-stats")) states.push(element.dataset.state ?? "");
+      })).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-state"] });
+    });
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
+    expect(reads).toBe(3);
+    expect(await page.evaluate(() => (window as unknown as { lpStates: string[] }).lpStates)).not.toContain("off");
+  });
 });

@@ -311,7 +311,16 @@
   const STATS_EVERY_MS = 30000;
   let statsRead = 0;
   let statsAt = 0;
+  let statsMisses = 0;
   let live = null;
+  // A read that fails before any figure is shown is tried again in 2, 4 and 8 s, the row keeping its place meanwhile,
+  // so a slow first read never moves the hero (owner, 11 Dec 2026: the row sometimes never showed). Only then does the
+  // row give its place up; the 30 s read still brings it back.
+  function missedStats() {
+    if (stats) return;
+    if (statsMisses < 3) { setTimeout(loadStats, 2000 * 2 ** statsMisses++); return; }
+    stats = {};
+  }
   function loadStats() {
     if (!statsRow || appPage) return;
     const read = ++statsRead;
@@ -321,12 +330,12 @@
       if (read !== statsRead) return;
       const at = Number(body?.asOf) || 0;
       if (body?.ok === true && body.stats && typeof body.stats === "object" && at >= statsAt) { stats = body.stats; statsAt = at; }
-      else stats ??= {};
+      else missedStats();
       if (body?.live && !live) followLive(body.live);
       renderStats();
     }).catch(() => {
       if (read !== statsRead) return;
-      stats ??= {};
+      missedStats();
       renderStats();
     });
   }

@@ -48,7 +48,15 @@ test("donors are distinct wallets that gave to a public cause, never fewer than 
 test("the landing reads its figures from the public route and never ships sample numbers", () => {
   const route = readFileSync(new URL("../app/api/public/landing-stats/route.ts", import.meta.url), "utf8");
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
-  assert.match(route, /readLandingStats/);
+  // Owner, 11 Dec 2026 (the row sometimes never showed): the route answers with the last published count, one quick
+  // read, and counts after the response only when that count is older than 30 s and this instance has none newer.
+  assert.match(route, /const read = await readPublishedLandingStatsAt\(\);/);
+  assert.match(server, /const published = await readPublishedSnapshot\(\)\.catch\(\(\) => null\);\n  if \(!published\) return readLandingStatsAt\(now\);\n  if \(now - published\.asOf >= FRESH_MS && !\(cached && cached\.expires > now\)\) refreshLandingStatsAfter\(\);\n  return published;/);
+  // The seeded row (epoch, no figures) is never served as a count.
+  assert.match(server, /if \(error \|\| !data\?\.stats \|\| typeof data\.stats !== "object" \|\| !\(asOf > 0\)\) return null;/);
+  assert.match(server, /return Object\.values\(stats\)\.some\(figure => figure !== null\) \? \{ stats, asOf \} : null;/);
+  // The daily digest still counts.
+  assert.match(server, /export async function readLandingStats\(\): Promise<LandingStats \| null> \{\n  return \(await readLandingStatsAt\(\)\)\?\.stats \?\? null;/);
   assert.match(route, /every\(value => value === null\)[^]*status: 503[^]*no-store/);
   // Live within about a minute (owner, 10 Dec 2026): the landing reads every 30 s, the edge and the server keep 30 s.
   assert.match(route, /max-age=0, s-maxage=30, stale-while-revalidate=60/);
