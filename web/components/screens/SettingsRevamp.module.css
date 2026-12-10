@@ -7,27 +7,27 @@
 /* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card with its waves, the same in Light and Dark,
    with the receipt hero's Testnet pill and Stellar mark on top (TransferActivityDetail.module.css .heroTop). */
 .profile { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 14px 20px 20px; margin: 0; overflow: hidden; border-radius: 24px; color: #fff; text-align: left;
-  background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, #ffffff29, transparent 62%), linear-gradient(180deg, #2547d0, #4d82ff);
-  box-shadow: 0 10px 24px -12px rgb(37 71 208 / .55); }
+  background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, #fff 16%, transparent), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom));
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--sl-grad-top) 55%, transparent); }
 .profileTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.testnet { height: 24px; padding: 0 10px; border-radius: 999px; background: #ffffff29; font-size: 14px; line-height: 24px; font-weight: 500; white-space: nowrap; }
+.testnet { height: 24px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, #fff 16%, transparent); font-size: 14px; line-height: 24px; font-weight: 500; white-space: nowrap; }
 .stellarMark { width: 68px; height: 17px; background: currentColor; opacity: .85; -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
 .profileMain { display: flex; align-items: center; gap: 16px; }
-.profileAvatarPlaceholder { display: block; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 999px; background: #ffffff2e; }
-.avatarButton, .avatarRing { position: relative; display: inline-flex; flex: 0 0 64px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: 0 0 0 3px #ffffff59; }
+.profileAvatarPlaceholder { display: block; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 999px; background: color-mix(in srgb, #fff 18%, transparent); }
+.avatarButton, .avatarRing { position: relative; display: inline-flex; flex: 0 0 64px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: 0 0 0 3px color-mix(in srgb, #fff 35%, transparent); }
 .avatarButton { cursor: pointer; transition: transform 150ms ease-out; }
 .avatarButton:active:not(:disabled) { transform: scale(0.96); }
 .avatarButton:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 /* The edit badge: white with a blue pencil, ringed in the card's blue. */
-.avatarBadge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #3563e6; border-radius: 999px; background: #fff; color: #2547d0; }
-.guestMark { display: grid; place-items: center; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 999px; background: #ffffff2e; color: #fff; }
+.avatarBadge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--sl-grad-top); border-radius: 999px; background: #fff; color: var(--sl-grad-top); }
+.guestMark { display: grid; place-items: center; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 999px; background: color-mix(in srgb, #fff 18%, transparent); color: #fff; }
 .profileCopy { display: block; flex: 1; min-width: 0; }
 .profileName { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 28px; overflow-wrap: anywhere; }
-.profileNamePlaceholder { color: #ffffffb3; }
-.profileNameSkeleton { display: block; width: 132px; max-width: 100%; height: 18px; margin: 5px 0; border-radius: 6px; background: #ffffff38 !important; }
-.profileSub { display: block; margin-top: 2px; color: #ffffffd9; font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
-.profileSignIn { flex: none; height: 52px; min-height: 52px !important; padding: 0 16px !important; border: 0 !important; border-radius: 999px !important; background: #fff !important; color: #2547d0 !important; font-size: 16px !important; font-weight: 500 !important; }
-.walletCopy { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0; border: 0; background: none; color: #ffffffd9; font: inherit; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: opacity 150ms ease-out; }
+.profileNamePlaceholder { color: color-mix(in srgb, #fff 70%, transparent); }
+.profileNameSkeleton { display: block; width: 132px; max-width: 100%; height: 18px; margin: 5px 0; border-radius: 6px; background: color-mix(in srgb, #fff 22%, transparent) !important; }
+.profileSub { display: block; margin-top: 2px; color: color-mix(in srgb, #fff 85%, transparent); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.profileSignIn { flex: none; height: 52px; min-height: 52px !important; padding: 0 16px !important; border: 0 !important; border-radius: 999px !important; background: #fff !important; color: var(--sl-grad-top) !important; font-size: 16px !important; font-weight: 500 !important; }
+.walletCopy { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0; border: 0; background: none; color: color-mix(in srgb, #fff 85%, transparent); font: inherit; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: opacity 150ms ease-out; }
 .walletCopy::after { content: ''; position: absolute; inset: -12px -8px; }
 .walletCopy:active { opacity: .7; }
 .walletCopy:disabled { cursor: default; }
