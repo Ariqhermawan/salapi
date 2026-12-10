@@ -39,7 +39,7 @@ const stateNames = screenFunction.body.statements.flatMap((statement) => {
 });
 
 type HandleResult = { ok: true; handle: string | null } | { ok: false };
-type AuthResult = { data: { user: { email?: string | null } | null }; error?: unknown };
+type AuthResult = { data: { user: { email?: string | null; created_at?: string } | null }; error?: unknown };
 type WalletResult = { address: string } | { ok: false; error: string };
 type Effect = () => void | (() => void);
 
@@ -375,6 +375,17 @@ test("a verified handle takes precedence over a verified email", async () => {
   assert.match(html, /class="profileName">@ariqhermawan<\/span>/);
   assert.match(html, /data-avatar-name="ariqhermawan"/);
   assert.ok(html.includes("fixture@example.invalid"), "The accounts row still shows the verified email");
+  assert.doesNotMatch(html, /Joined/, "No Auth sign-up date, no Joined line: nothing is invented");
+});
+
+test("the account card's Joined line is the verified Auth record's sign-up month", async () => {
+  const h = harness();
+  h.render();
+  h.mount();
+  h.identity.resolve({ ok: true, handle: "ariqhermawan" });
+  h.auth.resolve({ data: { user: { email: "fixture@example.invalid", created_at: "2026-06-14T03:12:00.000Z" } }, error: null });
+  await flush();
+  assert.match(h.render(), /class="profileSub">Joined Jun 2026<\/span>/);
 });
 
 test("email arriving first remains neutral until the handle lookup completes", async () => {

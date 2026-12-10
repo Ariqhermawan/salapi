@@ -1,16 +1,14 @@
 "use client";
 import { requireWalletState } from "@/lib/wallet-state";
 
-// You, ported from the prototype's You57 (src/screens/You57.tsx): the account card, then Account,
-// Fundraising and Preferences groups, the help rows and a lone Sign out row that asks first.
+// You, ported from the prototype's You57 (src/screens/You57.tsx), regrouped by the owner on 10 Dec 2026 (pick A): the
+// blue account card, then Salapi app (Install, Send feedback, Check for updates), Account, Fundraising, Preferences,
+// Help & legal, and a lone Sign out row that asks first. Every row is one size with a Salapi doodle in its chip.
 // Unavailable features stay labelled instead of resembling enabled controls.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import {
-  RiAtLine, RiBookmarkLine, RiContrast2Line, RiFeedbackLine, RiFileList3Line, RiHandHeartLine, RiInstallLine, RiLockLine,
-  RiMoneyDollarCircleLine, RiNotification3Line, RiPencilFill, RiQuestionLine, RiShieldKeyholeLine, RiTranslate2, RiUser3Line, RiUserAddLine,
-} from "@remixicon/react";
+import { RiPencilFill, RiUser3Line } from "@remixicon/react";
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
 import type { ReactNode } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
@@ -33,7 +31,6 @@ import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import {
-  T,
   Ico,
   Btn,
 } from "@/components/ui/kit";
@@ -86,6 +83,20 @@ function SettingRow({
   );
 }
 
+/** A row's doodle (owner 10 Dec 2026): Gemini art in the Causes category style, cut from one sheet so every icon is the
+ *  same size (public/you-doodles/<name>.png, 96 px, drawn at 32). Decorative: the row's title names it. */
+function doodle(name: string) {
+  // eslint-disable-next-line @next/next/no-img-element -- a 96 px local PNG; next/image adds nothing at 32 px.
+  return <img src={`/you-doodles/${name}.png`} alt="" width={32} height={32} />;
+}
+
+/** The sign-up month for the profile card, from Supabase Auth's `created_at`; nothing when it does not parse. */
+function joinedMonth(createdAt: string | null | undefined, locale: string): string | null {
+  const time = createdAt ? Date.parse(createdAt) : NaN;
+  if (Number.isNaN(time)) return null;
+  return new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale, { month: "short", year: "numeric" }).format(time);
+}
+
 function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
   return (
     <h2 className={styles.sectionTitle} id={id}>{children}</h2>
@@ -93,7 +104,7 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 }
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
-type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts };
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string };
 /** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
  *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
  *  first render agree, and the effect below fills it. */
@@ -124,6 +135,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [nameStatus, setNameStatus] = useState<"loading" | "ready" | "error">(isLocalPreview || kept ? "ready" : "loading");
   const [addr, setAddr] = useState<string>(isLocalPreview ? PREVIEW_WALLET.address : kept?.address ?? "");
   const [supaEmail, setSupaEmail] = useState<string | null>(kept?.email ?? null);
+  const [joinedAt, setJoinedAt] = useState<string | null>(kept?.joinedAt ?? null);
   const [authChecked, setAuthChecked] = useState(!configured || kept !== null);
   const [authFailed, setAuthFailed] = useState(false);
   const [loadError, setLoadError] = useState<AccountCopyKey | "">("");
@@ -167,7 +179,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         if (!arrived.handle) { setName(kept.handle); setNameStatus("ready"); }
         if (!arrived.wallet) setAddr(kept.address);
         if (!arrived.counts) setOwnedCounts(kept.counts);
-        if (!arrived.email) { setSupaEmail(kept.email); setAuthFailed(false); setAuthChecked(true); }
+        if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
       // arrives on its own, so the @username does not wait for the wallet or the counts.
@@ -210,24 +222,27 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           if (!active || signOutInFlight.current) return;
           arrived.email = true;
           if (error && !(isAuthSessionMissingError(error) && data.user === null)) {
-            setSupaEmail(null);
+            setSupaEmail(null); setJoinedAt(null);
             setAuthFailed(true);
             return;
           }
           const email = data.user?.email;
           if (data.user !== null && (!data.user || typeof email !== "string" || !email.trim())) {
-            setSupaEmail(null);
+            setSupaEmail(null); setJoinedAt(null);
             setAuthFailed(true);
             return;
           }
           arrived.email = true; fresh.email = email?.trim() || undefined;
+          // The same verified Auth record says when the account was made (the card's "Joined" line).
+          fresh.joinedAt = typeof data.user?.created_at === "string" ? data.user.created_at : undefined;
           setSupaEmail(email?.trim() ?? null);
+          setJoinedAt(fresh.joinedAt ?? null);
           setAuthFailed(false);
           keep();
         } catch (error) {
           if (!active || signOutInFlight.current) return;
           arrived.email = true;
-          setSupaEmail(null);
+          setSupaEmail(null); setJoinedAt(null);
           setAuthFailed(!authRequestStarted || !isAuthSessionMissingError(error));
         } finally {
           if (active && !signOutInFlight.current) setAuthChecked(true);
@@ -310,6 +325,9 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     ? photo.profile.photoUrl : null;
   const photoEditable = !isLocalPreview && signedIn && Boolean(supaEmail) && photo.status === "ready" && photo.profile?.email === supaEmail;
   const shortAddr = addr ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : "-";
+  const joined = joinedMonth(joinedAt, locale);
+  // The row names the release only, so its line fits one line in every language; the footer keeps the build.
+  const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
   async function copyAddress() {
     if (!addr) return;
     try {
@@ -333,34 +351,96 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       <h1 className={styles.srOnly}>{t("settings.you")}</h1>
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
+      {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
+          Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
       <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
+        <span className={styles.profileTop}>
+          <span className={styles.testnet}>Testnet</span>
+          <span className={styles.stellarMark} aria-hidden="true" />
+        </span>
+        <span className={styles.profileMain}>
         {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
             does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
         {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
             aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
-            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
-            <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={11} /></span>
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} />
+            <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={12} /></span>
           </button>
           : profileStatus === "loading" || profileStatus === "error"
           ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : signedIn ? <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={44} alt={accountPhotoCopy(locale).alt} />
+          : signedIn ? <span className={styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} /></span>
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
-            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={20} /></span>}
+            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
         <span className={styles.profileCopy}>
           {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
               screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
           {profileStatus === "loading" ? <span className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
           </span> : <span className={styles.profileName}>{display}</span>}
-          {/* Loading keeps the wallet line's height, so nothing below moves when the profile arrives. */}
-          {profileStatus !== "ready" ? <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span> : signedIn ? <>
+          {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
+          {profileStatus !== "ready" ? <>
+            <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
+            <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
+          </> : signedIn ? <>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
               <span>{copiedAddress ? c.copied : shortAddr}</span>
-              {copiedAddress ? Ico.check({ size: 14, c: T.action }) : <CopySimple size={14} aria-hidden="true" />}
+              {copiedAddress ? Ico.check({ size: 14, c: "#fff" }) : <CopySimple size={14} aria-hidden="true" />}
             </button>
+            {/* The sign-up month from the verified Auth record; its line is kept while that record is still on its way. */}
+            <span className={styles.profileSub}>{joined ? c.joined.replace("{date}", joined) : "\u00a0"}</span>
           </> : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
         </span>
         {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
+        </span>
+      </section>
+
+      {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}
+      <SectionLabel id="app-title">{c.salapiApp}</SectionLabel>
+      <section className={styles.sheet} aria-labelledby="app-title">
+        <div className={styles.rows}>
+          {/* "Install Salapi" (Catatu's PWA guide \u00a73, owner request 10 Dec 2026; not in source v4.2): the browser's own dialog
+              when it has one, otherwise the steps for this browser. Hidden in the installed app (lib/ui/install.ts). */}
+          {install !== "hidden" ? <SettingRow
+            icon={doodle("install")}
+            title={shellCopy(locale, "Install Salapi")}
+            sub={shellCopy(locale, "Open it from your home screen")}
+            trailing={chevron}
+            onClick={() => {
+              const help = installHelp(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+              if (install !== "prompt" || help === "inapp") return setInstallSteps(help);
+              void promptInstall().then(outcome => {
+                if (outcome === "accepted") showToast(shellCopy(locale, "Salapi is installed"));
+                if (outcome === "unavailable") setInstallSteps(help);
+              });
+            }}
+          /> : null}
+          <SettingRow
+            icon={doodle("send-feedback")}
+            title={c.sendFeedback}
+            sub={c.feedbackDescription}
+            onClick={() => router.push("/you/feedback")}
+            trailing={chevron}
+          />
+          {/* "Check update" (source You57, review of 2026-11-16, comment 17): asks this deployment's /version.json. */}
+          <SettingRow
+            icon={doodle("check-updates")}
+            title={c.checkForUpdates}
+            sub={checkingUpdate ? shellCopy(locale, "Checking\u2026")
+              : shellCopy(locale, update === "none" ? "Version {version} \u00b7 Up to date" : "Version {version} \u00b7 An update is ready", { version: release })}
+            trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
+            busy={checkingUpdate}
+            onClick={() => {
+              if (checkingUpdate) return;
+              if (update !== "none") return appUpdate.apply();
+              setCheckingUpdate(true);
+              void appUpdate.check().then(found => {
+                setCheckingUpdate(false);
+                if (found === "none") showToast(shellCopy(locale, "Salapi is up to date"));
+                if (found === "offline") showToast(shellCopy(locale, "Could not check. Try again when you are online."));
+              });
+            }}
+          />
+        </div>
       </section>
 
       <SectionLabel id="account-title">{p.account}</SectionLabel>
@@ -368,21 +448,21 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         <div className={styles.rows}>
           {/* A claimed name is read-only (You57): it shows, it does not open a rename. */}
           <SettingRow
-            icon={<RiAtLine size={20} aria-hidden="true" />}
+            icon={doodle("username")}
             title={t("settings.username")}
             onClick={profileStatus !== "ready" || name ? undefined : () => router.push("/username")}
             trailing={name ? quiet(`@${name}`) : profileStatus === "ready" ? <span className={styles.textAction}>{t("settings.claim")}</span> : undefined}
           />
           {signedIn ? <>
             <SettingRow
-              icon={<RiUser3Line size={20} aria-hidden="true" />}
+              icon={doodle("account-details")}
               title={c.accountDetails}
               sub={supaEmail ?? undefined}
               onClick={() => router.push("/you/account")}
               trailing={chevron}
             />
             <SettingRow
-              icon={<RiUserAddLine size={20} aria-hidden="true" />}
+              icon={doodle("invite-friends")}
               title={c.inviteFriends}
               onClick={() => router.push("/you/invite")}
               trailing={chevron}
@@ -395,13 +475,13 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       <section className={styles.sheet} aria-labelledby="fundraising-title">
         <div className={styles.rows}>
           <SettingRow
-            icon={<RiHandHeartLine size={20} aria-hidden="true" />}
+            icon={doodle("your-causes")}
             title={c.yourCauses}
             onClick={() => router.push("/manage")}
             trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.causes)}{chevron}</>}
           />
           <SettingRow
-            icon={<RiBookmarkLine size={20} aria-hidden="true" />}
+            icon={doodle("saved-causes")}
             title={campaignDiscoveryCopy(locale)("Saved causes")}
             onClick={() => router.push("/you/saved")}
             trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.saved)}{chevron}</>}
@@ -413,32 +493,32 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       <section className={styles.sheet} aria-labelledby="preferences-title">
         <div className={styles.rows}>
           <SettingRow
-            icon={<RiTranslate2 size={20} aria-hidden="true" />}
+            icon={doodle("language")}
             title={t("settings.language")}
             onClick={() => router.push("/settings/language")}
             trailing={<>{quiet(LOCALE_META[locale].native)}{chevron}</>}
           />
           <SettingRow
-            icon={<RiMoneyDollarCircleLine size={20} aria-hidden="true" />}
+            icon={doodle("currency")}
             title={p.currency}
             onClick={() => router.push("/settings/currency")}
             trailing={<>{quiet(CURRENCY[currency].code)}{chevron}</>}
           />
           <SettingRow
-            icon={<RiContrast2Line size={20} aria-hidden="true" />}
+            icon={doodle("appearance")}
             title={c.appearance}
             onClick={() => router.push("/settings/appearance")}
             // The look in effect (lib/ui/theme.ts): Device, Light or Dark.
             trailing={<>{quiet(c[themeChoiceName(theme.choice)])}{chevron}</>}
           />
           <SettingRow
-            icon={<RiNotification3Line size={20} aria-hidden="true" />}
+            icon={doodle("notifications")}
             title={t("settings.notifications")}
             onClick={() => router.push("/notifications")}
             trailing={chevron}
           />
           <SettingRow
-            icon={<RiShieldKeyholeLine size={20} aria-hidden="true" />}
+            icon={doodle("security")}
             title={t("settings.security")}
             onClick={() => router.push("/you/security")}
             trailing={chevron}
@@ -446,67 +526,28 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         </div>
       </section>
 
-      <section className={styles.support} aria-label={c.featuresSupport}>
-        <SettingRow
-          icon={<RiQuestionLine size={20} aria-hidden="true" />}
-          title={c.helpCenter}
-          onClick={() => router.push("/learn")}
-          trailing={chevron}
-        />
-        <SettingRow
-          icon={<RiFeedbackLine size={20} aria-hidden="true" />}
-          title={c.sendFeedback}
-          sub={c.feedbackDescription}
-          onClick={() => router.push("/you/feedback")}
-          trailing={chevron}
-        />
-        <SettingRow
-          icon={<RiLockLine size={20} aria-hidden="true" />}
-          title={c.privacy}
-          onClick={() => router.push("/privacy")}
-          trailing={chevron}
-        />
-        <SettingRow
-          icon={<RiFileList3Line size={20} aria-hidden="true" />}
-          title={c.terms}
-          onClick={() => router.push("/terms")}
-          trailing={chevron}
-        />
-        {/* "Check update" (source You57, review of 2026-11-16, comment 17): asks this deployment's /version.json. */}
-        <SettingRow
-          icon={Ico.refresh({ size: 21, c: T.action })}
-          title={c.checkForUpdates}
-          sub={checkingUpdate ? shellCopy(locale, "Checking…")
-            : shellCopy(locale, update === "none" ? "Version {version} · Up to date" : "Version {version} · An update is ready", { version: version ?? "4.2.0" })}
-          trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
-          busy={checkingUpdate}
-          onClick={() => {
-            if (checkingUpdate) return;
-            if (update !== "none") return appUpdate.apply();
-            setCheckingUpdate(true);
-            void appUpdate.check().then(found => {
-              setCheckingUpdate(false);
-              if (found === "none") showToast(shellCopy(locale, "Salapi is up to date"));
-              if (found === "offline") showToast(shellCopy(locale, "Could not check. Try again when you are online."));
-            });
-          }}
-        />
-        {/* "Install Salapi" (Catatu's PWA guide §3, owner request 10 Dec 2026; not in source v4.2): the browser's own dialog
-            when it has one, otherwise the steps for this browser. Hidden in the installed app (lib/ui/install.ts). */}
-        {install !== "hidden" ? <SettingRow
-          icon={<RiInstallLine size={20} aria-hidden="true" />}
-          title={shellCopy(locale, "Install Salapi")}
-          sub={shellCopy(locale, "Open it from your home screen, without the browser bar")}
-          trailing={chevron}
-          onClick={() => {
-            const help = installHelp(navigator.userAgent, navigator.maxTouchPoints ?? 0);
-            if (install !== "prompt" || help === "inapp") return setInstallSteps(help);
-            void promptInstall().then(outcome => {
-              if (outcome === "accepted") showToast(shellCopy(locale, "Salapi is installed"));
-              if (outcome === "unavailable") setInstallSteps(help);
-            });
-          }}
-        /> : null}
+      <SectionLabel id="help-title">{c.helpLegal}</SectionLabel>
+      <section className={styles.sheet} aria-labelledby="help-title">
+        <div className={styles.rows}>
+          <SettingRow
+            icon={doodle("help-center")}
+            title={c.helpCenter}
+            onClick={() => router.push("/learn")}
+            trailing={chevron}
+          />
+          <SettingRow
+            icon={doodle("privacy")}
+            title={c.privacy}
+            onClick={() => router.push("/privacy")}
+            trailing={chevron}
+          />
+          <SettingRow
+            icon={doodle("terms")}
+            title={c.terms}
+            onClick={() => router.push("/terms")}
+            trailing={chevron}
+          />
+        </div>
       </section>
 
       {signedIn ? <section className={styles.support} aria-label={t("settings.signOut")}>

@@ -24,7 +24,7 @@ export const SHELL_COPY = {
   "Skip to content": ["Pumunta sa content", "Langsung ke konten", "Chuyển đến nội dung"],
   // Install Salapi (Catatu's PWA guide §3, owner request 10 Dec 2026; not in source v4.2).
   "Install Salapi": ["I-install ang Salapi", "Install Salapi", "Cài đặt Salapi"],
-  "Open it from your home screen, without the browser bar": ["Buksan mula sa home screen, walang browser bar", "Buka dari layar utama, tanpa bilah browser", "Mở từ màn hình chính, không có thanh trình duyệt"],
+  "Open it from your home screen": ["Buksan mula sa home screen", "Buka dari layar utama", "Mở từ màn hình chính"],
   "Salapi is installed": ["Naka-install na ang Salapi", "Salapi sudah terpasang", "Đã cài đặt Salapi"],
   "Install from Safari": ["I-install mula sa Safari", "Install dari Safari", "Cài đặt từ Safari"],
   "Open this page in Safari first.": ["Buksan muna ang page na ito sa Safari.", "Buka halaman ini di Safari dulu.", "Mở trang này bằng Safari trước."],
