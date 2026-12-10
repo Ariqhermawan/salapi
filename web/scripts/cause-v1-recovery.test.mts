@@ -417,9 +417,11 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
 
   const create = source("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(create, /setUnfinished\(opened\.unfinished \?\? null\)/);
-  assert.match(create, /window\.location\.assign\(draftPath\(unfinished\.draftId, 1\)\)\}>\{c\("Continue it"\)\}/);
+  // The offer is a button in the title bar's row, not a card in the page: it adds no height (owner decision 8).
+  assert.match(create, /<header className=\{styles\.header\}>[\s\S]*?className=\{styles\.draftButton\}[\s\S]*?window\.location\.assign\(draftPath\(unfinished\.draftId, 1\)\)\}>\{c\("Continue draft"\)\}<\/button>\}\s*<\/header>/);
+  assert.doesNotMatch(create, /sessionNotice\} role="status"/);
   assert.doesNotMatch(create, /resumedDraft|startNewCause/);
-  // The organizer's own title goes into the notice as typed, `$` sequences included.
+  // The organizer's own title goes into the offer's tooltip as typed, `$` sequences included.
   const copy = (await import("../lib/i18n/cause-organizer.ts")).causeOrganizerCopy;
   assert.equal(copy("en")("You have an unfinished cause, “{title}”.", { title: "Need $$ for $& surgery" }),
     "You have an unfinished cause, “Need $$ for $& surgery”.");
