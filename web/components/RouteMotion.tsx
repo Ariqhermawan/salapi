@@ -1,5 +1,5 @@
 "use client";
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { routeEnter } from "@/lib/ui/app-tabs";
 
@@ -16,6 +16,17 @@ export function replaceInPlace(url: string) {
   window.history.replaceState(null, "", url);
 }
 
+/** Marks what a screen that is entering already shows: each `.sl-enter-rise` rises in, and the first six children of a
+ *  `.sl-stagger` list follow one another (globals.css [data-rise]). Anything drawn later (data that arrives) stays still. */
+export function markEntering(root: HTMLElement) {
+  for (const element of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) element.setAttribute("data-rise", "");
+  for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger"))
+    [...list.children].slice(0, 6).forEach((row, place) => {
+      (row as HTMLElement).style.setProperty("--rise", String(place));
+      row.setAttribute("data-rise", "");
+    });
+}
+
 /** A new path gets a new screen and its direction, unless replaceInPlace announced it. */
 function follow(motion: Motion, pathname: string) {
   if (motion.last === pathname) return;
@@ -29,9 +40,19 @@ function follow(motion: Motion, pathname: string) {
 export default function RouteMotion({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const motion = useRef<Motion>({ last: pathname, key: pathname });
+  const screen = useRef<HTMLDivElement>(null);
   // Read during render, like the source, so the new screen mounts with its direction already set.
   // eslint-disable-next-line react-hooks/refs
   follow(motion.current, pathname);
+  // Once per entering screen, before its first paint, so its cards and rows start where they rise from (an in-place
+  // address change keeps the screen, and what it shows stays still).
+  const marked = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const { key, enter } = motion.current;
+    if (!enter || marked.current === key || !screen.current) return;
+    marked.current = key;
+    markEntering(screen.current);
+  });
   // eslint-disable-next-line react-hooks/refs
-  return <div key={motion.current.key} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;
+  return <div key={motion.current.key} ref={screen} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;
 }
