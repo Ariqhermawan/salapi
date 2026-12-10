@@ -76,10 +76,11 @@ const UNFINISHED: Unfinished = { draftId: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b"
  * the action's result (row 1 of its flight response) is replaced with an open empty form, with or without a started
  * draft to offer.
  */
-async function signedInCreate(page: Page, unfinished: Unfinished | null = null) {
+async function signedInCreate(page: Page, unfinished: Unfinished | null = null, hold?: Promise<void>) {
   await page.route(url => url.pathname === "/create", async route => {
     const request = route.request();
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
+    await hold;
     const response = await route.fetch();
     const result = { session: { ok: true, ownerId: "e2e-owner", walletAddress: "GAOSAZ6EU2JPRNIEU4J24J4EDYVJ5RCS4QRQVE4TEUW4AUEUFMQW45AX",
       username: "e2e_organizer" }, latest: { ok: true, draft: null }, created: { ok: true, draftId: "e2e-empty-draft" }, unfinished };
@@ -160,6 +161,27 @@ for (const size of [{ width: 360, height: 640 }, { width: 360, height: 800 }, { 
     });
   }
 }
+
+// The owner's recording (10 Dec 2026, Android Chrome): "Connecting your Salapi wallet…" sat between the step bar and the
+// card, and the card jumped up by its height once the wallet was ready. The status now rides on the Continue bar, so
+// the form stands still from the connecting frame to the ready one.
+test("Create's card does not move when the wallet becomes ready", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release!: () => void;
+  await signedInCreate(page, null, new Promise<void>(resolve => { release = resolve; }));
+  await page.goto("/create", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const card = page.locator('#app-content section[data-step="1"]');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(createCta).getByRole("button", { name: "Connecting your Salapi wallet…" })).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "Connecting your Salapi wallet…" })).toHaveCount(1);
+  const connecting = (await card.boundingBox())!;
+  release();
+  await createSettled(page);
+  const ready = (await card.boundingBox())!;
+  expect(ready.y, "the card's top while connecting and once ready").toBe(connecting.y);
+  expect(ready.height).toBe(connecting.height);
+});
 
 test("long screens still scroll to their last line above the pinned bar", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 803 });
