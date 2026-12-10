@@ -43,7 +43,7 @@ for (const route of ROUTES) {
     const resp = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45000 });
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
     if (route === "/" && await page.locator("iframe.live-app").count()) {
-      await expect(page.getByRole("heading", { name: /Money for everyone\..*Technology, invisible\./ })).toBeVisible({ timeout: 12000 });
+      await expect(page.getByRole("heading", { name: /Community giving,.*traced on-chain\./ })).toBeVisible({ timeout: 12000 });
       // The hero drops the handset below 640px (landing/lp.css), matching the
       // prototype: at 430px the slot is display:none, at 700px it is 386x808.
       // Assert both sides of that breakpoint so neither can regress silently.

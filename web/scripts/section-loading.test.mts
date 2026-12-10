@@ -282,7 +282,7 @@ test("the cause page streams Activity and has a route-level frame; the landing v
   const landing = source("../public/landing/landing.js");
   const heroReady = landing.slice(landing.indexOf("const heroReady"), landing.indexOf("void revealWhen"));
   assert.doesNotMatch(heroReady, /stats/i, "the hero veil waits for fonts and artwork, not for the Testnet figures");
-  assert.match(source("../public/landing/lp.css"), /\.lp-stats\[data-state='loading'\] dd \{ visibility: visible;[^}]*animation: lp-stat-shimmer/);
+  assert.match(source("../public/landing/lp.css"), /\.lp-stats\[data-state='loading'\] \.lp-n \{\s*visibility: visible;[^}]*animation: lp-stat-shimmer/);
 });
 
 test("tapped detail and flow screens draw their own frame at once while the server reads", () => {

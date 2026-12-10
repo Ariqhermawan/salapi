@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
+// sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
+// at today's real size and at a larger one, so the check does not wait on Production data.
+const FIGURES = {
+  today: { organizers: 13, causes: 13, raisedUsdcUnits: "395300000", raisedStroops: null, donors: 6 },
+  larger: { organizers: 1234, causes: 1234, raisedUsdcUnits: "123450000000", raisedStroops: null, donors: 12345 },
+};
+const PHONES = [[360, 640], [390, 664], [390, 844]] as const;
+const COMPUTERS = [[1024, 700], [1180, 820], [1280, 760], [1440, 900]] as const;
+
+async function openHero(page: Page, language: string, figures: object) {
+  await page.route("**/api/public/landing-stats", route => route.fulfill({ json: { ok: true, stats: figures } }));
+  await page.addInitScript(lang => localStorage.setItem("salapi-lp-language", lang), language);
+  await page.goto("/landing", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
+}
+
+async function expectOneScreen(page: Page) {
+  const fit = await page.evaluate(() => {
+    const root = document.documentElement;
+    // A computer's figures stay inside their glass panel; a phone has no panel (its amount card is 8 px wider than the
+    // column on purpose), so there they stay inside the window.
+    const panel = innerWidth < 640 ? { left: 0, right: innerWidth } : document.querySelector(".lp-stats")!.getBoundingClientRect();
+    const outside = [...document.querySelectorAll(".lp-stats *")].filter(element => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && (box.left < panel.left - 0.5 || box.right > panel.right + 0.5);
+    }).length;
+    return { scroll: [root.scrollWidth - innerWidth, root.scrollHeight - innerHeight], outside };
+  });
+  expect(fit).toEqual({ scroll: [0, 0], outside: 0 });
+}
+
+for (const [figuresName, figures] of Object.entries(FIGURES)) {
+  for (const language of ["en", "id", "tl"]) {
+    test.describe(`${language}, ${figuresName}'s figures`, () => {
+      test.describe("phones", () => {
+        test.use({ isMobile: true, hasTouch: true });
+        for (const [width, height] of PHONES) {
+          test(`${width} x ${height} is one screen`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openHero(page, language, figures);
+            await expectOneScreen(page);
+            // Owner, 10 Dec 2026 ("Hapus di HP"): a phone draws the page as it loads, with no veil.
+            await expect(page.locator("#lp-veil")).toHaveCount(0);
+          });
+        }
+      });
+      test.describe("computers", () => {
+        test.use({ isMobile: false, hasTouch: false });
+        for (const [width, height] of COMPUTERS) {
+          test(`${width} x ${height} is one screen`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openHero(page, language, figures);
+            await expectOneScreen(page);
+          });
+        }
+      });
+    });
+  }
+}
+
+test.describe("links", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
+
+  test("the AIBC badge opens the finalists' news in a new tab and the cards open the app's screens", async ({ page }) => {
+    await openHero(page, "en", FIGURES.today);
+    const award = page.locator(".lp-chips .lp-award");
+    await expect(award).toHaveAttribute("href", "https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/");
+    await expect(award).toHaveAttribute("target", "_blank");
+    await expect(award).toHaveAttribute("rel", "noopener noreferrer");
+    const cards = page.getByRole("navigation", { name: "Try Salapi", exact: true });
+    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/landing?view=app#/causes");
+    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
+    await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Total raised");
+    await expect(page.locator(".lp-stats [data-stat='raised'] .lp-n")).toHaveText("$39.53");
+    await expect(page.locator(".lp-unit")).toBeVisible();
+    await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
+  });
+});
