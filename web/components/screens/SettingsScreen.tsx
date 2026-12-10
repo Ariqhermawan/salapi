@@ -274,7 +274,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     setSignOutError(false);
     let redirecting = false;
     try {
-      const { error } = await createSupabaseBrowser().auth.signOut();
+      // This device only (owner, 11 Dec 2026): the SDK default "global" also signed out the phone and the PWA.
+      const { error } = await createSupabaseBrowser().auth.signOut({ scope: "local" });
       if (error) {
         setSignOutError(true);
         return;

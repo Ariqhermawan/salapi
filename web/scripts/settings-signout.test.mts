@@ -95,10 +95,10 @@ test("client setup failure also leaves a retryable error", async () => {
   assert.deepEqual(screen.state, { pending: false, error: true });
 });
 
-test("only successful global sign out reloads to the guest You page and holds the guard until unload", async () => {
+test("only successful sign out of this device reloads to the guest You page and holds the guard until unload", async () => {
   const screen = setup(async () => ({ error: null }));
   await screen.signOut();
-  assert.deepEqual(screen.calls.auth, [[]], "Keep the existing SDK default global scope, without substituting local scope");
+  assert.deepEqual(JSON.parse(JSON.stringify(screen.calls.auth)), [[{ scope: "local" }]], "Sign out this device only; the SDK default global scope also signs out every other device");
   assert.deepEqual(screen.calls.redirects, ["https://salapi.example/you"]);
   assert.equal(screen.calls.cacheClears, 1, "the private read cache (memory and sessionStorage) is cleared before the reload");
   assert.deepEqual(screen.calls.pushes, []);

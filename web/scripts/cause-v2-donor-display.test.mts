@@ -955,7 +955,7 @@ test("the remembered donation is shown only to the account that made it, and sig
   // Sign out (Settings) removes it from the tab.
   const settings = read("../components/screens/SettingsScreen.tsx");
   assert.ok(settings.includes(`removeItem("${justDonated.JUST_DONATED_KEY}")`));
-  assert.ok(settings.indexOf(`removeItem("${justDonated.JUST_DONATED_KEY}")`) > settings.indexOf("auth.signOut()"));
+  assert.ok(settings.indexOf(`removeItem("${justDonated.JUST_DONATED_KEY}")`) > settings.indexOf("auth.signOut("));
 });
 
 test("a donation that Success has not confirmed is never listed", async () => {
