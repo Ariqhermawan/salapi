@@ -394,8 +394,11 @@ const cover = "https://example.supabase.co/storage/v1/object/public/cause-media/
 test("a Cause donation gets its cause's verified cover from one batched read per deployment", async () => {
   for (const deployment of [causeV1, causeV2]) {
     const h = harness({ cause: true, covers: { rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: cover }] } });
-    const gifts = ["4", "5"].map(id => h.attachActivityContexts([receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]).item],
-      [receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]).record], wallet)[0]);
+    // One fixture per gift: its transaction carries a time bound, so two builds can differ in hash across a second.
+    const gifts = ["4", "5"].map(id => {
+      const fixture = receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]);
+      return h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0];
+    });
     const titled = await h.readActivityContextTitles(gifts, wallet);
     assert.equal(titled[0].context?.coverSrc, cover);
     assert.equal(titled[1].context?.coverSrc, undefined, "No published row: the row stays plain");
