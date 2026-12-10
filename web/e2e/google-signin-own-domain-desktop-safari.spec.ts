@@ -98,6 +98,30 @@ test.describe("a Google popup that cannot close itself", () => {
     expect(mocks.actions.map(call => call.name)).toEqual(["completeGoogleSignIn"]);
   });
 
+  test("Sign in that heard 'done' before the popup's result reached it still hands over on 'Return to Salapi'", async ({ page, context, baseURL }) => {
+    // The race behind CI run 48458148086: the signal outran the result to Sign in (another process, see the reloaded
+    // Sign in test below), so Sign in finished with nothing to claim. Keep the result out of Sign in's sight for good.
+    await context.addInitScript((key) => {
+      if (location.pathname !== "/signin") return;
+      const { getItem, removeItem } = Storage.prototype;
+      Storage.prototype.getItem = function (name: string) { return name === key ? null : getItem.call(this, name); };
+      Storage.prototype.removeItem = function (name: string) { if (name !== key) removeItem.call(this, name); };
+    }, "salapi.google-signin.result.v1");
+    const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+    await blockGis(context);
+    await page.goto("/signin?next=%2Flearn");
+    const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
+    await popup.getByRole("button", { name: "Mock Google: choose account" }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    const main = popup.locator("#app-content");
+    await expect(main.getByRole("status")).toHaveText("Signed in — return to Salapi");
+    expect(await popup.evaluate(key => localStorage.getItem(key) !== null, "salapi.google-signin.result.v1")).toBe(true);
+    await main.getByRole("button", { name: "Return to Salapi" }).click();
+    await expect(main.getByRole("status")).toHaveText("You can close this tab and return to Salapi.");
+    expect(popup.url()).toMatch(/\/auth\/google\/callback$/);
+    expect(mocks.actions.map(call => call.name)).toEqual(["completeGoogleSignIn"]);
+  });
+
   test("with Sign in gone, 'Return to Salapi' finishes in the Google popup, once", async ({ page, context, baseURL }) => {
     const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
     await blockGis(context);
