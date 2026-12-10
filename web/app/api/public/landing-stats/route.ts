@@ -1,4 +1,4 @@
-import { readLandingStatsAt } from "@/lib/server/landingStats";
+import { readPublishedLandingStatsAt } from "@/lib/server/landingStats";
 import { SUPABASE_ANON, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  *  `asOf` is when they were counted, so a landing never steps back to an older count; `live` is the public Supabase
  *  address and anon key the landing follows the figures' row with, over Realtime. */
 export async function GET() {
-  const read = await readLandingStatsAt();
+  const read = await readPublishedLandingStatsAt();
   const stats = read?.stats;
   // Nothing could be counted (or this is a local preview): say so, and let no cache keep the failure.
   if (!read || !stats || Object.values(stats).every(value => value === null)) {

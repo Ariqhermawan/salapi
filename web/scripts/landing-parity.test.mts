@@ -204,7 +204,11 @@ test("the figures stay live, come back after Back, and roll with number-flow onl
   assert.match(js, /addEventListener\("visibilitychange", \(\) => \{\s*if \(document\.visibilityState === "visible"\) \{ loadStats\(\); live\?\.open\(\); \} else live\?\.close\(\);/);
   assert.match(js, /window\.addEventListener\("pageshow", \(event\) => \{\s*if \(!event\.persisted\) return;[^]*?loadStats\(\);\s*live\?\.open\(\);\s*\}\);/);
   // Only the newest read draws, and a failed read keeps the figures already shown.
-  assert.match(js, /if \(read !== statsRead\) return;\s*const at = Number\(body\?\.asOf\) \|\| 0;\s*if \(body\?\.ok === true && body\.stats && typeof body\.stats === "object" && at >= statsAt\) \{ stats = body\.stats; statsAt = at; \}\s*else stats \?\?= \{\};/);
+  assert.match(js, /if \(read !== statsRead\) return;\s*const at = Number\(body\?\.asOf\) \|\| 0;\s*if \(body\?\.ok === true && body\.stats && typeof body\.stats === "object" && at >= statsAt\) \{ stats = body\.stats; statsAt = at; \}\s*else missedStats\(\);/);
+  // Owner, 11 Dec 2026 (the row sometimes never showed): a failed first read is tried again in 2, 4 and 8 s with the
+  // row keeping its place, and only then gives the place up.
+  assert.match(js, /function missedStats\(\) \{\s*if \(stats\) return;\s*if \(statsMisses < 3\) \{ setTimeout\(loadStats, 2000 \* 2 \*\* statsMisses\+\+\); return; \}\s*stats = \{\};\s*\}/);
+  assert.match(js, /\}\)\.catch\(\(\) => \{\s*if \(read !== statsRead\) return;\s*missedStats\(\);\s*renderStats\(\);/);
   // Live (owner, 11 Dec 2026): the page follows the figures' row over Supabase Realtime while in view, never steps back
   // to an older count, and closes the socket when hidden or left, so the back/forward cache keeps the page.
   assert.match(js, /table: "landing_stats_snapshot"/);
