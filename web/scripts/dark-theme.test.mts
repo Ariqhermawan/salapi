@@ -85,7 +85,8 @@ test("Dark cards sit one step above the page, with the 1px inside border and car
   assert.notEqual(dark.get("--sl-surface"), dark.get("--sl-canvas"), "a card is not the page colour");
   assert.equal(dark.get("--sl-line"), "#262626");
   for (const file of ["../components/screens/SettingsRevamp.module.css", "../components/wallet/WalletKit.module.css", "../components/wallet/AmountCard.module.css"]) {
-    const card = read(file).match(/\n\.(?:card|profile) \{([^}]*)\}/)![1];
+    // You's row cards are .sheet and .support; its account card is the blue Home card (owner pick P1, 10 Dec 2026).
+    const card = read(file).match(/\n\.(?:card|sheet, \.support) \{([^}]*)\}/)![1];
     assert.match(card, /border: 1px solid var\(--sl-line\)/, file);
     assert.match(card, /background: var\(--sl-surface\)/, file);
     assert.match(card, /box-shadow: var\(--sl-card-shadow\)/, file);

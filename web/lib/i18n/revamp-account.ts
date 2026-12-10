@@ -285,7 +285,13 @@ const rows = {
   copied: ["Copied", "Na-copy", "Tersalin", "Đã sao chép"],
   helpCenter: ["Help center", "Help center", "Pusat bantuan", "Trung tâm trợ giúp"],
   sendFeedback: ["Send feedback", "Magpadala ng feedback", "Kirim masukan", "Gửi phản hồi"],
-  feedbackDescription: ["Report a bug, suggest an idea, rate Salapi", "Mag-report ng bug, mag-suggest ng idea, o i-rate ang Salapi", "Laporkan bug, kasih ide, atau beri nilai untuk Salapi", "Báo lỗi, đề xuất ý tưởng hoặc đánh giá Salapi"],
+  // One line, like every row on You (owner 10 Dec 2026: every row the same size).
+  feedbackDescription: ["Bugs, ideas and ratings", "Bug, ideya at rating", "Bug, ide, dan penilaian", "Lỗi, ý tưởng và đánh giá"],
+  // You's groups (owner pick A, 10 Dec 2026): the app rows first, help and legal last.
+  salapiApp: ["Salapi app", "Salapi app", "Aplikasi Salapi", "Ứng dụng Salapi"],
+  helpLegal: ["Help & legal", "Tulong at legal", "Bantuan & legal", "Trợ giúp & pháp lý"],
+  // The profile card's sign-up month, from the account's Supabase Auth record.
+  joined: ["Joined {date}", "Sumali noong {date}", "Bergabung {date}", "Tham gia {date}"],
   privacy: ["Privacy", "Privacy", "Privasi", "Quyền riêng tư"],
   terms: ["Terms", "Terms", "Ketentuan", "Điều khoản"],
   checkForUpdates: ["Check for updates", "I-check kung may update", "Cek pembaruan", "Kiểm tra cập nhật"],
@@ -293,7 +299,6 @@ const rows = {
   salapiUpToDate: ["Salapi is up to date", "Updated na ang Salapi", "Salapi sudah terbaru", "Salapi đã là phiên bản mới nhất"],
   version: ["Version", "Version", "Versi", "Phiên bản"],
   localReminders: ["Local reminders. Push delivery is not enabled.", "Local reminders. Hindi pa naka-on ang push notifications.", "Pengingat lokal. Notifikasi push belum aktif.", "Nhắc nhở trên máy. Chưa bật thông báo đẩy."],
-  featuresSupport: ["Features and support", "Features at tulong", "Fitur dan bantuan", "Tính năng và hỗ trợ"],
   unavailableFeatures: ["See features not yet available.", "Tingnan ang mga feature na hindi pa available.", "Lihat fitur yang belum tersedia.", "Xem các tính năng chưa có."],
   biometricUnavailable: ["Biometric app lock is not available yet.", "Hindi pa available ang biometric app lock.", "Kunci aplikasi pakai biometrik belum tersedia.", "Chưa có khóa ứng dụng bằng sinh trắc học."],
   pinUnavailable: ["An app unlock PIN is not available yet.", "Wala pang PIN para i-unlock ang app.", "PIN untuk membuka aplikasi belum tersedia.", "Chưa có mã PIN mở khóa ứng dụng."],
