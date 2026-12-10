@@ -233,7 +233,8 @@ export function initials(name: string) {
   return (words.length > 1 ? words.map(word => word[0]).join("") : words[0] ?? "").slice(0, 2).toUpperCase();
 }
 
-export type CurrencyOption<T extends string> = { id: T; name: string; description: string };
+/** `icon` overrides /prototype-money/<id>.svg; `extra` (the Global row's card networks) takes the description's line. */
+export type CurrencyOption<T extends string> = { id: T; name: string; description?: string; icon?: string; extra?: ReactNode };
 /** CurrencyChoice: before a choice, three rows that say what each one offers; after it, the same three as a
  *  segmented control over what the choice shows, so the currency can be changed where it is read. */
 export function CurrencyChoice<T extends string>({ value, options, onChange, title, groupLabel }: { value: T | null; options: CurrencyOption<T>[]; onChange: (next: T) => void; title: string; groupLabel: string }) {
@@ -242,10 +243,10 @@ export function CurrencyChoice<T extends string>({ value, options, onChange, tit
     <div className={styles.options} role="radiogroup" aria-label={groupLabel}>
       {options.map(option => <button key={option.id} type="button" role="radio" aria-checked={false} className={styles.option} onClick={() => onChange(option.id)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/prototype-money/${option.id.toLowerCase()}.svg`} alt="" width={32} height={32} />
+        <img src={option.icon ?? `/prototype-money/${option.id.toLowerCase()}.svg`} alt="" width={32} height={32} />
         <span className={styles.optionText}>
           <span className={`${styles.labelSm} ${styles.block}`}>{option.id === option.name ? option.id : `${option.id} · ${option.name}`}</span>
-          <span className={`${styles.paraXs} ${styles.sub} ${styles.block}`}>{option.description}</span>
+          {option.extra ?? <span className={`${styles.paraXs} ${styles.sub} ${styles.block}`}>{option.description}</span>}
         </span>
         <span className={styles.optionDot} aria-hidden />
       </button>)}

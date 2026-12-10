@@ -36,6 +36,7 @@ export const WALLET_PARITY_COPY = {
   "Currency": ["Currency", "Mata uang", "Loại tiền"],
   "Indonesian rupiah": ["Rupiah ng Indonesia", "Rupiah Indonesia", "Rupiah Indonesia"],
   "Philippine peso": ["Piso ng Pilipinas", "Peso Filipina", "Peso Philippines"],
+  "Other countries": ["Ibang bansa", "Negara lain", "Quốc gia khác"],
   "Enter $1 or more.": ["Maglagay ng $1 o higit pa.", "Masukkan $1 atau lebih.", "Nhập từ $1 trở lên."],
   "Selected": ["Napili", "Dipilih", "Đã chọn"],
 
@@ -116,6 +117,8 @@ export const WALLET_PARITY_COPY = {
   "Payout provider not connected yet": ["Hindi pa nakakonekta ang payout provider", "Penyedia pencairan belum terhubung", "Chưa kết nối nhà cung cấp chi trả"],
   "No bank details are collected or stored here.": ["Walang detalye ng bangko na kinokolekta o iniimbak dito.", "Tidak ada detail bank yang dikumpulkan atau disimpan di sini.", "Không thu thập hay lưu thông tin ngân hàng ở đây."],
   "Withdraw USDC instead": ["Mag-withdraw na lang ng USDC", "Tarik USDC saja", "Rút USDC thay vào đó"],
+  "Debit card": ["Debit card", "Kartu debit", "Thẻ ghi nợ"],
+  "No card details are collected or stored here.": ["Walang detalye ng card na kinokolekta o iniimbak dito.", "Tidak ada detail kartu yang dikumpulkan atau disimpan di sini.", "Không thu thập hay lưu thông tin thẻ ở đây."],
   "Stellar wallet": ["Stellar wallet", "Wallet Stellar", "Ví Stellar"],
   "Stellar network only · $0.25 Salapi fee": ["Stellar network lang · $0.25 na Salapi fee", "Hanya jaringan Stellar · biaya Salapi $0.25", "Chỉ mạng Stellar · phí Salapi $0,25"],
   "Checking your USDC balance…": ["Sinusuri ang USDC balance mo…", "Memeriksa saldo USDC kamu…", "Đang kiểm tra số dư USDC…"],

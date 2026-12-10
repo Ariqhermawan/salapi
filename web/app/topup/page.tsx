@@ -16,7 +16,7 @@ export default async function TopUpPage({ searchParams }: { searchParams: Promis
   await requireWalletSession(back ? `/topup?${back}` : "/topup");
   const initialMethod = method === "provider" ? "provider" : method === "usdc-faucet" ? "usdc-faucet" : undefined;
   const validChannel = ["gcash", "qris", "bank-wallet"].includes(channel ?? "") ? channel as PaymentChannelId : undefined;
-  const initialCurrency = ["idr", "php", "usdc"].includes(cur?.toLowerCase() ?? "") ? cur!.toUpperCase() as "IDR" | "PHP" | "USDC" : undefined;
+  const initialCurrency = (["IDR", "PHP", "USDC", "Global"] as const).find(id => id.toLowerCase() === cur?.toLowerCase());
   const selectedVia = via ?? channel;
   const initialVia = ["qris", "card", "va"].includes(selectedVia ?? "") ? selectedVia as "qris" | "card" | "va" : undefined;
   const amountCents = typeof amount === "string" && /^\d{1,8}$/.test(amount) ? Number(amount) : NaN;

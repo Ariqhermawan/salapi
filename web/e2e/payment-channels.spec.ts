@@ -25,6 +25,18 @@ test("top-up providers remain visible and disabled until checkout is connected",
   await expect(gcash).toBeDisabled();
   await expect(gcash).toContainText("Coming soon");
   await expect(page.locator('input[type="password"],input[type="email"],input[type="file"]')).toHaveCount(0);
+
+  // Global (owner decision 10 Dec 2026): card networks on the row, then a greyed card method and no card fields.
+  await page.goto("/topup", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("radio", { name: /Global · Other countries/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Card networks: Visa, Mastercard, Amex, JCB" })).toBeVisible();
+  await page.goto("/topup?cur=global", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("aria-selected", "true");
+  const card = page.getByRole("button", { name: /Debit or credit card/ });
+  await expect(card).toBeDisabled();
+  await expect(card).toContainText("Coming soon");
+  await expect(card).toContainText("Payment provider not connected yet");
+  await expect(page.locator('input[autocomplete^="cc-"],input[type="password"],input[type="email"],input[type="file"]')).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(csp).toEqual([]);
 });
@@ -62,6 +74,16 @@ test("bank withdrawal discovery does not collect bank details or claim payout su
     await expect(page.getByLabel("Legal name")).toHaveCount(0);
     await expect(page.locator('input[type="password"],input[type="email"],input[type="file"]')).toHaveCount(0);
   }
+
+  await page.goto("/withdraw?cur=global", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("aria-selected", "true");
+  const card = page.getByRole("button", { name: /Debit card/ });
+  await expect(card).toBeDisabled();
+  await expect(card).toContainText("Coming soon");
+  await expect(card).toContainText("Payout provider not connected yet");
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await expect(page.getByText("No card details are collected or stored here.", { exact: false })).toBeVisible();
+  await expect(page.locator('input[autocomplete^="cc-"],input[type="password"],input[type="email"],input[type="file"]')).toHaveCount(0);
 
   expect(errors).toEqual([]);
   expect(csp).toEqual([]);
