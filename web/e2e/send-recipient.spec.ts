@@ -354,8 +354,8 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
         return { content: style.content, mask: style.maskImage };
       });
       expect(framePattern.content).not.toBe("none");
-      // The same pattern, as a lossless WebP (performance pass 2; pixel-identical to the PNG the posters still draw).
-      expect(framePattern.mask).toContain("home-card-pattern.webp");
+      // The page's mesh, top to bottom: the shell's pattern over its mirror image (lossless WebP, media-performance test).
+      expect(framePattern.mask).toContain("page-pattern.webp");
       await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
       await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toHaveCount(0);
     }
