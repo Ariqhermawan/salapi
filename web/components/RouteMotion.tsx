@@ -16,13 +16,15 @@ export function replaceInPlace(url: string) {
   window.history.replaceState(null, "", url);
 }
 
-/** Marks what a screen that is entering already shows: each `.sl-enter-rise` rises in, and the first six children of a
- *  `.sl-stagger` list follow one another (globals.css [data-rise]). Anything drawn later (data that arrives) stays still.
- *  A box not laid out, or one with its own animation (a shimmer), is left alone; the mark goes once the rise ends, so a
- *  box hidden and shown again later does not rise a second time. */
+/** Marks what a screen that is entering already shows: each `.sl-enter-rise` rises in, and the rows of a `.sl-stagger`
+ *  list that are on screen follow one another (globals.css [data-rise]); from the sixth on they rise with the sixth, so
+ *  none of them is left to pop in and the last starts by 250 ms. A heading kept for screen readers only takes no place,
+ *  a row below the fold is not marked, and a list inside a list is left to its own rows (they rise, not it as a block). Anything drawn later (data that arrives) stays still. A box not laid out, or
+ *  one with its own animation (a shimmer), is left alone; the mark goes once the rise ends, so a box hidden and shown
+ *  again later does not rise a second time. */
 export function markEntering(root: HTMLElement) {
   const rise = (box: HTMLElement, place: number) => {
-    if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return;
+    if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return false;
     box.style.setProperty("--rise", String(place));
     box.setAttribute("data-rise", "");
     const done = (event: AnimationEvent) => {
@@ -31,10 +33,16 @@ export function markEntering(root: HTMLElement) {
       box.removeEventListener("animationend", done);
     };
     box.addEventListener("animationend", done);
+    return true;
   };
   for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) rise(box, 0);
-  for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger"))
-    [...list.children].slice(0, 6).forEach((row, place) => rise(row as HTMLElement, place));
+  for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger")) {
+    let place = 0;
+    for (const row of [...list.children] as HTMLElement[]) {
+      const { top, width, height } = row.getBoundingClientRect();
+      if (width > 1 && height > 1 && top < window.innerHeight && !row.classList.contains("sl-stagger") && rise(row, Math.min(place, 5))) place++;
+    }
+  }
 }
 
 /** A new path gets a new screen and its direction, unless replaceInPlace announced it. */
