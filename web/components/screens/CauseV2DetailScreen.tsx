@@ -43,6 +43,7 @@ import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
+import { Money } from "@/components/wallet/AmountCard";
 import styles from "@/components/cause/CauseSource.module.css";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
@@ -485,7 +486,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
-          <p className={styles.raised}>{raisedFigure ? `${usdcCause ? "" : "≈ "}${raisedFigure} USDC` : xlmHidden ? noValue : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
+          <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<Money value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
           {amounts.targetDisplay && goalFigure !== noValue && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
             ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : goalFigure ?? amounts.targetDisplay })}</p>}
         </div>
@@ -729,7 +730,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} onClick={() => setInfo(null)}>{t("Got it")}</button>
     </CauseSheet>
 
-    <CauseToast message={toast.message} />
+    <CauseToast message={toast.message} open={toast.open} />
   </>;
 }
 

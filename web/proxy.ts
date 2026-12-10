@@ -51,13 +51,17 @@ function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie =
 // GA4 and the Meta Pixel (lib/analytics, components/ThirdPartyAnalytics): their hosts only when their ids are set.
 // Besides their own hosts, gtag posts to www.google.com/g/collect and fires www.googletagmanager.com/td and /a pixels,
 // and fbevents reports its errors as a connect.facebook.net//log/error image (all seen blocked on salapi.app, Dec 2026).
+// The X Pixel (uwt.js) sends t.co and analytics.twitter.com images and fetches t.co/1/i/adsctp (seen Dec 2026); X's
+// help page also lists ads-twitter.com and ads-api.twitter.com for img-src and connect-src.
 function analyticsSources(directive: "script" | "connect" | "img"): string {
   const ga = /^G-[A-Z0-9]{4,20}$/.test((process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "").trim());
   const meta = /^\d{6,20}$/.test((process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "").trim());
+  const x = /^[a-z0-9]{4,12}$/.test((process.env.NEXT_PUBLIC_X_PIXEL_ID ?? "").trim());
+  const xHosts = "https://t.co https://analytics.twitter.com https://ads-twitter.com https://ads-api.twitter.com";
   const sources = {
-    script: [ga && "https://www.googletagmanager.com", meta && "https://connect.facebook.net"],
-    connect: [ga && "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com", meta && "https://www.facebook.com"],
-    img: [ga && "https://www.google-analytics.com https://www.googletagmanager.com", meta && "https://www.facebook.com https://connect.facebook.net"],
+    script: [ga && "https://www.googletagmanager.com", meta && "https://connect.facebook.net", x && "https://static.ads-twitter.com"],
+    connect: [ga && "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com", meta && "https://www.facebook.com", x && xHosts],
+    img: [ga && "https://www.google-analytics.com https://www.googletagmanager.com", meta && "https://www.facebook.com https://connect.facebook.net", x && xHosts],
   }[directive].filter(Boolean);
   return sources.length ? " " + sources.join(" ") : "";
 }

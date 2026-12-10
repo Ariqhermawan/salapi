@@ -111,6 +111,7 @@ function harness(options: Options = {}) {
       if (options.prepareError) throw new Error(options.prepareError);
       return { transactionXdr: "prepared-xdr", feeStroops: options.feeStroops ?? "120000" };
     },
+    prewarmSubmission() {}, // only starts reads: nothing is signed, written or sent
     async submitPreparedContractCallAs() {
       calls.submits += 1;
       return options.submitError ? { ok: false, error: options.submitError } : { ok: true, hash: "a".repeat(64) };
@@ -550,7 +551,7 @@ test("[C30] /vault opens the USDC vault only to its guardians, its assigned part
 });
 
 test("/vault renders the chosen vault, sends a guest to sign in with the same link, and passes `rollout`", async () => {
-  const code = ts.transpileModule(source("../app/vault/page.tsx"), { fileName: "page.tsx",
+  const code = ts.transpileModule(source("../app/vault/(home)/page.tsx"), { fileName: "page.tsx",
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const render = async (choice: unknown, query: Record<string, string>) => {
     const exports = {} as { default(input: { searchParams: Promise<Record<string, string>> }): Promise<{ props: Record<string, unknown> }> };

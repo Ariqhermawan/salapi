@@ -20,7 +20,7 @@
 .campaignTerms { color:var(--sl-sub); font-size:12px; line-height:18px; }
 .campaignLink { display:flex; align-items:center; justify-content:space-between; margin-top:2px; color:var(--sl-primary); font-size:14px; font-weight:600; }
 .art { display: block; width: min(70%, 200px); height: auto; margin: 16px auto 12px; }
-.actions { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: 1fr 2fr; gap: 6px; margin: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; backdrop-filter: blur(20px) saturate(1.6); box-shadow: var(--sl-glass-shadow); }
+.actions { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: 1fr 2fr; gap: 6px; margin: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-cta-fill); backdrop-filter: blur(20px) saturate(1.6); box-shadow: var(--sl-glass-shadow); }
 .actions button { border-radius: 28px !important; }
 .single { grid-template-columns: 1fr; }
 .invitePreview .body { padding: 72px 18px 12px; }

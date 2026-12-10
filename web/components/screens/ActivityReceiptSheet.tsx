@@ -34,6 +34,8 @@ type Props = {
   equivalent: ReturnType<typeof activityUsdcEquivalent>;
   purposeName?: string;
   campaignCover?: string | null;
+  /** False while it slides out (ActivityScreen keeps it 200 ms after Close, source BottomSheet). */
+  open?: boolean;
   onClose: () => void;
 };
 
@@ -47,7 +49,7 @@ function CopyIcon() {
   </svg>;
 }
 
-export default function ActivityReceiptSheet({ receipt, address, identities, locale, equivalent, purposeName, campaignCover, onClose }: Props) {
+export default function ActivityReceiptSheet({ receipt, address, identities, locale, equivalent, purposeName, campaignCover, open = true, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const clickedBackdrop = useRef(false);
@@ -143,12 +145,13 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   return <><dialog
     ref={dialog}
     id={`activity-receipt-${receipt.id}`}
-    className={styles.dialog}
+    className={`${styles.dialog} sl-sheet-dialog`}
     aria-labelledby={titleId}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    data-closing={open ? undefined : ""}
+    onCancel={(event) => { event.preventDefault(); if (open) onClose(); }}
     onPointerDown={(event) => { clickedBackdrop.current = event.target === event.currentTarget; }}
     onClick={(event) => {
-      if (clickedBackdrop.current && event.target === event.currentTarget) onClose();
+      if (open && clickedBackdrop.current && event.target === event.currentTarget) onClose();
       clickedBackdrop.current = false;
     }}
   >

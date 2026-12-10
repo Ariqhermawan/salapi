@@ -195,7 +195,8 @@ test("sending and success headings print dollars as the source's usdShort, exact
 
 test("the Send review names the recipient wallet in the short lower-case form and Salapi's fee as free", () => {
   const send = readFileSync(new URL("../components/screens/SendScreen.tsx", import.meta.url), "utf8");
-  assert.match(send, /<small>\{walletShortAddress\(recipient\.address\)\}<\/small>/);
+  // `review`: the transfer the Review sheet holds, kept while it slides out after Close.
+  assert.match(send, /<small>\{walletShortAddress\(review\.recipient\.address\)\}<\/small>/);
   assert.match(send, /<dt>\{w\("Salapi fee"\)\}<\/dt><dd><span>\{m\("Free"\)\}<\/span><\/dd>/);
   assert.equal(walletText("id", "{amount} available", { amount: "$2,412.26" }), "$2,412.26 tersedia");
   const css = readFileSync(new URL("../components/screens/SendRevamp.module.css", import.meta.url), "utf8");

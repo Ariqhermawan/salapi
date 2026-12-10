@@ -749,7 +749,7 @@ test("every builder and route page names the deployment; the v3 namespace mirror
     assert.equal(v3.replace(/"v3"/g, '"v2"').replace(/the USDC Cause v2 deployment \(route prefix v3\)/g, "Cause v2 (XLM), bound to CABBME… forever"), v2, route);
     assert.match(v2, /"v2"\);\n\}\n$/, `${route}: v2 stays bound to Cause v2`);
   }
-  for (const page of ["app/donate/[id]/page.tsx", "app/donate/[id]/review/page.tsx", "app/donate/[id]/success/page.tsx"])
+  for (const page of ["app/donate/[id]/(amount)/page.tsx", "app/donate/[id]/review/page.tsx", "app/donate/[id]/success/page.tsx"])
     assert.match(source(`../${page}`), /<CauseV2DonationRoute routeId=\{id\}/, page);
   assert.match(source("../app/create/live/[id]/page.tsx"), /const route = causeActionRouteId\(raw, true\);/, "a bare id there is Cause v2, explicitly");
   assert.match(source("../app/cause-v2/[id]/page.tsx"), /redirect\(`\/cause\/v2-\$\{id\}/, "the old alias keeps pointing at v2");

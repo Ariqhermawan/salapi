@@ -10,7 +10,7 @@ import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
-import { VaultGiftCard, VaultGiftShareSheet } from "@/components/ui/VaultGift";
+import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
@@ -64,7 +64,7 @@ export function VaultSheet({ open, onClose, title, children }: { open: boolean; 
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
     }
-    const timer = window.setTimeout(() => setMounted(false), 220);
+    const timer = window.setTimeout(() => setMounted(false), 200);
     if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus({ preventScroll: true });
     return () => window.clearTimeout(timer);
   }, [open, onClose]);
@@ -138,9 +138,25 @@ export function usdLabel(amountUsd: string) {
 }
 
 /**
+ * Owner decision (9 Dec 2026): the success fits one screen with its pinned bar, so its heading and the gift poster are
+ * one blue card, the vault's piggy bank with the check on it (Share still draws the full poster), and the doodle is gone.
+ */
+function SuccessHero({ title, line }: { title: string; line: string | null }) {
+  return <div className={styles.successHero}>
+    <span className={styles.successArt} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
+      <img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={120} height={80} />
+      <span className={styles.successMark}><RiCheckLine size={20} /></span>
+    </span>
+    <h1>{title}</h1>
+    {line ? <p>{line}</p> : null}
+  </div>;
+}
+
+/**
  * The end of a Vault contribution (source ReceiptView success mode for
- * "Vault contribution"): a check, one heading, the vault's new balance, the gift
- * card, the receipt rows, then Share beside Done on the pinned bar. Shown only
+ * "Vault contribution"): one card with the check, the heading and the vault's new
+ * balance, the receipt rows, then Share beside Done on the pinned bar. Shown only
  * for a confirmed Testnet transaction: the caller passes its verified hash.
  * `asset` is the vault's token: the USDC vault's receipt is dollars, exactly (every unit, no "≈", no XLM line, no
  * quote); the XLM vault's is unchanged, except for a viewer whose money is USDC (owner decision, 7 Dec 2026): an XLM
@@ -171,12 +187,7 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
     : copy("The vault now holds {amount}").replace("{amount}", vaultEstimate ? `≈ ${vaultEstimate}`
       : dollarsOnly ? xlmNowFigure(vaultBalanceStroops, prices, currency) ?? copy("Value unavailable") : `${formatXlmDisplay(vaultBalanceStroops)} XLM`);
   return <div className={styles.success}>
-    <div className={styles.successHead}>
-      <span className={styles.successMark} aria-hidden="true"><RiCheckLine size={28} /></span>
-      <h1>{copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}</h1>
-      {vaultLine ? <p>{vaultLine}</p> : null}
-    </div>
-    <div className={styles.gift}><VaultGiftCard amount={amountLabel} /></div>
+    <SuccessHero title={copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)} line={vaultLine} />
     <Rows>
       <ListRow label={copy("To")} value={copy("Disaster Vault")} />
       <ListRow label={copy("Amount")} value={dollarsOnly ? <TwoLine main={amountUsd ? usdLabel(amountUsd) : giftDollars ?? ""} />
@@ -189,10 +200,6 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
         <RiExternalLinkLine size={18} color="var(--sl-primary)" aria-hidden="true" />
       </a>
     </Rows>
-    <div className={styles.successDoodle} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/prototype-ui/doodle-coins.png" alt="" />
-    </div>
     <PinnedBar>
       <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>
       <button type="button" className={`${styles.button} ${styles.primary}`} onClick={onDone}>{copy("Done")}</button>
@@ -209,12 +216,7 @@ function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBala
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : formatUsdcList(amountUnits);
   const vaultLine = vaultBalanceUnits === null ? null : copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits));
   return <div className={styles.success}>
-    <div className={styles.successHead}>
-      <span className={styles.successMark} aria-hidden="true"><RiCheckLine size={28} /></span>
-      <h1>{copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}</h1>
-      {vaultLine ? <p>{vaultLine}</p> : null}
-    </div>
-    <div className={styles.gift}><VaultGiftCard amount={amountLabel} /></div>
+    <SuccessHero title={copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)} line={vaultLine} />
     <Rows>
       <ListRow label={copy("To")} value={copy("Disaster Vault")} />
       <ListRow label={copy("Amount")} value={<TwoLine main={formatUsdcExact(amountUnits)} sub={copy("Testnet USDC")} />} />
@@ -226,10 +228,6 @@ function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBala
         <RiExternalLinkLine size={18} color="var(--sl-primary)" aria-hidden="true" />
       </a>
     </Rows>
-    <div className={styles.successDoodle} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/prototype-ui/doodle-coins.png" alt="" />
-    </div>
     <PinnedBar>
       <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>
       <button type="button" className={`${styles.button} ${styles.primary}`} onClick={onDone}>{copy("Done")}</button>

@@ -2,36 +2,39 @@
 
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
-  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGift2Line, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
-  RiHome4Line, RiLeafLine, RiParentLine, RiRestaurantLine, RiSafe2Line, RiShareLine, RiUser3Line, RiWalletLine,
+  RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
+  RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
+import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
+import { causeDonationPart } from "@/lib/cause-v2-view";
+import { causeCopy } from "@/lib/i18n/cause-v42";
 import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
-import { anonymousTip, cardKindLabel, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
+import { anonymousTip, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { drawDonationGiftPoster } from "@/lib/donation-gift-poster";
 import { transferShareAmount } from "@/lib/transfer-share";
 import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
 import MediaImg from "@/components/ui/MediaImg";
 import {
   activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
-  signedAmountFigure,
   type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
 import ReceiptMissing from "./ReceiptMissing";
 import ReceiptPosterSheet from "./ReceiptPosterSheet";
 import { useToast } from "./AccountKit";
 import styles from "./TransferActivityDetail.module.css";
+import review from "./PrototypeDonationScreen.module.css";
 
 function shortened(value: string) {
   return value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
@@ -50,10 +53,10 @@ const CATEGORY_ICON = {
 
 function CategoryMark({ category }: { category?: string }) {
   const Icon = category && Object.hasOwn(CATEGORY_ICON, category) ? CATEGORY_ICON[category as keyof typeof CATEGORY_ICON] : RiHandHeartLine;
-  return <Icon size={14} aria-hidden />;
+  return <Icon size={20} aria-hidden />;
 }
 
-function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string }) {
+function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string; below?: ReactNode }) {
   const [status, setStatus] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
     if (!status) return;
@@ -61,7 +64,7 @@ function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel }: { label:
     return () => window.clearTimeout(id);
   }, [status]);
   return <div className={styles.row}>
-    <span className={styles.label}>{label}</span>
+    <span className={styles.label}>{label}{below}</span>
     <button type="button" className={styles.copy} aria-label={copyLabel} onClick={async () => {
       try { await navigator.clipboard.writeText(value); setStatus("copied"); }
       catch { setStatus("failed"); }
@@ -73,6 +76,9 @@ function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel }: { label:
 }
 
 type End = { name: string; pic?: ReactNode; you?: boolean };
+
+/** The room the pinned bar keeps under a receipt: .screen's padding-bottom in TransferActivityDetail.module.css. */
+const DOCK_ROOM = 88;
 
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
@@ -91,6 +97,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [sharing, setSharing] = useState<"poster" | "vault" | "transfer" | null>(null);
+  const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [toast, showToast] = useToast();
   // The person's own photo and the other side's, with the fallbacks a receipt needs (lib/ui/useOwnAccountPhoto.ts).
   const pictures = useReceiptPhotos(identities, address, receipt?.counterparty ?? null, !!receipt);
@@ -107,6 +114,28 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       scroller?.removeEventListener("scroll", track);
     };
   }, []);
+
+  // Owner (10 Dec 2026): a receipt never scrolls. The stylesheet tightens it on shorter screens; on a screen shorter
+  // still (a phone browser's toolbars), the receipt is drawn a little smaller (--fit, never under 80%) until it fits.
+  // The 88 px under it (the pinned bar's room, .screen in the stylesheet) keeps its full size.
+  const screenRef = useRef<HTMLDivElement>(null);
+  const shown = Boolean(receipt);
+  useLayoutEffect(() => {
+    const scroller = document.getElementById("app-content");
+    const screen = screenRef.current;
+    if (!shown || !scroller || !screen) return;
+    const fit = () => {
+      screen.style.removeProperty("--fit");
+      const over = scroller.scrollHeight - scroller.clientHeight;
+      const content = screen.offsetHeight - DOCK_ROOM;
+      if (over > 0 && content > 0) screen.style.setProperty("--fit", String(Math.max(0.8, Math.floor((content - over - 1) / content * 1000) / 1000)));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroller);
+    void document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, [shown]);
 
   // A link to a receipt this wallet does not have says so, and a read that failed says that instead.
   if (!receipt) return <ReceiptMissing unavailable={unavailable} />;
@@ -134,12 +163,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // exactly as before.
   const atTime = activityValueAtTime(receipt);
   const noValue = t("valueUnavailable");
-  const listed = activityAmountText(receipt, "list");
   const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
-  const cardAmount = marketAmount || atTime ? signedAmount : signedAmountFigure(sign, listed);
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
   const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
@@ -148,7 +175,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
   // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
-  // The gift's card, the one Activity lists, sits on its cause's verified cover (source ReceiptView + ActivityCard).
+  // The cause's verified cover (source ReceiptView + ActivityCard), the icon of the gift's "To" row.
   const cardCover = gift ? donationRowCover(context) : null;
   const purposeHref = activityContextHref(context);
   const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
@@ -165,27 +192,18 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const posterAmount = (units: bigint | string) => atTime ? dollarPart(BigInt(units)) : activityAmountText({ amountStroops: units.toString(), asset: receipt.asset },
     receipt.asset.code === "USDC" ? "list" : "exact");
 
-  const otherPic: ReactNode = receipt.grant && !context ? <span className={styles.endMark} aria-hidden><RiGift2Line size={16} /></span> : gift ? <span className={`${styles.endMark} ${styles.causeMark}`} aria-hidden><CategoryMark category={context?.category} /></span>
-    : kind === "vault" || context?.type === "disaster-payout" ? <span className={styles.endMark} aria-hidden><RiSafe2Line size={16} /></span>
-      : context && context.type !== "wallet-withdrawal" ? <span className={styles.endMark} aria-hidden><RiGroupLine size={16} /></span>
-        : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={32} alt="" />
-          : <span className={styles.endMark} aria-hidden>{other?.handle ? initials(other.handle) : kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={16} /> : <RiUser3Line size={16} />}</span>;
+  const otherPic: ReactNode = receipt.grant && !context ? <img className={styles.causeCover} src="/salapi-mark-prototype.svg" alt="" aria-hidden width={40} height={40} />
+    : kind === "vault" || context?.type === "disaster-payout" ? <img className={styles.vaultPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" aria-hidden width={40} height={40} />
+      : context && context.type !== "wallet-withdrawal" ? <span className={review.rowIcon} aria-hidden><RiGroupLine size={20} /></span>
+        : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={40} alt="" />
+          : other?.handle ? <span className={review.person} aria-hidden>{initials(other.handle)}</span>
+            : <span className={review.rowIcon} aria-hidden>{kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={20} /> : <RiUser3Line size={20} />}</span>;
   const otherEnd: End = { name: peer, pic: otherPic };
   const selfEnd: End = {
     name: me, you: Boolean(self?.handle),
-    pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={32} alt="" />
-      : <span className={styles.endMark} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={16} />}</span>,
+    pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={40} alt="" />
+      : <span className={review.person} aria-hidden>{self?.handle ? initials(self.handle) : <RiUser3Line size={20} />}</span>,
   };
-
-  function end(side: "from" | "to", value: End) {
-    return <div className={`${styles.row} ${styles.end}`}>
-      {value.pic}
-      <span className={styles.participant}>
-        <span className={styles.endLabel}>{t(side)}</span>
-        <span className={styles.endName}><span>{value.name}</span>{value.you && <span className={styles.you}>{t("you")}</span>}</span>
-      </span>
-    </div>;
-  }
 
   // A plain transfer, sent or received, shares its own poster with the sender's invite link: never this receipt's
   // address, hash or a public receipt page (TransferShareSheet).
@@ -202,71 +220,116 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     }
   }
 
-  const header = <header className={styles.header} data-scrolled={scrolled}>
+  // Owner decisions (9 Dec 2026): a gift's receipt reads like donate Review, on Review's own cards: From, then To (the
+  // cause, which opens it) with an arrow between them, the organizer, Disaster Vault and platform shares, then the
+  // highlighted "Cause receives", each with its share of the gift under it (causeDonationPart, as Review) and the same
+  // info button as Review. Amounts stay exact. The receipt carries no organizer identity, so the organizer is a person
+  // mark. The top amount is the gift, so there is no Total row.
+  const part = (units: bigint) => split ? causeDonationPart(Number(units), Number(split.gross)) : "";
+  const row = `${review.row} ${styles.line}`;
+  const c = causeCopy(locale);
+  const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={review.slot}>
+    <button type="button" className={review.info} aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden /></button></span>;
+  const causeBody = <>
+    {cardCover ? <MediaImg className={styles.causeCover} src={cardCover} alt="" aria-hidden="true" width={40} height={40} decoding="async" sizes="40px" maxWidth={256} />
+      : <span className={review.rowIcon} aria-hidden><CategoryMark category={context?.category} /></span>}
+    <span className={review.rowMain}><small className={styles.side}>{t("to")}</small><strong className={styles.clamp}>{peer}</strong></span>
+  </>;
+  // Every receipt's From and To are two cards with the arrow on the gap (owner decisions, 9-10 Dec 2026: mockups R3
+  // for a gift, A for the other kinds).
+  const endCard = (side: "from" | "to", value: End) => <section className={review.breakdown}><div className={row}>
+    {value.pic}
+    <span className={review.rowMain}><small className={styles.side}>{t(side)}</small>
+      <span className={review.rowName}><strong>{value.name}</strong>{value.you ? <span className={styles.you}>{t("you")}</span> : null}</span></span>
+  </div></section>;
+  const route = (from: ReactNode, to: ReactNode) => <div className={styles.route}>
+    {from}<span className={styles.routeArrow} aria-hidden><span><RiArrowDownLine size={13} /></span></span>{to}
+  </div>;
+  // The other side's wallet, a contract routing ID and the Receipt ID, with View on Stellar under its label: one card, so
+  // every receipt keeps to one screen. The organizer's view of an Anonymous tip shows no transaction to look the tipper
+  // up by (the tipper's own receipt keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous.
+  const walletLabel = t(incoming ? "senderWallet" : "recipientWallet");
+  const ids = hiddenTipper && receipt.counterpartyMuxedId === undefined ? null : <section className={`${styles.rows} ${styles.ids}`}>
+    {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={walletLabel} value={receipt.counterparty}
+      copyLabel={t("copy", { what: walletLabel.toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+    {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
+      value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
+    {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")}
+      below={<a className={styles.stellarLine} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={16} aria-hidden /></a>} /> : null}
+  </section>;
+  const giftCards = <>
+    {route(endCard("from", selfEnd), <section className={review.breakdown}>{purposeHref
+      ? <Link href={purposeHref} className={`${row} ${styles.causeLink}`} aria-label={`${t("viewCause")}: ${peer}`}>{causeBody}<RiArrowRightSLine size={20} aria-hidden /></Link>
+      : <div className={row}>{causeBody}</div>}</section>)}
+    {split ? <>
+      <section className={review.breakdown}>
+        <div className={row} data-receipt-split="organizer"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
+          <span className={review.rowMain}><strong>{t("organizerFee")}</strong></span>
+          <strong className={review.value}>{splitAmount(split.organizer)}<small>{`${split.organizerFeeBps / 100}%`}</small></strong>
+          {infoButton("organizer", c("What is the organizer fee?"))}</div>
+        <div className={row} data-receipt-split="vault"><span className={`${review.rowIcon} ${review.vaultIcon}`} aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Review */}
+          <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
+          <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
+          <strong className={review.value}>{splitAmount(split.vault)}<small>{part(split.vault)}</small></strong>
+          {infoButton("vault", c("What is the Disaster Vault?"))}</div>
+        <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
+          <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
+          <strong className={review.value}>{splitAmount(split.platform)}<small>{part(split.platform)}</small></strong>
+          {infoButton("platform", c("What is the platform fee?"))}</div>
+      </section>
+      <section className={`${review.breakdown} ${review.causeReceives}`}><div className={row} data-receipt-split="cause">
+        <span className={`${review.rowIcon} ${review.receiveIcon}`} aria-hidden><RiHandHeartLine size={22} /></span>
+        <span className={review.rowMain}><strong>{t("causeReceives")}</strong></span>
+        <strong className={review.value}>{splitAmount(split.cause)}<small>{part(split.cause)}</small></strong>
+        {infoButton("cause", c("What does the cause receive?"))}
+      </div></section>
+    </> : null}
+    {ids}
+    {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
+  </>;
+
+  // `data-top-bar`: once scrolled, the frame's TopFade grows its blur down behind this bar (globals.css).
+  const header = <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
     <button type="button" className={styles.back} aria-label={m("Back")} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden /></button>
     <h1>{receiptTitle(receipt, locale)}</h1>
+    {/* Get help, a round button in the top bar so the receipt keeps to one screen (owner decision, 9 Dec 2026). */}
+    <Link href="/learn" className={`${styles.back} ${styles.help}`} aria-label={t("getHelp")}><RiQuestionLine size={20} aria-hidden /></Link>
   </header>;
 
-  return <div className={styles.screen} data-receipt-kind={kind}>
+  const amount = <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>;
+  const amountNotes = <>
+    {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
+    {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
+  </>;
+  const checkMark = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>;
+
+  // Owner decisions (9-10 Dec 2026): every receipt fits one screen with its pinned bar and opens on the same blue card
+  // (mockups R3 and A, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
+  // popping in, drawing itself and sending out two rings, once; then the amount, with a USDC chip when it moved USDC
+  // ("$" is one USDC), and one "Confirmed · date" pill. The other side is named once, in its From or To card.
+  return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}>
     {header}
-    <section className={gift ? styles.amountPlain : styles.hero} aria-label={m("Amount")}>
-      <div className={styles.checkCircle} aria-hidden>
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
+    <section className={styles.hero} aria-label={m("Amount")}>
+      <div className={styles.heroTop}>
+        <span className={styles.testnet}>Testnet</span>
+        <span className={styles.badge} aria-hidden><span className={styles.ring} /><span className={styles.ring} /><span className={styles.badgeCheck}>{checkMark}</span></span>
+        <span className={styles.stellarMark} role="img" aria-label="Stellar" />
       </div>
-      <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>
-      {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
-      {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}      <p className={styles.heroLine}>{peer}</p>
-      <span className={styles.confirmed}>{t("confirmed")}</span>
+      <div className={styles.heroAmount}>{amount}{receipt.asset.code === "USDC" ? <span className={styles.assetChip} data-receipt-asset="USDC">USDC</span> : null}</div>
+      {amountNotes}
+      <p className={styles.status}>{t("confirmed")}<span aria-hidden>·</span><time dateTime={receipt.createdAt}>{date}</time></p>
     </section>
-    {gift ? <div className={styles.gift}>
-      <Link href={purposeHref ?? "/causes"} className={styles.giftCard} data-cover={cardCover ? "" : undefined}>
-        {cardCover ? <>
-          <MediaImg className={styles.giftCoverPhoto} src={cardCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
-            sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
-          <span className={styles.giftCoverWash} aria-hidden="true" />
-        </> : null}
-        <span className={styles.giftIcon} aria-hidden><RiHandHeartLine size={20} /></span>
-        <span className={styles.giftTop}>
-          <span className={styles.giftKind}>{cardKindLabel(receipt, locale)}</span>
-          <span className={styles.giftWho}><span className={styles.giftMark} aria-hidden><CategoryMark category={context?.category} /></span><span>{peer}</span></span>
-        </span>
-        <span className={styles.giftRow}>
-          <span className={styles.giftAmount}>{cardAmount}</span>
-          <span className={styles.giftEnd}><time dateTime={receipt.createdAt}>{date}</time><RiArrowRightSLine size={20} aria-hidden /></span>
-        </span>
-      </Link>
-    </div> : null}
-    <section className={styles.rows} aria-label={t("receipt")}>
-      <div className={styles.route}>
-        {incoming ? end("from", otherEnd) : end("from", selfEnd)}
-        <span className={styles.routeArrow} aria-hidden><RiArrowDownLine size={14} /></span>
-        {incoming ? end("to", selfEnd) : end("to", otherEnd)}
-      </div>
-      <div className={styles.row}><span className={styles.label}>{t("date")}</span><time dateTime={receipt.createdAt}>{date}</time></div>
-      {split ? <>
-        <div className={styles.row} data-receipt-split="cause"><span className={styles.label}>{t("causeReceives")}</span><span>{splitAmount(split.cause)}</span></div>
-        <div className={styles.row} data-receipt-split="organizer"><span className={styles.label}>{t("organizerFee", { percent: `${split.organizerFeeBps / 100}%` })}</span><span>{splitAmount(split.organizer)}</span></div>
-        <div className={styles.row} data-receipt-split="vault"><span className={styles.label}>{t("vaultFee")}</span><span>{splitAmount(split.vault)}</span></div>
-        <div className={styles.row} data-receipt-split="platform"><span className={styles.label}>{t("platformFee")}</span><span>{splitAmount(split.platform)}</span></div>
-        <div className={`${styles.row} ${styles.total}`} data-receipt-split="total"><span>{t("total")}</span><span>{splitAmount(split.gross)}</span></div>
-      </> : null}
-      {!context && receipt.counterparty && !hiddenTipper ? <CopyRow label={t(incoming ? "senderWallet" : "recipientWallet")} value={receipt.counterparty}
-        copyLabel={t("copy", { what: t(incoming ? "senderWallet" : "recipientWallet").toLowerCase() })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      {receipt.counterpartyMuxedId !== undefined ? <CopyRow label={t("contractRoutingId")}
-        value={receipt.counterpartyMuxedId} copyLabel={t("copy", { what: t("contractRoutingId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-      {/* The organizer's view of an Anonymous tip shows no transaction to look the tipper up by (the tipper's own receipt
-          keeps it). Stellar transactions are public; Salapi only shows the tipper as Anonymous. */}
-      {!hiddenTipper ? <CopyRow label={t("receiptId")} value={receipt.hash} copyLabel={t("copy", { what: t("receiptId") })} copiedLabel={t("copied")} failedLabel={t("copyFailed")} /> : null}
-    </section>
-    {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
-    {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
-    <section className={`${styles.rows} ${styles.links}`}>
-      {about ? <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link> : null}
-      {!hiddenTipper ? <a className={`${styles.row} ${styles.stellar}`} href={stellar} target="_blank" rel="noreferrer">{t("viewOnStellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
-      <Link className={styles.row} href="/learn">{t("getHelp")}<RiArrowRightSLine size={20} aria-hidden /></Link>
-    </section>
+    {gift ? giftCards : <>
+      {incoming ? route(endCard("from", otherEnd), endCard("to", selfEnd)) : route(endCard("from", selfEnd), endCard("to", otherEnd))}
+      {ids}
+      {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
+      {about ? <section className={`${styles.rows} ${styles.links}`}>
+        <Link href={about.href} className={styles.row}>{about.label}<RiArrowRightSLine size={20} aria-hidden /></Link>
+      </section> : null}
+    </>}
     {gift && context ? <ReceiptPosterSheet open={sharing === "poster"} onClose={() => setSharing(null)} onToast={showToast}
       fileName={`salapi-${context.causeVersion ? `v${context.causeVersion}-` : ""}${context.referenceId ?? "cause"}.png`}
       link={purposeHref ? new URL(purposeHref, typeof window === "undefined" ? "https://salapi.app" : window.location.origin).href : stellar}
@@ -275,6 +338,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         destination: t("giftTo", { title: peer }),
         details: split ? [t("giftVault", { amount: posterAmount(split.vault) })] : [],
       }, "story")} /> : null}
+    {gift && split ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={splitAmount(split.vault)} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
       amount={transferShareAmount(receipt, marketAmount, noValue)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
       at={receipt.createdAt} /> : null}

@@ -234,16 +234,20 @@ test("preview and malformed auth payloads cannot resolve or provision an Arisan 
   }
 });
 
-function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; sendError?: boolean; pollError?: boolean; prepareError?: boolean; rejected?: boolean; preview?: boolean; networkPassphrase?: string; preparedFee?: string; preparedMaxTime?: string } = {}) {
-  const calls = { builds: 0, signs: 0, sends: 0, reads: 0, parses: 0 };
+function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; statuses?: string[]; sendStatuses?: string[]; onRead?: () => void; sendError?: boolean; pollError?: boolean; prepareError?: boolean; rejected?: boolean; preview?: boolean; networkPassphrase?: string; preparedFee?: string; preparedMaxTime?: string } = {},
+  globals: Record<string, unknown> = {}) {
+  const calls = { builds: 0, signs: 0, sends: 0, reads: 0, parses: 0, sent: [] as unknown[] };
   class Server {
     async getNetwork() { return { passphrase: options.networkPassphrase ?? "isolated-network" }; }
     async getAccount() { return {}; }
     async prepareTransaction(value: unknown) { if (options.prepareError) throw new Error("Isolated prepare failure"); return value; }
-    async sendTransaction() { calls.sends++; if (options.sendError) throw new Error("Isolated lost submission response"); return { hash, status: options.rejected ? "ERROR" : "PENDING", errorResult: "Isolated rejection" }; }
+    async sendTransaction(transaction: unknown) {
+      calls.sends++; calls.sent.push(transaction); if (options.sendError) throw new Error("Isolated lost submission response");
+      return { hash, status: options.sendStatuses?.shift() ?? (options.rejected ? "ERROR" : "PENDING"), errorResult: "Isolated rejection" };
+    }
     async getTransaction() {
-      calls.reads++; if (options.pollError) throw new Error("Isolated read failure");
-      return { status: options.status ?? "NOT_FOUND", resultXdr: { toXdr: () => "isolated-result" }, returnValue: 7 };
+      calls.reads++; options.onRead?.(); if (options.pollError) throw new Error("Isolated read failure");
+      return { status: options.statuses?.shift() ?? options.status ?? "NOT_FOUND", resultXdr: { toXdr: () => "isolated-result" }, returnValue: 7 };
     }
   }
   const signed = () => ({ fee: "100", sign: () => { calls.signs++; }, hash: () => Buffer.from(hash, "hex") });
@@ -281,7 +285,7 @@ function stellarSetup(options: { status?: "SUCCESS" | "FAILED" | "NOT_FOUND"; se
       usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
     },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => { throw Error("Unexpected balance access in isolated submission tests"); } },
-  }, { process: { env: { SALAPI_DEMO_SECRET: "isolated-demo-secret", SALAPI_SPONSOR_SECRET: "isolated-sponsor-secret" } } });
+  }, { process: { env: { SALAPI_DEMO_SECRET: "isolated-demo-secret", SALAPI_SPONSOR_SECRET: "isolated-sponsor-secret" } }, ...globals });
   return { api, calls };
 }
 const submitMethods = ["invoke", "invokeAs", "invokeSponsored"] as const;
@@ -291,8 +295,39 @@ test("all three signing paths retain their envelope hash on timeout without clai
   for (const method of submitMethods) {
     const { api, calls } = stellarSetup(); const result = await api[method](...argsFor(method));
     assert.equal(result.ok, false); assert.equal(result.pending, true); assert.equal(result.hash, hash);
-    assert.match(result.error!, /Do not resubmit/); assert.equal(calls.sends, 1); assert.equal(calls.reads, 31);
+    // A clock that does not move ends at the read ceiling (100 reads after the first); a real one at 30 s (next test).
+    assert.match(result.error!, /Do not resubmit/); assert.equal(calls.sends, 1); assert.equal(calls.reads, 101);
   }
+});
+test("Confirm reads the status every 300 ms, and for at most 30 s after the send", async () => {
+  let clock = Date.now(); const pauses: number[] = [];
+  const globals = { Date: { now: () => clock }, setTimeout: (fn: () => void, ms: number) => { pauses.push(ms); clock += ms; fn(); return 1; } };
+  // Confirmed on the second read: one 300 ms pause, where the earlier loop waited a full second.
+  const quick = stellarSetup({ statuses: ["NOT_FOUND", "SUCCESS"] }, globals);
+  assert.equal((await quick.api.invokeAs(...argsFor("invokeAs"))).ok, true);
+  assert.equal(quick.calls.reads, 2); assert.deepEqual(pauses, [300]);
+  // Never found, each read taking 300 ms: 50 pauses fit in 30 s, then the same hash stays pending.
+  pauses.length = 0; const start = clock;
+  const slow = stellarSetup({ onRead: () => { clock += 300; } }, globals);
+  const result = await slow.api.invokeAs(...argsFor("invokeAs"));
+  assert.equal(result.pending, true); assert.equal(result.hash, hash); assert.match(result.error!, /Do not resubmit/);
+  assert.equal(slow.calls.sends, 1); assert.equal(slow.calls.reads, 51);
+  assert.ok(pauses.every(ms => ms === 300)); assert.ok(clock - start >= 30_000 && clock - start < 31_000);
+});
+test("TRY_AGAIN_LATER offers the same signed envelope again, 1 s apart, at most 3 times, and never signs a new one", async () => {
+  const normal = stellarSetup({ status: "SUCCESS" }); await normal.api.invokeAs(...argsFor("invokeAs"));
+  const pauses: number[] = [];
+  const later = stellarSetup({ sendStatuses: ["TRY_AGAIN_LATER", "PENDING"], status: "SUCCESS" },
+    { setTimeout: (fn: () => void, ms: number) => { pauses.push(ms); fn(); return 1; } });
+  assert.equal((await later.api.invokeAs(...argsFor("invokeAs"))).ok, true);
+  assert.equal(later.calls.sends, 2); assert.equal(later.calls.signs, normal.calls.signs); assert.deepEqual(pauses, [1000]);
+  assert.ok(later.calls.sent.every(sent => sent === later.calls.sent[0]), "the identical envelope object, so the identical hash");
+  // Still not taken after 3 more offers: pending on the known hash, no status read, nothing re-signed.
+  const never = stellarSetup({ sendStatuses: ["TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "TRY_AGAIN_LATER", "PENDING"], status: "SUCCESS" });
+  const result = await never.api.invokeAs(...argsFor("invokeAs"));
+  assert.equal(result.ok, false); assert.equal(result.pending, true); assert.equal(result.hash, hash); assert.match(result.error!, /Do not resubmit/);
+  assert.equal(never.calls.sends, 4); assert.equal(never.calls.reads, 0); assert.equal(never.calls.signs, normal.calls.signs);
+  assert.ok(never.calls.sent.every(sent => sent === never.calls.sent[0]));
 });
 test("submission-response and polling failures preserve known signed identity", async () => {
   for (const options of [{ sendError: true }, { pollError: true }]) {
@@ -366,6 +401,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => ({ ok: true, publicKey: arisanSender }) },
     "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token" },
+      prewarmSubmission: () => {}, // only starts reads: nothing is signed, written or sent
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",
       arisanRoomsV42Id: () => options.v42Contract ?? null,

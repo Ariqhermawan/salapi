@@ -79,7 +79,11 @@ test("screen changes slide forward into deeper screens, back out of them, and fa
   assert.equal(routeEnter("/app", "/activity"), "fade");
   assert.equal(routeEnter("/donate/v2-4/review", "/donate/v2-4/success"), "forward", "a success screen sits one deeper");
   const route = read("../components/RouteMotion.tsx");
-  assert.match(route, /useRef<"forward" \| "back" \| "fade" \| undefined>\(undefined\)/, "nothing animates on a direct load");
+  assert.match(route, /useRef<Motion>\(\{ last: pathname, key: pathname \}\)/, "nothing animates on a direct load");
+  // Donate's Thank you opens in place after Confirm: the announced path keeps the mounted screen (same key, no slide).
+  assert.match(route, /if \(inPlacePath !== pathname\) \{ motion\.enter = routeEnter\(motion\.last, pathname\); motion\.key = pathname; \}/);
+  // null, as Next documents: passing Next's own state (__NA) would skip the usePathname sync.
+  assert.match(route, /window\.history\.replaceState\(null, "", url\)/);
 });
 
 test("the update check compares this build's stamp with the deployment's /version.json", () => {

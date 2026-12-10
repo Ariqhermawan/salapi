@@ -26,7 +26,7 @@ import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { usdcForUser } from "@/lib/server/usdcRollout";
-import { readContract, sc, prepareContractCallAs,
+import { readContract, sc, prepareContractCallAs, prewarmSubmission,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
@@ -580,18 +580,31 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
 async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet: { ownerId: string; address: string },
   amountUsd: string, cents: bigint) {
   const { deployment } = route;
-  const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
-  if (campaign.config.token !== deployment.tokenSac) throw new Error("Cause v2 is unavailable.");
+  // [B1] The cause's record, the pending check, both balances and the prepared call (read-only: no intent, nothing
+  // signed) run together, on the pinned contract and the route's campaign id. Each is awaited in the old order, so the
+  // first failing check still decides the answer, and nothing is used before the record verifies that contract and id;
+  // the intent is still made last. Each starts inside its own async call, so one that fails at once still answers in turn.
+  const campaignRead = readCauseV2Campaign(deployment, route.id);
+  const contractId = deployment.contractId ?? "";
+  const amount = usdCentsToUsdcUnits(cents);
+  const pendingRead = (async () => createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
+    .eq("campaign_id", route.id).eq("action", "donate").in("status", ["submitting", "pending"])
+    .order("created_at", { ascending: false }).limit(1))();
+  const balancesRead = (async () => readAccountBalances(wallet.address))();
+  const preparing = (async () => prepareContractCallAs(wallet.address, contractId, "donate",
+    [sc.u64(BigInt(route.id)), sc.addr(wallet.address), sc.i128(amount)]))();
+  // Awaited below unless an earlier check answers first; either way a failure is never left unhandled.
+  for (const read of [campaignRead, pendingRead, balancesRead, preparing]) read.catch(() => {});
+  const { contractId: verified, campaign, now } = await campaignRead;
+  if (verified !== contractId || campaign.id !== route.id || campaign.config.token !== deployment.tokenSac)
+    throw new Error("Cause v2 is unavailable.");
   if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
     throw new Error("Cause funding is closed. Refresh before donating.");
-  const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
-    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
-    .eq("campaign_id", campaign.id).eq("action", "donate").in("status", ["submitting", "pending"])
-    .order("created_at", { ascending: false }).limit(1);
+  const { data: pending, error: pendingError } = await pendingRead;
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
-  const amount = usdCentsToUsdcUnits(cents);
-  const balances = await readAccountBalances(wallet.address);
+  const balances = await balancesRead;
   if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
   const usdc = balances.usdc;
   // While Salapi pays network fees (FEE-SPONSORSHIP.md) the donor's XLM pays none, so only the USDC amount is checked.
@@ -599,9 +612,8 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc, xlm: balances.balance, feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS) });
   if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
   const split = causeV1DonationSplit(amount, campaign.config.organizerFeeBps);
-  const args = [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address), sc.i128(amount)];
   let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
-  try { prepared = await prepareContractCallAs(wallet.address, contractId, "donate", args); }
+  try { prepared = await preparing; }
   catch (error) {
     const fresh = await readAccountBalances(wallet.address).catch(() => null);
     return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,
@@ -647,6 +659,8 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       || !p.split || !record(p.split) || !Number.isInteger(p.organizerFeeBps))
       throw new Error("The saved donation review is invalid.");
     refuseArchivedGift(deployment, intent.ownerId);
+    // The network and sponsor reads the submit needs run while the cause is read and the operation saved.
+    prewarmSubmission();
     const contractId = await verifiedCauseDeployment(deployment);
     const { campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline)

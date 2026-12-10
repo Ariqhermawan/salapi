@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
 import * as adminHost from "../lib/admin-host.ts";
-import { analyticsConfig, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
+import { analyticsConfig, campaignQuery, CAMPAIGN_KEYS, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
 
 const ON = { gaId: "G-TEST12345", pixelId: "1234567890", consentMode: "granted" as const };
 
@@ -191,6 +191,66 @@ test("conversions: GA and Meta names, once per key, held for Meta at a personal 
   for (const call of [...gaCalls(win), ...metaCalls(win)]) assert.doesNotMatch(JSON.stringify(call), /c{64}|alice|v3-9/);
 });
 
+test("campaign parameters: only UTM tags and ad click ids with id-like values are kept", () => {
+  assert.deepEqual(campaignQuery(""), { query: "", only: true });
+  assert.deepEqual(campaignQuery("?utm_source=x&utm_medium=paid_social&twclid=26line9abc"),
+    { query: "?utm_source=x&utm_medium=paid_social&twclid=26line9abc", only: true });
+  assert.deepEqual(campaignQuery("?gclid=Cj0KCQiA_x-y.z&fbclid=IwAR2abc"), { query: "?gclid=Cj0KCQiA_x-y.z&fbclid=IwAR2abc", only: true });
+  // Anything else is dropped, and the query no longer counts as campaign-only.
+  assert.deepEqual(campaignQuery("?to=alice&utm_source=x"), { query: "?utm_source=x", only: false });
+  assert.deepEqual(campaignQuery("?view=app&utm_campaign=year+end"), { query: "?utm_campaign=year+end", only: false });
+  // A value that could carry an address or a path is not id-like.
+  assert.deepEqual(campaignQuery("?utm_content=me%40example.com"), { query: "", only: false });
+  assert.deepEqual(campaignQuery("?utm_term=%2Factivity%2Fabc"), { query: "", only: false });
+});
+
+test("ad clicks: GA keeps the campaign parameters, Meta sends at a campaign-only address", () => {
+  const win = fakeWindow("/causes", "?utm_source=x&utm_campaign=usdc_launch&fbclid=IwAR2abc&to=alice");
+  const a = createAnalytics(ON, () => win);
+  a.pageView("/causes");
+  assert.equal(pageViews(win)[0].page_location, "https://salapi.app/causes?utm_source=x&utm_campaign=usdc_launch&fbclid=IwAR2abc");
+  assert.equal(metaCalls(win).some(call => call[1] === "PageView"), false); // ?to=alice is in the address bar
+  const clean = fakeWindow("/cause/v3-5", "?utm_source=meta&fbclid=IwAR2abc", "https://salapi.app/");
+  const b = createAnalytics(ON, () => clean);
+  b.pageView("/cause/v3-5");
+  assert.equal(metaCalls(clean).filter(call => call[1] === "PageView").length, 1);
+  // A ?view=app referrer would hold Meta: so the landing frames the app with referrerpolicy="origin" (checked below).
+  const framed = fakeWindow("/app", "?utm_source=x", "https://salapi.app/?view=app&utm_source=x");
+  const c = createAnalytics(ON, () => framed);
+  c.pageView("/app");
+  assert.equal(metaCalls(framed).some(call => call[1] === "PageView"), false);
+  for (const call of [...gaCalls(win), ...metaCalls(win)]) assert.doesNotMatch(JSON.stringify(call), /alice/);
+});
+
+test("X Pixel: id and event ids validated, Site Visit at start, conversions with value only", () => {
+  assert.equal(analyticsConfig({ x: "O8Z2K" }), null);
+  assert.equal(analyticsConfig({ x: "o8 z2k" }), null);
+  assert.deepEqual(analyticsConfig({ x: "o8z2k", xEvents: "sign_up=tw-o8z2k-abcd1, donate = tw-o8z2k-abcd2,send=tw-other-abcd3,oops=tw-o8z2k-abcd4" }),
+    { gaId: "", pixelId: "", consentMode: "granted", xPixelId: "o8z2k", xEvents: { sign_up: "tw-o8z2k-abcd1", donate: "tw-o8z2k-abcd2" } });
+  const config = analyticsConfig({ x: "o8z2k", xEvents: "sign_up=tw-o8z2k-abcd1,donate=tw-o8z2k-abcd2" })!;
+  const win = fakeWindow("/causes");
+  const a = createAnalytics(config, () => win);
+  a.track("donate", { value: 5, currency: "USD", asset: "USDC", method: "username" }); // before the first page view
+  a.pageView("/causes");
+  a.track("sign_up", { method: "username" });
+  a.track("send"); // no X event id: not sent
+  const xCalls = (win.twq?.queue ?? []) as unknown[][];
+  assert.deepEqual(xCalls, [["config", "o8z2k"], ["event", "tw-o8z2k-abcd2", { value: 5, currency: "USD" }], ["event", "tw-o8z2k-abcd1", {}]]);
+  assert.equal(win.dataLayer, undefined);
+  assert.equal(win.fbq, undefined);
+  // Nothing before consent in denied-until-consent mode.
+  const waiting = fakeWindow("/causes");
+  createAnalytics({ ...config, consentMode: "denied-until-consent" }, () => waiting).pageView("/causes");
+  assert.equal(waiting.twq, undefined);
+});
+
+test("the landing passes on the same campaign parameters as the app keeps", () => {
+  const landing = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
+  const list = landing.match(/const campaignKeys = \[([^\]]+)\]/)?.[1].match(/"[a-z_]+"/g)?.map(key => key.slice(1, -1));
+  assert.deepEqual(list, CAMPAIGN_KEYS);
+  assert.match(readFileSync(new URL("../public/landing/index.html", import.meta.url), "utf8"), /class="live-app"[^>]*referrerpolicy="origin"/);
+});
+
 test("denied-until-consent: nothing until consent is granted", () => {
   const win = fakeWindow("/causes");
   const a = createAnalytics({ ...ON, consentMode: "denied-until-consent" }, () => win);
@@ -239,15 +299,24 @@ test("CSP: analytics hosts only when their ids are set", async () => {
   assert.doesNotMatch(both("script-src"), /unsafe-inline|unsafe-eval|\*/);
   const gaOnly = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345" });
   assert.doesNotMatch([gaOnly("script-src"), gaOnly("connect-src"), gaOnly("img-src")].join(" "), /facebook/);
-  const bad = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "x", NEXT_PUBLIC_META_PIXEL_ID: "y" });
-  assert.doesNotMatch(bad("script-src"), /googletagmanager|google-analytics|analytics\.google|facebook/);
+  const bad = await csp({ NEXT_PUBLIC_GA_MEASUREMENT_ID: "x", NEXT_PUBLIC_META_PIXEL_ID: "y", NEXT_PUBLIC_X_PIXEL_ID: "NOT AN ID" });
+  assert.doesNotMatch(bad("script-src"), /googletagmanager|google-analytics|analytics\.google|facebook|twitter/);
+  assert.doesNotMatch([both("script-src"), both("connect-src"), both("img-src")].join(" "), /twitter|\/\/t\.co(\s|$)/);
+  const x = await csp({ NEXT_PUBLIC_X_PIXEL_ID: "o8z2k" });
+  assert.match(x("script-src"), /'strict-dynamic' https:\/\/static\.ads-twitter\.com$/);
+  assert.match(x("connect-src"), / https:\/\/t\.co https:\/\/analytics\.twitter\.com https:\/\/ads-twitter\.com https:\/\/ads-api\.twitter\.com$/);
+  assert.match(x("img-src"), / https:\/\/t\.co https:\/\/analytics\.twitter\.com https:\/\/ads-twitter\.com https:\/\/ads-api\.twitter\.com$/);
+  assert.doesNotMatch(x("script-src"), /googletagmanager|facebook|unsafe-inline/);
 });
 
 test("conversions fire at the confirmed outcome only (source check of the call sites)", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const donate = read("../components/screens/CauseV2DonationScreen.tsx");
   assert.match(donate, /if \(result\.ok\) \{ trackOnce\(result\.hash, "donate", donationParams\(result\)\); toSuccess/);
-  assert.match(donate, /setReceiptState\("confirmed"\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);
+  // The status read counts an expected donation once it confirms; Confirm own receipt shown at once counts nothing new.
+  assert.match(donate, /const showConfirmed = useCallback\(\(confirmed: DonationReceipt\) => \{\n\s+setReceipt\(confirmed\); setReceiptState\("confirmed"\);/);
+  assert.match(donate, /showConfirmed\(confirmed\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);
+  assert.equal(donate.match(/trackExpected\(/g)?.length, 1, "only the status read counts an expected donation");
   assert.match(read("../components/screens/SendScreen.tsx"), /if \(r\.ok\) \{\n\s+\/\/[^\n]*\n\s+track\("send"\);/);
   assert.match(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /function launched\([^)]*\) \{\n\s+\/\/[^\n]*\n\s+trackOnce\(`\$\{routeId \?\? ""\}:\$\{campaignId\}`, "create_cause"\)/);
   const signUp = read("../components/UsernameOnboarding.tsx").match(/track\("sign_up"/g) ?? [];

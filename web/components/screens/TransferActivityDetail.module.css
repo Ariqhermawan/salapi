@@ -1,34 +1,24 @@
 /* v4.2 ReceiptView, index.css and ariq-review.css, scoped to the wallet receipt. */
-.screen { padding:16px 16px calc(112px + env(safe-area-inset-bottom)); }
-.header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; min-height:48px; margin:0 -16px 16px; padding:0 16px 0 20px; }
-.header[data-scrolled='true'] { background:color-mix(in srgb, var(--sl-canvas) 85%, transparent); backdrop-filter:blur(16px); }
+/* 88 px clears the pinned bar (64 px, 12 px above the edge) with 12 px to spare (DOCK_ROOM in the component). The home
+   indicator's room is the scroller's own (.sl-main in globals.css): counted here too, it was counted twice and a receipt
+   that fit still scrolled. --fit, set by the component only when the receipt would scroll, draws it a little smaller;
+   its padding is divided by it so the bar's room stays 88 px. */
+.screen { padding:8px 16px calc(88px / var(--fit, 1)); zoom:var(--fit, 1); }
+.header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; min-height:48px; margin:0 -16px 8px; padding:0 16px 0 20px; }
 .header h1 { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:22px; line-height:28px; font-weight:500; }
 .back { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:999px; border:1px solid var(--sl-glass-line); background:var(--sl-glass-fill); color:var(--sl-sub); backdrop-filter:blur(20px); box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px rgb(14 18 27 / .09),inset 0 0 3px rgb(14 18 27 / .05),0 1px 2px rgb(14 18 27 / .06),0 4px 12px -4px rgb(14 18 27 / .12); }
-.hero { margin-bottom:12px; border-radius:24px; padding:20px 20px 18px; color:#fff; text-align:center; background:url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat,radial-gradient(110% 80% at 0% 0%,#ffffff29,transparent 62%),linear-gradient(180deg,#2547d0,#4d82ff); }
-.checkCircle { width:56px; height:56px; margin:0 auto 12px; display:grid; place-items:center; border-radius:999px; background:var(--sl-surface); color:#1fc16b; box-shadow:0 4px 12px rgb(14 18 27 / .12); animation:pop 320ms cubic-bezier(.23,1,.32,1) 80ms both; }
-.amount { margin:0; font-size:36px; line-height:44px; font-weight:500; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
-.heroLine { margin:4px 0 0; color:rgb(255 255 255 / .86); font-size:18px; line-height:24px; font-weight:500; letter-spacing:-.015em; }
-.confirmed, .you { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; font-size:14px; line-height:20px; font-weight:500; white-space:nowrap; }
-.confirmed { margin-top:12px; color:var(--sl-success-ink); background:var(--sl-success-tint); }
+.amount { margin:0; font-size:32px; line-height:40px; font-weight:600; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
+.you { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; font-size:14px; line-height:20px; font-weight:500; white-space:nowrap; }
 .you { color:var(--sl-primary-ink); background:var(--sl-tint); }
 .rows { padding:4px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
-.row { position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:12px 0; color:var(--sl-ink); text-decoration:none; font-size:16px; line-height:24px; font-weight:500; letter-spacing:-.011em; }
-.row + .row, .route + .row { border-top:1px solid var(--sl-line); }
+.row { position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:10px 0; color:var(--sl-ink); text-decoration:none; font-size:16px; line-height:24px; font-weight:500; letter-spacing:-.011em; }
+.row + .row { border-top:1px solid var(--sl-line); }
 .label { flex:none; font-size:16px; line-height:24px; color:var(--sl-sub); font-weight:400; }
 .row time { text-align:right; }
-.route { position:relative; }
-.end { justify-content:flex-start; gap:12px; }
-.endMark { flex:none; width:32px; height:32px; border-radius:999px; display:grid; place-items:center; background:#ebefff; font-size:12px; font-weight:500; line-height:16px; }
-.participant { display:block; min-width:0; flex:1; }
-.endLabel { display:block; font-size:14px; line-height:20px; color:var(--sl-sub); font-weight:400; letter-spacing:-.006em; }
-.endName { display:flex; align-items:center; gap:6px; min-width:0; font-size:16px; line-height:24px; letter-spacing:-.011em; }
-.endName > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.routeArrow { position:absolute; left:6px; top:50%; z-index:1; translate:0 -50%; width:20px; height:20px; border-radius:999px; display:grid; place-items:center; color:#fff; background:linear-gradient(180deg,#2547d0,#4d82ff); box-shadow:0 0 0 3px var(--sl-surface); }
 .copy { position:relative; display:inline-flex; align-items:center; gap:6px; min-width:0; padding:0; border:0; background:none; color:inherit; text-align:right; }
 .copy::after { content:''; position:absolute; inset:-12px -8px; }
 .copy svg, .links svg { flex:none; color:var(--sl-soft); }
-.links { margin-top:12px; }
-.stellar { color:var(--sl-primary); }
+.links { margin-top:8px; }
 .dock { pointer-events:auto; position:absolute; left:16px; right:16px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:5; display:grid; grid-template-columns:1fr 1fr; gap:6px; height:64px; padding:5px; border-radius:32px; border:1px solid var(--sl-glass-line); background:var(--sl-glass-fill); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 6px rgb(14 18 27 / .09),inset 0 0 3px rgb(14 18 27 / .05),var(--sl-glass-shadow); }
 .dock button { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; padding:0 10px; border-radius:999px; border:1px solid var(--sl-line); background:var(--sl-surface); color:var(--sl-sub); font-size:16px; font-weight:500; }
 .dock .primary { border:0; color:#fff; background:linear-gradient(180deg,#2547d0,#4d82ff); }
@@ -37,59 +27,93 @@
 .drawCheck { stroke-dasharray:1; animation:trace 330ms ease-out 180ms both; }
 @keyframes pop { from { opacity:0; transform:scale(.82); } to { opacity:1; transform:scale(1); } }
 @keyframes trace { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
-@media (min-width:640px) { .dock { bottom:22px; } }
-@media (prefers-reduced-motion:reduce) { .checkCircle,.drawCheck { animation:none; } }
+@media (min-width:640px) and (pointer:fine) { .dock { bottom:22px; } }
+@media (prefers-reduced-motion:reduce) { .drawCheck { animation:none; } }
 
-/* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css):
-   a donation's amount sits on the page with its gift card under it; the other kinds keep the blue hero. */
+/* v4.2 ReceiptView, every kind (ariq-review.css "Send review and the receipt", activity-receipts.css). */
 .screen { color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 .header h1 { font-size: 24px; line-height: 32px; }
 .back { position: relative; transition: scale 150ms ease-out; }
 .back::after { content: ''; position: absolute; inset: -2px; }
 .back:active { scale: .96; }
-.amount { font-size: 36px; line-height: 44px; }
 .native { margin: 2px 0 0; color: rgb(255 255 255 / .86); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.amountPlain { margin-bottom: 12px; padding: 4px 20px 0; text-align: center; }
-.amountPlain .checkCircle { background: var(--sl-success-tint); box-shadow: none; }
-.amountPlain .native { color: var(--sl-sub); }
-.amountPlain .heroLine { color: var(--sl-sub); }
-.heroLine { font-size: 18px; line-height: 24px; }
-.causeMark { border-radius: 6px; color: var(--sl-primary); background: #476cff1a; }
-.endMark { color: var(--sl-ink); }
-.endMark svg { width: 16px; height: 16px; }
-.total > span { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--sl-ink); }
-.row > span:last-child:not(.label):not(.participant) { text-align: right; font-variant-numeric: tabular-nums; }
+.help { margin-left: auto; }
+.help:active { scale: .96; }
+/* A gift's receipt is drawn on donate Review's cards (PrototypeDonationScreen.module.css, owner decision 9 Dec 2026):
+   its cause's verified cover is the "To" row's icon, the title takes up to two lines, and the row opens the cause. */
+.causeCover { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; background: var(--sl-fill); }
+.clamp.clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.causeLink { color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }
+.causeLink:active { opacity: .7; }
+.causeLink > svg { flex: none; color: var(--sl-soft); }
+/* Kept to one screen down to 360 × 800: Review's rows a little lower, its group labels and the gaps a little tighter. */
+.line.line { min-height: 52px; padding: 6px 0; }
+/* Every receipt opens on a blue card (owner's mockups R3, 9 Dec 2026, and A, 10 Dec 2026) drawn on Home's balance card (its waves, its Testnet pill
+   and Stellar mark, 10 Dec 2026): the check pops in, draws itself and sends out two rings, once; then the amount, its
+   USDC chip and one "Confirmed · date" pill. Its From and To are two cards with an arrow between. */
+.hero { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; padding: 14px 16px 16px; overflow: hidden; border-radius: 24px; color: #fff; text-align: center; background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, #ffffff29, transparent 62%), linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 10px 24px -12px rgb(37 71 208 / .55); }
+.heroTop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; width: 100%; }
+.testnet { justify-self: start; height: 24px; padding: 0 10px; border-radius: 999px; background: #ffffff29; font-size: 14px; line-height: 24px; font-weight: 500; white-space: nowrap; }
+.stellarMark { justify-self: end; width: 68px; height: 17px; background: currentColor; opacity: .85; -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
+.heroAmount { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 8px; }
+.assetChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px; border: 1px solid #ffffff56; border-radius: 999px; background: #ffffff19; font-size: 14px; line-height: 20px; font-weight: 500; }
+.badge { position: relative; flex: none; width: 44px; height: 44px; }
+.badge > span { position: absolute; inset: 0; border-radius: 999px; }
+.ring { border: 2px solid #fff; opacity: 0; animation: ring 900ms cubic-bezier(.2,0,0,1) 300ms both; }
+.ring + .ring { animation-delay: 620ms; }
+.badgeCheck { display: grid; place-items: center; background: #fff; color: #12a150; box-shadow: 0 10px 20px -10px rgb(18 161 80 / .7); animation: badgePop 420ms cubic-bezier(.2,0,0,1) 60ms both; }
+.badgeCheck .drawCheck { animation-delay: 260ms; animation-duration: 380ms; }
+.status { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; max-width: 100%; min-height: 26px; margin: 6px 0 0; padding: 0 12px; border-radius: 13px; background: rgb(255 255 255 / .18); font-size: 14px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.status::before { content: ''; width: 6px; height: 6px; border-radius: 999px; background: #3ddc84; }
+.status > span, .status time { font-weight: 400; color: rgb(255 255 255 / .8); }
+@keyframes badgePop { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; scale: 1.08; } 100% { opacity: 1; scale: 1; } }
+@keyframes ring { 0% { opacity: 0; scale: 1; } 12% { opacity: .5; } 100% { opacity: 0; scale: 1.9; } }
+.route { margin-bottom: 8px; }
+.side.side { font-size: 12px; line-height: 16px; }
+/* The arrow sits in the gap between From and To, under the avatar's centre (card border, padding, half the 40px avatar), and
+   clears both photos (owner, 10 Dec 2026: it used to cover them). The gap grows where the rows tighten. */
+.routeArrow { position: relative; z-index: 1; display: block; height: 20px; }
+.routeArrow > span { position: absolute; left: 37px; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; color: #fff; background: linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 0 0 2px var(--sl-canvas), 0 4px 10px -4px rgb(37 71 208 / .55); }
+/* The Disaster Vault's piggy bank (Thank you and Home draw the same file), whole on the blue tint. */
+.vaultPig { flex: none; box-sizing: border-box; width: 40px; height: 40px; padding: 4px 2px; border-radius: 12px; object-fit: contain; background: var(--sl-primary-10); }
+.ids { margin-top: 8px; }
+.route + .ids { margin-top: 0; }
+/* A receipt never scrolls (owner, 10 Dec 2026): below 844 px tall its card and rows tighten (a 360 × 800 phone),
+   below 800 px tighten again and below 730 px once more, so the escrow note still clears the pinned bar. */
+@media (max-height: 843px) {
+  .routeArrow { height: 22px; }
+  .hero { padding: 10px 16px 12px; }
+  .amount { font-size: 28px; line-height: 36px; }
+  .heroAmount { margin-top: 4px; }
+  .line.line { min-height: 48px; padding: 4px 0; }
+}
+@media (max-height: 799px) {
+  .routeArrow { height: 26px; }
+  .hero { margin-bottom: 8px; padding: 8px 16px 10px; }
+  .badge { width: 36px; height: 36px; }
+  .badgeCheck svg { width: 20px; height: 20px; }
+  .amount { font-size: 26px; line-height: 32px; }
+  .status { min-height: 24px; margin-top: 4px; }
+  .line.line { min-height: 44px; padding: 2px 0; }
+  .ids .row { padding: 6px 0; }
+}
+@media (max-height: 729px) {
+  .line.line { min-height: 40px; padding: 0; }
+  .routeArrow { height: 30px; }
+  .route { margin-bottom: 6px; }
+  .note { margin-top: 4px; font-size: 12px; line-height: 16px; }
+}
+.stellarLine { position: relative; display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--sl-primary); font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
+.stellarLine::after { content: ''; position: absolute; inset: -8px; }
+.links .stellarLine svg { color: var(--sl-primary); }
+.row > span:last-child:not(.label) { text-align: right; font-variant-numeric: tabular-nums; }
 .note { margin: 8px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 a.row, .links .row { transition: opacity 150ms ease-out; }
 a.row:active { opacity: .7; }
 .links svg { color: var(--sl-soft); }
-.stellar svg { color: var(--sl-primary) !important; }
 .dock button { transition: scale 150ms ease-out; }
 .dock button:active { scale: .98; }
 
-/* The gift's own small card, as Activity lists it, on the cause's cover when there is one. */
-.gift { margin-bottom: 12px; }
-.giftCard { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 8px; align-items: center; width: 100%; padding: 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); background-position: center; background-size: cover; box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: scale 150ms ease-out; }
-.giftCard:active { scale: .98; }
-.giftIcon { grid-column: 1; grid-row: 1 / span 2; align-self: start; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); }
-/* Source activity-receipts.css `.act-card[data-cover]`: the gift's card on its cause's cover, washed with the card colour
-   (92% left, 78% right) so the words read in Light and in Dark; a lazy <img> under the wash, filling the card. */
-.giftCard[data-cover] { position: relative; isolation: isolate; overflow: hidden; }
-.giftCoverPhoto, .giftCoverWash { position: absolute; inset: 0; pointer-events: none; }
-.giftCoverPhoto { z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.giftCoverWash { z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 92%, transparent), color-mix(in srgb, var(--sl-surface) 78%, transparent)); }
-.giftCard[data-cover] .giftIcon { background: var(--sl-surface); box-shadow: 0 0 0 1px var(--sl-line); }
-.giftTop { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.giftKind { flex: none; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
-.giftWho { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
-.giftWho > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.giftMark { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: #476cff1a; color: var(--sl-primary); }
-.giftRow { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-width: 0; }
-.giftAmount { font-size: 24px; font-weight: 500; line-height: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.giftEnd { display: flex; align-items: center; gap: 4px; margin-left: auto; color: #a3a3a3; font-size: 14px; line-height: 20px; white-space: nowrap; }
 .posterFrame { display: grid; place-items: center; width: min(100%, 270px, 31.5dvh); aspect-ratio: 9 / 16; margin-inline: auto; border-radius: 16px; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 14px; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
-@media (prefers-reduced-motion: reduce) { .back, .giftCard, .dock button, a.row { transition: none; } }
-
-/* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
-:global([data-theme="dark"]) .endMark { background-color: var(--sl-tint); }
+@media (prefers-reduced-motion: reduce) { .back, .dock button, a.row, .causeLink { transition: none; } .badgeCheck, .ring { animation: none; } }

@@ -1,7 +1,7 @@
 /* The Sending screen (Figma 48a), src/index.css 659-689: two dashed rings, a blue dot once round the inner ring per
    2.4 s wait, a yellow spark round the outer ring at half that speed, a 104 px tile that floats 7 px every 2 s with
    the plane animation, and three dots that pulse in turn. Under reduced motion the plane is the still drawing and
-   everything holds where the old screen drew it. Light only. */
+   everything holds where the old screen drew it. The plane has a drawing per theme. */
 .sending { animation: enterFade 200ms cubic-bezier(0.32, 0.72, 0, 1) both; }
 @keyframes enterFade { from { opacity: 0; } }
 .mark { --ring: color-mix(in srgb, #335cff 28%, transparent); position: relative; display: block; width: 200px; height: 200px; margin: 0 auto 20px; }
@@ -19,6 +19,8 @@
   animation: float 2000ms ease-in-out infinite;
 }
 .tile picture, .tile img { display: block; width: 72px; height: 72px; }
+.tile > .onDark, :global([data-theme="dark"]) .tile > .onLight { display: none; }
+:global([data-theme="dark"]) .tile > .onDark { display: block; }
 .dots { display: flex; justify-content: center; gap: 7px; margin-top: 17px; }
 .dots > span { width: 7px; height: 7px; border-radius: 999px; background: #335cff; animation: pulse 1200ms ease-in-out infinite; }
 .dots > span:nth-child(1) { opacity: 0.35; }

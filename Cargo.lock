@@ -1473,6 +1473,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sprint2-campaign"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

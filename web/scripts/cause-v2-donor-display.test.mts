@@ -79,7 +79,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
  * holds the transaction built for the account's next sequence; Confirm sends exactly that transaction, once. Any other
  * transaction from the account (the username registration) uses that sequence, and the held one is then refused.
  */
-function stellarAccount() {
+function stellarAccount(receipt: Record<string, unknown> = {}) {
   const state = { sequence: 0, prepared: 1, intents: new Map<string, number>([[INTENT, 1]]), cancelled: [] as string[], sent: [] as string[] };
   return {
     state,
@@ -98,7 +98,7 @@ function stellarAccount() {
       if (sequence !== state.sequence + 1) return { ok: false, pending: false, hash: TX, link: `https://stellar.expert/explorer/testnet/tx/${TX}`,
         error: "Stellar Testnet did not accept this transaction." };
       state.sequence += 1;
-      return { ok: true, hash: TX };
+      return { ...receipt, ok: true, hash: TX };
     },
     cancel(intentId: string) { state.intents.delete(intentId); state.cancelled.push(intentId); },
   };
@@ -108,7 +108,8 @@ type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCan
 
 function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
-  organizerPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null } = {}) {
+  organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
+  check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -136,33 +137,37 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
     },
   };
-  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[] };
+  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0 };
   if (step === "review") session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt: expiry() }));
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
   const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar") };
   const organizerLookups: (string | null)[] = [];
+  // Timers the screen starts (Sending's 15 s line change); a test runs them by hand.
+  const timers: (() => void)[] = [];
   const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
   runInNewContext(reviewCode, {
     exports, Date, JSON, Math, Number, BigInt, Object, Promise,
     sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
     document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }) },
     window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
+      setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
       location: { origin: "https://salapi.app" } },
     require(name: string) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return jsxRuntime;
       if (name === "react-dom") return { createPortal: (node: unknown) => node };
       if (name === "next/link") return { __esModule: true, default: named("Link") };
-      if (name === "next/navigation") return { useRouter: () => router };
+      if (name === "next/navigation") { const url = new URL(address ?? `/donate/v2-4/${step}`, "https://salapi.app");
+        return { useRouter: () => router, usePathname: () => url.pathname, useSearchParams: () => url.searchParams }; }
       if (name === "@remixicon/react") return icons;
       if (name === "@/app/cause-v1-actions") return { causeV1SignedInState: async () => ({ ok: true, available: true, signedIn: true }) };
       if (name === "@/app/cause-v2-actions") return {
         async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
         // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
-        causeV2CheckOperation: async (hash: string) => ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
-          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }),
+        causeV2CheckOperation: async (hash: string) => { calls.checks++; return check ? check(hash) : ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }); },
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd); return account.prepare(amountUsd, prepareResult); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
         async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); return account.confirm(String(args[0])); },
@@ -184,6 +189,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         USDC_UNITS_PER_DOLLAR: 10_000_000n };
       if (name === "@/lib/cause-usdc-lines") return { ENABLE_USDC_HREF: "/topup?method=usdc-faucet&cur=usdc" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
@@ -200,6 +206,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
       // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
+      // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
+      if (name === "@/lib/ui/useOwnAccountPhoto") return { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null };
       if (name === "@/lib/ui/usePublicCauseOrganizer") return { usePublicCauseOrganizer: (wallet: string | null) => {
         organizerLookups.push(wallet);
         return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
@@ -207,9 +215,15 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/CauseParts") return { CauseSheet: stubs.CauseSheet, CauseToast: named("CauseToast"),
         useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) };
       if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
-      if (name === "./PrototypeFeeStory") return { __esModule: true, default: named("PrototypeFeeStory") };
+      if (name === "@/components/cause/DonorFeeInfo") return { __esModule: true, default: named("DonorFeeInfo") };
+      if (name === "@/components/wallet/SendingMark") return { SendingMark: named("SendingMark"), SendingDots: named("SendingDots"), sendingStyles: cssModule };
+      if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
+      // Thank you opens in place after Confirm: the address change is recorded like a route.
+      if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -249,7 +263,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters, timers };
 }
 
 test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
@@ -260,7 +274,7 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   assert.equal(box.props.checked, false, "unticked by default: the donor is shown by @username");
   assert.equal(box.props.disabled, false, "the donor can tick it");
   assert.match(text(ui.row(all)), /^Donate anonymously/);
-  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\./);
+  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\. Tick to appear as Anonymous\./);
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "unticked sends showName = true");
   const anon = review({ handle: "rina_p" });
@@ -268,10 +282,38 @@ test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName 
   (anon.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
   all = await anon.settle();
   assert.equal(anon.toggle(all).props.checked, true);
-  assert.match(text(anon.row(all)), /Your @username is hidden in this cause's activity\./);
+  assert.match(text(anon.row(all)), /You appear as Anonymous in this cause's activity, with no @username or photo\./);
   assert.doesNotMatch(text(anon.row(all)), /rina_p/, "a ticked box never names the donor");
   assert.deepEqual(plain(await anon.confirm()), [INTENT, false], "ticked sends the anonymous flag");
   assert.deepEqual(anon.calls.routes, ["/donate/v2-4/success"]);
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+});
+
+test("a Confirm in flight is Figma 48a Sending (owner decision 9 Dec 2026): no header, back or button; its lines change after 15 s", async () => {
+  const answer = deferred<unknown>();
+  const ui = review({ handle: "rina_p", account: { ...stellarAccount(), confirm: () => answer.promise } as unknown as ReturnType<typeof stellarAccount> });
+  let all = await ui.settle();
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"), "Review before the press");
+  void (ui.confirmButton(all)!.props.onClick as () => Promise<void>)();
+  all = await ui.settle();
+  const screen = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending");
+  assert.ok(screen, "Sending replaces Review at once");
+  assert.equal(ui.confirmButton(all), undefined, "no Confirm button while it sends");
+  assert.ok(!all.some(node => node.props["aria-label"] === "Back"), "no back while it sends");
+  assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "SendingMark"), "the source mark");
+  assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "PoweredBy"), "Powered by Stellar on top");
+  assert.equal(text(screen), "Sending $10 to Roofs for BantayanKeep this page open.");
+  assert.ok(!/Toggle|Donate anonymously/.test(text(screen)));
+  assert.equal(ui.timers.length, 1, "one 15 s timer");
+  ui.timers[0]();
+  all = await ui.settle();
+  const slow = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending")!;
+  assert.equal(text(slow), "Still sending to StellarThis is taking longer than usual. Keep this page open and don’t donate again.");
+  // The answer opens Thank you in place (the address follows; no second page load).
+  answer.resolve({ ok: true, hash: TX });
+  all = await ui.settle();
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"));
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "Thank you in place");
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
@@ -422,8 +464,8 @@ test("the claim sheet cannot be closed while a claim is being written", async ()
 
 test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
   for (const [locale, claim, on] of [
-    ["id", "Klaim username untuk menampilkannya.", "@username-mu disembunyikan di aktivitas galang dana ini."],
-    ["tl", "Kumuha ng username para maipakita ito.", "Nakatago ang @username mo sa activity ng fundraiser na ito."],
+    ["id", "Klaim username untuk menampilkannya.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto."],
+    ["tl", "Kumuha ng username para maipakita ito.", "Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan."],
   ] as const) {
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
@@ -439,7 +481,7 @@ test("the Review box reads \"Donate anonymously\" in all 4 languages", async () 
   for (const [locale, label] of Object.entries(labels) as Array<[Locale, string]>) {
     const t = causeCopy(locale);
     assert.equal(t("Donate anonymously"), label, locale);
-    for (const key of ["Your @username is hidden in this cause's activity.", "@{name} and your profile photo show in this cause's activity."] as const) {
+    for (const key of ["You appear as Anonymous in this cause's activity, with no @username or photo.", "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous."] as const) {
       const line = t(key, { name: "rina_p" });
       assert.ok(line.length > 0 && (locale === "en" || line !== key), `${locale}: ${key}`);
     }
@@ -531,6 +573,8 @@ function store() {
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
       } };
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -648,6 +692,8 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -739,7 +785,10 @@ test("the share card and its caption name a seeded cause in the donor's language
   assert.match(caption, /^Aku berdonasi /);
   assert.ok(caption.includes(translated), caption);
   assert.ok(!caption.includes(seeded.title), "no English title in the Indonesian caption");
-  assert.ok(ui.posters.length > 0, "the share card is drawn");
+  // Share draws the 9:16 card when its sheet opens.
+  const share = (found: Node[]) => (found.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  await share(all);
+  assert.equal(ui.posters.length, 1, "the share card is drawn");
   for (const poster of ui.posters) {
     assert.equal(poster.title, translated);
     assert.equal(poster.destinationLine, ui.t("to {title}", { title: translated }));
@@ -748,10 +797,83 @@ test("the share card and its caption name a seeded cause in the donor's language
   const other = review({ locale: "id", step: "success", cause: { ...seeded, title: "Clean water for Sumba" } });
   const otherAll = await other.settle();
   assert.ok(text(otherAll.find(node => node.type === "figcaption")).includes("Clean water for Sumba"));
+  await share(otherAll);
   assert.ok(other.posters.every(poster => poster.title === "Clean water for Sumba"));
   // English keeps the on-chain title.
   const english = review({ locale: "en", step: "success", cause: seeded });
   assert.ok(text((await english.settle()).find(node => node.type === "figcaption")).includes(seeded.title));
+});
+
+/** What Confirm answers for a confirmed gift (cause-v2-actions): the receipt it recorded, then the hash and link. */
+const CONFIRMED = { campaignId: "4", title: "Roofs for Bantayan", action: "donate", amountUsd: "10.00", grossStroops: "400000000",
+  vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000", transactionHash: TX };
+const KEPT = `salapi.cause-v2-donation-receipt.${TX}.v1`;
+const status = (all: Node[]) => text(all.find(node => node.props["data-testid"] === "cause-v2-donation-status"));
+
+test("Confirm opens Thank you in place with its own receipt: no Confirm button left, the status read runs quietly behind it", async () => {
+  const read = deferred<unknown>();
+  const ui = review({ handle: "rina_p", account: stellarAccount(CONFIRMED), check: () => read.promise });
+  await ui.confirm();
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "the address follows");
+  let all = await ui.settle();
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"));
+  assert.equal(ui.confirmButton(all), undefined, "the used intent cannot be sent again");
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(ui.calls.checks, 1, "the status read still runs");
+  read.resolve({ ok: false, pending: true, error: "Still settling." });
+  all = await ui.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.doesNotMatch(status(all), /Still settling|Checking/);
+});
+
+test("Back then Forward to an in-place Thank you restores Review's screen at /success?tx=: it is Thank you, read from the status", async () => {
+  const ui = review({ handle: "rina_p", step: "review", address: `/donate/v2-4/success?tx=${TX}` });
+  const all = await ui.settle();
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "the address is Success");
+  assert.equal(ui.confirmButton(all), undefined);
+  assert.doesNotMatch(text(all.find(node => node.props["data-testid"] === "cause-v2-donate-success")), /review expired|No donation was submitted/i);
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(ui.calls.checks, 1, "read from the status, as a reload would");
+  // A Review address is still Review.
+  const plainReview = review({ handle: "rina_p", step: "review", address: "/donate/v2-4/review" });
+  assert.ok((await plainReview.settle()).some(node => node.props["data-testid"] === "cause-v2-donate-review"));
+});
+
+test("Success shows Confirm's own receipt at once, named as on Review, while the status read runs behind it", async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
+  await ui.confirm();
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX } });
+  // A reload of Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
+  const read = deferred<unknown>();
+  const success = review({ handle: new Promise<string | null>(() => {}), step: "success", session, check: () => read.promise });
+  let all = await success.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.equal(session.map.has(KEPT), false, "read once: a reload waits for the status read");
+  assert.equal(success.calls.checks, 1, "the status read still runs");
+  // Quiet: an answer that is not a confirmed receipt never takes Thank you away.
+  read.resolve({ ok: false, pending: true, error: "Still settling." });
+  all = await success.settle();
+  assert.match(status(all), /Thank you, @rina_p/);
+  assert.doesNotMatch(status(all), /Still settling|Checking/);
+});
+
+for (const [label, owner, cause] of [
+  ["another account", OTHER_OWNER, null],
+  ["another cause with the same number", OWNER, { routeId: "v3-4", id: "4", title: "Roofs for Bantayan" }],
+] as const) test(`a receipt kept for ${label} is not shown: Success waits for the status read as before`, async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
+  await ui.confirm();
+  const read = deferred<unknown>();
+  const success = review({ handle: "rina_p", step: "success", session, owner, cause, check: () => read.promise });
+  let all = await success.settle();
+  assert.match(status(all), /Checking donation/);
+  assert.doesNotMatch(status(all), /Thank you/);
+  read.resolve({ ok: true, routeId: cause?.routeId ?? "v2-4", receipt: { ...CONFIRMED, campaignId: "4" } });
+  all = await success.settle();
+  assert.match(status(all), /Thank you/);
 });
 
 async function donate(session: ReturnType<typeof sessionStore>, { handle, show }: { handle: string | null; show: boolean }) {
@@ -885,6 +1007,8 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       if (name === "@/lib/cause-date") return causeDate;
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -925,4 +1049,29 @@ test("Review's organizer row shows the organizer's public photo from the organiz
   const initials = plainAll.find(node => node.props["data-testid"] === "cause-v2-review-organizer-avatar");
   assert.equal(nodes(initials?.props.children).some(node => node.type === plainUi.stubs.AccountAvatar), false);
   assert.equal(text(initials), "MA");
+});
+
+test("Thank you's gift card shows the donor's own photo and the organizer's public photo, the amount in a chip, and Share draws the same", async () => {
+  const photo = "/api/public/account-photo/GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY?v=AAAAAAAAAAAAAAAA";
+  const mine = "https://salapi.app/api/account/photo?v=1";
+  const ui = review({ handle: "rina_p", step: "success", organizerPhoto: photo, ownPhoto: mine });
+  const all = await ui.settle();
+  const card = nodes(all.find(node => node.type === "figure"));
+  assert.deepEqual(card.filter(node => node.type === ui.stubs.AccountAvatar).map(node => node.props.photoUrl), [mine, photo], "donor, then organizer");
+  assert.equal(text(card.find(node => node.props.className === "giftName")), "@rina_p");
+  assert.equal(text(card.find(node => node.props.className === "giftChip")), "$10");
+  assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
+  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster VaultGets 1% of this gift$/);
+  // The doodle, light and dark, sits after the link.
+  assert.deepEqual(nodes(all.find(node => node.props.className === "successDoodle")).filter(node => node.type === "img").map(node => node.props.src),
+    ["/prototype-causes/doodle-share.png", "/prototype-causes/doodle-share-dark.png"]);
+  await (all.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  assert.deepEqual(plain(ui.posters.map(poster => [poster.donor, poster.amount, poster.amountLine, poster.organizer])), [[{ name: "@rina_p", photoUrl: mine }, "$10", "gave $10",
+    { label: "Organized by", name: "@maria_s", photoUrl: photo }]]);
+  // Without a username: no name or photo, and the line is "I gave".
+  const nameless = review({ step: "success", organizerPhoto: photo, ownPhoto: mine });
+  const bare = nodes((await nameless.settle()).find(node => node.type === "figure"));
+  assert.equal(bare.some(node => node.props.className === "giftName"), false);
+  assert.deepEqual(bare.filter(node => node.type === nameless.stubs.AccountAvatar).map(node => node.props.photoUrl), [photo]);
+  assert.equal(text(bare.find(node => node.props.className === "giftAmount")), "I gave $10");
 });

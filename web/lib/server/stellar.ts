@@ -81,6 +81,38 @@ function server(timeout?: number) {
   return new rpc.Server(RPC_URL, timeout === undefined ? {} : { timeout });
 }
 
+/** How long a read prewarmSubmission() started may stand in for the live read. Each is used once. */
+const WARM_READ_MS = 5_000;
+let warmNetwork: { at: number; passphrase: Promise<string | null> } | null = null;
+
+/** The RPC's network passphrase: the prewarmed read when it is fresh and answered, else a live read. */
+async function rpcPassphrase(srv: rpc.Server): Promise<string> {
+  const warm = warmNetwork;
+  warmNetwork = null;
+  const passphrase = warm && Date.now() - warm.at <= WARM_READ_MS ? await warm.passphrase : null;
+  return passphrase ?? (await srv.getNetwork()).passphrase;
+}
+
+/**
+ * Starts the reads a confirmed write needs before it signs (the RPC's network and, while fees are sponsored, the
+ * sponsor's balance) so they run during the caller's own steps instead of after them. What is checked and refused is
+ * unchanged: a read older than WARM_READ_MS, or one that failed, is simply made again.
+ */
+export function prewarmSubmission(): void {
+  if (isLocalPreview) return;
+  warmNetwork = { at: Date.now(), passphrase: server().getNetwork().then(network => network.passphrase, () => null) };
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state === "on")
+    import("@/lib/server/networkFeeSponsor").then(policy => policy.warmSponsorBalance(sponsor.publicKey), () => {});
+}
+
+/** While fees are sponsored, a review starts the network base reserve read the sponsor check keeps for an hour
+ *  (lib/server/networkFeeSponsor.ts), so the Confirm after it rarely waits on Horizon for it. */
+function warmSponsorBaseReserve(): void {
+  if (networkFeeSponsor().state !== "on") return;
+  import("@/lib/server/networkFeeSponsor").then(policy => policy.warmBaseReserve()).catch(() => {});
+}
+
 const CONFIRMATION_TTL_SECONDS = 120;
 
 export type PreparedContractCall = {
@@ -290,6 +322,18 @@ export async function prepareContractCallAs(
   return prepareContractCallsAs(source, contractId, [{ method, args }]);
 }
 
+/**
+ * The source account a review builds on, read beside the RPC's network instead of after it (one round trip, not two).
+ * The network is still checked first: a wrong network refuses before the account's answer is used, as before.
+ */
+async function testnetSourceAccount(srv: rpc.Server, source: string) {
+  const account = srv.getAccount(source);
+  account.catch(() => {}); // Awaited below unless the network check refuses first.
+  if ((await srv.getNetwork()).passphrase !== Networks.TESTNET)
+    throw new Error("The configured Stellar RPC is not connected to Testnet.");
+  return account;
+}
+
 /** Build an atomic Testnet transaction with several calls to one contract. */
 export async function prepareContractCallsAs(
   source: string,
@@ -301,11 +345,9 @@ export async function prepareContractCallsAs(
     || !Array.isArray(calls) || calls.length < 1 || calls.length > 5
     || calls.some(call => !call || !/^[a-z][a-z0-9_]{0,31}$/.test(call.method) || !Array.isArray(call.args)))
     throw new Error("The transaction request is invalid.");
+  warmSponsorBaseReserve();
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const transaction = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
@@ -340,10 +382,7 @@ export async function prepareNativePaymentAs(
     || (memoType === "none" && memo !== "") || (memo !== "" && memoType === "none"))
     throw new Error("The withdrawal details are invalid.");
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const builder = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
@@ -383,10 +422,7 @@ export async function prepareUsdcPaymentAs(
     || memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(memo) || BigInt(memo) > 18_446_744_073_709_551_615n))
     throw new Error("The withdrawal details are invalid.");
   const srv = server();
-  const network = await srv.getNetwork();
-  if (network.passphrase !== Networks.TESTNET)
-    throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const sourceAccount = await srv.getAccount(source);
+  const sourceAccount = await testnetSourceAccount(srv, source);
   const builder = new TransactionBuilder(sourceAccount, {
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
@@ -459,8 +495,7 @@ export async function submitPreparedContractCallAs(
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
   try {
     const srv = server();
-    const network = await srv.getNetwork();
-    if (network.passphrase !== Networks.TESTNET)
+    if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
     const kp = Keypair.fromSecret(secret);
     if (kp.publicKey() !== expected.source)
@@ -482,8 +517,7 @@ export async function submitPreparedContractCallsAs(
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
   try {
     const srv = server();
-    const network = await srv.getNetwork();
-    if (network.passphrase !== Networks.TESTNET)
+    if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
     const kp = Keypair.fromSecret(secret);
     if (kp.publicKey() !== expected.source)
@@ -505,8 +539,7 @@ export async function submitPreparedNativePaymentAs(
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
   try {
     const srv = server();
-    const network = await srv.getNetwork();
-    if (network.passphrase !== Networks.TESTNET)
+    if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
     const kp = Keypair.fromSecret(secret);
     if (kp.publicKey() !== expected.source)
@@ -528,8 +561,7 @@ export async function submitPreparedUsdcPaymentAs(
   if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
   try {
     const srv = server();
-    const network = await srv.getNetwork();
-    if (network.passphrase !== Networks.TESTNET)
+    if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
     const keypair = Keypair.fromSecret(secret);
     if (keypair.publicKey() !== expected.source)
@@ -643,6 +675,17 @@ export async function submittedTransactionStatus(hash: string): Promise<TxResult
   }
 }
 
+/** Status reads every 300 ms (the public RPC rate-limits below ~250 ms) for at most 30 s after the send, the budget the
+ *  earlier 30 reads a second apart had; the read count is only a ceiling for a clock that does not move. */
+const CONFIRM_POLL_MS = 300;
+const CONFIRM_WAIT_MS = 30_000;
+const CONFIRM_MAX_POLLS = 100;
+/** TRY_AGAIN_LATER: the node did not take the envelope. The same envelope (same hash) is offered again, never a new one. */
+const RESEND_ATTEMPTS = 3;
+const RESEND_PAUSE_MS = 1_000;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function submitAndConfirm(
   srv: rpc.Server,
   transaction: Parameters<rpc.Server["sendTransaction"]>[0],
@@ -651,12 +694,18 @@ async function submitAndConfirm(
   // fresh transaction is NOT a safe retry of an unknown accepted envelope.
   const hash = Buffer.from(transaction.hash()).toString("hex");
   try {
-    const sent = await srv.sendTransaction(transaction);
+    let sent = await srv.sendTransaction(transaction);
+    for (let i = 0; i < RESEND_ATTEMPTS && sent.status === "TRY_AGAIN_LATER"; i++) {
+      await pause(RESEND_PAUSE_MS);
+      sent = await srv.sendTransaction(transaction);
+    }
     if (sent.status === "ERROR")
       return { ok: false, hash, error: `Transaction rejected by Testnet (${transactionResultCodes(sent.errorResult).join(", ") || "unknown"}). hash=${hash}` };
+    if (sent.status === "TRY_AGAIN_LATER") return unconfirmedTransaction(hash);
+    const deadline = Date.now() + CONFIRM_WAIT_MS;
     let result = await srv.getTransaction(hash);
-    for (let i = 0; i < 30 && result.status === "NOT_FOUND"; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+    for (let polls = 0; result.status === "NOT_FOUND" && polls < CONFIRM_MAX_POLLS && Date.now() < deadline; polls++) {
+      await pause(CONFIRM_POLL_MS);
       result = await srv.getTransaction(hash);
     }
     return confirmedTransaction(hash, result);

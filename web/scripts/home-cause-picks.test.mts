@@ -135,7 +135,9 @@ test("a pick card keeps its bar and figure inside the card: the title takes the 
   // The card packs from its foot, so a card too short for everything gives up its tag, not its bar.
   assert.match(css, /^\.tile \{[^}]*flex-direction: column; justify-content: flex-end; gap: 4px; padding: 8px 10px 9px;[^}]*overflow: hidden;/m);
   // The body is never shorter than the bar's row (min-height stays auto), the title's box takes what is left.
-  assert.match(css, /^\.body \{ display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; \}/m);
+  assert.match(css, /^\.body \{ display: flex; flex: 1 1 0; width: 100%; min-width: 0; flex-direction: column; \}/m);
+  // iPad Safari sized the body to its content ("1.89%"), cutting the title to "Glov…": every part takes the full width.
+  assert.match(css, /^\.body > \.titleBox, \.body > \.foot \{ width: 100%; \}/m);
   assert.doesNotMatch(css, /^\.body \{[^}]*min-height/m);
   assert.match(css, /^\.titleBox \{ display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; justify-content: flex-end; overflow: hidden; container-type: size; \}/m);
   assert.match(css, /^\.foot \{ flex: none;[^}]*margin-top: 6px; font-size: 14px; font-weight: 500; line-height: 16px;/m);

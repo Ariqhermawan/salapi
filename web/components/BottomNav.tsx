@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RiAddLine,
   RiHandHeartFill,
@@ -40,6 +40,10 @@ export default function BottomNav() {
   const prefetched = useRef(new Set<string>());
   const warmed = useRef(new Set<string>());
   const hidden = tabBarHidden(path, params);
+  // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
+  // dropped as soon as the path moves, so activeTab() lights the bar again (Back to the old path included).
+  const [tapped, setTapped] = useState<{ tab: string; on: string } | null>(null);
+  if (tapped && tapped.on !== path) setTapped(null);
 
   // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
   // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
@@ -76,7 +80,7 @@ export default function BottomNav() {
 
   // A pushed screen keeps its parent tab lit (source `App.tsx`, `active`): Learn and Notifications light Home,
   // the legal pages and the organizer's side light You, a receipt lights Activity.
-  const active = activeTab(path);
+  const active = tapped?.on === path ? tapped.tab : activeTab(path);
 
   function prefetch(id: string) {
     // Warm only a tab the user is about to open, not every tab on every mount.
@@ -105,6 +109,7 @@ export default function BottomNav() {
         // Read browser location only in the click handler, not during SSR.
         const currentTabPath = path === "/" ? "/app" : path;
         if (id !== currentTabPath || window.location.search || window.location.hash) {
+          setTapped({ tab: id, on: path });
           // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
           if (navigateFreshIfReady(id)) return;
           router.push(id);

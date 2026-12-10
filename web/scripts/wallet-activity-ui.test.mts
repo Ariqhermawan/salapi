@@ -139,6 +139,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/ui/VaultGift") return { VaultGiftShareSheet: "VaultGiftShareSheet" };
       if (dependency === "@/components/ui/icons") return { Ico: icons };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (dependency === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
       if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
@@ -722,7 +724,9 @@ test("source-shaped cards preserve native digits, show the date and open full re
   assert.ok(amounts.every(node => node.type === "strong" && !text(node).includes("USDC")));
   assert.equal(nodes(h.tree).filter(node => node.props.className === "receiptToggle" && text(node).includes("Transaction details")).length, 3);
   const button = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === "fifty")!;
-  assert.ok(nodes(button).some(node => node.props.className === "activityChevron"));
+  // The whole card opens the receipt (owner, 10 Dec 2026): no chevron, and a sent transfer carries the paper-plane doodle.
+  assert.ok(!nodes(button).some(node => /chev/i.test(String(node.props.className))));
+  assert.equal(button.props["data-art"], "sent");
   assert.match(text(button), /Oct 6/);
   assert.doesNotMatch(text(button), /≈ 10\.00 USDC/);
   openReceipt(h.tree, "fifty"); h.render();
@@ -834,7 +838,9 @@ test("a confirmed Cause v2 donation reads Donated, matches its filter and opens 
   const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
   assert.equal(row.props.href, `/activity/${donation.hash}.25791987282128897.sac-0`);
   assert.equal(row.props["aria-haspopup"], undefined);
-  assert.match(text(row), /^DonatedClean water for Barangay 7−5 XLM/);
+  // Layout B (owner, 10 Dec 2026): kind and time, the amount, then "for" and the cause.
+  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
+  assert.match(String(row.props["aria-label"]), /^Donated\. for Clean water for Barangay 7\. /);
   assert.doesNotMatch(text(row), /Sent|Stellar contract/);
   h.click("Donated");
   assert.deepEqual(nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter(Boolean), [donation.id]);
@@ -898,9 +904,13 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const grant: WalletActivityItem = { ...item("101:payment"), kind: "payment", asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", grant: true };
   h.historyRequests[0].deferred.resolve(pageResult([grant])); await h.flush();
   const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
-  assert.match(text(card(grant.id)), /^Welcome USDCfromSalapi\+\$100\.00/);
+  assert.match(text(card(grant.id)), /^Welcome USDCOct 6, \d\d:\d\d\+\$100\.00fromSalapi/);
+  assert.equal(card(grant.id).props["data-art"], "grant");
   assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
   assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
+  // Owner (10 Dec 2026): the gift is the card's own icon, and Salapi is named with its logo, not a gift.
+  assert.deepEqual(nodes(card(grant.id)).filter(node => node.type === "Image").map(node => node.props.src), ["/salapi-mark-prototype.svg"]);
+  assert.ok(nodes(card(grant.id)).some(node => node.type === "RiGift2Line") && !nodes(card(grant.id)).some(node => node.type === "RiArrowLeftDownLine"));
   const ids = () => nodes(h.tree).map(node => node.props["data-activity-receipt-trigger"]).filter((id): id is string => typeof id === "string");
   // The grant is the only card, and no card carries an XLM figure.
   assert.deepEqual(ids(), [grant.id]);
@@ -919,7 +929,9 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const funding: WalletActivityItem = { ...item("100:creation"), kind: "account-created", amountStroops: "100000000000" };
   const before = mount(); before.emitAuth("owner-a"); await before.flush();
   before.historyRequests[0].deferred.resolve(pageResult([funding])); await before.flush();
-  assert.match(text(nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)), /^Top upfromStellar wallet\+10000 XLM/);
+  const fundingCard = nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)!;
+  assert.match(text(fundingCard), /^Top upOct 6, \d\d:\d\d\+10000 XLMfromStellar wallet/);
+  assert.equal(fundingCard.props["data-art"], undefined);
   before.unmount();
 
   // The grant's words ship in en/tl/id/vi.
@@ -970,19 +982,25 @@ const coverOf = (tree: Element, id: string) => {
   const row = nodes(tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
   return { cover: row.props["data-cover"], photos: nodes(row).filter(node => node.type === "MediaImg"), style: row.props.style };
 };
-test("a donation with a verified cover sits on it: a lazy photo under the card-colour wash, no CSS background", async () => {
+test("a donation with a verified cover sits on it: a lazy photo under a dark shade, no CSS background, no doodle", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   const donation: WalletActivityItem = { ...item("25791987282128897:sac-0", "sent", "50000000"), context: {
     type: "campaign-donation", contractId: "C" + "D".repeat(55), referenceId: "4", title: "Clean water for Barangay 7", causeVersion: 2, coverSrc: verifiedCover } };
   h.historyRequests[0].deferred.resolve(pageResult([donation])); await h.flush();
   const { cover, photos, style } = coverOf(h.tree, donation.id);
   assert.equal(cover, ""); assert.equal(style, undefined);
-  assert.equal(photos.length, 1);
-  assert.equal(photos[0].props.src, verifiedCover); assert.equal(photos[0].props.loading, "lazy"); assert.equal(photos[0].props.alt, "");
-  assert.match(String(photos[0].props.sizes), /408px/);
+  // The cover, and the same file again as the 30 px picture before the title (owner D2, 10 Dec 2026). Both ask for the
+  // same sizes and widths, so the browser picks the same file once.
+  assert.equal(photos.length, 2);
+  for (const photo of photos) {
+    assert.equal(photo.props.src, verifiedCover); assert.equal(photo.props.loading, "lazy"); assert.equal(photo.props.alt, "");
+    assert.match(String(photo.props.sizes), /408px/);
+  }
+  assert.deepEqual([photos[1].props.minWidth, photos[1].props.maxWidth], [photos[0].props.minWidth, photos[0].props.maxWidth]);
   const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
   assert.ok(nodes(row).some(node => node.props.className === "activityCoverWash"));
-  assert.match(text(row), /^DonatedClean water for Barangay 7/);
+  assert.equal(row.props["data-art"], undefined);
+  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
   h.unmount();
 });
 
@@ -1012,6 +1030,30 @@ test("only donation rows get a cover, and only a safe https or site URL is drawn
   assert.equal(coverRule.donationRowCover(gift("/circles/generated/tino-relief.png")), "/circles/generated/tino-relief.png");
   assert.equal(coverRule.donationRowCover({ type: "campaign-donation", contractId, referenceId: "7", title: "Tino relief", circleId: "unknown-cause" }), null);
   assert.equal(coverRule.donationRowCover(null), null);
+});
+
+test("layout B (owner, 10 Dec 2026): a doodle per kind for each theme, the side word, and a 30 px picture", async () => {
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  const vault = { ...item("25791987282128920:sac-0", "sent"), context: { type: "disaster-contribution", contractId: "C" + "D".repeat(55), referenceId: null, title: null } } as WalletActivityItem;
+  const received = item("25791987282128921:payment"), sent = item("25791987282128922:payment", "sent");
+  h.historyRequests[0].deferred.resolve(pageResult([vault, received, sent])); await h.flush();
+  const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  assert.deepEqual([vault, received, sent].map(row => card(row.id).props["data-art"]), ["vault", "received", "sent"]);
+  // A Disaster Vault contribution reads "for Disaster Vault" beside the vault's piggy bank, as on its receipt.
+  assert.match(String(card(vault.id).props["aria-label"]), /^Contributed\. for Disaster Vault\. /);
+  assert.deepEqual(nodes(card(vault.id)).filter(node => node.type === "Image").map(node => [node.props.src, node.props.width]), [["/prototype-ui/disaster-vault-funded-288.webp", 30]]);
+  assert.match(String(card(received.id).props["aria-label"]), /\. from /); assert.match(String(card(sent.id).props["aria-label"]), /\. to /);
+  assert.deepEqual([received, sent].map(row => nodes(card(row.id)).find(node => node.type === "AccountAvatar")?.props.size), [30, 30]);
+  h.unmount();
+  assert.deepEqual((["en", "tl", "id", "vi"] as const).map(locale => receiptCopyModule.receiptCopy(locale)("sideFor")), ["for", "para sa", "untuk", "cho"]);
+  // Each kind has a Light and a Dark doodle, and every file the stylesheet names ships in public/.
+  const css = readFileSync(new URL("../components/screens/ActivityRevamp.module.css", import.meta.url), "utf8");
+  for (const kind of ["sent", "received", "vault", "grant"]) {
+    const rule = '.activityCard[data-art="' + kind + '"] .activityArt { background-image: url("/activity-art/' + kind;
+    assert.ok(css.includes("\n" + rule + '-light.webp"); }'), kind + " light");
+    assert.ok(css.includes('\n:global([data-theme="dark"]) ' + rule + '-dark.webp"); }'), kind + " dark");
+  }
+  for (const [, file] of css.matchAll(/url\("(\/activity-art\/[^"]+)"\)/g)) assert.ok(readFileSync(new URL("../public" + file, import.meta.url)).length > 1000, file);
 });
 
 test("the receipt's USDC estimate reads one number format in every language, as the amounts beside it (source, en-US)", () => {

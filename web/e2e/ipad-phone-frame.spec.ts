@@ -6,7 +6,8 @@ import { devices, expect, test, type Locator, type Page } from "@playwright/test
 // small and negative. The scale is now plain arithmetic on the window's size as numbers (--vw-n / --vh-n, written by a
 // head script; lib/ui/viewport-size.ts and public/landing/index.html). These checks load each phone at iPad sizes in
 // WebKit and assert it is upright (no rotation, no negative scale), big enough to use, inside the window, and that the
-// scale is the one the numbers give.
+// scale is the one the numbers give. Since 10 Dec 2026 (owner) only the landing's Home draws a phone on an iPad: Try the
+// App and the app itself open full screen there, as on a phone.
 test.use({ browserName: "webkit", serviceWorkers: "block" });
 
 const IPADS = ["iPad Pro 11", "iPad (gen 7)", "iPad Mini"] as const;
@@ -41,6 +42,28 @@ function expectUpright(geometry: Awaited<ReturnType<typeof phoneGeometry>>, minH
   expect(geometry.numbers).toEqual({ vw: geometry.viewport.width, vh: geometry.viewport.height });
 }
 
+// The app on a touch screen: full height, unscaled and unrounded, no status bar or island drawn, no marketing panel,
+// and its tab bar at the foot of the window.
+async function expectFullScreenApp(page: Page) {
+  const frame = page.locator(".sl-app-frame");
+  await expect(frame).toBeVisible({ timeout: 20000 });
+  await expect(page.locator(".lp-bar")).toHaveCount(0);
+  await expect(page.locator(".sl-preview-device")).toHaveCSS("transform", "none");
+  await expect(page.locator(".sl-preview-device")).toHaveCSS("border-radius", "0px");
+  await expect(page.locator(".sl-prototype-statusbar")).toBeHidden();
+  await expect(page.locator(".sl-preview-island")).toBeHidden();
+  await expect(page.locator(".sl-marketing")).toBeHidden();
+  const box = await frame.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { top: rect.top, height: rect.height, window: document.documentElement.clientHeight };
+  });
+  expect(box.top).toBe(0);
+  expect(Math.abs(box.height - box.window)).toBeLessThanOrEqual(1);
+  const tabBar = await page.getByRole("navigation", { name: "Main navigation", exact: true }).boundingBox();
+  expect(tabBar).not.toBeNull();
+  expect(tabBar!.y).toBeGreaterThan(box.window / 2);
+}
+
 for (const name of IPADS) {
   for (const landscape of [false, true]) {
     // defaultBrowserType forces a new worker, so it may not be set inside a describe; the file already uses WebKit.
@@ -62,31 +85,27 @@ for (const name of IPADS) {
         expect(geometry.a).toBeCloseTo(expected, 4);
       });
 
-      test("Try the App shows the live app in an upright phone that fills the page's height", async ({ page }) => {
-        await page.goto("/landing?view=app", { waitUntil: "domcontentloaded" });
-        await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
-        const geometry = await phoneGeometry(page, page.locator(".stage .device"));
-        expectUpright(geometry, 600);
-        const { vw, vh } = geometry.numbers;
-        const expected = Math.min(1, vw >= 900 ? (vh - 72 - 40) / 868 : (vh - 160) / 868);
-        expect(geometry.a).toBeCloseTo(expected, 4);
-        expect(geometry.top + geometry.height).toBeLessThanOrEqual(geometry.viewport.height + 1);
-        // The app inside is the right way up too: its tab bar is at the foot of the phone, not the top.
-        const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
-        await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
-        const nav = page.locator('iframe[title="Interactive Salapi app preview"]');
-        const frameBox = (await nav.boundingBox())!;
-        const tabBar = await app.getByRole("navigation", { name: "Main navigation", exact: true }).boundingBox();
-        expect(tabBar).not.toBeNull();
-        expect(tabBar!.y).toBeGreaterThan(frameBox.y + frameBox.height / 2);
+      // Owner, 10 Dec 2026 (real iPad Safari): Try the App drew the app inside a phone. A tablet is a touch screen, so
+      // it opens the app itself, full screen: no landing bar, no drawn phone, the tab bar at the foot of the window.
+      test("Try the App opens the app itself, full screen, with no phone drawn", async ({ page }) => {
+        await page.goto("/landing", { waitUntil: "domcontentloaded" });
+        const tryApp = page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try the App", exact: true });
+        await expect(tryApp).toHaveAttribute("href", "/app");
+        await tryApp.click();
+        await expect(page).toHaveURL(/\/app$/);
+        await expectFullScreenApp(page);
       });
 
-      test("the app opened by itself keeps an upright phone frame", async ({ page }) => {
+      test("a shared phone-page link opens its screen in the app itself", async ({ page }) => {
+        await page.goto("/landing?view=app#/causes", { waitUntil: "domcontentloaded" });
+        await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
+        await expect(page.locator(".lp-bar")).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+      });
+
+      test("the app opened by itself fills the window, with no phone frame and no side panel", async ({ page }) => {
         await page.goto("/app", { waitUntil: "domcontentloaded" });
-        await expect(page.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
-        const geometry = await phoneGeometry(page, page.locator(".sl-preview-device"));
-        expectUpright(geometry, 600);
-        expect(geometry.a).toBeCloseTo(Math.min(1, (geometry.numbers.vh - 48) / 868), 4);
+        await expectFullScreenApp(page);
       });
     });
   }

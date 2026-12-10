@@ -31,8 +31,8 @@ const CARD_KIND: Record<Exclude<ReceiptKind, "transfer">, ActivityReceiptKey> = 
   donation: "kindDonated", vault: "kindContributed", roomDeposit: "kindDeposit", roomRefund: "kindRefund", refund: "kindRefund",
   payout: "kindPayout", topup: "kindTopup", withdrawal: "kindWithdraw", savingsDeposit: "kindDeposit", savingsWithdrawal: "kindWithdraw",
 };
-const TITLE: Record<ReceiptKind, ActivityReceiptKey> = {
-  transfer: "titleTransfer", donation: "titleDonation", vault: "titleVault", roomDeposit: "titleRoomDeposit", roomRefund: "titleRoomRefund",
+const TITLE: Record<Exclude<ReceiptKind, "transfer">, ActivityReceiptKey> = {
+  donation: "titleDonation", vault: "titleVault", roomDeposit: "titleRoomDeposit", roomRefund: "titleRoomRefund",
   refund: "titleRefund", payout: "titlePayout", topup: "titleTopup", withdrawal: "titleWithdrawal",
   savingsDeposit: "titleSavingsDeposit", savingsWithdrawal: "titleSavingsWithdrawal",
 };
@@ -47,11 +47,12 @@ export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): stri
   return t(CARD_KIND[kind]);
 }
 
-/** The receipt's top bar: "Donation", "Transfer", "Vault contribution", "Room deposit", … */
+/** The receipt's top bar: "Received", "Sent", "Donation", "Vault contribution", "Room deposit", … A plain transfer is
+ *  titled by its direction, as its Activity card (owner decision, 10 Dec 2026: no longer "Transfer"). */
 export function receiptTitle(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
-  if (kind === "transfer" && receipt.grant) return receiptCopy(locale)("kindGrant");
-  return receiptCopy(locale)(kind === "transfer" && receipt.tip ? "titleTip" : TITLE[kind]);
+  if (kind !== "transfer") return receiptCopy(locale)(TITLE[kind]);
+  return receipt.tip && !receipt.grant ? receiptCopy(locale)("titleTip") : cardKindLabel(receipt, locale);
 }
 
 /** The sender every surface names for Salapi's USDC sign-up grant (`grant`). A name, not translated. */
@@ -89,8 +90,10 @@ export function contextTitle(context: Pick<NonNullable<WalletActivityItem["conte
   return context.contractId && context.referenceId ? seedCauseTitle({ contractId: context.contractId, id: context.referenceId }, title, locale) : title;
 }
 
-/** Whether the card says "to" or "from" before the other side. A gift to a cause has no word. */
-export function cardSide(receipt: WalletActivityItem): "to" | "from" | null {
-  if (receiptKind(receipt) === "donation") return null;
+/** The word the card says before the other side: "for" a cause or the Disaster Vault (owner, 10 Dec 2026), else
+ *  "to" or "from". */
+export function cardSide(receipt: WalletActivityItem): "to" | "from" | "for" {
+  const kind = receiptKind(receipt);
+  if (kind === "donation" || kind === "vault") return "for";
   return receipt.direction === "received" ? "from" : "to";
 }

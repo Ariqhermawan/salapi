@@ -522,7 +522,8 @@ test("an Anonymous tip row carries no tipper wallet or fee payer, even when the 
   assert.match(detail, /!context && receipt\.counterparty && !hiddenTipper \? <CopyRow/);
   // The organizer's receipt of an Anonymous tip shows no Receipt ID and no View on Stellar, and says honestly why.
   assert.match(detail, /\{!hiddenTipper \? <CopyRow label=\{t\("receiptId"\)\}/);
-  assert.match(detail, /\{!hiddenTipper \? <a className=\{`\$\{styles\.row\} \$\{styles\.stellar\}`\}/);
+  assert.match(detail, /\{!hiddenTipper \? <CopyRow label=\{t\("receiptId"\)\}[^\n]*\n\s+below=\{<a className=\{styles\.stellarLine\} href=\{stellar\}/);
+  assert.equal(detail.match(/href=\{stellar\}/g)?.length, 1, "View on Stellar is drawn once, inside the guarded Receipt ID row");
   assert.match(detail, /t\("anonymousTipNote"\)/);
   assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);

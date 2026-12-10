@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSafe2Line, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
@@ -30,6 +30,7 @@ import {
   listPreviewTransfers,
   type PreviewTransfer,
 } from "@/lib/local-preview-history";
+import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import styles from "./ActivityRevamp.module.css";
 
@@ -181,6 +182,8 @@ export default function ActivityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [transfers, setTransfers] = useState<PreviewTransfer[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // A closed receipt sheet stays 200 ms on its row while it slides down (source BottomSheet).
+  const sheetFor = useExitValue(expanded);
   const ownerRef = useRef<string | null | undefined>(undefined);
   const requestId = useRef(0);
   const inFlight = useRef(false);
@@ -506,10 +509,10 @@ export default function ActivityScreen() {
                         const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
                           : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
                             : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
-                              : received ? RiArrowLeftDownLine : RiSendPlaneLine;
+                              : kind === "transfer" && receipt.grant ? RiGift2Line : received ? RiArrowLeftDownLine : RiSendPlaneLine;
                           const kindLabel = cardKindLabel(receipt, locale);
                           const side = cardSide(receipt);
-                          const identitySide = side && (purpose || counterparty) ? r(side === "to" ? "sideTo" : "sideFrom") : null;
+                          const identitySide = purpose || counterparty ? r(side === "to" ? "sideTo" : side === "from" ? "sideFrom" : "sideFor") : null;
                           const identityName = purpose ?? (hiddenTipper ? counterpartName : counterparty ? counterpartName : m("On-chain wallet activity"));
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
@@ -521,36 +524,44 @@ export default function ActivityScreen() {
                           const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
                             : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
                           const detailHref = walletActivityDetailHref(receipt);
+                          // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
+                          // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
+                          const art = rowCover ? undefined : kind === "vault" ? "vault"
+                            : kind === "transfer" ? receipt.grant ? "grant" : received ? "received" : "sent" : undefined;
+                          const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 440px) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
+                          // The 30 px picture before the name: the person, the cause (the same file as the card's cover, so no
+                          // second download), the vault's piggy bank, Salapi's mark, or an icon.
+                          const picture = purpose ? receipt.grant ? <Image className={styles.activityPurposeCover} src="/salapi-mark-prototype.svg" alt="" width={30} height={30} />
+                            : kind === "vault" || context?.type === "disaster-payout" ? <Image className={styles.activityPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={30} height={30} />
+                              : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={30} height={30} />
+                                : rowCover ? <MediaImg className={styles.activityPurposeCover} {...coverProps} aria-hidden="true" />
+                                  : <span className={styles.activityPurposeIcon} aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
+                            : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
+                              : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
                             "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
                             "data-activity-receipt-trigger": receipt.id,
                             "data-cover": rowCover ? "" : undefined,
+                            "data-art": art,
                           };
                           const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${usdLine ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
                             {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
                           </strong>;
+                          // Owner layout B (10 Dec 2026): one column on the left (icon, kind and time; the amount; who) and the
+                          // right side left to the doodle or the cover. The whole card opens the receipt, so no chevron.
                           const card = <>
                                 {rowCover ? <>
-                                  <MediaImg className={styles.activityCoverPhoto} src={rowCover} alt="" aria-hidden="true" loading="lazy" decoding="async"
-                                    sizes="(max-width: 440px) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
+                                  <MediaImg className={styles.activityCoverPhoto} {...coverProps} aria-hidden="true" />
                                   <span className={styles.activityCoverWash} aria-hidden="true" />
                                 </> : null}
-                                <span className={styles.activityIcon} aria-hidden="true">
-                                  <ActivityIcon size={20} aria-hidden="true" />
-                                </span>
-                                <span className={styles.activityTop}>
-                                  <strong className={styles.activityKind}>{kindLabel}</strong>
-                                  <span className={styles.activityWho}>
-                                    {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
-                                    {purpose ? <span className={styles.activityPurposeIcon} aria-hidden="true">{receipt.grant ? <RiGift2Line size={14} aria-hidden="true" /> : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={24} height={24} />
-                                      : kind === "vault" || context?.type === "disaster-payout" ? <RiSafe2Line size={14} aria-hidden="true" /> : kind === "donation" ? <RiHandHeartLine size={14} aria-hidden="true" /> : <RiGroupLine size={14} aria-hidden="true" />}</span>
-                                      : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={14} aria-hidden="true" /></span>
-                                        : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={24} alt={h("photo", { name: counterpartName })} /> : null}
-                                    <span className={styles.activityWhoText}>{identityName}</span>
+                                {art ? <span className={styles.activityArt} aria-hidden="true" /> : null}
+                                <span className={styles.activityText}>
+                                  <span className={styles.activityMeta}>
+                                    <ActivityIcon size={16} aria-hidden="true" />
+                                    <strong className={styles.activityKind}>{kindLabel}</strong>
+                                    <time className={styles.activityWhen} dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
                                   </span>
-                                </span>
-                                <span className={styles.activityBottom}>
                                   {/* A USDC viewer's XLM row: its dollars at the time alone, or "Value unavailable". */}
                                   {atTime ? <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent="at-time"
                                     data-activity-value-unavailable={usdLine ? undefined : ""}>{usdLine ?? r("valueUnavailable")}</strong>
@@ -558,12 +569,13 @@ export default function ActivityScreen() {
                                     <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent={atTime ? "at-time" : "fresh"}>{usdLine}</strong>
                                     {nativeAmount}
                                   </span> : nativeAmount}
-                                  <span className={styles.activityEnd}>
-                                    <time className={styles.activityWhen} dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
-                                    <span className={styles.activityChevron}>{Ico.chev({ size: 20, c: "#a3a3a3" })}</span>
+                                  <span className={styles.activityWho}>
+                                    {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
+                                    {picture}
+                                    <span className={styles.activityWhoText}>{identityName}</span>
                                   </span>
-                                  <span className={styles.receiptToggle}>{h("viewDetails")}</span>
                                 </span>
+                                <span className={styles.receiptToggle}>{h("viewDetails")}</span>
                           </>;
                           return (
                           <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
@@ -571,7 +583,7 @@ export default function ActivityScreen() {
                               {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
-                              {!detailHref && selected ? <ActivityReceiptSheet receipt={receipt} address={address} identities={identitiesByAddress}
+                              {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
                                 locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={rowCover}
                                 onClose={() => setExpanded(null)} /> : null}
                             </div>

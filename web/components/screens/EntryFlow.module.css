@@ -10,7 +10,7 @@
   --card-shadow: var(--sl-card-shadow);
   --xs-shadow: var(--sl-shadow-sm); --warning-base: var(--sl-warning-base); --success-base: var(--sl-success);
   --grad-top: var(--sl-grad-top); --grad-bottom: var(--sl-grad-bottom); --glass-fill: var(--sl-glass-fill); --glass-hair: var(--sl-glass-hair); --glass-rim: var(--sl-glass-rim);
-  --nav-fill: var(--sl-nav-fill); --nav-border: var(--sl-glass-line); --nav-shadow: var(--sl-glass-shadow);
+  --nav-border: var(--sl-glass-line); --nav-shadow: var(--sl-glass-shadow);
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
 }
 /* The source screen is its own scroller and fills the phone; here the route wrapper is, so it is let fill too. */
@@ -118,12 +118,12 @@
 /* The pinned action bar: the tab bar's glass capsule at the tab bar's spot. */
 .ctaBar {
   position: absolute; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 16px; z-index: 5; display: grid; grid-template-columns: 1fr;
-  gap: 6px; height: 64px; box-sizing: border-box; padding: 5px; border: 1px solid var(--nav-border); border-radius: 32px; background: var(--nav-fill);
+  gap: 6px; height: 64px; box-sizing: border-box; padding: 5px; border: 1px solid var(--nav-border); border-radius: 32px; background: var(--sl-cta-fill);
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); pointer-events: auto;
   box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--nav-shadow);
   font-family: var(--font);
 }
-@media (min-width: 640px) { .ctaBar { bottom: 22px; } }
+@media (min-width: 640px) and (pointer:fine) { .ctaBar { bottom: 22px; } }
 .ctaBar .btn { min-width: 0; padding: 0 10px; }
 .ctaBar[data-pair] { grid-template-columns: minmax(max-content, 1fr) 2fr; }
 

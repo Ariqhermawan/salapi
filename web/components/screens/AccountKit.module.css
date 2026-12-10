@@ -89,7 +89,8 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 
 /* Toast: up from its edge, out faster. */
 .toast { pointer-events: none; position: absolute; left: 16px; right: 16px; bottom: 120px; z-index: 30; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; text-align: center; opacity: 1; transform: translateY(0); transition: opacity 220ms cubic-bezier(.32, .72, 0, 1), transform 220ms cubic-bezier(.32, .72, 0, 1); }
-@starting-style { .toast { opacity: 0; transform: translateY(8px); } }
+.toast[data-open='false'] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
+@starting-style { .toast[data-open='true'] { opacity: 0; transform: translateY(8px); } }
 
 /* Legal and Learn prose. */
 .prose h2 { margin: 20px 0 8px; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }

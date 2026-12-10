@@ -78,10 +78,10 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await expect(waiting).toHaveAttribute("aria-live", "polite");
     await expect(waiting).toContainText("Keep this page open.");
     await expect(waiting.locator("picture:visible img")).toHaveCount(1);
-    expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
+    await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await expect(main.getByText("Testnet transfer confirmed", { exact: true })).toHaveCount(0);
     await expect(main.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
-    expect(await waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
+    await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending(?:-dark)?\.gif$/);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(() => waiting.locator("picture:visible img").evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/sending-still(?:-dark)?\.png$/);
     await page.emulateMedia({ reducedMotion: "no-preference" });

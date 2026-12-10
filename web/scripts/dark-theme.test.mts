@@ -139,10 +139,24 @@ for (const [name, theme] of [["Light", light], ["Dark", dark]] as const) {
   });
 }
 
-test("the pinned bars share the tab bar's glass in both themes (DESIGN.md: the pinned bar is the tab bar's capsule)", () => {
-  assert.match(read("../components/wallet/WalletKit.module.css"), /background: var\(--sl-nav-fill\)/);
-  assert.match(read("../components/cause/CauseSource.module.css"), /\.ctaBar \{[^}]*background: var\(--sl-nav-fill\)/);
-  assert.match(read("../components/VaultParts.module.css"), /\.cta \{[^}]*background: var\(--sl-nav-fill\)/);
+// Owner decision 9 Dec 2026: the pinned action bars (Share/Done, Continue, Donate) take a fill darker than the page so
+// their buttons stand off it; the tab bar keeps the see-through --sl-nav-fill.
+test("the pinned action bars draw with --sl-cta-fill, darker than the page in both themes", () => {
+  const bars: Array<[file: string, selector: string]> = [
+    ["../components/wallet/WalletKit.module.css", "ctaBar"], ["../components/cause/CauseSource.module.css", "ctaBar"],
+    ["../components/VaultParts.module.css", "cta"], ["../components/screens/EntryFlow.module.css", "ctaBar"],
+    ["../components/CausePeek.module.css", "actions"], ["../components/screens/InviteScreen.module.css", "actions"],
+    ["../components/screens/PrototypeDonationScreen.module.css", "actionBar"],
+    ["../components/screens/PrototypeCauseDetailScreen.module.css", "actionBar"],
+    ["../components/screens/CauseV1DetailSource.module.css", "actionBar"],
+  ];
+  for (const [file, selector] of bars) {
+    assert.match(read(file), new RegExp(`\\n\\.${selector} \\{[^}]*background: ?var\\(--sl-cta-fill\\)`), file);
+  }
+  for (const theme of [light, dark]) {
+    const page = parse(theme.get("--sl-canvas")!)[0];
+    assert.ok(luminance(over(theme.get("--sl-cta-fill")!, page)) < luminance(page), "darker than the page");
+  }
 });
 
 test("text on the page, the card and a field keeps 4.5 to 1 in Dark", () => {
@@ -403,7 +417,6 @@ const TINTED: Record<string, string[]> = {
   "../components/screens/CauseV1DetailSource.module.css": [".status", '.status[data-tone="success"]', '.status[data-tone="waiting"]', '.stageTop em[data-status="paid"]',
     '.stageTop em[data-status="in-review"]', '.payoutStep em[data-tone="success"]', '.payoutStep em[data-tone="active"]', '.payoutStep em[data-tone="waiting"]'],
   "../components/screens/CauseV2Screens.module.css": ['.chip[data-tone="success"]', '.chip[data-tone="active"]'],
-  "../components/screens/TransferActivityDetail.module.css": [".confirmed"],
   "../components/screens/PrototypeArisanListScreen.module.css": [".open"],
   "../components/screens/PrototypeArisanRoomScreen.module.css": ['.chips > span[data-status="Open"],.chips > span[data-status="Full"]'],
   "../components/screens/YouFeedbackScreen.module.css": [".success", ".error"],

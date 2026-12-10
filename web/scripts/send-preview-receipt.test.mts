@@ -125,6 +125,8 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
       if (name === "@/components/ui/SuccessMotion") return { default: "SuccessMotion" };
       if (name === "@/components/ui/TransferMotion") return { default: "TransferMotion" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
+      // A closed sheet leaves at once here (no slide-out timer in this harness).
+      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
       if (name === "@/lib/ui/currency") return { CURRENCY, formatLocalAmount, pesoFromLocal };

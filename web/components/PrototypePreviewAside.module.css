@@ -1,5 +1,5 @@
 .aside { display:none; }
-@media(min-width:640px) {
+@media(min-width:640px) and (pointer:fine) {
   .aside { display:flex; flex:0 0 340px; width:340px; min-width:0; max-height:calc(100dvh - 48px); flex-direction:column; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; }
   .aside h1 { margin:0; font-size:20px; font-weight:550; line-height:28px; }
   .aside > p { margin:4px 0 0; color:var(--sl-sub); font-size:14px; line-height:20px; }
@@ -27,5 +27,5 @@
 }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
-@media(min-width:640px) { :global([data-theme="dark"]) .links a:hover, :global([data-theme="dark"]) .links a[aria-current="page"] { background-color: var(--sl-surface-alt); } }
-@media(min-width:640px) { :global([data-theme="dark"]) .controls button { border-color: var(--sl-line); } }
+@media(min-width:640px) and (pointer:fine) { :global([data-theme="dark"]) .links a:hover, :global([data-theme="dark"]) .links a[aria-current="page"] { background-color: var(--sl-surface-alt); } }
+@media(min-width:640px) and (pointer:fine) { :global([data-theme="dark"]) .controls button { border-color: var(--sl-line); } }

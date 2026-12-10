@@ -122,3 +122,8 @@ export function recordPreviewTransfer(
     return null;
   }
 }
+
+/** The design preview's own receipts: the sample ones (a1–a5, the referral reward) and browser-demo transfers. */
+export function isPreviewReceiptId(value: string): boolean {
+  return /^a[1-5]$/.test(value) || value === "referral-reward" || isPreviewTransferId(value);
+}

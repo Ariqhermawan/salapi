@@ -76,7 +76,8 @@ a.organizer:active { scale: 0.98; }
 .fundingAmounts { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 6px; }
 .fundingAmounts > p { margin: 0; }
 .raised { font: 500 clamp(14px, 5.2cqi, 18px)/24px var(--font-sans); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
-.raised > span { color: var(--sl-sub); font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; }
+/* The trailing "raised" word only: the figure before it rolls inside its own span (Money). */
+.raised > span:last-child { color: var(--sl-sub); font: 400 14px/20px var(--font-sans); letter-spacing: -0.006em; }
 .goal { color: var(--sl-sub); font: 400 clamp(12px, 4.5cqi, 15px)/24px var(--font-sans); font-variant-numeric: tabular-nums; }
 .progress { height: 6px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--sl-fill); }
 .progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
@@ -181,8 +182,8 @@ a.organizer:active { scale: 0.98; }
 @media (hover: hover) and (pointer: fine) { .btnSecondary:hover:not(:disabled) { background: var(--sl-surface-alt); } }
 
 /* ---- The pinned action bar (prototype .cta-bar) ---- */
-.ctaBar { position: absolute; z-index: 48; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 16px; display: grid; grid-template-columns: 1fr 2fr; gap: 6px; height: 64px; padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-nav-fill); box-shadow: inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--sl-glass-shadow); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); pointer-events: auto; }
-@media (min-width: 640px) { .ctaBar { bottom: 22px; } }
+.ctaBar { position: absolute; z-index: 48; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 16px; display: grid; grid-template-columns: 1fr 2fr; gap: 6px; height: 64px; padding: 5px; border: 1px solid var(--sl-glass-line); border-radius: 32px; background: var(--sl-cta-fill); box-shadow: inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), var(--sl-glass-shadow); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); pointer-events: auto; }
+@media (min-width: 640px) and (pointer:fine) { .ctaBar { bottom: 22px; } }
 .ctaBar[data-solo] { grid-template-columns: 1fr; }
 .ctaBar[data-solo]:has(> .btn ~ .btn) { grid-template-columns: 1fr 1fr; }
 .ctaBar[data-cause] { grid-template-columns: 52px 1fr 2fr; }
@@ -200,6 +201,10 @@ a.organizer:active { scale: 0.98; }
 .sheetText { margin: 0 0 16px; color: var(--sl-sub); font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; }
 .sheetActions { display: grid; gap: 8px; }
 .sheetActions2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Closing: it stays 200 ms while it slides down and the overlay fades (source BottomSheet, exit 200 ms). */
+.sheetLayer[data-open='false'] { pointer-events: none; }
+.sheetLayer[data-open='false'] .sheetOverlay { opacity: 0; transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sheetLayer[data-open='false'] .sheet { transform: translateY(100%); transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-fade { from { opacity: 0; } }
 
@@ -241,7 +246,9 @@ a.organizer:active { scale: 0.98; }
 .posterFrame > img { display: block; width: 100%; height: auto; }
 .posterActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .posterCopy { margin-top: 8px; }
-.toast { position: absolute; z-index: 40; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-sans); text-align: center; pointer-events: none; animation: sheet-fade 220ms ease-out; }
+.toast { position: absolute; z-index: 40; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-sans); text-align: center; pointer-events: none; animation: sheet-fade 220ms ease-out; transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), transform 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+/* It leaves faster and quieter than it came (source `.toast[data-open='false']`). */
+.toast[data-open='false'] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
 
 /* ---- Missing page (prototype CauseMissing / EmptyState) ---- */
 .missingScreen { display: flex; min-height: 100%; flex-direction: column; padding: 0 16px 112px; color: var(--sl-ink); font-family: var(--font-sans); }

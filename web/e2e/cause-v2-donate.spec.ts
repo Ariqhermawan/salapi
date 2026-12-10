@@ -190,10 +190,10 @@ for (const show of [true, false]) test(`Review names a donor with a @username by
   // Owner decision (7 Dec 2026): unticked, so the donor is named until they tick it.
   await expect(anonymous).not.toBeChecked();
   await expect(anonymous).toBeEnabled();
-  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity.");
+  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity. Tick to appear as Anonymous.");
   if (!show) {
     await anonymous.check();
-    await expect(row).toContainText("Your @username is hidden in this cause's activity.");
+    await expect(row).toContainText("You appear as Anonymous in this cause's activity, with no @username or photo.");
     await expect(row).not.toContainText("rina_p");
   }
   await page.getByTestId("cause-v2-confirm-donation").click();
@@ -214,7 +214,7 @@ test("while the username lookup answers, Review says it is checking and Confirm 
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
   await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).toBeEnabled({ timeout: 10_000 });
   await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).not.toBeChecked();
-  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity.");
+  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity. Tick to appear as Anonymous.");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
 });
 

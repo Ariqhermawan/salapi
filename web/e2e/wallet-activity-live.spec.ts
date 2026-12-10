@@ -29,6 +29,8 @@ const sources = {
   // The real stale-while-revalidate cache Activity keeps its first page in (lib/ui/private-cache.ts).
   "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
+  // Sheets stay 200 ms while they slide out (source BottomSheet).
+  "@/lib/ui/useExitDelay": compile("lib/ui/useExitDelay.ts"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
   "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
@@ -125,12 +127,13 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await mount(page, width, true, true);
   const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1 XLM");
   const firstReceipt = page.locator("[data-activity-receipt-trigger]").first();
-  // A fresh quote shows the card in dollars (ActivityCard), the exact XLM under it, the date beside the amount.
+  // A fresh quote shows the card in dollars (ActivityCard), the exact XLM under it, and (layout B, owner 10 Dec 2026)
+  // the date on the line above the amount.
   const firstDollars = firstReceipt.locator('[data-activity-equivalent="fresh"]');
   await expect(firstDollars).toHaveText("≈ +$0.20");
   const amountBounds = await firstDollars.boundingBox();
   const dateBounds = await firstReceipt.locator("time").boundingBox();
-  expect(amountBounds && dateBounds && Math.abs(amountBounds.y + amountBounds.height / 2 - dateBounds.y - dateBounds.height / 2)).toBeLessThan(12);
+  expect(amountBounds && dateBounds && dateBounds.y + dateBounds.height <= amountBounds.y + 1).toBe(true);
   const primary = await first.boundingBox();
   expect(primary && primary.width > 0 && primary.height > 0).toBe(true);
   await expect(page.locator('[data-activity-equivalent="fresh"]')).toHaveCount(12);

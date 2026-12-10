@@ -25,7 +25,10 @@
 .tile[data-pick="new"] .tag svg { color: #a5d8ff; }
 .tile[data-pick="almost"] .tag svg { color: #7ee2a8; }
 /* The body never gets shorter than the bar's row (its min-height stays auto: the title's box adds nothing to it). */
-.body { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; }
+/* iPad Safari (owner screenshot, 9 Dec 2026) laid the body out at its content width, the width of "1.89%": the title
+   read "Glov…" and the bar vanished. The size-contained title box gives no width, so each part takes the full width. */
+.body { display: flex; flex: 1 1 0; width: 100%; min-width: 0; flex-direction: column; }
+.body > .titleBox, .body > .foot { width: 100%; }
 .titleBox { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; justify-content: flex-end; overflow: hidden; container-type: size; }
 /* A pick's title is 16/20, as `08-home` draws it (prototype `.hc-c-body .cc-clamp-2`, 2026-12-01; it was 16/24). */
 .title { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 20px; letter-spacing: -.011em; text-shadow: 0 1px 2px #00000080; }

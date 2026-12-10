@@ -61,7 +61,7 @@ test("Smart Savings uses the Testnet contract for signed-in wallets and keeps pr
 test("Home actions and cause tiles retain the prototype's mobile layout", () => {
   const home = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../components/screens/PrototypeHomeScreen.module.css", import.meta.url), "utf8");
-  const vaultRoute = readFileSync(new URL("../app/vault/page.tsx", import.meta.url), "utf8");
+  const vaultRoute = readFileSync(new URL("../app/vault/(home)/page.tsx", import.meta.url), "utf8");
   const vaultScreen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   const sheet = parse(css);
   const declarations = (selector: string, property: string) => {
