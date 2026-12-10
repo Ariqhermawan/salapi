@@ -17,14 +17,25 @@ export function markCatalogFresh(storage: SessionStore, transactionHash: string,
   catch { /* Storage blocked: the warm copy refreshes within a minute or two. */ }
 }
 
-/** `&fresh=<tag>` while this tab's mark is under 15 minutes old, else "" (no mark, storage blocked, or the server). */
-export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now()): string {
+/** This tab's mark while it is under 15 minutes old, else null (no mark, storage blocked, or the server). */
+function readMark(storage: SessionStore | null | undefined, now: number): { tag: string; at: number } | null {
   try {
     const store = storage === undefined ? globalThis.sessionStorage : storage;
     const row: unknown = JSON.parse(store?.getItem(CATALOG_FRESH_KEY) ?? "null");
-    if (!row || typeof row !== "object") return "";
+    if (!row || typeof row !== "object") return null;
     const { tag, at } = row as Record<string, unknown>;
     return typeof tag === "string" && TAG.test(tag) && typeof at === "number" && at <= now && now - at < CATALOG_FRESH_MS
-      ? `&fresh=${tag}` : "";
-  } catch { return ""; }
+      ? { tag, at } : null;
+  } catch { return null; }
+}
+
+/** `&fresh=<tag>` while this tab's mark stands, else "". */
+export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now()): string {
+  const mark = readMark(storage, now);
+  return mark ? `&fresh=${mark.tag}` : "";
+}
+
+/** When this tab's own gift was confirmed, while its mark stands: a public copy read before it is not drawn. */
+export function catalogFreshSince(storage?: SessionStore | null, now = Date.now()): number | null {
+  return readMark(storage, now)?.at ?? null;
 }

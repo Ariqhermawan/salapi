@@ -1,5 +1,6 @@
 import type { HomeCauseCatalog, HomeListedCauses, HomePublicDonation } from "./home-campaigns.ts";
 import type { HomeVaultFigure } from "./home-vault.ts";
+import { catalogFreshSince } from "./catalog-fresh.ts";
 
 type HomeCatalogCopy = HomeCauseCatalog & { status: "ready"; listed?: HomeListedCauses };
 /** Owner decisions 1 and 2 (10 Dec 2026): each public section as last read on this device, drawn before the first paint
@@ -24,9 +25,11 @@ const keptVault = (value: HomeVaultFigure) => digits(value?.balance) && (value.a
 export function readPublicCopy(now = Date.now()): PublicCopy {
   try {
     const copy = JSON.parse(window.localStorage.getItem(PUBLIC_COPY) ?? "{}") as PublicCopy;
-    const fresh = <T,>(kept: Kept<T> | undefined, valid: (value: T) => boolean) => kept && typeof kept.at === "number"
-      && kept.at <= now && now - kept.at < PUBLIC_COPY_MS && valid(kept.value) ? kept : undefined;
-    return { catalog: fresh(copy?.catalog, keptCatalog), recent: fresh(copy?.recent, keptRecent), vault: fresh(copy?.vault, keptVault) };
+    // The causes and the LIVE strip read before this tab's own confirmed gift are not drawn (owner decision 4).
+    const gift = catalogFreshSince(undefined, now);
+    const fresh = <T,>(kept: Kept<T> | undefined, valid: (value: T) => boolean, afterGift = false) => kept && typeof kept.at === "number"
+      && kept.at <= now && now - kept.at < PUBLIC_COPY_MS && (!afterGift || gift === null || kept.at > gift) && valid(kept.value) ? kept : undefined;
+    return { catalog: fresh(copy?.catalog, keptCatalog, true), recent: fresh(copy?.recent, keptRecent, true), vault: fresh(copy?.vault, keptVault) };
   } catch { return {}; }
 }
 export function keepPublicCopy<K extends keyof PublicCopy>(part: K, value: NonNullable<PublicCopy[K]>["value"], at = Date.now()) {
