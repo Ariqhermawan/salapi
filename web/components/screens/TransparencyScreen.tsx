@@ -35,6 +35,7 @@ import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, TwoLine, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
@@ -586,8 +587,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
                 {featured.media.map((item, index) => <button type="button" key={item.url} className={styles.disasterPhoto}
                   aria-label={`Open photo ${index + 1} of ${featured.media.length} for ${featured.title}`}
                   onClick={() => setPhotoIndex(index)}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.url} alt="" />
+                  <MediaImg src={item.url} alt="" sizes="(max-width: 440px) 85vw, 340px" minWidth={384} />
                   {featured.media.length > 1 && galleryIndex === index && <span>{index + 1} / {featured.media.length}</span>}
                 </button>)}
               </div>
@@ -648,8 +648,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         onClick={event => { if (event.target === event.currentTarget) setPhotoIndex(null); }}>
         <button type="button" className={styles.disasterPhotoClose} aria-label="Close photos" onClick={() => setPhotoIndex(null)}>×</button>
         <button type="button" aria-label="Previous photo" onClick={() => setPhotoIndex((photoIndex + featured.media.length - 1) % featured.media.length)}>‹</button>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={featured.media[photoIndex].url} alt={`${featured.title}, photo ${photoIndex + 1}`} />
+        <MediaImg src={featured.media[photoIndex].url} alt={`${featured.title}, photo ${photoIndex + 1}`} sizes="min(78vw, 720px)" minWidth={640} />
         <button type="button" aria-label="Next photo" onClick={() => setPhotoIndex((photoIndex + 1) % featured.media.length)}>›</button>
       </div>}
       <footer className={styles.footer}>

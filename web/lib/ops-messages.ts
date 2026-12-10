@@ -164,7 +164,7 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     e?.top ? `   Top: ${escapeTelegram(clip(e.top, 160))} ×${num(e.topCount)}` : null,
     e && e.total ? "   Satu log tidak selalu berarti satu transaksi gagal." : null,
     "",
-    "<b>💬 FEEDBACK & LAPORAN</b>",
+    "<b>💬 FEEDBACK &amp; LAPORAN</b>",
     f ? `   Feedback baru: ${num(f.total)}${feedbackKinds ? ` (${feedbackKinds})` : ""}` : `   Feedback: ${NA}`,
     `   Belum ditangani: ${stats.openFeedback === null ? NA : num(stats.openFeedback)}`,
     r ? `   Laporan cause baru: ${num(r.received)} · masih terbuka: ${num(r.open)}` : `   Laporan cause: ${NA}`,

@@ -39,6 +39,7 @@ import PrototypeFeeStory, { organizerFeeStory } from "./PrototypeFeeStory";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
 const CATEGORIES = ["Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals", "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
@@ -1028,7 +1029,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>
         <div className={styles.photoGrid} role="group" aria-label={c("Proof for the beneficiary")}>
           {proofFiles.map((file, index) => <div className={styles.photo} key={`${file.name}-${index}`}>
-            {file.kind === "image" ? <img src={file.url} alt="" /> : <video src={file.url} muted playsInline preload="metadata" aria-label={file.name} />}
+            {file.kind === "image" ? <MediaImg src={file.url} alt="" sizes="120px" maxWidth={384} /> : <video src={file.url} muted playsInline preload="metadata" aria-label={file.name} />}
             <button className={styles.removePhoto} type="button" aria-label={c("Remove {name}", { name: file.name })} onClick={() => removeProofFile(index)}>×</button>
           </div>)}
           {proofFiles.length < 5 && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("beneficiary-proof")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
@@ -1043,7 +1044,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <p className={styles.sub}>{c("Photos and videos · {count} of {max}", { count: photos.length, max: MEDIA_MAX })}</p>
         <div className={styles.photoGrid} role="group" aria-label={c("Photos and videos of the cause")}>
         {photos.map((photo, index) => <div className={styles.photo} key={`${photo.name}-${index}`} data-main={index === effectiveMainPhotoIndex || undefined}>
-          {photo.kind === "image" ? <img src={photo.url} alt="" /> : <video src={photo.url} muted playsInline preload="metadata" aria-label={photo.name} />}
+          {photo.kind === "image" ? <MediaImg src={photo.url} alt="" sizes="120px" maxWidth={384} /> : <video src={photo.url} muted playsInline preload="metadata" aria-label={photo.name} />}
           <button className={styles.removePhoto} type="button" aria-label={c("Remove {name}", { name: photo.name })} onClick={() => removePhoto(index)}>×</button>
           {photo.kind === "image" ? index === effectiveMainPhotoIndex ? <span className={styles.photoMain}>{c("Main banner")}</span> : <button className={styles.photoMain} type="button" onClick={() => setMainPhotoUrl(photo.url)}>{c("Set as main")}</button> : null}
         </div>)}
@@ -1130,7 +1131,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <p className={styles.reviewEyebrow}>{c("Preview · how donors will see it")}</p>
         <section className={styles.reviewCard}>
           <div className={styles.cover}>
-            {effectiveMainPhotoIndex >= 0 ? <img src={photos[effectiveMainPhotoIndex].url} alt="" /> : <span>{c("No photo yet")}</span>}
+            {effectiveMainPhotoIndex >= 0 ? <MediaImg src={photos[effectiveMainPhotoIndex].url} alt="" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} /> : <span>{c("No photo yet")}</span>}
             <span className={styles.category} data-cat={category.toLowerCase().replace(/[^a-z]+/g, "-")}>{categoryLabel(category)}</span>
           </div>
           <div className={styles.reviewBody}>

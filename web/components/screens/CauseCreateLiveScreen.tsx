@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiCheckLine, RiFileCopyLine, RiImageLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import MediaImg from "@/components/ui/MediaImg";
 import { causeCategoryLabel, causeOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { copyCauseText } from "@/lib/cause-poster";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -81,8 +82,7 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
       <div className={styles.liveCard}>
         <button type="button" className={styles.card} onClick={open} aria-label={c("Open {title}", { title })}>
           <span className={styles.cover}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {coverSrc ? <img src={coverSrc} alt="" /> : <span className={styles.coverEmpty}><RiImageLine size={28} aria-hidden="true" /></span>}
+            {coverSrc ? <MediaImg src={coverSrc} alt="" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} /> : <span className={styles.coverEmpty}><RiImageLine size={28} aria-hidden="true" /></span>}
             <span className={styles.tagTop}><span className={styles.categoryChip} data-cat={slug(category)}>{causeCategoryLabel(locale, category)}</span></span>
             <span className={styles.tagBottom}><CauseChip tone="solid-info">{c("Funding")}</CauseChip></span>
           </span>

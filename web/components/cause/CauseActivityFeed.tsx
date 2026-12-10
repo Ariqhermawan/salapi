@@ -4,6 +4,7 @@ import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine
 import { startTransition, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccountAvatar from "@/components/AccountAvatar";
+import MediaImg from "@/components/ui/MediaImg";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -135,8 +136,7 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
             {update.media.length > 0 && <div className={styles.pfPhotos}>
               {update.media.map(item => item.type === "video"
                 ? <video key={item.url} src={item.url} muted playsInline controls />
-                // eslint-disable-next-line @next/next/no-img-element -- public media from this deployment's store
-                : <img key={item.url} src={item.url} alt="" loading="lazy" />)}
+                : <MediaImg key={item.url} src={item.url} alt="" loading="lazy" sizes="88px" maxWidth={256} />)}
             </div>}
           </div>
         </article>)}

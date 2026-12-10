@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle, Clock, Info, Wallet, XCircle } from "@phosphor-icons/react";
@@ -440,7 +441,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
 
       {step === "amount" && <>
         <section className={styles.causeCard}>
-          {cover && <Image src={cover} width={72} height={72} alt="" loading="eager" unoptimized />}
+          {cover && <MediaImage src={cover} width={72} height={72} alt="" loading="eager" />}
           <div><strong className="sl-cause-title">{campaign.title}</strong><small>{organizer}</small>
             {BigInt(campaign.goal) > 0n && <><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(campaign.netTotal) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
               <small>{`${formatStroops(campaign.netTotal, xlmPriceUsd ?? 0) ?? "—"} raised of ${formatStroops(campaign.goal, xlmPriceUsd ?? 0) ?? "—"}`}</small></>}
@@ -517,7 +518,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
           <h2>Thank you</h2>
           <p>Your gift is on its way. Share it and bring one more person along.</p>
           <figure className={styles.receipt}>
-            {cover && <Image src={cover} width={370} height={150} alt="" unoptimized />}
+            {cover && <MediaImage src={cover} width={370} height={150} alt="" />}
             <strong>{formatUsd(Number(receipt.amountUsd))}</strong>
             <span>{`I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}.`}</span>
             <small>{`Organized by ${organizer} · 1% goes to the Disaster Vault for disasters.`}</small>

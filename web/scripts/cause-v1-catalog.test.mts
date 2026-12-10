@@ -373,6 +373,7 @@ test("published route renders the actual detail screen with the selected proof t
   const detailFor = (dollarsOnly: boolean) => load<typeof import("../components/screens/CauseV1DetailScreen.tsx")>("../components/screens/CauseV1DetailScreen.tsx", {
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
     "next/image": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
+    "@/components/ui/MediaImage": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
     "react": React, "react-dom": ReactDOM,
     "next/navigation": { useRouter: () => ({}) },
     "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
