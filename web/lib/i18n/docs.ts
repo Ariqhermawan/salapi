@@ -1,0 +1,368 @@
+import type { Locale } from "./config";
+
+// The public reviewer guide at /docs (owner decision, 10 Dec 2026: option B). Source v4.2 has no Docs screen and
+// routes /docs to /learn; the owner kept /docs because the README sends grant reviewers here. It reuses the v4.2
+// account kit, and its facts follow the deployed contracts: USDC causes and vault since 7 Dec 2026 (the same
+// bytecode as Cause v2 and Vault v4), the XLM deployments kept as archives (docs/operations/deployments.md).
+
+export type DocsContractKey =
+  | "causesUsdc" | "vaultUsdc" | "usernames" | "usdc"
+  | "causesXlm" | "vaultXlm" | "causesV1" | "vaultD3" | "d4" | "d5"
+  | "arisanRooms" | "arisanScheduled" | "arisanDemo" | "arisanLong" | "paluwagan" | "savings"
+  | "disasterHero" | "baseVaultFixed" | "baseVaultPreFix";
+export type DocsEvidenceKey = "payout" | "release" | "paths" | "log" | "security";
+export type DocsMilestoneKey =
+  | "d1Report" | "d1Pr" | "d1Tx" | "d2Report" | "d2Normal" | "d2Timeout" | "d2Fallback"
+  | "d3Report" | "d3Pr" | "d4Report" | "d4Pr" | "d4Browser" | "d4Payout" | "d4Causes" | "d5Causes";
+
+type Rule = { title: string; body: string[] };
+type LinkedRule = Rule & { link: string }; // the screen pairs rules 1 and 2 with /causes and /vault
+
+export type DocsCopy = {
+  title: string; back: string; chip: string; lead: string; intro: string; preview: string;
+  howItWorks: string; transparency: string;
+  rulesLabel: string; rules: [LinkedRule, LinkedRule, Rule, Rule];
+  contractsLabel: string; inUse: string; archive: (count: number) => string; copied: string; copyFailed: string;
+  copyLabel: (name: string) => string; openLabel: (name: string) => string;
+  /** [name, what it does] */
+  contracts: Record<DocsContractKey, [string, string]>;
+  evidenceLabel: string; evidence: Record<DocsEvidenceKey, [string, string]>;
+  milestones: string; milestonesNote: string; milestone: Record<DocsMilestoneKey, string>;
+  limitsLabel: string; limits: string[];
+  privacy: string; terms: string; github: string;
+};
+
+const COPY: Record<Locale, DocsCopy> = {
+  en: {
+    title: "Docs", back: "Back", chip: "Stellar Testnet",
+    lead: "Rules you can read. Proof you can check.",
+    intro: "How Salapi's contracts hold and release money, where they live and how to check them yourself. Test money only.",
+    preview: "Local design preview: example data. No deployed contract is read or changed.",
+    howItWorks: "How Salapi works", transparency: "Transparency",
+    rulesLabel: "The rules",
+    rules: [
+      { title: "How causes pay out", link: "Browse causes", body: [
+        "Each cause holds its gifts in its own escrow, in Testnet USDC: the exact amount you enter, from $1. Every gift sets aside 1% for Salapi, 1% for the Disaster Vault and the organizer fee of 0–5% fixed at launch; the rest counts toward the goal.",
+        "Funding ends at the goal, the deadline or an early close. The organizer then has 7 days to post proof, and three different donors rate it within 7 days; the third rating approves the stage. A staged cause repeats this for each stage in order; a stage opens at its due date or after the previous one is released, whichever is later.",
+        "Only the organizer can claim an approved stage, with a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity. One claim pays the beneficiary, the organizer fee, Salapi and the Disaster Vault together.",
+        "If proof or the third rating is late, or a stage has neither a KYC pass nor a waiver within 30 days of approval, donors claim back their full share of unreleased stages, fees included. After the first refund the cause can no longer release; released stages stay paid.",
+        "The contract stores a SHA-256 hash of each proof record. A matching hash shows the record has not changed since it was published. It does not prove aid was delivered, and donor ratings are not an audit.",
+      ] },
+      { title: "How the Disaster Vault pays out", link: "Open Disaster Vault", body: [
+        "Each released cause stage sends its 1% to the Vault. Guardians assign two distinct partner wallets with two approvals, and both wallets must accept. A guardian then proposes one payout that locks 20% of the current balance, both amounts and both wallets. Two of three guardians approve it, and it waits 20 ledgers.",
+        "Before either transfer, the payout is checked once against a rolling cap of 20% of the balance per 24 hours; then both wallets are paid in one transaction. The contract splits the 20% evenly, the odd smallest unit going to the second wallet. A different split is still an open product decision and would need a new contract.",
+        "Pausing and unpausing need a guardian quorum; contributions stay open while paused. Direct Vault contributions are separate Testnet transactions.",
+      ] },
+      { title: "Older contracts and pools", body: [
+        "Since 7 Dec 2026 new causes and gifts use the USDC contracts. The Testnet XLM cause and Vault contracts stay live as archives for refunds, payouts, proof and history. The original D3 Vault keeps its own balance and history; no funds moved to v4.",
+        "Cause v1 takes no new donations; its records, refunds and payouts remain. D4 causes keep their rules: three approvers fixed at launch, two of them approving the same proof, a 0–10% creator share, and full donor refunds if review expires. In D5 recurring causes, contributions fill scheduled payout stages in order; a fully funded stage releases after its due date once two of three reviewers approve its proof, and donors can reclaim stages not yet released.",
+        "Arisan is closed to new rooms. Existing rooms keep their rules, and members can still leave, cancel or recover their deposits.",
+      ] },
+      { title: "How amounts are handled", body: [
+        "The server checks every amount and converts it once into whole on-chain units (7 decimal places) before it reaches Stellar. No floating-point money value is passed to a contract. Testnet USDC and XLM have no real-world value.",
+        "The contracts are written in Rust with Soroban SDK 22.",
+      ] },
+    ],
+    contractsLabel: "Contracts", inUse: "In use", archive: count => `Archive · ${count} contracts`, copied: "Address copied", copyFailed: "Could not copy. Use the explorer link.",
+    copyLabel: name => `Copy the ${name} address`, openLabel: name => `Open ${name} on Stellar Expert`,
+    contracts: {
+      causesUsdc: ["Causes · USDC", "New causes and gifts"],
+      vaultUsdc: ["Disaster Vault · USDC", "Gets 1% at each stage release"],
+      usernames: ["Usernames", "Links an @name to a wallet"],
+      usdc: ["Testnet USDC", "Circle's token contract"],
+      causesXlm: ["Causes · XLM", "Refunds, payouts and history"],
+      vaultXlm: ["Disaster Vault v4 · XLM", "Partners and history"],
+      causesV1: ["Causes v1", "No new donations"],
+      vaultD3: ["Disaster Vault D3", "Original balance and history"],
+      d4: ["Causes D4", "Legacy causes"],
+      d5: ["Recurring causes D5", "Legacy recurring causes"],
+      arisanRooms: ["Arisan rooms", "Existing rooms only"],
+      arisanScheduled: ["Scheduled Arisan", "Existing rooms only"],
+      arisanDemo: ["Arisan D2 · 30 s reveal", "Instawards Week 2 demo"],
+      arisanLong: ["Arisan D2 · 24 h reveal", "Long-cadence deployment"],
+      paluwagan: ["Paluwagan", "Week 2 deployment"],
+      savings: ["Smart Savings", "Week 2 deployment"],
+      disasterHero: ["Disaster, single admin", "First pool, superseded"],
+      baseVaultFixed: ["Base vault, fixed", "Smoke test, not used by the app"],
+      baseVaultPreFix: ["Base vault, pre-fix", "Historical, not for new flows"],
+    },
+    evidenceLabel: "Evidence",
+    evidence: {
+      payout: ["Cause v2 payout, end to end", "Three donors, proof, ratings, release"],
+      release: ["Cause v2 stage release", "Beneficiary and fee shares in one transaction"],
+      paths: ["Payout paths and refund rules", "Cause v2 attestation notes"],
+      log: ["Deployment evidence log", "Every deploy, setup and flow hash"],
+      security: ["Security policy", "Custody trade-offs and the Mainnet checklist"],
+    },
+    milestones: "Instawards milestones D1–D5",
+    milestonesNote: "These archive past acceptance runs. They do not verify every current session.",
+    milestone: {
+      d1Report: "Week 1 · D1 report", d1Pr: "Week 1 · D1 pull request", d1Tx: "Example 6.50 PHP contribution",
+      d2Report: "Week 2 · D2 commit-reveal report", d2Normal: "D2 round with three reveals",
+      d2Timeout: "D2 round with one non-revealer", d2Fallback: "D2 no-reveal fallback",
+      d3Report: "D3 controls, tests and deployment status", d3Pr: "D3 pull request #10",
+      d4Report: "D4 release and refund evidence", d4Pr: "D4 pull request #11", d4Browser: "D4 browser acceptance, PR #13",
+      d4Payout: "D4 cause #5 payout: 0.05 + 0.95 XLM", d4Causes: "D4 causes (archive)", d5Causes: "D5 recurring causes (archive)",
+    },
+    limitsLabel: "Limits",
+    limits: [
+      "Stellar Testnet only. No real donations, fiat payments or Mainnet funds.",
+      "No independent security audit yet. Each contract's asset, fee receivers and attestation key are fixed at deployment.",
+      "KYC runs in Sumsub Sandbox, which checks no real identity. Neither a Sandbox pass nor the Testnet waiver verifies who is paid.",
+      "Wallets are managed by Salapi. Three signer wallets do not mean three independent organizations or key holders.",
+      "A receipt shows what moved on-chain. It does not prove aid arrived or verify an organization.",
+      "Independent signer custody and a fiat on-ramp are outside this Testnet build.",
+    ],
+    privacy: "Privacy", terms: "Terms", github: "GitHub",
+  },
+  tl: {
+    title: "Docs", back: "Bumalik", chip: "Stellar Testnet",
+    lead: "Rules na mababasa mo. Proof na mache-check mo.",
+    intro: "Paano hinahawakan at nire-release ng mga contract ng Salapi ang pera, nasaan sila, at paano mo sila mache-check. Test money lang.",
+    preview: "Local design preview: sample data. Walang contract na binabasa o binabago.",
+    howItWorks: "Paano gumagana ang Salapi", transparency: "Transparency",
+    rulesLabel: "Ang rules",
+    rules: [
+      { title: "Paano nagbabayad ang mga cause", link: "Tingnan ang mga cause", body: [
+        "May sariling escrow ang bawat cause para sa donations nito, sa Testnet USDC: eksaktong halagang inilagay mo, simula $1. Bawat donation ay may 1% para sa Salapi, 1% para sa Disaster Vault at ang 0–5% na organizer fee na naka-set pag-launch; ang natitira ay para sa goal.",
+        "Natatapos ang funding kapag naabot ang goal, lumipas ang deadline o maagang isinara. May 7 araw ang organizer para mag-post ng proof, at ire-rate ito ng tatlong magkakaibang donor sa loob ng 7 araw; ang ikatlong rating ang nag-a-approve sa stage. Inuulit ito ng staged cause sa bawat stage nang sunod-sunod; nagbubukas ang isang stage sa due date nito o pagka-release ng naunang stage, alinman ang mas huli.",
+        "Organizer lang ang puwedeng mag-claim ng approved stage, gamit ang KYC pass na pinirmahan ng attestation key na naka-fix sa contract, o ang Testnet-only waiver na walang vine-verify na identity. Isang claim lang ang nagbabayad sa beneficiary, organizer fee, Salapi at Disaster Vault.",
+        "Kapag na-late ang proof o ang ikatlong rating, o walang KYC pass o waiver ang stage sa loob ng 30 araw mula approval, puwedeng i-claim pabalik ng donors ang buong share nila sa mga stage na hindi pa nare-release, kasama ang fees. Pagkatapos ng unang refund, hindi na makakapag-release ang cause; bayad na ang mga stage na na-release na.",
+        "Nag-iimbak ang contract ng SHA-256 hash ng bawat proof record. Kapag tugma ang hash, hindi nabago ang record mula nang i-publish. Hindi nito pinapatunayan na nakarating ang tulong, at hindi audit ang ratings ng donors.",
+      ] },
+      { title: "Paano nagbabayad ang Disaster Vault", link: "Buksan ang Disaster Vault", body: [
+        "Ipinapadala ng bawat na-release na stage ang 1% nito sa Vault. Nag-a-assign ang guardians ng dalawang magkaibang partner wallet gamit ang dalawang approval, at kailangang tanggapin ito ng parehong wallet. Pagkatapos, magpo-propose ang isang guardian ng payout na nagla-lock ng 20% ng kasalukuyang balance, ng dalawang halaga at ng dalawang wallet. Dalawa sa tatlong guardian ang mag-a-approve, at maghihintay ito ng 20 ledger.",
+        "Bago ang anumang transfer, isang beses itong chine-check laban sa rolling cap na 20% ng balance kada 24 oras; saka babayaran ang dalawang wallet sa isang transaction. Hinahati ng contract ang 20% nang pantay, at napupunta sa ikalawang wallet ang sobrang pinakamaliit na unit. Product decision pa ang ibang hatian at kakailanganin nito ng bagong contract.",
+        "Kailangan ng guardian quorum para mag-pause at mag-unpause; bukas pa rin ang contributions habang naka-pause. Hiwalay na Testnet transaction ang direktang Vault contributions.",
+      ] },
+      { title: "Mga lumang contract at pool", body: [
+        "Mula 7 Dis 2026, USDC contracts na ang gamit ng mga bagong cause at donation. Live pa rin ang Testnet XLM cause at Vault contracts bilang archive para sa refunds, payouts, proof at history. May sariling balance at history ang orihinal na D3 Vault; walang pondong inilipat sa v4.",
+        "Hindi na tumatanggap ng bagong donation ang Cause v1; nandiyan pa rin ang records, refunds at payouts nito. Sumusunod pa rin ang D4 causes sa rules nila: tatlong approver na naka-set pag-launch, dalawa sa kanila ang nag-a-approve ng parehong proof, 0–10% na creator share, at buong refund sa donors kapag nag-expire ang review. Sa D5 recurring causes, pinupuno ng contributions ang mga naka-schedule na payout stage nang sunod-sunod; nare-release ang fully funded stage pagkalipas ng due date nito kapag in-approve ng dalawa sa tatlong reviewer ang proof, at puwedeng i-reclaim ng donors ang mga stage na hindi pa nare-release.",
+        "Sarado na ang Arisan sa mga bagong room. Sumusunod pa rin ang mga dating room sa rules nila, at puwede pa ring umalis, mag-cancel o bawiin ng members ang deposit nila.",
+      ] },
+      { title: "Paano hinahawakan ang mga halaga", body: [
+        "Chine-check ng server ang bawat halaga at isang beses itong kino-convert sa buong on-chain units (7 decimal) bago umabot sa Stellar. Walang floating-point na halaga ng pera ang ipinapasa sa contract. Walang real-world value ang Testnet USDC at XLM.",
+        "Nakasulat ang mga contract sa Rust gamit ang Soroban SDK 22.",
+      ] },
+    ],
+    contractsLabel: "Mga contract", inUse: "Gamit ngayon", archive: count => `Archive · ${count} contract`, copied: "Nakopya ang address", copyFailed: "Hindi nakopya. Gamitin ang explorer link.",
+    copyLabel: name => `Kopyahin ang address ng ${name}`, openLabel: name => `Buksan ang ${name} sa Stellar Expert`,
+    contracts: {
+      causesUsdc: ["Mga cause · USDC", "Mga bagong cause at donation"],
+      vaultUsdc: ["Disaster Vault · USDC", "Tumatanggap ng 1% sa bawat release"],
+      usernames: ["Usernames", "Ikinokonekta ang @name sa wallet"],
+      usdc: ["Testnet USDC", "Token contract ng Circle"],
+      causesXlm: ["Mga cause · XLM", "Refunds, payouts at history"],
+      vaultXlm: ["Disaster Vault v4 · XLM", "Partners at history"],
+      causesV1: ["Mga cause v1", "Walang bagong donation"],
+      vaultD3: ["Disaster Vault D3", "Orihinal na balance at history"],
+      d4: ["Mga cause D4", "Lumang causes"],
+      d5: ["Recurring causes D5", "Lumang recurring causes"],
+      arisanRooms: ["Mga Arisan room", "Mga dating room lang"],
+      arisanScheduled: ["Scheduled Arisan", "Mga dating room lang"],
+      arisanDemo: ["Arisan D2 · 30 s reveal", "Instawards Week 2 demo"],
+      arisanLong: ["Arisan D2 · 24 h reveal", "Long-cadence deployment"],
+      paluwagan: ["Paluwagan", "Week 2 deployment"],
+      savings: ["Smart Savings", "Week 2 deployment"],
+      disasterHero: ["Disaster, isang admin", "Unang pool, napalitan na"],
+      baseVaultFixed: ["Base vault, naayos", "Smoke test, hindi gamit ng app"],
+      baseVaultPreFix: ["Base vault, bago ayusin", "Historical, hindi para sa bagong flow"],
+    },
+    evidenceLabel: "Ebidensya",
+    evidence: {
+      payout: ["Cause v2 payout, mula umpisa hanggang dulo", "Tatlong donor, proof, ratings, release"],
+      release: ["Cause v2 stage release", "Beneficiary at fee shares sa isang transaction"],
+      paths: ["Payout paths at refund rules", "Cause v2 attestation notes"],
+      log: ["Deployment evidence log", "Bawat deploy, setup at flow hash"],
+      security: ["Security policy", "Custody trade-offs at Mainnet checklist"],
+    },
+    milestones: "Instawards milestones D1–D5",
+    milestonesNote: "Archive ito ng mga nakaraang acceptance run. Hindi nito vine-verify ang bawat kasalukuyang session.",
+    milestone: {
+      d1Report: "Week 1 · D1 report", d1Pr: "Week 1 · D1 pull request", d1Tx: "Halimbawang 6.50 PHP contribution",
+      d2Report: "Week 2 · D2 commit-reveal report", d2Normal: "D2 round na may tatlong reveal",
+      d2Timeout: "D2 round na may isang hindi nag-reveal", d2Fallback: "D2 no-reveal fallback",
+      d3Report: "D3 controls, tests at deployment status", d3Pr: "D3 pull request #10",
+      d4Report: "D4 release at refund evidence", d4Pr: "D4 pull request #11", d4Browser: "D4 browser acceptance, PR #13",
+      d4Payout: "D4 cause #5 payout: 0.05 + 0.95 XLM", d4Causes: "D4 causes (archive)", d5Causes: "D5 recurring causes (archive)",
+    },
+    limitsLabel: "Mga limitasyon",
+    limits: [
+      "Stellar Testnet lang. Walang totoong donation, fiat payment o Mainnet funds.",
+      "Wala pang independent security audit. Naka-fix pag-deploy ang asset, fee receivers at attestation key ng bawat contract.",
+      "Sumsub Sandbox ang gamit sa KYC, at wala itong chine-check na totoong identity. Hindi vine-verify ng Sandbox pass o ng Testnet waiver kung sino ang binabayaran.",
+      "Salapi ang nagma-manage ng wallets. Hindi ibig sabihin ng tatlong signer wallet na may tatlong independent na organisasyon o key holder.",
+      "Ipinapakita ng resibo kung ano ang gumalaw on-chain. Hindi nito pinapatunayan na nakarating ang tulong o na verified ang organisasyon.",
+      "Labas sa Testnet build na ito ang independent signer custody at fiat on-ramp.",
+    ],
+    privacy: "Privacy", terms: "Mga tuntunin", github: "GitHub",
+  },
+  id: {
+    title: "Dokumen", back: "Kembali", chip: "Stellar Testnet",
+    lead: "Aturan yang bisa dibaca. Bukti yang bisa dicek.",
+    intro: "Cara kontrak Salapi menyimpan dan mencairkan dana, alamat kontraknya, dan cara mengeceknya sendiri. Hanya uang uji coba.",
+    preview: "Pratinjau desain lokal: data contoh. Tidak ada kontrak yang dibaca atau diubah.",
+    howItWorks: "Cara kerja Salapi", transparency: "Transparansi",
+    rulesLabel: "Aturan",
+    rules: [
+      { title: "Cara galang dana dicairkan", link: "Lihat galang dana", body: [
+        "Setiap galang dana menyimpan donasinya di escrow sendiri, dalam USDC Testnet: persis jumlah yang kamu masukkan, mulai dari $1. Setiap donasi menyisihkan 1% untuk Salapi, 1% untuk Disaster Vault, dan biaya penggalang 0–5% yang ditetapkan saat peluncuran; sisanya dihitung ke target.",
+        "Pendanaan berakhir saat target tercapai, tenggat lewat, atau ditutup lebih awal. Penggalang lalu punya 7 hari untuk mengunggah bukti, dan tiga donatur berbeda menilainya dalam 7 hari; nilai ketiga menyetujui tahap itu. Galang dana bertahap mengulanginya untuk tiap tahap secara berurutan; sebuah tahap dibuka pada tanggal jatuh temponya atau setelah tahap sebelumnya cair, mana yang lebih lambat.",
+        "Hanya penggalang yang bisa mengklaim tahap yang disetujui, dengan KYC lulus yang ditandatangani kunci atestasi yang terpasang di kontrak, atau waiver khusus Testnet yang tidak memverifikasi identitas. Satu klaim membayar penerima, biaya penggalang, Salapi, dan Disaster Vault sekaligus.",
+        "Jika bukti atau nilai ketiga terlambat, atau sebuah tahap belum punya KYC lulus maupun waiver dalam 30 hari setelah disetujui, donatur dapat mengklaim kembali seluruh bagiannya dari tahap yang belum cair, termasuk biaya. Setelah refund pertama, galang dana itu tidak bisa mencairkan dana lagi; tahap yang sudah cair tetap dibayar.",
+        "Kontrak menyimpan hash SHA-256 dari setiap catatan bukti. Hash yang cocok menunjukkan catatannya tidak berubah sejak diterbitkan. Ini tidak membuktikan bantuan sudah sampai, dan nilai dari donatur bukan audit.",
+      ] },
+      { title: "Cara Disaster Vault membayar", link: "Buka Disaster Vault", body: [
+        "Setiap tahap galang dana yang cair mengirim 1%-nya ke Vault. Guardian menunjuk dua wallet partner yang berbeda dengan dua persetujuan, dan kedua wallet harus menerimanya. Lalu satu guardian mengajukan satu payout yang mengunci 20% saldo saat ini, kedua jumlah, dan kedua wallet. Dua dari tiga guardian menyetujuinya, lalu payout menunggu 20 ledger.",
+        "Sebelum transfer apa pun, payout dicek sekali terhadap batas bergulir 20% saldo per 24 jam; lalu kedua wallet dibayar dalam satu transaksi. Kontrak membagi 20% itu sama rata, dan sisa satuan terkecilnya masuk ke wallet kedua. Pembagian lain masih menunggu keputusan produk dan butuh kontrak baru.",
+        "Menjeda dan melanjutkan butuh kuorum guardian; kontribusi tetap terbuka saat dijeda. Kontribusi langsung ke Vault adalah transaksi Testnet terpisah.",
+      ] },
+      { title: "Kontrak dan pool lama", body: [
+        "Sejak 7 Des 2026, galang dana dan donasi baru memakai kontrak USDC. Kontrak galang dana dan Vault versi XLM Testnet tetap aktif sebagai arsip untuk refund, payout, bukti, dan riwayat. Vault D3 asli menyimpan saldo dan riwayatnya sendiri; tidak ada dana yang dipindah ke v4.",
+        "Cause v1 tidak menerima donasi baru; catatan, refund, dan payout-nya tetap ada. Galang dana D4 tetap memakai aturannya: tiga approver yang ditetapkan saat peluncuran, dua di antaranya menyetujui bukti yang sama, bagian kreator 0–10%, dan refund penuh untuk donatur jika review kedaluwarsa. Pada galang dana berulang D5, kontribusi mengisi tahap pembayaran terjadwal secara berurutan; tahap yang terdanai penuh cair setelah tanggal jatuh temponya begitu dua dari tiga reviewer menyetujui buktinya, dan donatur bisa mengambil kembali bagian tahap yang belum cair.",
+        "Arisan ditutup untuk room baru. Room yang sudah ada tetap memakai aturannya, dan anggota masih bisa keluar, membatalkan, atau mengambil kembali setorannya.",
+      ] },
+      { title: "Cara jumlah uang diproses", body: [
+        "Server memeriksa setiap jumlah dan mengubahnya sekali menjadi satuan on-chain bulat (7 desimal) sebelum dikirim ke Stellar. Tidak ada nilai uang floating-point yang dikirim ke kontrak. USDC dan XLM Testnet tidak punya nilai di dunia nyata.",
+        "Kontrak ditulis dalam Rust dengan Soroban SDK 22.",
+      ] },
+    ],
+    contractsLabel: "Kontrak", inUse: "Dipakai sekarang", archive: count => `Arsip · ${count} kontrak`, copied: "Alamat disalin", copyFailed: "Gagal menyalin. Pakai tautan explorer.",
+    copyLabel: name => `Salin alamat ${name}`, openLabel: name => `Buka ${name} di Stellar Expert`,
+    contracts: {
+      causesUsdc: ["Galang dana · USDC", "Galang dana dan donasi baru"],
+      vaultUsdc: ["Disaster Vault · USDC", "Menerima 1% di tiap pencairan"],
+      usernames: ["Username", "Menghubungkan @nama ke wallet"],
+      usdc: ["USDC Testnet", "Kontrak token Circle"],
+      causesXlm: ["Galang dana · XLM", "Refund, payout, dan riwayat"],
+      vaultXlm: ["Disaster Vault v4 · XLM", "Partner dan riwayat"],
+      causesV1: ["Galang dana v1", "Tidak menerima donasi baru"],
+      vaultD3: ["Disaster Vault D3", "Saldo dan riwayat asli"],
+      d4: ["Galang dana D4", "Galang dana lama"],
+      d5: ["Galang dana berulang D5", "Galang dana berulang lama"],
+      arisanRooms: ["Room Arisan", "Hanya room yang sudah ada"],
+      arisanScheduled: ["Arisan terjadwal", "Hanya room yang sudah ada"],
+      arisanDemo: ["Arisan D2 · reveal 30 dtk", "Demo Instawards Minggu 2"],
+      arisanLong: ["Arisan D2 · reveal 24 jam", "Deployment jangka panjang"],
+      paluwagan: ["Paluwagan", "Deployment Minggu 2"],
+      savings: ["Smart Savings", "Deployment Minggu 2"],
+      disasterHero: ["Disaster, satu admin", "Pool pertama, sudah diganti"],
+      baseVaultFixed: ["Base vault, diperbaiki", "Uji smoke, tidak dipakai app"],
+      baseVaultPreFix: ["Base vault, sebelum perbaikan", "Historis, bukan untuk alur baru"],
+    },
+    evidenceLabel: "Bukti",
+    evidence: {
+      payout: ["Payout Cause v2, dari awal sampai akhir", "Tiga donatur, bukti, nilai, pencairan"],
+      release: ["Pencairan tahap Cause v2", "Penerima dan bagian biaya dalam satu transaksi"],
+      paths: ["Jalur payout dan aturan refund", "Catatan atestasi Cause v2"],
+      log: ["Log bukti deployment", "Setiap hash deploy, setup, dan alur"],
+      security: ["Kebijakan keamanan", "Trade-off custody dan daftar cek Mainnet"],
+    },
+    milestones: "Milestone Instawards D1–D5",
+    milestonesNote: "Ini arsip uji penerimaan sebelumnya. Arsip ini tidak memverifikasi setiap sesi saat ini.",
+    milestone: {
+      d1Report: "Minggu 1 · Laporan D1", d1Pr: "Minggu 1 · Pull request D1", d1Tx: "Contoh kontribusi 6,50 PHP",
+      d2Report: "Minggu 2 · Laporan commit-reveal D2", d2Normal: "Putaran D2 dengan tiga reveal",
+      d2Timeout: "Putaran D2 dengan satu yang tidak reveal", d2Fallback: "Fallback D2 tanpa reveal",
+      d3Report: "D3: kontrol, tes, dan status deployment", d3Pr: "Pull request D3 #10",
+      d4Report: "D4: bukti pencairan dan refund", d4Pr: "Pull request D4 #11", d4Browser: "Uji browser D4, PR #13",
+      d4Payout: "Payout D4 cause #5: 0,05 + 0,95 XLM", d4Causes: "Galang dana D4 (arsip)", d5Causes: "Galang dana berulang D5 (arsip)",
+    },
+    limitsLabel: "Batasan",
+    limits: [
+      "Hanya Stellar Testnet. Tidak ada donasi sungguhan, pembayaran fiat, atau dana Mainnet.",
+      "Belum ada audit keamanan independen. Aset, penerima biaya, dan kunci atestasi tiap kontrak ditetapkan saat deployment.",
+      "KYC memakai Sumsub Sandbox, yang tidak memeriksa identitas sungguhan. Lulus Sandbox maupun waiver Testnet tidak memverifikasi siapa yang dibayar.",
+      "Wallet dikelola Salapi. Tiga wallet penanda tangan tidak berarti tiga organisasi atau pemegang kunci yang independen.",
+      "Bukti transaksi menunjukkan apa yang berpindah on-chain. Ini tidak membuktikan bantuan sampai atau memverifikasi organisasi.",
+      "Custody penanda tangan independen dan on-ramp fiat berada di luar build Testnet ini.",
+    ],
+    privacy: "Privasi", terms: "Ketentuan", github: "GitHub",
+  },
+  vi: {
+    title: "Tài liệu", back: "Quay lại", chip: "Stellar Testnet",
+    lead: "Quy tắc đọc được. Bằng chứng kiểm tra được.",
+    intro: "Cách các hợp đồng của Salapi giữ và giải ngân tiền, địa chỉ của chúng và cách tự kiểm tra. Chỉ là tiền thử nghiệm.",
+    preview: "Bản xem trước thiết kế cục bộ: dữ liệu mẫu. Không hợp đồng nào được đọc hay thay đổi.",
+    howItWorks: "Cách Salapi hoạt động", transparency: "Minh bạch",
+    rulesLabel: "Quy tắc",
+    rules: [
+      { title: "Mục đích gây quỹ chi trả thế nào", link: "Xem các mục đích gây quỹ", body: [
+        "Mỗi mục đích gây quỹ giữ tiền quyên góp trong escrow riêng, bằng USDC Testnet: đúng số tiền bạn nhập, từ $1. Mỗi khoản quyên góp trích 1% cho Salapi, 1% cho Disaster Vault và phí người tổ chức 0–5% được đặt khi ra mắt; phần còn lại được tính vào mục tiêu.",
+        "Gây quỹ kết thúc khi đạt mục tiêu, hết hạn hoặc đóng sớm. Người tổ chức có 7 ngày để đăng bằng chứng, và ba người quyên góp khác nhau đánh giá trong 7 ngày; lượt đánh giá thứ ba duyệt giai đoạn đó. Mục đích gây quỹ nhiều giai đoạn lặp lại quy trình này theo thứ tự; một giai đoạn mở vào ngày đến hạn hoặc sau khi giai đoạn trước được giải ngân, tùy mốc nào muộn hơn.",
+        "Chỉ người tổ chức mới nhận được giai đoạn đã duyệt, với KYC đạt được ký bởi khóa chứng thực cố định trong hợp đồng, hoặc miễn trừ chỉ dành cho Testnet, vốn không xác minh danh tính. Một lần nhận trả cho người thụ hưởng, phí người tổ chức, Salapi và Disaster Vault cùng lúc.",
+        "Nếu bằng chứng hoặc lượt đánh giá thứ ba đến muộn, hoặc một giai đoạn không có KYC đạt hay miễn trừ trong 30 ngày sau khi được duyệt, người quyên góp nhận lại toàn bộ phần của mình ở các giai đoạn chưa giải ngân, kể cả phí. Sau lần hoàn tiền đầu tiên, mục đích gây quỹ đó không thể giải ngân nữa; các giai đoạn đã giải ngân vẫn giữ nguyên.",
+        "Hợp đồng lưu hash SHA-256 của mỗi hồ sơ bằng chứng. Hash khớp cho thấy hồ sơ không đổi kể từ khi đăng. Điều đó không chứng minh hỗ trợ đã đến nơi, và đánh giá của người quyên góp không phải là kiểm toán.",
+      ] },
+      { title: "Disaster Vault chi trả thế nào", link: "Mở Disaster Vault", body: [
+        "Mỗi giai đoạn được giải ngân gửi 1% của nó vào Vault. Guardian chỉ định hai ví đối tác khác nhau với hai phê duyệt, và cả hai ví phải chấp nhận. Sau đó một guardian đề xuất một khoản chi khóa 20% số dư hiện tại, cả hai số tiền và cả hai ví. Hai trong ba guardian phê duyệt, rồi khoản chi chờ 20 ledger.",
+        "Trước mọi lần chuyển, khoản chi được kiểm tra một lần với giới hạn 20% số dư trong 24 giờ; sau đó cả hai ví được trả trong một giao dịch. Hợp đồng chia đều 20%, đơn vị nhỏ nhất còn dư thuộc về ví thứ hai. Cách chia khác vẫn là quyết định sản phẩm chưa chốt và sẽ cần hợp đồng mới.",
+        "Tạm dừng và tiếp tục cần đủ số guardian; vẫn nhận đóng góp khi tạm dừng. Đóng góp trực tiếp vào Vault là giao dịch Testnet riêng.",
+      ] },
+      { title: "Hợp đồng và quỹ cũ", body: [
+        "Từ 7/12/2026, mục đích gây quỹ và khoản quyên góp mới dùng hợp đồng USDC. Các hợp đồng gây quỹ và Vault bằng XLM Testnet vẫn hoạt động như kho lưu trữ cho hoàn tiền, chi trả, bằng chứng và lịch sử. Vault D3 ban đầu giữ số dư và lịch sử riêng; không có tiền nào được chuyển sang v4.",
+        "Cause v1 không nhận quyên góp mới; hồ sơ, hoàn tiền và chi trả vẫn còn. Mục đích gây quỹ D4 giữ quy tắc riêng: ba người duyệt cố định khi ra mắt, hai người trong số đó duyệt cùng một bằng chứng, phần người tạo 0–10% và hoàn tiền đầy đủ cho người quyên góp nếu hết hạn xét duyệt. Ở mục đích gây quỹ định kỳ D5, khoản đóng góp lấp đầy các giai đoạn chi trả theo lịch theo thứ tự; giai đoạn đủ vốn được giải ngân sau ngày đến hạn khi hai trong ba người xét duyệt chấp thuận bằng chứng, và người quyên góp có thể lấy lại phần ở các giai đoạn chưa giải ngân.",
+        "Arisan đã đóng với room mới. Các room hiện có giữ quy tắc của mình, và thành viên vẫn có thể rời, hủy hoặc lấy lại tiền đặt cọc.",
+      ] },
+      { title: "Số tiền được xử lý thế nào", body: [
+        "Máy chủ kiểm tra mỗi số tiền và quy đổi một lần sang đơn vị on-chain nguyên (7 chữ số thập phân) trước khi gửi lên Stellar. Không có giá trị tiền dạng số thực dấu phẩy động nào được chuyển vào hợp đồng. USDC và XLM Testnet không có giá trị thực.",
+        "Hợp đồng được viết bằng Rust với Soroban SDK 22.",
+      ] },
+    ],
+    contractsLabel: "Hợp đồng", inUse: "Đang dùng", archive: count => `Lưu trữ · ${count} hợp đồng`, copied: "Đã sao chép địa chỉ", copyFailed: "Không sao chép được. Hãy dùng liên kết explorer.",
+    copyLabel: name => `Sao chép địa chỉ ${name}`, openLabel: name => `Mở ${name} trên Stellar Expert`,
+    contracts: {
+      causesUsdc: ["Gây quỹ · USDC", "Mục đích và quyên góp mới"],
+      vaultUsdc: ["Disaster Vault · USDC", "Nhận 1% mỗi lần giải ngân"],
+      usernames: ["Tên người dùng", "Liên kết @tên với ví"],
+      usdc: ["USDC Testnet", "Hợp đồng token của Circle"],
+      causesXlm: ["Gây quỹ · XLM", "Hoàn tiền, chi trả và lịch sử"],
+      vaultXlm: ["Disaster Vault v4 · XLM", "Đối tác và lịch sử"],
+      causesV1: ["Gây quỹ v1", "Không nhận quyên góp mới"],
+      vaultD3: ["Disaster Vault D3", "Số dư và lịch sử ban đầu"],
+      d4: ["Gây quỹ D4", "Mục đích gây quỹ cũ"],
+      d5: ["Gây quỹ định kỳ D5", "Gây quỹ định kỳ cũ"],
+      arisanRooms: ["Room Arisan", "Chỉ room hiện có"],
+      arisanScheduled: ["Arisan theo lịch", "Chỉ room hiện có"],
+      arisanDemo: ["Arisan D2 · mở sau 30 giây", "Bản demo Instawards tuần 2"],
+      arisanLong: ["Arisan D2 · mở sau 24 giờ", "Bản triển khai chu kỳ dài"],
+      paluwagan: ["Paluwagan", "Triển khai tuần 2"],
+      savings: ["Smart Savings", "Triển khai tuần 2"],
+      disasterHero: ["Disaster, một quản trị viên", "Quỹ đầu tiên, đã được thay"],
+      baseVaultFixed: ["Base vault, bản sửa", "Bản smoke test, app không dùng"],
+      baseVaultPreFix: ["Base vault, trước bản sửa", "Lịch sử, không dùng cho luồng mới"],
+    },
+    evidenceLabel: "Bằng chứng",
+    evidence: {
+      payout: ["Chi trả Cause v2 trọn vẹn", "Ba người quyên góp, bằng chứng, đánh giá, giải ngân"],
+      release: ["Giải ngân một giai đoạn Cause v2", "Người thụ hưởng và các khoản phí trong một giao dịch"],
+      paths: ["Luồng chi trả và quy tắc hoàn tiền", "Ghi chú chứng thực Cause v2"],
+      log: ["Nhật ký bằng chứng triển khai", "Mọi hash triển khai, thiết lập và luồng"],
+      security: ["Chính sách bảo mật", "Đánh đổi về lưu ký và danh sách kiểm tra Mainnet"],
+    },
+    milestones: "Cột mốc Instawards D1–D5",
+    milestonesNote: "Đây là lưu trữ các lần nghiệm thu trước. Chúng không xác minh mọi phiên hiện tại.",
+    milestone: {
+      d1Report: "Tuần 1 · Báo cáo D1", d1Pr: "Tuần 1 · Pull request D1", d1Tx: "Ví dụ đóng góp 6,50 PHP",
+      d2Report: "Tuần 2 · Báo cáo commit-reveal D2", d2Normal: "Vòng D2 có ba lượt reveal",
+      d2Timeout: "Vòng D2 có một người không reveal", d2Fallback: "Phương án dự phòng D2 khi không ai reveal",
+      d3Report: "D3: kiểm soát, kiểm thử và trạng thái triển khai", d3Pr: "Pull request D3 #10",
+      d4Report: "D4: bằng chứng giải ngân và hoàn tiền", d4Pr: "Pull request D4 #11", d4Browser: "Kiểm thử trình duyệt D4, PR #13",
+      d4Payout: "Chi trả D4 cause #5: 0,05 + 0,95 XLM", d4Causes: "Gây quỹ D4 (lưu trữ)", d5Causes: "Gây quỹ định kỳ D5 (lưu trữ)",
+    },
+    limitsLabel: "Giới hạn",
+    limits: [
+      "Chỉ Stellar Testnet. Không có quyên góp thật, thanh toán fiat hay tiền Mainnet.",
+      "Chưa có kiểm toán bảo mật độc lập. Tài sản, nơi nhận phí và khóa chứng thực của mỗi hợp đồng được cố định khi triển khai.",
+      "KYC dùng Sumsub Sandbox, không kiểm tra danh tính thật. Cả KYC đạt trong Sandbox lẫn miễn trừ Testnet đều không xác minh ai được trả tiền.",
+      "Ví do Salapi quản lý. Ba ví ký không có nghĩa là ba tổ chức hay ba người giữ khóa độc lập.",
+      "Biên lai cho thấy những gì đã chuyển on-chain. Nó không chứng minh hỗ trợ đã đến nơi hay xác minh tổ chức.",
+      "Lưu ký người ký độc lập và cổng nạp fiat nằm ngoài bản Testnet này.",
+    ],
+    privacy: "Quyền riêng tư", terms: "Điều khoản", github: "GitHub",
+  },
+};
+
+export function docsCopy(locale: Locale): DocsCopy {
+  return COPY[locale] ?? COPY.en;
+}
