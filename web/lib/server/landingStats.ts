@@ -319,8 +319,9 @@ async function refresh({ add, sendHash }: LandingChange = {}) {
 /**
  * After a write the app has confirmed (a gift, a Vault contribution, a USDC Send, a new cause, a new account), count the
  * figures again now, past the 30 s cache, and hand them to open landings (owner, 11 Dec 2026: "bikin jadi instan aja
- * angkanya"). It runs after the response, so it never slows or fails the write. Only confirmed results trigger it, and
- * nothing public can: the read is as heavy as the 30 s one. A Send's hash waits for Horizon, which its figure reads.
+ * angkanya"). It runs after the response, so it never slows or fails the write. Confirmed results trigger it; the
+ * public read only when this instance has no count from the last 30 s. A Send's hash waits for Horizon, which its
+ * figure reads.
  * A confirmed amount (`add`) moves the volume first, so it rolls about a second after the Thank you screen instead of
  * after the full count (4 to 10 s on Production, 11 Dec 2026).
  */
@@ -328,4 +329,30 @@ export function refreshLandingStatsAfter(change?: LandingChange): void {
   if (isLocalPreview) return;
   const run = () => refresh(change).catch(() => {});
   try { after(run); } catch { void run(); }
+}
+
+/** The figures the last count published (the snapshot row) and when it was counted; null while it holds none. */
+async function readPublishedSnapshot(): Promise<LandingStatsAt | null> {
+  if (!supabaseAdminConfigured()) return null;
+  const { data, error } = await createSupabaseAdmin().from("landing_stats_snapshot").select("stats, as_of").eq("id", 1)
+    .abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
+  const asOf = Date.parse(typeof data?.as_of === "string" ? data.as_of : "");
+  if (error || !data?.stats || typeof data.stats !== "object" || !(asOf > 0)) return null;
+  const stats: LandingStats = { ...NONE, ...data.stats };
+  return Object.values(stats).some(figure => figure !== null) ? { stats, asOf } : null;
+}
+
+/**
+ * The landing's public read (owner, 11 Dec 2026: the figures row sometimes never showed). It answers with the count
+ * the server last published, one quick read, instead of counting while the page waits: a count takes 4 to 10 s, past
+ * the page's 8 s limit on a cold instance. A published count older than 30 s is counted again after the response, at
+ * most once per 30 s per instance (the bound the 30 s read had), and open landings get it over Realtime. With nothing
+ * published yet, it counts now.
+ */
+export async function readPublishedLandingStatsAt(now = Date.now()): Promise<LandingStatsAt | null> {
+  if (isLocalPreview) return null;
+  const published = await readPublishedSnapshot().catch(() => null);
+  if (!published) return readLandingStatsAt(now);
+  if (now - published.asOf >= FRESH_MS && !(cached && cached.expires > now)) refreshLandingStatsAfter();
+  return published;
 }
