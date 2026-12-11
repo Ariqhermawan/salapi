@@ -763,7 +763,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
           <figure className={styles.gift}>
             <div className={styles.giftPhoto} data-bare={cover ? undefined : ""} aria-hidden="true">
-              {cover && <MediaImg src={cover} alt="" sizes="(max-width: 639px) 100vw, 390px" minWidth={384} />}
+              {cover && <MediaImg src={cover} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} />}
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <span className={styles.giftBrand}><img src="/salapi-mark-prototype.svg" alt="" width={24} height={24} />Salapi</span>
               {handle && <span className={styles.giftAvatar}><AccountAvatar name={handle} photoUrl={ownPhoto} size={40} alt="" /></span>}

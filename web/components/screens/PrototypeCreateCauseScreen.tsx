@@ -1131,7 +1131,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <p className={styles.reviewEyebrow}>{c("Preview · how donors will see it")}</p>
         <section className={styles.reviewCard}>
           <div className={styles.cover}>
-            {effectiveMainPhotoIndex >= 0 ? <MediaImg src={photos[effectiveMainPhotoIndex].url} alt="" sizes="(max-width: 639px) 100vw, 390px" minWidth={384} /> : <span>{c("No photo yet")}</span>}
+            {effectiveMainPhotoIndex >= 0 ? <MediaImg src={photos[effectiveMainPhotoIndex].url} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} /> : <span>{c("No photo yet")}</span>}
             <span className={styles.category} data-cat={category.toLowerCase().replace(/[^a-z]+/g, "-")}>{categoryLabel(category)}</span>
           </div>
           <div className={styles.reviewBody}>

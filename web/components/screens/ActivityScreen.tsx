@@ -540,7 +540,7 @@ export default function ActivityScreen() {
                           // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
                           const art = rowCover ? undefined : kind === "vault" ? "vault"
                             : kind === "transfer" ? receipt.grant ? "grant" : received ? "received" : "sent" : undefined;
-                          const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 639px) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
+                          const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 639px) calc(100vw - 32px), (pointer: coarse) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
                           // The 30 px picture before the name: the person, the cause (the same file as the card's cover, so no
                           // second download), the vault's piggy bank, Salapi's mark, or an icon.
                           const picture = purpose ? receipt.grant ? <Image className={styles.activityPurposeCover} src="/salapi-mark-prototype.svg" alt="" width={30} height={30} />

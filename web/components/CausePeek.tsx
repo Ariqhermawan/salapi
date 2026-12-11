@@ -196,7 +196,7 @@ function PeekCause({ cause, now, photoUrl, rating }: {
     <div className={styles.hero} data-photo={cause.coverSrc ? undefined : "none"}>
       {/* Catalog covers are validated public media on the configured origin. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="(max-width: 639px) 100vw, 390px" minWidth={384} /> : art ? <img className={styles.art} src={art} alt="" /> : null}
+      {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} /> : art ? <img className={styles.art} src={art} alt="" /> : null}
       <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
     </div>
     <h3 className={styles.causeTitle}>{cause.title}</h3>
