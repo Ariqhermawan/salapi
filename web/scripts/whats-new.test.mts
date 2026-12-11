@@ -83,7 +83,8 @@ test("every new phrase has three non-empty translations, and the hint names each
 
 test("wiring: one reader of justUpdated sets the mark, Home hosts the sheet, You keeps the history", () => {
   const shell = read("../components/AppShell.tsx");
-  assert.match(shell, /const version = appUpdate\.justUpdated\(\);[\s\S]{0,400}startSeen\(localStore\(\), Boolean\(version\) \|\| hasAuthCookie\(\)\)/);
+  assert.match(shell, /const version = appUpdate\.justUpdated\(\);[\s\S]{0,400}const seen = startSeen\(localStore\(\), Boolean\(version\) \|\| hasAuthCookie\(\)\)/);
+  assert.match(shell, /const sheetComing = \(pathname === "\/app" \|\| pathname === "\/"\) && unreadNotes\(seen\)\.length > 0;\s*if \(version && !sheetComing\) showToast\(/, "the version toast steps aside when What's new opens");
   assert.match(read("../app/layout.tsx"), /<UpdateStrip[^\n]*\n\s*<WhatsNewOnHome \/>/);
   const sheet = read("../components/WhatsNewSheet.tsx");
   assert.match(sheet, /const home = pathname === "\/app" \|\| pathname === "\/";/);

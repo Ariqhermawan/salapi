@@ -10,7 +10,7 @@ import { shellCopy } from "@/lib/i18n/app-shell";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
-import { localStore, startSeen } from "@/lib/whats-new";
+import { localStore, startSeen, unreadNotes } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
 /** Whether the browser has a connection (source `useOnline`). Server render and hydration read online. */
@@ -110,11 +110,14 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   useEffect(() => {
     appUpdate.watch();
     const version = appUpdate.justUpdated();
-    if (version) showToast(shellCopy(locale, "Updated to version {version}", { version }));
     // What's new (components/WhatsNewSheet.tsx) needs to know, once, whether this is someone who used Salapi before: the
     // start came from an update, or this browser is already signed in. Only the first start on a device sets the mark.
-    startSeen(localStore(), Boolean(version) || hasAuthCookie());
-    // The locale only words the one toast read after an update.
+    const seen = startSeen(localStore(), Boolean(version) || hasAuthCookie());
+    // On Home a note this device has not read opens What's new, which says it better; the version toast is for an
+    // update with no new note or one that lands elsewhere (owner report 11 Dec 2026: both showed at once).
+    const sheetComing = (pathname === "/app" || pathname === "/") && unreadNotes(seen).length > 0;
+    if (version && !sheetComing) showToast(shellCopy(locale, "Updated to version {version}", { version }));
+    // The locale and path only matter for this one read after an update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const home = pathname === "/app" || pathname === "/";

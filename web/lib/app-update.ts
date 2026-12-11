@@ -16,10 +16,12 @@ const AUTO_KEY = "salapi.auto-update.v1";
 let running: BuildStamp | null = null;
 let latest: BuildStamp | null = null;
 let hidden = false;
+/** Set while the app decides whether to reload into a newer build by itself, so the strip never flashes before it. */
+let held = false;
 let watching = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(run => run());
-const snapshot = (): "ready" | "hidden" | "none" => (latest ? (hidden ? "hidden" : "ready") : "none");
+const snapshot = (): "ready" | "hidden" | "none" => (latest ? (hidden || held ? "hidden" : "ready") : "none");
 const serverSnapshot = () => "none" as const;
 
 const STAMP_PART = /^[\w.·\- ]{1,64}$/;
@@ -66,10 +68,15 @@ export const appUpdate = {
   /** The stamp of the build this page was loaded from, handed down by the root layout. */
   init(stamp: BuildStamp) { if (!running) running = stamp; },
   check,
+  /** What the strip shows now, as useAppUpdate reads it. */
+  state: snapshot,
   /** The version the update brings. */
   next: (): string => latest?.version ?? running?.version ?? "",
   /** The strip is put away; the row on You still offers the update. */
   dismiss() { hidden = true; emit(); },
+  /** Keeps the strip away while the app decides to reload by itself (back after a long while): shown for the moment
+   *  before that reload it only flashed (owner report 11 Dec 2026). Released when the app stays on this build. */
+  hold(on: boolean) { if (held !== on) { held = on; emit(); } },
   /** Loads the new build. The next start says which version it is. */
   apply() {
     try { window.sessionStorage.setItem(UPDATED_KEY, appUpdate.next()); } catch { /* The reload still happens. */ }
