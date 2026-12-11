@@ -587,7 +587,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
                 {featured.media.map((item, index) => <button type="button" key={item.url} className={styles.disasterPhoto}
                   aria-label={`Open photo ${index + 1} of ${featured.media.length} for ${featured.title}`}
                   onClick={() => setPhotoIndex(index)}>
-                  <MediaImg src={item.url} alt="" sizes="(max-width: 440px) 85vw, 340px" minWidth={384} />
+                  <MediaImg src={item.url} alt="" sizes="(max-width: 639px) 85vw, 340px" minWidth={384} />
                   {featured.media.length > 1 && galleryIndex === index && <span>{index + 1} / {featured.media.length}</span>}
                 </button>)}
               </div>

@@ -453,7 +453,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <div className={styles.hero}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
-          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 440px) 100vw, 390px" minWidth={384} />
+          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 639px) 100vw, 390px" minWidth={384} />
           <button type="button" className={styles.heroOpen} aria-label={media.video
             ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })} onClick={() => setPhoto(0)} />
         </> : <div className={styles.coverEmpty} />}
