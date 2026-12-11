@@ -448,7 +448,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           {/* "What's new" (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2): the notes Home showed
               once, to read again. Reading them here also counts as read on Home. */}
           {RELEASE_NOTES.length ? <SettingRow
-            icon={doodle("check-updates")}
+            icon={doodle("whats-new")}
             title={shellCopy(locale, "What's new")}
             sub={shellCopy(locale, "See what changed in recent updates")}
             trailing={chevron}
