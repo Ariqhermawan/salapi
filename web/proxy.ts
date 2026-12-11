@@ -201,7 +201,7 @@ export async function proxy(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, cacheHeaders) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
@@ -221,6 +221,9 @@ export async function proxy(request: NextRequest) {
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );
+        // @supabase/ssr hands these over with every session cookie it writes (Cache-Control: private, no-store, …): a
+        // response carrying one person's tokens must never be kept by a shared cache.
+        Object.entries(cacheHeaders ?? {}).forEach(([key, value]) => response.headers.set(key, value));
       },
     },
   });

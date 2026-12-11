@@ -15,7 +15,7 @@ import { shellCopy } from "@/lib/i18n/app-shell";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
-import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import styles from "./KycTierRevamp.module.css";
 
@@ -69,7 +69,8 @@ export function kycFlowReturnPath(value: string | null): string | null {
 /** Whether this browser holds a signed-in session, read locally with no request. */
 async function hasSession(): Promise<boolean> {
   if (!supabaseConfigured()) return true;
-  try { return Boolean((await createSupabaseBrowser().auth.getSession()).data.session?.user); } catch { return true; }
+  // The auth cookie, not getSession(): that answers null when a refresh merely failed (no network yet), which is no verdict.
+  return hasAuthCookie();
 }
 
 export default function KycTierScreen() {

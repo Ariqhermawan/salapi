@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { T, Btn, Card, Chip, Row } from "@/components/ui/kit";
-import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { ScreenHeader } from "./AccountKit";
 import { limitsCopy } from "@/lib/i18n/limits";
@@ -46,8 +46,9 @@ export default function LimitsScreen() {
   const read = useCallback(async (signal?: AbortSignal) => {
     setView({ kind: "loading" });
     try {
-      // No session on this device: the guest state, without two status calls that can only answer 401.
-      if (supabaseConfigured() && !(await createSupabaseBrowser().auth.getSession()).data.session?.user) {
+      // No session on this device: the guest state, without two status calls that can only answer 401. Read from the
+      // cookie, not getSession(): that answers null when a refresh merely failed, and the server decides those (401 below).
+      if (supabaseConfigured() && !hasAuthCookie()) {
         if (!signal?.aborted) setView({ kind: "guest" });
         return;
       }

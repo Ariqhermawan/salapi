@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CLIENT_ERROR_PATH, MAX_PER_PAGE, SAME_MESSAGE_MS, isNoise, safeUrl } from "@/lib/client-errors";
+import { AUTH_HOLD_EVENT, AUTH_HOLD_MESSAGE, CLIENT_ERROR_PATH, MAX_PER_PAGE, SAME_MESSAGE_MS, isNoise, safeUrl } from "@/lib/client-errors";
 
 /** Sends uncaught errors and unhandled promise rejections on salapi.app to app_error_logs, for the daily digest
  *  (Catatu's digest guide §3a). Only on the production host: local and Preview never dirty the figures. The same
@@ -43,9 +43,16 @@ export default function ErrorReporter({ build }: { build: string }) {
       if (!text || (reason instanceof Error && reason.name === "AbortError")) return;
       report(`Unhandled rejection: ${text}`, reason instanceof Error ? reason.stack : null);
     };
+    // A held signed-in start (lib/supabase/client.ts) is not an error, but the digest should show how often it happens.
+    const onAuthHold = () => report(AUTH_HOLD_MESSAGE, null);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
-    return () => { window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection); };
+    window.addEventListener(AUTH_HOLD_EVENT, onAuthHold);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+      window.removeEventListener(AUTH_HOLD_EVENT, onAuthHold);
+    };
   }, [build]);
   return null;
 }
