@@ -6,6 +6,9 @@ export const CLIENT_ERROR_MAX_BYTES = 8_192;
 /** The same message is sent at most once in this window, and a page sends at most MAX_PER_PAGE in all. */
 export const SAME_MESSAGE_MS = 10_000;
 export const MAX_PER_PAGE = 20;
+/** Sent when a signed-in start is held for lack of a verdict (lib/supabase/client.ts); ErrorReporter logs it once. */
+export const AUTH_HOLD_EVENT = "salapi:auth-hold";
+export const AUTH_HOLD_MESSAGE = "Auth start held: token refresh had no answer, kept signed in";
 
 export type ClientErrorRow = {
   message: string;
