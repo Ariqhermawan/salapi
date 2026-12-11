@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { RELEASE_NOTES, type ReleaseNote } from "../lib/release-notes.ts";
 import { SEEN_KEY, markRead, startSeen, unreadNotes } from "../lib/whats-new.ts";
 import { SHELL_COPY } from "../lib/i18n/app-shell.ts";
@@ -94,6 +94,8 @@ test("wiring: one reader of justUpdated sets the mark, Home hosts the sheet, You
   const you = read("../components/screens/SettingsScreen.tsx");
   assert.match(you, /title=\{c\.checkForUpdates\}[\s\S]*title=\{shellCopy\(locale, "What's new"\)\}/, "the row sits under Check for updates");
   assert.match(you, /onClick=\{\(\) => \{ markRead\(localStore\(\)\); setWhatsNewOpen\(true\); \}\}/);
+  assert.match(you, /icon=\{doodle\("whats-new"\)\}\s*title=\{shellCopy\(locale, "What's new"\)\}/, "its own doodle, not the Check for updates arrows");
+  assert.ok(existsSync(new URL("../public/you-doodles/whats-new.png", import.meta.url)));
   assert.match(you, /notes=\{RELEASE_NOTES\.slice\(0, HISTORY_AT_MOST\)\}/);
   assert.match(read("../../docs/product/plan-v42.md"), /\| What's new sesudah update \|[^\n]*Keputusan owner 11 Des 2026/);
 });
