@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { appLinkTarget, foregroundUpdate, hasUnsavedInput, LONG_HIDE_MS, readGuards, routeChangeUpdate } from "../lib/ui/auto-update.ts";
+import { appLinkTarget, foregroundUpdate, hasUnsavedInput, LONG_HIDE_MS, readGuards, routeChangeUpdate, watchAutoUpdate } from "../lib/ui/auto-update.ts";
+import { appUpdate } from "../lib/app-update.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const safe = { localPreview: false, pendingAction: false, sheetOpen: false };
@@ -98,4 +99,53 @@ test("the shell and the tab bar use the rules; the strip and the update check st
   assert.match(update, /if \(!inFlight\) inFlight = ask\(\)/, "the foreground check shares the watcher's request");
   const rules = read("../lib/ui/auto-update.ts");
   assert.match(rules, /typeof window === "undefined" \|\| isLocalPreview\) return \(\) => \{\};/, "nothing is wired in the local preview");
+});
+
+test("back after a long while: the strip never flashes before the automatic reload, and shows when the app stays", async () => {
+  // Owner report 11 Dec 2026: the old "Update ready" strip showed for about a second right before the reload.
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, document: g.document, fetch: g.fetch, now: Date.now };
+  const session = new Map<string, string>();
+  let reloads = 0, now = 1_000_000, build = "e2e-new-1", sheet = false;
+  const listeners = new Map<string, () => void>();
+  const doc = {
+    visibilityState: "visible", activeElement: null,
+    addEventListener: (type: string, run: () => void) => { listeners.set(type, run); },
+    removeEventListener: () => {},
+    querySelectorAll: (selector: string) => (sheet && selector.includes("role=\"dialog\"") ? [{ getClientRects: () => [1] }] : []),
+  };
+  g.window = {
+    location: { pathname: "/app", search: "", reload: () => { reloads++; } },
+    sessionStorage: { get length() { return session.size; }, key: (i: number) => [...session.keys()][i] ?? null,
+      getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); }, removeItem: (k: string) => { session.delete(k); } },
+  };
+  g.document = doc;
+  g.fetch = async () => ({ ok: true, json: async () => ({ version: "4.2.1 · test", build }) });
+  Date.now = () => now;
+  const comeBack = async () => {
+    doc.visibilityState = "hidden"; listeners.get("visibilitychange")!();
+    now += LONG_HIDE_MS + 1_000;
+    doc.visibilityState = "visible"; listeners.get("visibilitychange")!();
+    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0));
+  };
+  const states: string[] = [];
+  const stop = appUpdate.subscribe(() => states.push(appUpdate.state()));
+  const unwatch = watchAutoUpdate();
+  try {
+    appUpdate.init({ version: "4.2.0 · old", build: "e2e-old" });
+    await comeBack();
+    assert.equal(reloads, 1, "a newer build on Home reloads by itself");
+    assert.ok(!states.includes("ready"), `the strip never showed before that reload: ${states.join(", ")}`);
+
+    // An open sheet keeps the app on this build: then the strip shows, once the decision is made.
+    states.length = 0; build = "e2e-new-2"; sheet = true;
+    await comeBack();
+    assert.equal(reloads, 1, "no reload over an open sheet");
+    assert.equal(appUpdate.state(), "ready");
+    assert.equal(states[0], "hidden", "held while deciding");
+  } finally {
+    stop(); unwatch();
+    Object.assign(g, { window: saved.window, document: saved.document, fetch: saved.fetch });
+    Date.now = saved.now;
+  }
 });
