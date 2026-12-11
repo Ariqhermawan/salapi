@@ -1,0 +1,36 @@
+import type { Locale } from "./i18n/config";
+
+/** What changed, as people using Salapi feel it (owner decision 11 Dec 2026, after Catatu's update popup; plan-v42
+ *  "What's new sesudah update"). Newest first. `id` only ever goes up by one: it is what "already read" remembers,
+ *  never the build or the version. Add an entry only for a change people can notice, in the PR that ships it, in all
+ *  four languages; a deploy with no entry shows no sheet. Testnet stays Testnet: never a simulation written as live. */
+export type ReleaseNote = { id: number; date: string; items: Record<Locale, readonly string[]> };
+
+export const RELEASE_NOTES: readonly ReleaseNote[] = [
+  {
+    id: 1,
+    date: "2026-12-11",
+    items: {
+      en: [
+        "Salapi now fills the whole width of your phone screen.",
+        "Sign out now signs out only this phone or browser. Your other devices stay signed in.",
+        "You can install Salapi from You > Install Salapi and open it from your home screen like an app.",
+      ],
+      tl: [
+        "Sakop na ng Salapi ang buong lapad ng screen ng phone mo.",
+        "Sa Sign out, ang phone o browser na ito lang ang nila-log out. Mananatiling naka-sign in ang iba mong device.",
+        "Puwede mo nang i-install ang Salapi mula sa Ikaw > I-install ang Salapi at buksan ito mula sa home screen na parang app.",
+      ],
+      id: [
+        "Salapi kini memenuhi seluruh lebar layar ponselmu.",
+        "Keluar sekarang hanya berlaku di ponsel atau browser ini. Perangkatmu yang lain tetap masuk.",
+        "Salapi bisa di-install dari Akun > Install Salapi, lalu dibuka dari layar utama seperti aplikasi.",
+      ],
+      vi: [
+        "Salapi giờ hiển thị trọn chiều rộng màn hình điện thoại của bạn.",
+        "Đăng xuất giờ chỉ áp dụng cho điện thoại hoặc trình duyệt này. Các thiết bị khác của bạn vẫn đăng nhập.",
+        "Bạn có thể cài Salapi từ Bạn > Cài đặt Salapi và mở từ màn hình chính như một ứng dụng.",
+      ],
+    },
+  },
+];

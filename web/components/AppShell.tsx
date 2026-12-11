@@ -8,7 +8,9 @@ import { appUpdate, useAppUpdate, type BuildStamp } from "@/lib/app-update";
 import { showToast } from "@/lib/entry-toast";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { isLocalPreview } from "@/lib/local-preview";
+import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
+import { localStore, startSeen } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
 /** Whether the browser has a connection (source `useOnline`). Server render and hydration read online. */
@@ -109,6 +111,9 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
     appUpdate.watch();
     const version = appUpdate.justUpdated();
     if (version) showToast(shellCopy(locale, "Updated to version {version}", { version }));
+    // What's new (components/WhatsNewSheet.tsx) needs to know, once, whether this is someone who used Salapi before: the
+    // start came from an update, or this browser is already signed in. Only the first start on a device sets the mark.
+    startSeen(localStore(), Boolean(version) || hasAuthCookie());
     // The locale only words the one toast read after an update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

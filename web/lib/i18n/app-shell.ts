@@ -36,6 +36,14 @@ export const SHELL_COPY = {
   "If Salapi is already installed, open it from your home screen.": ["Kung naka-install na ang Salapi, buksan ito mula sa home screen.", "Kalau Salapi sudah terpasang, buka dari layar utama.", "Nếu đã cài Salapi, hãy mở từ màn hình chính."],
   "Open in your browser first": ["Buksan muna sa browser", "Buka di browser dulu", "Mở bằng trình duyệt trước"],
   "This page is open inside another app. Tap ⋮ and choose Open in Chrome (or Open in Safari on iPhone), then install from there.": ["Nakabukas ang page na ito sa loob ng ibang app. I-tap ang ⋮ at piliin ang Open in Chrome (o Open in Safari sa iPhone), saka mag-install doon.", "Halaman ini terbuka di dalam aplikasi lain. Ketuk ⋮ lalu pilih Buka di Chrome (atau Buka di Safari di iPhone), lalu install dari sana.", "Trang này đang mở bên trong một ứng dụng khác. Chạm ⋮ rồi chọn Mở bằng Chrome (hoặc Mở bằng Safari trên iPhone), sau đó cài đặt từ đó."],
+  // What's new (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2). The hint names the You tab
+  // as each language's bar does (BottomNav: Ikaw, Akun, Bạn) and the row by its own title.
+  "What's new in Salapi": ["Ano'ng bago sa Salapi", "Yang baru di Salapi", "Có gì mới trong Salapi"],
+  "What's new": ["Ano'ng bago", "Yang baru", "Có gì mới"],
+  "See what changed in recent updates": ["Tingnan ang mga binago sa mga bagong update", "Lihat yang berubah di update terbaru", "Xem những thay đổi trong các bản cập nhật gần đây"],
+  "You can read this again in You > What's new.": ["Mababasa mo ulit ito sa Ikaw > Ano'ng bago.", "Kamu bisa membacanya lagi di Akun > Yang baru.", "Bạn có thể đọc lại trong Bạn > Có gì mới."],
+  "Got it": ["Sige", "Oke, mengerti", "Đã hiểu"],
+  "Close": ["Isara", "Tutup", "Đóng"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type ShellPhrase = keyof typeof SHELL_COPY;
