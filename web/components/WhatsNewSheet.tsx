@@ -1,0 +1,60 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useT } from "@/components/I18nProvider";
+import { BottomSheet } from "@/components/screens/AccountKit";
+import { Btn } from "@/components/ui/kit";
+import { shellCopy } from "@/lib/i18n/app-shell";
+import { isLocalPreview } from "@/lib/local-preview";
+import type { ReleaseNote } from "@/lib/release-notes";
+import { hasAuthCookie } from "@/lib/supabase/client";
+import { readGuards } from "@/lib/ui/auto-update";
+import { WHATS_NEW_DELAY_MS, localStore, markRead, startSeen, unreadNotes } from "@/lib/whats-new";
+import styles from "./WhatsNewSheet.module.css";
+
+const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
+
+/** "What's new in Salapi" (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2): the release
+ *  notes as dated lists, a hint that they stay in You, and one "Got it". Notes render as text, never as HTML. */
+export function WhatsNewSheet({ open, notes, onClose }: { open: boolean; notes: readonly ReleaseNote[]; onClose: () => void }) {
+  const { locale } = useT();
+  const date = new Intl.DateTimeFormat(INTL[locale] ?? "en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return <BottomSheet open={open} onClose={onClose} title={shellCopy(locale, "What's new in Salapi")} closeLabel={shellCopy(locale, "Close")}>
+    <div className={styles.body} data-testid="whats-new">
+      {notes.map(note => <section key={note.id} className={styles.release}>
+        <h3 className={styles.date}>{date.format(new Date(`${note.date}T00:00:00Z`))}</h3>
+        <ul className={styles.items}>
+          {(note.items[locale] ?? note.items.en).map(item => <li key={item}>{item}</li>)}
+        </ul>
+      </section>)}
+      <p className={styles.hint}>{shellCopy(locale, "You can read this again in You > What's new.")}</p>
+    </div>
+    <div className={styles.actions}><Btn onClick={onClose}>{shellCopy(locale, "Got it")}</Btn></div>
+  </BottomSheet>;
+}
+
+/** Opens the sheet once on Home for notes this device has not read, after Home has drawn and only at a safe moment
+ *  (no other sheet, no money action waiting, page in view). The start's mark is set by UpdateStrip, which is the one
+ *  reader of `appUpdate.justUpdated()`. Elsewhere it waits for the next visit to Home. */
+export function WhatsNewOnHome() {
+  const pathname = usePathname();
+  const home = pathname === "/app" || pathname === "/";
+  const [notes, setNotes] = useState<readonly ReleaseNote[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!home || open) return;
+    const timer = window.setTimeout(() => {
+      // The design preview shows it only when asked (`/app?whats-new=show`), so screenshots stay the source's.
+      if (isLocalPreview && !new URLSearchParams(window.location.search).has("whats-new")) return;
+      // UpdateStrip normally set the mark already; if its boundary hydrated later, a signed-in browser still counts as returning.
+      const fresh = unreadNotes(startSeen(localStore(), hasAuthCookie()));
+      const guards = readGuards(document, window.sessionStorage, false);
+      if (!fresh.length || document.visibilityState !== "visible" || guards.sheetOpen || guards.pendingAction) return;
+      setNotes(fresh);
+      setOpen(true);
+    }, WHATS_NEW_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [home, open]);
+  return <WhatsNewSheet open={open} notes={notes} onClose={() => { markRead(localStore()); setOpen(false); }} />;
+}

@@ -39,6 +39,9 @@ import { useAccountCounts } from "./useAccountCounts";
 import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
+import { WhatsNewSheet } from "@/components/WhatsNewSheet";
+import { RELEASE_NOTES } from "@/lib/release-notes";
+import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import styles from "./SettingsRevamp.module.css";
 
 /** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
@@ -148,6 +151,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const [photoOpen, setPhotoOpen] = useState(false);
   const install = useInstallState();
   const [installSteps, setInstallSteps] = useState<InstallHelp | null>(null);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const signOutInFlight = useRef(false);
   const photo = useAccountPhoto(() => signOutInFlight.current);
   // From You's one read (youOverview), shown only for the account the photo read verified too.
@@ -441,6 +445,15 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
               });
             }}
           />
+          {/* "What's new" (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2): the notes Home showed
+              once, to read again. Reading them here also counts as read on Home. */}
+          {RELEASE_NOTES.length ? <SettingRow
+            icon={doodle("check-updates")}
+            title={shellCopy(locale, "What's new")}
+            sub={shellCopy(locale, "See what changed in recent updates")}
+            trailing={chevron}
+            onClick={() => { markRead(localStore()); setWhatsNewOpen(true); }}
+          /> : null}
         </div>
       </section>
 
@@ -579,6 +592,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           <Btn kind="secondary" onClick={() => setInstallSteps(null)}>{shellCopy(locale, "Done")}</Btn>
         </div>
       </BottomSheet>
+      <WhatsNewSheet open={whatsNewOpen} notes={RELEASE_NOTES.slice(0, HISTORY_AT_MOST)} onClose={() => setWhatsNewOpen(false)} />
       <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
         <div className={styles.signOutActions}>
           <button type="button" className={styles.signOutConfirm} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>

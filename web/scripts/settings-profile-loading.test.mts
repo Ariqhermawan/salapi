@@ -102,6 +102,9 @@ function loadScreen({
       if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
+      if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
+      if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
+      if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };

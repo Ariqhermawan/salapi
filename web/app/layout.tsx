@@ -28,6 +28,7 @@ import ThemeController from "@/components/ThemeController";
 import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui/theme";
 import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
 import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
+import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
 import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
@@ -155,6 +156,7 @@ export default async function RootLayout({
                   <SuccessFeedback />
                   <BottomNav />
                   <Suspense fallback={null}><UpdateStrip stamp={{ version: appVersion(), build: appBuild() }} /></Suspense>
+                  <WhatsNewOnHome />
                   <OfflineOverlay />
                   <div id="phone-layer" className="pointer-events-none absolute inset-0 z-[100]" />
                   <div className="sl-preview-home-indicator" aria-hidden="true" />
