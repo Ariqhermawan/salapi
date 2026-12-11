@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { THEME_COLOR } from "@/lib/ui/theme";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -10,7 +11,9 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     orientation: "portrait",
     background_color: "#0b1020",
-    theme_color: "#1d4ed8",
+    // Android paints the installed app's navigation bar with this; pages set the status bar per theme (app/layout.tsx).
+    // One colour only, so Light's canvas (owner, 11 Dec 2026): in Dark the bar stays light under the app.
+    theme_color: THEME_COLOR.light,
     categories: ["finance"],
     icons: [
       // PNG raster icons first — most Android launchers prefer these over
