@@ -35,7 +35,7 @@
 .hint,.localNote { margin:10px 4px 0; color:#727984; font-size:12px; line-height:17px; }
 .localNote { color:#606873; font-size:11px; }
 .backdrop { position:fixed; z-index:90; inset:0; display:flex; align-items:flex-end; justify-content:center; background:#08101d70; pointer-events:auto; }
-.sheet { display:grid; gap:12px; width:100%; max-width:390px; max-height:min(90dvh,720px); overflow:auto; padding:18px 20px max(22px,env(safe-area-inset-bottom,0px)); border:1px solid #e5e7eb; border-radius:24px 24px 0 0; background:var(--sl-surface,#fff); color:var(--sl-ink,#171717); box-shadow:0 -8px 28px #07152d30; }
+.sheet { display:grid; gap:12px; width:100%; max-height:min(90dvh,720px); overflow:auto; padding:18px 20px max(22px,env(safe-area-inset-bottom,0px)); border:1px solid #e5e7eb; border-radius:24px 24px 0 0; background:var(--sl-surface,#fff); color:var(--sl-ink,#171717); box-shadow:0 -8px 28px #07152d30; }
 .sheet > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .sheet > header h2 { margin:0; font-size:18px; font-weight:600; line-height:24px; }
 .sheet > header button { display:grid; width:36px; height:36px; place-items:center; border:0; border-radius:50%; background:#f1f2f5; color:#555d68; }

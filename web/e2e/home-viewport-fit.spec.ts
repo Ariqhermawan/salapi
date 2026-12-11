@@ -8,9 +8,12 @@ const viewports = [
   { width: 320, height: 640 },
   { width: 320, height: 740 },
   { width: 360, height: 640 },
+  { width: 360, height: 800 },
   { width: 375, height: 812 },
   { width: 390, height: 844 },
+  { width: 412, height: 915 },
   { width: 430, height: 932 },
+  { width: 468, height: 1040 },
   { width: 1280, height: 800 },
   { width: 1440, height: 950 },
 ];
@@ -52,6 +55,8 @@ for (const viewport of viewports) {
       };
     });
     expect(geometry.frameWidth).toBeGreaterThan(0);
+    // A phone upright (under 640 px) gets the whole width, as in the source; a wider touch screen keeps the 390 px column.
+    expect(geometry.frameWidth).toBe(viewport.width < 640 ? viewport.width : 390);
     expect(geometry.frameLeft).toBeGreaterThanOrEqual(-1);
     expect(geometry.frameRight).toBeLessThanOrEqual(viewport.width + 1);
     expect(geometry.mainContentWidth).toBeLessThanOrEqual(geometry.mainWidth + 1);

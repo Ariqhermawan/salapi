@@ -121,7 +121,7 @@
 .proofPhotos { display:flex; gap:8px; overflow-x:auto; margin-top:4px; }
 .proofPhotos img { flex:none; width:88px; height:88px; border-radius:12px; object-fit:cover; }
 .proofInfoBackdrop { position:fixed; z-index:110; inset:0; display:flex; align-items:flex-end; justify-content:center; background:#10182870; }
-.proofInfoSheet { width:100%; max-width:390px; padding:9px 20px max(22px, env(safe-area-inset-bottom, 0px)); border-radius:22px 22px 0 0; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 -12px 40px #10182824; }
+.proofInfoSheet { width:100%; padding:9px 20px max(22px, env(safe-area-inset-bottom, 0px)); border-radius:22px 22px 0 0; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 -12px 40px #10182824; }
 .proofInfoHandle { width:36px; height:4px; margin:0 auto 15px; border-radius:999px; background:#b9bdc6; }
 .proofInfoSheet header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .proofInfoSheet h2 { margin:0; font-size:18px; line-height:26px; }
@@ -160,7 +160,7 @@
 .missing h1 { margin: 0; font-size: 20px; }
 .missing a { color: var(--sl-primary); }
 .reportBackdrop { position:fixed; z-index:110; inset:0; display:flex; align-items:flex-end; justify-content:center; background:#10182870; }
-.reportSheet { width:100%; max-width:390px; max-height:90%; display:grid; gap:10px; overflow-y:auto; padding:9px 20px calc(env(safe-area-inset-bottom,0px) + 22px); border:1px solid var(--sl-line); border-radius:24px 24px 0 0; background:var(--sl-surface); box-shadow:0 -10px 36px #0002; }
+.reportSheet { width:100%; max-height:90%; display:grid; gap:10px; overflow-y:auto; padding:9px 20px calc(env(safe-area-inset-bottom,0px) + 22px); border:1px solid var(--sl-line); border-radius:24px 24px 0 0; background:var(--sl-surface); box-shadow:0 -10px 36px #0002; }
 .reportHandle { width:38px; height:4px; margin:0 auto 3px; border-radius:99px; background:#d6d9df; }
 .reportSheet header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .reportSheet h2 { margin:0; font-size:18px; font-weight:680; }

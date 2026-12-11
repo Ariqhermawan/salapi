@@ -592,6 +592,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
   .sl-preview-device { position:relative; border-radius:0; background:var(--sl-canvas); }
   .sl-app-frame-preview { position:relative; width:100%; height:100%; max-width:390px; border-radius:0; box-shadow:none; }
 }
+/* Under 640 px wide (a phone upright) the app is as wide as the screen, at its own size, as in the source (`.phone`
+   fills the window below 640). Owner, 11 Dec 2026: a 468 px phone showed a 390 px column with bands either side.
+   From 640 px a touch screen (a tablet, a phone on its side) keeps the 390 px column above. */
+@media(max-width:639px) { .sl-app-frame-preview { max-width:none; } }
 @media(prefers-reduced-motion:reduce) { .sl-main { scroll-behavior:auto; } }
 /* A bottom sheet drawn as a modal <dialog> (Send's Review, the organizer's Total raised, a receipt) or as a fixed
    layer (.sl-sheet-modal, its card the one child): the source BottomSheet motion, up in 300 ms and down in 200 ms
