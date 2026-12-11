@@ -14,6 +14,9 @@ const viewports = [
   { width: 412, height: 915 },
   { width: 430, height: 932 },
   { width: 468, height: 1040 },
+  { width: 768, height: 1024 },
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
   { width: 1280, height: 800 },
   { width: 1440, height: 950 },
 ];
@@ -55,8 +58,9 @@ for (const viewport of viewports) {
       };
     });
     expect(geometry.frameWidth).toBeGreaterThan(0);
-    // A phone upright (under 640 px) gets the whole width, as in the source; a wider touch screen keeps the 390 px column.
-    expect(geometry.frameWidth).toBe(viewport.width < 640 ? viewport.width : 390);
+    // The project runs as a touch screen (playwright.config): a phone upright fills the width as in the source, and a
+    // tablet or any wider touch screen fills it too by owner decision (11 Dec 2026, iPad).
+    expect(geometry.frameWidth).toBe(viewport.width);
     expect(geometry.frameLeft).toBeGreaterThanOrEqual(-1);
     expect(geometry.frameRight).toBeLessThanOrEqual(viewport.width + 1);
     expect(geometry.mainContentWidth).toBeLessThanOrEqual(geometry.mainWidth + 1);

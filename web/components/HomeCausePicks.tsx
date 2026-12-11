@@ -131,7 +131,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
             {/* The first tile spans the row, the others half of it (the frame is the phone's width below 640 px, else 390 px). */}
             <MediaImg className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined}
-              sizes={index === 0 ? "(max-width: 639px) 100vw, 390px" : "(max-width: 639px) 50vw, 195px"} minWidth={256} />
+              sizes={index === 0 ? "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" : "(max-width: 639px) 50vw, (pointer: coarse) 50vw, 195px"} minWidth={256} />
             <span className={styles.shade} aria-hidden="true" />
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>

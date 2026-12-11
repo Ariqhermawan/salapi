@@ -579,7 +579,7 @@ export default function VaultsScreen() {
             const shortCreator = `${creator.slice(0, 6)}…${creator.slice(-6)}`;
             return <article key={campaign.id} className={styles.campaignVault} aria-labelledby={`vault-campaign-${campaign.id}`}>
               <header className={styles.campaignHero} data-has-photo={Boolean(coverSrc)}>
-                {coverSrc ? <Image src={coverSrc} alt="" fill sizes="(max-width: 639px) 100vw, 460px" className={styles.campaignCover} /> : null}
+                {coverSrc ? <Image src={coverSrc} alt="" fill sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 460px" className={styles.campaignCover} /> : null}
                 <div className={styles.campaignHeroContent}>
                   <div className={styles.campaignHeroTop}>
                     <span className={styles.campaignNumber}>{cardCopy.campaign} #{campaign.id}</span>
