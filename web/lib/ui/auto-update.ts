@@ -141,15 +141,16 @@ export function watchAutoUpdate(): () => void {
     const hiddenMs = hiddenAt === null ? 0 : Date.now() - hiddenAt;
     hiddenAt = null;
     if (hiddenMs < LONG_HIDE_MS) return;
+    // The strip waits for the decision, so it never flashes for the moment before a reload; it shows if the app stays.
+    appUpdate.hold(true);
     // Shares the watcher's own check on coming back (one request).
     void appUpdate.check().then(() => {
-      if (document.visibilityState !== "visible") return;
-      const decision = foregroundUpdate({
+      const reload = document.visibilityState === "visible" && foregroundUpdate({
         ...readGuards(document, storage()), ready: appUpdate.autoReady(), hiddenMs,
         path: window.location.pathname, search: new URLSearchParams(window.location.search), unsavedInput: hasUnsavedInput(document),
-      });
-      if (decision === "reload") appUpdate.autoApply();
-    });
+      }) === "reload";
+      if (reload) appUpdate.autoApply(); else appUpdate.hold(false);
+    }).catch(() => appUpdate.hold(false));
   };
   document.addEventListener("click", onClick, true);
   document.addEventListener("visibilitychange", onVisibility);
