@@ -942,9 +942,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const signInRequired = live && sessionReady && !ownerId;
   // While the session is read, the (disabled) action says so in its own fixed-height bar.
   const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
+  // The account's started draft is offered while the new form is still empty, so nothing typed here is left behind.
+  const offerShown = !!unfinished && step === 1 && !title.trim() && !story.trim();
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
-  return <div className={`${styles.screen} roomDoodleParityGuard sl-stagger`}>
+  // Step 1 is one page (owner decision 8, 10 Dec 2026; data-one-page, app/globals.css); steps 2 to 5 scroll.
+  return <div className={`${styles.screen} roomDoodleParityGuard sl-stagger`} data-one-page={step === 1 ? "" : undefined}>
     {/* The title bar and the step bar float together over the page, with the app's blur behind them once it has
         scrolled (owner decision 9 Dec 2026: the source floats the title bar only, so the step bar scrolled away). */}
     <div className={styles.top} data-top-bar="" data-scrolled={scrolled}>
@@ -954,7 +957,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         {/* The account's started draft, offered in the title bar's own row so the form never moves or scrolls when it
             arrives (owner decision 8, 10 Dec 2026). A full load: Create reads its draft once, when it opens. Shown only
             while the new form is still empty, so nothing typed here is left behind. */}
-        {unfinished && step === 1 && !title.trim() && !story.trim() && <button type="button" className={styles.draftButton}
+        {offerShown && <button type="button" className={styles.draftButton}
           aria-label={unfinished.title ? `${c("Continue draft")}: ${unfinished.title}` : c("Continue draft")}
           title={unfinished.title ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.")}
           onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue draft")}</button>}
@@ -980,7 +983,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       {live && liveError && !signInRequired && <p className={styles.error} role="alert">{causeOrganizerText(locale, liveError)}</p>}
       {/* Read out here; shown on the Continue button, so the form does not move up when the wallet is ready (owner's
           recording, 10 Dec 2026: the card jumped by this line's height). */}
-      {connectingLabel && <p className={styles.srOnly} role="status">{connectingLabel}</p>}
+      {/* One polite status line, there from the first paint so a change in it is read out: the connecting wallet, then
+          the started draft on offer (the old card was a status; the header button alone said nothing). */}
+      <p className={styles.srOnly} role="status">{connectingLabel ?? (offerShown && unfinished ? unfinished.title
+        ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.") : "")}</p>
 
       <div key={step} className={styles.stepBody} data-enter={enter}>
       {step === 1 && <section className={styles.card} data-step="1">

@@ -435,22 +435,35 @@
 .sessionNotice button:active { transform:scale(.96); }
 /* "Continue draft": a text button at the right of the 48 px title row, so the offer adds no height (owner decision 8,
    10 Dec 2026). It keeps a 44 px target and takes at most 42% of the row, wrapping to two 18 px lines in a long
-   language; the screen title then gives way with an ellipsis rather than wrap and grow the row. */
+   language. The screen title beside it wraps to two 24 px lines rather than end in an ellipsis ("Gumawa ng
+   fundraiser" and "Buat galang dana" were cut on a 360 to 390 px phone): two lines fill the same 48 px row. */
 .draftButton { flex:0 0 auto; max-width:42%; min-height:44px; margin-left:auto; padding:0 4px 0 8px; border:0; border-radius:12px; background:transparent; color:var(--sl-primary-ink); font:500 15px/18px var(--font-geist-sans),system-ui,sans-serif; text-align:right; overflow-wrap:anywhere; transition:scale 150ms ease-out; }
 .draftButton:active { scale:.96; }
 .draftButton:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
-.header:has(.draftButton) h1 { flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.header:has(.draftButton) h1 { flex:1 1 auto; line-height:24px; text-wrap:balance; }
 @media (prefers-reduced-motion:reduce) { .draftButton { transition:none; } }
-/* Step 1 is one page (owner decision 8, 10 Dec 2026): at source sizes it needs 780 px. On a shorter phone (360x640) the
-   story box and the gaps give way first, as Home's short tier does (PR #317); text keeps its size and nothing is
-   clipped, so enlarged text still scrolls. Powered by then ends 12 px above Continue (its top is 76 px up). */
+/* Step 1 is one page (owner decision 8, 10 Dec 2026; data-one-page, app/globals.css): it keeps only its bar's room at
+   the end, so Powered by ends 12 px above Continue (its top is 76 px up); the source's 112 px made Tagalog scroll 8 px
+   on a 360x800 phone. At source sizes it needs 780 px. On a shorter phone the story box and the gaps give way first,
+   as Home's short tier does (PR #317); text keeps its size and nothing is clipped, so enlarged text still scrolls. */
+.screen:has(.card[data-step="1"]) { padding-bottom:88px; }
 @media (max-height:779px) {
-  .screen:has(.card[data-step="1"]) { padding-bottom:88px; }
   .card[data-step="1"] { padding-block:16px; }
   .card[data-step="1"] > h1 { margin-bottom:8px; }
   .card[data-step="1"] > label:not(h1 + label) { margin-top:10px; }
   .card[data-step="1"] > textarea { height:68px; min-height:68px; }
   .powered { margin-top:8px; }
+}
+/* Android Chrome at 360x640: in Tagalog, Indonesian and Vietnamese the card's title takes two lines, and in Tagalog
+   the story's hint too (they scrolled 32 to 52 px), so the gaps tighten once more and the story box keeps two lines. */
+@media (max-height:700px) {
+  .screen:has(.card[data-step="1"]) { padding-top:8px; }
+  .screen:has(.card[data-step="1"]) .header { margin-bottom:8px; }
+  .screen:has(.card[data-step="1"]) .progress { margin-bottom:8px; }
+  .card[data-step="1"] { margin-bottom:8px; padding-block:12px; }
+  .card[data-step="1"] > label:not(h1 + label) { margin-top:8px; }
+  .card[data-step="1"] > .fieldHint { margin-top:4px; }
+  .card[data-step="1"] > textarea { height:56px; min-height:56px; }
 }
 
 /* Small tap targets get a 44px hit area without moving the layout (source sizes kept). */

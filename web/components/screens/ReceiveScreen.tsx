@@ -273,7 +273,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
 
   const lower = identity.address?.toLowerCase() ?? "";
   return (
-    <div className={kit.screen} data-receive-screen="true">
+    <div className={kit.screen} data-receive-screen="true" data-one-page="">
       <WalletHeader title={t("receive.title")} backLabel={m("Back")} onBack={goBack} />
       <div className={kit.shortBody}>
         <Card center>

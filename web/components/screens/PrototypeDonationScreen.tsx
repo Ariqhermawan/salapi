@@ -116,7 +116,7 @@ export default function PrototypeDonationScreen({ id, step, amount: initialAmoun
   };
 
   return <>
-    <div className={`${styles.screen} ${step === "review" ? styles.review : ""}`}>
+    <div className={`${styles.screen} ${step === "review" ? styles.review : ""}`} data-one-page={step === "amount" ? "" : undefined}>
       {step !== "success" && <header className={styles.header}>
         <Link href={step === "review" ? `/donate/${id}?amount=${encodeURIComponent(amount)}` : `/cause/${id}`} aria-label="Back"><ArrowLeft size={20} /></Link>
         <div className={styles.headerText}><h1>{step === "review" ? "Review preview" : "Preview donation"}</h1>{step === "review" ? <p>{cause.title.split(" - ")[0]}</p> : null}</div>

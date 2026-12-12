@@ -6,6 +6,11 @@
 .codePanel h2 { margin-top: 16px; }
 .qr { width: min(100%, 232px); margin-inline: auto; overflow: hidden; border-radius: 16px; background: #fff; }
 .qr svg { display: block; width: 100%; height: auto; }
+/* Receive is one page (data-one-page, app/globals.css). The code is the tallest part, so on a shorter phone it is drawn
+   smaller, whole and still easy to scan (37 modules: over 4 px each at 160 px), rather than let the screen scroll: at 232 px
+   a signed-in Receive scrolled 31 px at 360x800 and 28 px in Tagalog in the landing page's phone (393x803). */
+@media (max-height: 820px) { .qr { width: min(100%, 192px); } }
+@media (max-height: 700px) { .qr { width: min(100%, 160px); } .segmented { margin-bottom: 12px; } .codePanel h2 { margin-top: 8px; } }
 .memoEmpty { min-height: 120px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .rows { margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 12px; background: var(--sl-well); text-align: left; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

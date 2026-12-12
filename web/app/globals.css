@@ -424,6 +424,16 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    that fits does not scroll. `:where` keeps this as weak as `.sl-main`, so a screen's own override still wins. */
 .sl-main { padding-bottom:env(safe-area-inset-bottom,0px); }
 :where(.sl-app-frame:has(> .sl-tabbar, [data-dock])) > .sl-main { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
+/* One page (owner decision 10 Dec 2026, docs/product/plan-v42.md "Motion dan layar tampil utuh"): a screen the source
+   designs to fit the phone marks its root `data-one-page` and never scrolls; e2e/one-page-screens.spec.ts holds every
+   marked screen to that at the phone sizes, with nothing under its pinned bar. The screen fills the scroller as a
+   column, and a part marked `data-give` (a drawing, free space) adds no height of its own: it takes only the room left,
+   up to its own max-height, so on a short phone it gives way first, down to nothing, before any text or control. No
+   zoom and no overflow:hidden: where the text and controls alone are taller (enlarged text, the keyboard up), the
+   screen scrolls with its end room rather than clip a field. */
+.sl-main:has(> .sl-route > [data-one-page]) > .sl-route { display:flex; flex-direction:column; min-height:100%; }
+.sl-main > .sl-route > [data-one-page] { flex:1 0 auto; }
+.sl-main [data-give] { flex:1 1 0; min-height:0; }
 /* The wave mesh behind every screen, top to bottom, Home included (owner, 10 Dec 2026; the source's ariq-review.css
    `.phone::before` drew a 320 px band on every screen but Home). Drawn once, here, behind the content. The frame does
    not scroll, so the mesh stays put while a screen scrolls over it (no background-attachment:fixed). The top is the

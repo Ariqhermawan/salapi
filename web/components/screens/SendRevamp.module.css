@@ -369,6 +369,15 @@
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
 .formNote { margin:4px 4px 0; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
+/* The form is one page (data-one-page, app/globals.css; its end keeps only the Review bar's room, WalletKit). On a short
+   phone (Android Chrome at 360x640) the cards' padding and the gaps give way, as on Create's step 1; the text keeps
+   its size. */
+@media (max-height:700px) {
+  .screen[data-one-page] .liveComposer { gap:8px; }
+  .screen[data-one-page] .liveComposer > section { padding:12px 16px; }
+  .screen[data-one-page] .formNote { margin-top:0; }
+  .screen[data-one-page] .listBlock { margin-top:8px; }
+}
 .receiptNote { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails > summary { color:var(--sl-ink); font-weight:500; }

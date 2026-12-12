@@ -1,0 +1,154 @@
+import { test, expect, type FrameLocator, type Page } from "@playwright/test";
+import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
+import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
+import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
+
+// A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
+// tampil utuh", 10 Dec 2026). Such a screen marks its root `data-one-page`, and its drawings give way first
+// (`data-give`, app/globals.css). Here every marked screen, in English and in Tagalog (the longest of the app's
+// languages), must not scroll #app-content, and its last painted box must end at least 8 px above its pinned bar (the
+// tab bar, a wallet screen's bar on the phone layer, Create's or Donate's bar in the app frame) or above the scroller's
+// end when it has none. Drawings under the bar (aria-hidden or data-give) fade there by design and do not count.
+
+type Scope = Page | FrameLocator;
+type Route = { path: string; signedInCreate?: boolean };
+
+// The screens the CI server can draw (no Supabase: guest and E2E harness states) in their one-page state. A signed-in
+// Receive (its code and address) needs a session and is measured in local preview instead (the PR's notes).
+const ROUTES: Route[] = [
+  { path: "/create", signedInCreate: true },
+  { path: "/send" },
+  { path: "/receive" },
+  { path: "/withdraw" },
+  { path: "/topup" },
+  { path: "/you/invite" },
+  { path: "/notifications" },
+  { path: "/signin?next=%2Fcreate" },
+  { path: "/donate/v2-90001" },
+];
+const LOCALES: Locale[] = ["en", "tl"];
+// An iPhone 15, a Pixel 7, a common 360 px Android phone, and Android Chrome with its bars on a 360x640 phone.
+const PHONES = [{ width: 390, height: 844 }, { width: 412, height: 915 }, { width: 360, height: 800 }, { width: 360, height: 640 }];
+// The landing's phone page in a narrow computer window: the app frame is the window less the landing's 48 px bar.
+const LANDING = [{ width: 393, height: 851 }, { width: 412, height: 859 }];
+const BARS = ".sl-tabbar, #phone-layer > *, .sl-app-frame > [class*='cta'], .sl-app-frame > [class*='Cta']";
+const MIN_ROOM = 8;
+
+/** "ok" when the routed screen is marked one page, does not scroll and ends clear of its bar; else the measurement. */
+async function onePage(scope: Scope): Promise<string> {
+  return scope.locator("#app-content").evaluate((main, { bars, minRoom }) => {
+    const screen = main.querySelector<HTMLElement>(":scope > .sl-route > [data-one-page]");
+    if (!screen) return "no [data-one-page] screen";
+    const box = main.getBoundingClientRect();
+    const contentEnd = box.bottom - parseFloat(getComputedStyle(main).paddingBottom);
+    const drawn = [...document.querySelectorAll<HTMLElement>(bars)].filter(bar => {
+      const rect = bar.getBoundingClientRect();
+      return rect.height > 20 && rect.top < box.bottom && getComputedStyle(bar).visibility !== "hidden";
+    });
+    const edge = drawn.length ? Math.min(...drawn.map(bar => bar.getBoundingClientRect().top)) : box.bottom;
+    let last = box.top, who = "";
+    for (const element of screen.querySelectorAll<HTMLElement>("*")) {
+      if (element.closest("svg") && element.tagName.toLowerCase() !== "svg") continue;
+      if (element.closest('[aria-hidden="true"], [data-give]')) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 1 || rect.height <= 1) continue;
+      const css = getComputedStyle(element);
+      if (css.visibility === "hidden" || css.position === "fixed" || css.opacity === "0") continue;
+      let paints = /^(img|svg|input|textarea|button|select|video|canvas)$/i.test(element.tagName)
+        || [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      // A card counts whole; the screen's own wrappers, which run to its end, do not.
+      if (!paints && rect.bottom < contentEnd - 1)
+        paints = !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(css.backgroundColor) || css.backgroundImage !== "none"
+          || css.boxShadow !== "none" || (parseFloat(css.borderBottomWidth) > 0 && css.borderBottomStyle !== "none");
+      if (paints && rect.bottom > last) { last = rect.bottom; who = `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 30)}"`; }
+    }
+    const overflow = main.scrollHeight - main.clientHeight, room = Math.round(edge - last);
+    return overflow <= 0 && room >= minRoom ? "ok" : JSON.stringify({ overflow, room, last: who });
+  }, { bars: BARS, minRoom: MIN_ROOM });
+}
+
+/** Opens a screen and waits for it to settle: its data read (a guest's state, Create's session), fonts in. */
+async function open(page: Page, scope: Scope, route: Route, locale: Locale, landing: boolean) {
+  if (landing) {
+    // A new hash alone would keep the landing and the previous screen in its phone: load the landing afresh.
+    await page.goto("about:blank");
+    await page.goto(`/landing?view=app#${route.path}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  } else await page.goto(route.path, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const pathname = new URL(route.path, "http://localhost").pathname;
+  await expect.poll(() => scope.locator("body").evaluate(() => location.pathname).catch(() => ""), { timeout: 30_000 }).toBe(pathname);
+  await expect(scope.locator("#app-content [data-one-page]"), route.path).toBeVisible({ timeout: 30_000 });
+  if (route.signedInCreate) {
+    const connecting = causeOrganizerCopy(locale)("Connecting your Salapi wallet…");
+    await expect(scope.locator(createCta).getByRole("button", { name: connecting })).toHaveCount(0, { timeout: 20_000 });
+    // The screen is drawn in the language under test (the landing sets the app's language from its own).
+    await expect(scope.locator("#app-content header h1")).toHaveText(causeOrganizerCopy(locale)("Create cause"));
+    await expect(scope.locator('#app-content [role="alert"]'), "signed in, Create shows no notice").toHaveCount(0);
+  }
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+  await expect.poll(() => scope.locator("body").evaluate(async () => { await document.fonts.ready; return true; }).catch(() => false)).toBe(true);
+}
+
+for (const locale of LOCALES) {
+  for (const size of PHONES) {
+    test(`one-page screens do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+      await signedInCreate(page);
+      for (const route of ROUTES) {
+        await open(page, page, route, locale, false);
+        await expect.poll(() => onePage(page), { message: `${locale} ${route.path}`, timeout: 10_000 }).toBe("ok");
+      }
+    });
+  }
+
+  test.describe(`the landing's phone page in ${locale}`, () => {
+    // The phone page is for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
+    test.use({ isMobile: false, hasTouch: false });
+    for (const size of LANDING) {
+      test(`one-page screens do not scroll in the landing's ${size.width}x${size.height} phone page`, async ({ page, baseURL }) => {
+        await page.setViewportSize(size);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+        // The landing keeps the app in its own language (public/landing/landing.js), saved here or read from the browser.
+        await page.addInitScript(language => localStorage.setItem("salapi-lp-language", language), locale);
+        await signedInCreate(page);
+        const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
+        for (const route of ROUTES) {
+          await open(page, app, route, locale, true);
+          expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(size.height - 48);
+          await expect.poll(() => onePage(app), { message: `${locale} ${route.path}`, timeout: 10_000 }).toBe("ok");
+        }
+      });
+    }
+  });
+}
+
+// Create's step 1 with a started draft to continue: the offer is a button in the 48 px title row, so it adds no height
+// (owner decision 8, 10 Dec 2026); the title beside it wraps rather than end in an ellipsis; a polite status reads the
+// offer out; and it opens the draft's own step 1.
+for (const locale of LOCALES) {
+  for (const size of PHONES) {
+    test(`Create step 1 with a draft to continue is one page at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+      await signedInCreate(page, UNFINISHED);
+      await open(page, page, ROUTES[0], locale, false);
+      const c = causeOrganizerCopy(locale);
+      const header = page.locator("#app-content header");
+      const offer = header.getByRole("button", { name: `${c("Continue draft")}: ${UNFINISHED.title}`, exact: true });
+      await expect(offer).toBeVisible();
+      await expect.poll(() => onePage(page), { message: `${locale} /create with a draft` }).toBe("ok");
+      expect(await header.evaluate(row => row.getBoundingClientRect().height), "the offer adds no height").toBe(48);
+      expect((await offer.boundingBox())!.height, "a 44 px target").toBeGreaterThanOrEqual(44);
+      const title = header.getByRole("heading", { level: 1 });
+      expect(await title.evaluate(h1 => h1.scrollWidth <= h1.clientWidth && getComputedStyle(h1).textOverflow !== "ellipsis"),
+        "the screen title is whole beside the offer").toBe(true);
+      await expect(page.getByRole("status").filter({ hasText: UNFINISHED.title })).toHaveText(
+        c("You have an unfinished cause, “{title}”.", { title: UNFINISHED.title }));
+      await offer.click();
+      await page.waitForURL(`**/create?draft=${UNFINISHED.draftId}&step=1`);
+    });
+  }
+}

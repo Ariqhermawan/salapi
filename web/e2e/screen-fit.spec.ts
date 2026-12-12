@@ -1,4 +1,5 @@
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
+import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 
 // The app scrolls in one place, #app-content. Scrolling it to the end must never reveal empty room past the screen's
 // own end space: a screen that fits does not scroll, and a long one stops with its last line just above its pinned bar.
@@ -58,34 +59,12 @@ async function noSpareRoom(scope: Scope, bar?: string) {
   return end.overflow <= 0 || end.room <= END_ROOM ? "ok" : JSON.stringify(end);
 }
 
-const createCta = ".sl-app-frame > [class*='cta']";
 const stellar = '#app-content [data-brand-attribution="stellar"]';
 
 /** Create has settled: its session read is done, so any notice it shows is on screen before it is measured. */
 async function createSettled(scope: Scope) {
   await expect(scope.locator(createCta).getByRole("button", { name: /^(Continue|Save)$/ })).toBeVisible({ timeout: 20_000 });
   await expect(scope.getByText("Connecting your Salapi wallet…")).toHaveCount(0, { timeout: 20_000 });
-}
-
-type Unfinished = { draftId: string; title: string };
-const UNFINISHED: Unfinished = { draftId: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b", title: "Rice and school fees for Nek Ijah's grandchildren in Bandung" };
-
-/**
- * Create reads the session, its empty draft and the account's started draft in one Server Action. The CI server has no
- * Supabase, so that action answers that the wallet could not be verified. To measure what a signed-in organizer sees,
- * the action's result (row 1 of its flight response) is replaced with an open empty form, with or without a started
- * draft to offer.
- */
-async function signedInCreate(page: Page, unfinished: Unfinished | null = null, hold?: Promise<void>) {
-  await page.route(url => url.pathname === "/create", async route => {
-    const request = route.request();
-    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
-    await hold;
-    const response = await route.fetch();
-    const result = { session: { ok: true, ownerId: "e2e-owner", walletAddress: "GAOSAZ6EU2JPRNIEU4J24J4EDYVJ5RCS4QRQVE4TEUW4AUEUFMQW45AX",
-      username: "e2e_organizer" }, latest: { ok: true, draft: null }, created: { ok: true, draftId: "e2e-empty-draft" }, unfinished };
-    await route.fulfill({ response, body: (await response.text()).replace(/^1:\{"session":.*$/m, `1:${JSON.stringify(result)}`) });
-  });
 }
 
 /**
@@ -112,12 +91,9 @@ async function expectDraftOffer(scope: Scope) {
   expect((await offer.boundingBox())!.height, "a 44 px target").toBeGreaterThanOrEqual(44);
 }
 
+// The screens marked one page (Create step 1, Sign in, Notifications and the rest) are held to it, at these sizes and
+// more, by e2e/one-page-screens.spec.ts. A guest's Activity is short but not one page (with data it is a list).
 const shortScreens: { path: string; ready: (page: Page) => ReturnType<Page["getByRole"]>; tabBar: boolean }[] = [
-  // Create step 1: title, story, category and "Powered by" fit above Continue.
-  { path: "/create", ready: page => page.getByRole("heading", { name: "Create cause", exact: true }), tabBar: false },
-  // Where a guest lands from Create, Send, Receive and the other signed-in screens.
-  { path: "/signin?next=%2Fcreate", ready: page => page.getByRole("heading", { name: "Sign in", exact: true }), tabBar: false },
-  { path: "/notifications", ready: page => page.getByRole("heading", { name: "Notifications", exact: true }), tabBar: true },
   { path: "/activity", ready: page => page.getByRole("heading", { name: "Activity", exact: true }), tabBar: true },
 ];
 
@@ -125,41 +101,16 @@ for (const size of sizes) {
   test(`screens that fit the phone do not scroll at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await signedInCreate(page);
     for (const screen of shortScreens) {
       await page.goto(screen.path, { waitUntil: "domcontentloaded", timeout: 45_000 });
       await expect(screen.ready(page)).toBeVisible({ timeout: 20_000 });
       await expect(page.locator(".sl-tabbar")).toHaveCount(screen.tabBar ? 1 : 0);
-      if (screen.path === "/create") { await expectCreateStepOneFits(page); continue; }
       const bar = screen.tabBar ? ".sl-tabbar" : undefined;
       // Polled, so a late redirect or reload while the screen settles is retried rather than read mid-navigation.
       await expect.poll(() => noSpareRoom(page, bar), { message: screen.path }).toBe("ok");
       if (bar) expect((await scrollToEnd(page, bar)).room, `${screen.path} ends above the tab bar`).toBeGreaterThanOrEqual(8);
     }
   });
-}
-
-// A short Android phone with Chrome's bars (360x640) up to an iPhone 15 without the landing. Below 780 px the story box
-// and the gaps give way, so step 1 still fits.
-for (const size of [{ width: 360, height: 640 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
-  for (const unfinished of [null, UNFINISHED]) {
-    test(`Create step 1 is one page at ${size.width}x${size.height} ${unfinished ? "with" : "without"} a draft to continue`, async ({ page }) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await signedInCreate(page, unfinished);
-      await page.goto("/create", { waitUntil: "domcontentloaded", timeout: 45_000 });
-      await expect(page.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible({ timeout: 20_000 });
-      await expectCreateStepOneFits(page);
-      if (!unfinished) {
-        await expect(page.locator("#app-content header").getByRole("button", { name: /^Continue draft/ })).toHaveCount(0);
-        return;
-      }
-      await expectDraftOffer(page);
-      // It continues the draft as the card did: a full load of the draft's own step 1.
-      await page.locator("#app-content header").getByRole("button", { name: /^Continue draft/ }).click();
-      await page.waitForURL(`**/create?draft=${UNFINISHED.draftId}&step=1`);
-    });
-  }
 }
 
 // The owner's recording (10 Dec 2026, Android Chrome): "Connecting your Salapi wallet…" sat between the step bar and the
@@ -299,19 +250,6 @@ test("tab screens keep their last line above the tab bar", async ({ page }) => {
 test.describe("the landing's phone page in a narrow computer window", () => {
   // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
   test.use({ isMobile: false, hasTouch: false });
-
-  test("Create step 1 fits the landing's phone page without scrolling", async ({ page }) => {
-    await page.setViewportSize({ width: 393, height: 851 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await signedInCreate(page);
-    await page.goto("/landing?view=app#/create", { waitUntil: "domcontentloaded" });
-    const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
-    await expect(app.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible({ timeout: 30_000 });
-    // The app frame is the window less the landing's bar, and the landing itself does not scroll.
-    expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(851 - 48);
-    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(0);
-    await expectCreateStepOneFits(app);
-  });
 
   // The owner's report (10 Dec 2026): in the computer's drawn handset, an unfinished cause made Create scroll to
   // "Powered by Stellar". The handset's app is 788 px under its status bar.

@@ -633,7 +633,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const receiptHeading = successHeading;
 
   return (
-    <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}>
+    <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}
+      data-one-page={showingForm ? "" : undefined}>
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
       {transferPhase === "send" ? <>
