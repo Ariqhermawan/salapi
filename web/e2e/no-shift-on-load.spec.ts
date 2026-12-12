@@ -59,6 +59,14 @@ async function watchShifts(page: Page) {
   });
 }
 const shifts = (page: Page) => page.evaluate(() => (window as unknown as { __shifts: unknown[] }).__shifts);
+/** The page has settled: its fonts are in, the main thread has been idle once (hydration and effects done) and two more
+ *  frames are painted, so any shift those caused is already reported. No fixed sleep. */
+const settled = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => new Promise<void>(resolve => {
+  requestIdleCallback(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())), { timeout: 5000 });
+})));
+/** Home's three public reads, answered (each 400 ms behind the page). */
+const homeAnswers = (page: Page) => Promise.all(["/cause-campaign-v3/catalog", "/cause-campaign-v3/recent-donations", "/api/public/disaster-vault"]
+  .map(path => page.waitForResponse(response => new URL(response.url()).pathname.includes(path))));
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
@@ -74,12 +82,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }
       await expect(page.locator("[data-live-hold]")).toBeHidden();
       await expect(page.getByTestId("home-donation-ticker")).toBeVisible();
       await expect(page.getByRole("link", { name: /A water tank for a school/ }).first()).toBeVisible();
+      // The first open's answers are all in, so only the reload's are awaited below.
+      await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
 
+      const answered = homeAnswers(page);
       await page.reload();
       await expect(page.getByTestId("home-donation-ticker")).toBeVisible();
       await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
       // The fresh answers (400 ms behind the copy) have arrived and changed nothing.
-      await page.waitForTimeout(1500);
+      await answered;
+      await settled(page);
       expect(await shifts(page)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-home-live"))).toBe(false);
     });
@@ -93,7 +105,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }
       await expect(page.getByRole("button", { name: /Install Salapi/ })).toBeVisible();
       await page.reload();
       await expect(page.getByRole("button", { name: /Install Salapi/ })).toBeVisible();
-      await page.waitForTimeout(1500);
+      await page.waitForLoadState("load");
+      await settled(page);
       expect(await shifts(page)).toEqual([]);
     });
   });

@@ -732,14 +732,21 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   // Its email's line is held too, so the title does not rise when the email arrives.
   assert.ok(held.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span><span class="rowSub">\u00a0</span>`));
   assert.match(held, /<button type="button" class="signOutRow" disabled="" aria-haspopup="dialog">Sign out<\/button>/);
+  // Their section says it is busy, so a screen reader does not offer rows that cannot be opened yet.
+  assert.match(held, /<section class="sheet" aria-labelledby="account-title" aria-busy="true">/);
   // The wallet line keeps the address's own box.
   assert.match(held, /<span class="walletCopy" aria-hidden="true">\u00a0<\/span>/);
   // No session cookie (the guest's card, above) or no Supabase: no account rows.
   const guest = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true })));
   assert.ok(!guest.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span>`));
   assert.ok(!guest.includes(">Sign out<"));
+  assert.ok(guest.includes("<section class=\"sheet\" aria-labelledby=\"account-title\">"), "a guest's account section is not busy");
   // Without Supabase the layout never says "no session", and You stays as it was even if it did.
   profileState(renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true, configured: false }))), "loading");
+  // The root layout asks with each cookie's value, so a session cookie proxy.ts emptied (a refused refresh) is none
+  // (lib/supabase/client.ts hasAuthCookie, tested in auth-no-verdict).
+  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    /supabaseConfigured\(\) && !hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\)/);
 });
 test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
   for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {

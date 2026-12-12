@@ -74,6 +74,8 @@ function LiveHome() {
   const walletRequest = useRef(0);
   const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
+  // The phase's dollars-only rule, for the LIVE mark kept with each copy below (set by the mark's own effect).
+  const dollarsOnlyNow = useRef(dollarsOnly);
 
   // A cold start (the app was closed and opened again): the session cookie names the account at once, so the card this
   // device kept for it (lib/ui/private-cache.ts, under an hour old) is drawn before the first paint instead of after
@@ -169,6 +171,7 @@ function LiveHome() {
         if (!same) lastPublic.catalog = next;
         setCatalog(current => same && current === drawn ? current : next);
         keepPublicCopy("catalog", next);
+        keepLiveMark(dollarsOnlyNow.current);
       }
     } catch {
       if (!request.signal.aborted) setCatalog(current => current.status === "ready" ? current : { status: "unavailable", causes: [], now: "0" });
@@ -213,13 +216,15 @@ function LiveHome() {
         lastPublic.recent = { ids: tickerIds, donations };
         setRecent(lastPublic.recent);
         keepPublicCopy("recent", { ids: tickerIds, donations: [...donations] });
+        keepLiveMark(dollarsOnlyNow.current);
       })
       .catch(() => { /* No strip. */ });
     return () => { request.abort(); };
   }, [tickerIds]);
 
-  // What the next page load draws from this device's copy (its LIVE strip, or none), for the boot script to hold.
-  useEffect(() => { keepLiveMark(dollarsOnly); }, [catalog, recent, dollarsOnly]);
+  // What the next page load draws from this device's copy (its LIVE strip, or none), for the boot script to hold: kept
+  // with every copy of the catalog or the donations (above, in the same task), and here on mount and when the rule changes.
+  useEffect(() => { dollarsOnlyNow.current = dollarsOnly; keepLiveMark(dollarsOnly); }, [dollarsOnly]);
 
   // Once Home has settled, the first tap on Activity, Send or Receive is warmed: their private reads run now, in the
   // background, as plain GETs (never the Server Action queue). A guest reads nothing.

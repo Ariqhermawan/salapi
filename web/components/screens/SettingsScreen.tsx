@@ -463,7 +463,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       </section>
 
       <SectionLabel id="account-title">{p.account}</SectionLabel>
-      <section className={styles.sheet} aria-labelledby="account-title">
+      {/* Busy while its held rows (a session cookie, the account still on its way) cannot be opened yet. */}
+      <section className={styles.sheet} aria-labelledby="account-title" aria-busy={accountRows && !signedIn ? true : undefined}>
         <div className={styles.rows}>
           {/* A claimed name is read-only (You57): it shows, it does not open a rename. */}
           <SettingRow

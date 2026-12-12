@@ -46,6 +46,9 @@ test("the auth cookie is found whole or as its first chunk, never by a prefix or
   assert.equal(has(`${COOKIE}-code-verifier=x`), false);
   assert.equal(has("sb-other-auth-token=x"), false);
   assert.equal(has(""), false);
+  // proxy.ts empties a refused session's cookie in the request it forwards to the root layout: that is no session.
+  assert.equal(has(`a=1; ${COOKIE}=`), false);
+  assert.equal(has(`${COOKIE}.0=; ${COOKIE}.1=`), false);
 });
 
 test("a null INITIAL_SESSION while the cookie is still here is held, and the hold is reported", () => {

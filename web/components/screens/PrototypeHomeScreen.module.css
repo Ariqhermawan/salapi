@@ -228,8 +228,10 @@
 .liveHome .tile > strong { font-size:13px; line-height:16px; letter-spacing:-.015em; }
 .liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
 .liveHome .tile:not(:nth-child(2)) { background:#476cff1a; }
-/* The figure's line is the tile's width, so the shimmer, a kept figure and a new one sit in one place. */
-.liveHome .tile > span { align-self:stretch; font-size:12px; line-height:16px; }
+.liveHome .tile > span { font-size:12px; line-height:16px; }
+/* The Vault figure's line is the tile's width, so the shimmer, a kept figure and a new one sit in one place. Only that
+   figure: the Coming soon pills keep the width of their words (source `.hc-soon`). */
+.liveHome .tile:nth-child(2) > span:last-child { align-self:stretch; }
 .liveHome .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
 .liveHome .vaultPig { width:36px; height:16px; }
 .liveHome .vaultPig img { height:38px; }
