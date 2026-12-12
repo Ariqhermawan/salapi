@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 22,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "The Disaster Vault now shows two disasters as an illustration on Testnet: the West Kalimantan haze and the 2004 Aceh tsunami, each with a video banner, 8 photos, real news and two real aid groups. Swipe between them on the Disasters tab.",
+        "Disaster cards and cause pages now show the organizer's photo, and each aid group has its own page with its website and a Google Maps link.",
+      ],
+      tl: [
+        "Ipinapakita na ng Disaster Vault ang dalawang sakuna bilang ilustrasyon sa Testnet: ang usok sa West Kalimantan at ang tsunami sa Aceh noong 2004, bawat isa may video banner, 8 larawan, totoong balita at dalawang totoong aid group. I-swipe para lumipat sa Disasters tab.",
+        "Makikita na ang larawan ng organizer sa mga disaster card at cause page, at may sariling page ang bawat aid group kasama ang website nito at link sa Google Maps.",
+      ],
+      id: [
+        "Disaster Vault kini menampilkan dua bencana sebagai ilustrasi di Testnet: kabut asap Kalimantan Barat dan tsunami Aceh 2004, masing-masing dengan banner video, 8 foto, berita nyata, dan dua lembaga bantuan nyata. Geser untuk berpindah di tab Disasters.",
+        "Kartu bencana dan halaman cause kini menampilkan foto organizer, dan setiap lembaga bantuan punya halaman sendiri berisi situs web dan tautan Google Maps.",
+      ],
+      vi: [
+        "Disaster Vault giờ hiển thị hai thảm họa làm minh họa trên Testnet: khói mù ở Tây Kalimantan và sóng thần Aceh năm 2004, mỗi thảm họa có banner video, 8 ảnh, tin tức thật và hai nhóm cứu trợ thật. Vuốt để chuyển giữa chúng trong tab Disasters.",
+        "Thẻ thiên tai và trang cause giờ hiện ảnh người tổ chức, và mỗi nhóm cứu trợ có trang riêng với trang web và liên kết Google Maps.",
+      ],
+    },
+  },
+  {
     id: 21,
     date: "2026-12-13",
     items: {
