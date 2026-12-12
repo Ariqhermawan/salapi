@@ -118,7 +118,7 @@ export function Row({ leading, title, sub, trailing, onClick, divider = true, st
 }
 
 export type Tab = { id: string; label: string; icon: (p?: { size?: number; c?: string; active?: boolean }) => ReactNode; fab?: boolean };
-export function TabBar({ active = "home", items, onNav, onPrefetch }: { active?: string; items: Tab[]; onNav?: (id: string) => void; onPrefetch?: (id: string) => void }) {
+export function TabBar({ active = "home", items, onNav }: { active?: string; items: Tab[]; onNav?: (id: string) => void }) {
   return (
     <nav aria-label="Main navigation" className="sl-tabbar"
       /* The centre (+) column is at least as wide as its one-line word and the other tabs share what is left, as in the
@@ -126,10 +126,8 @@ export function TabBar({ active = "home", items, onNav, onPrefetch }: { active?:
       style={{ gridTemplateColumns: items.map(it => it.fab ? "minmax(max-content,1fr)" : "minmax(0,1fr)").join(" ") }}>
       {items.map((it) => {
         const isActive = it.id === active;
-        const prefetch = () => onPrefetch?.(it.id);
         return (
-          <button type="button" className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} key={it.id}
-            onPointerEnter={prefetch} onFocus={prefetch} onPointerDown={prefetch} onClick={() => onNav?.(it.id)}>
+          <button type="button" className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} key={it.id} onClick={() => onNav?.(it.id)}>
             <span className={it.fab ? "sl-tabbar-create" : undefined} aria-hidden="true">{it.icon({ size: it.fab ? 26 : 24, c: "currentColor", active: isActive })}</span>
             {it.label}
           </button>

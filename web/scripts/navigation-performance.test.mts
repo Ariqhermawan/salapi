@@ -73,7 +73,8 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
   // The page the bar sits on: loaded, no busy section, last response long ago — unless a test says otherwise.
   const page: PageState = { readyState: "complete", busy: 0, now: 20_000, lastResponse: 1_000, ...pageState };
   let path = initial.pathname;
-  const location = { pathname: path, search: initial.search, hash: initial.hash };
+  const assigns: string[] = [];
+  const location = { pathname: path, search: initial.search, hash: initial.hash, assign: (href: string) => { assigns.push(href); } };
   const pushes: string[] = [], prefetched: string[] = [];
   const replacements: string[] = [];
   const history = [initial.pathname + initial.search + initial.hash];
@@ -136,7 +137,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
     },
   });
   return {
-    render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history,
+    render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history, assigns,
     warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
     runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
     setPath: updateLocation,
@@ -144,28 +145,39 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
   };
 }
 
-test("tab prefetch follows intent only, deduplicates, refreshes after invalidation and rejects unknown targets", () => {
+// Owner report, 12 Dec 2026: Next holds a tap until a prefetch of its screen that is still on the way has arrived. A
+// prefetch on hover or press was still waiting behind Donate's photos on a busy connection, so Home stayed lit over
+// Donate. Only the idle warm-up prefetches, once the screen has settled.
+test("the tab bar never prefetches a tab on hover, focus or press; a tap pushes it once", () => {
   const ui = mountNavigation();
   const tree = ui.render()!;
   assert.equal(tree.type, "TabBar");
-  assert.deepEqual(ui.prefetched, [], "Mounting navigation must not fan out five route requests");
-  const prefetch = tree.props.onPrefetch as (id: string) => void;
-  prefetch("/"); prefetch("https://evil.invalid"); prefetch("/api/wallet");
-  assert.deepEqual(ui.prefetched, []);
-  prefetch("/app"); prefetch("/app");
-  assert.deepEqual(ui.prefetched, ["/app"]);
-  ui.invalidations.get("/app")!(); prefetch("/app");
-  assert.deepEqual(ui.prefetched, ["/app", "/app"]);
-  prefetch("/causes"); prefetch("/causes"); prefetch("/causes");
-  assert.deepEqual(ui.prefetched, ["/app", "/app", "/causes"]);
-  ui.invalidations.get("/causes")!(); prefetch("/causes");
-  assert.deepEqual(ui.prefetched, ["/app", "/app", "/causes", "/causes"]);
-  for (const id of ["/create", "/activity", "/you"]) prefetch(id);
-  assert.deepEqual(ui.prefetched.slice(4), ["/create", "/activity", "/you"]);
+  assert.equal(tree.props.onPrefetch, undefined, "No intent prefetch for a tap to wait on");
   (tree.props.onNav as (id: string) => void)("/app");
   assert.deepEqual(ui.pushes, [], "Clicking the current tab must not remount its reads");
   (tree.props.onNav as (id: string) => void)("/you");
   assert.deepEqual(ui.pushes, ["/you"]);
+  assert.deepEqual(ui.prefetched, []);
+  assert.doesNotMatch(source("../components/BottomNav.tsx"), /kind: "auto"/);
+});
+
+test("a second tap on a tab whose screen has not come within 2 s loads it as a new page, as a refresh would", () => {
+  const ui = mountNavigation("/causes");
+  (ui.render()!.props.onNav as (id: string) => void)("/app");
+  assert.deepEqual(ui.pushes, ["/app"]);
+  ui.setPath("/causes"); // the router has not moved: Donate is still on screen under a lit Home
+  ui.page.now += 500;
+  (ui.render()!.props.onNav as (id: string) => void)("/app");
+  assert.deepEqual(ui.assigns, [], "A quick double tap stays a client move");
+  ui.setPath("/causes"); // still not moved
+  ui.page.now += 1_500;
+  (ui.render()!.props.onNav as (id: string) => void)("/app");
+  assert.deepEqual(ui.assigns, ["/app"], "Counted from the first tap, not reset by the taps between");
+  assert.equal(ui.render()!.props.active, "/app");
+  // Once the path has moved, a tap on another tab is a client move again.
+  ui.setPath("/app"); ui.render();
+  (ui.render()!.props.onNav as (id: string) => void)("/you");
+  assert.deepEqual(ui.assigns, ["/app"]);
 });
 
 test("a tapped tab lights at once and stays lit until the path moves, then the path decides again", () => {
@@ -192,12 +204,7 @@ test("after the screen's own reads go out, the other data-free tab screens are w
   ui.runTimers(2);
   assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you"], "Create (a session-checked screen) and the current tab are never warmed");
   assert.deepEqual(ui.prefetched, []);
-  // A tab already warmed is not prefetched again on intent or on the next screen.
-  const tree = ui.render()!;
-  (tree.props.onPrefetch as (id: string) => void)("/causes");
-  assert.deepEqual(ui.prefetched, []);
-  (tree.props.onPrefetch as (id: string) => void)("/create");
-  assert.deepEqual(ui.prefetched, ["/create"]);
+  // A tab already warmed is not warmed again on the next screen.
   ui.setPath("/causes");
   ui.render(); ui.runEffects(); ui.runTimers(2);
   assert.deepEqual(ui.warmed, ["/causes", "/activity", "/you", "/app"]);
@@ -317,7 +324,7 @@ test("standalone auth/docs/offline routes keep navigation and speculative tab re
   }
 });
 
-test("every actual TabBar button exposes pointer, touch-pointer and keyboard intent without changing click semantics", () => {
+test("every actual TabBar button is a plain button whose only handler is its click", () => {
   const exports = {} as { TabBar(props: Record<string, unknown>): Element };
   runInNewContext(compile("../components/ui/kit.tsx"), {
     exports, require(name: string) {
@@ -330,18 +337,17 @@ test("every actual TabBar button exposes pointer, touch-pointer and keyboard int
       throw Error(`Unexpected TabBar dependency: ${name}`);
     },
   });
-  const intents: string[] = [], clicks: string[] = [];
+  const clicks: string[] = [];
   const items = ["/app", "/causes", "/send", "/activity", "/settings"].map(id => ({ id, label: id, icon: () => null, fab: id === "/send" }));
-  const tree = exports.TabBar({ active: "/send", items, onPrefetch: (id: string) => intents.push(id), onNav: (id: string) => clicks.push(id) });
+  const tree = exports.TabBar({ active: "/send", items, onNav: (id: string) => clicks.push(id) });
   const buttons = nodes(tree).filter(element => element.type === "button");
   assert.equal(buttons.length, 5);
   for (const [index, button] of buttons.entries()) {
     assert.equal(button.props.type, "button");
     assert.equal(button.props.className, "sl-tabbar-tab");
     assert.equal((button.props.children as unknown[])[1], items[index].label);
-    for (const event of ["onPointerEnter", "onFocus", "onPointerDown"]) (button.props[event] as () => void)();
+    for (const event of ["onPointerEnter", "onFocus", "onPointerDown"]) assert.equal(button.props[event], undefined, event);
     (button.props.onClick as () => void)();
-    assert.deepEqual(intents.slice(index * 3, index * 3 + 3), Array(3).fill(items[index].id));
   }
   assert.deepEqual(clicks, items.map(item => item.id));
   assert.equal(buttons[2].props["aria-current"], "page");
