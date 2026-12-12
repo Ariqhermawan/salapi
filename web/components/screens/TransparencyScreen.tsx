@@ -667,11 +667,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         {view === "activity" && <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
           plainCauseLabel={plainCauseLabel} />}
       </div>
-      {/* Vault and Progress are one screen each (boards H1, H3, owner 13 Dec 2026): the credit shows under the tabs
-          that scroll. */}
-      {view === "vault" || view === "progress" ? null : <footer className={styles.footer}>
+      {/* Vault, Disasters and Progress are one screen each (boards H1-H3, owner 13 Dec 2026): the credit shows only under
+          Activity, the one list that scrolls. */}
+      {view === "activity" ? <footer className={styles.footer}>
         <PoweredByStellar />
-      </footer>}
+      </footer> : null}
     </div>
   );
 }

@@ -194,7 +194,8 @@ test("Progress is one screen: no NGO directory or payout card, and old directory
   // Owner (13 Dec 2026, board H3): Money sent, then the aid groups' updates; guardians alone get more below.
   assert.doesNotMatch(screen, /DisasterNgoDirectory|payout-info-title|copy\("How the vault pays out"\)/);
   assert.match(screen, /copy\("Two aid groups get 20% of the vault for this disaster\. The transfer proof shows here\."\)/);
-  assert.match(screen, /\{view === "vault" \|\| view === "progress" \? null : <footer className=\{styles\.footer\}>/);
+  // Vault, Disasters and Progress are one screen each: only Activity, the list that scrolls, carries the credit footer.
+  assert.match(screen, /\{view === "activity" \? <footer className=\{styles\.footer\}>/);
   assert.match(screen, /params\.delete\("cat"\)/);
 });
 

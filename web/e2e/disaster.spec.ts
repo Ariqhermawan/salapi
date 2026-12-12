@@ -264,14 +264,14 @@ test.describe("v4 local UI and HTTP authorization", () => {
           await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-${tab.toLowerCase()}-tab.png` });
         }
         const geometry = await page.locator("#app-content").evaluate(main => {
-          // The Vault tab draws no credit footer (board H1): it is one screen.
+          // Only Activity draws the credit footer (boards H1-H3): Vault, Disasters and Progress are one screen each.
           const footer = main.querySelector("footer");
           const rect = main.getBoundingClientRect();
           const footerBottom = footer ? footer.getBoundingClientRect().bottom - rect.top + main.scrollTop : main.scrollHeight;
           return { trailing: main.scrollHeight - footerBottom, scrolling: main.scrollHeight > main.clientHeight,
             horizontal: main.scrollWidth - main.clientWidth };
         });
-        if (tab === "Vault" && viewport.width >= 390) expect(geometry.scrolling).toBe(false);
+        if ((tab === "Vault" || tab === "Disasters") && viewport.width >= 390) expect(geometry.scrolling).toBe(false);
         if (geometry.scrolling) expect(geometry.trailing).toBeLessThanOrEqual(viewport.width >= 1024 ? 132 : 112);
         expect(geometry.horizontal).toBeLessThanOrEqual(1);
       }
