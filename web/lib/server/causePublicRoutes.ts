@@ -59,7 +59,9 @@ function featuredSnapshot(deployment: NonNullable<ReturnType<typeof causeDeploym
   const name = `${deployment.key}:${deployment.contractId}`;
   let read = featuredSnapshots.get(name);
   if (!read) {
-    read = publicCatalogSnapshot(["featured-disaster", deployment.key, String(deployment.contractId)],
+    // "featured-disasters": the answer now lists every active disaster, so no snapshot of the one-disaster shape is
+    // kept across the deploy (the data cache outlives deployments).
+    read = publicCatalogSnapshot(["featured-disasters", deployment.key, String(deployment.contractId)],
       () => publicCauseV2FeaturedDisaster(deployment));
     featuredSnapshots.set(name, read);
   }

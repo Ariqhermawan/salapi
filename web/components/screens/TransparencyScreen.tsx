@@ -1,18 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowRightSLine, RiLoader4Line } from "@remixicon/react";
+import { RiArrowRightSLine, RiCameraLine, RiHandHeartLine, RiLoader4Line, RiMoneyDollarCircleLine, RiTimeLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
-import { vaultTabFromParams } from "@/lib/vault-flow";
+import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
-import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisasterResult } from "@/lib/featured-disaster";
+import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -21,7 +21,6 @@ import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { vaultShareLabel } from "@/lib/vault-activity-amounts";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
-import { causeProgressPercent } from "@/lib/cause-v2-disaster-feed";
 import { splitStroopsEqually } from "@/lib/split-stroops";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
@@ -43,7 +42,7 @@ import { knownOwner, readCached, vaultPoolKey, writeCached } from "@/lib/ui/priv
 import { privateCacheOwner } from "@/lib/ui/private-read";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import AmountTapArea from "@/components/ui/AmountTapArea";
-import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
+import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
@@ -161,6 +160,39 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
   </section>;
 }
 
+const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
+
+/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
+function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
+  return disaster.state === "Funding" && disaster.fundingDeadline
+    ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
+    : null;
+}
+
+/** Row H (owner, 12 Dec 2026): one running disaster cause, opening its cause page. Its donations go to its own
+ *  beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
+function DisasterCard({ disaster, href, raised, closes, copy }: {
+  disaster: FeaturedDisaster; href: string; raised: string; closes: string | null; copy: (phrase: string) => string;
+}) {
+  return <Link className={vault.dCard} href={href}>
+    <MediaImg src={disaster.coverSrc} className={vault.dCover} alt="" sizes="(max-width: 639px) 92vw, (pointer: coarse) 92vw, 380px" minWidth={384} />
+    <div className={vault.dBody}>
+      {disaster.organizer || closes ? <div className={vault.dMeta}>
+        <span>{disaster.organizer ? copy("By {name}").replace("{name}", `@${disaster.organizer}`) : null}</span>
+        {closes ? <span><RiTimeLine size={14} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</span> : null}
+      </div> : null}
+      <div><h3 className="sl-cause-title">{disaster.title}</h3><p className={vault.place}>{disaster.location}</p></div>
+      {/* Where the vault's share is in its path; only the first step has happened for any disaster so far. */}
+      <ol className={vault.steps} aria-label={copy("Steps")}>
+        <li aria-current="step"><span><RiHandHeartLine size={16} aria-hidden="true" /></span>{copy("Donations")}</li>
+        <li><span><RiMoneyDollarCircleLine size={16} aria-hidden="true" /></span>{copy("Money sent")}</li>
+        <li><span><RiCameraLine size={16} aria-hidden="true" /></span>{copy("Updates")}</li>
+      </ol>
+      <p className={vault.dRaised}>{copy("{amount} raised").replace("{amount}", raised)}</p>
+    </div>
+  </Link>;
+}
+
 export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null, archive = false,
   contribute: contributeOffered = true, rollout = false }: {
   /** The vault this screen reads and acts on, chosen by the server route [C3]; never a contract id. */
@@ -191,14 +223,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const { prices } = useMarketPrices();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activityView = vaultTabFromParams(searchParams) === "activity";
+  const view = vaultTabFromParams(searchParams);
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const exitFlow = useExitFlow();
   const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
   const [pool, setPool] = useState<Pool | null>(() => keptPool(vaultKey));
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
-  const [photoIndex, setPhotoIndex] = useState<number | null>(null);
-  const [galleryIndex, setGalleryIndex] = useState(0);
   const [phase, setPhase] = useState<"view" | "amount" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
@@ -210,11 +240,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const addMoney = useAddMoney(() => ({ amount }));
   const [done, setDone] = useState<Done | null>(null);
   const [err, setErr] = useState("");
-  const photoTrack = useRef<HTMLDivElement>(null);
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
   const equalShares = pool?.ok ? splitStroopsEqually(pool.status.cap) : null;
   const featured = featuredResponse?.ok ? featuredResponse.featured : null;
+  const disasters = featuredResponse?.ok ? featuredResponse.disasters : [];
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
   // Every pool read is kept for the next visit, the one after this screen's own Contribute too (owner decision 7, 10 Dec
@@ -241,16 +271,6 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [refresh]);
-  useEffect(() => {
-    if (photoIndex === null) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPhotoIndex(null);
-      if (event.key === "ArrowRight" && featured?.media.length) setPhotoIndex(index => index === null ? null : (index + 1) % featured.media.length);
-      if (event.key === "ArrowLeft" && featured?.media.length) setPhotoIndex(index => index === null ? null : (index + featured.media.length - 1) % featured.media.length);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [photoIndex, featured?.media.length]);
 
   // Amount step: USD typed by the person, its live XLM estimate, and their balance.
   const quote = validateMarketPrices(prices);
@@ -363,7 +383,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     });
   }
 
-  function selectVaultTab(tab: "vault" | "activity") {
+  function selectVaultTab(tab: VaultTab) {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     params.delete("filter");
@@ -548,6 +568,14 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
   const unavailableValue = pool ? copy("Unavailable") : <span role="status" aria-busy="true" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
     <SkeletonLine width={96} height={16} /></span>;
+  const causeHref = (disaster: FeaturedDisaster) => `/cause/${causeKey}-${disaster.id}`;
+  const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.id} disaster={disaster} href={causeHref(disaster)}
+    raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} />;
+  const tabLabels: Record<VaultTab, string> = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
+  const onContribute = contributeOffered && !archive ? () => {
+    setErr("");
+    router.push("/vault/contribute");
+  } : undefined;
   return (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
       <div className={styles.vaultPageHeader}>
@@ -558,53 +586,63 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <span className={styles.headerSpacer} aria-hidden="true" />
       </div>
       {archive ? <p className={styles.amountNote} role="note" data-testid="vault-archive-note">{copy("This vault ran on an earlier Testnet contract. New contributions go to the current Disaster Vault; its guardians can still settle proposals and pay partners here.")}</p> : null}
-      <div className={vault.segmented} role="tablist" aria-label={copy("Disaster Vault sections")}>
-        {(["vault", "activity"] as const).map(tab => (
+      <div className={`${vault.segmented} ${vault.fourTabs}`} role="tablist" aria-label={copy("Disaster Vault sections")}>
+        {VAULT_TABS.map(tab => (
           <button
             key={tab}
             id={`disaster-tab-${tab}`}
             type="button"
             role="tab"
-            aria-selected={activityView === (tab === "activity")}
+            aria-selected={view === tab}
             aria-controls={`disaster-panel-${tab}`}
             onClick={() => selectVaultTab(tab)}
           >
-            {tab === "vault" ? copy("Vault") : copy("Activity")}
+            {tabLabels[tab]}
           </button>
         ))}
       </div>
-      {!activityView ? (
-        <div role="tabpanel" id="disaster-panel-vault" aria-labelledby="disaster-tab-vault">
-          {/* Source Vault44: the disaster card appears only for a running disaster; with none, the tab
-              opens on how the vault pays out. Cause discovery lives on /causes. */}
-          {featured ? <section className={`${styles.featuredDisaster} ${vault.disasterCard}`} aria-labelledby="disaster-feature-title">
-            <div className={styles.disasterPhotos} aria-label={`${featured.title} photos`}>
-              <div ref={photoTrack} className={styles.disasterPhotoTrack} onScroll={event => {
-                const track = event.currentTarget;
-                const first = track.firstElementChild as HTMLElement | null;
-                if (first) setGalleryIndex(Math.max(0, Math.min(featured.media.length - 1, Math.round(track.scrollLeft / (first.offsetWidth + 8)))));
-              }}>
-                {featured.media.map((item, index) => <button type="button" key={item.url} className={styles.disasterPhoto}
-                  aria-label={`Open photo ${index + 1} of ${featured.media.length} for ${featured.title}`}
-                  onClick={() => setPhotoIndex(index)}>
-                  <MediaImg src={item.url} alt="" sizes="(max-width: 639px) 85vw, (pointer: coarse) 85vw, 340px" minWidth={384} />
-                  {featured.media.length > 1 && galleryIndex === index && <span>{index + 1} / {featured.media.length}</span>}
-                </button>)}
-              </div>
-            </div>
-            <div className={vault.disasterBody}>
-              <p className={vault.live}><span aria-hidden="true" />{copy("Ongoing disaster")}</p>
-              <h2 id="disaster-feature-title" className="sl-cause-title">{featured.title}</h2>
-              <p className={vault.place}>{featured.location}</p>
-              <div className={vault.progress} role="img" aria-label={`${causeProgressPercent(featured.raised, featured.goal)}% of the cause goal raised`}>
-                <span style={{ width: `${causeProgressPercent(featured.raised, featured.goal)}%` }} />
-              </div>
-              <p className={vault.raised}>{copy("{raised} raised of {goal}").replace("{raised}", money(featured.raised)).replace("{goal}", money(featured.goal))}
-                {pool?.ok && pool.status.cap !== "0" ? ` · ${copy("{amount} of the vault goes to two partners working on it").replace("{amount}", money(pool.status.cap))}` : ""}</p>
-              <FeaturedPartnerStatus reference={featured.id} vaultKey={vaultKey} />
-              <Link className={`${parts.button} ${parts.secondary} ${vault.viewCause}`} href={`/cause/${causeKey}-${featured.id}`}>{copy("View cause")}</Link>
-            </div>
+      <div role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
+        {view === "vault" && <>
+          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} />
+          {/* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */}
+          {featured ? <section className={vault.now} aria-labelledby="disaster-now-title">
+            <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(disasters.length))}</h2>
+            {card(featured)}
           </section> : null}
+        </>}
+
+        {view === "disasters" && <section className={vault.now} aria-label={copy("Disasters")}>
+          {!featuredResponse ? <SkeletonRows label={copy("Checking…")} rows={2} />
+            : !featuredResponse.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse.error)}</p>
+              : disasters.length ? disasters.map(card)
+                : <div className={`${parts.card} ${vault.noneCard}`}>
+                  <p>{copy("No disaster is running right now.")}</p>
+                  <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
+                </div>}
+        </section>}
+
+        {view === "progress" && <>
+          <h2 className={vault.sectionTitle}>{copy("Money sent")}</h2>
+          {/* Row H: one row per running disaster. Its vault share has not been sent (no aid group has been paid), so a
+              row says where it will go and where the proof will show, with no amount and no date past the cause's own. */}
+          {disasters.length ? <ul className={`${parts.card} ${vault.sentList}`}>
+            {disasters.map(disaster => {
+              const closes = closingDay(disaster, locale);
+              return <li key={disaster.id}>
+                <Link className={vault.sentRow} href={causeHref(disaster)}>
+                  <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
+                  <span>
+                    <span className={vault.sentHead}><strong>{disaster.title}</strong>{closes ? <small>{copy("Closes {date}").replace("{date}", closes)}</small> : null}</span>
+                    <small>{copy("When the Salapi team pays out, its share of the vault goes to two aid groups. The transfer proof will show here.")}</small>
+                  </span>
+                </Link>
+                <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
+              </li>;
+            })}
+          </ul> : null}
+          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel} />
+          <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
+          <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
           <section className={`${parts.card} ${vault.payCard}`} aria-labelledby="payout-info-title">
             <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
             <p>{copy("Cause donations add a 1% fee to this pool. When a disaster strikes, 20% of it goes to two partners working on that disaster.")}</p>
@@ -625,32 +663,14 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           </div> : null}
           {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
             <summary>{copy("On-chain approvals and guardian controls")}</summary>
-            {controlsOpen ? <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} hideTabs tab="vault"
+            {controlsOpen ? <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="vault"
               plainCauseLabel={plainCauseLabel} /> : null}
           </details> : null}
-        </div>
-      ) : (
-        <DisasterControls
-          pool={pool}
-          vaultKey={vaultKey}
-          onRefresh={refresh}
-          publicProof={appendix}
-          hideTabs
-          tab="activity"
-          plainCauseLabel={plainCauseLabel}
-          onContribute={contributeOffered && !archive ? () => {
-            setErr("");
-            router.push("/vault/contribute");
-          } : undefined}
-        />
-      )}
-      {photoIndex !== null && featured?.media[photoIndex] && <div className={styles.disasterLightbox} role="dialog" aria-modal="true" aria-label={`${featured.title} photos`}
-        onClick={event => { if (event.target === event.currentTarget) setPhotoIndex(null); }}>
-        <button type="button" className={styles.disasterPhotoClose} aria-label="Close photos" onClick={() => setPhotoIndex(null)}>×</button>
-        <button type="button" aria-label="Previous photo" onClick={() => setPhotoIndex((photoIndex + featured.media.length - 1) % featured.media.length)}>‹</button>
-        <MediaImg src={featured.media[photoIndex].url} alt={`${featured.title}, photo ${photoIndex + 1}`} sizes="min(78vw, 720px)" minWidth={640} />
-        <button type="button" aria-label="Next photo" onClick={() => setPhotoIndex((photoIndex + 1) % featured.media.length)}>›</button>
-      </div>}
+        </>}
+
+        {view === "activity" && <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
+          plainCauseLabel={plainCauseLabel} />}
+      </div>
       <footer className={styles.footer}>
         <PoweredByStellar />
       </footer>

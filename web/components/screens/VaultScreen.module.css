@@ -86,3 +86,72 @@
   .payoutPartner:hover > span { text-decoration: underline; }
 }
 .valueLoading { display: inline-flex; justify-content: flex-end; }
+
+/* Row H (owner, 12 Dec 2026): four tabs, the pool card side by side, disaster cards, Progress and Activity. Colours are
+   theme tokens only, so Light and Dark both draw from DESIGN.md. */
+.fourTabs button { min-width: 0; padding: 0 2px; font-size: 15px; }
+
+/* Vault tab: the piggy left, the balance right, three rules under a hairline. */
+.bankCard .bankTop { display: flex; align-items: center; gap: 4px; padding: 12px 14px 12px 2px; }
+.bankCard .bankTop > :first-child { flex: none; width: 40%; max-width: 168px; }
+.bankCard .bankTop > :last-child { flex: 1; min-width: 0; padding: 0; }
+.bankCard .bankTop > :last-child > p { margin-top: 0; }
+.bankCard .bankButton { width: 100%; height: 42px; min-height: 42px; margin-top: 10px; }
+.usdcMark { display: inline-block; width: 24px; height: 24px; margin-right: 6px; vertical-align: -3px; }
+.bankCard .bankEmpty { margin: 0; padding: 0 14px 14px; }
+.bankCard .bankEmpty p { margin: 0 0 6px; font-size: 14px; line-height: 20px; }
+.facts { display: grid; gap: 8px; margin: 0; padding: 12px 14px 14px; border-top: 1px solid var(--sl-line); list-style: none; }
+.facts li { display: flex; align-items: flex-start; gap: 10px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; text-align: left; }
+.facts svg { flex: none; margin-top: 1px; }
+.facts li:nth-child(1) svg { color: var(--sl-away); }
+.facts li:nth-child(2) svg { color: var(--sl-primary); }
+.facts li:nth-child(3) svg { color: var(--sl-success); }
+
+/* "Happening now" and the Disasters tab: a short cover over the cause's own facts. */
+.now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 16px; }
+.now > h2 { display: flex; align-items: center; gap: 8px; margin: 0 4px; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.now > h2 > span { width: 8px; height: 8px; border-radius: 50%; background: var(--sl-danger); animation: vault-pulse 1.6s ease-in-out infinite; }
+.dCard { display: block; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: transform 150ms ease-out; }
+.dCard:active { transform: scale(0.98); }
+.dCard:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+.dCover { display: block; width: 100%; height: 88px; object-fit: cover; background: var(--sl-fill); }
+.dBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 14px 14px; }
+.dBody h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
+.dBody .place { font-size: 14px; line-height: 20px; }
+.dMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; }
+.dMeta > span:first-child { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dMeta > span:last-child { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--sl-sub); font-size: 13px; }
+.dRaised { margin: 0; color: var(--sl-ink); font-size: 15px; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; }
+.steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.steps::before { position: absolute; top: 14px; right: calc(100% / 6); left: calc(100% / 6); height: 2px; background: var(--sl-fill); content: ""; }
+.steps li { position: relative; display: grid; justify-items: center; gap: 4px; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-align: center; }
+.steps li > span { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: var(--sl-fill); color: var(--sl-sub); }
+.steps li[aria-current="step"] { color: var(--sl-ink); font-weight: 500; }
+.steps li[aria-current="step"] > span { background: var(--sl-primary); color: #fff; }
+.noneCard { display: grid; gap: 12px; padding: 20px; text-align: center; }
+.noneCard > p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+
+/* Progress tab. */
+.sectionTitle { margin: 16px 4px 8px; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
+.sentList { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 12px; padding: 0; list-style: none; }
+.sentList > li { padding: 12px 14px; }
+.sentList > li + li { border-top: 1px solid var(--sl-line); }
+.sentList .partners { margin-top: 12px; padding-top: 12px; }
+.sentRow { display: flex; align-items: flex-start; gap: 10px; color: var(--sl-ink); text-decoration: none; }
+.sentRow > span { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: 2px; }
+.sentRow small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.sentThumb { width: 40px; height: 40px; flex: none; border-radius: 10px; object-fit: cover; background: var(--sl-fill); }
+.sentHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sentHead strong { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.sentHead small { flex: none; white-space: nowrap; }
+.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 14px 16px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.updatesEmpty svg { flex: none; color: var(--sl-primary); }
+
+/* Activity tab summary: the vault picture small, the count beside it. */
+.activitySummary { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px 10px 8px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.activitySummary > span { display: grid; min-width: 0; gap: 2px; }
+.activitySummary strong { color: var(--sl-ink); font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
+.activitySummary small { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.summaryArt { display: block; width: 72px; height: 48px; flex: none; border-radius: 12px; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .dCard { transition: none; } .now > h2 > span { animation: none; } }
+@media (hover: hover) and (pointer: fine) { .dCard:hover { border-color: var(--sl-field-line); } .sentRow:hover strong { text-decoration: underline; } }

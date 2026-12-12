@@ -6,12 +6,19 @@ export function vaultFlowOrigin(value: unknown): string | undefined {
   return /^\/(?:vault(?:\?tab=activity(?:&filter=(?:in|out))?)?|ngo\/G[A-Z2-7]{55}|app)?$/.test(value) ? value : undefined;
 }
 
+/** The Disaster Vault's tabs, in their order on screen (owner, row H, 12 Dec 2026). */
+export const VAULT_TABS = ["vault", "disasters", "progress", "activity"] as const;
+export type VaultTab = (typeof VAULT_TABS)[number];
+
 type Params = { get(name: string): string | null; has(name: string): boolean };
-/** Which Disaster Vault tab a link opens. Source (2 Dec): a link with no tab
- * opens Activity; `?tab=vault`, a category, an NGO or a partner link open the
- * Vault tab. */
-export function vaultTabFromParams(params: Params): "vault" | "activity" {
+/** Which Disaster Vault tab a link opens. Row H (12 Dec 2026): a link with no tab opens the Vault tab. A category, an
+ * NGO or a partner link opens Progress, where the NGO directory and the partner acceptance panel now live. An explicit
+ * tab wins. */
+export function vaultTabFromParams(params: Params): VaultTab {
   const tab = params.get("tab");
-  if (tab === "activity") return "activity";
-  return tab === "vault" || params.has("cat") || params.has("ngo") || params.has("partner") ? "vault" : "activity";
+  const directory = params.has("cat") || params.has("ngo") || params.has("partner");
+  // Links shared before row H wrote tab=vault for the directory and the partner panel, which now sit in Progress.
+  if (tab === "vault" && directory) return "progress";
+  if ((VAULT_TABS as readonly (string | null)[]).includes(tab)) return tab as VaultTab;
+  return directory ? "progress" : "vault";
 }

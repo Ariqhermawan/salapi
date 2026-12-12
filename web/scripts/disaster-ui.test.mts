@@ -108,28 +108,31 @@ test("the success route reads the receipt from the chain for the contributing wa
   assert.match(receipt, /tx\.source !== from/);
 });
 
-test("v4 groups the vault and activity view while keeping guardian actions and proof intact", () => {
-  assert.match(controls, /\{ id: "vault", label: "Vault" \}/);
+test("row H splits the vault into Vault, Disasters, Progress and Activity, keeping guardian actions and proof intact", () => {
+  // Owner decision (12 Dec 2026, row H): four tabs on the screen; the controls draw one public part each, or the guardian view.
+  assert.match(screen, /\{VAULT_TABS\.map\(tab => \(/);
+  assert.match(screen, /aria-selected=\{view === tab\}/);
   assert.doesNotMatch(screen, /This local preview/, "no local-preview wording in production");
-  assert.match(controls, /\{ id: "activity", label: "Activity" \}/);
-  assert.equal((controls.match(/\{tab === "vault" && \(/g) ?? []).length, 2);
-  assert.match(controls, /tab === "activity"/);
+  assert.match(controls, /type Tab = "vault" \| "balance" \| "progress" \| "activity";/);
+  assert.match(controls, /if \(tab !== "vault"\) return \(/);
+  assert.match(controls, /\{tab === "balance" && <>/);
+  assert.match(controls, /\{tab === "progress" && <section className=\{styles\.vaultPayouts\}/);
+  assert.match(controls, /\{tab === "activity" && <>/);
   assert.match(controls, /aria-label="Payout requests"/);
-  assert.match(controls, /useSearchParams/);
-  assert.match(controls, /params\.set\("tab", nextTab\)/);
+  assert.doesNotMatch(controls, /useSearchParams|Filter activity/, "no inner tabs or activity filter: the screen owns the tabs");
+  assert.match(screen, /<DisasterControls pool=\{pool\} vaultKey=\{vaultKey\} onRefresh=\{refresh\} tab="balance"/);
+  assert.match(screen, /<DisasterControls pool=\{pool\} vaultKey=\{vaultKey\} onRefresh=\{refresh\} tab="progress"/);
   // Each tab reads only what it shows, and the poll is slower and pauses in a hidden tab.
   assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before, vaultKey\) : Promise\.resolve\(null\)/);
   // Perf round 3: the feed is a public GET that starts beside the pool's Server Action, never gated on the pool.
-  assert.match(controls, /tab === "activity" \? readVaultEvents\(vaultKey\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /tab !== "vault" \? readVaultEvents\(vaultKey\) : Promise\.resolve\(null\)/);
   assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/events\?vault=\$\{encodeURIComponent\(vaultKey\)\}`/);
   assert.match(controls, /const proposalsGate = tab === "vault" \? contractId : "activity";/);
   assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey\]\);/);
   assert.match(controls, /if \(document\.hidden\) return;[\s\S]*\}, 30_000\);/);
-  assert.match(controls, /aria-label="Filter activity"/);
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
   assert.match(controls, /wait \{ledgers\} ledgers[\s\S]*ledgers: pool\.config\.timelock_ledgers/);
-  assert.match(controls, /<h2 id="vault-activity-heading">\{copy\("Activity"\)\}<\/h2>/);
   assert.match(controls, /<strong>\{copy\("Test payouts"\)\}<\/strong>/);
   assert.match(controls, /<h3>\{copy\("Contributions"\)\}<\/h3>/);
   // Loading is not a failure, and the pool info opens the source sheet.
@@ -214,7 +217,7 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
   // [C19] The feed and the cause link follow the vault's own cause deployment (v2 for CB76, v3 for the USDC vault).
   assert.match(screen, /readFeaturedDisaster\(causeKey\)/);
-  assert.match(screen, /href=\{`\/cause\/\$\{causeKey\}-\$\{featured\.id\}`\}/);
+  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{causeKey\}-\$\{disaster\.id\}`;/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
   // The route names its namespace; the shared handler reads that deployment's featured disaster ([C19]: the vault its fees fund).
   assert.match(route, /causeFeaturedDisasterGET\(request, "v2"\)/);

@@ -41,9 +41,10 @@ type EventFixture = { id: string; ledger: number; hash: string; link: string; ac
   kind: "contribution" | "payout" | "other"; counterparty: string | null; amount: string | null; time: string;
   causeId?: string; stageIndex?: number;
   recipients?: { wallet: string; amount: string }[] };
-type FeaturedFixture = { ok: true; featured: { id: string; title: string; summary: string; story: string; location: string;
-  coverSrc: string; media: Array<{ url: string; cover: boolean }>; goal: string; raised: string; createdAt: string; state: string } | null }
-  | { ok: false; error: string };
+type DisasterFixture = { id: string; title: string; summary: string; story: string; location: string;
+  coverSrc: string; media: Array<{ url: string; cover: boolean }>; goal: string; raised: string; createdAt: string; state: string;
+  fundingDeadline?: string; organizer?: string | null };
+type FeaturedFixture = { ok: true; featured: DisasterFixture | null; disasters?: DisasterFixture[] } | { ok: false; error: string };
 
 async function fixture(page: Page, options: { viewer?: string; unavailable?: boolean; proposals?: Proposal[];
   funded?: boolean; allowance?: string; events?: EventFixture[]; featured?: FeaturedFixture;
@@ -96,41 +97,53 @@ test.describe("verified disaster response card", () => {
       "Local build action IDs and fixture interception must not target a remote deployment");
   });
 
-  test("renders the active campaign and partner assignment without creating preview facts", async ({ page }) => {
+  test("row H: Vault shows the first running disaster, Disasters lists each, Progress shows its partners, no preview facts", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    const cause = (id: string, title: string, organizer: string | null): DisasterFixture => ({
+      id, title, summary: "Verified campaign summary", story: "Verified campaign story",
+      location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
+      media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }],
+      goal: "100000000", raised: "25000000", createdAt: "1796066755", state: "Funding",
+      fundingDeadline: "1797854400", organizer, // 21 Dec 2026, 12:00 UTC
+    });
+    const first = cause("42", "Cebu flood shelters", "mei_tan");
     const writes = await fixture(page, {
       funded: true,
-      featured: { ok: true, featured: {
-        id: "42", title: "Cebu flood shelters", summary: "Verified campaign summary", story: "Verified campaign story",
-        location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
-        media: [
-          { url: "/prototype-causes/campaign-bantayan.jpg", cover: true },
-          { url: "/prototype-causes/bantayan-panels.jpg", cover: false },
-          { url: "/prototype-causes/bantayan-materials.jpg", cover: false },
-        ],
-        goal: "100000000", raised: "25000000", createdAt: "1796066755", state: "Funding",
-      } },
+      featured: { ok: true, featured: first, disasters: [first, cause("41", "Leyte landslide kitchen", null)] },
       assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: false },
     });
-    await expect(page.getByRole("heading", { name: "Cebu flood shelters", exact: true })).toBeVisible();
-    await expect(page.getByText("Cebu, PH", { exact: true })).toBeVisible();
-    // Browse card, so the source's two XLM decimals apply here. The guardian
-    // controls below still assert the exact vault balance.
-    await expect(page.getByText(/2\.50 XLM raised of 10\.00 XLM/)).toBeVisible();
-    await expect(page.getByText(/1\.61 XLM of the vault goes to two partners working on it/)).toBeVisible();
-    await expect(page.getByRole("link", { name: "View cause", exact: true })).toHaveAttribute("href", "/cause/v2-42");
-    await expect(page.getByRole("region", { name: "Assigned disaster response partners" }).getByText("Accepted")).toBeVisible();
-    const firstPhoto = page.getByRole("button", { name: "Open photo 1 of 3 for Cebu flood shelters" });
-    await expect(page.getByRole("button", { name: "Open photo 2 of 3 for Cebu flood shelters" })).toBeInViewport();
+    const now = page.getByRole("region", { name: "Happening now · 2" });
+    const card = now.getByRole("link", { name: /Cebu flood shelters/ });
+    await expect(card).toHaveAttribute("href", "/cause/v2-42");
+    await expect(card.getByRole("heading", { name: "Cebu flood shelters", exact: true })).toBeVisible();
+    await expect(card).toContainText("Cebu, PH");
+    await expect(card).toContainText("By @mei_tan");
+    await expect(card).toContainText("Closes 21 Dec");
+    // Browse card, two XLM decimals. Row H: no goal, no progress bar, no gallery.
+    await expect(card.getByText("2.50 XLM raised", { exact: true })).toBeVisible();
+    await expect(card).not.toContainText("raised of");
+    await expect(card.getByRole("progressbar")).toHaveCount(0);
+    await expect(now.getByRole("link", { name: /Leyte landslide kitchen/ })).toHaveCount(0);
     if (process.env.DISASTER_QA_SCREENSHOTS) {
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/vault-featured-response-390x844.png` });
     }
-    await firstPhoto.click();
-    const gallery = page.getByRole("dialog", { name: "Cebu flood shelters photos" });
-    await expect(gallery.getByRole("img", { name: "Cebu flood shelters, photo 1" })).toBeVisible();
-    await gallery.getByRole("button", { name: "Next photo" }).click();
-    await expect(gallery.getByRole("img", { name: "Cebu flood shelters, photo 2" })).toBeVisible();
-    await gallery.getByRole("button", { name: "Close photos" }).click();
+
+    await page.getByRole("tab", { name: "Disasters", exact: true }).click();
+    await expect(page).toHaveURL(/\/vault\?tab=disasters$/);
+    const list = page.getByRole("tabpanel", { name: "Disasters", exact: true });
+    await expect(list.getByRole("link", { name: /Cebu flood shelters/ })).toHaveAttribute("href", "/cause/v2-42");
+    // A cause whose organizer has no username shows no "By" line: never a team name in its place.
+    const second = list.getByRole("link", { name: /Leyte landslide kitchen/ });
+    await expect(second).toHaveAttribute("href", "/cause/v2-41");
+    await expect(second).not.toContainText("By ");
+
+    await page.getByRole("tab", { name: "Progress", exact: true }).click();
+    const progress = page.getByRole("tabpanel", { name: "Progress", exact: true });
+    await expect(progress.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
+    await expect(progress.getByText("When the Salapi team pays out, its share of the vault goes to two aid groups. The transfer proof will show here.")).toHaveCount(2);
+    await expect(progress.getByRole("region", { name: "Assigned disaster response partners" }).first().getByText("Accepted")).toBeVisible();
+    await expect(progress.getByRole("heading", { name: "Updates from aid groups", exact: true })).toBeVisible();
+    await expect(progress.getByText(/^No updates yet\./)).toBeVisible();
     expect(writes).toHaveLength(0);
   });
 });
@@ -142,16 +155,16 @@ test.describe("v4 local UI and HTTP authorization", () => {
   });
 
   test("anonymous viewers see no ops field or guardian controls", async ({ page }) => {
-    await fixture(page);
+    await fixture(page, {}, "/vault?tab=progress");
     await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
     await expect(page.locator("#disaster-reference-v4")).toHaveCount(0);
     await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
+    await page.getByRole("tab", { name: "Vault", exact: true }).click();
     await expect(page.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
   });
 
   test("verified zero balance is valid and a guardian sees the signer controls", async ({ page }) => {
-    await fixture(page, { viewer: signers[0] });
+    await fixture(page, { viewer: signers[0] }, "/vault?tab=progress");
     await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
     const controls = page.getByRole("region", { name: "Disaster Vault controls" });
     await expect(controls.getByText("Vault balance", { exact: true })).toBeVisible();
@@ -160,18 +173,18 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(controls.getByRole("button", { name: /Approve #|Execute #|Review payout/ })).toHaveCount(0);
     await controls.getByText("The three signer wallets and custody details", { exact: true }).click();
     for (const signer of signers) await expect(controls.getByRole("link", { name: signer, exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
+    await page.getByRole("tab", { name: "Vault", exact: true }).click();
     await expect(page.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
   });
 
   test("unverified deployment fails closed in the UI", async ({ page }) => {
     await fixture(page, { unavailable: true });
+    const vault = page.getByRole("tabpanel", { name: "Vault", exact: true });
+    await expect(vault.getByText("Testnet balance unavailable", { exact: true })).toBeVisible();
+    await expect(vault.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
+    await page.getByRole("tab", { name: "Progress", exact: true }).click();
     await expect(page.getByText("Configured contract does not match the Disaster Vault v4 Testnet controls")).toBeVisible();
     await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
-    await expect(activity.getByText("Testnet balance unavailable", { exact: true })).toBeVisible();
-    await expect(activity.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: /Approve #|Execute #|Review payout/ })).toHaveCount(0);
   });
 
@@ -187,11 +200,11 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(page.getByRole("link", { name: /Back to the v4 Disaster Vault/ })).toHaveAttribute("href", "/vault");
   });
 
-  test("funded activity vault keeps its animated banknotes after image loading", async ({ page }) => {
+  test("funded vault keeps its animated banknotes after image loading", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await fixture(page, { funded: true }, "/vault?tab=activity");
+    await fixture(page, { funded: true }, "/vault?tab=vault");
 
-    const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
+    const activity = page.getByRole("tabpanel", { name: "Vault", exact: true });
     const art = activity.locator('[class*="vaultArt"]');
     await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
@@ -208,9 +221,17 @@ test.describe("v4 local UI and HTTP authorization", () => {
       page.on("pageerror", error => appErrors.push(error.message));
       const writes = await fixture(page, { funded: true, viewer: signers[0] }, "/vault?tab=vault");
       await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
+      const vaultPanel = page.getByRole("tabpanel", { name: "Vault", exact: true });
+      const poolSummary = vaultPanel.getByRole("region", { name: "Shared pool balance" });
+      await expect(poolSummary).toContainText("≈ 8.03 XLM");
+      await expect(poolSummary).not.toContainText("8.0307692");
+      const art = vaultPanel.locator('[class*="vaultArt"]');
+      await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      expect(await art.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().width)).toBeGreaterThan(80);
       if (process.env.DISASTER_QA_SCREENSHOTS) {
         await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-vault.png` });
       }
+      await page.getByRole("tab", { name: "Progress", exact: true }).click();
       await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
       const controls = page.getByRole("region", { name: "Disaster Vault controls" });
       await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
@@ -224,24 +245,13 @@ test.describe("v4 local UI and HTTP authorization", () => {
         await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-controls.png` });
       }
 
-      await page.getByRole("tab", { name: "Activity", exact: true }).click();
-      const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
-      const poolSummary = activity.getByRole("region", { name: "Shared pool balance" });
-      await expect(poolSummary).toContainText("≈ 8.03 XLM");
-      await expect(poolSummary).not.toContainText("8.0307692");
-      const art = activity.locator('[class*="vaultArt"]');
-      await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-      const artWidth = await art.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().width);
-      expect(artWidth).toBeGreaterThan(100);
-      await expect(activity.getByRole("tab", { name: "Contributions", exact: true })).toBeVisible();
-      await expect(activity.getByRole("tab", { name: "Test payouts", exact: true })).toBeVisible();
-      if (process.env.DISASTER_QA_SCREENSHOTS) {
-        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-all.png` });
-      }
-      for (const tab of ["All", "Contributions", "Test payouts"]) {
-        await activity.getByRole("tab", { name: tab, exact: true }).click();
+      // Row H: four page tabs, no inner activity filter.
+      await expect(page.getByRole("tab", { name: "Test payouts", exact: true })).toHaveCount(0);
+      for (const tab of ["Vault", "Disasters", "Progress", "Activity"]) {
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
         if (process.env.DISASTER_QA_SCREENSHOTS) {
-          await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-${tab.toLowerCase().replaceAll(" ", "-")}.png` });
+          await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-${tab.toLowerCase()}-tab.png` });
         }
         const geometry = await page.locator("#app-content").evaluate(main => {
           const footer = main.querySelector("footer")!;
@@ -253,12 +263,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
         if (geometry.scrolling) expect(geometry.trailing).toBeLessThanOrEqual(viewport.width >= 1024 ? 132 : 112);
         expect(geometry.horizontal).toBeLessThanOrEqual(1);
       }
-      if (process.env.DISASTER_QA_SCREENSHOTS) {
-        await page.locator("#app-content").evaluate(main => { main.scrollTo({ top: 0, behavior: "instant" }); });
-        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-partner-payouts-top.png` });
-        await page.locator("#app-content").evaluate(main => { main.scrollTo({ top: main.scrollHeight, behavior: "instant" }); });
-        await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-partner-payouts-bottom.png` });
-      }
+      await page.getByRole("tab", { name: "Vault", exact: true }).click();
       await page.getByRole("button", { name: "Contribute", exact: true }).click();
       // Without auth configured nobody can sign in: the source amount step shows, with a sign-in link and no submit.
       await expect(page.getByRole("heading", { name: "Contribute", exact: true })).toBeVisible();
@@ -274,7 +279,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
   }
 
   test("guardian reviews an exact two-wallet assignment before proposing it (mocked responses)", async ({ page }) => {
-    const writes = await fixture(page, { viewer: signers[0] });
+    const writes = await fixture(page, { viewer: signers[0] }, "/vault?tab=progress");
     await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
     await page.getByRole("button", { name: "Check", exact: true }).click();
     await expect(page.getByText("No wallet assignment exists for this reference.", { exact: true })).toBeVisible();
@@ -301,7 +306,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
   });
 
   test("initially paused vault exposes a reviewed guardian unpause proposal", async ({ page }) => {
-    const writes = await fixture(page, { viewer: signers[0] });
+    const writes = await fixture(page, { viewer: signers[0] }, "/vault?tab=progress");
     await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Propose unpause", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
@@ -311,11 +316,11 @@ test.describe("v4 local UI and HTTP authorization", () => {
     expect(writes).toEqual([{ name: "disasterV4Control", args: ["Unpause", "legacy-v4"] }]);
   });
 
-  test("guardian proposal controls reopen after switching away from and back to Vault", async ({ page }) => {
+  test("guardian proposal controls reopen after switching away from and back to Progress", async ({ page }) => {
     const writes = await fixture(page, { viewer: signers[0], proposals: [{ id: "1", kind: "Unpause", amount: null, recipient: null,
-      approvals: signers.slice(0, 2), readyLedger: 80, epoch: "0", executed: false }] });
+      approvals: signers.slice(0, 2), readyLedger: 80, epoch: "0", executed: false }] }, "/vault?tab=progress");
     await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await page.getByRole("tab", { name: "Vault", exact: true }).click();
+    await page.getByRole("tab", { name: "Progress", exact: true }).click();
     await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
     const controls = page.getByRole("region", { name: "Disaster Vault controls" });
     await expect(controls.getByRole("region", { name: "Payout requests" })).toBeVisible();
@@ -331,7 +336,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       { ...payout, id: "4" }, { ...payout, id: "3", readyLedger: 100 },
       { ...payout, id: "2", kind: "Unpause", amount: null, recipient: null, epoch: "1" },
       { ...payout, id: "1", executed: true },
-    ] });
+    ] }, "/vault?tab=progress");
     await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
     await page.getByRole("region", { name: "Payout requests" }).waitFor({ state: "visible" });
     await expect(page.getByRole("button", { name: "Approve #4", exact: true })).toBeDisabled();
@@ -392,7 +397,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
   });
 
   test("guardian creates a payout proposal only after both exact partner wallets accepted", async ({ page }) => {
-    const writes = await fixture(page, { viewer: signers[0], funded: true, assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } });
+    const writes = await fixture(page, { viewer: signers[0], funded: true, assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } }, "/vault?tab=progress");
     await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
     await page.getByRole("button", { name: "Check", exact: true }).click();
     await expect(page.getByText(/Sign in with one of the assigned partner wallets to accept/)).toHaveCount(0);
@@ -413,7 +418,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
 
   test("guardian cannot propose the full pair payout when the rolling cap allowance is short", async ({ page }) => {
     const writes = await fixture(page, { viewer: signers[0], funded: true, allowance: "0",
-      assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } });
+      assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: true } }, "/vault?tab=progress");
     await page.locator("#disaster-reference-v4").fill("bantayan-qa-2026");
     await page.getByRole("button", { name: "Check", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "The full 20% payout is not available under the rolling 24-hour cap yet." })).toBeVisible();
@@ -440,23 +445,25 @@ test.describe("v4 local UI and HTTP authorization", () => {
     });
   }
 
-  test("Vault Activity matches the prototype filters and animates a funded Testnet piggy bank", async ({ page }) => {
+  test("Vault Activity lists contributions under its summary; the Vault tab animates a funded Testnet piggy bank", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const events: EventFixture[] = [{ id: "activity-contribution", ledger: 99, hash: "0123456789abcdef", link: "https://stellar.expert/explorer/testnet/tx/0123456789abcdef", action: "Contribution", kind: "contribution", counterparty: signers[0], amount: "500000", time: "2026-11-27T00:00:00Z" }];
+    // An old filter link still opens Activity; row H has no filter, so the parameter is ignored.
     const writes = await fixture(page, { funded: true, events }, "/vault?tab=activity&filter=in");
-    const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
-    await expect(page).toHaveURL(/\/vault\?tab=activity&filter=in$/);
-    await expect(panel.getByRole("tab", { name: "Contributions", exact: true })).toHaveAttribute("aria-selected", "true");
+    const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
+    await expect(page.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(panel.getByRole("tab")).toHaveCount(0);
     await expect(panel.getByRole("heading", { name: "Contributions", exact: true })).toBeVisible();
     await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
     await expect(panel.getByText("Given straight to the vault", { exact: true })).toBeVisible();
-    await expect(panel.locator('[class*="vaultBanknote"]')).toHaveCount(16);
-    const animation = await panel.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
+    await page.getByRole("tab", { name: "Vault", exact: true }).click();
+    const vault = page.getByRole("tabpanel", { name: "Vault", exact: true });
+    await expect(vault.locator('[class*="vaultBanknote"]')).toHaveCount(16);
+    const animation = await vault.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
     expect(animation).not.toBe("none");
-    await panel.getByRole("tab", { name: "Test payouts", exact: true }).click();
-    await expect(page).toHaveURL(/\/vault\?tab=activity&filter=out$/);
-    await expect(panel.getByText("Given straight to the vault", { exact: true })).toHaveCount(0);
-    await expect(panel.getByText("No payouts yet", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Progress", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Test payouts" }).getByText("No payouts yet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Given straight to the vault", { exact: true })).toHaveCount(0);
     await expect(writes).toEqual([]);
   });
 
@@ -465,17 +472,22 @@ test.describe("v4 local UI and HTTP authorization", () => {
       link: "https://stellar.expert/explorer/testnet/tx/abcdef0123456789", action: "Cause donation fee",
       kind: "contribution", counterparty: null, amount: "100000", time: "2026-11-27T00:00:00Z",
       causeId: "42", stageIndex: 1 }];
-    await fixture(page, { funded: true, events }, "/vault?tab=activity&filter=in");
-    const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+    await fixture(page, { funded: true, events }, "/vault?tab=activity");
+    const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
     const row = panel.getByRole("link", { name: /Cause v2 #42/ });
     await expect(row).toHaveAttribute("href", "/cause/v2-42");
     await expect(row).toContainText("1% fee · Stage 2 released to the Vault");
     await expect(row).toContainText("+0.01 XLM");
   });
 
-  test("an empty pool offers a disaster relief cause with the category preselected", async ({ page }) => {
-    await fixture(page, {}, "/vault?tab=activity");
-    const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
+  test("an empty pool and no running disaster each offer a disaster relief cause with the category preselected", async ({ page }) => {
+    await fixture(page, {}, "/vault?tab=disasters");
+    const disasters = page.getByRole("tabpanel", { name: "Disasters", exact: true });
+    await expect(disasters.getByText("No disaster is running right now.", { exact: true })).toBeVisible();
+    await expect(disasters.getByRole("link", { name: "Create an urgent cause" })).toHaveAttribute("href", "/create?category=Disaster%20relief");
+    await page.getByRole("tab", { name: "Vault", exact: true }).click();
+    const panel = page.getByRole("tabpanel", { name: "Vault", exact: true });
+    await expect(page.getByRole("region", { name: /^Happening now/ })).toHaveCount(0);
     await expect(panel.getByText("Unfortunately, the vault is empty right now.")).toBeVisible();
     await panel.getByRole("link", { name: "Create an urgent cause" }).click();
     await expect(page).toHaveURL(/\/create\?category=Disaster(?:%20|\+)relief$/);
@@ -483,7 +495,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
   });
 });
 
-test("v4 tab and activity filters separate contributions from pair payouts", async ({ page, baseURL }) => {
+test("v4 tabs separate contributions (Activity) from pair payouts (Progress)", async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
     "Action fixtures and local Server Action manifest must not target a remote deployment");
   const events: EventFixture[] = [
@@ -502,26 +514,20 @@ test("v4 tab and activity filters separate contributions from pair payouts", asy
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?tab=activity$/);
   const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
-  await expect(activity.getByRole("link", { name: /Contribution from/ })).toBeVisible();
-  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toBeVisible();
-  await expect(activity.getByRole("link", { name: /^Test wallet 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
   // List rows read like money: two decimals, the exact figure only on hover and Stellar Expert.
-  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toContainText("−0.89 XLM");
-  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).not.toContainText("0.8923077");
-  await expect(activity.getByRole("link", { name: /^Test wallet 1 · / })).toContainText("0.45 XLM");
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toContainText("+1.00 XLM");
-  await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
-
-  await activity.getByRole("tab", { name: "Test payouts", exact: true }).click();
-  await expect(page).toHaveURL(/tab=activity&filter=out$/);
-  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toBeVisible();
-  await expect(activity.getByRole("link", { name: /Contribution/ })).toHaveCount(0);
-  await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
-
-  await activity.getByRole("tab", { name: "Contributions", exact: true }).click();
-  await expect(page).toHaveURL(/tab=activity&filter=in$/);
-  await expect(activity.getByRole("link", { name: /Contribution from/ })).toBeVisible();
   await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toHaveCount(0);
+  await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Progress", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\?tab=progress$/);
+  const progress = page.getByRole("tabpanel", { name: "Progress", exact: true });
+  await expect(progress.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toContainText("−0.89 XLM");
+  await expect(progress.getByLabel(/Test payout\. Two test wallets, not aid groups/)).not.toContainText("0.8923077");
+  await expect(progress.getByRole("link", { name: /^Test wallet 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
+  await expect(progress.getByRole("link", { name: /^Test wallet 1 · / })).toContainText("0.45 XLM");
+  await expect(progress.getByRole("link", { name: /Contribution/ })).toHaveCount(0);
+  await expect(progress.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Vault", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?tab=vault$/);
@@ -530,18 +536,14 @@ test("v4 tab and activity filters separate contributions from pair payouts", asy
 test("v4 public UI reads the expected live Testnet deployment (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.DISASTER_V4_E2E_CONTRACT;
   test.skip(!expected, "Set DISASTER_V4_E2E_CONTRACT to require real Testnet configuration and reads");
-  await page.goto("/vault?tab=vault");
-  await expect(page.getByRole("heading", { name: "Disaster response partners", exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-d3");
-  const controls = page.getByRole("region", { name: "Disaster Vault controls" });
-  await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
-  await expect(controls.getByText("Vault balance", { exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(controls.getByText(/Public view\. Everyone can review the pool/)).toBeVisible();
-  await controls.getByRole("region", { name: "Payout requests" }).waitFor({ state: "visible" });
-  await expect(controls.getByText("Loading requests…", { exact: true })).toHaveCount(0);
+  // Row H: a guest sees the payout rules on Progress (guardian controls only show to guardians) and the records on Activity.
+  await page.goto("/vault?tab=progress");
+  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
-  await controls.getByText("On-chain records and technical documentation", { exact: true }).click();
-  await expect(controls.getByRole("link", { name: /Active v4 pair-payout contract/ })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/contract/${expected}`, { timeout: 30000 });
-  await expect(controls.getByRole("alert")).toHaveCount(0);
+  const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
+  await activity.getByText("On-chain records and technical documentation", { exact: true }).click();
+  await expect(activity.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-d3");
+  await expect(activity.getByRole("link", { name: /Active v4 pair-payout contract/ })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/contract/${expected}`, { timeout: 30000 });
+  await expect(activity.getByRole("alert")).toHaveCount(0);
 });

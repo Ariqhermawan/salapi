@@ -92,7 +92,7 @@ test("no screen downloads a public Storage photo at its upload size (Supabase eg
     ["../components/screens/OrganizerProfileScreen.tsx", /<MediaImage src=\{card\.image\}/g, 1],
     ["../components/cause/CauseParts.tsx", /<MediaImg src=\{src\}/g, 1],
     ["../components/cause/CauseActivityFeed.tsx", /<MediaImg key=\{item\.url\} src=\{item\.url\}/g, 1],
-    ["../components/screens/TransparencyScreen.tsx", /<MediaImg src=\{(?:item\.url|featured\.media\[photoIndex\]\.url)\}/g, 2],
+    ["../components/screens/TransparencyScreen.tsx", /<MediaImg src=\{disaster\.coverSrc\}/g, 2],
     ["../components/screens/CauseCreateLiveScreen.tsx", /<MediaImg src=\{coverSrc\}/g, 1],
     ["../components/screens/PrototypeCreateCauseScreen.tsx", /<MediaImg src=\{(?:file\.url|photo\.url|photos\[effectiveMainPhotoIndex\]\.url)\}/g, 3],
   ] as const) {

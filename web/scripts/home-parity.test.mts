@@ -88,9 +88,9 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
   assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
   assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current\} rollout=\{phase !== "off"\} \/>/);
-  // The Home tile's bare /vault opens Activity (prototype, 2 Dec); the tabs write ?tab= into the address.
-  assert.match(vaultScreen, /const activityView = vaultTabFromParams\(searchParams\) === "activity";/);
-  assert.match(vaultScreen, /aria-selected=\{activityView === \(tab === "activity"\)\}/);
+  // The Home tile's bare /vault opens the Vault tab (row H, owner 12 Dec 2026); the tabs write ?tab= into the address.
+  assert.match(vaultScreen, /const view = vaultTabFromParams\(searchParams\);/);
+  assert.match(vaultScreen, /aria-selected=\{view === tab\}/);
   assert.match(vaultScreen, /params\.set\("tab", tab\)/);
   assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });

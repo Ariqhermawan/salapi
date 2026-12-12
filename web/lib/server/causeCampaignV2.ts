@@ -286,11 +286,19 @@ export type CauseV2FeaturedDisaster = {
   raised: string;
   createdAt: string;
   state: string;
+  /** Unix seconds when funding closes (the cause's own deadline). */
+  fundingDeadline: string;
+  /** The organizer's registered @username, or null (the registry has none, or its read failed). */
+  organizer: string | null;
 };
 
+/** The most active disasters one feed answer carries (the client checks the same bound). */
+export const MAX_FEATURED_DISASTERS = 20;
+
 /**
- * The Vault only features a public, active Disaster relief cause with metadata committed on-chain. `deployment` is the
- * cause deployment whose fees fund the vault shown ([C19]; Cause v2 for the XLM vault).
+ * The Vault lists every public, active Disaster relief cause with metadata committed on-chain, in catalog order;
+ * `featured` is the first (the single-disaster answer older callers read). `deployment` is the cause deployment whose
+ * fees fund the vault shown ([C19]; Cause v2 for the XLM vault).
  */
 export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment | null = xlmCauseV2()) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read the Testnet disaster feed." };
@@ -302,6 +310,23 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
     firstPage.catch(() => undefined);
     const now = await readContract(contractId, "clock");
     if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
+    // One registry read per organizer, started as each cause passes and awaited once at the end. A failed read is no
+    // @username (the card shows none), never a failed feed.
+    const usernames = new Map<string, Promise<string | null>>();
+    const usernameOf = (wallet: string) => {
+      let read = usernames.get(wallet);
+      if (!read) {
+        read = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)])
+          .then(value => typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null, () => null);
+        usernames.set(wallet, read);
+      }
+      return read;
+    };
+    const found: Array<Omit<CauseV2FeaturedDisaster, "organizer"> & { organizer: Promise<string | null> }> = [];
+    const answer = async () => {
+      const disasters: CauseV2FeaturedDisaster[] = await Promise.all(found.map(async item => ({ ...item, organizer: await item.organizer })));
+      return { ok: true as const, featured: disasters[0] ?? null, disasters };
+    };
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
       const catalog = pageNumber === 0 ? await firstPage : await readPublishedCauseV2CatalogMetadata(contractId, pageNumber * 40, 40);
       // Every disaster cause on the page is read from Stellar at once, not one after another; the loop below still
@@ -313,6 +338,8 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         return [[record.draftId, publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment })
           .catch(() => ({ ok: false as const }))] as const];
       }));
+      // A disaster cause that fails any check below (unreadable, or its record does not match the ledger) is left out,
+      // never shown unverified, and never takes the other disasters down with it.
       for (const record of catalog.rows) {
         let metadata: Record<string, unknown>;
         try { metadata = JSON.parse(record.metadataJson) as Record<string, unknown>; }
@@ -320,10 +347,10 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         if (metadata.category !== "Disaster relief") continue;
         if (metadata.version !== 1 || metadata.draftId !== record.draftId || metadata.contractId !== contractId
           || typeof metadata.title !== "string" || typeof metadata.summary !== "string")
-          throw new Error("Published disaster cause metadata is invalid.");
+          continue;
 
         const detail = await (details.get(record.draftId) ?? publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment }));
-        if (!detail.ok || detail.contractId !== contractId) throw new Error("A published disaster cause could not be read from Stellar.");
+        if (!detail.ok || detail.contractId !== contractId) continue;
         const campaign = detail.campaign;
         if (!isActiveDisasterCause(campaign, now)) continue;
 
@@ -341,7 +368,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           || beneficiary.wallet !== campaign.config.beneficiary || typeof beneficiary.location !== "string"
           || beneficiary.location.trim().length < 2 || beneficiary.location.length > 60
           || !publishedGoal(metadata.goal, deployment!.asset) || !Array.isArray(manifest) || manifest.length !== record.media.length)
-          throw new Error("Published disaster cause details do not match the ledger record.");
+          continue;
         const mediaMatches = record.media.every((file, index) => {
           const item = manifest[index];
           if (!item || typeof item !== "object" || Array.isArray(item)) return false;
@@ -350,11 +377,11 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
             && photo.sizeBytes === file.sizeBytes && photo.sha256 === file.sha256 && photo.cover === (file.cover === true)
             && photo.width === file.width && photo.height === file.height;
         });
-        if (!mediaMatches) throw new Error("Published disaster cause photos do not match the committed manifest.");
+        if (!mediaMatches) continue;
         const media = record.media.filter(item => item.type === "image").map(item => ({ url: item.url, cover: item.cover === true }));
         const cover = media.find(item => item.cover);
-        if (!cover) throw new Error("Published disaster cause photos are unavailable.");
-        return { ok: true as const, featured: {
+        if (!cover) continue;
+        found.push({
           id: campaign.id,
           title: metadata.title,
           summary: metadata.summary,
@@ -366,9 +393,12 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           raised: campaign.netTotal,
           createdAt: campaign.createdAt,
           state: campaign.state,
-        } satisfies CauseV2FeaturedDisaster };
+          fundingDeadline: campaign.config.fundingDeadline,
+          organizer: usernameOf(campaign.config.creator),
+        });
+        if (found.length === MAX_FEATURED_DISASTERS) return await answer();
       }
-      if (!catalog.hasMore) return { ok: true as const, featured: null };
+      if (!catalog.hasMore) return await answer();
     }
     throw new Error("Cause v2 catalog exceeded its safe scan limit.");
   } catch {

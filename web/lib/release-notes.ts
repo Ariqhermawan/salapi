@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 17,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "The Disaster Vault has four tabs now. Vault shows the shared pool and how it pays out, Disasters lists every disaster cause that is running, Progress shows the money sent so far and updates from aid groups, and Activity lists the contributions.",
+        "Disaster cards in the vault show what has been raised and when the cause closes.",
+      ],
+      tl: [
+        "May apat na tab na ang Disaster Vault. Nasa Vault ang pinagsamang pondo at kung paano ito ipinamimigay, nasa Mga sakuna ang bawat disaster cause na tumatakbo, nasa Progreso ang perang naipadala na at ang mga update mula sa aid group, at nasa Aktibidad ang mga ambag.",
+        "Ipinapakita ng mga card ng sakuna sa vault ang nalikom na at kung kailan magsasara ang cause.",
+      ],
+      id: [
+        "Disaster Vault sekarang punya empat tab. Vault berisi saldo bersama dan cara uangnya disalurkan, Bencana berisi semua cause bencana yang sedang berjalan, Progres berisi dana yang sudah dikirim dan kabar dari kelompok bantuan, dan Aktivitas berisi kontribusi.",
+        "Kartu bencana di Vault menampilkan jumlah yang sudah terkumpul dan kapan cause-nya ditutup.",
+      ],
+      vi: [
+        "Disaster Vault giờ có bốn thẻ. Quỹ cho thấy quỹ chung và cách quỹ chi trả, Thiên tai liệt kê mọi chiến dịch thiên tai đang diễn ra, Tiến độ cho thấy số tiền đã gửi và cập nhật từ các nhóm cứu trợ, còn Hoạt động liệt kê các khoản đóng góp.",
+        "Thẻ thiên tai trong quỹ cho thấy số tiền đã quyên được và thời điểm chiến dịch đóng.",
+      ],
+    },
+  },
+  {
     id: 16,
     date: "2026-12-12",
     items: {
