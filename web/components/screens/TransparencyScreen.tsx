@@ -30,6 +30,7 @@ import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFig
 import { formatUsdcAvailable, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
+import { rememberVaultContribution } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
@@ -86,7 +87,8 @@ const TRAIL = [
 const PRESETS = ["2", "5", "10", "20"];
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type FeaturedResponse = FeaturedDisasterResult;
-type Done = { link: string; hash: string; amountStroops: string; amountUsd: string; asset?: "USDC" };
+/** `balance` is the pool read after the write: undefined while that read runs, null if it failed. */
+type Done = { link: string; hash: string; amountStroops: string; amountUsd: string; asset?: "USDC"; balance?: string | null };
 /** The server's answer for one amount (it adds the network fee and rereads the wallet); a new amount clears it. */
 type ServerShortfall = ShortfallFigures & { amount: string };
 /** The USDC vault's server answer for one amount: which line blocks it (USDC, its trustline, or the XLM fee). */
@@ -250,7 +252,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // Every pool read is kept for the next visit, the one after this screen's own Contribute too (owner decision 7, 10 Dec
   // 2026): Done opens /vault on the balance read after the write. A read that started before a money write (any tab)
   // dropped the key is never kept (lib/ui/private-cache.ts), so a balance from before the write is never drawn.
-  const refresh = useCallback(async () => {
+  // Reads the pool and the running disaster; answers the pool balance it read (null when that read failed).
+  const readVault = useCallback(async () => {
     // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
     // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
     // [C19] The running disaster from the causes whose fees fund this vault (Cause v2 for CB76, the USDC deployment for usdc-v4).
@@ -261,12 +264,15 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       setPool(next);
       // Kept for the next visit only if no money write (any tab) dropped it while this read ran.
       if (next.ok) void owner.then(account => writeCached(account, vaultPoolKey(vaultKey), next, { since }));
-    }, () => setPool({
-      ok: false,
-      error: "The pool couldn't be loaded. Please try again.",
-    }));
+      return next.ok ? next.status.balance : null;
+    }, () => {
+      setPool({ ok: false, error: "The pool couldn't be loaded. Please try again." });
+      return null;
+    });
     await Promise.allSettled([state, feed]);
+    return state;
   }, [vaultKey, causeKey]);
+  const refresh = useCallback(async () => { await readVault(); }, [readVault]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
@@ -337,10 +343,15 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         if (result.ok && "amountUnits" in result) {
           if (/^[a-f0-9]{64}$/i.test(result.hash) && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`
             && /^[1-9]\d{0,18}$/.test(result.amountUnits)) {
-            await refresh();
-            setDone({ link: result.link, hash: result.hash, amountStroops: result.amountUnits, amountUsd: result.amountUsd, asset: "USDC" });
+            // The receipt shows as soon as the chain confirms; its "vault now holds" line waits for the pool read after
+            // the write (its place kept, never the balance from before). Activity lists the contribution at once.
+            const { hash, link } = result;
+            setDone({ link, hash, amountStroops: result.amountUnits, amountUsd: result.amountUsd, asset: "USDC" });
             setPhase("done");
             spending.refresh();
+            rememberVaultContribution(vaultKey, { hash, link, amount: result.amountUnits, wallet: result.wallet,
+              contributor: result.contributor, at: Date.now() });
+            void readVault().then(balance => setDone(shown => shown?.hash === hash ? { ...shown, balance } : shown));
             return;
           }
           setErr(copy("The contribution response could not be verified. Refresh the pool and check activity before trying again."));
@@ -360,8 +371,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`
           && /^[1-9]\d{0,18}$/.test(result.amountStroops)) {
           // Read the post-confirmation contract balance before showing the receipt.
-          await refresh();
-          setDone({ link: result.link, hash: result.hash, amountStroops: result.amountStroops, amountUsd: result.amountUsd });
+          const balance = await readVault();
+          setDone({ link: result.link, hash: result.hash, amountStroops: result.amountStroops, amountUsd: result.amountUsd, balance });
           setPhase("done");
           spending.refresh();
           return;
@@ -409,7 +420,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       <div className={parts.flowHost}>
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
         <VaultContributionReceipt hash={done.hash} link={done.link} amountStroops={done.amountStroops} amountUsd={done.amountUsd}
-          vaultBalanceStroops={pool?.ok ? pool.status.balance : null} onDone={finish} asset={done.asset} />
+          vaultBalanceStroops={done.balance} onDone={finish} asset={done.asset} />
       </div>
     );
   if (phase === "amount") {
