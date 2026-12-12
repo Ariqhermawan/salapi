@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 14,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: on a slow connection, a receipt you tapped in Activity could wait behind the list's photos. It opens as soon as it is ready now.",
+      ],
+      tl: [
+        "Naayos: sa mabagal na koneksyon, puwedeng maghintay ang receipt na pinindot mo sa Aktibidad sa likod ng mga larawan ng listahan. Bubukas na ito sa sandaling handa.",
+      ],
+      id: [
+        "Diperbaiki: di koneksi lambat, bukti transaksi yang kamu ketuk di Aktivitas bisa tertahan di belakang foto-foto daftar. Sekarang langsung terbuka begitu siap.",
+      ],
+      vi: [
+        "Đã sửa: khi mạng chậm, biên lai bạn chạm trong Hoạt động có thể phải chờ sau ảnh của danh sách. Giờ biên lai mở ra ngay khi sẵn sàng.",
+      ],
+    },
+  },
+  {
     id: 12,
     date: "2026-12-12",
     items: {
