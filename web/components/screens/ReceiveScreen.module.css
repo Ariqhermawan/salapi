@@ -52,9 +52,12 @@
 .onSalapi strong { color: var(--sl-ink); font-weight: 600; }
 /* Receive is one page (data-one-page, app/globals.css): a shorter phone draws the code smaller and then leaves the steps
    to the (?) sheet, rather than let the screen scroll. A phone's tier follows its own height. The computer's handset
-   (from 640 px wide with a mouse, app/globals.css) is always 390x844 inside, so it takes the 820 px tier whatever the
-   window. The landing page's phone is an iframe of its own height. */
-@media (max-height: 820px) and (max-width: 639px), (max-height: 820px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) { .body { --qr: 128px; } }
+   (from 640 px wide with a mouse, app/globals.css) is always 390x844 under a 54 px status bar, so it takes its own
+   tier whatever the window. The landing page's handset is an iframe that is 390x844 to its own media queries, but the app draws a 56 px
+   status bar inside it (html[data-landing-embed="framed"], app/globals.css), so it takes the handset's size too. */
+:global(html[data-landing-embed="framed"]) .body { --qr: 120px; }
+@media (max-height: 820px) and (max-width: 639px), (max-height: 820px) and (pointer: coarse) { .body { --qr: 128px; } }
+@media (min-width: 640px) and (pointer: fine) { .body { --qr: 120px; } }
 @media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse) { .steps { display: none; } .body { --qr: 150px; } }
 @media (max-height: 680px) and (max-width: 639px), (max-height: 680px) and (pointer: coarse) {
   .body { --qr: 104px; } .onSalapi { display: none; } .card { padding: 12px; } .tabs button { height: 32px; } .warn { padding: 10px 12px; }
