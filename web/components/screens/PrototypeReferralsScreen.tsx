@@ -138,7 +138,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
     });
   }
 
-  return <div className={styles.screen}>
+  // One page (data-one-page, app/globals.css) until friends join: their list then grows past it (source Invite58).
+  return <div className={styles.screen} data-one-page={orderedFriends.length ? undefined : ""}>
     <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Invite friends" />
     <div className={styles.body}>
       {referral.status === "guest" ? <section className={styles.panel}><p>Sign in to see your invite link and referrals.</p><Link href="/signin?next=%2Fyou%2Finvite">Sign in</Link></section>

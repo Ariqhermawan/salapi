@@ -328,11 +328,12 @@ export default function NotificationsScreen() {
   useEffect(() => { if (owner && !pending) markInboxSeen(owner, newest); }, [owner, pending, newest]);
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
-  return <div className={styles.screen}>
+  // With nothing to list (signed out, loading, empty) the screen is one page (data-one-page, app/globals.css).
+  return <div className={styles.screen} data-one-page={groups.length ? undefined : ""}>
     <ScreenHeader title={copy.title} onBack={goBack} backLabel={copy.back} />
     <div className={styles.body}>
       {guest ? <section className={styles.empty}>
-        <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
+        <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} data-give="" />
         <h2>{copy.guestTitle}</h2>
         <p>{copy.help}</p>
         <Link className={styles.signIn} href="/signin?next=%2Fnotifications">{copy.signIn}</Link>
@@ -341,7 +342,7 @@ export default function NotificationsScreen() {
           {copy.unavailable} <button type="button" onClick={refresh}>{copy.retry}</button>
         </p> : null}
         {!groups.length && !unavailable && !pending ? <section className={styles.empty}>
-          <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} />
+          <Image className={styles.emptyArt} src="/illustrations/empty-bell.png" alt="" width={240} height={240} data-give="" />
           <h2>{copy.emptyTitle}</h2>
           <p>{copy.emptyHelp}</p>
         </section> : null}

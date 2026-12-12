@@ -3,13 +3,17 @@
    Light and Dark values (app/globals.css). Brand tiles (payment logos) stay white in both themes, as logos need.
    Motion follows DESIGN.md "Motion" (2 Dec). */
 
-.screen { display: flex; flex-direction: column; min-height: 100%; padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.screen { --kit-end: 112px; display: flex; flex-direction: column; min-height: 100%; padding: 0 16px calc(var(--kit-end) + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 :global(.sl-main):has(.screen) { padding-bottom: 0; }
 /* The source's .screen is the scroller itself; here the route wrapper sits between, so it fills the scroller and a
    short screen can centre its content and give its drawing the room left (.short-body, .short-doodle). */
 :global(.sl-main):has(.screen) > :global(.sl-state-enter) { display: flex; flex-direction: column; min-height: 100%; }
 :global(.sl-main) > :global(.sl-state-enter) > .screen { flex: 1 0 auto; }
 .shortBody { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: min-content; }
+/* A one-page screen (data-one-page, app/globals.css) does not scroll, so its end keeps only its pinned bar's room: the
+   bar is 64 px at 12 px, its top 76 px up, and the content ends 12 px over it (as Create's step 1 and Donate's review
+   do). The source's 112 px is a scroller's end room. */
+.screen[data-one-page] { --kit-end: 88px; }
 
 /* ScreenHeader (src/components/ScreenHeader.tsx, .screen-header, .icon-btn). Scrolled, it has no backdrop of its own:
    the frame's TopFade grows behind it (data-top-bar, globals.css), as the source's .top-fade does. */
@@ -188,10 +192,12 @@ button.method:active, a.method:active { scale: 0.98; }
   mask-image: linear-gradient(to bottom, #000 calc(100% - 176px - env(safe-area-inset-bottom, 0px)), transparent calc(100% - 72px - env(safe-area-inset-bottom, 0px)));
 }
 .successDoodle > img, .shortDoodle img { width: min(280px, 100%); height: auto; aspect-ratio: 1; opacity: 0.32; }
-/* A short screen's drawing (.short-doodle) takes the room under the content and fades under the bar. */
-.shortDoodle { position: relative; flex: 1 1 0; min-height: 140px; max-height: 304px; pointer-events: none; }
+/* A short screen's drawing (.short-doodle) takes the room under the content and fades under the bar. It gives way
+   (`data-give`, app/globals.css: flex 1 1 0, no height of its own), so it never makes a short screen scroll: the
+   source's `.short-doodle` has `min-height: 0` (ariq-review.css); the port kept 140 px, and Receive scrolled. */
+.shortDoodle { position: relative; max-height: 304px; pointer-events: none; }
 .shortDoodle > div {
-  position: absolute; inset: 24px 0 calc(-112px - env(safe-area-inset-bottom, 0px)); overflow: hidden; display: grid; justify-items: center; align-content: start;
+  position: absolute; inset: 24px 0 calc(-1 * var(--kit-end, 112px) - env(safe-area-inset-bottom, 0px)); overflow: hidden; display: grid; justify-items: center; align-content: start;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 176px - env(safe-area-inset-bottom, 0px)), transparent calc(100% - 72px - env(safe-area-inset-bottom, 0px)));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 176px - env(safe-area-inset-bottom, 0px)), transparent calc(100% - 72px - env(safe-area-inset-bottom, 0px)));
 }

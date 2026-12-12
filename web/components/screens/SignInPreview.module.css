@@ -13,7 +13,9 @@
 .wordmark { font: 500 24px/28px var(--font); letter-spacing: -0.01em; }
 .wordmark > span { color: var(--primary-base); }
 .middle { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; }
-.doodle { display: block; align-self: center; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 12px; opacity: 0.32; pointer-events: none; }
+/* The drawing gives way (data-give, app/globals.css): it takes the room the sign-in leaves, up to 240 px, and shrinks
+   first on a short phone, so the screen stays one page. object-fit keeps the drawing whole at any height. */
+.doodle { display: block; align-self: center; width: 240px; max-width: 100%; max-height: 240px; object-fit: contain; margin-bottom: 12px; opacity: 0.32; pointer-events: none; }
 .copy { text-align: center; }
 .copy h1 { width: fit-content; max-width: 100%; margin: 0 auto; font: 500 32px/40px var(--font); letter-spacing: -0.005em;
   /* Titles carry the cover headline's gradient (source `index.css`, v4.0). */
@@ -59,13 +61,13 @@
 .footer { display: flex; flex: 0 0 auto; justify-content: center; margin-top: 20px; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 .stellar { display: inline-block; width: 68px; height: 17px; background: var(--text-strong-950); -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
-@media (max-height: 700px) { .doodle { width: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
+@media (max-height: 700px) { .doodle { width: 190px; max-height: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
 /* A short phone (320×568) keeps the whole screen in view, "Powered by" included: the doodle, type and gaps
    shrink, as the live screen did before the port (the source scrolls there). */
 @media (max-height: 600px) {
   .screen { padding-top: 12px; padding-bottom: 8px; }
   .brand { margin-bottom: 8px; }
-  .doodle { width: 104px; margin-bottom: 6px; }
+  .doodle { width: 104px; max-height: 104px; margin-bottom: 6px; }
   .copy h1 { font-size: 26px; line-height: 30px; }
   .copy > p:last-child { margin-top: 4px; font-size: 14px; line-height: 20px; }
   .invited { margin-bottom: 8px; }

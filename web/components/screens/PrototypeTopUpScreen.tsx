@@ -38,7 +38,8 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
     { id: "Global" as const, name: w("Other countries"), icon: "/prototype-money/global.png", extra: <BrandMarks brands={GLOBAL_CARDS} label={w("Card networks:")} /> },
   ];
 
-  return <div className={kit.screen} data-topup-screen="true">
+  // "Choose a currency" is one page (source TopUp51); a currency's methods below it may scroll.
+  return <div className={kit.screen} data-topup-screen="true" data-one-page={currency === null ? "" : undefined}>
     <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={leave} />
     {currency === null ? <div className={kit.shortBody}>
       <CurrencyChoice value={null} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />

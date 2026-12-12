@@ -19,6 +19,12 @@
 .chev { align-self: center; flex: none; color: var(--sl-soft); }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100svh - 260px); padding: 40px 4px; text-align: center; }
 .emptyArt { display: block; width: 240px; height: 240px; margin: 0 auto 16px; object-fit: contain; opacity: .32; }
+/* One page (data-one-page, app/globals.css): the empty state fills the room down to the tab bar, and its bell gives way
+   (data-give): it takes the room the words and Sign in leave, up to 240 px, so a short phone does not scroll. */
+.screen[data-one-page] { display: flex; flex-direction: column; }
+.screen[data-one-page] > .body { display: flex; flex: 1 0 auto; flex-direction: column; }
+.screen[data-one-page] .empty { flex: 1 0 auto; min-height: 0; }
+.screen[data-one-page] .emptyArt { height: auto; max-height: 240px; }
 .empty h2 { margin: 0; font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
 .empty p { max-width: 320px; margin: 4px 0 0; color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
 .signIn { display: inline-flex; height: 52px; align-items: center; justify-content: center; margin-top: 16px; padding: 0 14px; border-radius: 999px; background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-decoration: none; transition: scale 150ms ease-out; }
