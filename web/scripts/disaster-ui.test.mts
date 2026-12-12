@@ -130,7 +130,7 @@ test("v4 groups the vault and activity view while keeping guardian actions and p
   assert.match(controls, /Two of the three different signer wallets must approve it/);
   assert.match(controls, /wait \{ledgers\} ledgers[\s\S]*ledgers: pool\.config\.timelock_ledgers/);
   assert.match(controls, /<h2 id="vault-activity-heading">\{copy\("Activity"\)\}<\/h2>/);
-  assert.match(controls, /<strong>\{copy\("Partner payouts"\)\}<\/strong>/);
+  assert.match(controls, /<strong>\{copy\("Test payouts"\)\}<\/strong>/);
   assert.match(controls, /<h3>\{copy\("Contributions"\)\}<\/h3>/);
   // Loading is not a failure, and the pool info opens the source sheet.
   assert.match(controls, /const loading = !pool;/);

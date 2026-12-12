@@ -198,7 +198,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
         : payouts.length === 0 ? <section className={styles.ogEmpty}><h3>{copy("No vault payouts yet")}</h3><p>{copy("Money the vault sends to this NGO shows here.")}</p></section>
           : <ul className={styles.ogRows} aria-labelledby="recipient-activity-title">{payouts.map(event => <li key={event.id}>
             <a href={event.link} target="_blank" rel="noopener noreferrer">
-              <span><strong>{copy("Pair payout")}</strong><small>{[event.reference ? c("Release {reference}", { reference: event.reference }) : null,
+              <span><strong>{copy("Test payout")}</strong><small>{[event.reference ? c("Release {reference}", { reference: event.reference }) : null,
                 event.time ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" }) : null]
                 .filter(Boolean).join(" · ") || copy("Paid from the Disaster Vault")}</small></span>
               <b>{event.asset === "USDC" ? formatUsdcExact(event.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(event.id), locale) : `${formatStroops(event.amount)} XLM`}</b>

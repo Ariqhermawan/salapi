@@ -234,11 +234,11 @@ test.describe("v4 local UI and HTTP authorization", () => {
       const artWidth = await art.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().width);
       expect(artWidth).toBeGreaterThan(100);
       await expect(activity.getByRole("tab", { name: "Contributions", exact: true })).toBeVisible();
-      await expect(activity.getByRole("tab", { name: "Partner payouts", exact: true })).toBeVisible();
+      await expect(activity.getByRole("tab", { name: "Test payouts", exact: true })).toBeVisible();
       if (process.env.DISASTER_QA_SCREENSHOTS) {
         await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-all.png` });
       }
-      for (const tab of ["All", "Contributions", "Partner payouts"]) {
+      for (const tab of ["All", "Contributions", "Test payouts"]) {
         await activity.getByRole("tab", { name: tab, exact: true }).click();
         if (process.env.DISASTER_QA_SCREENSHOTS) {
           await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-activity-${tab.toLowerCase().replaceAll(" ", "-")}.png` });
@@ -453,7 +453,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(panel.locator('[class*="vaultBanknote"]')).toHaveCount(16);
     const animation = await panel.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
     expect(animation).not.toBe("none");
-    await panel.getByRole("tab", { name: "Partner payouts", exact: true }).click();
+    await panel.getByRole("tab", { name: "Test payouts", exact: true }).click();
     await expect(page).toHaveURL(/\/vault\?tab=activity&filter=out$/);
     await expect(panel.getByText("Given straight to the vault", { exact: true })).toHaveCount(0);
     await expect(panel.getByText("No payouts yet", { exact: true })).toBeVisible();
@@ -503,25 +503,25 @@ test("v4 tab and activity filters separate contributions from pair payouts", asy
   await expect(page).toHaveURL(/\/vault\?tab=activity$/);
   const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toBeVisible();
-  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toBeVisible();
-  await expect(activity.getByRole("link", { name: /^Partner 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
+  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toBeVisible();
+  await expect(activity.getByRole("link", { name: /^Test wallet 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
   // List rows read like money: two decimals, the exact figure only on hover and Stellar Expert.
-  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toContainText("−0.89 XLM");
-  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).not.toContainText("0.8923077");
-  await expect(activity.getByRole("link", { name: /^Partner 1 · / })).toContainText("0.45 XLM");
+  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toContainText("−0.89 XLM");
+  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).not.toContainText("0.8923077");
+  await expect(activity.getByRole("link", { name: /^Test wallet 1 · / })).toContainText("0.45 XLM");
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toContainText("+1.00 XLM");
   await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
-  await activity.getByRole("tab", { name: "Partner payouts", exact: true }).click();
+  await activity.getByRole("tab", { name: "Test payouts", exact: true }).click();
   await expect(page).toHaveURL(/tab=activity&filter=out$/);
-  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toBeVisible();
+  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toBeVisible();
   await expect(activity.getByRole("link", { name: /Contribution/ })).toHaveCount(0);
   await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
   await activity.getByRole("tab", { name: "Contributions", exact: true }).click();
   await expect(page).toHaveURL(/tab=activity&filter=in$/);
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toBeVisible();
-  await expect(activity.getByLabel(/Payout\. Two assigned partner wallets/)).toHaveCount(0);
+  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Vault", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?tab=vault$/);
