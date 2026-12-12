@@ -148,6 +148,46 @@ test("eight causes at most, in Home's order, two donations each", () => {
   assert.doesNotMatch(html, /--live-time/, "sixteen donations do not set a time of their own either");
 });
 
+test("the newest gift comes first across every cause, then the loop goes round (owner, 12 Dec 2026)", () => {
+  const at = (id: string, seconds: number): HomePublicDonation => ({ ...anonymous(id), createdAt: String(NOW - seconds) });
+  const causes = [cause("v3-3", "Three"), cause("v3-2", "Two"), cause("v3-1", "One")];
+  const donations = new Map([["v3-3", [at("a", 300), at("b", 900)]], ["v3-2", [at("c", 10), at("d", 600)]], ["v3-1", [at("e", 100)]]]);
+  assert.deepEqual(homeTickerDonations(causes, donations, false).map(({ donation }) => donation.id), ["c", "e", "a", "d", "b"]);
+  const html = render(causes, donations);
+  assert.deepEqual([...html.matchAll(/data-live-key="([^"]+)"/g)].map(match => match[1]), ["v3-2:c", "v3-1:e", "v3-3:a", "v3-2:d", "v3-3:b"],
+    "only the first pass carries the keys the strip resumes by");
+});
+
+test("the strip goes on from where it would be: leaving Home and coming back never starts it over", () => {
+  const { liveTickerPosition } = liveTicker;
+  const items = [{ key: "c", left: 0 }, { key: "e", left: 300 }, { key: "a", left: 620 }];
+  // The first visit starts at the newest gift.
+  const first = liveTickerPosition(items, 900, 30, null, 1_000);
+  assert.deepEqual(first, { position: 0, clock: { key: "c", into: 0, at: 1_000 } });
+  // Ten seconds later (Home left and opened again) it stands 300 px on, at the next gift, not back at the first.
+  const back = liveTickerPosition(items, 900, 30, first.clock, 11_000);
+  assert.equal(back.position, 300);
+  assert.deepEqual(back.clock, { key: "e", into: 0, at: 11_000 });
+  // Round the end of a pass it carries on from the start.
+  assert.equal(liveTickerPosition(items, 900, 30, { key: "a", into: 250, at: 0 }, 2_000).position, 30);
+  // A new gift joins at the start of the loop: the one being read keeps its place on screen.
+  const grown = [{ key: "n", left: 0 }, ...items.map(item => ({ ...item, left: item.left + 280 }))];
+  const kept = liveTickerPosition(grown, 1_180, 30, { key: "e", into: 40, at: 5_000 }, 5_000);
+  assert.equal(kept.position, 620);
+  assert.deepEqual(kept.clock, { key: "e", into: 40, at: 5_000 });
+  // A gift that left the strip starts it at the newest again.
+  assert.equal(liveTickerPosition(items, 900, 30, { key: "gone", into: 10, at: 0 }, 9_000).position, 0);
+  // Nothing laid out: nowhere to go.
+  assert.equal(liveTickerPosition([], 0, 30, first.clock, 9_000).position, 0);
+});
+
+test("the strip is placed through its running slide before the first paint, again for other donations or another loop time", () => {
+  assert.match(read("../components/HomeDonationTicker.tsx"), /useLayoutEffect\(\(\) => \{\s*if \(track\.current && seconds !== null\) placeLiveTicker\(track\.current, seconds\);\s*\}, \[seconds, shown\]\);/);
+  const source = read("../lib/ui/live-ticker.ts");
+  assert.match(source, /track\.getAnimations\(\)\[0\]/);
+  assert.match(source, /slide\.currentTime = placed\.position \/ \(pass \/ seconds\) \* 1000;/);
+});
+
 test("the strip slides at one reading speed: its loop's time is one pass's measured width at 32 px a second, 12 s at least", () => {
   const { liveTickerSeconds, LIVE_TICKER_PX_PER_SECOND, LIVE_TICKER_MIN_SECONDS } = liveTicker;
   assert.equal(LIVE_TICKER_PX_PER_SECOND, 32);
@@ -248,8 +288,13 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /const tickerIds = catalog\.status === "ready" \? homeTickerCauses\(openHomeCauses\(catalog\)\)\.map\(cause => cause\.id\)\.join\(","\) : "";/);
   // A public GET: it never waited on the wallet card's Server Action, so it no longer waits for the screen to settle.
   assert.doesNotMatch(effect, /whenScreenSettled/);
-  assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(tickerIds\.split\(","\)\.map\(id => \(\{ id \}\)\), request\.signal\)/);
-  assert.match(effect, /\}, \[tickerIds\]\);/);
+  assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(tickerIds\.split\(","\)\.map\(id => \(\{ id \}\)\), request\.signal, giftAt\)/);
+  // Owner, 12 Dec 2026: while Home is open a gift confirmed anywhere (the landing snapshot's Realtime push) reads it again.
+  assert.match(effect, /\}, \[tickerIds, giftAt\]\);/);
+  const live = page.slice(page.indexOf("const [giftAt, setGiftAt]"), page.indexOf("useEffect(() => {\n    if (!tickerIds) return;"));
+  assert.match(live, /if \(!supabaseConfigured\(\)\) return;/);
+  assert.match(live, /\.on\("postgres_changes", \{ event: "UPDATE", schema: "public", table: "landing_stats_snapshot" \}/);
+  assert.match(live, /return \(\) => \{ void supabase\.removeChannel\(channel\); \};/);
   assert.match(effect, /return \(\) => \{ request\.abort\(\); \};/);
   // A re-read catalog with the same open causes keeps the strip it drew: it never drops out and comes back.
   assert.match(page, /recentDonations: recent && recent\.ids === tickerIds \? recent\.donations : null,/);

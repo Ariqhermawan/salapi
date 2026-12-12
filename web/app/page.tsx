@@ -20,6 +20,7 @@ import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 
 export default function Home() {
@@ -204,10 +205,24 @@ function LiveHome() {
   // re-read): a public GET, so it runs beside the wallet card's Server Action instead of after it. A failed read leaves
   // the strip out, as the prototype does with no donations; one the copy drew stays.
   const tickerIds = catalog.status === "ready" ? homeTickerCauses(openHomeCauses(catalog)).map(cause => cause.id).join(",") : "";
+  // A gift confirmed anywhere updates the landing's one-row snapshot (lib/server/landingStats.ts), followed here over
+  // Supabase Realtime as the landing does: while Home is open the strip reads its donations again then, so it stays live.
+  const [giftAt, setGiftAt] = useState("");
+  useEffect(() => {
+    if (!supabaseConfigured()) return;
+    const supabase = createSupabaseBrowser();
+    const channel = supabase.channel("home-live-strip")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "landing_stats_snapshot" }, payload => {
+        const at = Date.parse(String((payload.new as { as_of?: unknown } | null)?.as_of ?? ""));
+        if (Number.isFinite(at) && at > 0) setGiftAt(String(at));
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, []);
   useEffect(() => {
     if (!tickerIds) return;
     const request = new AbortController();
-    readHomeRecentDonations(tickerIds.split(",").map(id => ({ id })), request.signal)
+    readHomeRecentDonations(tickerIds.split(",").map(id => ({ id })), request.signal, giftAt)
       .then(donations => {
         if (request.signal.aborted) return;
         lastPublic.recent = { ids: tickerIds, donations };
@@ -216,7 +231,7 @@ function LiveHome() {
       })
       .catch(() => { /* No strip. */ });
     return () => { request.abort(); };
-  }, [tickerIds]);
+  }, [tickerIds, giftAt]);
 
   // What the next page load draws from this device's copy (its LIVE strip, or none), for the boot script to hold.
   useEffect(() => { keepLiveMark(dollarsOnly); }, [catalog, recent, dollarsOnly]);

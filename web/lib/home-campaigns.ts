@@ -349,11 +349,14 @@ export function homeTickerCauses<T extends { id: string }>(causes: readonly T[])
   return causes.slice(0, HOME_TICKER_CAUSES);
 }
 
-/** The LIVE strip's donations, two a cause, newest first: the confirmed read's (else what the catalog row carries).
- *  Once the phase is `default` the strip is dollars only, so it keeps the USDC causes alone ([C8]). Empty: no strip. */
+/** The LIVE strip's donations, two a cause: the confirmed read's (else what the catalog row carries), the newest gift
+ *  first across every cause (owner, 12 Dec 2026), then round again. Only open causes are asked, so the loop holds the
+ *  causes people still give to. Once the phase is `default` the strip is dollars only, so it keeps the USDC causes alone
+ *  ([C8]). Empty: no strip. */
 export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], donations: HomeRecentDonations | null | undefined, dollarsOnly: boolean) {
   return homeTickerCauses(causes).filter(cause => !dollarsOnly || cause.id.startsWith("v3-"))
-    .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2).map(donation => ({ cause, donation })));
+    .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2).map(donation => ({ cause, donation })))
+    .sort((a, b) => descending(BigInt(a.donation.createdAt), BigInt(b.donation.createdAt)));
 }
 
 /** Read `/api/public/cause-campaign-v2|v3/recent-donations` strictly: only the causes asked for, only valid donations.
@@ -375,15 +378,15 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
 }
 
 /** The LIVE strip's donations for the Cause v2/v3 causes among the first eight open ones, one read per namespace that
- *  has any; none asked, none read. */
-export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal): Promise<HomeRecentDonations> {
+ *  has any; none asked, none read. `at`: the pushed moment of a new gift, read past the edge's older copy. */
+export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal, at = ""): Promise<HomeRecentDonations> {
   const ticker = homeTickerCauses(openCauses);
   const groups = (["v2", "v3"] as const).map(key => ({ key,
     ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);
   if (!groups.length) return new Map();
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
   const pages = await Promise.all(groups.map(async ({ key, ids }) => {
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}`, {
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}${/^\d{1,13}$/.test(at) ? `&at=${at}` : ""}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Recent donations unavailable");

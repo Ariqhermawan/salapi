@@ -203,6 +203,13 @@ test("the LIVE strip asks only for the Cause v2 causes among Home's first eight 
     assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21"]);
     assert.deepEqual([...donations.keys()], ["v2-29"]);
 
+    // A Realtime push re-reads under its own moment, so every open Home shares one fresh edge copy; junk is never sent.
+    seen.length = 0;
+    await readHomeRecentDonations(open, new AbortController().signal, "1797059132000");
+    await readHomeRecentDonations(open, new AbortController().signal, "x&ids=1");
+    assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21&at=1797059132000",
+      "/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21"]);
+
     seen.length = 0;
     assert.equal((await readHomeRecentDonations([cause("7"), cause("8")], new AbortController().signal)).size, 0);
     assert.equal((await readHomeRecentDonations([], new AbortController().signal)).size, 0);
