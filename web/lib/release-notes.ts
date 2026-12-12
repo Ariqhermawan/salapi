@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 4,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Screens made to fit one page, such as Receive, Send and Notifications, now fit your phone without scrolling.",
+      ],
+      tl: [
+        "Ang mga screen na para sa isang pahina, gaya ng Tumanggap, Padala at Mga notification, ay kasya na sa phone mo nang hindi nag-i-scroll.",
+      ],
+      id: [
+        "Layar yang dirancang satu halaman, seperti Terima, Kirim, dan Notifikasi, kini pas di ponselmu tanpa perlu scroll.",
+      ],
+      vi: [
+        "Các màn hình một trang như Nhận, Gửi và Thông báo giờ vừa khít điện thoại của bạn, không cần cuộn.",
+      ],
+    },
+  },
+  {
     id: 2,
     date: "2026-12-12",
     items: {
