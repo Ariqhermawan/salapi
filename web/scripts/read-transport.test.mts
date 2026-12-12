@@ -176,3 +176,26 @@ test("public reads use fresh same-origin GETs, no action or cache fallback", asy
     assert.equal(options.redirect, "error"); assert.ok(options.signal instanceof AbortSignal); assert.equal(options.body, undefined);
   }
 });
+
+test("AbortSignal.any is filled in before the app runs on browsers that lack it (Chrome < 116, Safari < 17.4)", () => {
+  type Signals = { timeout?: typeof AbortSignal.timeout; any?: typeof AbortSignal.any };
+  const load = (signals: Signals) => runInNewContext(compile("../instrumentation-client.ts"), { AbortSignal: signals, AbortController, exports: {} });
+  const old: Signals = { timeout: AbortSignal.timeout };
+  load(old);
+  assert.equal(typeof old.any, "function");
+  const own = new AbortController(), other = new AbortController();
+  const either = old.any!([own.signal, other.signal]);
+  assert.equal(either.aborted, false);
+  other.abort("left");
+  assert.equal(either.aborted, true);
+  assert.equal(either.reason, "left");
+  own.abort("later");
+  assert.equal(either.reason, "left");
+  const done = new AbortController();
+  done.abort("already");
+  assert.equal(old.any!([new AbortController().signal, done.signal]).reason, "already");
+  // A browser that has it keeps its own.
+  const current: Signals = { any: AbortSignal.any };
+  load(current);
+  assert.equal(current.any, AbortSignal.any);
+});
