@@ -290,3 +290,18 @@ test("the original D3 page and its guardian controls read in all four languages"
   // The event names a D3 row can carry (lib/disaster.ts, kinds other than "other").
   for (const action of ["Contribution", "Payout", "Pair payout"]) assert.ok(rows[action], action);
 });
+
+test("Activity leads with this month's total, opens past months, and shows each cause donation's 1% on the way", () => {
+  // Owner, 13 Dec 2026: "total terkumpul bulan <Bulan>", reset every month, with a month history the viewer can open.
+  assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/months\?vault=\$\{encodeURIComponent\(vaultKey\)\}`/);
+  assert.match(controls, /<details className=\{vault\.monthSummary\}>/);
+  assert.match(controls, /t\("\{amount\} collected in \{month\}"/);
+  // A contribution this tab just confirmed counts at once, as its row shows at once.
+  assert.match(controls, /event\.id\.startsWith\("confirmed:"\)/);
+  // Only a fee still held by its cause shows as on the way; one that arrived is the vault's own "1% cause fee" row and a
+  // returned one never comes. Neither is counted in the month.
+  assert.match(controls, /causeFees\.filter\(fee => fee\.status === "on_the_way"\)/);
+  assert.match(controls, /fee\.donor \?\? copy\("Anonymous"\)/);
+  // Without the months (route down, local preview), Activity keeps its 7-day count.
+  assert.match(controls, /!monthRows\.length \? activitySummary\(art\)/);
+});

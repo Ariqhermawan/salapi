@@ -73,8 +73,9 @@ async function scanSegment(provider: Provider, filters: EventFilter[], start: nu
   return { events, firstPage };
 }
 
-/** Every event matching `filters` from `oldest` through `latest`, read as a few segments side by side. */
-async function scanRange(provider: Provider, filters: EventFilter[], oldest: number, latest: number) {
+/** Every event matching `filters` from `oldest` through `latest`, read as a few segments side by side. Also reads the
+ * Cause donations whose 1% is on its way to the Vault (lib/server/vaultLedger.ts). */
+export async function scanRange(provider: Provider, filters: EventFilter[], oldest: number, latest: number) {
   const size = Math.ceil((latest - oldest + 1) / SEGMENTS);
   const ranges = Array.from({ length: SEGMENTS }, (_, index) => [oldest + index * size, Math.min(latest, oldest + (index + 1) * size - 1)])
     .filter(([start, end]) => start <= end);

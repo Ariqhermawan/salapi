@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { RiAddLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiTeamLine, RiUser3Line } from "@remixicon/react";
+import { RiAddLine, RiArrowDownSLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiTeamLine, RiUser3Line } from "@remixicon/react";
 import {
   disasterV4Approve,
   type disasterV4Events,
@@ -34,6 +34,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 import { withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
+import type { VaultCauseFee, VaultMonth } from "@/lib/vault-ledger";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -63,6 +64,20 @@ async function readVaultEvents(vaultKey: VaultKey): Promise<EventFeed> {
   const result: unknown = await response.json();
   if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("Recent transactions are temporarily unavailable.");
   return result as EventFeed;
+}
+
+type MonthsFeed = { ok: true; months: VaultMonth[]; partial: boolean; causeFees: VaultCauseFee[] | null } | { ok: false; error: string };
+const keptMonths = new Map<string, MonthsFeed>();
+
+/** "Collected in <month>" per WIB month and the 1% Cause fees on their way (app/api/public/disaster-vault/months). */
+async function readVaultMonths(vaultKey: VaultKey): Promise<MonthsFeed> {
+  const response = await fetch(`/api/public/disaster-vault/months?vault=${encodeURIComponent(vaultKey)}`, {
+    method: "GET", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
+    headers: { Accept: "application/json" },
+  });
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("Monthly totals are unavailable.");
+  return result as MonthsFeed;
 }
 
 function shortAddress(address: string | null) {
@@ -111,6 +126,7 @@ export default function DisasterControls({
   const exact = (units: string) => usdc ? formatUsdcExact(units) : dollarsOnly ? now(units) : `${formatStroops(units)} XLM`;
   const [list, setList] = useState<Proposals | null>(null);
   const [feed, setFeed] = useState<EventFeed | null>(() => withConfirmed(vaultKey, keptFeeds.get(vaultKey) ?? null));
+  const [months, setMonths] = useState<MonthsFeed | null>(() => keptMonths.get(vaultKey) ?? null);
   const [before, setBefore] = useState("0");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
@@ -133,7 +149,11 @@ export default function DisasterControls({
       const results = await Promise.allSettled([
         tab === "vault" ? disasterV4Proposals(before, vaultKey) : Promise.resolve(null),
         tab !== "vault" ? readVaultEvents(vaultKey) : Promise.resolve(null),
+        tab === "activity" ? readVaultMonths(vaultKey) : Promise.resolve(null),
       ]);
+      // A failed read keeps the months already shown; with none, Activity falls back to its 7-day count.
+      const nextMonths = results[2].status === "fulfilled" ? results[2].value : null;
+      if (nextMonths?.ok) { keptMonths.set(vaultKey, nextMonths); setMonths(nextMonths); }
       if (tab === "vault") setList(
         results[0].status === "fulfilled" && results[0].value
           ? results[0].value
@@ -298,6 +318,55 @@ export default function DisasterControls({
     const daysAgo = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000);
     return daysAgo === 0 ? t("Today, {time}", { time }) : daysAgo === 1 ? t("Yesterday, {time}", { time }) : `${dayOf(event)}, ${time}`;
   };
+  // Owner (13 Dec 2026): Activity leads with what came into the vault this WIB month (it starts again on the 1st) and
+  // opens every past month. Only money that arrived counts; a contribution this tab just confirmed counts at once, as
+  // its row shows at once (lib/vault-confirmed-contributions.ts).
+  const monthName = (month: string, withYear: boolean) => new Intl.DateTimeFormat(DATE_LOCALES[locale],
+    { month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
+  const total = (units: string | bigint) => usdc ? formatUsdcList(units) : exact(String(units));
+  const justConfirmed = contributionEvents.reduce((sum, event) =>
+    event.id.startsWith("confirmed:") && event.amount ? sum + BigInt(event.amount) : sum, 0n);
+  const monthRows = !months?.ok ? [] : months.months.map((month, index) => index > 0 || !justConfirmed ? month : {
+    ...month, collectedUnits: (BigInt(month.collectedUnits) + justConfirmed).toString(),
+    giftUnits: (BigInt(month.giftUnits) + justConfirmed).toString(),
+  });
+  const monthSummary = (art: ReactNode) => !monthRows.length ? activitySummary(art) : <details className={vault.monthSummary}>
+    <summary className={vault.activitySummary}>
+      {art}
+      <span><strong>{t("{amount} collected in {month}", { amount: total(monthRows[0].collectedUnits), month: monthName(monthRows[0].month, false) })}</strong>
+        <small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
+      <RiArrowDownSLine className={vault.monthChevron} size={20} aria-hidden="true" />
+    </summary>
+    <ul className={`${parts.card} ${vault.monthList}`} aria-label={copy("Collected each month")}>
+      {monthRows.map(month => <li key={month.month}>
+        <span><strong>{monthName(month.month, true)}</strong><small>{[
+          t("Gifts {amount}", { amount: total(month.giftUnits) }),
+          t("1% cause fees {amount}", { amount: total(month.causeFeeUnits) }),
+          ...(month.openingUnits !== "0" ? [t("Earlier gifts and fees {amount}", { amount: total(month.openingUnits) })] : []),
+          ...(month.paidOutUnits !== "0" ? [t("Paid out {amount}", { amount: total(month.paidOutUnits) })] : []),
+        ].join(" · ")}</small></span>
+        <b>{total(month.collectedUnits)}</b>
+      </li>)}
+    </ul>
+  </details>;
+  // Owner (13 Dec 2026): each cause donation shows at once with its 1% on the way. The vault gets it when the cause's
+  // stage is released, and then a "1% cause fee" row says it arrived. A donor is Anonymous unless they chose to show.
+  const onTheWay = months?.ok && months.causeFees ? months.causeFees.filter(fee => fee.status === "on_the_way") : [];
+  const listed: ({ at: number; fee: VaultCauseFee } | { at: number; event: (typeof contributionEvents)[number] })[] = [
+    ...contributionEvents.map(event => ({ at: Date.parse(event.time ?? "") || 0, event })),
+    ...onTheWay.map(fee => ({ at: Date.parse(fee.time) || 0, fee })),
+  ].sort((a, b) => b.at - a.at);
+  const feeRow = (fee: VaultCauseFee) => {
+    const donor = fee.donor ?? copy("Anonymous");
+    const detail = t("{time} · 1% heading to Vault", { time: whenOf({ time: fee.time, ledger: 0 }) });
+    // No "+": the money has not reached the vault yet.
+    const amount = vaultListAmount(fee.vaultFeeUnits, asset) ?? "";
+    return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${causeKey}-${fee.campaignId}`}
+      aria-label={`${donor}. ${detail}. ${amount}.`}>
+      <i className={styles.vaultContributorFace} aria-hidden="true"><RiHandHeartLine size={18} /></i>
+      <span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b>
+    </Link>;
+  };
   const feedRows = (rows: ReactNode) => !feed ? <SkeletonRows label={copy("Loading activity…")} rows={3} testId="vault-activity-loading" />
     : !feed.ok ? <p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p> : rows;
 
@@ -387,10 +456,12 @@ export default function DisasterControls({
 
       {tab === "activity" && <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {activitySummary(<img className={vault.summaryArt} src={vaultPoster} alt="" width={64} height={56} />)}
+        {monthSummary(<img className={vault.summaryArt} src={vaultPoster} alt="" width={64} height={56} />)}
         {contributionsHeader}
         <section className={styles.vaultContributions} aria-label={copy("Latest gifts")}>
-          {feedRows(feed?.ok && contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : contributionEvents.map(event => {
+          {feedRows(feed?.ok && listed.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : listed.map(item => {
+            if ("fee" in item) return feeRow(item.fee);
+            const { event } = item;
             const causeFee = "causeId" in event && typeof event.causeId === "string";
             // #209 → PR-10: "Cause #N" under the USDC rollout (users never see "v3"); "Cause v2 #N" while it is off.
             // A direct contributor the username registry names shows as @username with their photo (lib/vault-contributors.ts).

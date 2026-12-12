@@ -144,10 +144,27 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
 .activitySummary strong { color: var(--sl-ink); font-size: 18px; font-weight: 700; line-height: 24px; letter-spacing: -0.02em; }
 .activitySummary small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .summaryArt { display: block; width: 64px; height: 56px; flex: none; object-fit: cover; }
+/* Activity's month card (owner, 13 Dec 2026): this month's total; tap it for every past month. */
+.monthSummary { margin-bottom: 12px; }
+.monthSummary > summary { margin-bottom: 0; cursor: pointer; list-style: none; }
+.monthSummary > summary::-webkit-details-marker { display: none; }
+.monthSummary > summary > span { flex: 1; }
+.monthSummary > summary:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.monthChevron { flex: none; color: var(--sl-sub); transition: transform .2s ease; }
+.monthSummary[open] .monthChevron { transform: rotate(180deg); }
+.monthList { margin: 8px 0 0; padding: 2px 14px; list-style: none; }
+.monthList li { display: flex; min-height: 54px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--sl-line); }
+.monthList li:first-child { border-top: 0; }
+.monthList span { display: grid; min-width: 0; }
+.monthList strong { color: var(--sl-ink); font-size: 15px; font-weight: 600; line-height: 20px; }
+.monthList small { color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.monthList b { flex: none; color: var(--sl-ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A cause donation's 1% still held by the cause: shown, never counted. */
+.onTheWay > b { color: var(--sl-sub); font-weight: 500; }
 .giftsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 8px; }
 .giftsHead h3 { margin: 0; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
 .giftsHead span { flex: none; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
-@media (prefers-reduced-motion: reduce) { .dCard { transition: none; } .now > h2 > span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dCard, .monthChevron { transition: none; } .now > h2 > span { animation: none; } }
 @media (hover: hover) and (pointer: fine) { .dCard:hover { border-color: var(--sl-field-line); } .sentRow:hover strong { text-decoration: underline; } }
 
 /* Shorter phones (375 x 812, 360 x 800): the Vault and Progress tabs still fit one screen. 390 x 844 keeps the board's sizes. */
