@@ -339,6 +339,16 @@ test("every skeleton shimmer stands still under reduced motion and speaks one tr
   assert.match(skeleton, /sl-skel/);
 });
 
+// A tap waits on a prefetch of its screen still on the way, at the browser's lowest priority, behind the list's photos
+// (owner report, 12 Dec 2026, PR #385 for the tab bar). An Activity row opens its receipt with the tap's own request.
+test("Activity rows never prefetch their receipt, on sight or on hover, focus or press", () => {
+  const code = source("../components/screens/ActivityScreen.tsx");
+  assert.doesNotMatch(code, /router\.prefetch\(/);
+  const receiptLink = code.match(/<Link href=\{detailHref\}[^>]*>/)?.[0] ?? "";
+  assert.match(receiptLink, /prefetch=\{false\}/);
+  assert.doesNotMatch(receiptLink, /onPointerEnter|onPointerDown|onFocus/);
+});
+
 test("Home's links never prefetch on sight; only the tab bar warms the four tab screens", () => {
   for (const path of ["../components/screens/PrototypeHomeScreen.tsx", "../components/HomeCausePicks.tsx", "../components/HomeDonationTicker.tsx"]) {
     const code = source(path);
