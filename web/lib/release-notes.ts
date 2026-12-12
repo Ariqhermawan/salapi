@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 11,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: on a slow connection, a tab you tapped could light up while the old screen stayed. The new screen now comes as soon as it is ready, and tapping the tab again opens it fresh.",
+      ],
+      tl: [
+        "Naayos: sa mabagal na koneksyon, puwedeng umilaw ang tab na pinindot mo habang nananatili ang lumang screen. Lalabas na ang bagong screen sa sandaling handa ito, at bubuksan ito nang bago kapag pinindot mo ulit ang tab.",
+      ],
+      id: [
+        "Diperbaiki: di koneksi lambat, tab yang kamu ketuk bisa menyala sementara layar lama tetap tampil. Sekarang layar baru muncul begitu siap, dan mengetuk tab itu lagi membukanya dari awal.",
+      ],
+      vi: [
+        "Đã sửa: khi mạng chậm, thẻ bạn vừa chạm có thể sáng lên trong khi màn hình cũ vẫn còn. Giờ màn hình mới hiện ra ngay khi sẵn sàng, và chạm vào thẻ lần nữa sẽ mở lại từ đầu.",
+      ],
+    },
+  },
+  {
     id: 10,
     date: "2026-12-12",
     items: {
