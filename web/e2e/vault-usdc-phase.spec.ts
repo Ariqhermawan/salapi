@@ -81,7 +81,7 @@ test("rollout off: /vault is CB76 in Testnet XLM exactly as before; every action
   await expect(vault.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
-  await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Direct gifts and 1% Cause v2 fees", { exact: true })).toBeVisible();
   // #209 → PR-10: the cause fee row keeps "Cause v2 #N" while the rollout is off.
   const row = panel.getByRole("link", { name: /Cause v2 #42/ });
   await expect(row).toHaveAttribute("href", "/cause/v2-42");
@@ -112,9 +112,9 @@ test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC v
   const { calls, feeds } = await fixture(page, "/vault?vault=usdc-v4&partner=x");
   // The partner reference's format alone opens nothing: CB76, in XLM, current (no "archived" panel), no partner panel.
   await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
-  // Row H: a partner link opens Progress, where the partner panel and the payout rules live.
+  // Row H: a partner link opens Progress, where the partner panel lives.
   await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
   await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
   expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
@@ -149,7 +149,7 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   await expect(pool).not.toContainText("XLM");
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
-  await expect(panel.getByText("Direct deposits and cause fees", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Direct gifts and 1% cause fees", { exact: true })).toBeVisible();
   const row = panel.getByRole("link", { name: /Cause #42/ });
   await expect(row).toHaveAttribute("href", "/cause/v3-42");
   await expect(row).toContainText("+$0.01");

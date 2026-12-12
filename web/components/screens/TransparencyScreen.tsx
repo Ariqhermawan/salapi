@@ -18,10 +18,8 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { Ico, PoweredByStellar } from "@/components/ui/kit";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { vaultShareLabel } from "@/lib/vault-activity-amounts";
 import { formatMarketValue, validateMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
-import { splitStroopsEqually } from "@/lib/split-stroops";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
@@ -33,8 +31,7 @@ import { VAULT_CHANGED } from "@/lib/vault-usdc";
 import { rememberVaultContribution } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
-import DisasterNgoDirectory from "@/components/screens/DisasterNgoDirectory";
-import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, TwoLine, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
+import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
 import MediaImg from "@/components/ui/MediaImg";
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
@@ -43,7 +40,7 @@ import { knownOwner, readCached, vaultPoolKey, writeCached } from "@/lib/ui/priv
 import { privateCacheOwner } from "@/lib/ui/private-read";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import AmountTapArea from "@/components/ui/AmountTapArea";
-import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
@@ -142,12 +139,12 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
   }, [reference, vaultKey]);
 
   const assignment = result?.ok ? result.assignment : null;
+  // Board H3: the panel shows once the disaster has its partners; until then the Money sent row says what happens.
+  if (!assignment && !(result?.ok && result.released)) return null;
   return <section className={vault.partners} aria-label="Assigned disaster response partners">
-    <h3>{!result ? copy("Assigned partners") : assignment ? copy("Assigned partners") : copy("No partners assigned yet")}</h3>
-    {!result ? <p role="status">{copy("Checking the on-chain assignment…")}</p>
-      : !result.ok ? <p role="status">{copy(result.error)}</p>
-        : result.released ? <p role="status">{copy("The two-wallet payout for this response has already been released.")}</p>
-          : !assignment ? <p>{copy("The Salapi team chooses the two partners for this disaster.")}</p>
+    <h3>{copy("Assigned partners")}</h3>
+    {result?.ok && result.released ? <p role="status">{copy("The two-wallet payout for this response has already been released.")}</p>
+      : !assignment ? null
             : <div className={vault.partnerCols}>
               {[assignment.first, assignment.second].map((wallet, index) => {
                 const accepted = index === 0 ? assignment.first_accepted : assignment.second_accepted;
@@ -164,33 +161,44 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
 
 const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
 
-/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
-function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.state === "Funding" && disaster.fundingDeadline
+/** "21 Dec": the day a cause's funding closes, or null from an answer without it. */
+function deadlineDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
+  return disaster.fundingDeadline
     ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
     : null;
 }
 
-/** Row H (owner, 12 Dec 2026): one running disaster cause, opening its cause page. Its donations go to its own
- *  beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
+/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
+function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
+  return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
+}
+
+/** Row H (owner, 12 Dec 2026; boards H1 and H2): one running disaster cause, opening its cause page. Its donations go
+ *  to its own beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
 function DisasterCard({ disaster, href, raised, closes, copy }: {
   disaster: FeaturedDisaster; href: string; raised: string; closes: string | null; copy: (phrase: string) => string;
 }) {
+  // "$60.76 raised" in the reader's word order, the amount bold and the rest muted.
+  const [beforeAmount, afterAmount = ""] = copy("{amount} raised").split("{amount}");
+  const donors = disaster.donors === null ? null
+    : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", String(disaster.donors));
   return <Link className={vault.dCard} href={href}>
     <MediaImg src={disaster.coverSrc} className={vault.dCover} alt="" sizes="(max-width: 639px) 92vw, (pointer: coarse) 92vw, 380px" minWidth={384} />
     <div className={vault.dBody}>
       {disaster.organizer || closes ? <div className={vault.dMeta}>
-        <span>{disaster.organizer ? copy("By {name}").replace("{name}", `@${disaster.organizer}`) : null}</span>
-        {closes ? <span><RiTimeLine size={14} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</span> : null}
+        {/* A live cause is made by a user, so its chip is the organizer's initial, never the Salapi team's mark. */}
+        {disaster.organizer ? <span className={vault.dBy}><i aria-hidden="true">{disaster.organizer[0].toUpperCase()}</i>
+          <span>{copy("By {name}").replace("{name}", `@${disaster.organizer}`)}</span></span> : <span />}
+        {closes ? <span className={vault.dCloses}><RiTimeLine size={14} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</span> : null}
       </div> : null}
       <div><h3 className="sl-cause-title">{disaster.title}</h3><p className={vault.place}>{disaster.location}</p></div>
       {/* Where the vault's share is in its path; only the first step has happened for any disaster so far. */}
       <ol className={vault.steps} aria-label={copy("Steps")}>
-        <li aria-current="step"><span><RiHandHeartLine size={16} aria-hidden="true" /></span>{copy("Donations")}</li>
-        <li><span><RiMoneyDollarCircleLine size={16} aria-hidden="true" /></span>{copy("Money sent")}</li>
-        <li><span><RiCameraLine size={16} aria-hidden="true" /></span>{copy("Updates")}</li>
+        <li aria-current="step"><span><RiHandHeartLine size={14} aria-hidden="true" /></span>{copy("Donations")}</li>
+        <li><span><RiMoneyDollarCircleLine size={14} aria-hidden="true" /></span>{copy("Money sent")}</li>
+        <li><span><RiCameraLine size={14} aria-hidden="true" /></span>{copy("Updates")}</li>
       </ol>
-      <p className={vault.dRaised}>{copy("{amount} raised").replace("{amount}", raised)}</p>
+      <p className={vault.dRaised}><span>{beforeAmount}<strong>{raised}</strong>{afterAmount}</span>{donors ? <span>{donors}</span> : null}</p>
     </div>
   </Link>;
 }
@@ -244,7 +252,6 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
-  const equalShares = pool?.ok ? splitStroopsEqually(pool.status.cap) : null;
   const featured = featuredResponse?.ok ? featuredResponse.featured : null;
   const disasters = featuredResponse?.ok ? featuredResponse.disasters : [];
   const guardian = isGuardian(pool);
@@ -564,11 +571,6 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       </details>
     </>
   );
-  // The XLM vault reads "≈ $" from the market quote with the XLM figure under it; the USDC vault is dollars, exactly:
-  // one figure, no "≈", no quote (PR-10).
-  const marketPool = pool?.ok && !usdc ? formatMarketValue(pool.status.balance, prices, currency) : null;
-  const marketCap = pool?.ok && !usdc ? formatMarketValue(pool.status.cap, prices, currency) : null;
-  const marketShare = equalShares && !usdc ? formatMarketValue(equalShares[0].toString(), prices, currency) : null;
   // `/vault/legacy-v4` is shown only to a viewer whose vault is the USDC one: owner decision (7 Dec 2026), no XLM amount
   // for that viewer, so its figures are the "≈ $" estimate, or "Value unavailable" without a quote. The guardian review
   // and partner payout controls below keep their exact XLM: guardians sign those amounts.
@@ -576,9 +578,6 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const money = (units: string) => usdc ? formatUsdcList(units) : dollarsOnly ? marketOnly(formatMarketValue(units, prices, currency))
     : `${formatXlmDisplay(units)} XLM`;
   function marketOnly(value: string | null) { return value ? `≈ ${value}` : copy("Value unavailable"); }
-  // Until the pool is read, each figure shimmers in its place (and says "Checking…"); a failed read says Unavailable.
-  const unavailableValue = pool ? copy("Unavailable") : <span role="status" aria-busy="true" className={vault.valueLoading}><span className="sr-only">{copy("Checking…")}</span>
-    <SkeletonLine width={96} height={16} /></span>;
   const causeHref = (disaster: FeaturedDisaster) => `/cause/${causeKey}-${disaster.id}`;
   const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.id} disaster={disaster} href={causeHref(disaster)}
     raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} />;
@@ -622,7 +621,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           </section> : null}
         </>}
 
-        {view === "disasters" && <section className={vault.now} aria-label={copy("Disasters")}>
+        {view === "disasters" && <section className={`${vault.now} ${vault.list}`} aria-label={copy("Disasters")}>
           {!featuredResponse ? <SkeletonRows label={copy("Checking…")} rows={2} />
             : !featuredResponse.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse.error)}</p>
               : disasters.length ? disasters.map(card)
@@ -633,41 +632,27 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         </section>}
 
         {view === "progress" && <>
-          <h2 className={vault.sectionTitle}>{copy("Money sent")}</h2>
-          {/* Row H: one row per running disaster. Its vault share has not been sent (no aid group has been paid), so a
-              row says where it will go and where the proof will show, with no amount and no date past the cause's own. */}
-          {disasters.length ? <ul className={`${parts.card} ${vault.sentList}`}>
-            {disasters.map(disaster => {
-              const closes = closingDay(disaster, locale);
+          {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: one Money sent card, then the aid groups'
+              updates; guardians alone get more below. A running disaster's vault share has not been sent (no aid group
+              has been paid), so its row says where it will go and where the proof will show, with no amount; the test
+              payouts follow it in the same card. */}
+          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel}
+            sentRows={disasters.length ? disasters.map(disaster => {
+              const after = deadlineDay(disaster, locale);
               return <li key={disaster.id}>
                 <Link className={vault.sentRow} href={causeHref(disaster)}>
                   <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
                   <span>
-                    <span className={vault.sentHead}><strong>{disaster.title}</strong>{closes ? <small>{copy("Closes {date}").replace("{date}", closes)}</small> : null}</span>
-                    <small>{copy("When the Salapi team pays out, its share of the vault goes to two aid groups. The transfer proof will show here.")}</small>
+                    <span className={vault.sentHead}><strong>{disaster.title}</strong>{after ? <small>{copy("After {date}").replace("{date}", after)}</small> : null}</span>
+                    <small>{copy("Two aid groups get 20% of the vault for this disaster. The transfer proof shows here.")}</small>
                   </span>
                 </Link>
                 <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
               </li>;
-            })}
-          </ul> : null}
-          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel} />
+            }) : null} />
           <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
           <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
-          <section className={`${parts.card} ${vault.payCard}`} aria-labelledby="payout-info-title">
-            <h2 id="payout-info-title">{copy("How the vault pays out")}</h2>
-            <p>{copy("Cause donations add a 1% fee to this pool. When a disaster strikes, 20% of it goes to two partners working on that disaster.")}</p>
-            <div className={vault.payRows}>
-              <div><span>{copy("In the pool")}</span><strong>{pool?.ok ? <TwoLine main={marketPool ? `≈ ${marketPool}` : money(pool.status.balance)} sub={marketPool && !dollarsOnly ? `${formatXlmDisplay(pool.status.balance)} XLM` : undefined} /> : unavailableValue}</strong></div>
-              <div><span>{copy("Goes to one disaster (20%)")}</span><strong>{pool?.ok ? <TwoLine main={marketCap ? `≈ ${marketCap}` : money(pool.status.cap)} sub={marketCap && !dollarsOnly ? `${formatXlmDisplay(pool.status.cap)} XLM` : undefined} /> : unavailableValue}</strong></div>
-              {/* Source "Each of its two NGOs": one figure, or "a and b" when the halves read differently at two decimals.
-                  The odd stroop to the second wallet stays in the guardian review, which is exact. */}
-              <div><span>{copy("Each of its two partners")}</span><strong>{equalShares ? <TwoLine main={marketShare ? `≈ ${marketShare}` : dollarsOnly ? copy("Value unavailable") : vaultShareLabel(equalShares[0], equalShares[1], copy("and"), asset)}
-                sub={marketShare && !dollarsOnly ? vaultShareLabel(equalShares[0], equalShares[1], copy("and")) : undefined} /> : unavailableValue}</strong></div>
-            </div>
-          </section>
           {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
-          <DisasterNgoDirectory />
           {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
             <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
               initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
@@ -682,9 +667,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         {view === "activity" && <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
           plainCauseLabel={plainCauseLabel} />}
       </div>
-      <footer className={styles.footer}>
+      {/* Vault, Disasters and Progress are one screen each (boards H1-H3, owner 13 Dec 2026): the credit shows only under
+          Activity, the one list that scrolls. */}
+      {view === "activity" ? <footer className={styles.footer}>
         <PoweredByStellar />
-      </footer>
+      </footer> : null}
     </div>
   );
 }

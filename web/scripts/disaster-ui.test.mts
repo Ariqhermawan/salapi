@@ -23,17 +23,20 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
-  assert.match(screen, /Cause donations add a 1% fee to this pool\. When a disaster strikes, 20% of it goes to two partners working on that disaster\./);
-  assert.match(controls, /Cause v2 donations include a 1% Vault fee in the entered total/);
+  // Board H1 (13 Dec 2026): three short rules under the pool, no info sheet.
+  assert.match(controls, /1% of every cause donation lands here once it is paid out\./);
+  assert.match(controls, /Give to the vault with Contribute, or donate straight to a disaster below\./);
+  assert.match(controls, /When a disaster hits, 20% of the vault goes to two aid groups there, half each\./);
+  assert.doesNotMatch(controls, /VaultSheet|infoOpen|RiInformationFill/);
   assert.match(controls, /Create an urgent cause/);
-  assert.match(controls, /Direct deposits and Cause v2 fees/);
+  assert.match(controls, /Direct gifts and 1% Cause v2 fees/);
   assert.match(screen, /<ScreenHeaderBar title=\{copy\("Contribute"\)\}/);
   assert.match(screen, /aria-label="Contribution destination"/);
   assert.match(controls, /disaster-vault-empty\.webp/);
   assert.ok(statSync(new URL("../public/illustrations/disaster-vault-empty.webp", import.meta.url)).size < 250_000);
   assert.match(controls, /<ol className=\{styles\.vaultSteps\}>/);
   assert.match(controls, /pool\.config\.timelock_ledgers/);
-  assert.equal((controls.match(/pool\.config\.cap_bps \/ 100/g) ?? []).length, 3);
+  assert.equal((controls.match(/pool\.config\.cap_bps \/ 100/g) ?? []).length, 2);
   assert.match(controls, /Two of the three different signer wallets/);
   assert.match(controls, /Two approvals can pause or resume payouts/);
   assert.match(controls, /Approving a request\s+does not reserve it/);
@@ -117,7 +120,7 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   assert.match(controls, /type Tab = "vault" \| "balance" \| "progress" \| "activity";/);
   assert.match(controls, /if \(tab !== "vault"\) return \(/);
   assert.match(controls, /\{tab === "balance" && <>/);
-  assert.match(controls, /\{tab === "progress" && <section className=\{styles\.vaultPayouts\}/);
+  assert.match(controls, /\{tab === "progress" && moneySent\(/);
   assert.match(controls, /\{tab === "activity" && <>/);
   assert.match(controls, /aria-label="Payout requests"/);
   assert.doesNotMatch(controls, /useSearchParams|Filter activity/, "no inner tabs or activity filter: the screen owns the tabs");
@@ -134,14 +137,18 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
   assert.match(controls, /wait \{ledgers\} ledgers[\s\S]*ledgers: pool\.config\.timelock_ledgers/);
-  assert.match(controls, /<strong>\{copy\("Test payouts"\)\}<\/strong>/);
-  assert.match(controls, /<h3>\{copy\("Contributions"\)\}<\/h3>/);
-  // Loading is not a failure, and the pool info opens the source sheet.
+  // Board H3: one Money sent card, the disasters' rows first, then each test payout with its proof on Stellar.
+  assert.match(controls, /<ul className=\{`\$\{parts\.card\} \$\{vault\.sentList\}`\}>\{sentRows\}\{rows\}<\/ul>/);
+  assert.match(controls, /t\("Test payout · \{day\}", \{ day: dayOf\(event\) \}\)/);
+  assert.match(controls, /copy\("To 1 test wallet, not an aid group\."\) : wallets > 1 \? t\("To \{n\} test wallets, not aid groups\.", \{ n: wallets \}\)/);
+  assert.match(controls, /<a href=\{event\.link\} target="_blank" rel="noopener noreferrer">\{copy\("See it on Stellar"\)\}<\/a>/);
+  assert.doesNotMatch(controls, /\/ngo\/\$\{partner\.wallet\}|copy\("Test wallet"\)/, "a test payout never links a test wallet as if it were a partner");
+  // Board H4: the week's gifts, then "Latest gifts" with each row's day and time.
+  assert.match(controls, /<h3>\{copy\("Latest gifts"\)\}<\/h3><span>\{copy\("Newest first"\)\}<\/span>/);
+  assert.match(controls, /count === 1 \? "1 gift in the last \{days\} days" : "\{n\} gifts in the last \{days\} days"/);
+  assert.match(controls, /causeFee \? t\("\{time\} · 1% cause fee", \{ time: whenOf\(event\) \}\) : whenOf\(event\)/);
+  // Loading is not a failure.
   assert.match(controls, /const loading = !pool;/);
-  assert.match(controls, /<VaultSheet open=\{infoOpen\}/);
-  assert.match(controls, /copy\("Got it"\)/);
-  assert.match(controls, /"From \{n\} contribution" : "From \{n\} contributions"/);
-  assert.match(controls, /href=\{`\/ngo\/\$\{partner\.wallet\}`\}/, "payout rows open the partner wallet page");
   assert.match(controls, /D3 report, controls and acceptance evidence/);
 });
 
@@ -169,8 +176,6 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   for (const source of [screen, controls]) {
     assert.doesNotMatch(source, /previewPool|PREVIEW_DISASTER|PREVIEW_EVENT_COPY|sample-contribution|sample-payout|Preview contribution/);
   }
-  assert.match(controls, /Once two assigned partner wallets accept/);
-  assert.match(controls, /locks the destinations and amounts into one proposal/);
   // The payout card rounds to two decimals; the guardian review states where the odd stroop goes, exactly.
   assert.match(readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8"), /Any odd stroop goes to the second wallet\./);
   assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
@@ -184,15 +189,14 @@ test("guardian partner setup keeps a stable disclosure and wallet input IDs", ()
   assert.match(partners, /id="disaster-partner-second"/);
 });
 
-test("the Vault route keeps the source NGO directory with no unverified catalog entries", () => {
-  const directory = readFileSync(new URL("../components/screens/DisasterNgoDirectory.tsx", import.meta.url), "utf8");
+test("Progress is one screen: no NGO directory or payout card, and old directory links still open it", () => {
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /<DisasterNgoDirectory \/>/);
+  // Owner (13 Dec 2026, board H3): Money sent, then the aid groups' updates; guardians alone get more below.
+  assert.doesNotMatch(screen, /DisasterNgoDirectory|payout-info-title|copy\("How the vault pays out"\)/);
+  assert.match(screen, /copy\("Two aid groups get 20% of the vault for this disaster\. The transfer proof shows here\."\)/);
+  // Vault, Disasters and Progress are one screen each: only Activity, the list that scrolls, carries the credit footer.
+  assert.match(screen, /\{view === "activity" \? <footer className=\{styles\.footer\}>/);
   assert.match(screen, /params\.delete\("cat"\)/);
-  assert.match(directory, /No official registry entry is linked to an organization-held Testnet wallet/);
-  assert.match(directory, /https:\/\/kaagapay\.dswd\.gov\.ph\/#beneficiaries/);
-  assert.match(directory, /Wallet acceptance alone does not verify an NGO or aid delivery/);
-  assert.doesNotMatch(directory, /DISASTER_NGOS|disasterNgosIn/);
 });
 
 test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {

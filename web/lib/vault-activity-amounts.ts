@@ -29,6 +29,12 @@ export function vaultRowAmount(stroops: string | null | undefined, direction: "i
   return figure.startsWith("<") ? figure : `${direction === "in" ? "+" : "−"}${figure}`;
 }
 
+/** A row figure with no sign ("0.40 XLM", "$0.40"), for a row whose heading already says which way it went (Money
+ *  sent); null when the amount is not an integer amount of seven-decimal units. */
+export function vaultListAmount(stroops: string | null | undefined, asset: VaultAsset = "XLM"): string | null {
+  return typeof stroops === "string" && STROOPS.test(stroops) ? rowFigure(stroops, asset) : null;
+}
+
 /** The exact figure behind a rounded row, for its tooltip: "2.0000001 XLM" (USDC: "$2.0000001"). */
 export function vaultExactAmount(stroops: string | null | undefined, asset: VaultAsset = "XLM"): string | null {
   if (typeof stroops !== "string" || !STROOPS.test(stroops)) return null;

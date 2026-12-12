@@ -54,7 +54,7 @@ test("the Vault feed resolves contributors on the server and the row renders @us
   assert.match(server, /const named = wallets\.filter\(wallet => handles\.has\(wallet\)\);/);
   assert.match(server, /readPublicAccountPhotos\(named\)/);
   assert.match(controls, /contributor \? `@\$\{contributor\.handle\}` : shortAddress\(event\.counterparty\)/);
-  assert.match(controls, /<AccountAvatar name=\{contributor\.handle\} photoUrl=\{contributor\.photoUrl\} size=\{40\} alt="" \/>/);
+  assert.match(controls, /<AccountAvatar name=\{contributor\.handle\} photoUrl=\{contributor\.photoUrl\} size=\{36\} alt="" \/>/);
 });
 
 test("a contribution this tab confirmed shows on top, counted once, until the edge-cached feed lists it", () => {

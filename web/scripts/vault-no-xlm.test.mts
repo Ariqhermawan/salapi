@@ -119,10 +119,10 @@ function controls(options: Options) {
     "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
   });
 }
-// DisasterControls' useState cells: 0 list, 1 feed, 2 before, 3 review, 4 busy, 5 infoOpen, 6 error, 7 receipt.
+// DisasterControls' useState cells: 0 list, 1 feed, 2 before, 3 review, 4 busy, 5 error, 6 receipt.
 // Row H (12 Dec 2026): the pool card (Vault tab), the test payouts (Progress) and the contributions (Activity) are three
 // views of one feed; together they are what the single Activity tab drew before.
-const activity = (options: Options) => (["balance", "progress", "activity"] as const).map(tab => controls({ ...options, seeds: { 1: feed, 5: true } })(
+const activity = (options: Options) => (["balance", "progress", "activity"] as const).map(tab => controls({ ...options, seeds: { 1: feed } })(
   { pool, vaultKey: "legacy-v4", onRefresh: async () => {}, tab, plainCauseLabel: true })).join("");
 const guardianTab = (options: Options) => controls({ ...options, seeds: { 0: proposals } })({ pool, vaultKey: "legacy-v4", onRefresh: async () => {}, tab: "vault" });
 
@@ -133,18 +133,15 @@ test("the XLM vault's Activity tab for a USDC viewer: dollars at their time, tod
   assert.match(html, /≈ \$4\.02/, "the pool today: 8.0307692 XLM × $0.50");
   assert.match(html, /Earlier Testnet vault/);
   assert.match(html, /≈ \+\$0\.05/, "a contribution: its dollars at its time, signed");
-  assert.match(html, /≈ −\$4\.00/, "a payout: its dollars at its time, signed");
-  assert.match(html, /To GAQFNAT4…M5BI4F7FR3 · ≈ \$2\.00|· ≈ \$2\.00/);
-  assert.match(html, /Value unavailable/, "a partner share with no price from then");
-  assert.match(html, /Sent to test wallets\. No aid group has been paid yet\./);
-  assert.match(html, /Amounts are dollar estimates/);
+  // Board H3: Money sent says it went out, so the row's dollars at its time carry no sign; never a test wallet's page.
+  assert.match(html, /Test payout · 5 Dec<\/strong><b>≈ \$4\.00<\/b>/, "a payout: its dollars at its time");
+  assert.match(html, /To 2 test wallets, not aid groups\. <a href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/def" target="_blank" rel="noopener noreferrer">See it on Stellar<\/a>/);
+  assert.doesNotMatch(html, /\/ngo\/G|Test wallet/);
   assert.doesNotMatch(html, /≈ \$0\.05<\/small>/, "never today's estimate under a past row");
   // Only the movements are valued, each at its own time, and only for this viewer.
   assert.deepEqual(plain(asked.at(-1)), { enabled: true, movements: [
     { key: "fee-42", stroops: "100000", at: "2026-12-04T00:00:00Z" },
     { key: "pay-1", stroops: "16061538", at: "2026-12-05T00:00:00Z" },
-    { key: "pay-1:0", stroops: "8030769", at: "2026-12-05T00:00:00Z" },
-    { key: "pay-1:1", stroops: "8030769", at: "2026-12-05T00:00:00Z" },
   ] });
   // No quote: the pool says so, and still no XLM.
   const noQuote = activity({ dollarsOnly: true, values: {} });
@@ -157,10 +154,8 @@ test("the XLM vault's Activity tab for a viewer on XLM reads exactly as before, 
   const html = activity({ dollarsOnly: false, prices: freshQuote(), asked });
   assert.match(html, /8\.03 XLM/);
   assert.match(html, /\+0\.01 XLM/);
-  assert.match(html, /−1\.61 XLM/);
-  assert.match(html, /0\.80 XLM/);
-  assert.match(html, /Sent to test wallets\. No aid group has been paid yet\./);
-  assert.match(html, /Any displayed fiat value is a market estimate; Testnet XLM has no cash value\./);
+  assert.match(html, /<b title="1\.6061538 XLM">1\.61 XLM<\/b>/);
+  assert.match(html, /To 2 test wallets, not aid groups\./);
   assert.match(html, /title="0\.01 XLM"/);
   assert.doesNotMatch(html, /Value unavailable|Earlier Testnet vault/);
   assert.deepEqual(plain(asked.at(-1)), { enabled: false, movements: [] });

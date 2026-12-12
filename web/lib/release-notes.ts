@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 19,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "The Disaster Vault's Vault and Progress tabs now fit on one screen. The piggy bank sits on the whole card, disaster cards show their donors, and Progress keeps the money sent and aid group updates together.",
+        "Activity now shows when each gift came in.",
+      ],
+      tl: [
+        "Kasya na sa isang screen ang mga tab na Vault at Progreso ng Disaster Vault. Nasa buong card na ang alkansya, ipinapakita ng mga card ng sakuna ang mga donor nila, at magkasama na sa Progreso ang perang naipadala at ang mga update mula sa aid group.",
+        "Ipinapakita na ng Aktibidad kung kailan dumating ang bawat regalo.",
+      ],
+      id: [
+        "Tab Vault dan Progres di Disaster Vault sekarang muat dalam satu layar. Celengan tampil di seluruh kartu, kartu bencana menampilkan jumlah donaturnya, dan Progres menyatukan dana yang sudah dikirim dengan kabar dari kelompok bantuan.",
+        "Aktivitas sekarang menampilkan kapan setiap donasi masuk.",
+      ],
+      vi: [
+        "Thẻ Quỹ và Tiến độ của Disaster Vault giờ vừa trong một màn hình. Heo đất nằm trên cả thẻ, thẻ thiên tai cho thấy số người quyên góp, còn Tiến độ gom số tiền đã gửi và cập nhật từ các nhóm cứu trợ vào một chỗ.",
+        "Hoạt động giờ cho thấy thời điểm từng khoản quà được gửi đến.",
+      ],
+    },
+  },
+  {
     id: 18,
     date: "2026-12-13",
     items: {

@@ -290,6 +290,8 @@ export type CauseV2FeaturedDisaster = {
   fundingDeadline: string;
   /** The organizer's registered @username, or null (the registry has none, or its read failed). */
   organizer: string | null;
+  /** How many wallets have given to it (the contract's donor count). */
+  donors: number;
 };
 
 /** The most active disasters one feed answer carries (the client checks the same bound). */
@@ -395,6 +397,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           state: campaign.state,
           fundingDeadline: campaign.config.fundingDeadline,
           organizer: usernameOf(campaign.config.creator),
+          donors: campaign.donorCount,
         });
         if (found.length === MAX_FEATURED_DISASTERS) return await answer();
       }
