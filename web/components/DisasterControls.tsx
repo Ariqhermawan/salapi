@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { RiAddLine, RiArrowRightSLine, RiBankLine, RiHandHeartLine, RiInformationFill, RiTeamLine, RiUser3Line } from "@remixicon/react";
+import { RiAddLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiTeamLine, RiUser3Line } from "@remixicon/react";
 import {
   disasterV4Approve,
   type disasterV4Events,
@@ -13,14 +13,13 @@ import {
 } from "@/app/disaster-v4-actions";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { sumStroops, vaultDollarRow, vaultExactAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
+import { vaultDollarRow, vaultExactAmount, vaultListAmount, vaultRowAmount } from "@/lib/vault-activity-amounts";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
-import { splitStroopsEqually } from "@/lib/split-stroops";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { Btn, Ico, T } from "@/components/ui/kit";
-import { VaultSheet, vaultPartStyles as parts } from "@/components/VaultParts";
+import { vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "./screens/VaultsRevamp.module.css";
 import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
@@ -53,6 +52,7 @@ type Tab = "vault" | "balance" | "progress" | "activity";
 const REPORT =
   "https://github.com/Ariqhermawan/salapi/blob/98a4a701b3fbd6d71a55c346c06d76c0001bc37e/docs/instawards/week-3-d3.md";
 const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52, 45];
+const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
 
 /** The vault's public event feed (app/api/public/disaster-vault/events), the same answer the Server Action gave. */
 async function readVaultEvents(vaultKey: VaultKey): Promise<EventFeed> {
@@ -77,6 +77,7 @@ export default function DisasterControls({
   tab,
   onContribute,
   plainCauseLabel = false,
+  sentRows,
 }: {
   pool: Pool | null;
   /** The vault every read and guardian action below names [C3]. */
@@ -87,6 +88,8 @@ export default function DisasterControls({
   onContribute?: () => void;
   /** Under the USDC rollout a cause fee row reads "Cause #N"; while it is off, "Cause v2 #N" as before (#209 → PR-10). */
   plainCauseLabel?: boolean;
+  /** Progress: the running disasters' rows (the screen's), drawn first in the Money sent card, its test payouts under them. */
+  sentRows?: ReactNode;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
   // The vault's token and the cause deployment whose fees fund it: every figure and cause link below follows them.
@@ -111,14 +114,10 @@ export default function DisasterControls({
   const [before, setBefore] = useState("0");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
   const busy = submittingBusy || submission.locked;
   // Each earlier XLM row's dollars at its time, read only for a dollars-only viewer (nothing is read otherwise).
-  const valued = useXlmValuesAtTime(dollarsOnly && feed?.ok ? feed.events.flatMap((event): XlmMovement[] => {
-    const recipients = "recipients" in event && Array.isArray(event.recipients) ? event.recipients as { wallet: string; amount: string }[] : [];
-    return [...(event.amount ? [{ key: event.id, stroops: event.amount, at: event.time }] : []),
-      ...recipients.map((partner, index) => ({ key: `${event.id}:${index}`, stroops: partner.amount, at: event.time }))];
-  }) : [], dollarsOnly);
+  const valued = useXlmValuesAtTime(dollarsOnly && feed?.ok ? feed.events.flatMap((event): XlmMovement[] =>
+    event.amount ? [{ key: event.id, stroops: event.amount, at: event.time }] : []) : [], dollarsOnly);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
   const contractId = pool?.ok ? pool.contractId : null;
@@ -194,34 +193,32 @@ export default function DisasterControls({
     }
   }
 
-  const payoutsHeader = (total?: string) => <header>
-    <span className={styles.vaultPayoutsMark} aria-hidden="true"><RiBankLine size={18} /></span>
-    {/* ponytail: every payout reads as a test payout while no verified aid group exists (plan-v42 Disaster Vault: QA
-        wallets are never shown as NGOs, owner decision 12 Dec 2026). Label by a verified registry once one lands. */}
-    <span className={styles.vaultPayoutsTitle}><strong>{copy("Test payouts")}</strong><small>{copy("Sent to test wallets. No aid group has been paid yet.")}</small></span>
-    {total ? <b>{total}</b> : null}
-  </header>;
-  const contributionsHeader = <div className={styles.vaultContributionHeading}><h3>{copy("Contributions")}</h3></div>;
-  // The feed does not wait for the pool, so its count shows beside a pool still being read.
-  const contributionLine = !feed ? copy("Checking contributions…")
+  const contributionsHeader = <div className={vault.giftsHead}><h3>{copy("Latest gifts")}</h3><span>{copy("Newest first")}</span></div>;
+  // Activity's count (board H4 "19 gifts in the last 7 days"): direct gifts and 1% cause fees alike.
+  const count = feed?.ok ? feed.counts.contributions : 0;
+  const giftLine = !feed ? copy("Checking contributions…")
     : !feed.ok ? copy("Contribution history unavailable")
       : feed.complete
-        ? feed.counts.contributions === 0 ? copy("Nothing has come in yet")
-          : t(feed.counts.contributions === 1 ? "From {n} contribution" : "From {n} contributions", { n: feed.counts.contributions })
+        ? count === 0 ? copy("Nothing has come in yet") : count === 1 ? copy("1 gift so far") : t("{n} gifts so far", { n: count })
         // The RPC keeps a few days of events; never call an older balance "nothing".
-        : feed.counts.contributions === 0 ? t("No contributions in the last {days} days", { days: feed.windowDays })
-          : t(feed.counts.contributions === 1 ? "{n} contribution in the last {days} days" : "{n} contributions in the last {days} days", { n: feed.counts.contributions, days: feed.windowDays });
+        : count === 0 ? t("No gifts in the last {days} days", { days: feed.windowDays })
+          : t(count === 1 ? "1 gift in the last {days} days" : "{n} gifts in the last {days} days", { n: count, days: feed.windowDays });
   // Row H (owner, 12 Dec 2026): three short rules under the pool. Each is a contract rule; the third says what a
   // payout does, not that one has happened (none has reached an aid group yet, and Progress says so).
   const facts = <ul className={vault.facts}>
-    <li><RiHandHeartLine size={18} aria-hidden="true" /><span>{copy("1% of every cause donation moves into the vault once its stage is released.")}</span></li>
-    <li><RiAddLine size={18} aria-hidden="true" /><span>{copy("Give to the vault with Contribute, or donate straight to a disaster cause.")}</span></li>
-    <li><RiTeamLine size={18} aria-hidden="true" /><span>{copy("When a disaster hits, 20% of the vault goes to two aid groups working on it, half each.")}</span></li>
+    <li><RiHandHeartLine size={16} aria-hidden="true" /><span>{copy("1% of every cause donation lands here once it is paid out.")}</span></li>
+    <li><RiAddLine size={16} aria-hidden="true" /><span>{copy("Give to the vault with Contribute, or donate straight to a disaster below.")}</span></li>
+    <li><RiTeamLine size={16} aria-hidden="true" /><span>{copy("When a disaster hits, 20% of the vault goes to two aid groups there, half each.")}</span></li>
   </ul>;
   const activitySummary = (art: ReactNode) => <div className={vault.activitySummary}>
     {art}
-    <span><strong>{contributionLine}</strong><small>{usdc ? copy("Direct deposits and cause fees") : copy("Direct deposits and Cause v2 fees")}</small></span>
+    <span><strong>{giftLine}</strong><small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
   </div>;
+  // Progress (board H3): one Money sent card, each running disaster first, then each test payout.
+  const moneySent = (rows: ReactNode) => <section className={vault.sent} aria-labelledby="vault-money-sent">
+    <h2 id="vault-money-sent" className={vault.sectionTitle}>{copy("Money sent")}</h2>
+    <ul className={`${parts.card} ${vault.sentList}`}>{sentRows}{rows}</ul>
+  </section>;
 
   if ((!pool || !pool.ok) && tab !== "vault") {
     // Loading is not a failure: a first read shows a placeholder, and only a
@@ -240,26 +237,23 @@ export default function DisasterControls({
                 <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
                 {loading ? <>
                   <span className={vault.loadingLine} aria-hidden="true" />
-                  <p className={styles.vaultNativeValue} role="status"><span className="sr-only">{copy("Reading the configured v4 Testnet pool…")}</span><span className="sl-skel" style={{ display: "inline-block", width: 96, height: 12, borderRadius: 6, verticalAlign: "middle" }} aria-hidden="true" /></p>
+                  <p className={`${styles.vaultNativeValue} ${vault.bankSub}`} role="status"><span className="sr-only">{copy("Reading the configured v4 Testnet pool…")}</span><span className="sl-skel" style={{ display: "inline-block", width: 96, height: 12, borderRadius: 6, verticalAlign: "middle" }} aria-hidden="true" /></p>
                 </> : <>
-                  <p className={styles.vaultMarketValue}>—</p>
-                  <p className={styles.vaultNativeValue}>{copy("Testnet balance unavailable")}</p>
+                  <p className={`${styles.vaultMarketValue} ${vault.bankAmount}`}>—</p>
+                  <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Testnet balance unavailable")}</p>
                 </>}
-                <p className={styles.activityContributionMeta}>{loading ? contributionLine : copy("Waiting for verified pool activity")}</p>
                 <button type="button" className={`${parts.button} ${parts.primary} ${vault.bankButton}`} disabled={!pool?.ok || !onContribute} onClick={onContribute}>{copy("Contribute")}</button>
               </div>
             </div>
             {facts}
           </section>
         </>}
-        {tab === "progress" && <section className={styles.vaultPayouts} aria-label={copy("Test payouts")}>
-          {payoutsHeader()}
-          {loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} /> : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}
-        </section>}
+        {tab === "progress" && moneySent(<li>{loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} />
+          : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}</li>)}
         {tab === "activity" && <>
           {activitySummary(<span className={`${vault.summaryArt} sl-skel`} aria-hidden="true" />)}
           {contributionsHeader}
-          <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
+          <section className={styles.vaultContributions} aria-label={copy("Latest gifts")}>
             {loading ? <SkeletonRows label={copy("Loading activity…")} rows={3} /> : <p className={styles.activityEmpty}>{copy("Contribution history is unavailable until the Testnet pool is verified.")}</p>}
           </section>
           {!loading ? <details className={styles.technicalDetails}>
@@ -291,23 +285,19 @@ export default function DisasterControls({
   const marketEstimate = usdc ? null : formatMarketValue(state.balance, prices, currency);
   const contributionEvents = feed?.ok ? feed.events.filter(event => event.kind === "contribution") : [];
   const payoutEvents = feed?.ok ? feed.events.filter(event => event.kind === "payout") : [];
-  const shares = splitStroopsEqually(state.cap) ?? [0n, 0n] as const;
-  const releaseEstimate = usdc ? null : formatMarketValue(state.cap, prices, currency);
-  const shareEstimate = usdc ? null : formatMarketValue(shares[0].toString(), prices, currency);
-  const even = shares[0] === shares[1];
-  const today = state.cap === "0" ? "" : dollarsOnly
-    // The halves differ by a stroop at most, so one "≈" figure each.
-    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: now(state.cap), each: now(shares[0]) })}`
-    : usdc ? (even
-    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: formatUsdcList(state.cap), each: formatUsdcList(shares[0]) })}`
-    : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: formatUsdcList(state.cap), first: formatUsdcList(shares[0]), second: formatUsdcList(shares[1]) })}`)
-    : even
-    ? ` ${t("Today that is {total}, or {each} for each partner.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, each: shareEstimate ? `≈ ${shareEstimate}` : `${formatXlmDisplay(shares[0])} XLM` })}`
-    : ` ${t("Today that is {total}: {first} for one partner and {second} for the other.", { total: releaseEstimate ? `≈ ${releaseEstimate}` : `${formatXlmDisplay(state.cap)} XLM`, first: `${formatXlmDisplay(shares[0])} XLM`, second: `${formatXlmDisplay(shares[1])} XLM` })}`;
-  // Source payout rows carry their date ("12 Oct 2026"); contribution rows do not.
+  // A test payout's day ("7 Dec", board H3); a gift's day and time ("Today, 18:53", "12 Dec, 18:53", board H4), in
+  // the reader's language and on their clock.
   const dayOf = (event: { time?: string | null; ledger: number }) => event.time
-    ? new Date(event.time).toLocaleDateString(({ en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const)[locale], { day: "numeric", month: "short", year: "numeric" })
+    ? new Date(event.time).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
     : t("Ledger {n}", { n: event.ledger });
+  const whenOf = (event: { time?: string | null; ledger: number }) => {
+    if (!event.time) return t("Ledger {n}", { n: event.ledger });
+    const at = new Date(event.time);
+    const time = at.toLocaleTimeString(DATE_LOCALES[locale], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const daysAgo = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000);
+    return daysAgo === 0 ? t("Today, {time}", { time }) : daysAgo === 1 ? t("Yesterday, {time}", { time }) : `${dayOf(event)}, ${time}`;
+  };
   const feedRows = (rows: ReactNode) => !feed ? <SkeletonRows label={copy("Loading activity…")} rows={3} testId="vault-activity-loading" />
     : !feed.ok ? <p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p> : rows;
 
@@ -344,25 +334,20 @@ export default function DisasterControls({
               {funded && <><div className={styles.vaultCashHighlights} style={{ backgroundImage: `url("${vaultPoster}")` }} /><div className={styles.vaultTwinkles}><i /><i /><i /></div></>}
             </div>
             <div className={styles.vaultSummary}>
-              <div className={vault.poolCaption}>
-                {copy("Shared pool balance")}
-                <button type="button" className={vault.info} aria-label={copy("How the vault pays out")} aria-haspopup="dialog" onClick={() => setInfoOpen(true)}>
-                  <RiInformationFill size={16} aria-hidden="true" />
-                </button>
-              </div>
-              <p className={marketEstimate || usdc ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
+              {/* Board H1: no info button; the three rules under the card and Progress's "How the vault pays out" say it. */}
+              <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
+              <p className={marketEstimate || usdc ? `${styles.vaultMarketValue} ${vault.bankAmount}` : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
                 {/* A re-read that moves the pool rolls the figure (MoneyFlow, source Vault44 `<Money id="vault">`); the first value,
                     kept or read, is drawn still, and so is a currency switch (key). */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {usdc ? <><img className={vault.usdcMark} src="/home-money/usdc.svg" alt="" width={24} height={24} /><MoneyFlow value={formatUsdcList(state.balance)} /></>
+                {usdc ? <><img className={vault.usdcMark} src="/home-money/usdc.svg" alt="" width={26} height={26} /><MoneyFlow value={formatUsdcList(state.balance)} /></>
                   : marketEstimate ? <>≈ <MoneyFlow key={currency} value={marketEstimate} /></> : copy("Market estimate unavailable")}
               </p>
               {/* Pool summary, so the source's rounded XLM applies. The guardian
                   controls, proposals and activity rows stay exact. The USDC pool is exact dollars above. */}
-              {usdc ? <p className={styles.vaultNativeValue}>{copy("Testnet USDC")}</p>
-                : dollarsOnly ? <p className={styles.vaultNativeValue}>{copy("Earlier Testnet vault")}</p>
-                : <p className={styles.vaultNativeValue}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
-              <p className={styles.activityContributionMeta}>{contributionLine}</p>
+              {usdc ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Testnet USDC")}</p>
+                : dollarsOnly ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Earlier Testnet vault")}</p>
+                : <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
               <button type="button" className={`${parts.button} ${funded ? parts.primary : parts.secondary} ${vault.bankButton}`} disabled={!onContribute} onClick={onContribute}>{copy("Contribute")}</button>
             </div>
           </div>
@@ -373,48 +358,38 @@ export default function DisasterControls({
           </div>}
           {facts}
         </section>
-        <VaultSheet open={infoOpen} onClose={() => setInfoOpen(false)} title={copy("How the vault pays out")}>
-          <p className={parts.sheetText}>{copy("When a disaster strikes, 20% of the pool goes to two partners working on that disaster, half to each.")}{today} {copy("The rest stays in the vault for the next one.")}</p>
-          <p className={parts.sheetText}>{copy("Once two assigned partner wallets accept, a guardian can create a release proposal. The contract snapshots 20% of the current pool balance, splits it equally between those wallets, and locks the destinations and amounts into one proposal. Two of the three configured guardians approve; execution waits 20 Stellar ledgers.")}</p>
-          <p className={parts.sheetText}>{state.paused ? copy("Payouts are paused.") : copy("Payouts are active.")} {t("Two of three configured guardians approve. Payouts wait {ledgers} ledgers and stay within a {cap}% rolling 24-hour cap.", { ledgers: pool.config.timelock_ledgers, cap: pool.config.cap_bps / 100 })} {usdc
-            ? <>{copy("Cause donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {copy("Amounts are Testnet USDC, shown in dollars (1 USDC = $1). Testnet USDC has no cash value.")}</>
-            : <>{copy("Cause v2 donations include a 1% Vault fee in the entered total; it stays refundable in Cause escrow until an approved stage is released.")} {dollarsOnly
-              ? copy("Amounts are dollar estimates: the pool at today's price, each past movement at its own time. Testnet tokens have no cash value.")
-              : copy("Any displayed fiat value is a market estimate; Testnet XLM has no cash value.")}</>}</p>
-          <div className={parts.sheetActions}><button type="button" className={`${parts.button} ${parts.primary}`} onClick={() => setInfoOpen(false)}>{copy("Got it")}</button></div>
-        </VaultSheet>
       </>}
 
-      {tab === "progress" && <section className={styles.vaultPayouts} aria-label={copy("Test payouts")}>
-        {payoutsHeader(feed?.ok && payoutEvents.length && !dollarsOnly ? (usdc ? formatUsdcList(sumStroops(payoutEvents.map(event => event.amount)))
-          : `${formatXlmDisplay(sumStroops(payoutEvents.map(event => event.amount)))} XLM`) : undefined)}
-        {feedRows(feed?.ok && payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
-          const recipients = "recipients" in event && event.recipients?.length ? event.recipients
-            : event.counterparty ? [{ wallet: event.counterparty, amount: event.amount ?? "0" }] : [];
-          // A list row reads like money (two decimals); the exact amount is on Stellar Expert.
-          const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "out", copy("Value unavailable"))
-            : vaultRowAmount(event.amount, "out", asset)) ?? `${event.hash.slice(0, 9)}…`;
-          // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
-          return <div key={event.id} className={vault.payoutRow} aria-label={t("Test payout. Two test wallets, not aid groups. {amount}.", { amount })}>
-            <div className={vault.payoutHead}>
-              <span><strong>{copy("Test payout")}</strong><small>{copy("Two test wallets, not aid groups")}</small></span>
-              <span className={vault.payoutAmount}><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
+      {tab === "progress" && moneySent(!feed ? <li><SkeletonRows label={copy("Loading activity…")} rows={1} testId="vault-activity-loading" /></li>
+        : !feed.ok ? <li><p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p></li>
+        // No test payout yet: the disaster rows already say where the proof will show; alone, the card says none.
+        : payoutEvents.length === 0 ? sentRows ? null : <li><p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p></li>
+        : payoutEvents.map(event => {
+          const wallets = "recipients" in event && event.recipients?.length ? event.recipients.length : event.counterparty ? 1 : 0;
+          // ponytail: every payout reads as a test payout while no verified aid group exists (plan-v42 Disaster Vault: QA
+          // wallets are never shown as NGOs, owner decision 12 Dec 2026). Label by a verified registry once one lands.
+          const to = wallets === 1 ? copy("To 1 test wallet, not an aid group.") : wallets > 1 ? t("To {n} test wallets, not aid groups.", { n: wallets })
+            : copy("Sent to test wallets. No aid group has been paid yet.");
+          // A list row reads like money (two decimals) with no sign: the card says it went out. Exact on Stellar Expert.
+          const amount = (dollarsOnly && event.amount ? dollarsOrUnavailable(valued.figure(event.id), locale) : vaultListAmount(event.amount, asset))
+            ?? `${event.hash.slice(0, 9)}…`;
+          return <li key={event.id}>
+            <div className={vault.sentRow}>
+              <span className={vault.sentTile} aria-hidden="true"><RiCheckLine size={20} /></span>
+              <span>
+                <span className={vault.sentHead}><strong>{t("Test payout · {day}", { day: dayOf(event) })}</strong>
+                  <b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}</b></span>
+                <small>{to}{event.link ? <> <a href={event.link} target="_blank" rel="noopener noreferrer">{copy("See it on Stellar")}</a></> : null}</small>
+              </span>
             </div>
-            {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
-              aria-label={usdc || dollarsOnly ? t("Test wallet {n} · {wallet} · {amount}", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : formatUsdcList(partner.amount) })
-                : t("Test wallet {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
-              <em>{copy("Test wallet")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {usdc ? formatUsdcList(partner.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : `${formatXlmDisplay(partner.amount)} XLM`}</span>
-              <RiArrowRightSLine size={16} className={vault.chev} aria-hidden="true" />
-            </Link>)}
-          </div>;
+          </li>;
         }))}
-      </section>}
 
       {tab === "activity" && <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {activitySummary(<img className={vault.summaryArt} src={vaultPoster} alt="" width={72} height={48} />)}
+        {activitySummary(<img className={vault.summaryArt} src={vaultPoster} alt="" width={64} height={56} />)}
         {contributionsHeader}
-        <section className={styles.vaultContributions} aria-label={copy("Contributions")}>
+        <section className={styles.vaultContributions} aria-label={copy("Latest gifts")}>
           {feedRows(feed?.ok && contributionEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No contributions yet") : t("No contributions in the last {days} days", { days: feed.windowDays })}</p> : contributionEvents.map(event => {
             const causeFee = "causeId" in event && typeof event.causeId === "string";
             // #209 → PR-10: "Cause #N" under the USDC rollout (users never see "v3"); "Cause v2 #N" while it is off.
@@ -422,16 +397,15 @@ export default function DisasterControls({
             const contributor = !causeFee && "contributor" in event ? event.contributor : undefined;
             const donor = causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
               : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
-            const detail = causeFee
-              ? t("1% fee · Stage {n} released to the Vault", { n: (event.stageIndex ?? 0) + 1 })
-              : copy("Given straight to the vault");
+            // Board H4: the row's day and time, and which gifts are a cause's 1% fee.
+            const detail = causeFee ? t("{time} · 1% cause fee", { time: whenOf(event) }) : whenOf(event);
             const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "in", copy("Value unavailable"))
               : vaultRowAmount(event.amount, "in", asset)) ?? `${event.hash.slice(0, 9)}…`;
             // A USDC row is already exact dollars: no market estimate under it. A dollars-only row is its value at
             // its time, never today's estimate.
             const estimate = event.amount && !usdc && !dollarsOnly ? formatMarketValue(event.amount, prices, currency) : null;
             const face = <i className={styles.vaultContributorFace} aria-hidden="true">{contributor
-              ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={40} alt="" />
+              ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={36} alt="" />
               : causeFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
             const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
             const causeLink = causeFee ? `/cause/${causeKey}-${event.causeId}` : null;

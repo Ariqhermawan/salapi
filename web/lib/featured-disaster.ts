@@ -15,6 +15,8 @@ export type FeaturedDisaster = {
   fundingDeadline: string | null;
   /** The organizer's registered @username (without the @), or null. */
   organizer: string | null;
+  /** How many wallets have given to it; null from an answer that predates the field. */
+  donors: number | null;
 };
 /** `featured` is the first of `disasters` (every active disaster, in catalog order). */
 export type FeaturedDisasterResult = { ok: true; featured: FeaturedDisaster | null; disasters: FeaturedDisaster[] } | { ok: false; error: string };
@@ -56,13 +58,15 @@ function validDisaster(item: unknown): FeaturedDisaster | null {
     || typeof item.goal !== "string" || !AMOUNT.test(item.goal) || typeof item.raised !== "string" || !AMOUNT.test(item.raised)
     || typeof item.createdAt !== "string" || !AMOUNT.test(item.createdAt) || !text(item.state, 40)
     || !(item.fundingDeadline === undefined || item.fundingDeadline === null || (typeof item.fundingDeadline === "string" && AMOUNT.test(item.fundingDeadline)))
-    || !(item.organizer === undefined || item.organizer === null || (typeof item.organizer === "string" && HANDLE.test(item.organizer)))) return null;
+    || !(item.organizer === undefined || item.organizer === null || (typeof item.organizer === "string" && HANDLE.test(item.organizer)))
+    || !(item.donors === undefined || item.donors === null || (Number.isSafeInteger(item.donors) && (item.donors as number) >= 0))) return null;
   return {
     id: item.id, title: item.title, summary: item.summary, story: item.story, location: item.location, coverSrc: item.coverSrc,
     media: item.media.map(photo => ({ url: (photo as { url: string }).url, cover: (photo as { cover: boolean }).cover })),
     goal: item.goal, raised: item.raised, createdAt: item.createdAt, state: item.state,
     fundingDeadline: typeof item.fundingDeadline === "string" ? item.fundingDeadline : null,
     organizer: typeof item.organizer === "string" ? item.organizer : null,
+    donors: typeof item.donors === "number" ? item.donors : null,
   };
 }
 

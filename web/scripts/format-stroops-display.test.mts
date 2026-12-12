@@ -101,16 +101,14 @@ test("rounded browse figures and exact confirmation figures stay in their own sc
   for (const [path, rounded] of [
     ["../components/CircleTestnetSummary.tsx", /formatXlmDisplay\(stroops, 2, NUMBER_LOCALES\[locale\]\)/],
     ["../components/screens/ArisanCreateScreen.tsx", /formatXlmDisplay\(shareStroops, 2\)/],
-    ["../components/screens/TransparencyScreen.tsx", /formatXlmDisplay\(pool\.status\.cap\)/],
+    ["../components/screens/TransparencyScreen.tsx", /`\$\{formatXlmDisplay\(units\)\} XLM`/],
     ["../components/DisasterControls.tsx", /formatXlmDisplay\(state\.balance\)/],
   ] as const) assert.match(read(path), rounded, path);
   // Deliberately exact: the available-balance limit a deposit is checked against,
   // the guardian proposal review, and every receipt and ledger. Disaster Vault Activity rows are list rows: two
   // decimals there, with the exact figure on Stellar Expert (lib/vault-activity-amounts.ts).
   assert.match(read("../components/screens/ArisanCreateScreen.tsx"), /\(\$\{formatStroops\(BigInt\(availableStroops\)\)\} XLM\)/);
-  // The payout card is a summary: two decimals, and "a and b" only when the halves read differently.
   // The odd stroop to the second wallet stays exact in the guardian review (DisasterPartnersV4).
-  assert.match(read("../components/screens/TransparencyScreen.tsx"), /vaultShareLabel\(equalShares\[0\], equalShares\[1\], copy\("and"\)\)/);
   assert.match(read("../components/DisasterPartnersV4.tsx"), /formatStroops\(review\.firstAmount\)/);
   // Activity, its receipts and the Inbox write a movement's amount from its own asset through the one shared path
   // (activityAmountParts / activityAmountText), which keeps XLM's exact figure (activityStroopsToXlm) and never writes

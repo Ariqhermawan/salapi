@@ -141,32 +141,20 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await expect(page.locator(homeSelector)).toHaveCount(1);
 });
 
-test("legacy NGO directory alias opens the Disaster Vault NGO directory", async ({ page }) => {
+test("legacy NGO directory alias opens the Disaster Vault's Progress tab", async ({ page }) => {
   await page.goto("/profiles?type=ngo", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
   await expect(page).toHaveURL(/\/vault\?cat=all$/);
-  const directory = page.getByRole("region", { name: "All NGOs" });
-  await expect(directory).toBeVisible();
-  await expect(directory).toBeInViewport();
-  await expect(directory.getByRole("group", { name: "NGO category" })).toBeVisible();
-  await expect(directory.getByText("No official registry entry is linked to an organization-held Testnet wallet in Salapi yet. Wallet acceptance alone does not verify an NGO or aid delivery.", { exact: true })).toBeVisible();
-  await expect(directory.getByRole("link", { name: "Check the DSWD Kaagapay directory", exact: true }))
-    .toHaveAttribute("href", "https://kaagapay.dswd.gov.ph/#beneficiaries");
-  await expect(directory.getByText("0", { exact: true })).toBeVisible();
-  await expect(directory.getByText("Tulong Cebu Relief", { exact: true })).toHaveCount(0);
-  if (process.env.DISASTER_QA_SCREENSHOTS) {
-    await directory.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
-    await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-ngo-directory-unverified-empty-state.png` });
-  }
+  // Owner (13 Dec 2026, board H3): Progress is one screen, so the directory panel left it; old links still land there.
+  await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "All NGOs" })).toHaveCount(0);
+  await expect(page.getByText("Tulong Cebu Relief", { exact: true })).toHaveCount(0);
   // Guardian controls are for configured guardians only; the D3 archive link lives in the Activity tab's public proof.
   await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Review original D3 balance, history and guardian controls/ })).toHaveCount(0);
-  // Source ngoCategoriesInUse: with no registry-backed NGO, only "All" is offered, and a category link falls back to all.
-  await expect(directory.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(directory.getByRole("button", { name: "Relief", exact: true })).toHaveCount(0);
   await page.goto("/vault?cat=relief", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await expect(page.getByRole("region", { name: "All NGOs" }).getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("region", { name: "All NGOs" }).getByText("No official registry entry is linked", { exact: false })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("unregistered NGO sample slugs are not public profiles", async ({ page }) => {

@@ -12,8 +12,8 @@ export type VaultTab = (typeof VAULT_TABS)[number];
 
 type Params = { get(name: string): string | null; has(name: string): boolean };
 /** Which Disaster Vault tab a link opens. Row H (12 Dec 2026): a link with no tab opens the Vault tab. A category, an
- * NGO or a partner link opens Progress, where the NGO directory and the partner acceptance panel now live. An explicit
- * tab wins. */
+ * NGO or a partner link opens Progress, where the partner acceptance panel lives (the NGO directory left it on
+ * 13 Dec 2026; old links still land there). An explicit tab wins. */
 export function vaultTabFromParams(params: Params): VaultTab {
   const tab = params.get("tab");
   const directory = params.has("cat") || params.has("ngo") || params.has("partner");
