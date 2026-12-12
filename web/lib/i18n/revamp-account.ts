@@ -294,6 +294,7 @@ const rows = {
   joined: ["Joined {date}", "Sumali noong {date}", "Bergabung {date}", "Tham gia {date}"],
   privacy: ["Privacy", "Privacy", "Privasi", "Quyền riêng tư"],
   terms: ["Terms", "Terms", "Ketentuan", "Điều khoản"],
+  deleteAccount: ["Delete account", "I-delete ang account", "Hapus akun", "Xóa tài khoản"],
   checkForUpdates: ["Check for updates", "I-check kung may update", "Cek pembaruan", "Kiểm tra cập nhật"],
   upToDate: ["Up to date", "Updated na", "Sudah terbaru", "Đã cập nhật"],
   salapiUpToDate: ["Salapi is up to date", "Updated na ang Salapi", "Salapi sudah terbaru", "Salapi đã là phiên bản mới nhất"],

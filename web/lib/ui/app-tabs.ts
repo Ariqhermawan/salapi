@@ -45,7 +45,7 @@ export function activeTab(path: string): AppTab {
   if (/^\/(?:learn|docs|notifications|vault|vaults|arisan|paluwagan|savings|ngo|transparency)(?:\/|$)/.test(path)) return "/app";
   if (/^\/(?:causes|organizer|profiles)(?:\/|$)/.test(path)) return "/causes";
   if (/^\/(?:activity|tx)(?:\/|$)/.test(path)) return "/activity";
-  if (/^\/(?:you|settings|manage|saved|terms|privacy)(?:\/|$)/.test(path)) return "/you";
+  if (/^\/(?:you|settings|manage|saved|terms|privacy|delete-account)(?:\/|$)/.test(path)) return "/you";
   if (path === "/create" || path === "/campaigns") return "/create";
   // Anything else that shows the bar (a referral link, a page that does not exist) lights Home, where it leads.
   return "/app";

@@ -3,7 +3,7 @@ import LegalScreen from "@/components/screens/LegalScreen";
 
 export const metadata: Metadata = {
   title: "Privacy · Salapi",
-  description: "An informational draft describing account data, managed wallets, public receipts and browser storage in Salapi.",
+  description: "How Salapi handles account data, managed wallets, public receipts, analytics and account deletion.",
 };
 
 export default function PrivacyPage() {
