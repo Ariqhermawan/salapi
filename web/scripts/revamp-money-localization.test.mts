@@ -318,7 +318,8 @@ for (const locale of LOCALES) {
   test(`${locale}: Receive localizes preview safety copy and renders the Testnet address QR`, async () => {
     const ui = mount("ReceiveScreen", locale); await ui.flush();
     const deposit = usdcDepositCopy(locale);
-    assert.ok(text(ui.tree).includes(`${deposit.previewTitle}. ${deposit.previewBody}`));
+    // Receive C4: the preview warning is a title over its line.
+    assert.ok(text(ui.tree).includes(`${deposit.previewTitle}${deposit.previewBody}`));
     // Receive49.tsx 73: the code holds the plain address.
     const qr = nodes(ui.tree).find(item => item.type === "QRCodeSVG"); assert.equal(qr?.props.value, PREVIEW_WALLET.address);
     ui.click(walletCopy(locale)("Share")); await ui.flush();

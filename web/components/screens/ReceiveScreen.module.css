@@ -1,39 +1,71 @@
-/* Receive (Figma 49, src/screens/Receive49.tsx): the card's code, the address and memo rows (.rc-rows, .ref-row,
-   .ref-copy), the network line and the "Before you send" link. Shared pieces are in components/wallet/WalletKit.
-   Colours are --sl-* tokens; the code keeps its white quiet zone in both themes. */
-.segmented { margin-bottom: 16px; }
-.codePanel { display: grid; justify-items: center; }
-.codePanel h2 { margin-top: 16px; }
-.qr { width: min(100%, 232px); margin-inline: auto; overflow: hidden; border-radius: 16px; background: #fff; }
+/* Receive C4 (owner decision 12 Dec 2026, docs/product/plan-v42.md) over Figma 49 (src/screens/Receive49.tsx): the blue
+   card (the balance card's gradient, the same in both themes, so its text is white), its Address and Memo tabs, the
+   code, the full address and its copy; the "From another wallet" steps; the exchange warning. Shared pieces are in
+   components/wallet/WalletKit. Colours are --sl-* tokens; the code keeps its white quiet zone in both themes. */
+.body { --qr: 160px; gap: 8px; }
+/* The Home balance card's wave texture, light corner and gradient (PrototypeHomeScreen.module.css .balance), so Receive
+   reads as the same wallet (owner, 12 Dec 2026). */
+.card { display: grid; gap: 8px; padding: 14px; overflow: hidden; border-radius: 24px; color: #fff;
+  background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, var(--sl-white-16), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); box-shadow: 0 10px 24px -12px rgb(14 18 27 / 0.45); }
+.cardHead { display: flex; align-items: center; gap: 12px; }
+.mark { flex: none; width: 40px; height: 40px; border-radius: 9px; box-shadow: 0 0 0 2px #fff; }
+.cardTitle { display: grid; flex: 1; min-width: 0; }
+.cardTitle strong { font: 600 20px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; }
+.cardTitle span { opacity: 0.88; font: 400 13px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.pill { flex: none; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--sl-white-16); font: 600 12px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sl-white-16); }
+.tabs button { height: 36px; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: #fff; font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
+.tabs button[aria-selected='true'] { background: #fff; color: var(--sl-grad-top); font-weight: 600; }
+.tabs button:active { scale: 0.97; }
+.tabs button:focus-visible, .copy:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.codePanel { display: grid; justify-items: center; gap: 8px; }
+.qr { position: relative; width: var(--qr); padding: 4px; box-sizing: border-box; border-radius: 16px; background: #fff; }
 .qr svg { display: block; width: 100%; height: auto; }
-/* Receive is one page (data-one-page, app/globals.css). The code is the tallest part, so on a shorter phone it is drawn
-   smaller, whole and still easy to scan (37 modules: over 4 px each at 160 px), rather than let the screen scroll: at 232 px
-   a signed-in Receive scrolled 31 px at 360x800 and 28 px in Tagalog in the landing page's phone (393x803). A phone's tier
-   follows its own height. The computer's handset (from 640 px wide with a mouse, app/globals.css) is always 390x844
-   inside, its scroller 790 px whatever the window, so it always takes the 192 px tier: at 232 px it scrolled 21 px in a
-   1440x1000 window, and a window under 700 px no longer shrinks its code to 160 px. */
-@media (max-height: 820px) and (max-width: 639px), (max-height: 820px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) { .qr { width: min(100%, 192px); } }
-@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) { .qr { width: min(100%, 160px); } .segmented { margin-bottom: 12px; } .codePanel h2 { margin-top: 8px; } }
-.memoEmpty { min-height: 120px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.rows { margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 12px; background: var(--sl-well); text-align: left; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.row + .row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sl-line); }
-.value { display: grid; min-width: 0; flex: 1; gap: 2px; }
-.label { color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
-.fullAddress { display: grid; color: var(--sl-ink); font: 500 13px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.memoValue { color: var(--sl-ink); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
-/* .ref-copy: a 40 px white round button with a hairline; the hit area reaches 44 px. */
-.copy { position: relative; display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-sub); transition: scale 150ms ease-out; }
-.copy::after { content: ''; position: absolute; inset: -3px; }
+.memoBadge { position: absolute; top: 50%; left: 50%; translate: -50% -50%; padding: 3px 9px; border-radius: 999px; background: rgb(14 18 27 / 1); box-shadow: 0 0 0 4px #fff; color: #fff; font: 600 12px/16px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; }
+.memoEmpty { display: grid; place-items: center; width: 100%; min-height: var(--qr); margin: 0; font: 400 15px/22px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.value { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 70px; padding: 8px 6px 8px 14px; border-radius: 14px; background: rgb(14 18 27 / 0.2); text-align: left; }
+.valueText { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.caption { opacity: 0.88; font: 400 12px/16px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+/* The full address as two lines of 28 in a fixed-width face, so every character lines up to compare. */
+.fullAddress { display: grid; font: 500 13px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; letter-spacing: 0; overflow-wrap: anywhere; }
+.memoValue { font: 600 16px/22px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; overflow-wrap: anywhere; }
+/* A 36 px white round button; the hit area reaches 44 px. */
+.copy { position: relative; display: grid; width: 36px; height: 36px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #fff; color: var(--sl-grad-top); transition: scale 150ms ease-out; }
+.copy::after { content: ''; position: absolute; inset: -4px; }
 .copy:active { scale: 0.96; }
-.note { margin: 12px 0 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
+.steps { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); }
+.stepsHead { display: flex; align-items: center; gap: 8px; }
+.stepsHead h2 { flex: 1; min-width: 0; margin: 0; color: var(--sl-ink); font: 600 15px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.chain { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--sl-well); color: var(--sl-sub); font: 500 12px/16px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+/* Stellar's wordmark drawn in the text colour, so it reads in Light and Dark. */
+.stellar { width: 44px; height: 11px; background: var(--sl-ink); -webkit-mask: url(/stellar-white.png) left center / contain no-repeat; mask: url(/stellar-white.png) left center / contain no-repeat; }
+.steps ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: 10px; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.steps li > span:first-child { display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font: 600 12px/1 "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.steps strong { color: var(--sl-ink); font-weight: 600; }
+.warn { display: flex; gap: 10px; padding: 12px; border: 1px solid color-mix(in srgb, var(--sl-warning-base) 35%, transparent); border-radius: 16px; background: var(--sl-warning-tint); text-align: left; }
+.warn > svg { flex: none; margin-top: 1px; color: var(--sl-warning-base); }
+.warn > span { display: grid; gap: 2px; }
+.warn strong { color: var(--sl-warning); font: 600 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.warn > span > span { color: var(--sl-sub); font: 400 13px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.onSalapi { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.onSalapi strong { color: var(--sl-ink); font-weight: 600; }
+/* Receive is one page (data-one-page, app/globals.css): a shorter phone draws the code smaller and then leaves the steps
+   to the (?) sheet, rather than let the screen scroll. A phone's tier follows its own height. The computer's handset
+   (from 640 px wide with a mouse, app/globals.css) is always 390x844 inside, so it takes the 820 px tier whatever the
+   window. The landing page's phone is an iframe of its own height. */
+@media (max-height: 820px) and (max-width: 639px), (max-height: 820px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) { .body { --qr: 128px; } }
+@media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse) { .steps { display: none; } .body { --qr: 150px; } }
+@media (max-height: 680px) and (max-width: 639px), (max-height: 680px) and (pointer: coarse) {
+  .body { --qr: 104px; } .onSalapi { display: none; } .card { padding: 12px; } .tabs button { height: 32px; } .warn { padding: 10px 12px; }
+}
+.note { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; text-align: center; }
 .note + .note { margin-top: 4px; }
 .note a { color: var(--sl-primary); font-weight: 500; }
-.before { margin-top: 8px; }
 .status { min-height: 200px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.error { margin: 8px 0 0; color: var(--sl-danger); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-/* "Enable USDC" is its own card under the address card. */
-.usdcCard { display: grid; gap: 8px; margin-top: 12px; text-align: left; }
+.error { margin: 0; color: var(--sl-danger); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
+/* "Enable USDC" is its own card under the receive card. */
+.usdcCard { display: grid; gap: 8px; text-align: left; }
 .usdcHead { display: flex; align-items: center; gap: 10px; }
 .usdcHead h2 { margin: 0; }
 .cardNote { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }

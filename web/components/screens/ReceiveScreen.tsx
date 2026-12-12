@@ -1,21 +1,23 @@
 "use client";
 
-// Figma v4.2 · 49 Receive + Deposit and 49c Before you send: src/screens/Receive49.tsx. A signed-in wallet always
-// shows its address, QR and Share: native XLM needs no trustline. The QR holds the plain address, as the source's.
-// USDC needs the Circle trustline first, so "Enable USDC" is a card of its own under the address card. Production
-// gives every account its own wallet, so no memo is required (the source's shared address needed one).
+// Receive C4 (owner decision 12 Dec 2026, docs/product/plan-v42.md), over Figma v4.2 · 49 Receive and 49c Before you
+// send (src/screens/Receive49.tsx): testers new to crypto could not tell what the address and memo were for. A blue card
+// says it receives USDC into a Salapi crypto wallet on Stellar, with an Address and a Memo tab, the full address and its
+// copy; three steps say how to send from another wallet, and a warning keeps exchanges (real money) away. The QR still
+// holds the plain address. USDC needs the Circle trustline first, so "Enable USDC" is a card of its own. Every account
+// has its own wallet, so no memo is required: the Memo tab offers the @username for a sending app that insists on one.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
-import { RiCheckLine, RiDownloadLine, RiFileCopyLine, RiInformationLine, RiShareLine } from "@remixicon/react";
+import { RiAlertLine, RiCheckLine, RiDownloadLine, RiFileCopyLine, RiQuestionLine, RiShareLine } from "@remixicon/react";
 import { enableWalletUsdc, walletUsdcState, type receiveWalletState } from "@/app/usdc-wallet-actions";
 import { invalidateMoneyReads, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { readReceiveState } from "@/lib/ui/private-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
-import { receiveDestination, type ReceiveDestination } from "@/lib/receive";
+import { receiveDestination } from "@/lib/receive";
 import { drawReceivePoster } from "@/lib/receive-poster";
 import { receiveCopy } from "@/lib/i18n/receive";
 import { usdcDepositCopy } from "@/lib/i18n/usdc-deposit";
@@ -29,6 +31,10 @@ import { Card, CtaBar, Doodle, StepsList, SwapIcon, WalletButton, WalletHeader, 
 import styles from "./ReceiveScreen.module.css";
 
 const SITE = "https://salapi.app";
+// USDC's mark in the middle of the address code; level H keeps the code readable around it.
+const USDC_MARK = { src: "/prototype-money/usdc.svg", width: 52, height: 52, excavate: true };
+// A Stellar text memo holds 28 bytes; usernames are ASCII ([a-z0-9_]{3,32}), so a longer one offers no memo.
+const MEMO_BYTES = 28;
 type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 type ReceiveRead = { ok: true; ownerId: string } & Awaited<ReturnType<typeof receiveWalletState>>;
 const receiveRead = (owner: string) => (value: unknown): value is ReceiveRead => !!value && typeof value === "object"
@@ -54,7 +60,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const [settingUpUsdc, setSettingUpUsdc] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "guest" | "error">(isLocalPreview ? "ready" : "loading");
   const [copied, setCopied] = useState(false);
-  // The source's switch over the code shows the memo's own code. Production has no memo, so the Memo side says so.
+  // The switch over the code: the address, or the optional memo (the @username) for apps that ask for one.
   const [code, setCode] = useState<"address" | "memo">("address");
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
@@ -241,13 +247,13 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
   }
 
-  async function copyDestination(target: ReceiveDestination | null) {
-    if (!target || !active.current) return;
+  async function copyValue(value: string | null) {
+    if (!value || !active.current) return;
     const request = revision.current;
     const current = () => active.current && revision.current === request;
     setShareError("");
     try {
-      await navigator.clipboard.writeText(target.value);
+      await navigator.clipboard.writeText(value);
       if (!current()) return;
       setCopied(true);
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
@@ -258,9 +264,6 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     }
   }
 
-  function copyAddress() {
-    return copyDestination(identity.address ? { kind: "address", value: identity.address, display: identity.address } : null);
-  }
 
   function moveCode(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
@@ -271,70 +274,87 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     document.getElementById(`receive-tab-${next}`)?.focus();
   }
 
-  const lower = identity.address?.toLowerCase() ?? "";
+  const ready = !!destination && !!identity.address && !needsUsername;
+  const address = identity.address ?? "";
+  const memoValue = handle && handle.length <= MEMO_BYTES ? handle : null;
+  const showMemo = code === "memo";
+  const copyCurrent = () => copyValue(showMemo ? memoValue : identity.address);
+  const copyIcon = <SwapIcon on={copied} from={<RiFileCopyLine size={18} />} to={<RiCheckLine size={18} />} />;
   return (
     <div className={kit.screen} data-receive-screen="true" data-one-page="">
-      <WalletHeader title={t("receive.title")} backLabel={m("Back")} onBack={goBack} />
-      <div className={kit.shortBody}>
-        <Card center>
-          {destination && identity.address && !needsUsername ? <>
-            {/* The kit's segmented control over the code: Address or Memo. */}
-            <div className={`${kit.segmented} ${styles.segmented}`} role="tablist" aria-label={deposit.codeTitle}>
-              <button id="receive-tab-address" type="button" role="tab" aria-selected={code === "address"}
-                aria-controls="receive-code-panel" tabIndex={code === "address" ? 0 : -1} onKeyDown={moveCode}
+      {/* The (?) opens "Before you send", the longer guidance. */}
+      <WalletHeader title={t("receive.title")} backLabel={m("Back")} onBack={goBack} right={ready ? <button type="button"
+        className={kit.iconBtn} aria-label={deposit.stepsTitle} title={deposit.stepsTitle} aria-haspopup="dialog"
+        onClick={() => setGuidanceOpen(true)}><RiQuestionLine size={20} aria-hidden /></button> : null} />
+      <div className={`${kit.shortBody} ${styles.body}`}>
+        {ready ? <>
+          <section className={styles.card} aria-labelledby="receive-card-title">
+            <div className={styles.cardHead}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={styles.mark} src="/salapi-mark-prototype.svg" alt="" width={40} height={40} />
+              <span className={styles.cardTitle}>
+                <strong id="receive-card-title">{deposit.deposit}</strong>
+                <span>{deposit.walletSub}</span>
+              </span>
+              <span className={styles.pill}>{deposit.testnetPill}</span>
+            </div>
+            <div className={styles.tabs} role="tablist" aria-label={deposit.codeTitle}>
+              <button id="receive-tab-address" type="button" role="tab" aria-selected={!showMemo}
+                aria-controls="receive-code-panel" tabIndex={showMemo ? -1 : 0} onKeyDown={moveCode}
                 onClick={() => setCode("address")}>{deposit.addressTab}</button>
-              <button id="receive-tab-memo" type="button" role="tab" aria-selected={code === "memo"}
-                aria-controls="receive-code-panel" tabIndex={code === "memo" ? 0 : -1} onKeyDown={moveCode}
-                onClick={() => setCode("memo")}>{deposit.memo}</button>
+              <button id="receive-tab-memo" type="button" role="tab" aria-selected={showMemo}
+                aria-controls="receive-code-panel" tabIndex={showMemo ? 0 : -1} onKeyDown={moveCode}
+                onClick={() => setCode("memo")}>{deposit.memoTab}</button>
             </div>
             <div id="receive-code-panel" className={styles.codePanel} role="tabpanel" aria-labelledby={`receive-tab-${code}`}>
-              {code === "address" ? <>
-                <div className={styles.qr}>
-                  <QRCodeSVG value={qrValue} size={232} level="M" marginSize={4} fgColor="#0e121b" bgColor="#ffffff"
-                    title={handle ? w("QR code for @{username}", { username: handle }) : c.addressScan} />
-                </div>
-                {handle ? <h2 className={kit.h5}>@{handle}</h2> : null}
-              </> : <p className={styles.memoEmpty} role="status">{deposit.memoHint}</p>}
-            </div>
-            {/* The address is read in full and copies where it is read; the memo row sits under it. */}
-            <div className={styles.rows}>
-              <div className={styles.row}>
-                <span className={styles.value}>
-                  <span className={styles.label}>{w("Stellar address")}</span>
-                  {/* 56 characters, as two lines of 28, so it never ends on a stray character. */}
-                  <span className={styles.fullAddress} aria-label={lower}>
-                    <span aria-hidden>{lower.slice(0, 28)}</span>
-                    <span aria-hidden>{lower.slice(28)}</span>
-                  </span>
+              {showMemo && !memoValue ? <p className={styles.memoEmpty} role="status">{deposit.memoHint}</p>
+                : <div className={styles.qr}>
+                  <QRCodeSVG value={showMemo ? memoValue ?? "" : qrValue} size={232} level="H" marginSize={2} fgColor="#0e121b" bgColor="#ffffff"
+                    imageSettings={showMemo ? undefined : USDC_MARK}
+                    title={showMemo ? deposit.memoQr : handle ? w("QR code for @{username}", { username: handle }) : c.addressScan} />
+                  {showMemo ? <span className={styles.memoBadge} aria-hidden>{deposit.memo}</span> : null}
+                </div>}
+              <div className={styles.value}>
+                <span className={styles.valueText}>
+                  <span className={styles.caption}>{showMemo ? deposit.memoCaption : deposit.addressCaption}</span>
+                  {showMemo ? <span className={styles.memoValue}>{memoValue ?? deposit.memoNotRequired}</span>
+                    /* 56 characters, as two lines of 28, so it never ends on a stray character. */
+                    : <span className={styles.fullAddress} aria-label={address}>
+                      <span aria-hidden>{address.slice(0, 28)}</span>
+                      <span aria-hidden>{address.slice(28)}</span>
+                    </span>}
                 </span>
-                <button className={styles.copy} type="button" aria-label={deposit.copy} title={deposit.copy} onClick={copyAddress}>
-                  <SwapIcon on={copied} from={<RiFileCopyLine size={18} />} to={<RiCheckLine size={18} />} />
-                </button>
+                {!showMemo || memoValue ? <button className={styles.copy} type="button" aria-label={showMemo ? deposit.copyMemo : deposit.copy}
+                  title={showMemo ? deposit.copyMemo : deposit.copy} onClick={copyCurrent}>{copyIcon}</button> : null}
               </div>
-              <div className={styles.row}>
-                <span className={styles.value}>
-                  <span className={styles.label}>{deposit.memo} · {deposit.memoNotRequired}</span>
-                  <span className={styles.memoValue}>{deposit.memoValue}</span>
-                </span>
-              </div>
-              <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
             </div>
-            <p className={styles.note} role={inactive ? "status" : undefined}>{isLocalPreview ? <><strong>{deposit.previewTitle}.</strong> {deposit.previewBody}</> : note}</p>
-            {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
-            {!isLocalPreview ? <p className={styles.note}>{m("Testnet only · no real money")}</p> : null}
-            {!handle && !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
-            {/* The info icon says the line opens something to read. */}
-            <button className={`${kit.link} ${styles.before}`} type="button" aria-haspopup="dialog" onClick={() => setGuidanceOpen(true)}>
-              <RiInformationLine size={16} aria-hidden /><span>{deposit.stepsTitle}</span>
-            </button>
-          </> : <>
-            <p className={styles.status} role="status">{status === "loading" || needsUsername ? m("Loading receive code…") : m("Receive code unavailable")}</p>
-            {status === "guest" && <p className={styles.note}>{c.guest} <Link href="/signin?next=%2Freceive">{c.signIn}</Link></p>}
-            {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
-            {!isLocalPreview && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
-          </>}
-          {shareError && <p className={styles.error} role="alert">{message(shareError)}</p>}
-        </Card>
+            <span className="sr-only" aria-live="polite">{copied ? t("receive.copied") : ""}</span>
+          </section>
+          <section className={styles.steps} aria-labelledby="receive-steps-title">
+            <div className={styles.stepsHead}>
+              <h2 id="receive-steps-title">{deposit.fromWallet}</h2>
+              <span className={styles.chain}><span className={styles.stellar} role="img" aria-label="Stellar" />{deposit.blockchain}</span>
+            </div>
+            <ol>
+              <li><span aria-hidden>1</span><span>{deposit.network}: <strong>Stellar</strong> · {deposit.coin}: <strong>USDC</strong></span></li>
+              <li><span aria-hidden>2</span><span>{deposit.stepScan}</span></li>
+              <li><span aria-hidden>3</span><span>{deposit.stepMemo}</span></li>
+            </ol>
+          </section>
+          <div className={styles.warn} role={inactive ? "status" : "note"}>
+            <RiAlertLine size={20} aria-hidden />
+            <span><strong>{isLocalPreview ? deposit.previewTitle : note}</strong><span>{isLocalPreview ? deposit.previewBody : deposit.warnBody}</span></span>
+          </div>
+          {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
+          {handle ? <p className={styles.onSalapi}>{deposit.onSalapi} <strong>@{handle}</strong>.</p>
+            : !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
+        </> : <Card center>
+          <p className={styles.status} role="status">{status === "loading" || needsUsername ? m("Loading receive code…") : m("Receive code unavailable")}</p>
+          {status === "guest" && <p className={styles.note}>{c.guest} <Link href="/signin?next=%2Freceive">{c.signIn}</Link></p>}
+          {status === "ready" && !identity.address && <p className={styles.note}>{c.noWallet}</p>}
+          {!isLocalPreview && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
+        </Card>}
+        {shareError && <p className={styles.error} role="alert">{message(shareError)}</p>}
         {!isLocalPreview && destination && walletState?.ok && !walletState.trustlineEnabled ? <Card className={styles.usdcCard}>
           {walletState.trustlineAuthorizationBlocked ? <>
             <h2 className={kit.labelMd}>{w("USDC unavailable for this wallet")}</h2>
@@ -350,9 +370,9 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
         </Card> : null}
         <Doodle />
       </div>
-      {/* "Done" and "Share". Share opens a poster to send or save. */}
+      {/* Copy what the card shows, and Share: a poster to send or save. */}
       <CtaBar>
-        <WalletButton kind="secondary" onClick={goBack}>{w("Done")}</WalletButton>
+        <WalletButton kind="secondary" disabled={!ready || showMemo && !memoValue} onClick={copyCurrent} leading={copyIcon}>{showMemo ? deposit.copyMemo : deposit.copy}</WalletButton>
         <WalletButton disabled={!destination || needsUsername || inactive} onClick={() => setPosterOpen(true)} leading={<RiShareLine size={18} aria-hidden />}>{w("Share")}</WalletButton>
       </CtaBar>
       <WalletSheet open={guidanceOpen} title={deposit.stepsTitle} labelledBy="receive-guidance-title" onClose={() => setGuidanceOpen(false)}>
