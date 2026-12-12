@@ -2,7 +2,7 @@
 .review { gap: 0; }
 .previewNotice { margin:0; padding:10px 12px; border:1px solid color-mix(in srgb,var(--sl-primary) 22%,var(--sl-line)); border-radius:12px; background:var(--sl-tint); color:var(--sl-sub); font-size:12px; line-height:18px; text-align:center; }
 .header { position: sticky; top: -1px; z-index: 5; display: flex; align-items: center; gap: 10px; min-height: 48px; margin: -4px -16px 4px; padding: 0 20px; background: color-mix(in srgb, var(--sl-canvas) 86%, transparent); backdrop-filter: blur(18px); }
-.review .header { margin-bottom: 10px; }
+.review .header { margin-bottom: 16px; }
 .header > a, .header > button { position: relative; display: grid; flex: none; width: 40px; height: 40px; place-items: center; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px; background: #ffffffa6; color: var(--sl-sub); box-shadow: inset 0 1px 0 #ffffff29, inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), 0 1px 2px rgb(14 18 27 / 0.06), 0 4px 12px -4px rgb(14 18 27 / 0.12); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: scale 150ms ease-out; }
 .header > a:active, .header > button:active { scale: 0.96; }
 .header h1 { width: fit-content; max-width: 100%; min-width: 0; margin: 0; overflow: hidden; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; color: var(--sl-ink); font-size: 24px; font-weight: 500; line-height: 32px; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; -webkit-text-fill-color: transparent; }
@@ -200,7 +200,9 @@
   .ripple, .burst { display: none; }
 }
 /* Review fits one screen with nothing under Confirm (owner decision, 9 Dec 2026): the room under the content is the
-   pinned bar's own (64 px, 12 px under it) and a 12 px gap; the spacing above is a little tighter, no text is smaller. */
+   pinned bar's own (64 px, 12 px under it) and a 12 px gap; the spacing above is a little tighter, no text is smaller.
+   The header keeps the source's 16 px under it (ScreenHeader) at every height: pressed to 2-4 px, the cause line read as
+   if it sat on the total (12 Dec 2026). */
 .screen.review { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
 /* The amount step is one page (data-one-page, app/globals.css): it keeps its bar’s room only, as Review does, and on a
    short phone (Android Chrome at 360x640) its gaps give way. */
@@ -230,32 +232,35 @@
 /* Review and Thank you are one page (data-one-page, owner decision 12 Dec 2026, docs/product/plan-v42.md): they never
    scroll on a phone. The source draws them for a 390x844 frame; a phone with its browser bars shows less (an Android
    Chrome at 412x780 scrolled Review by 39 px), so each shorter tier takes back first the spacing, then the size of the
-   display figures, then a little of the type, and never a line of content. The Thank you doodle gives way first
-   (data-give). Tagalog, the longest language, sets each tier's size; the computer's handset (790 px under its status bar)
+   display figures, then a little of the type, and never a line of content or the room under the header. The Thank you
+   doodle gives way first (data-give). Tagalog, the longest language, sets each tier, which fits down to its lowest
+   height (880, 840 and 760 px tiers end at 841, 761 and 640 px). A phone narrower than the source's 390 px wraps the
+   activity opt-in once more, so it takes each tier 20-40 px sooner. The computer's handset (790 px under its status bar)
    takes the first two tiers, as Receive does. So does the landing page's handset: an iframe that is 390x844 with a mouse
-   to its own media queries, under the 56 px status bar the app draws in it (788 px; app/globals.css data-landing-embed). */
-@media (max-height: 880px) and (max-width: 639px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
-  .review .header { margin-bottom: 4px; }
+   to its own media queries, under the 56 px status bar the app draws in it (788 px; app/globals.css data-landing-embed).
+   Thank you keeps its own 700 px tier below. */
+@media (max-height: 880px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
   .review .groupLabel { margin: 8px 4px 4px; }
   .review .row { min-height: 56px; padding-block: 8px; }
 }
-@media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse), (min-width: 640px) and (pointer: fine), (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
+@media (max-height: 840px) and (max-width: 639px), (max-height: 880px) and (max-width: 389px), (max-height: 840px) and (pointer: coarse), (min-width: 640px) and (pointer: fine), (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
   .screen.review { padding-top: 4px; }
   .review .total strong { font-size: 34px; line-height: 40px; }
   .review .total span { line-height: 20px; }
   .review .groupLabel { margin: 4px 4px 2px; line-height: 20px; }
   .review .row { min-height: 0; padding-block: 6px; }
   .review .breakdown + .breakdown, .review .causeReceives, .review .showName { margin-top: 6px; }
+  .review .causeReceives .rowMain strong, .review .causeReceives .value { font-size: 18px; line-height: 24px; }
   .review .showName { padding: 8px 12px; }
   .review .escrowNote { margin-top: 6px; }
 }
-@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
-  .review .header { margin-bottom: 2px; }
+@media (max-height: 760px) and (max-width: 639px), (max-height: 784px) and (max-width: 389px), (max-height: 760px) and (pointer: coarse) {
+  .review .header { margin-bottom: 12px; }
   .review .header h1 { font-size: 20px; line-height: 28px; }
   .review .total strong { font-size: 28px; line-height: 32px; }
   .review .total span { font-size: 14px; line-height: 18px; }
   .review .groupLabel { margin: 2px 4px; font-size: 14px; line-height: 18px; }
-  .review .row { padding-block: 4px; }
+  .review .row { padding-block: 3px; }
   .review .rowIcon, .review .person { width: 32px; height: 32px; }
   /* The organizer's photo draws its own 40 px box inline (AccountAvatar); it follows the row's 32 px circle. */
   .review .person [data-account-avatar], .review .person [data-account-avatar] > * { width: 32px !important; height: 32px !important; }
@@ -266,6 +271,8 @@
   .review .breakdown + .breakdown, .review .causeReceives, .review .showName { margin-top: 4px; }
   .review .showName { padding: 5px 12px; }
   .review .escrowNote { margin-top: 4px; font-size: 13px; line-height: 16px; }
+}
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
   .successScreen { padding-top: 4px; }
   .successScreen > .success { padding-top: 8px; }
   .badge { width: 56px; height: 56px; margin-bottom: 8px; }
