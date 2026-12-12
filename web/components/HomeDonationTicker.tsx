@@ -12,7 +12,7 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 import { homeCauseHref, homeTickerDonations, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
-import { watchLiveTicker } from "@/lib/ui/live-ticker";
+import { placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
 import styles from "./HomeDonationTicker.module.css";
 
 /** Prototype `initials`: the first letters of a handle's words, at most two ("@jamal_r" → "JR"). */
@@ -36,7 +36,7 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
 /**
  * Home's LIVE strip, the prototype's `LiveTicker` (Home layout C, `photos`): "Live" pinned at the left, then the
  * donations sliding past from right to left, each "<face> @name gave $5 to <cause photo> <cause title>", and a tap
- * opens that cause. The causes are Home's open ones in Home's order, eight at most, two donations each, newest first;
+ * opens that cause. The causes are Home's first eight open ones, two donations each, the newest gift first across them all;
  * with none the strip is left out. A donor reads "Anonymous" with the person mark unless they opted in to show their
  * @username (then their profile photo, or their initials on the grey circle). The list is drawn
  * twice and slides by half its width, so the loop has no seam; the copy is hidden from screen readers and the keyboard.
@@ -75,6 +75,11 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
     if (!element) return;
     return watchLiveTicker(element, setSeconds);
   }, [shown, locale]);
+  // Leaving Home and coming back, or new donations arriving, never starts the strip over: it goes on from where it
+  // would be had it kept sliding (lib/ui/live-ticker.ts), before the first paint.
+  useLayoutEffect(() => {
+    if (track.current && seconds !== null) placeLiveTicker(track.current, seconds);
+  }, [seconds, shown]);
   const tag = <span className={styles.tag} aria-hidden="true">
     <span className={styles.dot} />
     <span className={styles.word}>{copy("Live")}</span>
@@ -91,7 +96,8 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
         {[...items, ...items].map(({ cause, donation, handle, photoUrl, amount }, index) => {
           const repeat = index >= items.length;
           return <Link prefetch={false} key={`${cause.id}:${donation.id}:${index}`} className={styles.item} href={homeCauseHref(cause.id)}
-            aria-hidden={repeat || undefined} tabIndex={repeat ? -1 : undefined} data-testid={repeat ? undefined : "home-donation-ticker-item"}>
+            aria-hidden={repeat || undefined} tabIndex={repeat ? -1 : undefined} data-testid={repeat ? undefined : "home-donation-ticker-item"}
+            data-live-key={repeat ? undefined : `${cause.id}:${donation.id}`}>
             <TickerFace handle={handle} photoUrl={photoUrl} />
             <b>{handle ? `@${handle}` : copy("Anonymous")}</b>
             <span>{copy("gave")} {amount.text}{amount.estimate && <span className="sr-only">, {copy("market estimate")},</span>} {copy("to")}</span>
