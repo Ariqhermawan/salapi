@@ -216,14 +216,16 @@ export default function DisasterControls({
   const activityHeader = <>
     <div className={styles.vaultActivityHeading}><h2 id="vault-activity-heading">{copy("Activity")}</h2></div>
     <div className={vault.segmented} role="tablist" aria-label="Filter activity">
-      {([["all", copy("All")], ["in", copy("Contributions")], ["out", copy("Partner payouts")]] as const).map(([value, label]) => (
+      {([["all", copy("All")], ["in", copy("Contributions")], ["out", copy("Test payouts")]] as const).map(([value, label]) => (
         <button key={value} type="button" role="tab" aria-selected={activityFilter === value} onClick={() => setView("activity", value)}>{label}</button>
       ))}
     </div>
   </>;
   const payoutsHeader = (total?: string) => <header>
     <span className={styles.vaultPayoutsMark} aria-hidden="true"><RiBankLine size={18} /></span>
-    <span className={styles.vaultPayoutsTitle}><strong>{copy("Partner payouts")}</strong><small>{usdc ? copy("Testnet USDC sent to the assigned partner wallets") : dollarsOnly ? copy("Sent to the assigned partner wallets") : copy("Testnet XLM sent to the assigned partner wallets")}</small></span>
+    {/* ponytail: every payout reads as a test payout while no verified aid group exists (plan-v42 Disaster Vault: QA
+        wallets are never shown as NGOs, owner decision 12 Dec 2026). Label by a verified registry once one lands. */}
+    <span className={styles.vaultPayoutsTitle}><strong>{copy("Test payouts")}</strong><small>{copy("Sent to test wallets. No aid group has been paid yet.")}</small></span>
     {total ? <b>{total}</b> : null}
   </header>;
   const contributionsHeader = <div className={styles.vaultContributionHeading}><h3>{copy("Contributions")}</h3><span>{usdc ? copy("Direct deposits and cause fees") : copy("Direct deposits and Cause v2 fees")}</span></div>;
@@ -256,7 +258,7 @@ export default function DisasterControls({
           </section>
           {activityHeader}
           {(activityFilter === "all" || activityFilter === "out") && (
-            <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
+            <section className={styles.vaultPayouts} aria-label={copy("Test payouts")}>
               {payoutsHeader()}
               {loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} /> : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}
             </section>
@@ -609,7 +611,7 @@ export default function DisasterControls({
           ) : (
             <>
               {(activityFilter === "all" || activityFilter === "out") && (
-                <section className={styles.vaultPayouts} aria-label={copy("Partner payouts")}>
+                <section className={styles.vaultPayouts} aria-label={copy("Test payouts")}>
                   {payoutsHeader(payoutEvents.length && !dollarsOnly ? (usdc ? formatUsdcList(sumStroops(payoutEvents.map(event => event.amount)))
                     : `${formatXlmDisplay(sumStroops(payoutEvents.map(event => event.amount)))} XLM`) : undefined)}
                   {payoutEvents.length === 0 ? <p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p> : payoutEvents.map(event => {
@@ -619,15 +621,15 @@ export default function DisasterControls({
                     const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "out", copy("Value unavailable"))
                       : vaultRowAmount(event.amount, "out", asset)) ?? `${event.hash.slice(0, 9)}…`;
                     // Source .vault-payout: the label and its line on the left, the amount over its date on the right.
-                    return <div key={event.id} className={vault.payoutRow} aria-label={t("Payout. Two assigned partner wallets. {amount}.", { amount })}>
+                    return <div key={event.id} className={vault.payoutRow} aria-label={t("Test payout. Two test wallets, not aid groups. {amount}.", { amount })}>
                       <div className={vault.payoutHead}>
-                        <span><strong>{copy("Pair payout")}</strong><small>{copy("Two assigned partner wallets")}</small></span>
+                        <span><strong>{copy("Test payout")}</strong><small>{copy("Two test wallets, not aid groups")}</small></span>
                         <span className={vault.payoutAmount}><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}</b><small>{dayOf(event)}</small></span>
                       </div>
                       {recipients.map((partner, index) => <Link key={partner.wallet} className={vault.payoutPartner} href={`/ngo/${partner.wallet}`}
-                        aria-label={usdc || dollarsOnly ? t("Partner {n} · {wallet} · {amount}", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : formatUsdcList(partner.amount) })
-                          : t("Partner {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
-                        <em>{copy("Partner")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {usdc ? formatUsdcList(partner.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : `${formatXlmDisplay(partner.amount)} XLM`}</span>
+                        aria-label={usdc || dollarsOnly ? t("Test wallet {n} · {wallet} · {amount}", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : formatUsdcList(partner.amount) })
+                          : t("Test wallet {n} · {wallet} · {amount} XLM", { n: index + 1, wallet: shortAddress(partner.wallet) ?? "", amount: formatXlmDisplay(partner.amount) })}>
+                        <em>{copy("Test wallet")}</em><span>{t("To {wallet}", { wallet: shortAddress(partner.wallet) ?? "" })} · {usdc ? formatUsdcList(partner.amount) : dollarsOnly ? dollarsOrUnavailable(valued.figure(`${event.id}:${index}`), locale) : `${formatXlmDisplay(partner.amount)} XLM`}</span>
                         <RiArrowRightSLine size={16} className={vault.chev} aria-hidden="true" />
                       </Link>)}
                     </div>;

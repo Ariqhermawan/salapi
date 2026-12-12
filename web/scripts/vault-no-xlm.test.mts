@@ -131,7 +131,7 @@ test("the XLM vault's Activity tab for a USDC viewer: dollars at their time, tod
   assert.match(html, /≈ −\$4\.00/, "a payout: its dollars at its time, signed");
   assert.match(html, /To GAQFNAT4…M5BI4F7FR3 · ≈ \$2\.00|· ≈ \$2\.00/);
   assert.match(html, /Value unavailable/, "a partner share with no price from then");
-  assert.match(html, /Sent to the assigned partner wallets/);
+  assert.match(html, /Sent to test wallets\. No aid group has been paid yet\./);
   assert.match(html, /Amounts are dollar estimates/);
   assert.doesNotMatch(html, /≈ \$0\.05<\/small>/, "never today's estimate under a past row");
   // Only the movements are valued, each at its own time, and only for this viewer.
@@ -154,7 +154,7 @@ test("the XLM vault's Activity tab for a viewer on XLM reads exactly as before, 
   assert.match(html, /\+0\.01 XLM/);
   assert.match(html, /−1\.61 XLM/);
   assert.match(html, /0\.80 XLM/);
-  assert.match(html, /Testnet XLM sent to the assigned partner wallets/);
+  assert.match(html, /Sent to test wallets\. No aid group has been paid yet\./);
   assert.match(html, /Any displayed fiat value is a market estimate; Testnet XLM has no cash value\./);
   assert.match(html, /title="0\.01 XLM"/);
   assert.doesNotMatch(html, /Value unavailable|Earlier Testnet vault/);
@@ -264,7 +264,7 @@ test("the vault screen, partner review and D3 page follow the viewer; copy for a
   const receipt = read("../components/screens/VaultContributionReceiptScreen.tsx");
   assert.match(receipt, /time=\{receipt\.time \?\? null\}/);
   // Every new line ships in the four languages.
-  for (const phrase of ["Earlier Testnet vault", "Half", "20% of the pool when proposed", "Sent to the assigned partner wallets"]) {
+  for (const phrase of ["Earlier Testnet vault", "Half", "20% of the pool when proposed", "Sent to test wallets. No aid group has been paid yet."]) {
     const row = (disasterVaultI18n.DISASTER_VAULT_COPY as Record<string, readonly string[]>)[phrase];
     assert.ok(row && row.length === 3 && row.every(text => text.trim() && !/XLM/.test(text)), phrase);
   }

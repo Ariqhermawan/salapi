@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 15,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: the Disaster Vault listed its test payouts as partner payouts. They now read as test payouts to test wallets, and the vault says plainly that no aid group has been paid yet.",
+      ],
+      tl: [
+        "Naayos: ipinakita ng Disaster Vault ang mga test payout nito na parang payout sa mga partner. Test payout sa mga test wallet na ang nakasulat ngayon, at malinaw na sinasabi ng vault na wala pang aid group na nabayaran.",
+      ],
+      id: [
+        "Diperbaiki: Disaster Vault menampilkan pencairan tesnya seolah pencairan ke mitra. Sekarang tertulis sebagai pencairan tes ke wallet tes, dan Vault menyebut jelas bahwa belum ada kelompok bantuan yang dibayar.",
+      ],
+      vi: [
+        "Đã sửa: Disaster Vault từng ghi các khoản chi thử như khoản chi cho đối tác. Giờ chúng được ghi là khoản chi thử đến ví thử, và quỹ nói rõ chưa có nhóm cứu trợ nào được chi trả.",
+      ],
+    },
+  },
+  {
     id: 14,
     date: "2026-12-12",
     items: {
