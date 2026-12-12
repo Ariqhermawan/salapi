@@ -1,0 +1,37 @@
+name: Disaster Vault ledger
+
+on:
+  schedule:
+    - cron: '40 */6 * * *' # every 6 hours, well inside the 7-day Stellar RPC event window
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: disaster-vault-ledger
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Record the Disaster Vault's gifts, Cause fees and payouts
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "$CRON_SECRET" | tr -d '\r\n')
+          test "${#CRON_SECRET}" -ge 32
+          # No --fail: a 503 still carries which vault failed. The log shows pass/fail lines only, never amounts.
+          response=$(curl --silent --show-error --max-time 75 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://salapi.app/api/cron/vault-ledger)
+          printf '%s' "$response" | jq -r '.vaults[]? | "\(.vault): \(if .ok then "ok, opening \(.opening)" else "failed" end)"'
+          if printf '%s' "$response" | jq -e '[.vaults[]? | select(.opening == "negative")] | length > 0' >/dev/null; then
+            echo "::warning::A vault's stored flows exceed its balance; no opening row was written (see the Vercel log)."
+          fi
+          if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
+            echo "::error::The vault ledger did not report ok."
+            exit 1
+          fi
