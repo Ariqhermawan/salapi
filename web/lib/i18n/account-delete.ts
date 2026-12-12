@@ -1,0 +1,156 @@
+import type { Locale } from "./config";
+import type { AccountDeletionCode } from "@/lib/server/accountDeletion";
+
+// Delete account (/delete-account): Google Play's account-deletion page, also reached from You. Not in the v4.2
+// source; owner decisions of 12 Dec 2026 (leftover Testnet USDC back to the treasury, contact hallo@salapi.app).
+export const DELETE_ACCOUNT_EMAIL = "hallo@salapi.app";
+
+type Copy = {
+  title: string; intro: string;
+  deletedHeading: string; deleted: readonly string[];
+  keptHeading: string; kept: readonly string[];
+  organizerHeading: string; organizer: string;
+  guest: string; signIn: string;
+  action: string; confirmTitle: string; confirmBody: string; confirm: string; deleting: string; cancel: string;
+  errors: Record<AccountDeletionCode, string>;
+  done: string;
+};
+
+const COPY: Record<Locale, Copy> = {
+  en: {
+    title: "Delete account",
+    intro: "Deleting your Salapi account is permanent. It cannot be undone.",
+    deletedHeading: "What is deleted",
+    deleted: [
+      "Your sign-in, profile, @username, photo and settings.",
+      "Your Salapi wallet and its key. Any Testnet USDC left in it goes back to Salapi first, because once the key is gone no one could use it.",
+      "Your saved causes, drafts, follows, invite code and the feedback you sent.",
+    ],
+    keptHeading: "What stays",
+    kept: [
+      "Transactions already on the Stellar network are public and cannot be erased. Salapi no longer links them to you.",
+      "Donations you made stay with the causes you gave to. A refund you have not claimed is lost, so claim it first.",
+      "Salapi keeps a few records without your profile: Testnet USDC it sent to your wallet, network fees it paid for you, and reports you filed about a cause.",
+    ],
+    organizerHeading: "Organizers",
+    organizer: "If you have launched a cause, we delete your account by request so its payouts and refunds are settled first. Email us from the address you sign in with:",
+    guest: "Sign in to delete your account here. You can also email us from the address you sign in with, and we will delete it for you:",
+    signIn: "Sign in",
+    action: "Delete my account",
+    confirmTitle: "Delete your account for good?",
+    confirmBody: "Your Testnet USDC goes back to Salapi, your wallet key is erased and you are signed out. This cannot be undone.",
+    confirm: "Delete account",
+    deleting: "Deleting…",
+    cancel: "Cancel",
+    errors: {
+      signed_out: "Your session has ended. Sign in again to delete your account.",
+      organizer: "You have launched a cause, so this account is deleted by request. Email hallo@salapi.app from the address you sign in with.",
+      sweep_failed: "Your Testnet USDC could not be returned yet, so nothing was deleted. Try again in a minute, or email hallo@salapi.app.",
+      unavailable: "Your account could not be deleted right now. Try again later, or email hallo@salapi.app.",
+    },
+    done: "Your account was deleted.",
+  },
+  tl: {
+    title: "I-delete ang account",
+    intro: "Permanente ang pag-delete ng Salapi account mo. Hindi na ito maibabalik.",
+    deletedHeading: "Ano ang made-delete",
+    deleted: [
+      "Ang sign-in, profile, @username, larawan at settings mo.",
+      "Ang Salapi wallet mo at ang key nito. Ibabalik muna sa Salapi ang natitirang Testnet USDC dito, dahil kapag nawala na ang key, wala nang makakagamit nito.",
+      "Ang mga naka-save na cause, draft, sinusundan mong organizer, invite code at feedback na naipadala mo.",
+    ],
+    keptHeading: "Ano ang mananatili",
+    kept: [
+      "Pampubliko ang mga transaksyong nasa Stellar network na at hindi ito mabubura. Hindi na ito iuugnay ng Salapi sa iyo.",
+      "Mananatili sa mga cause ang mga donasyong naibigay mo. Mawawala ang refund na hindi mo pa nakukuha, kaya kunin mo muna ito.",
+      "May ilang record na itinatago ang Salapi nang wala ang profile mo: ang Testnet USDC na ipinadala nito sa wallet mo, ang network fee na binayaran nito para sa iyo, at ang mga report na isinumite mo tungkol sa isang cause.",
+    ],
+    organizerHeading: "Mga organizer",
+    organizer: "Kung naglunsad ka ng cause, ide-delete namin ang account mo kapag hiniling mo, para maayos muna ang mga payout at refund nito. Mag-email mula sa address na ginagamit mo sa pag-sign in sa:",
+    guest: "Mag-sign in para i-delete ang account mo dito. Puwede ka ring mag-email mula sa address na ginagamit mo sa pag-sign in, at kami na ang magde-delete nito:",
+    signIn: "Mag-sign in",
+    action: "I-delete ang account ko",
+    confirmTitle: "I-delete nang tuluyan ang account mo?",
+    confirmBody: "Ibabalik sa Salapi ang Testnet USDC mo, buburahin ang key ng wallet mo at masa-sign out ka. Hindi na ito maibabalik.",
+    confirm: "I-delete ang account",
+    deleting: "Dine-delete…",
+    cancel: "Kanselahin",
+    errors: {
+      signed_out: "Tapos na ang session mo. Mag-sign in ulit para i-delete ang account mo.",
+      organizer: "Naglunsad ka ng cause, kaya ide-delete ang account na ito kapag hiniling. Mag-email sa hallo@salapi.app mula sa address na ginagamit mo sa pag-sign in.",
+      sweep_failed: "Hindi pa maibalik ang Testnet USDC mo, kaya walang na-delete. Subukan ulit pagkalipas ng isang minuto, o mag-email sa hallo@salapi.app.",
+      unavailable: "Hindi ma-delete ang account mo ngayon. Subukan ulit mamaya, o mag-email sa hallo@salapi.app.",
+    },
+    done: "Na-delete na ang account mo.",
+  },
+  id: {
+    title: "Hapus akun",
+    intro: "Menghapus akun Salapi bersifat permanen dan tidak bisa dibatalkan.",
+    deletedHeading: "Yang dihapus",
+    deleted: [
+      "Akses masuk, profil, @username, foto, dan pengaturanmu.",
+      "Wallet Salapi beserta kuncinya. Sisa USDC Testnet di dalamnya dikembalikan ke Salapi lebih dulu, karena setelah kuncinya hilang tidak ada yang bisa memakainya.",
+      "Galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukan yang pernah kamu kirim.",
+    ],
+    keptHeading: "Yang tetap ada",
+    kept: [
+      "Transaksi yang sudah tercatat di jaringan Stellar bersifat publik dan tidak bisa dihapus. Salapi tidak lagi menautkannya ke kamu.",
+      "Donasi yang sudah kamu berikan tetap di galang dana tujuannya. Refund yang belum kamu klaim akan hilang, jadi klaim dulu.",
+      "Salapi menyimpan beberapa catatan tanpa profilmu: USDC Testnet yang dikirim ke wallet-mu, biaya jaringan yang dibayarkan untukmu, dan laporan yang kamu kirim tentang sebuah galang dana.",
+    ],
+    organizerHeading: "Penyelenggara",
+    organizer: "Kalau kamu pernah meluncurkan galang dana, akunmu dihapus lewat permintaan supaya pencairan dan refund-nya beres dulu. Kirim email dari alamat yang kamu pakai untuk masuk ke:",
+    guest: "Masuk untuk menghapus akunmu di sini. Kamu juga bisa mengirim email dari alamat yang kamu pakai untuk masuk, lalu kami hapuskan untukmu:",
+    signIn: "Masuk",
+    action: "Hapus akun saya",
+    confirmTitle: "Hapus akunmu untuk selamanya?",
+    confirmBody: "USDC Testnet-mu dikembalikan ke Salapi, kunci wallet-mu dihapus, dan kamu keluar. Ini tidak bisa dibatalkan.",
+    confirm: "Hapus akun",
+    deleting: "Menghapus…",
+    cancel: "Batal",
+    errors: {
+      signed_out: "Sesimu sudah berakhir. Masuk lagi untuk menghapus akun.",
+      organizer: "Kamu pernah meluncurkan galang dana, jadi akun ini dihapus lewat permintaan. Kirim email ke hallo@salapi.app dari alamat yang kamu pakai untuk masuk.",
+      sweep_failed: "USDC Testnet-mu belum bisa dikembalikan, jadi belum ada yang dihapus. Coba lagi sebentar lagi, atau kirim email ke hallo@salapi.app.",
+      unavailable: "Akunmu belum bisa dihapus sekarang. Coba lagi nanti, atau kirim email ke hallo@salapi.app.",
+    },
+    done: "Akunmu sudah dihapus.",
+  },
+  vi: {
+    title: "Xóa tài khoản",
+    intro: "Việc xóa tài khoản Salapi là vĩnh viễn và không thể hoàn tác.",
+    deletedHeading: "Những gì bị xóa",
+    deleted: [
+      "Thông tin đăng nhập, hồ sơ, @username, ảnh và cài đặt của bạn.",
+      "Ví Salapi và khóa của ví. Số USDC Testnet còn lại trong ví được trả về Salapi trước, vì khi khóa đã mất thì không ai dùng được số tiền đó nữa.",
+      "Các mục đích gây quỹ bạn đã lưu, bản nháp, người tổ chức bạn theo dõi, mã mời và góp ý bạn đã gửi.",
+    ],
+    keptHeading: "Những gì được giữ lại",
+    kept: [
+      "Các giao dịch đã có trên mạng Stellar là công khai và không thể xóa. Salapi không còn liên kết chúng với bạn.",
+      "Các khoản quyên góp bạn đã gửi vẫn thuộc về các mục đích gây quỹ đã nhận. Khoản hoàn tiền bạn chưa nhận sẽ mất, nên hãy nhận trước.",
+      "Salapi giữ một số bản ghi không kèm hồ sơ của bạn: USDC Testnet đã gửi vào ví bạn, phí mạng đã trả thay bạn và các báo cáo bạn đã gửi về một mục đích gây quỹ.",
+    ],
+    organizerHeading: "Người tổ chức",
+    organizer: "Nếu bạn đã phát động một mục đích gây quỹ, tài khoản được xóa theo yêu cầu để các khoản chi trả và hoàn tiền được giải quyết trước. Hãy gửi email từ địa chỉ bạn dùng để đăng nhập đến:",
+    guest: "Đăng nhập để xóa tài khoản tại đây. Bạn cũng có thể gửi email từ địa chỉ bạn dùng để đăng nhập và chúng tôi sẽ xóa giúp bạn:",
+    signIn: "Đăng nhập",
+    action: "Xóa tài khoản của tôi",
+    confirmTitle: "Xóa vĩnh viễn tài khoản của bạn?",
+    confirmBody: "USDC Testnet của bạn được trả về Salapi, khóa ví bị xóa và bạn sẽ được đăng xuất. Không thể hoàn tác.",
+    confirm: "Xóa tài khoản",
+    deleting: "Đang xóa…",
+    cancel: "Hủy",
+    errors: {
+      signed_out: "Phiên đăng nhập đã hết. Hãy đăng nhập lại để xóa tài khoản.",
+      organizer: "Bạn đã phát động một mục đích gây quỹ nên tài khoản này được xóa theo yêu cầu. Hãy gửi email đến hallo@salapi.app từ địa chỉ bạn dùng để đăng nhập.",
+      sweep_failed: "Chưa thể trả lại USDC Testnet của bạn nên chưa có gì bị xóa. Hãy thử lại sau một phút hoặc gửi email đến hallo@salapi.app.",
+      unavailable: "Hiện chưa thể xóa tài khoản của bạn. Hãy thử lại sau hoặc gửi email đến hallo@salapi.app.",
+    },
+    done: "Tài khoản của bạn đã được xóa.",
+  },
+};
+
+export function deleteAccountCopy(locale: Locale): Copy {
+  return COPY[locale] ?? COPY.en;
+}

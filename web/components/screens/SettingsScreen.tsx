@@ -573,6 +573,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
 
       {accountRows ? <section className={styles.support} aria-label={t("settings.signOut")}>
         <button type="button" className={styles.signOutRow} disabled={!signedIn} onClick={() => { setSignOutError(false); setLeaving(true); }} aria-haspopup="dialog">{t("settings.signOut")}</button>
+        <button type="button" className={styles.deleteAccountRow} disabled={!signedIn || signOutPending} onClick={() => router.push("/delete-account")}>{c.deleteAccount}</button>
       </section> : null}
 
       <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>

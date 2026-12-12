@@ -61,6 +61,9 @@ button.row:disabled { cursor: default; opacity: .6; }
 /* Sign out sits alone after every group, a quiet row in the error tone, and asks first. */
 .signOutRow { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: var(--sl-warning-base); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; cursor: pointer; transition: opacity 150ms ease-out; }
 .signOutRow:active { opacity: .7; }
+/* Delete account, under Sign out: quieter still, opens its own page (components/screens/DeleteAccountScreen.tsx). */
+.deleteAccountRow { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 0 10px; border: 0; background: none; color: var(--sl-sub); font: 400 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; cursor: pointer; transition: opacity 150ms ease-out; }
+.deleteAccountRow:active { opacity: .7; }
 .signOutActions { display: grid; gap: 8px; }
 .installSteps { display: grid; gap: 12px; color: var(--sl-ink); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
 .installSteps p, .installSteps ol { margin: 0; }

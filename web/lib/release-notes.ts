@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 16,
+    id: 17,
     date: "2026-12-12",
     items: {
       en: [
@@ -26,6 +26,24 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       vi: [
         "Disaster Vault giờ có bốn thẻ. Quỹ cho thấy quỹ chung và cách quỹ chi trả, Thiên tai liệt kê mọi chiến dịch thiên tai đang diễn ra, Tiến độ cho thấy số tiền đã gửi và cập nhật từ các nhóm cứu trợ, còn Hoạt động liệt kê các khoản đóng góp.",
         "Thẻ thiên tai trong quỹ cho thấy số tiền đã quyên được và thời điểm chiến dịch đóng.",
+      ],
+    },
+  },
+  {
+    id: 16,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "New: you can delete your account from You, under Delete account. Any Testnet USDC left in your wallet goes back to Salapi first. The Privacy page now says what Salapi keeps, what it deletes and how to reach us at hallo@salapi.app.",
+      ],
+      tl: [
+        "Bago: puwede mo nang i-delete ang account mo sa Ikaw, sa I-delete ang account. Ibabalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo. Sinasabi na ngayon ng Privacy page kung ano ang itinatago at binubura ng Salapi, at paano kami makokontak sa hallo@salapi.app.",
+      ],
+      id: [
+        "Baru: kamu bisa menghapus akun dari Akun, lewat Hapus akun. Sisa USDC Testnet di wallet-mu dikembalikan ke Salapi lebih dulu. Halaman Privasi kini menjelaskan apa yang disimpan dan dihapus Salapi, serta cara menghubungi kami di hallo@salapi.app.",
+      ],
+      vi: [
+        "Mới: bạn có thể xóa tài khoản ở mục Bạn, phần Xóa tài khoản. Số USDC Testnet còn trong ví được trả về Salapi trước. Trang Quyền riêng tư giờ nêu rõ Salapi giữ gì, xóa gì và cách liên hệ qua hallo@salapi.app.",
       ],
     },
   },

@@ -13,7 +13,7 @@
     "test:e2e": "playwright test",
     "test:home-fit": "node --experimental-strip-types --test scripts/home-fit.test.mts",
     "test:analytics": "node --experimental-strip-types --test scripts/analytics.test.mts",
-    "test:signout": "node --experimental-strip-types --test scripts/settings-signout.test.mts scripts/auth-no-verdict.test.mts",
+    "test:signout": "node --experimental-strip-types --test scripts/settings-signout.test.mts scripts/auth-no-verdict.test.mts scripts/account-deletion.test.mts",
     "test:google-signin": "node --experimental-strip-types --test scripts/google-signin.test.mts scripts/google-signin-own-domain.test.mts scripts/google-signin-sheet.test.mts",
     "test:profile": "node --experimental-strip-types --test scripts/settings-profile-loading.test.mts scripts/settings-handle.test.mts",
     "test:photo": "node --experimental-strip-types --test scripts/account-photo.test.mts scripts/account-photo-ui.test.mts scripts/account-photo-csp.test.mts scripts/account-photo-read.test.mts scripts/public-account-photo.test.mts scripts/set-organizer-avatar.test.mts scripts/cause-organizer-lookup.test.mts scripts/organizer-trust-summary.test.mts",

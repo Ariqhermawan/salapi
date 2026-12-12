@@ -574,6 +574,29 @@ export async function submitPreparedUsdcPaymentAs(
   }
 }
 
+/** Account deletion (owner decision 12 Dec 2026): send the wallet's whole Testnet USDC balance back to the treasury
+ *  before its key is erased, signed by that wallet, its fee paid by the sponsor when sponsorship is on. */
+export async function sweepUsdcToTreasuryAs(secret: string, treasury: string, amountUnits: bigint): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
+  try {
+    const wallet = Keypair.fromSecret(secret);
+    if (!StrKey.isValidEd25519PublicKey(treasury) || treasury === wallet.publicKey() || amountUnits <= 0n)
+      return { ok: false, error: "The treasury transfer details are invalid." };
+    const srv = server();
+    const transaction = new TransactionBuilder(await testnetSourceAccount(srv, wallet.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({
+        destination: treasury,
+        asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer),
+        amount: usdcUnitsToAmount(amountUnits.toString()),
+      }))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    transaction.sign(wallet);
+    return await submitUserSigned(srv, transaction);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The treasury transfer could not be sent." };
+  }
+}
+
 export function demoKeypair(): Keypair {
   const s = process.env.SALAPI_DEMO_SECRET;
   if (!s) throw new Error("SALAPI_DEMO_SECRET missing (.env.local)");
