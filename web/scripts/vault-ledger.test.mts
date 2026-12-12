@@ -164,6 +164,12 @@ test("Cause fee rows: refunded after the gift, Anonymous by default, a cause tha
     ["5", "Flood kitchen for Bekasi", null, "1000000", "returned"],
   ], "a refund before the gift is not this gift's refund; cause 7 could not be read");
   assert.equal(rows[0].link, `https://stellar.expert/explorer/testnet/tx/${hash("2")}`);
+  // The face only for a donor who shows a name (Anonymous never gets one, even with a photo); the cover is the cause's.
+  const photos = new Map([[donorA, `/api/public/account-photo/${donorA}?v=AAAAAAAAAAAAAAAA`], [donorB, `/api/public/account-photo/${donorB}?v=BBBBBBBBBBBBBBBB`]]);
+  const faces = causeFeeRows({ donations, refunds, link: String, photos, donors: new Map([[hash("2"), "@nek_ijah"]]),
+    campaigns: new Map([["5", campaign([{ vaultFee: "10", released: false }])], ["6", { ...campaign([{ vaultFee: "10", released: false }]), cover: "/covers/roofs.png" }]]) });
+  assert.deepEqual(faces.map(item => [item.donorPhotoUrl, item.causeCover]),
+    [[`/api/public/account-photo/${donorB}?v=BBBBBBBBBBBBBBBB`, "/covers/roofs.png"], [null, null]]);
   const many = Array.from({ length: 60 }, (_, index) => ({ id: eventId(1000 - index), ledger: 1, hash: hash("9"), time: "2026-12-13T00:00:00.000Z",
     campaignId: "5", donor: donorA, vaultFeeUnits: 1n }));
   assert.equal(causeFeeRows({ donations: many, refunds: [], campaigns: new Map([["5", campaign([])]]), donors: new Map(), link: String }).length, ledger.CAUSE_FEES_MAX);
@@ -204,7 +210,9 @@ function serverModule(options: { supabaseDown?: boolean; liveDown?: boolean; bal
     const modules: Record<string, unknown> = {
       "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/cause-v2-activity": causeActivity, "@/lib/local-preview": { isLocalPreview: false },
       "@/lib/vault-ledger": ledger,
-      "@/lib/server/causeCampaignV2": { async verifiedCauseDeployment() { throw new Error("Cause RPC is down"); }, async readCauseV2Campaign() { throw new Error("unused"); } },
+      "@/lib/server/causeCampaignV2": { async verifiedCauseDeployment() { throw new Error("Cause RPC is down"); }, async readCauseV2Campaign() { throw new Error("unused"); },
+        async verifiedCauseV2Publication() { throw new Error("unused"); } },
+      "@/lib/server/publicAccountPhoto": { async readPublicAccountPhotos() { throw new Error("unused"); } },
       "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: causeId, wasm: 2 }) },
       "@/lib/server/disasterV4Activity": {
         async readDisasterV4Activity() { if (options.liveDown) throw new Error("RPC is down"); return activity; },

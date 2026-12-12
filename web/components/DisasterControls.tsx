@@ -30,6 +30,7 @@ import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } f
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import AccountAvatar from "@/components/AccountAvatar";
+import MediaImg from "@/components/ui/MediaImg";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
@@ -338,14 +339,15 @@ export default function DisasterControls({
       <RiArrowDownSLine className={vault.monthChevron} size={20} aria-hidden="true" />
     </summary>
     <ul className={`${parts.card} ${vault.monthList}`} aria-label={copy("Collected each month")}>
+      {/* Owner (13 Dec 2026): each month is its name and total, then one small box per figure, never a wrapped line. */}
       {monthRows.map(month => <li key={month.month}>
-        <span><strong>{monthName(month.month, true)}</strong><small>{[
-          t("Gifts {amount}", { amount: total(month.giftUnits) }),
-          t("1% cause fees {amount}", { amount: total(month.causeFeeUnits) }),
-          ...(month.openingUnits !== "0" ? [t("Earlier gifts and fees {amount}", { amount: total(month.openingUnits) })] : []),
-          ...(month.paidOutUnits !== "0" ? [t("Paid out {amount}", { amount: total(month.paidOutUnits) })] : []),
-        ].join(" · ")}</small></span>
-        <b>{total(month.collectedUnits)}</b>
+        <div className={vault.monthHead}><strong>{monthName(month.month, true)}</strong><b>{total(month.collectedUnits)}</b></div>
+        <dl className={vault.monthStats}>
+          <div><dt>{copy("Gifts")}</dt><dd>{total(month.giftUnits)}</dd></div>
+          <div><dt>{copy("1% cause fees")}</dt><dd>{total(month.causeFeeUnits)}</dd></div>
+          {month.openingUnits !== "0" && <div><dt>{copy("Earlier")}</dt><dd>{total(month.openingUnits)}</dd></div>}
+          <div><dt>{copy("Paid out")}</dt><dd>{total(month.paidOutUnits)}</dd></div>
+        </dl>
       </li>)}
     </ul>
   </details>;
@@ -361,9 +363,17 @@ export default function DisasterControls({
     const detail = t("{time} · 1% heading to Vault", { time: whenOf({ time: fee.time, ledger: 0 }) });
     // No "+": the money has not reached the vault yet.
     const amount = vaultListAmount(fee.vaultFeeUnits, asset) ?? "";
+    // Owner (13 Dec 2026): the donor's face (a named donor's public photo or initials; Anonymous keeps the hand) on the
+    // cause's own cover, as the Activity tab draws a gift to a cause.
     return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${causeKey}-${fee.campaignId}`}
-      aria-label={`${donor}. ${detail}. ${amount}.`}>
-      <i className={styles.vaultContributorFace} aria-hidden="true"><RiHandHeartLine size={18} /></i>
+      data-cover={fee.causeCover ? "" : undefined} aria-label={`${donor}. ${fee.causeTitle}. ${detail}. ${amount}.`}>
+      {fee.causeCover && <>
+        <MediaImg className={vault.feeCover} src={fee.causeCover} alt="" loading="lazy" decoding="async" aria-hidden="true"
+          sizes="(max-width: 639px) calc(100vw - 32px), (pointer: coarse) calc(100vw - 32px), 408px" minWidth={384} maxWidth={828} />
+        <i className={vault.feeWash} aria-hidden="true" />
+      </>}
+      <i className={styles.vaultContributorFace} aria-hidden="true">{fee.donor
+        ? <AccountAvatar name={fee.donor.replace(/^@/, "")} photoUrl={fee.donorPhotoUrl} size={36} alt="" /> : <RiHandHeartLine size={18} />}</i>
       <span><strong>{donor}</strong><small>{detail}</small></span><b>{amount}</b>
     </Link>;
   };

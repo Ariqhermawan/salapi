@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -252,6 +252,31 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
+  // Owner (13 Dec 2026): Vault, Disasters and Progress are one screen each, on every phone and in both computer handsets.
+  // The stylesheet tightens them on shorter screens; on a screen shorter still the panel is drawn a little smaller (never
+  // under 80%) until nothing scrolls, as a receipt is (TransferActivityDetail). Activity is a list and scrolls, and so do
+  // Disasters with many running: what 80% cannot fit keeps its full size and scrolls rather than shrink for nothing.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onePage = phase === "view" && view !== "activity";
+  useLayoutEffect(() => {
+    const scroller = document.getElementById("app-content");
+    const panel = panelRef.current;
+    if (!onePage || !scroller || !panel) return;
+    const fit = () => {
+      panel.style.removeProperty("zoom");
+      const over = scroller.scrollHeight - scroller.clientHeight;
+      const height = panel.offsetHeight;
+      const zoom = height > 0 ? Math.floor((height - over - 1) / height * 1000) / 1000 : 1;
+      if (over > 0 && zoom >= 0.8) panel.style.zoom = String(zoom);
+    };
+    fit();
+    // The scroller for a new window size, the panel for a section that fills in after its read.
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroller);
+    observer.observe(panel);
+    void document.fonts?.ready.then(fit);
+    return () => { observer.disconnect(); panel.style.removeProperty("zoom"); };
+  }, [onePage, view]);
   const featured = featuredResponse?.ok ? featuredResponse.featured : null;
   const disasters = featuredResponse?.ok ? featuredResponse.disasters : [];
   const guardian = isGuardian(pool);
@@ -611,7 +636,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
+      <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
           <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} />
           {/* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */}

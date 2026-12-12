@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 21,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "The Disaster Vault's Vault, Disasters and Progress tabs now fit on one screen on shorter phones and on a computer too.",
+        "In Vault Activity, each cause donation's 1% now shows the donor's photo on that cause's banner, and each month's history is easier to read.",
+      ],
+      tl: [
+        "Kasya na sa isang screen ang Vault, Disasters at Progress ng Disaster Vault kahit sa mas maiikling phone at sa computer.",
+        "Sa Activity ng Vault, ang 1% ng bawat donasyon sa cause ay may larawan na ng nag-donate sa banner ng cause na iyon, at mas madaling basahin ang kasaysayan ng bawat buwan.",
+      ],
+      id: [
+        "Tab Vault, Disasters, dan Progress di Disaster Vault kini muat satu layar, juga di ponsel yang lebih pendek dan di komputer.",
+        "Di Activity Vault, 1% dari tiap donasi cause kini menampilkan foto donatur di atas banner cause tersebut, dan riwayat tiap bulan lebih mudah dibaca.",
+      ],
+      vi: [
+        "Các tab Vault, Disasters và Progress của Disaster Vault giờ vừa một màn hình, cả trên điện thoại thấp hơn và trên máy tính.",
+        "Trong Activity của Vault, 1% của mỗi khoản quyên góp cho cause giờ hiện ảnh người quyên góp trên banner của cause đó, và lịch sử từng tháng dễ đọc hơn.",
+      ],
+    },
+  },
+  {
     id: 20,
     date: "2026-12-13",
     items: {

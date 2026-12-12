@@ -152,23 +152,35 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
 .monthSummary > summary:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
 .monthChevron { flex: none; color: var(--sl-sub); transition: transform .2s ease; }
 .monthSummary[open] .monthChevron { transform: rotate(180deg); }
-.monthList { margin: 8px 0 0; padding: 2px 14px; list-style: none; }
-.monthList li { display: flex; min-height: 54px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--sl-line); }
+.monthList { margin: 8px 0 0; padding: 4px 14px; list-style: none; }
+.monthList li { display: grid; gap: 10px; padding-block: 12px; border-top: 1px solid var(--sl-line); }
 .monthList li:first-child { border-top: 0; }
-.monthList span { display: grid; min-width: 0; }
-.monthList strong { color: var(--sl-ink); font-size: 15px; font-weight: 600; line-height: 20px; }
-.monthList small { color: var(--sl-sub); font-size: 12px; line-height: 16px; }
-.monthList b { flex: none; color: var(--sl-ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* A cause donation's 1% still held by the cause: shown, never counted. */
+.monthHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.monthHead strong { color: var(--sl-ink); font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -0.01em; }
+.monthHead b { flex: none; color: var(--sl-ink); font-size: 18px; font-weight: 700; line-height: 22px; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.monthStats { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; margin: 0; }
+.monthStats > div { display: grid; min-width: 0; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--sl-surface-alt); }
+.monthStats dt { overflow: hidden; color: var(--sl-sub); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.monthStats dd { margin: 0; color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 18px; font-variant-numeric: tabular-nums; }
+/* A cause donation's 1% still held by the cause: shown, never counted. On the cause's cover (owner, 13 Dec 2026) the
+   row is a small banner, light text on a dark wash in both themes, as the Activity tab's gift cards are. */
 .onTheWay > b { color: var(--sl-sub); font-weight: 500; }
+.onTheWay[data-cover] { position: relative; isolation: isolate; overflow: hidden; min-height: 60px; text-shadow: 0 1px 2px rgb(0 0 0 / .3); }
+.onTheWay[data-cover] strong, .onTheWay[data-cover] > b { color: #fff; }
+.onTheWay[data-cover] small { color: rgb(255 255 255 / .86); }
+.feeCover, .feeWash { position: absolute; inset: 0; pointer-events: none; }
+.feeCover { z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.feeWash { z-index: -1; background: linear-gradient(90deg, rgb(10 12 16 / .84), rgb(10 12 16 / .66) 55%, rgb(10 12 16 / .38)); }
 .giftsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 8px; }
 .giftsHead h3 { margin: 0; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
 .giftsHead span { flex: none; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 @media (prefers-reduced-motion: reduce) { .dCard, .monthChevron { transition: none; } .now > h2 > span { animation: none; } }
 @media (hover: hover) and (pointer: fine) { .dCard:hover { border-color: var(--sl-field-line); } .sentRow:hover strong { text-decoration: underline; } }
 
-/* Shorter phones (375 x 812, 360 x 800): the Vault and Progress tabs still fit one screen. 390 x 844 keeps the board's sizes. */
-@media (max-height: 830px) {
+/* Shorter phones (375 x 812, 360 x 800): the Vault and Progress tabs still fit one screen. 390 x 844 keeps the board's sizes.
+   A mouse means a computer, which draws the app in a handset (790 px under its status bar) or the landing page's phone
+   frame (788 px), never the full 844: those take this tier too. Shorter still, the screen draws the panel smaller. */
+@media (max-height: 830px), (pointer: fine) {
   .bankCard .bankTop { padding-block: 8px; }
   .bankCard .bankButton { margin-top: 8px; }
   .facts { gap: 4px; padding-block: 8px; }
@@ -181,4 +193,10 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
   .sentList .partners { margin-top: 6px; padding-top: 4px; }
   .partnerCol { min-height: 28px; }
   h2.sectionTitle { margin-top: 14px; }
+}
+/* Short phones (375 x 667): a lower cover and a closer card, so two running disasters still fit. */
+@media (max-height: 700px) {
+  .now.list { gap: 8px; }
+  .now.list .dCover, .now:not(.list) .dCover { height: 40px; }
+  .now.list .dBody, .now:not(.list) .dBody { gap: 6px; padding: 8px 12px 10px; }
 }

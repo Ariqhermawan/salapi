@@ -1,5 +1,6 @@
 import { scValToNative, type rpc } from "@stellar/stellar-sdk";
 import { wibMonth } from "./admin-users.ts";
+import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 
 /*
  * The Disaster Vault's monthly ledger and the 1% Cause fees on their way to it (owner decisions, 13 Dec 2026). Pure and
@@ -37,11 +38,15 @@ export type VaultCauseFee = {
   id: string; time: string; link: string; campaignId: string; causeTitle: string;
   /** "@name" only when the donor chose to show it (cause_v2_donor_display); null reads "Anonymous". */
   donor: string | null;
+  /** That donor's public photo, only when the name is shown; an Anonymous gift has no face. */
+  donorPhotoUrl: string | null;
+  /** The cause's verified cover (the cause page's), drawn behind the row; null leaves it plain. */
+  causeCover: string | null;
   vaultFeeUnits: string; status: CauseFeeStatus;
 };
 export type CauseDonation = { id: string; ledger: number; hash: string; time: string; campaignId: string; donor: string; vaultFeeUnits: bigint };
 export type CauseRefund = { id: string; campaignId: string; donor: string };
-export type CauseFeeCampaign = { title: string; state: string; refundStarted: boolean; stages: ReadonlyArray<{ vaultFee: string; released: boolean }> };
+export type CauseFeeCampaign = { title: string; state: string; refundStarted: boolean; stages: ReadonlyArray<{ vaultFee: string; released: boolean }>; cover?: string | null };
 
 export const VAULT_MONTHS_MAX = 24;
 export const CAUSE_FEES_MAX = 50;
@@ -200,12 +205,16 @@ export function causeFeeStatus(campaign: CauseFeeCampaign, refunded: boolean): C
 export function causeFeeRows(input: {
   donations: readonly CauseDonation[]; refunds: readonly CauseRefund[];
   campaigns: ReadonlyMap<string, CauseFeeCampaign | null>; donors: ReadonlyMap<string, string>; link: (hash: string) => string;
+  /** Public photos by donor wallet (lib/server/publicAccountPhoto.ts), read only for donors whose name is shown. */
+  photos?: ReadonlyMap<string, string>;
 }): VaultCauseFee[] {
   return input.donations.slice(0, CAUSE_FEES_MAX).flatMap(gift => {
     const campaign = input.campaigns.get(gift.campaignId);
     if (!campaign) return [];
     const refunded = input.refunds.some(refund => refund.campaignId === gift.campaignId && refund.donor === gift.donor && refund.id > gift.id);
+    const donor = input.donors.get(gift.hash) ?? null;
     return [{ id: gift.id, time: gift.time, link: input.link(gift.hash), campaignId: gift.campaignId, causeTitle: campaign.title,
-      donor: input.donors.get(gift.hash) ?? null, vaultFeeUnits: gift.vaultFeeUnits.toString(), status: causeFeeStatus(campaign, refunded) }];
+      donor, donorPhotoUrl: donor ? publicAccountPhotoUrl(input.photos?.get(gift.donor), gift.donor) : null,
+      causeCover: campaign.cover ?? null, vaultFeeUnits: gift.vaultFeeUnits.toString(), status: causeFeeStatus(campaign, refunded) }];
   });
 }
