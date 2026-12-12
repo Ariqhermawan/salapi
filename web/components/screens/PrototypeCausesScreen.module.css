@@ -209,7 +209,8 @@
 :is(.byline, .smallByline) :global(.sl-organizer-rating) { letter-spacing: -.006em; }
 :is(.byline, .smallByline) :global(.sl-organizer-rating) > svg { color: #f5a524; }
 .progress { display: block; height: 6px; overflow: hidden; margin-top: 12px; border-radius: 999px; background: var(--sl-line); }
-.progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); }
+/* Source ProgressFill (.progress-fill): the fill moves by translate, so its rounded end keeps its shape and no layout runs. */
+.progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); transition: translate 500ms cubic-bezier(0.32, 0.72, 0, 1); }
 .featureAmount { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
 .featureAmount b { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .featureAmount strong { flex: none; color: var(--sl-primary); font-weight: 500; }

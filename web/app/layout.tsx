@@ -102,7 +102,7 @@ export default async function RootLayout({
   const { choice: themeChoice, theme } = serverTheme(jar.get(THEME_KEY)?.value);
   // No Supabase session cookie in this request: a guest, whose Home and You cards are drawn as a guest's in this HTML
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
-  const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name }) => `${name}=`).join("; "));
+  const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
   // dev/CI harness cookies only, no request; decided here so the first render already has it (USDC migration PR-12).

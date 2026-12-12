@@ -34,7 +34,7 @@ const causeFee = { id: "fee-42", ledger: 100, hash: "abcdef0123456789", link: "h
   action: "Cause donation fee", kind: "contribution", counterparty: null, amount: "100000", time: "2026-12-04T00:00:00Z", causeId: "42", stageIndex: 1 };
 
 /** Answers every Disaster Vault action and the featured feeds; records each call with its arguments. */
-async function fixture(page: Page, path: string, options: { viewer?: string; phase?: "default"; baseURL?: string } = {}) {
+async function fixture(page: Page, path: string, options: { viewer?: string; phase?: "default"; baseURL?: string; balance?: () => string } = {}) {
   const names = actionNames();
   const calls: { name: string; args: unknown[] }[] = [];
   const feeds: string[] = [];
@@ -58,7 +58,7 @@ async function fixture(page: Page, path: string, options: { viewer?: string; pha
     let value: unknown;
     if (name === "disasterV4State") value = { ok: true, vaultKey, asset: vaultKey === "usdc-v4" ? "USDC" : "XLM", contractId: CONTRACT[vaultKey] ?? CONTRACT["legacy-v4"],
       legacyContractId: null, active: false, viewer: options.viewer ?? null, config: { signers, cap_bps: 2000, timelock_ledgers: 20 },
-      status: { balance: "80307692", cap: "16061538", allowance: "16061538", spent_24h: "0", paused: true, epoch: "0", ledger: 100, next_id: "1" } };
+      status: { balance: options.balance?.() ?? "80307692", cap: "16061538", allowance: "16061538", spent_24h: "0", paused: true, epoch: "0", ledger: 100, next_id: "1" } };
     else if (name === "disasterV4Proposals") value = { ok: true, viewer: options.viewer ?? null, proposals: [] };
     else if (name === "disasterV4Events") value = { ok: true, events: [causeFee], complete: true, windowDays: 7, counts: { contributions: 1, payouts: 0 } };
     else if (name === "disasterV4PartnerAssignment") value = { ok: true, assignment: null, viewer: options.viewer ?? null, released: false };
@@ -138,7 +138,8 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in", { phase: "default", baseURL });
   const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
   const pool = panel.getByRole("region", { name: "Shared pool balance" });
-  await expect(pool).toContainText("$8.03");
+  // The pool figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
+  await expect(pool.getByRole("img", { name: "$8.03", exact: true })).toBeVisible();
   await expect(pool).toContainText("Testnet USDC");
   await expect(pool).not.toContainText("XLM");
   await expect(panel.getByText("Direct deposits and cause fees", { exact: true })).toBeVisible();
@@ -153,6 +154,35 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   expect(feeds.every(feed => feed === "cause-campaign-v3")).toBe(true);
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
   await expect(page.getByRole("link", { name: /Review the earlier vault, its proposals and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-v4");
+});
+
+// Owner, 10 Dec 2026 ("only real changes"): the pool is drawn still, and rolls only when a re-read (the 30 s poll) moves
+// it. Each figure's own shadow root holds its roll, so it is asked every frame.
+test("phase `default`: the USDC pool is still on first paint and rolls when the 30 s re-read moves it", async ({ page, baseURL }) => {
+  let balance = "80307692";
+  await page.addInitScript(() => {
+    const rolls: string[] = [];
+    (window as unknown as { __rolls: string[] }).__rolls = rolls;
+    const look = () => {
+      for (const flow of document.querySelectorAll("number-flow-react"))
+        if (flow.shadowRoot?.getAnimations().length) rolls.push(flow.getAttribute("aria-label") ?? "");
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const rolls = () => page.evaluate(() => [...new Set((window as unknown as { __rolls: string[] }).__rolls.splice(0))]);
+  await page.clock.install();
+  await fixture(page, "/vault?tab=activity", { phase: "default", baseURL, balance: () => balance });
+  const pool = page.getByRole("tabpanel").getByRole("region", { name: "Shared pool balance" });
+  await expect(pool.locator('number-flow-react[aria-label="$8.03"]')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await rolls()).toEqual([]);
+
+  balance = "92653370"; // + 1.2345678 USDC
+  await page.clock.fastForward(30_000);
+  await expect(pool.locator('number-flow-react[aria-label="$9.26"]')).toBeVisible();
+  const seen = new Set<string>();
+  await expect.poll(async () => { for (const roll of await rolls()) seen.add(roll); return [...seen]; }, { timeout: 3000 }).toEqual(["$9.26"]);
 });
 
 test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ page, baseURL }) => {

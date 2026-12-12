@@ -302,9 +302,12 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   const layout = page.slice(page.indexOf("useLayoutEffect(() => {\n    if (lastPublic.catalog"), page.indexOf("// Each section reads on its own"));
   // A page load reads it at the time the boot script held the strip's row (lib/home-public-copy.ts), then drops the mark.
   assert.match(layout, /held = Number\(root\.dataset\.homeLive\);\s*root\.removeAttribute\("data-home-live"\);\s*const copy = readPublicCopy\(held > 0 \? held : undefined\);/);
-  assert.match(page, /useEffect\(\(\) => \{ keepLiveMark\(dollarsOnly\); \}, \[catalog, recent, dollarsOnly\]\);/);
-  assert.match(page, /keepPublicCopy\("catalog", next\);/);
-  assert.match(page, /keepPublicCopy\("recent", \{ ids: tickerIds, donations: \[\.\.\.donations\] \}\);/);
+  // The LIVE mark is kept in the same task as each copy the strip is drawn from, so no Home left in between leaves a
+  // mark for another copy; and on mount and when the dollars-only rule changes.
+  assert.match(page, /useEffect\(\(\) => \{ dollarsOnlyNow\.current = dollarsOnly; keepLiveMark\(dollarsOnly\); \}, \[dollarsOnly\]\);/);
+  assert.match(page, /keepPublicCopy\("catalog", next\);\s*keepLiveMark\(dollarsOnlyNow\.current\);/);
+  assert.match(page, /keepPublicCopy\("recent", \{ ids: tickerIds, donations: \[\.\.\.donations\] \}\);\s*keepLiveMark\(dollarsOnlyNow\.current\);/);
+  assert.equal(page.match(/keepLiveMark\(/g)?.length, 3, "no other place keeps the mark");
   assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
@@ -403,7 +406,7 @@ test("while the catalog loads, the strip's row is held only for a page load whos
     /:global\(html\[data-home-live\] \[data-fit="short"\] > \[data-live-hold\]\) \+ \.causes > \.heading \{ margin-top:8px; \}/);
 });
 
-test("the boot script marks <html data-home-live> before the first paint only while every part the strip needs is fresh", () => {
+test("the boot script marks <html data-home-live> before the first paint only while the copy Home reads then draws the strip", () => {
   assert.doesNotThrow(() => new Function(HOME_LIVE_BOOT_SCRIPT), "the boot script parses");
   const at = 1_800_000_000_000;
   const run = (copy: unknown, { now = at + 60_000, path = "/app", raw = undefined as string | undefined, broken = false } = {}) => {
@@ -420,16 +423,25 @@ test("the boot script marks <html data-home-live> before the first paint only wh
     });
     return attributes.get("data-home-live") ?? null;
   };
-  const copy = { catalog: { at, value: {} }, recent: { at: at + 1000, value: {} }, live: ["catalog", "recent"] };
+  // live: [drawn while the kept donations are under ten minutes old, drawn once they are not].
+  const copy = { catalog: { at, value: {} }, recent: { at: at + 1000, value: {} }, live: [true, false] };
   assert.equal(run(copy), String(at + 60_000), "the clock it held for is what Home reads the copy at");
   assert.equal(run(copy, { path: "/" }), String(at + 60_000));
-  assert.equal(run({ ...copy, live: ["catalog"] }, { now: at + 1000 + 9 * 60_000 }), String(at + 1000 + 9 * 60_000));
-  // Ten minutes or older, a clock set back, a part gone, or no strip in the copy: nothing is held.
+  assert.equal(run({ ...copy, live: [false, true] }), null, "fresh donations that draw no strip hold nothing");
+  // The donations ten minutes old while the catalog is not: Home draws the catalog's own donors, as the mark's second
+  // answer says, so the row is held exactly when they draw the strip.
+  const older = { catalog: { at: at + 5 * 60_000, value: {} }, recent: { at, value: {} } };
+  const later = { now: at + 10 * 60_000 };
+  assert.equal(run({ ...older, live: [false, true] }, later), String(at + 10 * 60_000));
+  assert.equal(run({ ...older, live: [true, false] }, later), null);
+  assert.equal(run({ catalog: copy.catalog, live: [false, true] }), String(at + 60_000), "no donations kept: the second answer");
+  // The catalog ten minutes or older, a clock set back, no catalog, or no answer: nothing is held.
   assert.equal(run(copy, { now: at + 10 * 60_000 }), null);
   assert.equal(run(copy, { now: at + 500 }), null);
-  assert.equal(run({ catalog: copy.catalog, live: ["catalog", "recent"] }), null);
+  assert.equal(run({ recent: copy.recent, live: [true, true] }), null);
   assert.equal(run({ ...copy, live: null }), null);
   assert.equal(run({ ...copy, live: [] }), null);
+  assert.equal(run({ ...copy, live: ["catalog", "recent"] }), null, "only a true answer holds");
   assert.equal(run({ catalog: copy.catalog, recent: copy.recent }), null, "a first open (no mark yet) holds nothing");
   // Only Home's own paths, and never a throw: blocked storage or a broken copy hold nothing.
   for (const path of ["/you", "/causes", "/landing"]) assert.equal(run(copy, { path }), null, path);
@@ -440,7 +452,7 @@ test("the boot script marks <html data-home-live> before the first paint only wh
   assert.match(read("../app/layout.tsx"), /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: HOME_LIVE_BOOT_SCRIPT \}\} \/>\s*<\/head>/);
 });
 
-test("Home marks the parts the next page load draws the strip from, exactly as it draws it", () => {
+test("Home marks whether the next page load draws the strip, with the kept donations and without them, as it draws it", () => {
   const store = new Map<string, string>();
   const window = { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } } };
   Object.assign(globalThis, { window });
@@ -452,21 +464,30 @@ test("Home marks the parts the next page load draws the strip from, exactly as i
     const gift = anonymous("g1", "10000000");
     keepPublicCopy("catalog", { status: "ready", causes: [open("v3-4")], now: "1800000000", listed: true }, at);
     keepLiveMark(false, at + 1000);
-    assert.equal(live(), null, "no donation yet: the next load holds nothing");
+    assert.deepEqual(live(), [false, false], "no donation yet: the next load holds nothing");
     keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [gift]]] }, at);
     keepLiveMark(false, at + 1000);
-    assert.deepEqual(live(), ["catalog", "recent"]);
+    assert.deepEqual(live(), [true, false], "drawn from the kept donations, and not once they are ten minutes old");
     // Donations read for other causes than the catalog's are not drawn, so they hold nothing.
     keepPublicCopy("recent", { ids: "v3-9", donations: [["v3-9", [gift]]] }, at);
     keepLiveMark(false, at + 1000);
-    assert.equal(live(), null);
+    assert.deepEqual(live(), [false, false]);
     // A catalog row's own donors draw the strip with the catalog alone.
     keepPublicCopy("catalog", { status: "ready", causes: [open("v2-7", [gift])], now: "1800000000", listed: true }, at);
     keepLiveMark(false, at + 1000);
-    assert.deepEqual(live(), ["catalog"]);
+    assert.deepEqual(live(), [true, true]);
     // Once the phase is `default` the strip is dollars only: a Cause v2 donation is not drawn, so nothing is held.
     keepLiveMark(true, at + 1000);
+    assert.deepEqual(live(), [false, false]);
+    // Read again with no donation, a cause draws none; once that read is ten minutes old, its row's own donors are drawn.
+    keepPublicCopy("catalog", { status: "ready", causes: [open("v3-5", [gift])], now: "1800000000", listed: true }, at);
+    keepPublicCopy("recent", { ids: "v3-5", donations: [["v3-5", []]] }, at);
+    keepLiveMark(true, at + 1000);
+    assert.deepEqual(live(), [false, true]);
+    // A catalog ten minutes old draws nothing on the next load.
+    keepLiveMark(true, at + 10 * 60_000);
     assert.equal(live(), null);
+    keepPublicCopy("catalog", { status: "ready", causes: [open("v2-7", [gift])], now: "1800000000", listed: true }, at);
     // The copy's other parts are kept as they were.
     assert.equal(readPublicCopy(at + 1000).catalog?.value.causes[0]?.id, "v2-7");
   } finally {

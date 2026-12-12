@@ -8,6 +8,42 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 3,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Home and You now open in place: nothing jumps once the screen is shown.",
+      ],
+      tl: [
+        "Bumubukas na nang buo ang Home at Ikaw: walang gumagalaw pagkalabas ng screen.",
+      ],
+      id: [
+        "Beranda dan Akun kini terbuka utuh: tidak ada yang bergeser setelah layar tampil.",
+      ],
+      vi: [
+        "Trang chủ và Bạn giờ mở ra đầy đủ: không còn gì xê dịch sau khi màn hình hiện lên.",
+      ],
+    },
+  },
+  {
+    id: 2,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Amounts raised on Causes and the Disaster Vault pool now roll smoothly to the new figure when they change.",
+      ],
+      tl: [
+        "Ang halagang nalikom sa Causes at ang pool ng Disaster Vault ay maayos nang gumugulong sa bagong halaga kapag nagbago ito.",
+      ],
+      id: [
+        "Jumlah terkumpul di Causes dan saldo Disaster Vault kini bergulir halus ke angka baru saat berubah.",
+      ],
+      vi: [
+        "Số tiền đã quyên góp ở Causes và quỹ Disaster Vault giờ chuyển mượt sang con số mới khi thay đổi.",
+      ],
+    },
+  },
+  {
     id: 1,
     date: "2026-12-11",
     items: {

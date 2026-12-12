@@ -31,31 +31,35 @@ export function readPublicCopy(now = Date.now()): PublicCopy {
     return { catalog: fresh(copy?.catalog, keptCatalog), recent: fresh(copy?.recent, keptRecent), vault: fresh(copy?.vault, keptVault) };
   } catch { return {}; }
 }
-/** The parts a page load draws the LIVE strip from, exactly as Home draws it (the catalog's open causes, with the
- *  donations read for those very causes), or null when this copy draws no strip. */
-function liveParts({ catalog, recent }: PublicCopy, dollarsOnly: boolean): ("catalog" | "recent")[] | null {
+/** Whether a page load draws the LIVE strip from this copy, exactly as Home draws it (the catalog's open causes, with the
+ *  donations read for those very causes, else what the catalog's rows carry): [while those donations are under ten
+ *  minutes old, once they are not], or null when the catalog is not. */
+function liveMark({ catalog, recent }: PublicCopy, dollarsOnly: boolean): [boolean, boolean] | null {
   if (!catalog) return null;
   const causes = openHomeCauses(catalog.value);
   const read = recent?.value.ids === homeTickerCauses(causes).map(cause => cause.id).join(",") ? recent : undefined;
-  return homeTickerDonations(causes, read && new Map(read.value.donations), dollarsOnly).length ? read ? ["catalog", "recent"] : ["catalog"] : null;
+  const draws = (kept?: typeof read) => homeTickerDonations(causes, kept && new Map(kept.value.donations), dollarsOnly).length > 0;
+  return [draws(read), draws()];
 }
-/** Kept beside the copy for HOME_LIVE_BOOT_SCRIPT: the parts the next page load draws the strip from (a part kept again
- *  with the same value keeps the same answer, with its own new time), or none. Home calls it whenever it draws others. */
+/** Kept beside the copy for HOME_LIVE_BOOT_SCRIPT: whether the next page load draws the strip (a part kept again with the
+ *  same value keeps the same answer, with its own new time). Home calls it in the same task as every keepPublicCopy of
+ *  the catalog or the donations, so a Home left right after never leaves a mark for another copy. */
 export function keepLiveMark(dollarsOnly: boolean, now = Date.now()) {
   try {
     const copy: unknown = JSON.parse(window.localStorage.getItem(PUBLIC_COPY) ?? "{}");
     const kept = copy && typeof copy === "object" ? copy as Record<string, unknown> : {};
-    const live = liveParts(readPublicCopy(now), dollarsOnly);
+    const live = liveMark(readPublicCopy(now), dollarsOnly);
     if (JSON.stringify(kept.live ?? null) !== JSON.stringify(live)) window.localStorage.setItem(PUBLIC_COPY, JSON.stringify({ ...kept, live }));
   } catch { /* Storage can be unavailable or full: nothing is held, as on a first open. */ }
 }
-/** Before the first paint of a page load of Home: `<html data-home-live="<now>">` while every part the strip is drawn
- *  from is under ten minutes old (readPublicCopy's own test), so the server's HTML holds the strip's row
- *  (components/HomeDonationTicker.tsx) and the picks never move when React draws it from this copy. Home reads the copy
- *  at that same time, then drops the mark. */
+/** Before the first paint of a page load of Home: `<html data-home-live="<now>">` while the catalog is under ten minutes
+ *  old and the mark says the strip is drawn, with the kept donations or, once they are ten minutes old, without them
+ *  (readPublicCopy's own test), so the server's HTML holds the strip's row (components/HomeDonationTicker.tsx) and the
+ *  picks never move when React draws it from this copy. Home reads the copy at that same time, then drops the mark. */
 export const HOME_LIVE_BOOT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=="/"&&p!=="/app")return;` +
-  `var c=JSON.parse(localStorage.getItem(${JSON.stringify(PUBLIC_COPY)})||"{}")||{},l=c.live,n=Date.now();` +
-  `if(Array.isArray(l)&&l.length&&l.every(function(k){var a=c[k]&&c[k].at;return typeof a==="number"&&a<=n&&n-a<${PUBLIC_COPY_MS}}))` +
+  `var c=JSON.parse(localStorage.getItem(${JSON.stringify(PUBLIC_COPY)})||"{}")||{},l=c.live,n=Date.now(),` +
+  `f=function(k){var a=c[k]&&c[k].at;return typeof a==="number"&&a<=n&&n-a<${PUBLIC_COPY_MS}};` +
+  `if(Array.isArray(l)&&f("catalog")&&l[f("recent")?0:1]===true)` +
   `document.documentElement.setAttribute("data-home-live",String(n))}catch(e){}})()`;
 export function keepPublicCopy<K extends keyof PublicCopy>(part: K, value: NonNullable<PublicCopy[K]>["value"], at = Date.now()) {
   try {
