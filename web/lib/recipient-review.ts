@@ -14,15 +14,15 @@ export function recipientLookupFailure(error: unknown): "not_found" | "unavailab
 export function recipientReviewError(resolved: string, expected?: string): string | null {
   if (expected !== undefined && expected !== resolved) return "This username now resolves to a different wallet. Review the recipient again before sending.";
   return null;
-}
-
-/** A @username's wallet for a transfer. The registry cannot release a name, so a deleted account's name still resolves to
- *  its wallet, whose key is gone: money sent there could never move again. Such a name fails with the registry's own
- *  not-registered error (`Error(Contract, #3)`), so every reader refuses it the way it refuses an unregistered name. */
-export async function liveUsernameWallet(
-  username: string, resolve: (username: string) => Promise<unknown>, isSalapiWallet: (address: string) => Promise<boolean>,
-): Promise<unknown> {
-  const address = await resolve(username);
-  if (typeof address === "string" && !await isSalapiWallet(address)) throw new Error(`Error(Contract, #3): @${username} has no Salapi account.`);
-  return address;
-}
+}
+
+/** A @username's wallet for a transfer. The registry cannot release a name, so a deleted account's name still resolves to
+ *  its wallet, whose key is gone: money sent there could never move again. Such a name fails with the registry's own
+ *  not-registered error (`Error(Contract, #3)`), so every reader refuses it the way it refuses an unregistered name. */
+export async function liveUsernameWallet(
+  username: string, resolve: (username: string) => Promise<unknown>, isSalapiWallet: (address: string) => Promise<boolean>,
+): Promise<unknown> {
+  const address = await resolve(username);
+  if (typeof address === "string" && !await isSalapiWallet(address)) throw new Error(`Error(Contract, #3): @${username} has no Salapi account.`);
+  return address;
+}

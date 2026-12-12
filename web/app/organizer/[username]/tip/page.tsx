@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import TipScreen from "@/components/screens/TipScreen";
-import { networkFeeSponsored } from "@/lib/server/stellar";
+import { networkFeeSponsored } from "@/lib/server/stellar";
 import { resolveUsernameWallet } from "@/lib/server/walletUsername";
 import { requireWalletSession } from "@/lib/server/walletGate";
 import { harnessSpendingBalance, harnessTipOrganizer, harnessUsdcSpending } from "@/lib/server/e2eHarness";
