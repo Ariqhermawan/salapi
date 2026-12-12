@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
@@ -29,6 +30,11 @@ const ROUTES: Route[] = [
 const LOCALES: Locale[] = ["en", "tl"];
 // An iPhone 15, a Pixel 7, a common 360 px Android phone, and Android Chrome with its bars on a 360x640 phone.
 const PHONES = [{ width: 390, height: 844 }, { width: 412, height: 915 }, { width: 360, height: 800 }, { width: 360, height: 640 }];
+const SHORT = PHONES[3];
+// Every phone in English and Tagalog, and the shortest phone in Indonesian and Vietnamese too (their card titles and
+// hints take two lines there).
+const CASES = [...LOCALES.flatMap(locale => PHONES.map(size => ({ locale, size }))),
+  ...(["id", "vi"] as Locale[]).map(locale => ({ locale, size: SHORT }))];
 // The landing's phone page in a narrow computer window: the app frame is the window less the landing's 48 px bar.
 const LANDING = [{ width: 393, height: 851 }, { width: 412, height: 859 }];
 const BARS = ".sl-tabbar, #phone-layer > *, .sl-app-frame > [class*='cta'], .sl-app-frame > [class*='Cta']";
@@ -68,7 +74,7 @@ async function onePage(scope: Scope): Promise<string> {
 }
 
 /** Opens a screen and waits for it to settle: its data read (a guest's state, Create's session), fonts in. */
-async function open(page: Page, scope: Scope, route: Route, locale: Locale, landing: boolean) {
+async function open(page: Page, scope: Scope, route: Route, locale: Locale, landing: boolean, draft = false) {
   if (landing) {
     // A new hash alone would keep the landing and the previous screen in its phone: load the landing afresh.
     await page.goto("about:blank");
@@ -83,25 +89,28 @@ async function open(page: Page, scope: Scope, route: Route, locale: Locale, land
     // The screen is drawn in the language under test (the landing sets the app's language from its own).
     await expect(scope.locator("#app-content header h1")).toHaveText(causeOrganizerCopy(locale)("Create cause"));
     await expect(scope.locator('#app-content [role="alert"]'), "signed in, Create shows no notice").toHaveCount(0);
+    await expect(scope.locator('#app-content [data-brand-attribution="stellar"]'), "Powered by Stellar on step 1").toBeVisible();
+    if (!draft) await expect(scope.locator("#app-content header").getByRole("button", { name: causeOrganizerCopy(locale)("Continue draft") }),
+      "no started draft, no offer").toHaveCount(0);
   }
   await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
   await expect.poll(() => scope.locator("body").evaluate(async () => { await document.fonts.ready; return true; }).catch(() => false)).toBe(true);
 }
 
-for (const locale of LOCALES) {
-  for (const size of PHONES) {
-    test(`one-page screens do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
-      await signedInCreate(page);
-      for (const route of ROUTES) {
-        await open(page, page, route, locale, false);
-        await expect.poll(() => onePage(page), { message: `${locale} ${route.path}`, timeout: 10_000 }).toBe("ok");
-      }
-    });
-  }
+for (const { locale, size } of CASES) {
+  test(`one-page screens do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await signedInCreate(page);
+    for (const route of ROUTES) {
+      await open(page, page, route, locale, false);
+      await expect.poll(() => onePage(page), { message: `${locale} ${route.path}`, timeout: 10_000 }).toBe("ok");
+    }
+  });
+}
 
+for (const locale of LOCALES) {
   test.describe(`the landing's phone page in ${locale}`, () => {
     // The phone page is for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
     test.use({ isMobile: false, hasTouch: false });
@@ -117,6 +126,8 @@ for (const locale of LOCALES) {
         for (const route of ROUTES) {
           await open(page, app, route, locale, true);
           expect(await page.locator("iframe.live-app").evaluate(frame => frame.clientHeight)).toBe(size.height - 48);
+          expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight),
+            "the landing itself does not scroll").toBeLessThanOrEqual(0);
           await expect.poll(() => onePage(app), { message: `${locale} ${route.path}`, timeout: 10_000 }).toBe("ok");
         }
       });
@@ -125,30 +136,68 @@ for (const locale of LOCALES) {
 }
 
 // Create's step 1 with a started draft to continue: the offer is a button in the 48 px title row, so it adds no height
-// (owner decision 8, 10 Dec 2026); the title beside it wraps rather than end in an ellipsis; a polite status reads the
-// offer out; and it opens the draft's own step 1.
-for (const locale of LOCALES) {
-  for (const size of PHONES) {
-    test(`Create step 1 with a draft to continue is one page at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
-      await signedInCreate(page, UNFINISHED);
-      await open(page, page, ROUTES[0], locale, false);
-      const c = causeOrganizerCopy(locale);
-      const header = page.locator("#app-content header");
-      const offer = header.getByRole("button", { name: `${c("Continue draft")}: ${UNFINISHED.title}`, exact: true });
-      await expect(offer).toBeVisible();
-      await expect.poll(() => onePage(page), { message: `${locale} /create with a draft` }).toBe("ok");
-      expect(await header.evaluate(row => row.getBoundingClientRect().height), "the offer adds no height").toBe(48);
-      expect((await offer.boundingBox())!.height, "a 44 px target").toBeGreaterThanOrEqual(44);
-      const title = header.getByRole("heading", { level: 1 });
-      expect(await title.evaluate(h1 => h1.scrollWidth <= h1.clientWidth && getComputedStyle(h1).textOverflow !== "ellipsis"),
-        "the screen title is whole beside the offer").toBe(true);
-      await expect(page.getByRole("status").filter({ hasText: UNFINISHED.title })).toHaveText(
-        c("You have an unfinished cause, “{title}”.", { title: UNFINISHED.title }));
-      await offer.click();
-      await page.waitForURL(`**/create?draft=${UNFINISHED.draftId}&step=1`);
+// (owner decision 8, 10 Dec 2026); the title beside it wraps to two whole lines rather than end in an ellipsis or grow
+// the row; a polite status reads the offer out; and it opens the draft's own step 1. A 320 px phone (Indonesian and
+// Tagalog, the longest titles) is held too: there the title took three lines and the row grew to 72 px.
+const DRAFT_CASES = [...LOCALES.flatMap(locale => PHONES.map(size => ({ locale, size }))),
+  ...(["id", "tl"] as Locale[]).map(locale => ({ locale, size: { width: 320, height: 640 } }))];
+for (const { locale, size } of DRAFT_CASES) {
+  test(`Create step 1 with a draft to continue is one page at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await signedInCreate(page, UNFINISHED);
+    await open(page, page, ROUTES[0], locale, false, true);
+    const c = causeOrganizerCopy(locale);
+    const header = page.locator("#app-content header");
+    const offer = header.getByRole("button", { name: `${c("Continue draft")}: ${UNFINISHED.title}`, exact: true });
+    await expect(offer).toBeVisible();
+    await expect.poll(() => onePage(page), { message: `${locale} /create with a draft` }).toBe("ok");
+    expect(await header.evaluate(row => row.getBoundingClientRect().height), "the offer adds no height").toBe(48);
+    expect((await offer.boundingBox())!.height, "a 44 px target").toBeGreaterThanOrEqual(44);
+    const title = header.getByRole("heading", { level: 1 });
+    // Whole: unclamped, it takes at most the row's two 24 px lines and is cut nowhere (the clamp only guards the row).
+    const whole = await title.evaluate(h1 => {
+      const kept = h1.style.cssText;
+      h1.style.display = "block";
+      h1.style.webkitLineClamp = "none";
+      const result = { height: h1.getBoundingClientRect().height, cut: h1.scrollWidth > h1.clientWidth };
+      h1.style.cssText = kept;
+      return result;
     });
-  }
+    expect(whole.height, "the screen title takes two lines at most").toBeLessThanOrEqual(48);
+    expect(whole.cut, "the screen title is whole beside the offer").toBe(false);
+    await expect(page.getByRole("status").filter({ hasText: UNFINISHED.title })).toHaveText(
+      c("You have an unfinished cause, “{title}”.", { title: UNFINISHED.title }));
+    // Read out once: typing withdraws the offer, and emptying the field brings the button back without reading it again.
+    await page.locator("#create-title").fill("a");
+    await expect(offer).toHaveCount(0);
+    await page.locator("#create-title").fill("");
+    await expect(offer).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: UNFINISHED.title })).toHaveCount(0);
+    await offer.click();
+    await page.waitForURL(`**/create?draft=${UNFINISHED.draftId}&step=1`);
+  });
 }
+
+// A signed-in sender's recent people (up to 5 rows of 60 px, read after the first paint) grow past a short phone, as
+// in the source (Send46 lists every recent), so Send's form drops the mark while it lists anyone, as Invite does once
+// friends join: the mark promises no scroll only where this spec holds it. The CI server has no session, so the
+// sender's username (a Server Action) is answered here; nothing else is mocked.
+test("Send with recent people is not marked one page", async ({ page }) => {
+  const manifest = process.env.E2E_SERVER_ACTION_MANIFEST
+    ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
+  const names = new Map(Object.entries(JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>)
+    .map(([id, value]) => [id, value.exportedName]));
+  await page.setViewportSize(SHORT);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("salapi:recent-send-recipients:v1:rina_p", JSON.stringify(["imam", "maria_s", "jamal_r"])));
+  await page.route("**/*", route => {
+    const request = route.request();
+    if (request.method() !== "POST" || names.get(request.headers()["next-action"] ?? "") !== "myHandle") return route.fallback();
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:"rina_p"\n` });
+  });
+  await page.goto("/send", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await expect(page.getByRole("group", { name: "Recent recipients" }).getByRole("button", { name: "@imam", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#app-content [data-send-screen]")).not.toHaveAttribute("data-one-page");
+});

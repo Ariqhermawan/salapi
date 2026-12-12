@@ -425,8 +425,10 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-main { padding-bottom:env(safe-area-inset-bottom,0px); }
 :where(.sl-app-frame:has(> .sl-tabbar, [data-dock])) > .sl-main { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 90px); }
 /* One page (owner decision 10 Dec 2026, docs/product/plan-v42.md "Motion dan layar tampil utuh"): a screen the source
-   designs to fit the phone marks its root `data-one-page` and never scrolls; e2e/one-page-screens.spec.ts holds every
-   marked screen to that at the phone sizes, with nothing under its pinned bar. The screen fills the scroller as a
+   designs to fit the phone marks its root `data-one-page` and never scrolls; a screen that lists people (Send's recent
+   people, Invite's friends, Notifications) drops the mark once it does. e2e/one-page-screens.spec.ts holds every marked
+   screen the CI server can draw (guest and E2E harness states) to that at the phone sizes, with nothing under its pinned
+   bar; a signed-in state needs a session and is measured in local preview (the PR's notes). The screen fills the scroller as a
    column, and a part marked `data-give` (a drawing, free space) adds no height of its own: it takes only the room left,
    up to its own max-height, so on a short phone it gives way first, down to nothing, before any text or control. No
    zoom and no overflow:hidden: where the text and controls alone are taller (enlarged text, the keyboard up), the

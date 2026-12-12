@@ -426,6 +426,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [beneficiaryKind, setBeneficiaryKind] = useState<BeneficiaryKind | "">(restored?.beneficiaryKind ?? "");
   // Create opens empty; the account's newest started draft is offered on it as "Continue" (owner decision 9 Dec 2026).
   const [unfinished, setUnfinished] = useState<CauseCreateUnfinished | null>(null);
+  // Set by the first keystroke in the title or story: the draft on offer is read out once, not again each time the
+  // fields are emptied and the offer comes back.
+  const [typed, setTyped] = useState(false);
   const [beneficiaryName, setBeneficiaryName] = useState(restored?.beneficiaryName ?? (live ? "" : "Barangay San Roque reading room"));
   const [location, setLocation] = useState(restored?.location ?? (live ? "" : "Quezon City, PH"));
   const [about, setAbout] = useState(restored?.about ?? (live ? "" : "Forty children use the hall after school. I volunteer there on weekends."));
@@ -984,18 +987,19 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       {/* Read out here; shown on the Continue button, so the form does not move up when the wallet is ready (owner's
           recording, 10 Dec 2026: the card jumped by this line's height). */}
       {/* One polite status line, there from the first paint so a change in it is read out: the connecting wallet, then
-          the started draft on offer (the old card was a status; the header button alone said nothing). */}
-      <p className={styles.srOnly} role="status">{connectingLabel ?? (offerShown && unfinished ? unfinished.title
+          the started draft on offer, once, until something is typed (the old card was a status; the header button alone
+          said nothing). The button keeps the offer in its own name after that. */}
+      <p className={styles.srOnly} role="status">{connectingLabel ?? (offerShown && !typed && unfinished ? unfinished.title
         ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.") : "")}</p>
 
       <div key={step} className={styles.stepBody} data-enter={enter}>
       {step === 1 && <section className={styles.card} data-step="1">
         <h1>{c("Tell us what matters.")}</h1>
         <label htmlFor="create-title">{c("Cause title")}</label>
-        <input id="create-title" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => setTitle(event.target.value)} />
+        <input id="create-title" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => { setTitle(event.target.value); setTyped(true); }} />
         <FieldHint tone={title.trim().length > 0 && !validTitle ? "error" : undefined}>{c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
         <label htmlFor="create-story">{c("The story")}</label>
-        <textarea className={styles.story} id="create-story" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => setStory(event.target.value)} />
+        <textarea className={styles.story} id="create-story" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => { setStory(event.target.value); setTyped(true); }} />
         <FieldHint tone={story.trim().length > 0 && !validStory ? "error" : undefined}>{c("{count} / {max} characters. Use at least {min}.", { count: story.length, max: STORY_LIMIT.toLocaleString("en-US"), min: STORY_MIN })}</FieldHint>
         <label htmlFor="create-category">{c("Category")}</label>
         <CategoryPicker id="create-category" value={category} onChange={setCategory} label={categoryLabel} c={c} />

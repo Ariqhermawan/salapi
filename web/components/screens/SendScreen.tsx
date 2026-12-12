@@ -631,10 +631,14 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return { label: formatLocalAmount(Number(text), "en"), text, off: usableStroops !== null && stroops !== null && stroops > usableStroops };
   });
   const receiptHeading = successHeading;
+  // The form is one page (data-one-page, app/globals.css) while it lists no one, as Invite before friends join: a
+  // signed-in sender's recent people (up to 5 rows of 60 px) or the suggestions grow past a short phone (source Send46
+  // lists every recent). The marker only sets the end room under the content, so it changing moves nothing on screen.
+  const listsPeople = !clean ? recentRecipients.length > 0 : !!suggested?.length;
 
   return (
     <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}
-      data-one-page={showingForm ? "" : undefined}>
+      data-one-page={showingForm && !listsPeople ? "" : undefined}>
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
       {transferPhase === "send" ? <>

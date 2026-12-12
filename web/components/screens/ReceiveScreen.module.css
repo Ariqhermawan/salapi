@@ -8,9 +8,12 @@
 .qr svg { display: block; width: 100%; height: auto; }
 /* Receive is one page (data-one-page, app/globals.css). The code is the tallest part, so on a shorter phone it is drawn
    smaller, whole and still easy to scan (37 modules: over 4 px each at 160 px), rather than let the screen scroll: at 232 px
-   a signed-in Receive scrolled 31 px at 360x800 and 28 px in Tagalog in the landing page's phone (393x803). */
-@media (max-height: 820px) { .qr { width: min(100%, 192px); } }
-@media (max-height: 700px) { .qr { width: min(100%, 160px); } .segmented { margin-bottom: 12px; } .codePanel h2 { margin-top: 8px; } }
+   a signed-in Receive scrolled 31 px at 360x800 and 28 px in Tagalog in the landing page's phone (393x803). A phone's tier
+   follows its own height. The computer's handset (from 640 px wide with a mouse, app/globals.css) is always 390x844
+   inside, its scroller 790 px whatever the window, so it always takes the 192 px tier: at 232 px it scrolled 21 px in a
+   1440x1000 window, and a window under 700 px no longer shrinks its code to 160 px. */
+@media (max-height: 820px) and (max-width: 639px), (max-height: 820px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) { .qr { width: min(100%, 192px); } }
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) { .qr { width: min(100%, 160px); } .segmented { margin-bottom: 12px; } .codePanel h2 { margin-top: 8px; } }
 .memoEmpty { min-height: 120px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .rows { margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 12px; background: var(--sl-well); text-align: left; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
