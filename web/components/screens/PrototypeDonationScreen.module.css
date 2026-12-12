@@ -232,13 +232,14 @@
    Chrome at 412x780 scrolled Review by 39 px), so each shorter tier takes back first the spacing, then the size of the
    display figures, then a little of the type, and never a line of content. The Thank you doodle gives way first
    (data-give). Tagalog, the longest language, sets each tier's size; the computer's handset (790 px under its status bar)
-   takes the first two tiers, as Receive does. */
+   takes the first two tiers, as Receive does. So does the landing page's handset: an iframe that is 390x844 with a mouse
+   to its own media queries, under the 56 px status bar the app draws in it (788 px; app/globals.css data-landing-embed). */
 @media (max-height: 880px) and (max-width: 639px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
   .review .header { margin-bottom: 4px; }
   .review .groupLabel { margin: 8px 4px 4px; }
   .review .row { min-height: 56px; padding-block: 8px; }
 }
-@media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+@media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse), (min-width: 640px) and (pointer: fine), (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
   .screen.review { padding-top: 4px; }
   .review .total strong { font-size: 34px; line-height: 40px; }
   .review .total span { line-height: 20px; }

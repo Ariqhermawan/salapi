@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 10,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: Receive and the donation review could still scroll a little in the phone on salapi.app's home page. They fit one screen there too, and Receive does on a computer.",
+      ],
+      tl: [
+        "Naayos: puwede pang bahagyang mag-scroll ang Receive at ang review ng donasyon sa phone sa home page ng salapi.app. Kasya na ang mga ito sa isang screen doon, at ang Receive sa computer din.",
+      ],
+      id: [
+        "Diperbaiki: Terima dan tinjauan donasi masih bisa digeser sedikit di ponsel pada halaman depan salapi.app. Sekarang pas satu layar di sana juga, dan Terima juga pas di komputer.",
+      ],
+      vi: [
+        "Đã sửa: trang Nhận và trang xem lại khoản quyên góp vẫn có thể cuộn nhẹ trong khung điện thoại ở trang chủ salapi.app. Giờ chúng vừa một màn hình ở đó, và trang Nhận cũng vừa trên máy tính.",
+      ],
+    },
+  },
+  {
     id: 9,
     date: "2026-12-12",
     items: {
