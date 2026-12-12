@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
+import { causeCopy } from "../lib/i18n/cause-v42";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 
 // A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
@@ -201,3 +202,66 @@ test("Send with recent people is not marked one page", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Recent recipients" }).getByRole("button", { name: "@imam", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("#app-content [data-send-screen]")).not.toHaveAttribute("data-one-page");
 });
+
+// A gift's Review and Thank you are one page too (owner decision 12 Dec 2026, after an Android Chrome at 412x780 scrolled
+// both). They are reached on the USDC harness cause (`/donate/v3-90001`) with its Server Actions answered here, so nothing
+// is signed or sent. Each is drawn as a live cause shows it: the harness has no fee sponsor and no cover photo, so the
+// last line of Review reads as it does while Salapi pays the network fee, and the card's photo takes its full height.
+const GIFT_PHONES = [...PHONES, { width: 375, height: 667 }, { width: 412, height: 780 }];
+const GIFT_CASES = [...LOCALES.flatMap(locale => GIFT_PHONES.map(size => ({ locale, size }))),
+  ...(["id", "vi"] as Locale[]).map(locale => ({ locale, size: SHORT }))];
+const giftHash = "d".repeat(64);
+const giftReceipt = { campaignId: "90001", action: "donate", transactionHash: giftHash, amountUsd: "70.00", asset: "USDC", grossStroops: "700000000",
+  vaultFeeStroops: "7000000", salapiFeeStroops: "7000000", organizerFeeStroops: "0", netStroops: "686000000" };
+const GIFT_ANSWERS: Record<string, unknown> = {
+  causeV1SignedInState: { ok: true, available: true, signedIn: true },
+  causeV2ReadPendingOperation: { ok: true, pending: null },
+  causeV2CancelDonation: { ok: true },
+  myHandle: "rina_p",
+  causeV2PrepareDonation: { ok: true, intentId: "intent-one-page", campaignId: "90001", routeId: "v3-90001",
+    contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", title: "Harness cause for flow navigation", asset: "USDC",
+    amountUsd: "70.00", amountStroops: "700000000", netStroops: "686000000", vaultFeeStroops: "7000000", salapiFeeStroops: "7000000",
+    organizerFeeStroops: "0", feeStroops: "100000", expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+  causeV2ConfirmDonation: { ok: true, ...giftReceipt, title: "Harness cause for flow navigation", transactionLink: "", hash: giftHash, link: "" },
+  causeV2CheckOperation: { ok: true, routeId: "v3-90001", hash: giftHash, link: "", receipt: giftReceipt },
+};
+
+for (const { locale, size } of GIFT_CASES) {
+  test(`a gift's Review and Thank you do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! },
+      { name: "salapi_e2e_balance", value: "1000000000", url: baseURL! }, { name: "salapi_e2e_usdc", value: "700000000", url: baseURL! }]);
+    await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+    await page.route("**/*", route => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
+      // Read per request: a development server adds each action to the manifest when its route first compiles.
+      const manifest = process.env.E2E_SERVER_ACTION_MANIFEST
+        ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
+      const name = (JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>)[request.headers()["next-action"]]?.exportedName ?? "";
+      const result = Object.hasOwn(GIFT_ANSWERS, name) ? GIFT_ANSWERS[name] : { ok: false, error: `Unexpected Server Action ${name}` };
+      return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
+    });
+    await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    // Typed again until the form has hydrated and read the harness wallet, which enables Review.
+    await expect(async () => {
+      await page.getByTestId("cause-v2-donation-amount").fill("70");
+      await expect(page.getByTestId("cause-v2-review-donation")).toBeEnabled({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByTestId("cause-v2-review-donation").click();
+    await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByTestId("cause-v2-show-username")).toContainText("@rina_p");
+    await expect.poll(() => page.evaluate(async () => { await document.fonts.ready; return true; })).toBe(true);
+    await page.getByTestId("cause-v2-donate-review").locator(":scope > p").last().evaluate((line, text) => { line.textContent = text; },
+      causeCopy(locale)("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", { usdc: "70.00" }));
+    await expect.poll(() => onePage(page), { message: `${locale} Review`, timeout: 10_000 }).toBe("ok");
+    await page.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
+    await expect.poll(() => onePage(page), { message: `${locale} Review, anonymous`, timeout: 10_000 }).toBe("ok");
+
+    await page.getByTestId("cause-v2-confirm-donation").click();
+    await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
+    await page.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
+    await expect.poll(() => onePage(page), { message: `${locale} Thank you`, timeout: 10_000 }).toBe("ok");
+  });
+}

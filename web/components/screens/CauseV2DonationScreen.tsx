@@ -614,7 +614,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   return <>
     <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${showSending ? "sending" : step}`}
-      data-one-page={step === "amount" && !showSending ? "" : undefined}>
+      data-one-page={showSending ? undefined : ""}>
       {step === "amount" && header(t("Donate"))}
       {step === "review" && !showSending && header(t("Review donation"), campaign.title, () => void backToAmount())}
 
@@ -785,7 +785,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
-          <div className={styles.successDoodle} aria-hidden="true">
+          <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}
             <img className={styles.lightArt} src="/prototype-causes/doodle-share.png" alt="" width={720} height={405} loading="lazy" />
             {/* eslint-disable-next-line @next/next/no-img-element -- dark art */}
