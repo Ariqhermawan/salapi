@@ -13,12 +13,15 @@ const actionSource = readFileSync(new URL("../app/actions.ts", import.meta.url),
 const parsed = ts.createSourceFile("actions.ts", actionSource, ts.ScriptTarget.Latest);
 const lookupSource = parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "lookupRecipient")!.getText(parsed);
 
-function lookup(options: { resolved?: unknown; error?: Error; own?: string; walletGate?: Promise<void> } = {}) {
+function lookup(options: { resolved?: unknown; error?: Error; own?: string; walletGate?: Promise<void>; deleted?: boolean } = {}) {
   let reads = 0;
   const exports = {} as { lookupRecipient(name: string): Promise<{ ok: boolean; code?: string; address?: string }> };
   runInNewContext(compile(lookupSource), { exports, Error, StrKey, ...recipientReview, isLocalPreview: false,
     CONTRACTS: { usernameRegistry: "registry" }, sc: { str: (value: string) => value },
-    readContract: async (_id: string, method: string) => { assert.equal(method, "resolve"); reads++; if (options.error) throw options.error; return Object.hasOwn(options, "resolved") ? options.resolved : address; },
+    // lib/server/walletUsername.ts: the registry read, then the live-wallet check from lib/recipient-review.ts.
+    resolveUsernameWallet: (name: string) => recipientReview.liveUsernameWallet(name, async () => {
+      reads++; if (options.error) throw options.error; return Object.hasOwn(options, "resolved") ? options.resolved : address;
+    }, async () => !options.deleted),
     currentWalletPublicKey: async () => { if (options.walletGate) await options.walletGate; return options.own ?? own; },
   });
   return { ...exports, reads: () => reads };
@@ -35,6 +38,21 @@ test("lookup distinguishes absent, provider failure, malformed address and self"
     assert.equal((await lookup({ error }).lookupRecipient("imam")).code, "unavailable");
   for (const resolved of [null, 123, "G".repeat(56)]) assert.equal((await lookup({ resolved }).lookupRecipient("imam")).code, "unavailable");
   assert.equal((await lookup({ own: address }).lookupRecipient("imam")).code, "self");
+});
+test("a deleted account's name reads as not found, so nothing is sent to a wallet whose key is gone", async () => {
+  const result = await lookup({ deleted: true }).lookupRecipient("imam");
+  assert.equal(result.code, "not_found");
+  assert.equal(result.address, undefined);
+});
+test("every Send, tip and federation lookup goes through the live-wallet check", () => {
+  const actions = actionSource.replace(/\r/g, "");
+  assert.doesNotMatch(actions, /readContract\(CONTRACTS\.usernameRegistry, "resolve"/);
+  assert.equal(actions.match(/resolveUsernameWallet\(/g)?.length, 4);
+  for (const path of ["../app/api/federation/route.ts", "../app/organizer/[username]/tip/page.tsx"]) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.match(source, /resolveUsernameWallet\(/, path);
+    assert.doesNotMatch(source, /usernameRegistry, "resolve"/, path);
+  }
 });
 test("independent wallet and registry review reads run concurrently", async () => {
   let release!: () => void;

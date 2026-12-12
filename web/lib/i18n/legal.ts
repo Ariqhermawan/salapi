@@ -167,7 +167,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Keeping and deleting your data", paragraphs: [
         "Salapi keeps your account data for as long as your account exists. You can delete your account at any time in You, under Delete account, or at salapi.app/delete-account.",
-        "Deleting your account removes your sign-in, profile, @username, photo, wallet record and its encrypted key, saved causes, drafts, follows, invite code and feedback. Any Testnet USDC left in your wallet goes back to Salapi first. Salapi keeps, without your profile, records of Testnet USDC it sent to your wallet, network fees it paid for you, reports you filed about a cause and the app's error logs. Copies in a provider's backups expire on that provider's own schedule.",
+        "Deleting your account removes your sign-in, profile, photo, wallet record and its encrypted key, saved causes, drafts, follows, invite code and feedback. Your @username stays recorded on the Stellar network, so it cannot be claimed again, and Salapi no longer sends to it. Any Testnet USDC left in your wallet goes back to Salapi first. Salapi keeps, without your profile, records of Testnet USDC it sent to your wallet, network fees it paid for you, reports you filed about a cause and the app's error logs. Copies in a provider's backups expire on that provider's own schedule.",
         "If you have launched a cause, email hallo@salapi.app and your account is deleted once the cause's payouts and refunds are settled.",
       ] },
       { heading: "Who runs Salapi and how to reach us", paragraphs: [
@@ -199,7 +199,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Pagtatago at pagbura ng data mo", paragraphs: [
         "Itinatago ng Salapi ang account data mo habang may account ka. Puwede mong i-delete ang account mo kahit kailan sa Ikaw, sa I-delete ang account, o sa salapi.app/delete-account.",
-        "Kapag na-delete ang account mo, mabubura ang sign-in, profile, @username, photo, wallet record at ang encrypted key nito, mga naka-save na cause, draft, follow, invite code at feedback mo. Ibabalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo. Itinatago ng Salapi, nang wala ang profile mo, ang record ng Testnet USDC na ipinadala nito sa wallet mo, ang network fee na binayaran nito para sa iyo, ang mga report na isinumite mo tungkol sa isang cause at ang mga error log ng app. Nawawala ang mga kopya sa backup ng isang provider ayon sa sarili nitong iskedyul.",
+        "Kapag na-delete ang account mo, mabubura ang sign-in, profile, photo, wallet record at ang encrypted key nito, mga naka-save na cause, draft, follow, invite code at feedback mo. Nananatiling nakatala ang @username mo sa Stellar network kaya hindi na ito makukuha ulit, at hindi na nagpapadala rito ang Salapi. Ibabalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo. Itinatago ng Salapi, nang wala ang profile mo, ang record ng Testnet USDC na ipinadala nito sa wallet mo, ang network fee na binayaran nito para sa iyo, ang mga report na isinumite mo tungkol sa isang cause at ang mga error log ng app. Nawawala ang mga kopya sa backup ng isang provider ayon sa sarili nitong iskedyul.",
         "Kung naglunsad ka ng cause, mag-email sa hallo@salapi.app at ide-delete ang account mo kapag naayos na ang mga payout at refund ng cause.",
       ] },
       { heading: "Sino ang nagpapatakbo ng Salapi at paano kami makontak", paragraphs: [
@@ -231,7 +231,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Penyimpanan dan penghapusan data", paragraphs: [
         "Salapi menyimpan data akunmu selama akunmu masih ada. Kamu bisa menghapus akun kapan saja di Akun, lewat Hapus akun, atau di salapi.app/delete-account.",
-        "Menghapus akun akan menghapus akses masuk, profil, @username, foto, catatan wallet beserta kunci terenkripsinya, galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukanmu. Sisa USDC Testnet di wallet-mu dikembalikan ke Salapi lebih dulu. Tanpa profilmu, Salapi tetap menyimpan catatan USDC Testnet yang dikirim ke wallet-mu, biaya jaringan yang dibayarkan untukmu, laporan yang kamu kirim tentang sebuah galang dana, dan log error aplikasi. Salinan di cadangan penyedia layanan kedaluwarsa sesuai jadwal penyedia itu.",
+        "Menghapus akun akan menghapus akses masuk, profil, foto, catatan wallet beserta kunci terenkripsinya, galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukanmu. @username-mu tetap tercatat di jaringan Stellar sehingga tidak bisa diklaim lagi, dan Salapi tidak lagi mengirim ke sana. Sisa USDC Testnet di wallet-mu dikembalikan ke Salapi lebih dulu. Tanpa profilmu, Salapi tetap menyimpan catatan USDC Testnet yang dikirim ke wallet-mu, biaya jaringan yang dibayarkan untukmu, laporan yang kamu kirim tentang sebuah galang dana, dan log error aplikasi. Salinan di cadangan penyedia layanan kedaluwarsa sesuai jadwal penyedia itu.",
         "Kalau kamu pernah meluncurkan galang dana, kirim email ke hallo@salapi.app dan akunmu dihapus setelah pencairan dan refund galang dana itu beres.",
       ] },
       { heading: "Siapa yang menjalankan Salapi dan cara menghubungi kami", paragraphs: [
@@ -263,7 +263,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
       ] },
       { heading: "Lưu giữ và xóa dữ liệu của bạn", paragraphs: [
         "Salapi lưu dữ liệu tài khoản của bạn trong thời gian tài khoản còn tồn tại. Bạn có thể xóa tài khoản bất cứ lúc nào ở mục Bạn, phần Xóa tài khoản, hoặc tại salapi.app/delete-account.",
-        "Khi xóa tài khoản, thông tin đăng nhập, hồ sơ, @username, ảnh, hồ sơ ví cùng khóa đã mã hóa, các mục đích gây quỹ đã lưu, bản nháp, lượt theo dõi, mã mời và góp ý của bạn sẽ bị xóa. Số USDC Testnet còn trong ví được trả về Salapi trước. Salapi vẫn giữ, không kèm hồ sơ của bạn, bản ghi USDC Testnet đã gửi vào ví bạn, phí mạng đã trả thay bạn, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi của ứng dụng. Bản sao trong bản sao lưu của nhà cung cấp hết hạn theo lịch của nhà cung cấp đó.",
+        "Khi xóa tài khoản, thông tin đăng nhập, hồ sơ, ảnh, hồ sơ ví cùng khóa đã mã hóa, các mục đích gây quỹ đã lưu, bản nháp, lượt theo dõi, mã mời và góp ý của bạn sẽ bị xóa. @username của bạn vẫn được ghi trên mạng Stellar nên không thể đăng ký lại, và Salapi không gửi tiền đến đó nữa. Số USDC Testnet còn trong ví được trả về Salapi trước. Salapi vẫn giữ, không kèm hồ sơ của bạn, bản ghi USDC Testnet đã gửi vào ví bạn, phí mạng đã trả thay bạn, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi của ứng dụng. Bản sao trong bản sao lưu của nhà cung cấp hết hạn theo lịch của nhà cung cấp đó.",
         "Nếu bạn đã phát động một mục đích gây quỹ, hãy gửi email đến hallo@salapi.app và tài khoản sẽ được xóa khi các khoản chi trả và hoàn tiền của mục đích đó đã xong.",
       ] },
       { heading: "Ai vận hành Salapi và cách liên hệ", paragraphs: [

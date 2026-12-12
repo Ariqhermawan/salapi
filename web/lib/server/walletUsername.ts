@@ -2,6 +2,12 @@ import "server-only";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { cachedRead, forgetReads, READ_TTL } from "@/lib/server/shortReadCache";
 
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+
+import { supabaseAdminConfigured } from "@/lib/supabase/env";
+
+import { liveUsernameWallet } from "@/lib/recipient-review";
+
 const key = (address: string) => `username:${address}`;
 
 /**
@@ -19,4 +25,16 @@ export function walletUsernameOf(address: string, fresh = false): Promise<unknow
 }
 
 /** After this wallet registers or renames its @username here. */
-export function forgetWalletUsername(address: string) { forgetReads(key(address)); }
+export function forgetWalletUsername(address: string) { forgetReads(key(address)); }
+
+/** The registry's `resolve` for a @username that money is sent to: a name whose wallet no Salapi account holds any more
+ *  (a deleted account) fails as not registered (`liveUsernameWallet`). */
+export function resolveUsernameWallet(username: string, timeout?: number): Promise<unknown> {
+  return liveUsernameWallet(username, name => readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(name)], timeout), async address => {
+    // ponytail: without the admin client there is nothing to check against, and such a server cannot send either.
+    if (!supabaseAdminConfigured()) return true;
+    const { data, error } = await createSupabaseAdmin().from("wallets").select("user_id").eq("public_key", address).limit(1);
+    if (error) throw new Error(`Wallet lookup failed: ${error.message}`);
+    return (data ?? []).length > 0;
+  });
+}

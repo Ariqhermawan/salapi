@@ -22,7 +22,7 @@ const COPY: Record<Locale, Copy> = {
     intro: "Deleting your Salapi account is permanent. It cannot be undone.",
     deletedHeading: "What is deleted",
     deleted: [
-      "Your sign-in, profile, @username, photo and settings.",
+      "Your sign-in, profile, photo and settings. Your @username stops working: no one can send to it, and it cannot be claimed again.",
       "Your Salapi wallet and its key. Any Testnet USDC left in it goes back to Salapi first, because once the key is gone no one could use it.",
       "Your saved causes, drafts, follows, invite code and the feedback you sent.",
     ],
@@ -55,7 +55,7 @@ const COPY: Record<Locale, Copy> = {
     intro: "Permanente ang pag-delete ng Salapi account mo. Hindi na ito maibabalik.",
     deletedHeading: "Ano ang made-delete",
     deleted: [
-      "Ang sign-in, profile, @username, larawan at settings mo.",
+      "Ang sign-in, profile, larawan at settings mo. Hihinto ang @username mo: wala nang makakapagpadala rito, at hindi na ito makukuha ulit.",
       "Ang Salapi wallet mo at ang key nito. Ibabalik muna sa Salapi ang natitirang Testnet USDC dito, dahil kapag nawala na ang key, wala nang makakagamit nito.",
       "Ang mga naka-save na cause, draft, sinusundan mong organizer, invite code at feedback na naipadala mo.",
     ],
@@ -88,7 +88,7 @@ const COPY: Record<Locale, Copy> = {
     intro: "Menghapus akun Salapi bersifat permanen dan tidak bisa dibatalkan.",
     deletedHeading: "Yang dihapus",
     deleted: [
-      "Akses masuk, profil, @username, foto, dan pengaturanmu.",
+      "Akses masuk, profil, foto, dan pengaturanmu. @username-mu berhenti berfungsi: tidak ada yang bisa mengirim ke sana, dan nama itu tidak bisa diklaim lagi.",
       "Wallet Salapi beserta kuncinya. Sisa USDC Testnet di dalamnya dikembalikan ke Salapi lebih dulu, karena setelah kuncinya hilang tidak ada yang bisa memakainya.",
       "Galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukan yang pernah kamu kirim.",
     ],
@@ -121,7 +121,7 @@ const COPY: Record<Locale, Copy> = {
     intro: "Việc xóa tài khoản Salapi là vĩnh viễn và không thể hoàn tác.",
     deletedHeading: "Những gì bị xóa",
     deleted: [
-      "Thông tin đăng nhập, hồ sơ, @username, ảnh và cài đặt của bạn.",
+      "Thông tin đăng nhập, hồ sơ, ảnh và cài đặt của bạn. @username của bạn ngừng hoạt động: không ai gửi tiền đến đó được nữa và không thể đăng ký lại tên này.",
       "Ví Salapi và khóa của ví. Số USDC Testnet còn lại trong ví được trả về Salapi trước, vì khi khóa đã mất thì không ai dùng được số tiền đó nữa.",
       "Các mục đích gây quỹ bạn đã lưu, bản nháp, người tổ chức bạn theo dõi, mã mời và góp ý bạn đã gửi.",
     ],
