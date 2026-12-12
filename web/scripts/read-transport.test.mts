@@ -199,3 +199,21 @@ test("AbortSignal.any is filled in before the app runs on browsers that lack it 
   load(current);
   assert.equal(current.any, AbortSignal.any);
 });
+
+test("the phone's time zone goes to the server in a cookie, so a receipt drawn there reads the phone's time (React #418)", async () => {
+  const { TIME_ZONE_COOKIE, viewerTimeZone } = await import("../lib/time-zone.ts");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const run = (cookie: string) => {
+    const document = { cookie };
+    runInNewContext(compile("../instrumentation-client.ts"), { AbortSignal, AbortController, Intl, document, exports: {} });
+    return document.cookie;
+  };
+  assert.equal(run(""), `${TIME_ZONE_COOKIE}=${zone}; path=/; max-age=31536000; samesite=lax`);
+  // Already there: nothing is written again.
+  assert.equal(run(`a=1; ${TIME_ZONE_COOKIE}=${zone}`), `a=1; ${TIME_ZONE_COOKIE}=${zone}`);
+  // The server takes only a zone it knows; anything else leaves the host's zone, as before.
+  assert.equal(viewerTimeZone("Asia/Jakarta"), "Asia/Jakarta");
+  for (const value of [undefined, "", "Mars/Olympus", "x".repeat(65)]) assert.equal(viewerTimeZone(value), undefined);
+  const page = readFileSync(new URL("../app/activity/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /timeZone=\{viewerTimeZone\(\(await cookies\(\)\)\.get\(TIME_ZONE_COOKIE\)\?\.value\)\}/);
+});

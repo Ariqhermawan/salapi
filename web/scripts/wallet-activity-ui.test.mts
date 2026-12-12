@@ -1096,3 +1096,15 @@ test("the receipt's USDC estimate reads one number format in every language, as 
   assert.equal(activityEstimateLabel(0.004321), "0.0043");
   assert.equal(activityEstimateLabel.length, 1, "no locale argument");
 });
+
+test("Today, Yesterday and the date follow the zone given, across a month and a year", () => {
+  const now = new Date("2026-12-12T01:00:00Z"); // 08:00 on 12 Dec in Jakarta, 01:00 on 12 Dec in UTC
+  assert.equal(activityDayLabel("2026-12-11T23:30:00Z", "en", now, "Asia/Jakarta"), "Today");
+  assert.equal(activityDayLabel("2026-12-11T23:30:00Z", "en", now, "UTC"), "Yesterday");
+  assert.equal(activityDayLabel("2026-12-01T20:00:00Z", "en", now, "Asia/Jakarta"), "Dec 2");
+  assert.equal(activityDayLabel("2025-12-31T20:00:00Z", "en", now, "Asia/Jakarta"), "Jan 1");
+  assert.equal(activityDayLabel("2025-12-31T20:00:00Z", "en", now, "UTC"), "Dec 31, 2025");
+  const first = new Date("2026-12-01T01:00:00Z");
+  assert.equal(activityDayLabel("2026-11-30T10:00:00Z", "en", first, "Asia/Jakarta"), "Yesterday");
+  assert.equal(receiptCopyModule.valueDate("2026-12-01T20:00:00Z", "en", "Asia/Jakarta"), "Dec 2, 2026");
+});

@@ -17,3 +17,11 @@ if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any !== "function")
     return controller.signal;
   };
 }
+
+// The phone's time zone for the server's next draw (lib/time-zone.ts, TIME_ZONE_COOKIE: no import here, the polyfill
+// test runs this file on its own).
+if (typeof document !== "undefined") {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone && !document.cookie.split("; ").includes(`salapi.tz=${zone}`))
+    document.cookie = `salapi.tz=${zone}; path=/; max-age=31536000; samesite=lax`;
+}

@@ -113,20 +113,27 @@ export function activityCopy(locale: Locale | undefined) {
   return (key: keyof typeof copy, variables?: Record<string, string>) => copy[key][index].replace(/\{(\w+)\}/g, (match, name: string) => variables?.[name] ?? match);
 }
 
-export function activityDayLabel(value: string, locale: Locale, now = new Date()): string {
+/** "Today", "Yesterday" or "Dec 11" in `timeZone` (the host's zone when none is given; the server passes the viewer's,
+ *  lib/time-zone.ts, so its text is the phone's). */
+export function activityDayLabel(value: string, locale: Locale, now = new Date(), timeZone?: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
-  const sameDay = (left: Date, right: Date) => left.getFullYear() === right.getFullYear()
-    && left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
+  const dayOf = (at: Date) => {
+    const part = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(at).map(({ type, value: text }) => [type, text]));
+    return `${part.year}-${part.month}-${part.day}`;
+  };
+  const day = dayOf(date);
+  const today = dayOf(now);
   const index = locale === "tl" ? 1 : locale === "id" ? 2 : locale === "vi" ? 3 : 0;
-  if (sameDay(date, now)) return copy.today[index];
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (sameDay(date, yesterday)) return copy.yesterday[index];
+  if (day === today) return copy.today[index];
+  const [year, month, dayOfMonth] = today.split("-").map(Number);
+  if (day === new Date(Date.UTC(year, month - 1, dayOfMonth - 1)).toISOString().slice(0, 10)) return copy.yesterday[index];
   return new Intl.DateTimeFormat(locale, {
+    timeZone,
     month: "short",
     day: "numeric",
-    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
   }).format(date);
 }
 

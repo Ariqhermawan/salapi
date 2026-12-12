@@ -1,9 +1,11 @@
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { isPreviewReceiptId } from "@/lib/local-preview-history";
 import TransferActivityDetail from "@/components/screens/TransferActivityDetail";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { parseWalletActivityDetailId } from "@/lib/wallet-activity";
+import { TIME_ZONE_COOKIE, viewerTimeZone } from "@/lib/time-zone";
 import PrototypeActivityDetailScreen from "@/components/screens/PrototypeActivityDetailScreen";
 
 export const metadata = { title: "Receipt · Salapi" };
@@ -28,5 +30,6 @@ export default async function ActivityReceiptPage({ params }: { params: Promise<
     address={result.ok ? result.address : null}
     identities={result.ok ? result.identities ?? [] : []}
     unavailable={!result.ok}
+    timeZone={viewerTimeZone((await cookies()).get(TIME_ZONE_COOKIE)?.value)}
   />;
 }

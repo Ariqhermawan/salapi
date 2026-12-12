@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 7,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: a receipt opened from a link or after a reload could show the wrong time for a moment. It shows your own time right away now.",
+      ],
+      tl: [
+        "Naayos: ang receipt na binuksan mula sa link o pagkatapos mag-reload ay puwedeng magpakita ng maling oras sandali. Oras mo na agad ang ipinapakita nito ngayon.",
+      ],
+      id: [
+        "Diperbaiki: bukti transaksi yang dibuka dari tautan atau setelah dimuat ulang bisa sesaat menampilkan jam yang salah. Kini langsung menampilkan jam di ponselmu.",
+      ],
+      vi: [
+        "Đã sửa: biên lai mở từ liên kết hoặc sau khi tải lại có thể hiện sai giờ trong giây lát. Giờ biên lai hiện đúng giờ của bạn ngay lập tức.",
+      ],
+    },
+  },
+  {
     id: 6,
     date: "2026-12-12",
     items: {
