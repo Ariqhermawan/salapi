@@ -46,6 +46,9 @@ import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import styles from "@/components/cause/CauseSource.module.css";
+import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
+import { disasterShowcase } from "@/lib/disaster-showcase";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 const REVIEW_PROBLEM = {
@@ -106,6 +109,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // A seeded example cause reads in the viewer's language (title, story, place, stages); any other cause as written.
   const { campaign, display } = useMemo(() => localizeSeedCampaign(causeV2LinkId(routeIdProp), recordCampaign, recordDisplay, locale),
     [routeIdProp, recordCampaign, recordDisplay, locale]);
+  // Row I (owner, 13 Dec 2026): an illustrated disaster shows its clip, photos, news and aid groups (lib/disaster-showcase.ts).
+  const showcase = disasterShowcase({ routeId: causeV2LinkId(routeIdProp) }, recordCampaign.title);
+  const vaultCopy = useMemo(() => disasterVaultCopy(locale), [locale]);
   const back = useGoBack("/causes");
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -450,7 +456,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         trailing={<button type="button" className={styles.iconBtn} aria-label={t("Cause options")} aria-haspopup="dialog"
           aria-busy={reportChecking} onClick={() => { openedOptions.current = true; setOptions(true); }}><RiMoreFill size={20} aria-hidden="true" /></button>} />
 
-      <div className={styles.hero}>
+      {showcase ? <ShowcaseHero showcase={showcase} copy={vaultCopy} badges={categories.map(name =>
+        <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)} />
+        : <div className={styles.hero}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
           <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} />
@@ -460,9 +468,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <div className={styles.heroBadges}>
           {categories.map(name => <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)}
         </div>
-      </div>
+      </div>}
 
-      {(thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
+      {showcase ? <ShowcasePhotos showcase={showcase} copy={vaultCopy} onOpen={setPhoto} />
+        : (thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
         {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
           aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
           {/* Verified public thumbnail, resized (lib/ui/optimized-media.ts). */}
@@ -518,10 +527,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>}
       </section>
 
+      {showcase && <ShowcaseNews showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
         <p className={styles.storyBody}>{storyBody}</p>
         {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
         {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
           <h3>{t("Proof for the beneficiary")}</h3>
@@ -533,6 +545,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             aria-label={t("Proof video")} />)}
         </div>}
       </section>
+
+      {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
 
       <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}

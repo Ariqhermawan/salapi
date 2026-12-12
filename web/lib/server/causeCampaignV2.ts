@@ -290,6 +290,8 @@ export type CauseV2FeaturedDisaster = {
   fundingDeadline: string;
   /** The organizer's registered @username, or null (the registry has none, or its read failed). */
   organizer: string | null;
+  /** The organizer's public photo URL (lib/public-account-photo.ts), or null: initials. */
+  organizerPhoto: string | null;
   /** How many wallets have given to it (the contract's donor count). */
   donors: number;
 };
@@ -324,9 +326,13 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
       }
       return read;
     };
-    const found: Array<Omit<CauseV2FeaturedDisaster, "organizer"> & { organizer: Promise<string | null> }> = [];
+    const found: Array<Omit<CauseV2FeaturedDisaster, "organizer" | "organizerPhoto"> & { organizer: Promise<string | null>; creator: string }> = [];
     const answer = async () => {
-      const disasters: CauseV2FeaturedDisaster[] = await Promise.all(found.map(async item => ({ ...item, organizer: await item.organizer })));
+      // Every card's organizer photo in one read, as the cause page shows it; a failed read is initials, never a failed feed.
+      const photos = await readPublicAccountPhotos([...new Set(found.map(item => item.creator))])
+        .then(read => read.photos, () => new Map<string, string>());
+      const disasters: CauseV2FeaturedDisaster[] = await Promise.all(found.map(async ({ creator, ...item }) =>
+        ({ ...item, organizer: await item.organizer, organizerPhoto: photos.get(creator) ?? null })));
       return { ok: true as const, featured: disasters[0] ?? null, disasters };
     };
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
@@ -397,6 +403,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           state: campaign.state,
           fundingDeadline: campaign.config.fundingDeadline,
           organizer: usernameOf(campaign.config.creator),
+          creator: campaign.config.creator,
           donors: campaign.donorCount,
         });
         if (found.length === MAX_FEATURED_DISASTERS) return await answer();

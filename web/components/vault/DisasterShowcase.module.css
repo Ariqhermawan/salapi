@@ -1,0 +1,97 @@
+/* Row I (boards VaultI1-I6, owner 13 Dec 2026): the illustrated disasters' video banner, news and aid groups. */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--sl-warning-base) 45%, transparent); border-radius: 999px; background: var(--sl-warning-tint); color: var(--sl-warning); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+/* Over a video it is dark glass in both themes, so it reads on any frame. */
+.banner > .chip, .heroChips > .chip { background: rgb(26 18 6 / 0.72); color: #ffc46b; }
+.mark { display: inline-grid; flex: none; place-items: center; border-radius: 5px; color: #fff; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.logo { display: block; flex: none; border-radius: 8px; background: #fff; object-fit: contain; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; }
+
+.video { position: relative; overflow: hidden; background: #000; }
+.video > video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sound { position: absolute; z-index: 2; top: 10px; right: 10px; display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: #fff; transition: scale 150ms ease-out; }
+.sound:active { scale: 0.92; }
+.sound:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+.progress { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: rgb(255 255 255 / 0.25); }
+.progress > span { display: block; height: 100%; background: #fff; transform-origin: left; }
+
+/* Board I1: the Vault tab's news cards. */
+.newsCard { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); }
+.newsCard > img { width: 96px; height: 112px; flex: none; border-radius: 14px; object-fit: cover; background: var(--sl-fill); }
+.newsCard > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.source { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.source strong { color: var(--sl-ink); font-weight: 600; }
+.headline { display: flex; align-items: flex-start; gap: 4px; color: var(--sl-ink); text-decoration: none; }
+.headline > span { display: -webkit-box; flex: 1; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.headline > svg, .newsLine > svg { flex: none; margin-top: 2px; color: var(--sl-primary); }
+.more { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--sl-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .headline:hover > span, .more:hover { text-decoration: underline; } }
+
+/* Board I2/I3: the Disasters tab's sub-tabs, full cards side by side and the dots. */
+.pills { display: grid; grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr)); gap: 8px; }
+.pills > button { display: inline-flex; min-width: 0; height: 38px; align-items: center; justify-content: center; gap: 8px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); font: 500 14px/1 var(--font-sans); white-space: nowrap; transition: background-color 150ms ease-out, scale 150ms ease-out; }
+.pills > button:active { scale: 0.97; }
+.pills > button > i { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--sl-ink) 16%, transparent); font-size: 12px; font-style: normal; }
+.pills > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pills > button[aria-selected="true"] { background: var(--sl-primary); color: #fff; font-weight: 600; }
+.pills > button[aria-selected="true"] > i { background: #fff; color: var(--sl-primary); }
+.pager { display: grid; grid-auto-columns: 100%; grid-auto-flow: column; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pager::-webkit-scrollbar { display: none; }
+.pager > * { scroll-snap-align: start; }
+.dots { display: flex; justify-content: center; gap: 6px; }
+.dots > span { width: 6px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--sl-ink) 28%, transparent); transition: width 150ms ease-out; }
+.dots > span[data-on] { width: 18px; background: var(--sl-primary); }
+
+.card { position: relative; }
+.banner { position: relative; height: 220px; }
+.banner > .video { position: absolute; inset: 0; }
+.banner > .chip { position: absolute; z-index: 1; top: 10px; left: 10px; }
+.count { position: absolute; z-index: 1; bottom: 12px; left: 10px; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 12px; font-weight: 600; }
+.stretch { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
+.stretch:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+.card .sound { z-index: 3; }
+.face { width: 24px; height: 24px; flex: none; border-radius: 50%; object-fit: cover; background: var(--sl-fill); }
+.newsLine { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--sl-fill); }
+.newsLine > span { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.newsLine small { color: var(--sl-sub); font-size: 11.5px; line-height: 14px; }
+.newsLine > span > span { overflow: hidden; font-size: 13.5px; font-weight: 500; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.groupsLine { display: flex; align-items: center; gap: 8px; color: var(--sl-sub); font-size: 13px; line-height: 16px; }
+.groupsLine b { color: var(--sl-ink); font-weight: 500; }
+.logos { display: flex; flex: none; }
+.logos > img { border: 2px solid var(--sl-surface); border-radius: 9px; }
+.logos > img + img { margin-left: -6px; }
+
+/* Shorter screens (the Vault's own fit tiers, VaultScreen.module.css): a lower banner. */
+@media (max-height: 830px), (pointer: fine) { .banner { height: 180px; } }
+@media (max-height: 700px) { .banner { height: 132px; } }
+@media (prefers-reduced-motion: reduce) { .sound, .pills > button, .dots > span { transition: none; } }
+
+/* Board I4/I5: the cause page. */
+.hero { position: relative; height: 270px; margin: 0 -16px; }
+.hero > .video { position: absolute; inset: 0; }
+.heroChips { position: absolute; z-index: 1; bottom: 14px; left: 16px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.hero .sound { top: auto; right: 16px; bottom: 12px; }
+.photosHead { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 8px; }
+.photosHead h2 { margin: 0; color: var(--sl-ink); font: 600 15px/20px var(--font-sans); }
+.photosHead button { padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 15px/20px var(--font-sans); }
+.photoGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.photoGrid button { padding: 0; border: 0; border-radius: 8px; background: none; transition: scale 150ms ease-out; }
+.photoGrid button:active { scale: 0.96; }
+.photoGrid img { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; object-fit: cover; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; }
+.newsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.newsHead > span { color: var(--sl-sub); font-size: 13px; text-align: right; }
+.newsList { display: grid; gap: 10px; }
+.newsItem { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 14px; background: var(--sl-fill); color: var(--sl-ink); text-decoration: none; }
+.newsItem > span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.newsItem small { color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.newsItem strong { font-size: 14.5px; font-weight: 600; line-height: 19px; }
+.newsItem em { color: var(--sl-primary); font-size: 12.5px; font-style: normal; }
+.newsItem > svg { flex: none; color: var(--sl-primary); }
+.note { margin: 14px 0 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--sl-warning-base) 40%, transparent); border-radius: 12px; background: var(--sl-warning-tint); color: var(--sl-warning); font-size: 13.5px; line-height: 19px; }
+.credit { margin: 10px 0 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.groupRow { display: flex; align-items: center; gap: 12px; padding: 8px 0; color: var(--sl-ink); text-decoration: none; }
+.groupRow > span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+.groupRow strong { font-size: 15px; font-weight: 600; line-height: 20px; }
+.groupRow small { color: var(--sl-sub); font-size: 12.5px; line-height: 16px; }
+.groupRow > svg { flex: none; color: var(--sl-sub); }
+.groupNote { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; color: var(--sl-sub); font-size: 12.5px; line-height: 17px; }
+.groupNote > svg { flex: none; margin-top: 1px; }
+.headChip { margin-left: auto; }

@@ -1,3 +1,4 @@
+import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 /** One of the Disaster Vault's running disasters as the public feed returns it (`/api/public/cause-campaign-v{2,3}/featured-disaster`). */
 export type FeaturedDisaster = {
   id: string;
@@ -15,6 +16,8 @@ export type FeaturedDisaster = {
   fundingDeadline: string | null;
   /** The organizer's registered @username (without the @), or null. */
   organizer: string | null;
+  /** The organizer's public photo, only as `/api/public/account-photo/<handle or wallet>?v=…`; null: initials. */
+  organizerPhoto: string | null;
   /** How many wallets have given to it; null from an answer that predates the field. */
   donors: number | null;
 };
@@ -49,6 +52,13 @@ function text(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length <= max;
 }
 
+/** The photo URL of the exact public route shape (any wallet or handle key), else null: a stray value shows initials. */
+function organizerPhoto(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const key = /^\/api\/public\/account-photo\/([A-Za-z0-9_]{3,56})\?v=/.exec(value)?.[1];
+  return key ? publicAccountPhotoUrl(value, key) : null;
+}
+
 /** One disaster in the shape the server projects from a verified on-chain cause, or null. */
 function validDisaster(item: unknown): FeaturedDisaster | null {
   if (!record(item) || typeof item.id !== "string" || !ID.test(item.id) || !text(item.title, 200) || !item.title.trim()
@@ -66,6 +76,7 @@ function validDisaster(item: unknown): FeaturedDisaster | null {
     goal: item.goal, raised: item.raised, createdAt: item.createdAt, state: item.state,
     fundingDeadline: typeof item.fundingDeadline === "string" ? item.fundingDeadline : null,
     organizer: typeof item.organizer === "string" ? item.organizer : null,
+    organizerPhoto: organizerPhoto(item.organizerPhoto),
     donors: typeof item.donors === "number" ? item.donors : null,
   };
 }

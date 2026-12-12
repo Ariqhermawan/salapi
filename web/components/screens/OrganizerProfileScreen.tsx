@@ -87,7 +87,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
   const asset = cause.asset ?? "XLM";
   // A seeded example cause reads in the viewer's language; any other cause as written.
-  const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location }, locale);
+  const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location, coverSrc: cause.coverSrc }, locale);
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(cause.netTotal);
@@ -100,7 +100,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
     card: {
       id, title: text.title, category: cause.category, organizer: `@${handle}`, place: text.location, avatar: avatar ?? undefined,
       organizerRating: rating?.figure, organizerRatingCount: rating?.count,
-      image: cause.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
+      image: text.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
       ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}),
       progressPercentOverride: goal > 0n ? causeUnitsPercent(cause.netTotal, cause.goal) : undefined,
