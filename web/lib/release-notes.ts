@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 20,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "Disaster Vault Activity now shows how much came in this month. The total starts again on the 1st, and you can tap it to see every past month.",
+        "When someone donates to a cause, its 1% shows right away as on the way to the Vault, until the cause pays it out.",
+      ],
+      tl: [
+        "Ipinapakita na ng Aktibidad ng Disaster Vault kung magkano ang pumasok ngayong buwan. Nagsisimula ulit ang kabuuan tuwing ika-1, at puwede mo itong i-tap para makita ang bawat nakaraang buwan.",
+        "Kapag may nag-donate sa isang cause, agad na lumalabas ang 1% nito na papunta sa Vault, hanggang ibayad ito ng cause.",
+      ],
+      id: [
+        "Aktivitas Disaster Vault sekarang menampilkan total yang terkumpul bulan ini. Totalnya mulai lagi setiap tanggal 1, dan bisa diketuk untuk melihat setiap bulan sebelumnya.",
+        "Saat seseorang berdonasi ke cause, 1% darinya langsung tampil sebagai menuju Vault, sampai cause itu mencairkannya.",
+      ],
+      vi: [
+        "Hoạt động của Disaster Vault giờ cho thấy số tiền đã vào trong tháng này. Tổng số bắt đầu lại vào ngày 1, và bạn có thể chạm vào để xem từng tháng trước.",
+        "Khi ai đó quyên góp cho một cause, 1% của khoản đó hiện ngay là đang về Vault, cho đến khi cause chi trả.",
+      ],
+    },
+  },
+  {
     id: 19,
     date: "2026-12-13",
     items: {

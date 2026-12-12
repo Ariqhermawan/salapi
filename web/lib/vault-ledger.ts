@@ -187,6 +187,8 @@ export function causeDonationEvents(events: readonly rpc.Api.EventResponse[]): {
  * sat only in an already released stage still reads "on_the_way" while a later stage holds other gifts' fees, and a
  * refund after some stages were released reads "returned" although those stages' share did arrive.
  */
+// ponytail: Cause v2/v3 only (fees leave on release_stage). The withdraw-anytime Cause contract (owner, 13 Dec 2026)
+// moves fees pro rata with each withdrawal: give it its own rule; the "arrived" side (the vault's transfer event) stays.
 export function causeFeeStatus(campaign: CauseFeeCampaign, refunded: boolean): CauseFeeStatus {
   if (refunded) return "returned";
   const holding = campaign.stages.filter(stage => UNITS.test(stage.vaultFee));
