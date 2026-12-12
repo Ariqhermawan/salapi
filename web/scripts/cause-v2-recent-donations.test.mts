@@ -252,7 +252,9 @@ test("the route accepts one to eight distinct Cause v2 ids and nothing else", ()
   assert.match(source("../app/api/public/cause-campaign-v2/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v2"\)/);
   assert.match(source("../app/api/public/cause-campaign-v3/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v3"\)/);
   const route = source("../lib/server/causePublicRoutes.ts");
-  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(name => name === "ids"\) && query\.getAll\("ids"\)\.length === 1/);
+  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(name => name === "ids" \|\| name === "at"\) && query\.getAll\("ids"\)\.length === 1/);
+  // `at` (Home's Realtime push, ms) is optional, at most once and digits only; it only names an edge copy.
+  assert.match(route, /at\.length <= 1 && at\.every\(value => \/\^\\d\{1,13\}\$\/\.test\(value\)\)/);
   // The catalog's edge rule, on ok pages only; errors are never cached.
   assert.match(route, /"Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20"/);
   // Ticker ids name the deployment: every page says which namespace answered, so Home keys its rows `v2-29` / `v3-4`.

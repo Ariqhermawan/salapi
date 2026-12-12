@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 5,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "The LIVE strip on Home shows the newest gifts first and keeps going while you are on other screens, instead of starting over.",
+      ],
+      tl: [
+        "Ipinapakita ng LIVE strip sa Home ang pinakabagong regalo muna at tuloy-tuloy ito habang nasa ibang screen ka, sa halip na magsimula ulit.",
+      ],
+      id: [
+        "Strip LIVE di Beranda menampilkan donasi terbaru lebih dulu dan terus berjalan saat kamu di layar lain, tidak mulai dari awal lagi.",
+      ],
+      vi: [
+        "Dải LIVE ở Trang chủ hiện các khoản tặng mới nhất trước và tiếp tục chạy khi bạn ở màn hình khác, thay vì bắt đầu lại.",
+      ],
+    },
+  },
+  {
     id: 4,
     date: "2026-12-12",
     items: {

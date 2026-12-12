@@ -35,3 +35,39 @@ export function watchLiveTicker(track: Track, report: (seconds: number | null) =
   observer.observe(track);
   return () => observer.disconnect();
 }
+
+/** Where the strip stood: the donation at the window's left edge, how many px into it, and when (ms). Kept for the page's
+ *  life (module scope), so leaving Home and coming back finds the strip where it would be had it kept sliding. */
+export type LiveTickerClock = { key: string; into: number; at: number };
+let clock: LiveTickerClock | null = null;
+
+/**
+ * Px from the start of one pass where the strip stands now: the clock's donation, moved on at the strip's speed by the
+ * time since, round the pass. A clock whose donation left the strip (or none: the first visit) starts at the newest.
+ * Returns the place and the clock re-anchored on the donation now at the edge, so new donations arriving while it slides
+ * never move the one being read; they join the loop at its start.
+ * ponytail: a desktop hover pause is not counted, so a strip paused by hand jumps on its next re-measure.
+ */
+export function liveTickerPosition(items: readonly { key: string; left: number }[], pass: number, pxPerSecond: number,
+  from: LiveTickerClock | null, now: number): { position: number; clock: LiveTickerClock } {
+  const anchor = from ? items.find(item => item.key === from.key) : undefined;
+  const raw = anchor && from && pass > 0 ? anchor.left + from.into + Math.max(0, now - from.at) / 1000 * pxPerSecond : 0;
+  const position = pass > 0 ? ((raw % pass) + pass) % pass : 0;
+  const at = items.reduce<typeof items[number] | undefined>((found, item) => item.left <= position ? item : found, undefined) ?? items[0];
+  return { position, clock: { key: at?.key ?? "", into: at ? position - at.left : 0, at: now } };
+}
+
+/** Places a measured strip: moves its slide to where the kept clock says it is now, and keeps the new clock. `seconds`
+ *  is the measured loop time; the first pass's donations carry `data-live-key`, in order. With motion reduced there is
+ *  no slide, so nothing moves. */
+export function placeLiveTicker(track: HTMLElement, seconds: number, now = performance.now()): void {
+  const slide = typeof track.getAnimations === "function" ? track.getAnimations()[0] : undefined;
+  const pass = track.scrollWidth / 2;
+  if (!slide || !(pass > 0) || !(seconds > 0)) return;
+  const items = [...track.querySelectorAll<HTMLElement>("[data-live-key]")];
+  const origin = items[0]?.offsetLeft ?? 0;
+  const placed = liveTickerPosition(items.map(item => ({ key: item.dataset.liveKey ?? "", left: item.offsetLeft - origin })),
+    pass, pass / seconds, clock, now);
+  clock = placed.clock;
+  slide.currentTime = placed.position / (pass / seconds) * 1000;
+}

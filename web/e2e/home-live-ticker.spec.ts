@@ -161,3 +161,26 @@ test("under reduced motion the strip stands still and scrolls by hand, with its 
   await expect(track).toHaveCSS("animation-name", "none");
   await expect(ticker.locator('a[aria-hidden="true"]').first()).toBeHidden();
 });
+
+test("leaving Home and coming back, the strip goes on from where it would be instead of starting over (owner, 12 Dec 2026)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockHome(page, tickerPage);
+  await page.goto("/app");
+  const track = () => page.getByTestId("home-donation-ticker").locator("[data-live-track]");
+  await expect(track()).toHaveAttribute("style", /--live-time:\s*[\d.]+s/, { timeout: 15_000 });
+  const slide = () => track().evaluate(element => {
+    const animation = element.getAnimations()[0];
+    return { at: Number(animation?.currentTime ?? -1), loop: parseFloat(getComputedStyle(element).animationDuration) * 1000 };
+  });
+  const left = await page.evaluate(() => performance.now());
+  await page.locator("nav").getByText("Donate", { exact: true }).click();
+  await expect(page).toHaveURL(/\/causes/);
+  await page.waitForTimeout(4_000);
+  await page.goBack();
+  await expect(track()).toHaveAttribute("style", /--live-time:\s*[\d.]+s/, { timeout: 15_000 });
+  const away = await page.evaluate(start => performance.now() - start, left);
+  const back = await slide();
+  // A remounted strip used to start at 0; it now stands where four-odd seconds of sliding took it.
+  expect(back.loop).toBeGreaterThan(away);
+  expect(back.at).toBeGreaterThan(away - 1_000);
+});

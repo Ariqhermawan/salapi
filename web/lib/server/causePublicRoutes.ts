@@ -169,8 +169,11 @@ export async function causeFeaturedDisasterGET(request: Request, key: CauseV2Rou
 /** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order). */
 export async function causeRecentDonationsGET(request: Request, key: CauseV2RouteKey) {
   const query = new URL(request.url).searchParams;
-  const ids = [...query.keys()].every(name => name === "ids") && query.getAll("ids").length === 1
-    ? parseTickerCauseIds(query.get("ids")) : null;
+  // `at` (ms) only names the moment a new gift was pushed to open Homes, so that read gets its own edge copy, shared by
+  // every Home that asks after the same push, instead of one up to 30 s old. It changes nothing in the answer.
+  const at = query.getAll("at");
+  const ids = [...query.keys()].every(name => name === "ids" || name === "at") && query.getAll("ids").length === 1
+    && at.length <= 1 && at.every(value => /^\d{1,13}$/.test(value)) ? parseTickerCauseIds(query.get("ids")) : null;
   if (!ids) return Response.json({ ok: false, error: "Invalid recent donations request." }, { status: 400, headers: noSniff });
   const deployment = causeDeployment(key);
   if (!deployment) return unpinned(noSniff);
