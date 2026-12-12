@@ -207,7 +207,7 @@ test("Send with recent people is not marked one page", async ({ page }) => {
 // both). They are reached on the USDC harness cause (`/donate/v3-90001`) with its Server Actions answered here, so nothing
 // is signed or sent. Each is drawn as a live cause shows it: the harness has no fee sponsor and no cover photo, so the
 // last line of Review reads as it does while Salapi pays the network fee, and the card's photo takes its full height.
-const GIFT_PHONES = [...PHONES, { width: 375, height: 667 }, { width: 412, height: 780 }];
+const GIFT_PHONES = [...PHONES, { width: 375, height: 667 }, { width: 412, height: 780 }, { width: 412, height: 805 }];
 const GIFT_CASES = [...LOCALES.flatMap(locale => GIFT_PHONES.map(size => ({ locale, size }))),
   ...(["id", "vi"] as Locale[]).map(locale => ({ locale, size: SHORT }))];
 const giftHash = "d".repeat(64);
@@ -226,42 +226,78 @@ const GIFT_ANSWERS: Record<string, unknown> = {
   causeV2CheckOperation: { ok: true, routeId: "v3-90001", hash: giftHash, link: "", receipt: giftReceipt },
 };
 
+/** Answers the gift's Server Actions and the price read, in `locale`, with the harness wallet holding 70 USDC. */
+async function answerGift(page: Page, baseURL: string, locale: Locale) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL },
+    { name: "salapi_e2e_balance", value: "1000000000", url: baseURL }, { name: "salapi_e2e_usdc", value: "700000000", url: baseURL }]);
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("**/*", route => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
+    // Read per request: a development server adds each action to the manifest when its route first compiles.
+    const manifest = process.env.E2E_SERVER_ACTION_MANIFEST
+      ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
+    const name = (JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>)[request.headers()["next-action"]]?.exportedName ?? "";
+    const result = Object.hasOwn(GIFT_ANSWERS, name) ? GIFT_ANSWERS[name] : { ok: false, error: `Unexpected Server Action ${name}` };
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
+  });
+}
+
+/** Gives $70 on the opened donate screen and holds Review (named and anonymous) and Thank you to one page. Review's
+ *  total keeps clear of the header's cause line (12 Dec 2026: the shorter tiers had pressed it to 2-4 px under it). */
+async function giveOnePage(scope: Scope, locale: Locale) {
+  // Typed again until the form has hydrated and read the harness wallet, which enables Review.
+  await expect(async () => {
+    await scope.getByTestId("cause-v2-donation-amount").fill("70");
+    await expect(scope.getByTestId("cause-v2-review-donation")).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await scope.getByTestId("cause-v2-review-donation").click();
+  await expect(scope.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
+  await expect(scope.getByTestId("cause-v2-show-username")).toContainText("@rina_p");
+  await expect.poll(() => scope.locator("body").evaluate(async () => { await document.fonts.ready; return true; })).toBe(true);
+  const review = scope.getByTestId("cause-v2-donate-review");
+  await review.locator(":scope > p").last().evaluate((line, text) => { line.textContent = text; },
+    causeCopy(locale)("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", { usdc: "70.00" }));
+  expect(await review.evaluate(screen => Math.round(screen.querySelector(":scope > header + div > strong")!.getBoundingClientRect().top
+    - screen.querySelector(":scope > header p")!.getBoundingClientRect().bottom)), `${locale} Review: room between the cause line and the total`)
+    .toBeGreaterThanOrEqual(12);
+  await expect.poll(() => onePage(scope), { message: `${locale} Review`, timeout: 10_000 }).toBe("ok");
+  await scope.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
+  await expect.poll(() => onePage(scope), { message: `${locale} Review, anonymous`, timeout: 10_000 }).toBe("ok");
+
+  await scope.getByTestId("cause-v2-confirm-donation").click();
+  await expect(scope.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
+  await scope.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
+  await expect.poll(() => onePage(scope), { message: `${locale} Thank you`, timeout: 10_000 }).toBe("ok");
+}
+
 for (const { locale, size } of GIFT_CASES) {
   test(`a gift's Review and Thank you do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
     await page.setViewportSize(size);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! },
-      { name: "salapi_e2e_balance", value: "1000000000", url: baseURL! }, { name: "salapi_e2e_usdc", value: "700000000", url: baseURL! }]);
-    await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
-    await page.route("**/*", route => {
-      const request = route.request();
-      if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
-      // Read per request: a development server adds each action to the manifest when its route first compiles.
-      const manifest = process.env.E2E_SERVER_ACTION_MANIFEST
-        ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
-      const name = (JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>)[request.headers()["next-action"]]?.exportedName ?? "";
-      const result = Object.hasOwn(GIFT_ANSWERS, name) ? GIFT_ANSWERS[name] : { ok: false, error: `Unexpected Server Action ${name}` };
-      return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
-    });
+    await answerGift(page, baseURL!, locale);
     await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
-    // Typed again until the form has hydrated and read the harness wallet, which enables Review.
-    await expect(async () => {
-      await page.getByTestId("cause-v2-donation-amount").fill("70");
-      await expect(page.getByTestId("cause-v2-review-donation")).toBeEnabled({ timeout: 1_000 });
-    }).toPass({ timeout: 30_000 });
-    await page.getByTestId("cause-v2-review-donation").click();
-    await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
-    await expect(page.getByTestId("cause-v2-show-username")).toContainText("@rina_p");
-    await expect.poll(() => page.evaluate(async () => { await document.fonts.ready; return true; })).toBe(true);
-    await page.getByTestId("cause-v2-donate-review").locator(":scope > p").last().evaluate((line, text) => { line.textContent = text; },
-      causeCopy(locale)("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", { usdc: "70.00" }));
-    await expect.poll(() => onePage(page), { message: `${locale} Review`, timeout: 10_000 }).toBe("ok");
-    await page.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
-    await expect.poll(() => onePage(page), { message: `${locale} Review, anonymous`, timeout: 10_000 }).toBe("ok");
+    await giveOnePage(page, locale);
+  });
+}
 
-    await page.getByTestId("cause-v2-confirm-donation").click();
-    await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
-    await page.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
-    await expect.poll(() => onePage(page), { message: `${locale} Thank you`, timeout: 10_000 }).toBe("ok");
+// A computer draws the app in a handset: its own at 640 px or wider (790 px under its status bar), and the landing's
+// "Try the App" one, an iframe that is 390x844 to its media queries with the app's 56 px status bar inside (788 px).
+for (const locale of LOCALES) {
+  test.describe(`a gift on a computer in ${locale}`, () => {
+    test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 960 } });
+    test("in the app's handset", async ({ page, baseURL }) => {
+      await answerGift(page, baseURL!, locale);
+      await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
+      await giveOnePage(page, locale);
+    });
+    test("in the landing's handset", async ({ page, baseURL }) => {
+      await answerGift(page, baseURL!, locale);
+      await page.addInitScript(language => localStorage.setItem("salapi-lp-language", language), locale);
+      await page.goto("/landing?view=app#/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
+      const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
+      await expect.poll(() => app.locator("#app-content").evaluate(main => main.clientHeight).catch(() => 0), { timeout: 30_000 }).toBe(788);
+      await giveOnePage(app, locale);
+    });
   });
 }
