@@ -1,0 +1,87 @@
+"use server";
+
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { createSupabaseServer } from "@/lib/supabase/server";
+import { supabaseAdminConfigured } from "@/lib/supabase/env";
+import { isLocalPreview } from "@/lib/local-preview";
+import { ACCOUNT_AVATAR_BUCKET } from "@/lib/account-photo";
+import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
+import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
+import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
+import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
+import { deleteAccount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
+
+const LAUNCHED = ["submitted", "published"];
+// Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
+const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> => [
+  [ACCOUNT_AVATAR_BUCKET, userId],
+  ["campaign-report-evidence", userId],
+  ["cause-campaign-v1-media", `drafts/${userId}`],
+  ["cause-campaign-v1-beneficiary-proof", `drafts/${userId}`],
+];
+
+type Admin = ReturnType<typeof createSupabaseAdmin>;
+
+async function launchedCauseCount(admin: Admin, userId: string): Promise<number> {
+  let total = 0;
+  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
+    const { count, error } = await admin.from(table).select("draft_id", { count: "exact", head: true })
+      .eq("owner_id", userId).in("status", LAUNCHED);
+    if (error || count == null) throw new Error("Cause lookup failed");
+    total += count;
+  }
+  return total;
+}
+
+async function usdcUnits(publicKey: string): Promise<bigint> {
+  const account = await accountData(publicKey);
+  const line = account?.balances.find(balance => balance.asset_code === STELLAR_TESTNET_USDC.code
+    && balance.asset_issuer === STELLAR_TESTNET_USDC.issuer);
+  if (!line) return 0n;
+  const units = typeof line.balance === "string" ? decimalUnits(line.balance) : null;
+  if (units === null) throw new Error("USDC balance unreadable");
+  return units;
+}
+
+// ponytail: three levels deep covers every folder above (owner/campaign/file); deeper trees would need a real walk.
+async function removeFolder(admin: Admin, bucket: string, prefix: string, depth = 0): Promise<void> {
+  const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 });
+  if (!data?.length) return;
+  const files = data.filter(entry => entry.id).map(entry => `${prefix}/${entry.name}`);
+  if (files.length) await admin.storage.from(bucket).remove(files);
+  if (depth < 2) for (const folder of data.filter(entry => !entry.id)) await removeFolder(admin, bucket, `${prefix}/${folder.name}`, depth + 1);
+}
+
+/** Deletes the signed-in account. The session decides whose: there is no id to pass in. */
+export async function deleteMyAccount(): Promise<AccountDeletionResult> {
+  if (isLocalPreview || !supabaseAdminConfigured()) return { ok: false, code: "unavailable" };
+  const userId = await currentUserId();
+  if (!userId) return { ok: false, code: "signed_out" };
+  const treasury = treasuryConfig()?.publicKey;
+  const admin = createSupabaseAdmin();
+  let result: AccountDeletionResult;
+  try {
+    result = await deleteAccount(userId, {
+      launchedCauseCount: id => launchedCauseCount(admin, id),
+      wallet: async id => {
+        const stored = await loadCustodialSigner(id);
+        if (stored.ok) return { publicKey: stored.signer.publicKey, secret: stored.signer.secret };
+        return stored.reason === "no_wallet" ? null : "invalid";
+      },
+      usdcUnits,
+      sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
+      removeFiles: async id => {
+        for (const [bucket, prefix] of OWN_FOLDERS(id))
+          await removeFolder(admin, bucket, prefix).catch(() => undefined);
+      },
+      deleteUser: async id => !(await admin.auth.admin.deleteUser(id)).error,
+    });
+  } catch {
+    return { ok: false, code: "unavailable" };
+  }
+  // The session's access token stays valid until it expires: drop its cookies here, so no page reads a deleted user.
+  if (result.ok) {
+    try { await (await createSupabaseServer()).auth.signOut({ scope: "local" }); } catch { /* The page signs out too. */ }
+  }
+  return result;
+}

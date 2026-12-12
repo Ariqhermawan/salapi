@@ -55,7 +55,7 @@ test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rule
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { level: 1, name: "Terms", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "Back", exact: true })).toBeVisible();
-  await expect(main.getByText(/^Last updated 5 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 12 December 2026$/)).toBeVisible();
   await expect(main.getByText(/New causes run on Cause v2/)).toBeVisible();
   // The one-time 100 Testnet USDC grant (PR-14): a server-added Circle trustline, and Circle can freeze USDC.
   await expect(main.getByText(/Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once/)).toBeVisible();
@@ -72,10 +72,17 @@ test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rule
 
   await page.goto("/privacy");
   await expect(main.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
-  await expect(main.getByText(/Informational draft/)).toBeVisible();
-  await expect(main.getByText(/This draft does not promise a deletion deadline/)).toBeVisible();
-  await expect(main.getByText(/^Last updated 5 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/Salapi runs on the Stellar Testnet\. This policy describes the current Testnet app/)).toBeVisible();
+  await expect(main.getByText(/You can delete your account at any time in You, under Delete account, or at salapi\.app\/delete-account/)).toBeVisible();
+  await expect(main.getByText(/email hallo@salapi\.app from the address you sign in with/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 12 December 2026$/)).toBeVisible();
   await expect(main.getByText(/a server-only record links your user ID and wallet address to that transaction, so it is sent only once/)).toBeVisible();
+  // Google Play's account-deletion link: public, so a guest learns how to sign in or email instead.
+  await page.goto("/delete-account");
+  await expect(main.getByRole("heading", { level: 1, name: "Delete account", exact: true })).toBeVisible();
+  await expect(main.getByText(/Any Testnet USDC left in it goes back to Salapi first/)).toBeVisible();
+  await expect(main.getByRole("link", { name: "hallo@salapi.app" }).first()).toHaveAttribute("href", "mailto:hallo@salapi.app");
+  await expect(main.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 test("Smart Savings Learn CTA opens the guest savings screen", async ({ page }) => {

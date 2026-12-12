@@ -2,8 +2,8 @@ import type { Locale } from "./config";
 
 // Terms and Privacy, after the prototype's Terms67 and Privacy68 (src/screens/You57.tsx).
 // The rules sections describe Cause v2, the rules new causes run under; older causes settle
-// under their own original rules. The draft and legal-pending notices stay until the operator,
-// contact and jurisdiction details are decided. Order of translations: en, tl, id, vi.
+// under their own original rules. Terms keeps its draft notice until the operator and jurisdiction are
+// decided; Privacy names the Salapi team and hallo@salapi.app (owner decisions, 12 December 2026). Order of translations: en, tl, id, vi.
 
 export type LegalSection = { heading: string; paragraphs: string[]; notice?: string };
 export type LegalPage = { title: string; draft: string; sections: LegalSection[] };
@@ -12,8 +12,9 @@ export type LegalDoc = "terms" | "privacy";
 /** The day each text last changed. Both were rewritten for Cause v2 on 2 December 2026; Privacy changed on
  *  4 December 2026, when a donation started showing the donor's @username by default, and again that day for
  *  organizer follows (only the count is public) and written review comments. Both changed on 5 December 2026 for
- *  the one-time 100 Testnet USDC grant (a server-added Circle trustline; Circle can freeze USDC). */
-export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-05", privacy: "2026-12-05" };
+ *  the one-time 100 Testnet USDC grant (a server-added Circle trustline; Circle can freeze USDC), and on 12 December
+ *  2026 for account deletion, the hallo@salapi.app contact and the analytics tools (Google Play's listing rules). */
+export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-12", privacy: "2026-12-12" };
 
 const UPDATED_LABEL: Record<Locale, string> = {
   en: "Last updated {date}",
@@ -51,10 +52,11 @@ const TERMS: Record<Locale, LegalPage> = {
         "Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once, from Salapi's Testnet treasury, which also pays that transaction's network costs. Testnet USDC has no real-world value and can be wiped when the Testnet is reset. Circle, its issuer, can freeze any USDC balance.",
         "Review the recipient, amount, deadlines and role before you confirm. Network transactions can be irreversible once accepted. After an interruption, check the receipt before you try again.",
         "Do not submit private documents, credentials or another person's sensitive information as public proof for a cause.",
+        "You can delete your account at any time in You, under Delete account. Any Testnet USDC left in your wallet goes back to Salapi first, and the Privacy page explains what is deleted and what stays.",
       ] },
       { heading: "Draft status and contact", paragraphs: [
-        "Contact the Salapi team through the project's existing communication channel with questions. A dedicated legal contact has not been specified yet.",
-      ], notice: "Before publication, the legal operator, effective date, contact details, jurisdiction, dispute process and any participant restrictions still need to be completed. This page describes the current product and does not present those terms as final." },
+        "For questions, email the Salapi team at hallo@salapi.app.",
+      ], notice: "Before publication, the legal operator, effective date, jurisdiction, dispute process and any participant restrictions still need to be completed. This page describes the current product and does not present those terms as final." },
     ],
   },
   tl: {
@@ -77,10 +79,11 @@ const TERMS: Record<Locale, LegalPage> = {
         "Maaaring idagdag ng Salapi ang Circle Testnet USDC trustline sa wallet mo at magpadala rito ng 100 Testnet USDC nang isang beses, mula sa Testnet treasury ng Salapi, na siya ring nagbabayad ng network cost ng transaksyong iyon. Walang totoong halaga ang Testnet USDC at maaari itong mabura kapag na-reset ang Testnet. Maaaring i-freeze ng Circle, ang issuer nito, ang anumang USDC balance.",
         "I-check ang recipient, amount, mga deadline at role mo bago mag-confirm. Puwedeng hindi na maibalik ang transaction kapag natanggap na ito ng network. Kapag na-delay, tingnan muna ang resibo bago sumubok ulit.",
         "Huwag mag-submit ng pribadong dokumento, credentials o sensitibong impormasyon ng ibang tao bilang public proof para sa isang cause.",
+        "Puwede mong i-delete ang account mo kahit kailan sa Ikaw, sa I-delete ang account. Ibabalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo, at nasa Privacy page kung ano ang mabubura at ano ang mananatili.",
       ] },
       { heading: "Status ng draft at contact", paragraphs: [
-        "Para sa mga tanong, i-contact ang Salapi team sa kasalukuyang communication channel ng project. Wala pang hiwalay na legal contact.",
-      ], notice: "Bago ilathala, kailangan pang kumpletuhin ang legal operator, petsa ng bisa, contact details, hurisdiksyon, proseso ng dispute at anumang limitasyon sa kalahok. Inilalarawan ng pahinang ito ang kasalukuyang produkto at hindi itinuturing na pinal ang mga tuntuning iyon." },
+        "Para sa mga tanong, mag-email sa Salapi team sa hallo@salapi.app.",
+      ], notice: "Bago ilathala, kailangan pang kumpletuhin ang legal operator, petsa ng bisa, hurisdiksyon, proseso ng dispute at anumang limitasyon sa kalahok. Inilalarawan ng pahinang ito ang kasalukuyang produkto at hindi itinuturing na pinal ang mga tuntuning iyon." },
     ],
   },
   id: {
@@ -103,10 +106,11 @@ const TERMS: Record<Locale, LegalPage> = {
         "Salapi dapat menambahkan trustline USDC Testnet Circle ke wallet kamu dan mengirim 100 USDC Testnet satu kali dari treasury Testnet Salapi, yang juga membayar biaya jaringan transaksi itu. USDC Testnet tidak punya nilai uang sungguhan dan bisa terhapus saat Testnet di-reset. Circle, penerbitnya, dapat membekukan saldo USDC mana pun.",
         "Periksa penerima, jumlah, tenggat, dan peranmu sebelum mengonfirmasi. Transaksi di jaringan mungkin tidak bisa dibatalkan setelah diterima. Kalau ada gangguan, periksa bukti transaksi sebelum mencoba lagi.",
         "Jangan mengirim dokumen pribadi, kredensial, atau informasi sensitif orang lain sebagai bukti publik untuk galang dana.",
+        "Kamu bisa menghapus akun kapan saja di Akun, lewat Hapus akun. Sisa USDC Testnet di wallet-mu dikembalikan ke Salapi lebih dulu, dan halaman Privasi menjelaskan apa yang dihapus dan apa yang tetap ada.",
       ] },
       { heading: "Status draf dan kontak", paragraphs: [
-        "Kalau ada pertanyaan, hubungi tim Salapi lewat saluran komunikasi proyek yang ada. Kontak hukum khusus belum ditetapkan.",
-      ], notice: "Sebelum dipublikasikan, operator hukum, tanggal berlaku, detail kontak, yurisdiksi, proses sengketa, dan batasan peserta yang berlaku masih harus dilengkapi. Halaman ini menjelaskan produk saat ini dan tidak menyajikan ketentuan tersebut sebagai final." },
+        "Kalau ada pertanyaan, kirim email ke Tim Salapi di hallo@salapi.app.",
+      ], notice: "Sebelum dipublikasikan, operator hukum, tanggal berlaku, yurisdiksi, proses sengketa, dan batasan peserta yang berlaku masih harus dilengkapi. Halaman ini menjelaskan produk saat ini dan tidak menyajikan ketentuan tersebut sebagai final." },
     ],
   },
   vi: {
@@ -129,10 +133,11 @@ const TERMS: Record<Locale, LegalPage> = {
         "Salapi có thể thêm trustline USDC Testnet của Circle vào ví của bạn và gửi 100 USDC Testnet một lần từ kho Testnet của Salapi, kho này cũng trả phí mạng của giao dịch đó. USDC Testnet không có giá trị thực và có thể bị xóa khi Testnet được đặt lại. Circle, đơn vị phát hành, có thể đóng băng bất kỳ số dư USDC nào.",
         "Hãy kiểm tra người nhận, số tiền, thời hạn và vai trò trước khi xác nhận. Giao dịch trên mạng có thể không đảo ngược được sau khi được chấp nhận. Sau khi bị gián đoạn, hãy kiểm tra biên lai trước khi thử lại.",
         "Không gửi tài liệu riêng tư, thông tin đăng nhập hoặc thông tin nhạy cảm của người khác làm bằng chứng công khai cho một mục đích gây quỹ.",
+        "Bạn có thể xóa tài khoản bất cứ lúc nào ở mục Bạn, phần Xóa tài khoản. Số USDC Testnet còn trong ví được trả về Salapi trước, và trang Quyền riêng tư giải thích những gì bị xóa và những gì được giữ lại.",
       ] },
       { heading: "Trạng thái bản nháp và liên hệ", paragraphs: [
-        "Nếu có câu hỏi, hãy liên hệ đội ngũ Salapi qua kênh liên lạc hiện có của dự án. Chưa có đầu mối pháp lý riêng.",
-      ], notice: "Trước khi công bố, vẫn cần hoàn thiện đơn vị vận hành pháp lý, ngày hiệu lực, thông tin liên hệ, thẩm quyền xét xử, quy trình giải quyết tranh chấp và mọi giới hạn đối với người tham gia. Trang này mô tả sản phẩm hiện tại và chưa phải là bản cuối cùng của các điều khoản đó." },
+        "Nếu có câu hỏi, hãy gửi email cho đội ngũ Salapi tại hallo@salapi.app.",
+      ], notice: "Trước khi công bố, vẫn cần hoàn thiện đơn vị vận hành pháp lý, ngày hiệu lực, thẩm quyền xét xử, quy trình giải quyết tranh chấp và mọi giới hạn đối với người tham gia. Trang này mô tả sản phẩm hiện tại và chưa phải là bản cuối cùng của các điều khoản đó." },
     ],
   },
 };
@@ -140,7 +145,7 @@ const TERMS: Record<Locale, LegalPage> = {
 const PRIVACY: Record<Locale, LegalPage> = {
   en: {
     title: "Privacy",
-    draft: "Informational draft. Operator and retention details are still to be completed before publication.",
+    draft: "Salapi runs on the Stellar Testnet. This policy describes the current Testnet app and will be updated before Salapi handles real money.",
     sections: [
       { heading: "Account and wallet data", paragraphs: [
         "Salapi uses Supabase for sign-in and account records. Depending on how you sign in, your account data can include an email address, profile information, a user ID and session cookies.",
@@ -156,16 +161,23 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Deleting your account does not remove records already published on the network.",
       ] },
       { heading: "Service providers", paragraphs: [
-        "Supabase, Stellar network infrastructure and Stellar Expert receive the requests needed for sign-in, data reads and transaction receipts. Sumsub's test environment receives identity-check requests only when you start a check. Vercel traffic and performance tools load only when they are turned on for that environment.",
+        "Supabase stores sign-in and account records. Vercel hosts the app. Stellar network infrastructure and Stellar Expert receive the requests needed for transactions and receipts. Google receives your sign-in when you continue with Google. Sumsub's test environment receives identity-check requests only when you start a check. Resend sends cause update emails only if you subscribe to a cause's updates.",
+        "Google Analytics, the Meta Pixel and the X Pixel measure visits and actions such as signing up, donating (with the amount) and sending, so the team can see which links and ads bring people to Salapi. They use their own cookies and receive the pages you open, the link that brought you and your browser and device details, never your wallet key or your email address. Ad personalization is turned off for Google Analytics.",
+        "The feedback you send and the app's error reports reach the Salapi team through Telegram.",
       ] },
-      { heading: "Requests and unfinished details", paragraphs: [
-        "For a privacy question, contact the Salapi team through the project's existing communication channel. A dedicated privacy contact and a verified operator address have not been specified yet.",
-      ], notice: "Before publication, the legal operator, privacy contact, retention periods, request handling, provider disclosures and any regional requirements still need to be completed. This draft does not promise a deletion deadline or full legal compliance." },
+      { heading: "Keeping and deleting your data", paragraphs: [
+        "Salapi keeps your account data for as long as your account exists. You can delete your account at any time in You, under Delete account, or at salapi.app/delete-account.",
+        "Deleting your account removes your sign-in, profile, @username, photo, wallet record and its encrypted key, saved causes, drafts, follows, invite code and feedback. Any Testnet USDC left in your wallet goes back to Salapi first. Salapi keeps, without your profile, records of Testnet USDC it sent to your wallet, network fees it paid for you, reports you filed about a cause and the app's error logs. Copies in a provider's backups expire on that provider's own schedule.",
+        "If you have launched a cause, email hallo@salapi.app and your account is deleted once the cause's payouts and refunds are settled.",
+      ] },
+      { heading: "Who runs Salapi and how to reach us", paragraphs: [
+        "Salapi is run by the Salapi team. For a privacy question or request, such as a copy or a correction of your data, email hallo@salapi.app from the address you sign in with.",
+      ], notice: "This policy does not yet name a registered company, the governing law or set response times. It will be updated before Salapi handles real money." },
     ],
   },
   tl: {
     title: "Privacy",
-    draft: "Draft para sa impormasyon. Kukumpletuhin pa ang detalye ng operator at retention bago i-publish.",
+    draft: "Tumatakbo ang Salapi sa Stellar Testnet. Inilalarawan ng policy na ito ang kasalukuyang Testnet app at ia-update ito bago humawak ang Salapi ng totoong pera.",
     sections: [
       { heading: "Data ng account at wallet", paragraphs: [
         "Gumagamit ang Salapi ng Supabase para sa sign-in at mga record ng account. Depende sa paraan ng pag-sign in mo, puwedeng kasama sa account data mo ang email address, profile info, user ID at session cookies.",
@@ -181,16 +193,23 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Hindi matatanggal ang mga record na naka-publish na sa network kahit burahin mo ang account mo.",
       ] },
       { heading: "Mga service provider", paragraphs: [
-        "Natatanggap ng Supabase, ng Stellar network infrastructure at ng Stellar Expert ang mga request na kailangan para sa sign-in, pagbasa ng data at transaction receipts. Natatanggap lang ng test environment ng Sumsub ang mga request sa identity check kapag sinimulan mo ang isang check. Naglo-load lang ang Vercel tools para sa traffic at performance kapag naka-on ang mga ito sa environment na iyon.",
+        "Sa Supabase naka-store ang mga record ng sign-in at account. Sa Vercel naka-host ang app. Natatanggap ng Stellar network infrastructure at ng Stellar Expert ang mga request na kailangan para sa mga transaction at resibo. Natatanggap ng Google ang sign-in mo kapag nag-continue ka gamit ang Google. Natatanggap lang ng test environment ng Sumsub ang mga request sa identity check kapag sinimulan mo ang isang check. Nagpapadala lang ang Resend ng email update ng cause kapag nag-subscribe ka sa updates ng isang cause.",
+        "Sinusukat ng Google Analytics, Meta Pixel at X Pixel ang mga pagbisita at mga aksyon gaya ng pag-sign up, pag-donate (kasama ang halaga) at pagpapadala, para makita ng team kung aling mga link at ad ang nagdadala ng tao sa Salapi. Gumagamit sila ng sarili nilang cookies at natatanggap nila ang mga page na binubuksan mo, ang link na nagdala sa iyo at ang detalye ng browser at device mo, pero hindi kailanman ang wallet key o email address mo. Naka-off ang ad personalization para sa Google Analytics.",
+        "Natatanggap ng Salapi team sa Telegram ang feedback na ipinapadala mo at ang mga error report ng app.",
       ] },
-      { heading: "Mga request at hindi pa tapos na detalye", paragraphs: [
-        "Para sa mga tanong tungkol sa privacy, i-contact ang Salapi team sa kasalukuyang communication channel ng project. Wala pang naka-set na privacy contact at verified na address ng operator.",
-      ], notice: "Bago ilathala, kailangan pang kumpletuhin ang legal operator, privacy contact, tagal ng retention, proseso ng mga request, pagbubunyag ng provider at anumang rehiyonal na kinakailangan. Hindi nangangako ang draft na ito ng deadline sa pagbura o ganap na legal na pagsunod." },
+      { heading: "Pagtatago at pagbura ng data mo", paragraphs: [
+        "Itinatago ng Salapi ang account data mo habang may account ka. Puwede mong i-delete ang account mo kahit kailan sa Ikaw, sa I-delete ang account, o sa salapi.app/delete-account.",
+        "Kapag na-delete ang account mo, mabubura ang sign-in, profile, @username, photo, wallet record at ang encrypted key nito, mga naka-save na cause, draft, follow, invite code at feedback mo. Ibabalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo. Itinatago ng Salapi, nang wala ang profile mo, ang record ng Testnet USDC na ipinadala nito sa wallet mo, ang network fee na binayaran nito para sa iyo, ang mga report na isinumite mo tungkol sa isang cause at ang mga error log ng app. Nawawala ang mga kopya sa backup ng isang provider ayon sa sarili nitong iskedyul.",
+        "Kung naglunsad ka ng cause, mag-email sa hallo@salapi.app at ide-delete ang account mo kapag naayos na ang mga payout at refund ng cause.",
+      ] },
+      { heading: "Sino ang nagpapatakbo ng Salapi at paano kami makontak", paragraphs: [
+        "Pinapatakbo ang Salapi ng Salapi team. Para sa tanong o request tungkol sa privacy, gaya ng kopya o pagtatama ng data mo, mag-email sa hallo@salapi.app mula sa address na ginagamit mo sa pag-sign in.",
+      ], notice: "Hindi pa pinapangalanan ng policy na ito ang isang rehistradong kumpanya, ang batas na sumasaklaw o ang takdang oras ng pagsagot. Ia-update ito bago humawak ang Salapi ng totoong pera." },
     ],
   },
   id: {
     title: "Privasi",
-    draft: "Draf informasional. Detail operator dan masa retensi masih harus dilengkapi sebelum dipublikasikan.",
+    draft: "Salapi berjalan di Stellar Testnet. Kebijakan ini menjelaskan aplikasi Testnet saat ini dan akan diperbarui sebelum Salapi mengelola uang sungguhan.",
     sections: [
       { heading: "Data akun dan wallet", paragraphs: [
         "Salapi memakai Supabase untuk masuk dan catatan akun. Tergantung cara masuk, data akunmu dapat mencakup alamat email, informasi profil, user ID, dan cookie sesi.",
@@ -206,16 +225,23 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Menghapus akun tidak menghapus catatan yang sudah dipublikasikan di jaringan.",
       ] },
       { heading: "Penyedia layanan", paragraphs: [
-        "Supabase, infrastruktur jaringan Stellar, dan Stellar Expert menerima permintaan yang diperlukan untuk masuk, membaca data, dan bukti transaksi. Lingkungan uji Sumsub hanya menerima permintaan pemeriksaan identitas saat kamu memulai pemeriksaan. Alat trafik dan performa Vercel hanya dimuat jika diaktifkan untuk lingkungan tersebut.",
+        "Supabase menyimpan data masuk dan catatan akun. Vercel menjadi host aplikasi. Infrastruktur jaringan Stellar dan Stellar Expert menerima permintaan yang diperlukan untuk transaksi dan bukti transaksi. Google menerima proses masukmu saat kamu melanjutkan dengan Google. Lingkungan uji Sumsub hanya menerima permintaan pemeriksaan identitas saat kamu memulai pemeriksaan. Resend mengirim email kabar galang dana hanya jika kamu berlangganan kabar dari sebuah galang dana.",
+        "Google Analytics, Meta Pixel, dan X Pixel mengukur kunjungan dan tindakan seperti mendaftar, berdonasi (beserta nominalnya), dan mengirim, supaya tim bisa melihat tautan dan iklan mana yang membawa orang ke Salapi. Alat-alat ini memakai cookie sendiri dan menerima halaman yang kamu buka, tautan yang membawamu, serta detail browser dan perangkatmu, tetapi tidak pernah menerima kunci wallet atau alamat email-mu. Personalisasi iklan dimatikan untuk Google Analytics.",
+        "Masukan yang kamu kirim dan laporan error aplikasi sampai ke tim Salapi lewat Telegram.",
       ] },
-      { heading: "Permintaan dan detail yang belum lengkap", paragraphs: [
-        "Untuk pertanyaan soal privasi, hubungi tim Salapi lewat saluran komunikasi proyek yang ada. Kontak privasi khusus dan alamat operator terverifikasi belum ditetapkan.",
-      ], notice: "Sebelum dipublikasikan, operator hukum, kontak privasi, masa retensi, proses permintaan, pengungkapan penyedia, dan persyaratan regional yang berlaku masih harus dilengkapi. Draf ini tidak menjanjikan tenggat penghapusan atau kepatuhan hukum yang lengkap." },
+      { heading: "Penyimpanan dan penghapusan data", paragraphs: [
+        "Salapi menyimpan data akunmu selama akunmu masih ada. Kamu bisa menghapus akun kapan saja di Akun, lewat Hapus akun, atau di salapi.app/delete-account.",
+        "Menghapus akun akan menghapus akses masuk, profil, @username, foto, catatan wallet beserta kunci terenkripsinya, galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukanmu. Sisa USDC Testnet di wallet-mu dikembalikan ke Salapi lebih dulu. Tanpa profilmu, Salapi tetap menyimpan catatan USDC Testnet yang dikirim ke wallet-mu, biaya jaringan yang dibayarkan untukmu, laporan yang kamu kirim tentang sebuah galang dana, dan log error aplikasi. Salinan di cadangan penyedia layanan kedaluwarsa sesuai jadwal penyedia itu.",
+        "Kalau kamu pernah meluncurkan galang dana, kirim email ke hallo@salapi.app dan akunmu dihapus setelah pencairan dan refund galang dana itu beres.",
+      ] },
+      { heading: "Siapa yang menjalankan Salapi dan cara menghubungi kami", paragraphs: [
+        "Salapi dijalankan oleh Tim Salapi. Untuk pertanyaan atau permintaan soal privasi, misalnya salinan atau koreksi datamu, kirim email ke hallo@salapi.app dari alamat yang kamu pakai untuk masuk.",
+      ], notice: "Kebijakan ini belum menyebut perusahaan terdaftar, hukum yang berlaku, atau batas waktu tanggapan. Kebijakan ini akan diperbarui sebelum Salapi mengelola uang sungguhan." },
     ],
   },
   vi: {
     title: "Quyền riêng tư",
-    draft: "Bản nháp để tham khảo. Thông tin về đơn vị vận hành và thời hạn lưu trữ vẫn cần hoàn thiện trước khi công bố.",
+    draft: "Salapi chạy trên Stellar Testnet. Chính sách này mô tả ứng dụng Testnet hiện tại và sẽ được cập nhật trước khi Salapi xử lý tiền thật.",
     sections: [
       { heading: "Dữ liệu tài khoản và ví", paragraphs: [
         "Salapi dùng Supabase để đăng nhập và lưu hồ sơ tài khoản. Tùy cách đăng nhập, dữ liệu tài khoản có thể gồm địa chỉ email, thông tin hồ sơ, user ID và cookie phiên.",
@@ -231,11 +257,18 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Xóa tài khoản không xóa các hồ sơ đã công bố trên mạng.",
       ] },
       { heading: "Nhà cung cấp dịch vụ", paragraphs: [
-        "Supabase, hạ tầng mạng Stellar và Stellar Expert nhận các yêu cầu cần thiết để đăng nhập, đọc dữ liệu và xem biên lai giao dịch. Môi trường thử nghiệm của Sumsub chỉ nhận yêu cầu xác minh danh tính khi bạn bắt đầu một lần kiểm tra. Công cụ đo lưu lượng và hiệu năng của Vercel chỉ được tải khi bật cho môi trường đó.",
+        "Supabase lưu thông tin đăng nhập và hồ sơ tài khoản. Vercel lưu trữ ứng dụng. Hạ tầng mạng Stellar và Stellar Expert nhận các yêu cầu cần thiết cho giao dịch và biên lai. Google nhận thông tin đăng nhập khi bạn tiếp tục bằng Google. Môi trường thử nghiệm của Sumsub chỉ nhận yêu cầu xác minh danh tính khi bạn bắt đầu một lần kiểm tra. Resend chỉ gửi email cập nhật của mục đích gây quỹ nếu bạn đăng ký nhận cập nhật.",
+        "Google Analytics, Meta Pixel và X Pixel đo lượt truy cập và các hành động như đăng ký, quyên góp (kèm số tiền) và gửi tiền, để đội ngũ biết liên kết và quảng cáo nào đưa mọi người đến Salapi. Các công cụ này dùng cookie riêng và nhận các trang bạn mở, liên kết đã đưa bạn đến và thông tin trình duyệt, thiết bị của bạn, nhưng không bao giờ nhận khóa ví hay địa chỉ email của bạn. Cá nhân hóa quảng cáo được tắt cho Google Analytics.",
+        "Góp ý bạn gửi và báo cáo lỗi của ứng dụng được chuyển đến đội ngũ Salapi qua Telegram.",
       ] },
-      { heading: "Yêu cầu và chi tiết chưa hoàn thiện", paragraphs: [
-        "Nếu có câu hỏi về quyền riêng tư, hãy liên hệ đội ngũ Salapi qua kênh liên lạc hiện có của dự án. Chưa có đầu mối quyền riêng tư và địa chỉ đơn vị vận hành đã xác minh.",
-      ], notice: "Trước khi công bố, vẫn cần hoàn thiện đơn vị vận hành pháp lý, đầu mối quyền riêng tư, thời hạn lưu trữ, quy trình xử lý yêu cầu, công bố nhà cung cấp và các yêu cầu theo khu vực. Bản nháp này không hứa hẹn thời hạn xóa dữ liệu hay tuân thủ pháp lý đầy đủ." },
+      { heading: "Lưu giữ và xóa dữ liệu của bạn", paragraphs: [
+        "Salapi lưu dữ liệu tài khoản của bạn trong thời gian tài khoản còn tồn tại. Bạn có thể xóa tài khoản bất cứ lúc nào ở mục Bạn, phần Xóa tài khoản, hoặc tại salapi.app/delete-account.",
+        "Khi xóa tài khoản, thông tin đăng nhập, hồ sơ, @username, ảnh, hồ sơ ví cùng khóa đã mã hóa, các mục đích gây quỹ đã lưu, bản nháp, lượt theo dõi, mã mời và góp ý của bạn sẽ bị xóa. Số USDC Testnet còn trong ví được trả về Salapi trước. Salapi vẫn giữ, không kèm hồ sơ của bạn, bản ghi USDC Testnet đã gửi vào ví bạn, phí mạng đã trả thay bạn, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi của ứng dụng. Bản sao trong bản sao lưu của nhà cung cấp hết hạn theo lịch của nhà cung cấp đó.",
+        "Nếu bạn đã phát động một mục đích gây quỹ, hãy gửi email đến hallo@salapi.app và tài khoản sẽ được xóa khi các khoản chi trả và hoàn tiền của mục đích đó đã xong.",
+      ] },
+      { heading: "Ai vận hành Salapi và cách liên hệ", paragraphs: [
+        "Salapi do đội ngũ Salapi vận hành. Nếu có câu hỏi hoặc yêu cầu về quyền riêng tư, chẳng hạn bản sao hoặc chỉnh sửa dữ liệu của bạn, hãy gửi email đến hallo@salapi.app từ địa chỉ bạn dùng để đăng nhập.",
+      ], notice: "Chính sách này chưa nêu tên công ty đã đăng ký, luật áp dụng hay thời hạn phản hồi. Chính sách sẽ được cập nhật trước khi Salapi xử lý tiền thật." },
     ],
   },
 };
