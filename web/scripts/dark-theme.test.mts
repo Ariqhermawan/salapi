@@ -281,7 +281,9 @@ const SWEPT: Record<string, RegExp[]> = {
     /rgb\(8 10 14\)|rgb\(255 255 255 \/ 0\.35\)/g, // the photo gallery's black room and its dots
   ],
   "../components/screens/CauseOrganizerParts.module.css": [/#335cff/g], // the solid blue badge under white text
-  "../components/screens/VaultScreen.module.css": [/#e6890b/g, /#ff5b4f/g], // the LIVE orange and "Happening now"'s live dot, both pages
+  "../components/screens/VaultScreen.module.css": [/#e6890b/g, /#ff5b4f/g, // the LIVE orange and "Happening now"'s live dot, both pages
+    // A 1% row on its cause's cover: white text on a dark wash in both themes, as the Activity tab's gift cards.
+    /#fff\b|rgb\(255 255 255 \/ \.86\)|rgb\(0 0 0 \/ \.3\)|rgb\(10 12 16 \/ \.(?:84|66|38)\)/g],
 };
 test("swept screen modules type no theme colour", () => {
   for (const [file, kept] of Object.entries(SWEPT)) {

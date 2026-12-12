@@ -77,6 +77,7 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/components/ui/SubmissionStatusPanel": { default: () => null },
     "@/components/ui/LoadingSkeleton": { SkeletonRows: () => null },
     "@/components/AccountAvatar": { default: () => null },
+    "@/components/ui/MediaImg": { default: () => null },
     ...extra,
   };
   return { reset: () => { cursor = 0; }, require(name: string) {

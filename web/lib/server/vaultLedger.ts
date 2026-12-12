@@ -9,7 +9,8 @@ import {
   vaultMonthsFrom, vaultMonthsSince, vaultOpening, type CauseDonation, type CauseFeeCampaign, type VaultCauseFee,
   type VaultLedgerRow, type VaultMonth,
 } from "@/lib/vault-ledger";
-import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { readCauseV2Campaign, verifiedCauseDeployment, verifiedCauseV2Publication } from "@/lib/server/causeCampaignV2";
+import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { readDisasterV4Activity, scanDisasterV4Activity, scanRange } from "@/lib/server/disasterV4Activity";
 import { disasterV4Deployment, disasterV4DeploymentRead, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
@@ -183,10 +184,16 @@ async function readCauseFees(vaultKey: VaultKey): Promise<VaultCauseFee[]> {
   const campaigns = new Map<string, CauseFeeCampaign | null>();
   for (let start = 0; start < ids.length; start += CAMPAIGN_READS_AT_ONCE) {
     await Promise.all(ids.slice(start, start + CAMPAIGN_READS_AT_ONCE).map(async id => {
-      campaigns.set(id, await readCauseV2Campaign(deployment, id).then(({ campaign }) => campaign, () => null));
+      // The cover is the cause page's own (its verified publication); a cause without one keeps a plain row.
+      campaigns.set(id, await readCauseV2Campaign(deployment, id).then(async ({ campaign }) => ({ ...campaign,
+        cover: await verifiedCauseV2Publication(campaign, contractId).then(found => found?.projected.coverSrc ?? null, () => null) }), () => null));
     }));
   }
-  return causeFeeRows({ donations: newest, refunds, campaigns, donors: await donorNames(contractId, newest), link: txLink });
+  const donors = await donorNames(contractId, newest);
+  // Photos only for donors who chose to show their name; a failed read leaves initials.
+  const shown = [...new Set(newest.flatMap(gift => donors.has(gift.hash) ? [gift.donor] : []))];
+  const photos = shown.length ? await readPublicAccountPhotos(shown).then(({ photos }) => photos, () => new Map<string, string>()) : new Map<string, string>();
+  return causeFeeRows({ donations: newest, refunds, campaigns, donors, photos, link: txLink });
 }
 
 const recentFees = new Map<string, { expiresAt: number; result: Promise<VaultCauseFee[]> }>();

@@ -4,6 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 
 const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+const vaultCss = readFileSync(new URL("../components/screens/VaultScreen.module.css", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
 const parts = readFileSync(new URL("../components/VaultParts.tsx", import.meta.url), "utf8");
@@ -304,4 +305,19 @@ test("Activity leads with this month's total, opens past months, and shows each 
   assert.match(controls, /fee\.donor \?\? copy\("Anonymous"\)/);
   // Without the months (route down, local preview), Activity keeps its 7-day count.
   assert.match(controls, /!monthRows\.length \? activitySummary\(art\)/);
+  // Each month is its name and total, then one small box per figure (owner, 13 Dec 2026: not one wrapped line).
+  assert.match(controls, /<dl className=\{vault\.monthStats\}>/);
+  // A 1% row: the named donor's face on the cause's cover; Anonymous keeps the hand and no photo.
+  assert.match(controls, /data-cover=\{fee\.causeCover \? "" : undefined\}/);
+  assert.match(controls, /\? <AccountAvatar name=\{fee\.donor\.replace\(\/\^@\/, ""\)\} photoUrl=\{fee\.donorPhotoUrl\} size=\{36\} alt="" \/> : <RiHandHeartLine/);
+});
+
+test("Vault, Disasters and Progress fit one screen at every height; Activity scrolls", () => {
+  // The stylesheet's shorter tier also covers a mouse (the computer handset and the landing frame are under 844 px).
+  assert.match(vaultCss, /@media \(max-height: 830px\), \(pointer: fine\) \{/);
+  // Shorter still, the panel is drawn smaller (never under 80%) until nothing scrolls.
+  assert.match(screen, /const onePage = phase === "view" && view !== "activity";/);
+  // What 80% cannot fit (many running disasters) keeps its full size and scrolls.
+  assert.match(screen, /if \(over > 0 && zoom >= 0\.8\) panel\.style\.zoom = String\(zoom\);/);
+  assert.match(screen, /<div ref=\{panelRef\} role="tabpanel"/);
 });

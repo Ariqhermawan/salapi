@@ -176,7 +176,7 @@ export function projectCauseV2CatalogCause(campaign: CauseV2Campaign, stored: Ca
   } satisfies CauseV2CatalogCause;
 }
 
-async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId: string) {
+export async function verifiedCauseV2Publication(campaign: CauseV2Campaign, contractId: string) {
   try {
     const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, siteUrl("/"));
     const namespace = causeDeploymentByContract(contractId)?.apiNamespace;
