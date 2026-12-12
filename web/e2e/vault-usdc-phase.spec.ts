@@ -138,7 +138,8 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in", { phase: "default", baseURL });
   const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
   const pool = panel.getByRole("region", { name: "Shared pool balance" });
-  await expect(pool).toContainText("$8.03");
+  // The pool figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
+  await expect(pool.getByRole("img", { name: "$8.03", exact: true })).toBeVisible();
   await expect(pool).toContainText("Testnet USDC");
   await expect(pool).not.toContainText("XLM");
   await expect(panel.getByText("Direct deposits and cause fees", { exact: true })).toBeVisible();

@@ -31,6 +31,7 @@ import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import MoneyFlow from "@/components/ui/MoneyFlow";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
@@ -573,7 +574,9 @@ export default function DisasterControls({
                 </button>
               </div>
               <p className={marketEstimate || usdc ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
-                {usdc ? formatUsdcList(state.balance) : marketEstimate ? `≈ ${marketEstimate}` : copy("Market estimate unavailable")}
+                {/* A re-read that moves the pool rolls the figure (MoneyFlow, source Vault44 `<Money id="vault">`); the first value,
+                    kept or read, is drawn still. */}
+                {usdc ? <MoneyFlow value={formatUsdcList(state.balance)} /> : marketEstimate ? <>≈ <MoneyFlow value={marketEstimate} /></> : copy("Market estimate unavailable")}
               </p>
               {/* Pool summary, so the source's rounded XLM applies. The guardian
                   controls, proposals and activity rows below stay exact. The USDC pool is exact dollars above. */}

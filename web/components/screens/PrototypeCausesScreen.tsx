@@ -12,6 +12,7 @@ import { useT } from "@/components/I18nProvider";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
+import MoneyFlow from "@/components/ui/MoneyFlow";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -96,8 +97,10 @@ function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; lar
 function Progress({ cause }: { cause: PrototypeCause }) {
   const { locale } = useT();
   if (!cause.target && cause.progressPercentOverride === undefined) return null;
+  // Source ProgressFill: the full fill slid left by what is still to raise, so a re-read that moves the total slides it
+  // (a transform, CSS); the first value, kept or read, is drawn still.
   return <span className={styles.progress} role="img" aria-label={causesCopy(locale, "{percent} of goal").replace("{percent}", `${percent(cause)}%`)}>
-    <span style={{ width: `${Math.min(100, percent(cause))}%` }} />
+    <span style={{ translate: `${(Math.min(100, percent(cause)) - 100).toFixed(2)}% 0` }} />
   </span>;
 }
 
@@ -170,7 +173,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <span className={styles.featureAmount}>
         <span><b><Raised cause={cause} /></b>{" "}
           {raisedLine(locale, cause, target)}</span>
-        {target && <strong>{percent(cause)}%</strong>}
+        {target && <strong><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
       </span>

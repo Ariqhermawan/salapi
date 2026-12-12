@@ -78,6 +78,22 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
   assert.equal(JSON.parse(read("../package.json")).dependencies["@number-flow/react"], "0.6.2");
 });
 
+// The rest of the figures that change while they are watched (owner, 10 Dec 2026: only real changes move): the Vault
+// pool (source Vault44 `<Money id="vault">`) and a Causes card's share of its goal roll, and the cause bars slide as the
+// source ProgressFill does (translate, 500 ms), never from 0: a first value is drawn where it is.
+test("the Vault pool, a Causes card's share and the cause bars move only when a re-read changes them", () => {
+  const vault = read("../components/DisasterControls.tsx");
+  assert.match(vault, /\{usdc \? <MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/> : marketEstimate \? <>≈ <MoneyFlow value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
+  const causes = read("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(causes, /\{target && <strong><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);
+  assert.match(causes, /<span style=\{\{ translate: `\$\{\(Math\.min\(100, percent\(cause\)\) - 100\)\.toFixed\(2\)\}% 0` \}\} \/>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /<span style=\{\{ translate: `\$\{\(progress - 100\)\.toFixed\(2\)\}% 0` \}\} \/><\/div>\}/);
+  for (const css of ["../components/screens/PrototypeCausesScreen.module.css", "../components/cause/CauseSource.module.css"])
+    assert.match(read(css), /^\.progress > span \{ display: block; height: 100%;[^}]*transition: translate 500ms cubic-bezier\(0\.32, 0\.72, 0, 1\); \}/m, css);
+  // No bar of these grows by width any more (a width transition would run layout, and the rounded end would squash).
+  assert.doesNotMatch(causes, /style=\{\{ width:/);
+});
+
 // Golden texts compare characters, so NumberFlow must print every figure exactly as the app's formatter did.
 test("MoneyFlow's parts print the formatter's text again, character for character, from an exact decimal string", () => {
   const usdc = (units: bigint) => formatUsdcList(units).replace("$", "");
@@ -93,6 +109,8 @@ test("MoneyFlow's parts print the formatter's text again, character for characte
     "1,234.56", formatXlmDisplay(123_456_789n, 2), formatXlmDisplay(1n, 2), formatXlmDisplay(10_000_000_000_000_000n, 2),
     // The big amount as typed (Send's six digits and two decimals, Withdraw's nine and seven).
     "0", "5", "5.", ".5", "12.5", "0.05", "1000", "999999.99", "123456789.1234567",
+    // The USDC vault's pool ($, "< $0.01") and a cause card's share of its goal (causeUnitsPercent: two decimals at most).
+    formatUsdcList(0n), formatUsdcList(1n), formatUsdcList(123_456_789_012n), "0%", "0.01%", "57.1%", "78.89%", "100%",
   ];
   for (const text of figures) {
     const parts = moneyFlowParts(text);
