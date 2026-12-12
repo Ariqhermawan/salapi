@@ -39,7 +39,10 @@ test("with a newer build out, a tab tap loads the destination as a full page", a
   await activityTab(page).click();
   await expect(page).toHaveURL(/\/activity$/);
   await expect.poll(() => sameDocument(page)).toBe(false);
-  await expect(page.getByText("Updated to version 4.2.0 · e2e9999")).toBeVisible({ timeout: 10000 });
+  // The full page load is the newer build, and it says nothing by itself: no version toast (owner, 12 Dec 2026).
+  await page.waitForLoadState("load");
+  await page.waitForTimeout(1500); // the old toast showed right after the load, for 2.2 s
+  await expect(page.getByText(/Updated to version/)).toHaveCount(0);
 });
 
 test("with a newer build out, a link loads the destination as a full page", async ({ page }) => {
