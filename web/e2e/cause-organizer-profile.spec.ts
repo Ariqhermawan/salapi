@@ -101,7 +101,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   // 18 XLM across the four published causes plus 2 XLM of legacy D4 history, converted once from the summed
   // stroops and written as the prototype writes it ("$5.00"); the estimate is said to assistive technology.
   await expect(identity.locator("dd").first()).toHaveText("$5.00, market estimate");
-  await expect(panels.getByText(/^0\.75 USDC/).first()).toBeVisible();
+  // A featured card's raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read by its name.
+  await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
   // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest (back to the tip page),

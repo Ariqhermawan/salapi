@@ -498,7 +498,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : goalFigure ?? amounts.targetDisplay })}</p>}
         </div>
         {BigInt(campaign.goal) > 0n && <div className={styles.progress} role="img" aria-label={t("{n}% of goal", { n: progress })}>
-          <span style={{ width: `${progress}%` }} /></div>}
+          <span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></div>}
         <p className={styles.reach}>
           {reach.lastDaySeconds !== null ? <LastDayClock seconds={reach.lastDaySeconds} label={(hours, minutes, clock) => ({
             text: t("{clock} left", { clock }), aria: t("{hours} hours {minutes} minutes left", { hours, minutes }) })} />

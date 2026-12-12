@@ -113,6 +113,8 @@ function controls(options: Options) {
     "@/components/ui/kit": { Btn: (props: { children: React.ReactNode }) => React.createElement("button", null, props.children), Ico: new Proxy({}, { get: () => () => null }), T: { action: "blue" } },
     "@/components/VaultParts": { VaultSheet: (props: { open: boolean; children: React.ReactNode }) => props.open ? React.createElement("div", { "data-sheet": "" }, props.children) : null,
       vaultPartStyles: css.default },
+    // The pool figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
+    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
   });
 }
 // DisasterControls' useState cells: 0 list, 1 feed, 2 before, 3 review, 4 busy, 5 infoOpen, 6 error, 7 receipt.
