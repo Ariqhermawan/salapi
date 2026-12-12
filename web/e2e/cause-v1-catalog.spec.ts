@@ -94,7 +94,8 @@ test("live Cause cards use verified catalog data, market estimates, and their de
   await expect(featured).toContainText("(8)");
   // The prototype's figures exactly: "83.33 USDC raised of 200.00", no "≈" or "$" (owner decision, 3 Dec 2026).
   // The market estimate is still said to assistive technology.
-  await expect(featured).toContainText("83.33 USDC");
+  // The raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
+  await expect(featured.getByRole("img", { name: "83.33 USDC", exact: true })).toBeVisible();
   await expect(featured).toContainText("raised of 200.00");
   await expect(featured).not.toContainText("≈");
   await expect(featured).not.toContainText("$");
@@ -189,7 +190,8 @@ test("Saved never shows a browser-only list; without a verified account it says 
   await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
   await expect(save).toHaveAttribute("aria-pressed", "false");
   // Without a price the card still shows the on-chain raised amount, in the same unit as the goal.
-  await expect(page.getByRole("tabpanel")).toContainText("2.50 XLM raised of 10.00");
+  await expect(page.getByRole("tabpanel").getByRole("img", { name: "2.50 XLM", exact: true })).toBeVisible();
+  await expect(page.getByRole("tabpanel")).toContainText("XLM raised of 10.00");
   await page.goto("/saved");
   await expect(page.getByRole("heading", { name: "Saved causes", exact: true })).toBeVisible();
   await expect(page.locator("#app-content").getByRole("alert")).toContainText("Saved causes could not load. Try again.");

@@ -79,13 +79,17 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
 });
 
 // The rest of the figures that change while they are watched (owner, 10 Dec 2026: only real changes move): the Vault
-// pool (source Vault44 `<Money id="vault">`) and a Causes card's share of its goal roll, and the cause bars slide as the
-// source ProgressFill does (translate, 500 ms), never from 0: a first value is drawn where it is.
-test("the Vault pool, a Causes card's share and the cause bars move only when a re-read changes them", () => {
+// pool (source Vault44 `<Money id="vault">`) and a featured Causes card's raised figure and share of its goal roll,
+// and the cause bars slide as the source ProgressFill does (translate, 500 ms), never from 0: a first value is drawn
+// where it is.
+test("the Vault pool, a featured Causes card's raised figure and share, and the cause bars move only when a re-read changes them", () => {
   const vault = read("../components/DisasterControls.tsx");
-  assert.match(vault, /\{usdc \? <MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/> : marketEstimate \? <>≈ <MoneyFlow value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
+  assert.match(vault, /\{usdc \? <MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/> : marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
   const causes = read("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(causes, /\{target && <strong><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);
+  assert.match(causes, /return <>\{flow \? <MoneyFlow value=\{figure\} \/> : figure\}/);
+  assert.match(causes, /<b><Raised cause=\{cause\} flow \/><\/b>/);
+  // The bar's label already says the share to assistive tech, so the rolling copy is hidden from it (as on Home).
+  assert.match(causes, /\{target && <strong aria-hidden="true"><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);
   assert.match(causes, /<span style=\{\{ translate: `\$\{\(Math\.min\(100, percent\(cause\)\) - 100\)\.toFixed\(2\)\}% 0` \}\} \/>/);
   assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /<span style=\{\{ translate: `\$\{\(progress - 100\)\.toFixed\(2\)\}% 0` \}\} \/><\/div>\}/);
   for (const css of ["../components/screens/PrototypeCausesScreen.module.css", "../components/cause/CauseSource.module.css"])
@@ -111,6 +115,8 @@ test("MoneyFlow's parts print the formatter's text again, character for characte
     "0", "5", "5.", ".5", "12.5", "0.05", "1000", "999999.99", "123456789.1234567",
     // The USDC vault's pool ($, "< $0.01") and a cause card's share of its goal (causeUnitsPercent: two decimals at most).
     formatUsdcList(0n), formatUsdcList(1n), formatUsdcList(123_456_789_012n), "0%", "0.01%", "57.1%", "78.89%", "100%",
+    // A featured card's raised figure (lib/ui/cause-amounts.ts causeCardAmounts and causeAmountDisplay).
+    "0 USDC", "< 0.01 USDC", "8,620.70 USDC", "50.00 XLM", "≈ $10.00 USDC",
   ];
   for (const text of figures) {
     const parts = moneyFlowParts(text);

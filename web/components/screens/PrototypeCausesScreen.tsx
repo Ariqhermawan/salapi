@@ -74,11 +74,14 @@ function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCa
 }
 
 /** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. */
-function Raised({ cause }: { cause: PrototypeCause }) {
+function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
-  return <>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`)}
+  const figure = cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
+  // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
+  // since one NumberFlow box cannot be cut short with "…".
+  return <>{flow ? <MoneyFlow value={figure} /> : figure}
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
@@ -171,9 +174,9 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b><Raised cause={cause} /></b>{" "}
+        <span><b><Raised cause={cause} flow /></b>{" "}
           {raisedLine(locale, cause, target)}</span>
-        {target && <strong><MoneyFlow value={`${percent(cause)}%`} /></strong>}
+        {target && <strong aria-hidden="true"><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
       </span>

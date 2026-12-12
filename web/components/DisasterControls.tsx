@@ -575,8 +575,8 @@ export default function DisasterControls({
               </div>
               <p className={marketEstimate || usdc ? styles.vaultMarketValue : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
                 {/* A re-read that moves the pool rolls the figure (MoneyFlow, source Vault44 `<Money id="vault">`); the first value,
-                    kept or read, is drawn still. */}
-                {usdc ? <MoneyFlow value={formatUsdcList(state.balance)} /> : marketEstimate ? <>≈ <MoneyFlow value={marketEstimate} /></> : copy("Market estimate unavailable")}
+                    kept or read, is drawn still, and so is a currency switch (key). */}
+                {usdc ? <MoneyFlow value={formatUsdcList(state.balance)} /> : marketEstimate ? <>≈ <MoneyFlow key={currency} value={marketEstimate} /></> : copy("Market estimate unavailable")}
               </p>
               {/* Pool summary, so the source's rounded XLM applies. The guardian
                   controls, proposals and activity rows below stay exact. The USDC pool is exact dollars above. */}
