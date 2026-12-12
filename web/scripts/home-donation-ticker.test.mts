@@ -7,8 +7,8 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
-import { homeCauseHref, homeTickerCauses, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
-import { keepPublicCopy, readPublicCopy } from "../lib/home-public-copy.ts";
+import { homeCauseHref, homeTickerDonations, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
+import { HOME_LIVE_BOOT_SCRIPT, keepLiveMark, keepPublicCopy, readPublicCopy } from "../lib/home-public-copy.ts";
 import { catalogFreshQuery, markCatalogFresh } from "../lib/catalog-fresh.ts";
 import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
 import * as stroopsDisplay from "../lib/format-stroops-display.ts";
@@ -28,8 +28,8 @@ const tickerCode = transpile("../components/HomeDonationTicker.tsx");
 const css = read("../components/HomeDonationTicker.module.css");
 const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };
 
-function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null, dollarsOnly = false } = {}) {
-  const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null }> };
+function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null, dollarsOnly = false, hold = false } = {}) {
+  const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null; hold?: boolean }> };
   runInNewContext(tickerCode, {
     exports: ticker,
     require(name: string) {
@@ -48,7 +48,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) };
       if (name === "@/components/XlmDisplayProvider") return { useCatalogDollarsOnly: () => dollarsOnly };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
-      if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerCauses };
+      if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerDonations };
       if (name === "@/lib/market-prices") return { validateMarketPrices };
       if (name === "@/lib/ui/cause-amounts") return amounts;
       if (name === "@/lib/ui/live-ticker") return liveTicker;
@@ -58,7 +58,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
     },
   });
   // React may lead with a preload hint for the first cause photo; only the strip's own markup is checked.
-  return renderToStaticMarkup(React.createElement(ticker.default, { causes, donations })).replace(/^(?:<link [^>]*\/>)+/, "");
+  return renderToStaticMarkup(React.createElement(ticker.default, { causes, donations, hold })).replace(/^(?:<link [^>]*\/>)+/, "");
 }
 
 const NOW = 1_796_352_267;
@@ -255,13 +255,15 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /recentDonations: recent && recent\.ids === tickerIds \? recent\.donations : null,/);
   // Owner decisions 1 and 2: the device's copy (under ten minutes) is drawn before the first paint, then read again.
   const layout = page.slice(page.indexOf("useLayoutEffect(() => {\n    if (lastPublic.catalog"), page.indexOf("// Each section reads on its own"));
-  assert.match(layout, /const copy = readPublicCopy\(\);/);
+  // A page load reads it at the time the boot script held the strip's row (lib/home-public-copy.ts), then drops the mark.
+  assert.match(layout, /held = Number\(root\.dataset\.homeLive\);\s*root\.removeAttribute\("data-home-live"\);\s*const copy = readPublicCopy\(held > 0 \? held : undefined\);/);
+  assert.match(page, /useEffect\(\(\) => \{ keepLiveMark\(dollarsOnly\); \}, \[catalog, recent, dollarsOnly\]\);/);
   assert.match(page, /keepPublicCopy\("catalog", next\);/);
   assert.match(page, /keepPublicCopy\("recent", \{ ids: tickerIds, donations: \[\.\.\.donations\] \}\);/);
   assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
-  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} \/>/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} hold=\{catalog\.status === "loading"\} \/>/);
 });
 
 test("a v3 gift is USDC, exactly; once the phase is `default` the strip shows no XLM at all (owner decision, 7 Dec 2026)", () => {
@@ -338,6 +340,90 @@ test("Home's public copy on the device: under ten minutes, well formed and same-
     // Unreadable storage reads as no copy.
     store.set("salapi:home-public:v1", "{not json");
     assert.deepEqual(readPublicCopy(at), {});
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
+});
+
+// A page load of Home never moves (12 Dec 2026): when this device's copy draws the strip at hydration, its row is held
+// in the server's HTML by a boot script that runs before the first paint. A first-ever open holds nothing (decision 1).
+test("while the catalog loads, the strip's row is held only for a page load whose copy draws it, never as an empty space", () => {
+  const held = render([], null, { hold: true });
+  assert.match(held, /^<div class="row hold" aria-hidden="true" data-live-hold="">/);
+  assert.match(held, /<span class="word">Live<\/span>/);
+  assert.doesNotMatch(held, /data-live-ticker|data-testid|role="group"/, "a held row is not the strip: no tests or readers find it");
+  assert.equal(render([], null), "", "without the hold, nothing is drawn as before");
+  assert.match(css, /\.hold \{ display: none; \}\n:global\(html\[data-home-live\]\) \.hold \{ display: flex; \}/);
+  assert.match(read("../components/HomeCausePicks.module.css"),
+    /:global\(html\[data-home-live\] \[data-fit="short"\] > \[data-live-hold\]\) \+ \.causes > \.heading \{ margin-top:8px; \}/);
+});
+
+test("the boot script marks <html data-home-live> before the first paint only while every part the strip needs is fresh", () => {
+  assert.doesNotThrow(() => new Function(HOME_LIVE_BOOT_SCRIPT), "the boot script parses");
+  const at = 1_800_000_000_000;
+  const run = (copy: unknown, { now = at + 60_000, path = "/app", raw = undefined as string | undefined, broken = false } = {}) => {
+    const attributes = new Map<string, string>();
+    runInNewContext(HOME_LIVE_BOOT_SCRIPT, {
+      location: { pathname: path },
+      localStorage: { getItem: (key: string) => {
+        if (broken) throw new Error("storage blocked");
+        assert.equal(key, "salapi:home-public:v1");
+        return raw ?? JSON.stringify(copy);
+      } },
+      document: { documentElement: { setAttribute: (name: string, value: string) => { attributes.set(name, value); } } },
+      Date: { now: () => now },
+    });
+    return attributes.get("data-home-live") ?? null;
+  };
+  const copy = { catalog: { at, value: {} }, recent: { at: at + 1000, value: {} }, live: ["catalog", "recent"] };
+  assert.equal(run(copy), String(at + 60_000), "the clock it held for is what Home reads the copy at");
+  assert.equal(run(copy, { path: "/" }), String(at + 60_000));
+  assert.equal(run({ ...copy, live: ["catalog"] }, { now: at + 1000 + 9 * 60_000 }), String(at + 1000 + 9 * 60_000));
+  // Ten minutes or older, a clock set back, a part gone, or no strip in the copy: nothing is held.
+  assert.equal(run(copy, { now: at + 10 * 60_000 }), null);
+  assert.equal(run(copy, { now: at + 500 }), null);
+  assert.equal(run({ catalog: copy.catalog, live: ["catalog", "recent"] }), null);
+  assert.equal(run({ ...copy, live: null }), null);
+  assert.equal(run({ ...copy, live: [] }), null);
+  assert.equal(run({ catalog: copy.catalog, recent: copy.recent }), null, "a first open (no mark yet) holds nothing");
+  // Only Home's own paths, and never a throw: blocked storage or a broken copy hold nothing.
+  for (const path of ["/you", "/causes", "/landing"]) assert.equal(run(copy, { path }), null, path);
+  assert.equal(run(null, { broken: true }), null);
+  assert.equal(run(null, { raw: "{not json" }), null);
+  assert.equal(run(null, { raw: "null" }), null);
+  // It runs in <head> with the page's nonce, beside the other boot scripts (never 'unsafe-inline').
+  assert.match(read("../app/layout.tsx"), /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: HOME_LIVE_BOOT_SCRIPT \}\} \/>\s*<\/head>/);
+});
+
+test("Home marks the parts the next page load draws the strip from, exactly as it draws it", () => {
+  const store = new Map<string, string>();
+  const window = { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } } };
+  Object.assign(globalThis, { window });
+  const live = () => (JSON.parse(store.get("salapi:home-public:v1") ?? "{}") as { live?: unknown }).live ?? null;
+  try {
+    const at = 1_800_000_000_000;
+    const open = (id: string, recentDonors?: HomePublicDonation[]) => ({ id, title: id, category: "Community", coverSrc: null, createdAt: "1700000000",
+      fundingDeadline: "1900000000", goal: "1000000000", netTotal: "50000000", recentDonorCount: 1, ...recentDonors ? { recentDonors } : {} });
+    const gift = anonymous("g1", "10000000");
+    keepPublicCopy("catalog", { status: "ready", causes: [open("v3-4")], now: "1800000000", listed: true }, at);
+    keepLiveMark(false, at + 1000);
+    assert.equal(live(), null, "no donation yet: the next load holds nothing");
+    keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [gift]]] }, at);
+    keepLiveMark(false, at + 1000);
+    assert.deepEqual(live(), ["catalog", "recent"]);
+    // Donations read for other causes than the catalog's are not drawn, so they hold nothing.
+    keepPublicCopy("recent", { ids: "v3-9", donations: [["v3-9", [gift]]] }, at);
+    keepLiveMark(false, at + 1000);
+    assert.equal(live(), null);
+    // A catalog row's own donors draw the strip with the catalog alone.
+    keepPublicCopy("catalog", { status: "ready", causes: [open("v2-7", [gift])], now: "1800000000", listed: true }, at);
+    keepLiveMark(false, at + 1000);
+    assert.deepEqual(live(), ["catalog"]);
+    // Once the phase is `default` the strip is dollars only: a Cause v2 donation is not drawn, so nothing is held.
+    keepLiveMark(true, at + 1000);
+    assert.equal(live(), null);
+    // The copy's other parts are kept as they were.
+    assert.equal(readPublicCopy(at + 1000).catalog?.value.causes[0]?.id, "v2-7");
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }

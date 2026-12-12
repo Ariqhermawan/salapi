@@ -32,6 +32,10 @@ import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import { appBuild, appVersion } from "@/lib/app-version";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
 import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
+import { SessionCookieHint } from "@/components/SessionCookieHint";
+import { hasAuthCookie } from "@/lib/supabase/client";
+import { supabaseConfigured } from "@/lib/supabase/env";
+import { HOME_LIVE_BOOT_SCRIPT } from "@/lib/home-public-copy";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
 import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
@@ -94,7 +98,11 @@ export default async function RootLayout({
   await connection();
   // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
-  const { choice: themeChoice, theme } = serverTheme((await cookies()).get(THEME_KEY)?.value);
+  const jar = await cookies();
+  const { choice: themeChoice, theme } = serverTheme(jar.get(THEME_KEY)?.value);
+  // No Supabase session cookie in this request: a guest, whose Home and You cards are drawn as a guest's in this HTML
+  // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
+  const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name }) => `${name}=`).join("; "));
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
   // dev/CI harness cookies only, no request; decided here so the first render already has it (USDC migration PR-12).
@@ -119,6 +127,9 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        {/* The app's one typeface (globals.css), asked for with the page as the landing does, so a returning visit lays its
+            first paint out in it: no line swaps fonts, and nothing centred moves, after that paint. */}
+        <link rel="preload" href="/landing/assets/outfit-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         {/* The window's size as numbers for the phone frame's scale from 640 px wide (lib/ui/viewport-size). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: VIEWPORT_BOOT_SCRIPT }} />
@@ -127,6 +138,9 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
         {/* Keeps Chrome's one-time install event for You › Install Salapi (lib/ui/install.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
+        {/* On Home only: holds the LIVE strip's row before the first paint when this device's copy draws it at hydration
+            (lib/home-public-copy.ts), so the picks below it never move. A first-ever open holds nothing. */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: HOME_LIVE_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <ThemeController choice={themeChoice}>
@@ -135,6 +149,7 @@ export default async function RootLayout({
         <InboxBell />
         <I18nProvider>
           <SkipLink />
+          <SessionCookieHint none={noSessionCookie}>
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
@@ -173,6 +188,7 @@ export default async function RootLayout({
           </MarketPricesProvider>
           </XlmDisplayProvider>
           </UsdcSignInOfferProvider>
+          </SessionCookieHint>
         </I18nProvider>
         </ThemeController>
         {/* Vercel Web Analytics (traffic) + Speed Insights (Core Web Vitals).

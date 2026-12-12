@@ -349,6 +349,13 @@ export function homeTickerCauses<T extends { id: string }>(causes: readonly T[])
   return causes.slice(0, HOME_TICKER_CAUSES);
 }
 
+/** The LIVE strip's donations, two a cause, newest first: the confirmed read's (else what the catalog row carries).
+ *  Once the phase is `default` the strip is dollars only, so it keeps the USDC causes alone ([C8]). Empty: no strip. */
+export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], donations: HomeRecentDonations | null | undefined, dollarsOnly: boolean) {
+  return homeTickerCauses(causes).filter(cause => !dollarsOnly || cause.id.startsWith("v3-"))
+    .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2).map(donation => ({ cause, donation })));
+}
+
 /** Read `/api/public/cause-campaign-v2|v3/recent-donations` strictly: only the causes asked for, only valid donations.
  *  `key` is the namespace that answered; a page that names another deployment is refused. */
 export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey = "v2"): Map<string, HomePublicDonation[]> {

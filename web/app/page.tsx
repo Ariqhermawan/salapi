@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
-import { keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
+import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { requireWalletState } from "@/lib/wallet-state";
 import {
@@ -17,6 +17,8 @@ import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
+import { useNoSessionCookie } from "@/components/SessionCookieHint";
+import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 
@@ -51,7 +53,10 @@ function keptHandle(owner: string | null): string | null | undefined {
 
 function LiveHome() {
   const photo = useAccountPhoto();
-  const guest = photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
+  // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
+  // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
+  const guest = useNoSessionCookie() || photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
+  const dollarsOnly = useCatalogDollarsOnly();
   const [initialWallet] = useState(() => keptWallet(knownOwner()));
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(initialWallet?.wallet ?? null);
   // undefined: a signed-in account whose @username this device has not read yet (its greeting row waits, empty). On a
@@ -85,9 +90,13 @@ function LiveHome() {
   }, [initialWallet]);
 
   // The public sections this device last read (under ten minutes old) before the first paint, when this tab has none.
+  // On a page load whose copy draws the LIVE strip, the boot script held its row (lib/home-public-copy.ts) and noted its
+  // clock: the copy is read at that time, so the strip it held is drawn in it. The mark serves this first draw only.
   useLayoutEffect(() => {
     if (lastPublic.catalog && lastPublic.recent && lastPublic.vault) return;
-    const copy = readPublicCopy();
+    const root = document.documentElement, held = Number(root.dataset.homeLive);
+    root.removeAttribute("data-home-live");
+    const copy = readPublicCopy(held > 0 ? held : undefined);
     if (!lastPublic.catalog && copy.catalog) { lastPublic.catalog = copy.catalog.value; setCatalog(copy.catalog.value); }
     if (!lastPublic.recent && copy.recent) {
       lastPublic.recent = { ids: copy.recent.value.ids, donations: new Map(copy.recent.value.donations) };
@@ -208,6 +217,9 @@ function LiveHome() {
       .catch(() => { /* No strip. */ });
     return () => { request.abort(); };
   }, [tickerIds]);
+
+  // What the next page load draws from this device's copy (its LIVE strip, or none), for the boot script to hold.
+  useEffect(() => { keepLiveMark(dollarsOnly); }, [catalog, recent, dollarsOnly]);
 
   // Once Home has settled, the first tap on Activity, Send or Receive is warmed: their private reads run now, in the
   // background, as plain GETs (never the Server Action queue). A guest reads nothing.

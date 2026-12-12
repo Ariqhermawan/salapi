@@ -42,8 +42,10 @@ function subscribe(changed: () => void): () => void {
   return () => { window.removeEventListener(INSTALL_EVENT, changed); media?.removeEventListener?.("change", changed); };
 }
 
+/** The server's HTML (and a page load's hydration) draws the row: a stylesheet hides it in the installed app
+ *  (`display-mode: standalone`) before the first paint, so neither a browser tab nor the app moves once React knows. */
 export function useInstallState(): InstallState {
-  return useSyncExternalStore(subscribe, read, () => "hidden");
+  return useSyncExternalStore(subscribe, read, () => "help");
 }
 
 /** Opens the browser's dialog. "unavailable" means: show the steps instead. The event can be used once. */
