@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 6,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: on some older phones Home, Causes, Activity and Send could stay empty. They load again.",
+      ],
+      tl: [
+        "Naayos: sa ilang lumang phone, puwedeng manatiling walang laman ang Home, Causes, Aktibidad at Padala. Naglo-load na ulit ang mga ito.",
+      ],
+      id: [
+        "Diperbaiki: di beberapa ponsel lama, Beranda, Causes, Aktivitas, dan Kirim bisa tetap kosong. Sekarang sudah tampil lagi.",
+      ],
+      vi: [
+        "Đã sửa: trên một số điện thoại cũ, Trang chủ, Causes, Hoạt động và Gửi có thể trống. Giờ đã hiển thị lại.",
+      ],
+    },
+  },
+  {
     id: 4,
     date: "2026-12-12",
     items: {
