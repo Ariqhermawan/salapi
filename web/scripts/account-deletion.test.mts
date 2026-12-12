@@ -7,7 +7,7 @@ function deps(overrides: Partial<AccountDeletionDeps> = {}) {
   const base: AccountDeletionDeps = {
     launchedCauseCount: async () => 0,
     wallet: async () => ({ publicKey: "GWALLET", secret: "SSECRET" }),
-    usdcUnits: async () => 1_000_000_000n,
+    usdcUnits: async () => (calls.includes("sweep 1000000000") ? 0n : 1_000_000_000n),
     sweepToTreasury: async (_secret, units) => { calls.push(`sweep ${units}`); return true; },
     removeFiles: async () => { calls.push("files"); },
     deleteUser: async () => { calls.push("delete"); return true; },
@@ -34,6 +34,12 @@ test("a failed or unknown sweep keeps the account and its key", async () => {
   const unknown = deps({ usdcUnits: async () => { throw new Error("Horizon down"); } });
   assert.deepEqual(await deleteAccount("u1", unknown.deps), { ok: false, code: "sweep_failed" });
   assert.deepEqual(unknown.calls, []);
+});
+
+test("USDC that arrives during the sweep keeps the account, so a retry sweeps it too", async () => {
+  const { calls, deps: d } = deps({ usdcUnits: async () => 1_000_000_000n });
+  assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "sweep_failed" });
+  assert.deepEqual(calls, ["sweep 1000000000"]);
 });
 
 test("an empty wallet or no wallet skips the sweep", async () => {

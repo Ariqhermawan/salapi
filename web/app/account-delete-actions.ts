@@ -11,7 +11,8 @@ import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTrea
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
 import { deleteAccount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
-const LAUNCHED = ["submitted", "published"];
+// "prepared" too: its launch may already be on the network while the row waits for the receipt.
+const LAUNCHED = ["prepared", "submitted", "published"];
 // Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
 const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> => [
   [ACCOUNT_AVATAR_BUCKET, userId],

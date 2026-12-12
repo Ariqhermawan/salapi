@@ -45,7 +45,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Your session has ended. Sign in again to delete your account.",
       organizer: "You have launched a cause, so this account is deleted by request. Email hallo@salapi.app from the address you sign in with.",
-      sweep_failed: "Your Testnet USDC could not be returned yet, so nothing was deleted. Try again in a minute.",
+      sweep_failed: "Your Testnet USDC could not be returned yet, so nothing was deleted. Try again in a minute, or email hallo@salapi.app.",
       unavailable: "Your account could not be deleted right now. Try again later, or email hallo@salapi.app.",
     },
     done: "Your account was deleted.",
@@ -78,7 +78,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Tapos na ang session mo. Mag-sign in ulit para i-delete ang account mo.",
       organizer: "Naglunsad ka ng cause, kaya ide-delete ang account na ito kapag hiniling. Mag-email sa hallo@salapi.app mula sa address na ginagamit mo sa pag-sign in.",
-      sweep_failed: "Hindi pa maibalik ang Testnet USDC mo, kaya walang na-delete. Subukan ulit pagkalipas ng isang minuto.",
+      sweep_failed: "Hindi pa maibalik ang Testnet USDC mo, kaya walang na-delete. Subukan ulit pagkalipas ng isang minuto, o mag-email sa hallo@salapi.app.",
       unavailable: "Hindi ma-delete ang account mo ngayon. Subukan ulit mamaya, o mag-email sa hallo@salapi.app.",
     },
     done: "Na-delete na ang account mo.",
@@ -111,7 +111,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Sesimu sudah berakhir. Masuk lagi untuk menghapus akun.",
       organizer: "Kamu pernah meluncurkan galang dana, jadi akun ini dihapus lewat permintaan. Kirim email ke hallo@salapi.app dari alamat yang kamu pakai untuk masuk.",
-      sweep_failed: "USDC Testnet-mu belum bisa dikembalikan, jadi belum ada yang dihapus. Coba lagi sebentar lagi.",
+      sweep_failed: "USDC Testnet-mu belum bisa dikembalikan, jadi belum ada yang dihapus. Coba lagi sebentar lagi, atau kirim email ke hallo@salapi.app.",
       unavailable: "Akunmu belum bisa dihapus sekarang. Coba lagi nanti, atau kirim email ke hallo@salapi.app.",
     },
     done: "Akunmu sudah dihapus.",
@@ -144,7 +144,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Phiên đăng nhập đã hết. Hãy đăng nhập lại để xóa tài khoản.",
       organizer: "Bạn đã phát động một mục đích gây quỹ nên tài khoản này được xóa theo yêu cầu. Hãy gửi email đến hallo@salapi.app từ địa chỉ bạn dùng để đăng nhập.",
-      sweep_failed: "Chưa thể trả lại USDC Testnet của bạn nên chưa có gì bị xóa. Hãy thử lại sau một phút.",
+      sweep_failed: "Chưa thể trả lại USDC Testnet của bạn nên chưa có gì bị xóa. Hãy thử lại sau một phút hoặc gửi email đến hallo@salapi.app.",
       unavailable: "Hiện chưa thể xóa tài khoản của bạn. Hãy thử lại sau hoặc gửi email đến hallo@salapi.app.",
     },
     done: "Tài khoản của bạn đã được xóa.",

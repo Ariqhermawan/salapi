@@ -31,6 +31,11 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
     // Never erase a key while its USDC is still in the wallet: a failed or unconfirmed sweep stops here, and a retry
     // reads the balance again, so a sweep that did land is never sent twice.
     if (units > 0n && !await deps.sweepToTreasury(wallet.secret, units)) return { ok: false, code: "sweep_failed" };
+    // USDC that landed while the sweep ran (a sign-up grant, a Send) would be stranded once the key is gone.
+    if (units > 0n) {
+      try { if (await deps.usdcUnits(wallet.publicKey) > 0n) return { ok: false, code: "sweep_failed" }; }
+      catch { return { ok: false, code: "sweep_failed" }; }
+    }
   }
   await deps.removeFiles(userId);
   return await deps.deleteUser(userId) ? { ok: true } : { ok: false, code: "unavailable" };
