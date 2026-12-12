@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 13,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: in Dark, the Back button on the donation screens stayed a bright white circle. It now matches the dark look like every other Back button.",
+      ],
+      tl: [
+        "Naayos: sa Dark, nanatiling maliwanag na puting bilog ang button na Bumalik sa mga screen ng donasyon. Madilim na ito ngayon, gaya ng lahat ng ibang button na Bumalik.",
+      ],
+      id: [
+        "Diperbaiki: di tema Gelap, tombol Kembali di layar donasi masih berupa lingkaran putih terang. Sekarang tampilannya gelap, sama seperti tombol Kembali lainnya.",
+      ],
+      vi: [
+        "Đã sửa: ở chế độ Tối, nút Quay lại trên các màn hình quyên góp vẫn là một vòng tròn trắng sáng. Giờ nút đã hợp với giao diện tối như mọi nút Quay lại khác.",
+      ],
+    },
+  },
+  {
     id: 12,
     date: "2026-12-12",
     items: {
