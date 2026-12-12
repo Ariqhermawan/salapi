@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 9,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: on some phones the donation review and the thank-you screen scrolled a little. Both now fit your phone without scrolling.",
+      ],
+      tl: [
+        "Naayos: sa ilang phone, medyo nag-i-scroll ang review ng donation at ang screen ng pasasalamat. Kasya na ang dalawa sa phone mo nang hindi nag-i-scroll.",
+      ],
+      id: [
+        "Diperbaiki: di beberapa ponsel, layar cek donasi dan layar terima kasih masih bisa di-scroll sedikit. Kini keduanya pas di ponselmu tanpa perlu scroll.",
+      ],
+      vi: [
+        "Đã sửa: trên một số điện thoại, màn hình xem lại quyên góp và màn hình cảm ơn bị cuộn một chút. Giờ cả hai vừa khít điện thoại của bạn, không cần cuộn.",
+      ],
+    },
+  },
+  {
     id: 8,
     date: "2026-12-12",
     items: {

@@ -183,8 +183,10 @@
 .giftFoot i > img { position: absolute; top: 50%; left: 50%; width: 42px; height: 28px; max-width: none; translate: -50% -50%; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3)); }
 .giftFoot > div + div b { white-space: normal; }
 /* Sharing with many people (a Gemini doodle, light and dark art), wide and low, centred in the room left. */
-.successDoodle { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; width: 100%; min-height: 112px; pointer-events: none; }
-.successDoodle > img { display: block; width: min(200px, 60%); height: auto; opacity: 0.32; }
+/* The doodle gives way (data-give, app/globals.css): it takes the room the card and the link leave, so a short phone
+   shrinks it, down to nothing, before anything else. The drawing sits in the middle of that room, whole at any height. */
+.successDoodle { position: relative; width: 100%; pointer-events: none; }
+.successDoodle > img { position: absolute; inset: 0; width: min(200px, 60%); height: auto; max-height: 100%; margin: auto; object-fit: contain; opacity: 0.32; }
 .successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
 :global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
 /* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */
@@ -203,7 +205,7 @@
 /* The amount step is one page (data-one-page, app/globals.css): it keeps its bar’s room only, as Review does, and on a
    short phone (Android Chrome at 360x640) its gaps give way. */
 .screen[data-one-page] { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-@media (max-height: 700px) { .screen[data-one-page] { gap: 8px; } }
+@media (max-height: 700px) { .screen[data-one-page]:not(.review) { gap: 8px; } }
 .review .total { padding: 0; }
 .review .groupLabel { margin: 12px 4px 6px; }
 .review .escrowNote { margin: 8px 4px 0; }
@@ -224,3 +226,53 @@
 :global([data-theme="dark"]) .verified { background-color: var(--sl-success-tint); }
 :global([data-theme="dark"]) .row > button { color: var(--sl-sub); }
 :global([data-theme="dark"]) .sheetHandle { background-color: var(--sl-surface-alt); }
+
+/* Review and Thank you are one page (data-one-page, owner decision 12 Dec 2026, docs/product/plan-v42.md): they never
+   scroll on a phone. The source draws them for a 390x844 frame; a phone with its browser bars shows less (an Android
+   Chrome at 412x780 scrolled Review by 39 px), so each shorter tier takes back first the spacing, then the size of the
+   display figures, then a little of the type, and never a line of content. The Thank you doodle gives way first
+   (data-give). Tagalog, the longest language, sets each tier's size; the computer's handset (790 px under its status bar)
+   takes the first two tiers, as Receive does. */
+@media (max-height: 880px) and (max-width: 639px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+  .review .header { margin-bottom: 4px; }
+  .review .groupLabel { margin: 8px 4px 4px; }
+  .review .row { min-height: 56px; padding-block: 8px; }
+}
+@media (max-height: 800px) and (max-width: 639px), (max-height: 800px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+  .screen.review { padding-top: 4px; }
+  .review .total strong { font-size: 34px; line-height: 40px; }
+  .review .total span { line-height: 20px; }
+  .review .groupLabel { margin: 4px 4px 2px; line-height: 20px; }
+  .review .row { min-height: 0; padding-block: 6px; }
+  .review .breakdown + .breakdown, .review .causeReceives, .review .showName { margin-top: 6px; }
+  .review .showName { padding: 8px 12px; }
+  .review .escrowNote { margin-top: 6px; }
+}
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
+  .review .header { margin-bottom: 2px; }
+  .review .header h1 { font-size: 20px; line-height: 28px; }
+  .review .total strong { font-size: 28px; line-height: 32px; }
+  .review .total span { font-size: 14px; line-height: 18px; }
+  .review .groupLabel { margin: 2px 4px; font-size: 14px; line-height: 18px; }
+  .review .row { padding-block: 4px; }
+  .review .rowIcon, .review .person { width: 32px; height: 32px; }
+  /* The organizer's photo draws its own 40 px box inline (AccountAvatar); it follows the row's 32 px circle. */
+  .review .person [data-account-avatar], .review .person [data-account-avatar] > * { width: 32px !important; height: 32px !important; }
+  .review .rowMain strong, .review .value, .review .showName strong { font-size: 15px; line-height: 20px; }
+  .review .rowMain small, .review .showName small { font-size: 13px; line-height: 16px; }
+  .review .value small { font-size: 11px; line-height: 14px; }
+  .review .causeReceives .rowMain strong, .review .causeReceives .value { font-size: 17px; line-height: 22px; }
+  .review .breakdown + .breakdown, .review .causeReceives, .review .showName { margin-top: 4px; }
+  .review .showName { padding: 5px 12px; }
+  .review .escrowNote { margin-top: 4px; font-size: 13px; line-height: 16px; }
+  .successScreen { padding-top: 4px; }
+  .successScreen > .success { padding-top: 8px; }
+  .badge { width: 56px; height: 56px; margin-bottom: 8px; }
+  .success h2 { font-size: 22px; line-height: 28px; }
+  .success > p { margin-top: 4px; font-size: 15px; line-height: 22px; }
+  .gift { margin-top: 12px; }
+  .giftPhoto { height: 112px; }
+  .giftBody > .giftAmount { font-size: 28px; line-height: 36px; }
+  .giftBody > .giftTitle { font-size: 18px; line-height: 22px; }
+  .giftFoot { margin-top: 8px; padding-top: 8px; }
+}
