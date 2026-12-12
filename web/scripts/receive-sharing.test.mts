@@ -144,7 +144,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
       if (name === "@/lib/i18n/wallet-parity") return { walletCopy, walletMessage };
       if (name === "@/components/wallet/WalletKit") return {
         walletStyles: new Proxy({}, { get: (_target, key) => String(key) }),
-        WalletHeader: (props: { title: string; backLabel: string }) => React.createElement("header", {}, React.createElement("button", { "aria-label": props.backLabel }), React.createElement("h1", {}, props.title)),
+        WalletHeader: (props: { title: string; backLabel: string; right?: React.ReactNode }) => React.createElement("header", {}, React.createElement("button", { "aria-label": props.backLabel }), React.createElement("h1", {}, props.title), props.right),
         Card: (props: { children: React.ReactNode }) => React.createElement("div", {}, props.children),
         CtaBar: (props: { children: React.ReactNode }) => React.createElement("div", { "data-cta": "" }, props.children),
         Doodle: () => null,
@@ -168,7 +168,8 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
   function nodes(node: React.ReactNode): React.ReactElement<Record<string, unknown>>[] {
     if (Array.isArray(node)) return node.flatMap(nodes);
     if (!React.isValidElement<Record<string, unknown>>(node)) return [];
-    return [node, ...nodes(node.props.children as React.ReactNode)];
+    // A header's right slot (Receive's "?") is a prop, not a child.
+    return [node, ...nodes(node.props.children as React.ReactNode), ...nodes(node.props.right as React.ReactNode)];
   }
   function text(node: React.ReactNode): string {
     if (typeof node === "string" || typeof node === "number") return String(node);
@@ -178,7 +179,8 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
   function button(label: string) { return nodes(render()).find(node => node.props.children === label && typeof node.props.onClick === "function"); }
   function shareButton() { const button = nodes(render()).find(node => node.props.onClick && text(node.props.children as React.ReactNode) === walletCopy(locale)("Share")); assert.ok(button); return button; }
   async function openGuidance() {
-    const button = nodes(render()).find(node => node.type === "button" && text(node.props.children as React.ReactNode) === usdcDepositCopy(locale).stepsTitle);
+    // Receive C4: the header's (?) opens "Before you send".
+    const button = nodes(render()).find(node => node.type === "button" && node.props["aria-label"] === usdcDepositCopy(locale).stepsTitle);
     assert.ok(button, "verified Receive screen should offer the safety guidance sheet");
     (button.props.onClick as () => void)();
     return render();
@@ -189,7 +191,7 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
     await (button.props.onClick as () => Promise<void>)();
   }
   function selectMemo() {
-    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === usdcDepositCopy(locale).memo);
+    const tab = nodes(render()).find(node => node.props.role === "tab" && node.props.children === usdcDepositCopy(locale).memoTab);
     assert.ok(tab, "Receive screen should expose the memo code tab");
     (tab.props.onClick as () => void)();
     return render();
@@ -247,16 +249,19 @@ test("USDC payment QR binds only Circle-issued Testnet USDC and a verified desti
 });
 
 for (const locale of LOCALES) {
-  test(`${locale}: the plain-address QR, @username and full lower-case address use the verified wallet identity`, async () => {
+  test(`${locale}: the plain-address QR, @username and full address use the verified wallet identity`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h); const html = h.html();
     // Receive49.tsx 73: the code holds the address itself, so native XLM and USDC senders scan the same code.
     assert.ok(html.includes(`data-qr-value="${address}"`));
     assert.doesNotMatch(html, /web\+stellar:pay/);
     assert.ok(html.includes("@fixture_user"));
-    assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
-    assert.ok(html.includes(address.toLowerCase().slice(28)));
+    // Receive C4: the address as it is, in two lines of 28, under a caption that names USDC and Stellar (owner: USDC only).
+    assert.ok(html.includes(`>${address.slice(0, 28)}<`));
+    assert.ok(html.includes(`>${address.slice(28)}<`));
+    assert.ok(html.includes(usdcDepositCopy(locale).addressCaption));
     assert.ok(html.includes(walletCopy(locale)("Send only XLM or USDC on Stellar Testnet to this address.")));
-    assert.ok(html.includes(moneyCopy(locale)("Testnet only · no real money")));
+    assert.ok(html.includes(usdcDepositCopy(locale).deposit));
+    for (const line of [usdcDepositCopy(locale).testnetPill, usdcDepositCopy(locale).fromWallet, usdcDepositCopy(locale).warnBody, usdcDepositCopy(locale).onSalapi]) assert.ok(html.includes(line), line);
     assert.doesNotMatch(html, /private@example|peso/i); await h.copyMainAddress();
     assert.deepEqual(h.calls.copies, [address]); assert.deepEqual(h.calls.shares, []); h.cleanup();
   });
@@ -278,7 +283,7 @@ for (const locale of LOCALES) {
   test(`${locale}: an unreadable username still shares the verified address by poster and copy`, async () => {
     const h = setup({ locale, share: async () => {} }); await ready(h, account(null, ownerId, address, true)); const html = h.html();
     assert.deepEqual(h.calls.navigations, []);
-    assert.ok(html.includes(address.toLowerCase().slice(0, 28))); assert.ok(html.includes(receiveCopy(locale).addressHint));
+    assert.ok(html.includes(`>${address.slice(0, 28)}<`)); assert.ok(html.includes(receiveCopy(locale).addressHint));
     assert.ok(html.includes(`data-qr-value="${address}"`));
     assert.doesNotMatch(html, /send\?to=|salapi\.app\/[A-Z2-7]{56}/); await h.share();
     const posterHtml = h.html();
@@ -297,15 +302,28 @@ test("address copy shows its copied state for a named and an unnamed wallet", as
     assert.ok(h.html().includes("Copied")); h.cleanup();
   }
 });
-test("address copy uses the exact verified wallet key; the absent memo never gets a fake QR or copy value", async () => {
+test("address copy uses the exact verified wallet key; the Memo tab offers the @username as an optional memo", async () => {
   const h = setup(); await ready(h);
   assert.equal(h.selectedTab(usdcDepositCopy("en").addressTab), true);
   await h.copyMainAddress();
   assert.deepEqual(h.calls.copies, [address]);
   h.selectMemo();
   const html = h.html();
-  assert.equal(h.selectedTab(usdcDepositCopy("en").memo), true);
-  assert.ok(html.includes(usdcDepositCopy("en").memoValue));
+  assert.equal(h.selectedTab(usdcDepositCopy("en").memoTab), true);
+  // The memo's QR and copy hold the username only, never the address.
+  assert.ok(html.includes('data-qr-value="fixture_user"'));
+  assert.ok(!html.includes(`data-qr-value="${address}"`));
+  assert.ok(html.includes(usdcDepositCopy("en").memoCaption));
+  const copyMemo = h.nodes(h.render()).find(node => node.type === "button" && node.props["aria-label"] === "Copy memo");
+  assert.ok(copyMemo); await (copyMemo.props.onClick as () => Promise<void>)();
+  assert.deepEqual(h.calls.copies, [address, "fixture_user"]);
+  h.cleanup();
+});
+test("a wallet without a readable username gets no fake memo QR or copy value", async () => {
+  const h = setup(); await ready(h, account(null, ownerId, address, true));
+  h.selectMemo();
+  const html = h.html();
+  assert.ok(html.includes(usdcDepositCopy("en").memoHint));
   assert.doesNotMatch(html, /data-qr-value/);
   assert.doesNotMatch(html, /aria-label="Copy memo"/);
   h.cleanup();
@@ -313,9 +331,9 @@ test("address copy uses the exact verified wallet key; the absent memo never get
 test("the Receive code tabs follow keyboard arrow and Home navigation", async () => {
   const h = setup(); await ready(h);
   h.pressTabKey(usdcDepositCopy("en").addressTab, "ArrowRight");
-  assert.equal(h.selectedTab(usdcDepositCopy("en").memo), true);
+  assert.equal(h.selectedTab(usdcDepositCopy("en").memoTab), true);
   assert.deepEqual(h.calls.focuses, ["receive-tab-memo"]);
-  h.pressTabKey(usdcDepositCopy("en").memo, "Home");
+  h.pressTabKey(usdcDepositCopy("en").memoTab, "Home");
   assert.equal(h.selectedTab(usdcDepositCopy("en").addressTab), true);
   assert.deepEqual(h.calls.focuses, ["receive-tab-memo", "receive-tab-address"]);
   h.cleanup();
@@ -420,7 +438,7 @@ for (const locale of LOCALES) test(`${locale}: a saved wallet Horizon has not ac
   const h = setup({ locale, share: async () => {}, usdcState: { ok: false, code: "wallet-not-ready", error: "Your Testnet wallet is not active yet." } });
   await ready(h); const html = h.html(); const w = walletCopy(locale);
   assert.ok(html.includes(`data-qr-value="${address}"`));
-  assert.ok(html.includes(address.toLowerCase().slice(0, 28)));
+  assert.ok(html.includes(`>${address.slice(0, 28)}<`));
   assert.ok(html.includes(w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")));
   assert.match(html, /href="\/wallet\/setup\?next=%2Freceive"/);
   assert.ok(html.includes(w("Finish wallet setup")));

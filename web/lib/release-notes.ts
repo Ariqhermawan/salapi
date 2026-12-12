@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 8,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "New Receive: one blue card shows your USDC wallet address on Stellar in full, with its QR, a copy button and an optional memo, plus three steps for sending from another wallet. The page no longer scrolls a little on some phones.",
+      ],
+      tl: [
+        "Bagong Receive: isang asul na card ang nagpapakita ng buong USDC wallet address mo sa Stellar, kasama ang QR, copy button at optional na memo, at tatlong hakbang para mag-send mula sa ibang wallet. Hindi na bahagyang nag-i-scroll ang page sa ilang phone.",
+      ],
+      id: [
+        "Terima versi baru: satu kartu biru menampilkan alamat wallet USDC kamu di Stellar secara lengkap, dengan QR, tombol salin, dan memo opsional, plus tiga langkah kirim dari wallet lain. Halamannya tidak lagi bisa digeser sedikit di beberapa ponsel.",
+      ],
+      vi: [
+        "Nhận tiền kiểu mới: một thẻ xanh hiện đầy đủ địa chỉ ví USDC của bạn trên Stellar, kèm mã QR, nút sao chép và memo tùy chọn, cùng ba bước gửi từ ví khác. Trang không còn bị cuộn nhẹ trên một số điện thoại.",
+      ],
+    },
+  },
+  {
     id: 7,
     date: "2026-12-12",
     items: {
