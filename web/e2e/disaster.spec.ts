@@ -43,7 +43,7 @@ type EventFixture = { id: string; ledger: number; hash: string; link: string; ac
   recipients?: { wallet: string; amount: string }[] };
 type DisasterFixture = { id: string; title: string; summary: string; story: string; location: string;
   coverSrc: string; media: Array<{ url: string; cover: boolean }>; goal: string; raised: string; createdAt: string; state: string;
-  fundingDeadline?: string; organizer?: string | null };
+  fundingDeadline?: string; organizer?: string | null; donors?: number | null };
 type FeaturedFixture = { ok: true; featured: DisasterFixture | null; disasters?: DisasterFixture[] } | { ok: false; error: string };
 
 async function fixture(page: Page, options: { viewer?: string; unavailable?: boolean; proposals?: Proposal[];
@@ -99,17 +99,17 @@ test.describe("verified disaster response card", () => {
 
   test("row H: Vault shows the first running disaster, Disasters lists each, Progress shows its partners, no preview facts", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const cause = (id: string, title: string, organizer: string | null): DisasterFixture => ({
+    const cause = (id: string, title: string, organizer: string | null, donors: number): DisasterFixture => ({
       id, title, summary: "Verified campaign summary", story: "Verified campaign story",
       location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
       media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }],
       goal: "100000000", raised: "25000000", createdAt: "1796066755", state: "Funding",
-      fundingDeadline: "1797854400", organizer, // 21 Dec 2026, 12:00 UTC
+      fundingDeadline: "1797854400", organizer, donors, // 21 Dec 2026, 12:00 UTC
     });
-    const first = cause("42", "Cebu flood shelters", "mei_tan");
+    const first = cause("42", "Cebu flood shelters", "mei_tan", 12);
     const writes = await fixture(page, {
       funded: true,
-      featured: { ok: true, featured: first, disasters: [first, cause("41", "Leyte landslide kitchen", null)] },
+      featured: { ok: true, featured: first, disasters: [first, cause("41", "Leyte landslide kitchen", null, 1)] },
       assignment: { first: recipient, second: secondRecipient, first_accepted: true, second_accepted: false },
     });
     const now = page.getByRole("region", { name: "Happening now · 2" });
@@ -121,9 +121,13 @@ test.describe("verified disaster response card", () => {
     await expect(card).toContainText("Closes 21 Dec");
     // Browse card, two XLM decimals. Row H: no goal, no progress bar, no gallery.
     await expect(card.getByText("2.50 XLM raised", { exact: true })).toBeVisible();
+    await expect(card.getByText("12 donors", { exact: true })).toBeVisible();
     await expect(card).not.toContainText("raised of");
     await expect(card.getByRole("progressbar")).toHaveCount(0);
     await expect(now.getByRole("link", { name: /Leyte landslide kitchen/ })).toHaveCount(0);
+    // Board H1 (owner, 13 Dec 2026): the Vault tab is one screen at 390 x 844, pool and running disaster together.
+    await expect(page.getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
+    await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight)).toBeLessThanOrEqual(0);
     if (process.env.DISASTER_QA_SCREENSHOTS) {
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/vault-featured-response-390x844.png` });
     }
@@ -136,14 +140,20 @@ test.describe("verified disaster response card", () => {
     const second = list.getByRole("link", { name: /Leyte landslide kitchen/ });
     await expect(second).toHaveAttribute("href", "/cause/v2-41");
     await expect(second).not.toContainText("By ");
+    await expect(second.getByText("1 donor", { exact: true })).toBeVisible();
 
     await page.getByRole("tab", { name: "Progress", exact: true }).click();
     const progress = page.getByRole("tabpanel", { name: "Progress", exact: true });
     await expect(progress.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
-    await expect(progress.getByText("When the Salapi team pays out, its share of the vault goes to two aid groups. The transfer proof will show here.")).toHaveCount(2);
+    await expect(progress.getByText("Two aid groups get 20% of the vault for this disaster. The transfer proof shows here.")).toHaveCount(2);
+    await expect(progress.getByText("After 21 Dec", { exact: true })).toHaveCount(2);
     await expect(progress.getByRole("region", { name: "Assigned disaster response partners" }).first().getByText("Accepted")).toBeVisible();
     await expect(progress.getByRole("heading", { name: "Updates from aid groups", exact: true })).toBeVisible();
     await expect(progress.getByText(/^No updates yet\./)).toBeVisible();
+    // Board H3 (owner, 13 Dec 2026): for a viewer who is not a guardian, Progress is one screen too.
+    await expect(progress.getByRole("heading", { name: "How the vault pays out" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "All NGOs" })).toHaveCount(0);
+    await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight)).toBeLessThanOrEqual(0);
     expect(writes).toHaveLength(0);
   });
 });
@@ -156,7 +166,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
 
   test("anonymous viewers see no ops field or guardian controls", async ({ page }) => {
     await fixture(page, {}, "/vault?tab=progress");
-    await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
     await expect(page.locator("#disaster-reference-v4")).toHaveCount(0);
     await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
     await page.getByRole("tab", { name: "Vault", exact: true }).click();
@@ -254,12 +264,14 @@ test.describe("v4 local UI and HTTP authorization", () => {
           await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-${viewport.width}-${tab.toLowerCase()}-tab.png` });
         }
         const geometry = await page.locator("#app-content").evaluate(main => {
-          const footer = main.querySelector("footer")!;
+          // The Vault tab draws no credit footer (board H1): it is one screen.
+          const footer = main.querySelector("footer");
           const rect = main.getBoundingClientRect();
-          const footerBottom = footer.getBoundingClientRect().bottom - rect.top + main.scrollTop;
+          const footerBottom = footer ? footer.getBoundingClientRect().bottom - rect.top + main.scrollTop : main.scrollHeight;
           return { trailing: main.scrollHeight - footerBottom, scrolling: main.scrollHeight > main.clientHeight,
             horizontal: main.scrollWidth - main.clientWidth };
         });
+        if (tab === "Vault" && viewport.width >= 390) expect(geometry.scrolling).toBe(false);
         if (geometry.scrolling) expect(geometry.trailing).toBeLessThanOrEqual(viewport.width >= 1024 ? 132 : 112);
         expect(geometry.horizontal).toBeLessThanOrEqual(1);
       }
@@ -453,17 +465,20 @@ test.describe("v4 local UI and HTTP authorization", () => {
     const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
     await expect(page.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(panel.getByRole("tab")).toHaveCount(0);
-    await expect(panel.getByRole("heading", { name: "Contributions", exact: true })).toBeVisible();
-    await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
-    await expect(panel.getByText("Given straight to the vault", { exact: true })).toBeVisible();
+    // Board H4: the gifts' count, "Latest gifts", and each row's day and time.
+    await expect(panel.getByText("1 gift so far", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Direct gifts and 1% Cause v2 fees", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Latest gifts", exact: true })).toBeVisible();
+    await expect(panel.getByText("Newest first", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("link", { name: /Contribution from/ })).toContainText(/2[67] Nov, \d{2}:\d{2}/);
     await page.getByRole("tab", { name: "Vault", exact: true }).click();
     const vault = page.getByRole("tabpanel", { name: "Vault", exact: true });
     await expect(vault.locator('[class*="vaultBanknote"]')).toHaveCount(16);
     const animation = await vault.locator('[class*="vaultBanknote"]').first().evaluate(element => getComputedStyle(element).animationName);
     expect(animation).not.toBe("none");
     await page.getByRole("tab", { name: "Progress", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Test payouts" }).getByText("No payouts yet", { exact: true })).toBeVisible();
-    await expect(page.getByText("Given straight to the vault", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Money sent" }).getByText("No payouts yet", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 gift so far", { exact: true })).toHaveCount(0);
     await expect(writes).toEqual([]);
   });
 
@@ -476,7 +491,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
     const row = panel.getByRole("link", { name: /Cause v2 #42/ });
     await expect(row).toHaveAttribute("href", "/cause/v2-42");
-    await expect(row).toContainText("1% fee · Stage 2 released to the Vault");
+    await expect(row).toContainText(/2[67] Nov, \d{2}:\d{2} · 1% cause fee/);
     await expect(row).toContainText("+0.01 XLM");
   });
 
@@ -516,16 +531,20 @@ test("v4 tabs separate contributions (Activity) from pair payouts (Progress)", a
   const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });
   // List rows read like money: two decimals, the exact figure only on hover and Stellar Expert.
   await expect(activity.getByRole("link", { name: /Contribution from/ })).toContainText("+1.00 XLM");
-  await expect(activity.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toHaveCount(0);
+  await expect(activity.getByText(/Test payout/)).toHaveCount(0);
   await expect(activity.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Progress", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?tab=progress$/);
   const progress = page.getByRole("tabpanel", { name: "Progress", exact: true });
-  await expect(progress.getByLabel(/Test payout\. Two test wallets, not aid groups/)).toContainText("−0.89 XLM");
-  await expect(progress.getByLabel(/Test payout\. Two test wallets, not aid groups/)).not.toContainText("0.8923077");
-  await expect(progress.getByRole("link", { name: /^Test wallet 1 · / })).toHaveAttribute("href", `/ngo/${recipient}`);
-  await expect(progress.getByRole("link", { name: /^Test wallet 1 · / })).toContainText("0.45 XLM");
+  // Board H3: one row in the Money sent card, its proof on Stellar; never a test wallet shown as a partner.
+  const payout = progress.getByRole("region", { name: "Money sent" }).getByRole("listitem").filter({ hasText: /Test payout · 2[67] Nov/ });
+  await expect(payout).toContainText("0.89 XLM");
+  await expect(payout).not.toContainText("−");
+  await expect(payout).not.toContainText("0.8923077");
+  await expect(payout).toContainText("To 2 test wallets, not aid groups.");
+  await expect(payout.getByRole("link", { name: "See it on Stellar", exact: true })).toHaveAttribute("href", "https://stellar.expert/explorer/testnet/tx/" + "b".repeat(64));
+  await expect(progress.getByRole("link", { name: /Test wallet/ })).toHaveCount(0);
   await expect(progress.getByRole("link", { name: /Contribution/ })).toHaveCount(0);
   await expect(progress.getByRole("link", { name: /Approval/ })).toHaveCount(0);
 
@@ -536,9 +555,9 @@ test("v4 tabs separate contributions (Activity) from pair payouts (Progress)", a
 test("v4 public UI reads the expected live Testnet deployment (opt-in, no mocks)", async ({ page }) => {
   const expected = process.env.DISASTER_V4_E2E_CONTRACT;
   test.skip(!expected, "Set DISASTER_V4_E2E_CONTRACT to require real Testnet configuration and reads");
-  // Row H: a guest sees the payout rules on Progress (guardian controls only show to guardians) and the records on Activity.
+  // Row H: a guest sees Money sent on Progress (guardian controls only show to guardians) and the records on Activity.
   await page.goto("/vault?tab=progress");
-  await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   const activity = page.getByRole("tabpanel", { name: "Activity", exact: true });

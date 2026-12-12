@@ -22,55 +22,30 @@
 .raised { margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .viewCause { margin-top: 12px; }
 
-/* Assigned partners (.vault-partners, .vault-partner-cols). */
-.partners { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
-.partners h3 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
-.partners > p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.partnerCols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.partnerCol { display: flex; min-width: 0; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: var(--sl-well); box-shadow: inset 0 0 0 1px var(--sl-line); color: var(--sl-ink); text-decoration: none; transition: transform 150ms ease-out; }
-.partnerCol:active { transform: scale(0.98); }
-.partnerColTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.partnerColTop > svg { flex: none; color: var(--sl-sub); }
-.partnerMark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 16px; font-weight: 600; }
-.partnerCol strong { display: -webkit-box; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.partnerCol small { overflow: hidden; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.partnerCol b { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--sl-warning); }
+/* Assigned partners, under a disaster's Money sent row: one compact line per wallet so Progress stays one screen
+   (board H3, owner 13 Dec 2026). */
+.partners { display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sl-line); }
+.partners h3 { margin: 0; color: var(--sl-sub); font-size: 13px; font-weight: 600; line-height: 18px; }
+.partners > p { margin: 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.partnerCols { display: grid; }
+.partnerCol { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 8px; color: var(--sl-ink); text-decoration: none; transition: opacity 150ms ease-out; }
+.partnerCol:active { opacity: 0.7; }
+/* The mark leads the line and the chevron ends it. */
+.partnerColTop { display: contents; }
+.partnerColTop > svg { flex: none; order: 9; color: var(--sl-sub); }
+.partnerMark { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 8px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 12px; font-weight: 600; }
+.partnerCol strong { flex: none; font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.partnerCol small { flex: 1; min-width: 0; overflow: hidden; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.partnerCol b { flex: none; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--sl-warning); }
 .partnerCol b[data-accepted="true"] { color: color-mix(in srgb, var(--sl-success) 62%, var(--sl-ink)); }
 @media (prefers-reduced-motion: reduce) { .partnerCol, .live > span { transition: none; animation: none; } }
 
-/* "How the vault pays out" card. */
-.payCard { margin-top: 12px; padding: 16px 20px 4px; }
-.payCard > h2 { margin: 0; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
-.payCard > p { margin: 4px 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
-.payRows { display: grid; }
-.payRows > div { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--sl-line); }
-.payRows span { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.payRows strong { display: grid; justify-items: end; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-.payRows small { color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; }
-
-/* Shared pool card info button (.dr-info). */
-.info { display: grid; width: 24px; height: 24px; margin: -4px; padding: 4px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--sl-sub); cursor: pointer; transition: transform 150ms ease-out; }
-.info { position: relative; }
-.info::after { content: ""; position: absolute; inset: -10px; }
-.info:active { transform: scale(0.96); }
-.poolCaption { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.poolCaption { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .poolStack { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
 .poolStack > :is(a, button) { margin-top: 0 !important; }
 .loadingLine { display: block; width: 140px; height: 32px; margin: 4px auto 0; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .loadingLine { animation: none; } }
 
-/* Payout recipient links inside a pair payout row. */
-.payoutPartner { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--sl-ink); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; text-decoration: none; transition: opacity 150ms ease-out; }
-.payoutPartner:active { opacity: 0.7; }
-.payoutPartner > em { flex: none; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--sl-primary) 12%, transparent); color: var(--sl-primary); font: 500 11px/16px var(--font-geist-sans), system-ui, sans-serif; font-style: normal; }
-.payoutPartner > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.payoutRow { display: grid; gap: 6px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--sl-primary) 22%, transparent); }
-.payoutHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.payoutHead > span { display: grid; min-width: 0; }
-.payoutHead strong { overflow: hidden; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; text-overflow: ellipsis; white-space: nowrap; }
-.payoutHead b { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; font-variant-numeric: tabular-nums; }
-.payoutHead small { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; }
-.payoutAmount { flex: none; justify-items: end; text-align: right; }
 /* A list row's market estimate under its XLM figure ("≈ $0.24"), only when a fresh quote exists. */
 .rowEstimate { display: block; color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; text-align: right; white-space: nowrap; }
 
@@ -85,73 +60,108 @@
   .partnerCol:hover { background: color-mix(in srgb, var(--sl-ink) 4%, var(--sl-well)); }
   .payoutPartner:hover > span { text-decoration: underline; }
 }
-.valueLoading { display: inline-flex; justify-content: flex-end; }
 
 /* Row H (owner, 12 Dec 2026): four tabs, the pool card side by side, disaster cards, Progress and Activity. Colours are
    theme tokens only, so Light and Dark both draw from DESIGN.md. */
 .fourTabs button { min-width: 0; padding: 0 2px; font-size: 15px; }
 
-/* Vault tab: the piggy left, the balance right, three rules under a hairline. */
+/* Vault tab (board H1): one card whose warm light runs its whole width, the piggy standing free on it at the left (no
+   box of its own), the balance right, three short rules under a hairline. */
 .bankCard .bankTop { display: flex; align-items: center; gap: 4px; padding: 12px 14px 12px 2px; }
-.bankCard .bankTop > :first-child { flex: none; width: 40%; max-width: 168px; }
-.bankCard .bankTop > :last-child { flex: 1; min-width: 0; padding: 0; }
+.bankCard .bankTop > :first-child { flex: none; width: 140px; height: 120px; aspect-ratio: auto; }
+.bankCard .bankTop > :first-child > img { height: 100%; aspect-ratio: auto; }
+.bankCard .bankTop > :last-child { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; padding: 0; }
 .bankCard .bankTop > :last-child > p { margin-top: 0; }
+/* ponytail: one size for the figure; a pool past ~$99,999.99 would need a smaller step at 390 px. */
+.bankCard .bankTop .bankAmount { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; font-size: 32px; font-weight: 700; line-height: 40px; letter-spacing: -0.02em; white-space: nowrap; }
+.bankCard .bankTop .bankSub { margin: 0; font-size: 13px; line-height: 18px; }
 .bankCard .bankButton { width: 100%; height: 42px; min-height: 42px; margin-top: 10px; }
-.usdcMark { display: inline-block; width: 24px; height: 24px; margin-right: 6px; vertical-align: -3px; }
+.usdcMark { display: block; width: 26px; height: 26px; flex: none; }
 .bankCard .bankEmpty { margin: 0; padding: 0 14px 14px; }
 .bankCard .bankEmpty p { margin: 0 0 6px; font-size: 14px; line-height: 20px; }
-.facts { display: grid; gap: 8px; margin: 0; padding: 12px 14px 14px; border-top: 1px solid var(--sl-line); list-style: none; }
-.facts li { display: flex; align-items: flex-start; gap: 10px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -0.006em; text-align: left; }
+.facts { display: grid; gap: 6px; margin: 0; padding: 12px 14px; border-top: 1px solid var(--sl-line); list-style: none; }
+.facts li { display: flex; align-items: flex-start; gap: 10px; color: color-mix(in srgb, var(--sl-ink) 50%, var(--sl-sub)); font-size: 13px; line-height: 18px; letter-spacing: -0.006em; text-align: left; }
 .facts svg { flex: none; margin-top: 1px; }
 .facts li:nth-child(1) svg { color: var(--sl-away); }
 .facts li:nth-child(2) svg { color: var(--sl-primary); }
 .facts li:nth-child(3) svg { color: var(--sl-success); }
 
-/* "Happening now" and the Disasters tab: a short cover over the cause's own facts. */
-.now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 16px; }
-.now > h2 { display: flex; align-items: center; gap: 8px; margin: 0 4px; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
-.now > h2 > span { width: 8px; height: 8px; border-radius: 50%; background: var(--sl-danger); animation: vault-pulse 1.6s ease-in-out infinite; }
-.dCard { display: block; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: transform 150ms ease-out; }
+/* "Happening now" and the Disasters tab (boards H1, H2): a short cover over the cause's own facts. */
+.now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.now.list { gap: 12px; margin-top: 0; }
+.now > h2 { display: flex; align-items: center; gap: 8px; margin: 0 2px; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
+/* A live red in both themes (board #ff6b5b); --sl-danger is error text, too deep in Light and pink in Dark. */
+.now > h2 > span { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #ff5b4f; animation: vault-pulse 1.6s ease-in-out infinite; }
+.dCard { display: block; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 22px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: transform 150ms ease-out; }
 .dCard:active { transform: scale(0.98); }
 .dCard:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
-.dCover { display: block; width: 100%; height: 88px; object-fit: cover; background: var(--sl-fill); }
+.dCover { display: block; width: 100%; height: 72px; object-fit: cover; background: var(--sl-fill); }
 .dBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 14px 14px; }
-.dBody h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
-.dBody .place { font-size: 14px; line-height: 20px; }
+.dBody h3 { display: -webkit-box; margin: 0; overflow: hidden; font-size: 19px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.dBody .place { overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .dMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; }
-.dMeta > span:first-child { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.dMeta > span:last-child { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--sl-sub); font-size: 13px; }
-.dRaised { margin: 0; color: var(--sl-ink); font-size: 15px; font-weight: 500; line-height: 20px; font-variant-numeric: tabular-nums; }
+.dBy { display: flex; min-width: 0; align-items: center; gap: 8px; font-weight: 600; }
+.dBy > i { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%; background: var(--sl-primary); color: #fff; font-size: 11px; font-style: normal; font-weight: 600; line-height: 1; }
+.dBy > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dCloses { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--sl-sub); font-size: 13px; }
+.dRaised { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; color: var(--sl-sub); font-size: 15px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.dRaised strong { color: var(--sl-ink); font-weight: 600; }
+.dRaised > span:last-child:not(:first-child) { flex: none; }
 .steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-.steps::before { position: absolute; top: 14px; right: calc(100% / 6); left: calc(100% / 6); height: 2px; background: var(--sl-fill); content: ""; }
-.steps li { position: relative; display: grid; justify-items: center; gap: 4px; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-align: center; }
-.steps li > span { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: var(--sl-fill); color: var(--sl-sub); }
-.steps li[aria-current="step"] { color: var(--sl-ink); font-weight: 500; }
+.steps::before { position: absolute; top: 12px; right: calc(100% / 6); left: calc(100% / 6); height: 2px; background: var(--sl-fill); content: ""; }
+.steps li { position: relative; display: grid; justify-items: center; gap: 4px; color: var(--sl-sub); font-size: 11px; font-weight: 500; line-height: 14px; text-align: center; }
+.steps li > span { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: var(--sl-fill); color: var(--sl-sub); }
+.steps li[aria-current="step"] { color: var(--sl-primary-ink); font-weight: 600; }
 .steps li[aria-current="step"] > span { background: var(--sl-primary); color: #fff; }
 .noneCard { display: grid; gap: 12px; padding: 20px; text-align: center; }
 .noneCard > p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 
-/* Progress tab. */
-.sectionTitle { margin: 16px 4px 8px; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -0.011em; }
-.sentList { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 12px; padding: 0; list-style: none; }
-.sentList > li { padding: 12px 14px; }
+/* Progress tab (board H3): the section headings, one Money sent card (each disaster, then each test payout) and a
+   compact empty card for the aid groups' updates. */
+/* h2.: beats the screen's own `.screen h2` (20px, no margin), which loads first. */
+h2.sectionTitle { margin: 20px 2px 8px; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
+.sent > h2.sectionTitle { margin-top: 2px; }
+.sentList { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.sentList > li { padding: 10px 14px; }
 .sentList > li + li { border-top: 1px solid var(--sl-line); }
-.sentList .partners { margin-top: 12px; padding-top: 12px; }
+.sentList .partners { margin-top: 8px; padding-top: 6px; }
+.sentList .activityEmpty { padding: 2px 0; }
 .sentRow { display: flex; align-items: flex-start; gap: 10px; color: var(--sl-ink); text-decoration: none; }
-.sentRow > span { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: 2px; }
-.sentRow small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.sentRow > span:last-child { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: 2px; }
+.sentRow small { color: var(--sl-sub); font-size: 13px; line-height: 17px; }
+.sentRow small a { color: var(--sl-primary-ink); text-decoration: none; }
 .sentThumb { width: 40px; height: 40px; flex: none; border-radius: 10px; object-fit: cover; background: var(--sl-fill); }
+.sentTile { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 10px; background: var(--sl-tint); color: var(--sl-primary-ink); }
 .sentHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.sentHead strong { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.sentHead small { flex: none; white-space: nowrap; }
-.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 14px 16px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.sentHead strong { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.sentHead :is(small, b) { flex: none; color: color-mix(in srgb, var(--sl-ink) 50%, var(--sl-sub)); font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 12px 14px; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .updatesEmpty svg { flex: none; color: var(--sl-primary); }
 
-/* Activity tab summary: the vault picture small, the count beside it. */
-.activitySummary { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px 10px 8px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
-.activitySummary > span { display: grid; min-width: 0; gap: 2px; }
-.activitySummary strong { color: var(--sl-ink); font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
-.activitySummary small { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.summaryArt { display: block; width: 72px; height: 48px; flex: none; border-radius: 12px; object-fit: cover; }
+/* Activity tab (board H4): the piggy small beside the week's count, then "Latest gifts". */
+.activitySummary { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px 10px 6px; border: 1px solid var(--sl-line); border-radius: 22px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.activitySummary > span { display: grid; min-width: 0; gap: 0; }
+.activitySummary strong { color: var(--sl-ink); font-size: 18px; font-weight: 700; line-height: 24px; letter-spacing: -0.02em; }
+.activitySummary small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.summaryArt { display: block; width: 64px; height: 56px; flex: none; object-fit: cover; }
+.giftsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 8px; }
+.giftsHead h3 { margin: 0; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
+.giftsHead span { flex: none; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 @media (prefers-reduced-motion: reduce) { .dCard { transition: none; } .now > h2 > span { animation: none; } }
 @media (hover: hover) and (pointer: fine) { .dCard:hover { border-color: var(--sl-field-line); } .sentRow:hover strong { text-decoration: underline; } }
+
+/* Shorter phones (375 x 812, 360 x 800): the Vault and Progress tabs still fit one screen. 390 x 844 keeps the board's sizes. */
+@media (max-height: 830px) {
+  .bankCard .bankTop { padding-block: 8px; }
+  .bankCard .bankButton { margin-top: 8px; }
+  .facts { gap: 4px; padding-block: 8px; }
+  .facts li { line-height: 17px; }
+  .now:not(.list) { gap: 6px; margin-top: 10px; }
+  .now:not(.list) .dCover { height: 48px; }
+  .now:not(.list) .dBody { gap: 8px; padding: 8px 12px 12px; }
+  /* Progress: the same rows, closer together. */
+  .sentList > li { padding-block: 8px; }
+  .sentList .partners { margin-top: 6px; padding-top: 4px; }
+  .partnerCol { min-height: 28px; }
+  h2.sectionTitle { margin-top: 14px; }
+}

@@ -57,7 +57,7 @@ test("display-only UI imports the pure formatter instead of the SDK-backed valid
   }
   // The Vault screen now shows only rounded summary figures, through the pure display helpers.
   const vaultScreen = source("../components/screens/TransparencyScreen.tsx");
-  assert.match(vaultScreen, /from "@\/lib\/vault-activity-amounts";/);
+  assert.match(vaultScreen, /from "@\/lib\/format-stroops-display";/);
   assert.doesNotMatch(vaultScreen, /import \{[^}]*formatStroops[^}]*\} from "@\/lib\/disaster";/);
   const catalog = source("../components/HomeCirclesCatalog.tsx");
   assert.match(catalog, /import HomeCircleFundingProgress, \{ ConfirmedFundingProgress \} from "@\/components\/HomeCircleFundingProgress";/);
