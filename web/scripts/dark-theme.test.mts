@@ -304,7 +304,8 @@ function cssFiles(dir: URL): URL[] {
 }
 const FLIP_BG = /var\(--sl-(surface|surface-alt|canvas|base|well|fill|field|page-top|stage)\b|var\(--color-(surface|canvas)\b/;
 const FLIP_FG = /var\(--sl-(ink|sub|soft|title-end)\b|var\(--color-(ink|slate)\b/;
-const LIGHT_FILL = /^(#fff\b|#ffffff\b|white\b|#f7f7f7|#fafafa|#f5f5f5|#f5f7fa|#f8fafc|#f9fafb|#fbfbfb|#f3f4f6|#ebf1ff|#eef1f6|#f2f4f8|#fcfcfc|#fefefe|rgb\(255 255 255\))/i;
+// White with an alpha channel counts too: the donate back button kept #ffffffa6 in Dark (12 Dec 2026).
+const LIGHT_FILL = /^(#fff[0-9a-f]?\b|#ffffff(?:[0-9a-f]{2})?\b|white\b|#f7f7f7|#fafafa|#f5f5f5|#f5f7fa|#f8fafc|#f9fafb|#fbfbfb|#f3f4f6|#ebf1ff|#eef1f6|#f2f4f8|#fcfcfc|#fefefe|rgb\(255 255 255\))/i;
 const DARK_TEXT = /^(#171717|#0e1730|#0e121b|#111|#111111|#1f2937|#0f172a|#262626|#333|#333333|#404040|#525866|#475467|#5c5c5c|#101828|#344054|#1d2939|#000|#000000|#0a0d14|#222|#222222|#18181b|#27272a|#3f3f46|#667085)\b/i;
 test("no rule pairs a theme colour with a fixed one that stays in Light", () => {
   const found: string[] = [];
