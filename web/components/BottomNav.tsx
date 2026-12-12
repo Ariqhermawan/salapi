@@ -22,6 +22,9 @@ import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
+/** A second tap on a tab whose screen has still not come this long after the first loads it as a new page. */
+const STALLED_TAP_MS = 2_000;
+
 /** Where the bar's word differs from the language table's word for the same English (source `TabBar.tsx`,
  *  `BAR_WORDS`). Tagalog's table turns "Donate" into "Magbigay", the Donate button's word on a cause; on the bar
  *  it stays "Donate" (the coordinator's call, 2026-11-30; Ariq: "donate, lumrah juga kek nya di semua negara"). */
@@ -37,18 +40,21 @@ export default function BottomNav() {
   const params = useSearchParams();
   const router = useRouter();
   const { t, locale } = useT();
-  const prefetched = useRef(new Set<string>());
   const warmed = useRef(new Set<string>());
   const hidden = tabBarHidden(path, params);
   // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
   // dropped as soon as the path moves, so activeTab() lights the bar again (Back to the old path included).
-  const [tapped, setTapped] = useState<{ tab: string; on: string } | null>(null);
+  const [tapped, setTapped] = useState<{ tab: string; on: string; at: number } | null>(null);
   if (tapped && tapped.on !== path) setTapped(null);
 
   // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
   // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
   // round trip. Never while the screen is still loading, never on Data Saver or a 2G/3G-class connection: the warm-up
   // downloads the other screens' scripts. Kept for Next's prefetch lifetime and warmed again if Next drops it.
+  // Only then: a tab is never prefetched on hover, focus or press. Next holds a tap until a prefetch of its screen that
+  // is still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection (the
+  // landing's phone with Donate's photos loading) the tapped screen waited behind every photo while its own answer had
+  // long come (owner report, 12 Dec 2026: Home lit, Donate still on screen, taps again did nothing).
   useEffect(() => {
     if (hidden) return;
     const targets = tabsToWarm(path).filter(id => !warmed.current.has(id));
@@ -82,34 +88,19 @@ export default function BottomNav() {
   // the legal pages and the organizer's side light You, a receipt lights Activity.
   const active = tapped?.on === path ? tapped.tab : activeTab(path);
 
-  function prefetch(id: string) {
-    // Warm only a tab the user is about to open, not every tab on every mount.
-    // Prefetch renders the route shell; its client data reads do not mount.
-    if (id === path || prefetched.current.has(id) || warmed.current.has(id) || !items.some(item => item.id === id)) return;
-    prefetched.current.add(id);
-    try {
-      router.prefetch(id, {
-        // Installed Next requires its string-enum kind in the options type.
-        // Auto stops at loading boundaries instead of eagerly rendering data.
-        kind: "auto" as TabPrefetchKind,
-        onInvalidate: () => { prefetched.current.delete(id); },
-      });
-    } catch {
-      prefetched.current.delete(id);
-    }
-  }
-
   return (
     <TabBar
       items={items}
       active={active}
-      onPrefetch={prefetch}
       onNav={(id) => {
         // A tab's base URL must still clear query/hash state on its section.
         // Read browser location only in the click handler, not during SSR.
         const currentTabPath = path === "/" ? "/app" : path;
         if (id !== currentTabPath || window.location.search || window.location.hash) {
-          setTapped({ tab: id, on: path });
+          // Tapped again and its screen has still not come: load it as a new page, as a refresh would.
+          const waiting = tapped?.tab === id && tapped.on === path;
+          if (waiting && performance.now() - tapped.at >= STALLED_TAP_MS) { window.location.assign(id); return; }
+          if (!waiting) setTapped({ tab: id, on: path, at: performance.now() });
           // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
           if (navigateFreshIfReady(id)) return;
           router.push(id);
