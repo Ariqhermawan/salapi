@@ -160,6 +160,10 @@ function harness(options: Options = {}) {
     "@/lib/server/accountSpending": accountSpending, "@/lib/spend-check": spendCheck,
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/vaultViewer": viewer, "@/lib/server/vaultUsdcLines": lines,
+    // The contributor's @username, read beside the submit so Activity can list the contribution at once.
+    "@/lib/server/vaultContributors": { async withVaultContributorIdentities(events: { counterparty: string }[]) {
+      return events.map(event => ({ ...event, contributor: { handle: "nek_ijah", photoUrl: null } }));
+    } },
     "@/lib/vault-usdc": vaultUsdc, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend }, registry.env, patchedSdk);
   return { api, viewer, pool, lines, calls, registry };
 }
@@ -251,7 +255,7 @@ test("a preview owner contributes exact USDC units with no quote, and the USDC p
   const { api, calls } = harness({ env: OWNERS, userId: ownerId, usdc: line("100000000") });
   const result = await api.disasterV4Contribute({ amountUsd: "5", vaultKey: "usdc-v4" });
   assert.deepEqual(plain(result), { ok: true, asset: "USDC", hash: "a".repeat(64), link: `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`,
-    amountUnits: "50000000", amountUsd: "5" });
+    amountUnits: "50000000", amountUsd: "5", wallet: guardians[0], contributor: { handle: "nek_ijah", photoUrl: null } });
   assert.equal(calls.prices, 0, "no CoinGecko quote for a USDC amount");
   assert.deepEqual(calls.prepares, [[usdcIds.usdcVault, "contribute", 50_000_000n]]);
   assert.equal(calls.submits, 1);

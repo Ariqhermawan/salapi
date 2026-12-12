@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { vaultContributorWallets, withVaultContributors } from "../lib/vault-contributors.ts";
 import { publicAccountPhotoPath } from "../lib/public-account-photo.ts";
+import { rememberVaultContribution, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
 
 const NAMED = "GDWVRT5HPEDYTMXHMWZITNIINH7I6IHD2MBP34O6LD5USML5HOQSIQOA";
 const NO_PHOTO = "GB6XLEXOABYM65LSYLSNJAXXLCGE7FMQ3PZYGGJBCYS673DWNKHCCVDC";
@@ -54,4 +55,35 @@ test("the Vault feed resolves contributors on the server and the row renders @us
   assert.match(server, /readPublicAccountPhotos\(named\)/);
   assert.match(controls, /contributor \? `@\$\{contributor\.handle\}` : shortAddress\(event\.counterparty\)/);
   assert.match(controls, /<AccountAvatar name=\{contributor\.handle\} photoUrl=\{contributor\.photoUrl\} size=\{36\} alt="" \/>/);
+});
+
+test("a contribution this tab confirmed shows on top, counted once, until the edge-cached feed lists it", () => {
+  const hash = "a".repeat(64);
+  const at = Date.UTC(2026, 11, 13, 3, 0, 0);
+  rememberVaultContribution("usdc-v4", { hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, amount: "1000000000",
+    wallet: NAMED, contributor: { handle: "nek_ijah", photoUrl: null }, at });
+  const stale = { ok: true as const, events: [{ hash: "b".repeat(64), kind: "contribution" }], counts: { contributions: 20, payouts: 1 } };
+  const shown = withConfirmedVaultContributions("usdc-v4", stale, at + 5_000);
+  assert.equal(shown.counts.contributions, 21);
+  assert.equal(shown.counts.payouts, 1);
+  assert.deepEqual(shown.events[0], { id: `confirmed:${hash}`, ledger: 0, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    action: "Contribution", kind: "contribution", counterparty: NAMED, amount: "1000000000", time: "2026-12-13T03:00:00.000Z",
+    contributor: { handle: "nek_ijah", photoUrl: null } });
+  // Once the feed lists the same transaction it is the feed's row, never a second one.
+  const caughtUp = { ...stale, events: [{ hash, kind: "contribution" }, ...stale.events], counts: { contributions: 21, payouts: 1 } };
+  assert.equal(withConfirmedVaultContributions("usdc-v4", caughtUp, at + 5_000), caughtUp);
+  // Another vault, or a row the feed never listed after two minutes, adds nothing.
+  assert.equal(withConfirmedVaultContributions("legacy-v4", stale, at + 5_000), stale);
+  assert.equal(withConfirmedVaultContributions("usdc-v4", stale, at + 120_000), stale);
+});
+
+test("the receipt shows at confirm and Activity lists the contribution without waiting for the edge copy", () => {
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
+  const actions = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
+  assert.match(screen, /rememberVaultContribution\(vaultKey, \{ hash, link, amount: result\.amountUnits, wallet: result\.wallet,/);
+  assert.match(screen, /void readVault\(\)\.then\(balance => setDone\(shown => shown\?\.hash === hash/);
+  assert.match(screen, /vaultBalanceStroops=\{done\.balance\}/);
+  assert.match(controls, /setFeed\(current => withConfirmed\(vaultKey, next\)/);
+  assert.match(actions, /wallet: signer\.publicKey, contributor: await contributor/);
 });

@@ -45,9 +45,10 @@ test("v4 explains the shared fund with a small safe illustration and live contra
 
 test("v4 success receipt requires a verified Testnet hash and refreshes the pool before showing its balance", () => {
   assert.match(screen, /result\.ok && \/\^\[a-f0-9\]\{64\}\$\/i\.test\(result\.hash\)/);
-  assert.match(screen, /await refresh\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountStroops: result\.amountStroops, amountUsd: result\.amountUsd \}\);\s*setPhase\("done"\)/);
+  assert.match(screen, /const balance = await readVault\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountStroops: result\.amountStroops, amountUsd: result\.amountUsd, balance \}\);\s*setPhase\("done"\)/);
   assert.match(screen, /<VaultContributionReceipt hash=\{done\.hash\} link=\{done\.link\} amountStroops=\{done\.amountStroops\} amountUsd=\{done\.amountUsd\}/);
-  assert.match(screen, /vaultBalanceStroops=\{pool\?\.ok \? pool\.status\.balance : null\}/);
+  // The balance under the receipt is only the pool read after the write, never the one from before it.
+  assert.match(screen, /vaultBalanceStroops=\{done\.balance\}/);
   // The receipt carries the heading on one card with the vault's piggy bank (owner decision, 9 Dec 2026), the rows and a share sheet.
   assert.match(parts, /You gave \{amount\} to the Disaster Vault/);
   assert.match(parts, /The vault now holds \{amount\}/);

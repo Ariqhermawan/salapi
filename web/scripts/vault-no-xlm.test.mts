@@ -17,6 +17,7 @@ import * as vaultFlow from "../lib/vault-flow.ts";
 import * as vaultKey from "../lib/vault-key.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as vaultUsdc from "../lib/vault-usdc.ts";
+import * as confirmedContributions from "../lib/vault-confirmed-contributions.ts";
 import * as xlmDollars from "../lib/xlm-dollars.ts";
 import * as money from "../lib/money.ts";
 
@@ -71,6 +72,7 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/lib/vault-activity-amounts": vaultActivityAmounts, "@/lib/market-prices": marketPrices, "@/lib/split-stroops": splitStroops,
     "@/lib/i18n/disaster-vault": disasterVaultI18n, "@/lib/i18n/organizer-profile": organizerProfileI18n, "@/lib/vault-flow": vaultFlow,
     "@/lib/vault-key": vaultKey, "@/lib/usdc-money": usdcMoney, "@/lib/vault-usdc": vaultUsdc, "@/lib/money": money,
+    "@/lib/vault-confirmed-contributions": confirmedContributions,
     "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, run: async (task: () => unknown) => task() }) },
     "@/components/ui/SubmissionStatusPanel": { default: () => null },
     "@/components/ui/LoadingSkeleton": { SkeletonRows: () => null },

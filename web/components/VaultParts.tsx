@@ -164,7 +164,8 @@ function SuccessHero({ title, line }: { title: string; line: string | null }) {
  * today as the "≈" estimate, never an XLM amount.
  */
 export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null }: {
-  hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null; onDone: () => void;
+  // undefined while the pool read after the write runs: the line keeps its place, so nothing below it moves.
+  hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null | undefined; onDone: () => void;
   asset?: "XLM" | "USDC"; time?: number | null;
 }) {
   const { locale, currency } = useT();
@@ -183,7 +184,7 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : giftDollars ?? roundedXlm;
   const usdEstimate = formatMarketValue(amountStroops, prices, "en");
   const vaultEstimate = vaultBalanceStroops ? formatMarketValue(vaultBalanceStroops, prices, currency) : null;
-  const vaultLine = vaultBalanceStroops === null ? null
+  const vaultLine = vaultBalanceStroops == null ? null
     : copy("The vault now holds {amount}").replace("{amount}", vaultEstimate ? `≈ ${vaultEstimate}`
       : dollarsOnly ? xlmNowFigure(vaultBalanceStroops, prices, currency) ?? copy("Value unavailable") : `${formatXlmDisplay(vaultBalanceStroops)} XLM`);
   return <div className={styles.success}>
@@ -210,11 +211,12 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
 
 /** The USDC vault's receipt: the same rows as the XLM one, every figure in exact dollars of Testnet USDC. */
 function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy }: {
-  hash: string; link: string; amountUnits: string; amountUsd?: string | null; vaultBalanceUnits: string | null; onDone: () => void;
+  hash: string; link: string; amountUnits: string; amountUsd?: string | null; vaultBalanceUnits: string | null | undefined; onDone: () => void;
   shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string;
 }) {
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : formatUsdcList(amountUnits);
-  const vaultLine = vaultBalanceUnits === null ? null : copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits));
+  const vaultLine = vaultBalanceUnits === undefined ? "\u00a0" : vaultBalanceUnits === null ? null
+    : copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits));
   return <div className={styles.success}>
     <SuccessHero title={copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)} line={vaultLine} />
     <Rows>

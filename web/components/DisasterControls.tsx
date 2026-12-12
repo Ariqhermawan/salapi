@@ -33,6 +33,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
+import { withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -40,6 +41,8 @@ type EventFeed = Awaited<ReturnType<typeof disasterV4Events>>;
 /** The last public feed this tab read per vault (the same for every visitor; memory only): a return to the vault shows it
  *  at once instead of skeleton rows, and the read that follows replaces it. */
 const keptFeeds = new Map<string, EventFeed>();
+// A contribution this tab just confirmed sits on top until the (edge-cached) feed lists it.
+const withConfirmed = (vaultKey: string, feed: EventFeed | null) => feed?.ok ? withConfirmedVaultContributions(vaultKey, feed) : feed;
 type Review =
   | { method: "control"; action: "Pause" | "Unpause"; summary: string }
   | { method: "approve" | "execute"; id: string; summary: string };
@@ -107,7 +110,7 @@ export default function DisasterControls({
   /** Exact figures (guardian controls, proposals): "8.0307692 XLM", or "$8.0307692" on the USDC vault. */
   const exact = (units: string) => usdc ? formatUsdcExact(units) : dollarsOnly ? now(units) : `${formatStroops(units)} XLM`;
   const [list, setList] = useState<Proposals | null>(null);
-  const [feed, setFeed] = useState<EventFeed | null>(() => keptFeeds.get(vaultKey) ?? null);
+  const [feed, setFeed] = useState<EventFeed | null>(() => withConfirmed(vaultKey, keptFeeds.get(vaultKey) ?? null));
   const [before, setBefore] = useState("0");
   const [review, setReview] = useState<Review | null>(null);
   const [submittingBusy, setBusy] = useState(false);
@@ -140,7 +143,7 @@ export default function DisasterControls({
         const next = results[1].status === "fulfilled" && results[1].value ? results[1].value : null;
         if (next?.ok) keptFeeds.set(vaultKey, next);
         // A failed refresh keeps a feed already shown (still real); with none it says so.
-        setFeed(current => next ?? (current?.ok ? current : { ok: false, error: "Recent transactions are temporarily unavailable." }));
+        setFeed(current => withConfirmed(vaultKey, next) ?? (current?.ok ? current : { ok: false, error: "Recent transactions are temporarily unavailable." }));
       }
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });

@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 18,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "Faster Disaster Vault contributions: your receipt shows as soon as the network confirms your contribution, and it appears in the vault's Activity right away.",
+      ],
+      tl: [
+        "Mas mabilis na ambag sa Disaster Vault: lalabas agad ang resibo mo pagkakumpirma ng network sa ambag mo, at makikita agad ito sa Aktibidad ng vault.",
+      ],
+      id: [
+        "Kontribusi ke Disaster Vault lebih cepat: bukti kontribusi langsung muncul begitu jaringan mengonfirmasinya, dan kontribusimu langsung tampil di Aktivitas Vault.",
+      ],
+      vi: [
+        "Đóng góp vào Disaster Vault nhanh hơn: biên nhận hiện ra ngay khi mạng xác nhận khoản đóng góp, và khoản đó xuất hiện ngay trong Hoạt động của quỹ.",
+      ],
+    },
+  },
+  {
     id: 17,
     date: "2026-12-12",
     items: {

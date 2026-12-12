@@ -5,6 +5,7 @@ import { disasterId, readContract, invokeAs, prepareContractCallAs, prewarmSubmi
 import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Events } from "@/lib/server/disasterV4Events";
+import { withVaultContributorIdentities } from "@/lib/server/vaultContributors";
 import { marketUsdToStroops, pesosToStroopsExact } from "@/lib/money";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
@@ -182,11 +183,16 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   const feeStroops = balances.networkFeeSponsored ? 0n : BigInt(prepared.feeStroops);
   const withFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops });
   if (!withFee.ok) return usdcShortfallResult(withFee);
+  // The contributor's public @username and photo, as the feed names them, read while the transaction confirms, so the
+  // Activity tab can list the contribution at once (lib/vault-confirmed-contributions.ts). Best effort, never holds it.
+  const contributor = withVaultContributorIdentities([{ kind: "contribution", counterparty: signer.publicKey }])
+    .then(([row]) => row?.contributor ?? null, () => null);
   const sent = await submitPreparedContractCallAs(signer.secret, prepared.transactionXdr,
     { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
   if (sent.ok) {
     refreshLandingStatsAfter({ add: { kind: "vault", contractId: id, units: amount } });
-    return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd };
+    return { ok: true as const, asset: "USDC" as const, hash: sent.hash, link: txLink(sent.hash), amountUnits: amount.toString(), amountUsd,
+      wallet: signer.publicKey, contributor: await contributor };
   }
   if (sent.pending) return { ok: false as const, pending: true as const, hash: sent.hash, link: txLink(sent.hash), error: sent.error };
   return vaultUsdcFailure(sent.error, { amountUnits: amount, feeStroops, ...await reread() });

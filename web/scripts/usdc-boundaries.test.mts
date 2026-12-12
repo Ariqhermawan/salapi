@@ -314,6 +314,7 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     // PR-10: the viewer's current vault from the real registry (no harness phase), and USDC partner lines that can receive.
     "@/lib/server/vaultViewer": { viewerVaultKey: async () => registry.vaults.currentVaultKey(ownerId) },
     "@/lib/server/vaultUsdcLines": { usdcLineState: async () => "ok", vaultOwnLineRefusal: async () => null, vaultPartnerLineRefusal: async () => null },
+    "@/lib/server/vaultContributors": { withVaultContributorIdentities: async (events: unknown[]) => events },
     "@/lib/vault-usdc": vaultUsdcModule, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend });
   return { api, calls };
 }
