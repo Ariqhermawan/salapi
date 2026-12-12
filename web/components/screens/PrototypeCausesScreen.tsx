@@ -12,6 +12,7 @@ import { useT } from "@/components/I18nProvider";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
+import MoneyFlow from "@/components/ui/MoneyFlow";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -73,11 +74,14 @@ function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCa
 }
 
 /** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. */
-function Raised({ cause }: { cause: PrototypeCause }) {
+function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
-  return <>{cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`)}
+  const figure = cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
+  // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
+  // since one NumberFlow box cannot be cut short with "…".
+  return <>{flow ? <MoneyFlow value={figure} /> : figure}
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
@@ -96,8 +100,10 @@ function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; lar
 function Progress({ cause }: { cause: PrototypeCause }) {
   const { locale } = useT();
   if (!cause.target && cause.progressPercentOverride === undefined) return null;
+  // Source ProgressFill: the full fill slid left by what is still to raise, so a re-read that moves the total slides it
+  // (a transform, CSS); the first value, kept or read, is drawn still.
   return <span className={styles.progress} role="img" aria-label={causesCopy(locale, "{percent} of goal").replace("{percent}", `${percent(cause)}%`)}>
-    <span style={{ width: `${Math.min(100, percent(cause))}%` }} />
+    <span style={{ translate: `${(Math.min(100, percent(cause)) - 100).toFixed(2)}% 0` }} />
   </span>;
 }
 
@@ -168,9 +174,9 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b><Raised cause={cause} /></b>{" "}
+        <span><b><Raised cause={cause} flow /></b>{" "}
           {raisedLine(locale, cause, target)}</span>
-        {target && <strong>{percent(cause)}%</strong>}
+        {target && <strong aria-hidden="true"><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
       </span>
