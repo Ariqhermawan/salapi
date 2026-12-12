@@ -6,11 +6,12 @@ import { AUTH_HOLD_EVENT } from "@/lib/client-errors";
 export type SupabaseBrowserConfig = { url: string; anonKey: string };
 const held = new WeakSet<object>();
 
-/** Whether this browser still holds a Supabase auth cookie (`sb-<ref>-auth-token`, or its first chunk `.0`). */
+/** Whether this browser still holds a Supabase auth cookie (`sb-<ref>-auth-token`, or its first chunk `.0`). An empty one
+ *  is none: proxy.ts empties it in the request it forwards when the session refresh is refused (the root layout). */
 export function hasAuthCookie(cookies = typeof document === "undefined" ? "" : document.cookie, url = SUPABASE_URL): boolean {
   try {
     const name = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
-    return cookies.split(/;\s*/).some(pair => pair.startsWith(`${name}=`) || pair.startsWith(`${name}.0=`));
+    return cookies.split(/;\s*/).some(pair => [`${name}=`, `${name}.0=`].some(start => pair.startsWith(start) && pair.length > start.length));
   } catch { return false; }
 }
 

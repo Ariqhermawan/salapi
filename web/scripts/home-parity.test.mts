@@ -77,6 +77,12 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(declarations(".action", "min-height").every(value => Number.parseFloat(value) >= 44));
   assert.ok(declarations(".tile", "min-height").some(value => Number.parseFloat(value) >= 44));
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
+  // Only the Vault figure spans its tile: the Coming soon pills keep the width of their words (source `.hc-soon`).
+  sheet.walkDecls("align-self", declaration => {
+    for (const selector of (declaration.parent as { selectors?: string[] }).selectors ?? []) {
+      if (/\.tile\b.*>\s*span/.test(selector)) assert.match(selector, /\.tile:nth-child\(2\) > span:last-child$/, selector);
+    }
+  });
   assert.ok(home.includes('href="/vaults"'));
   assert.ok(home.includes('href="/vault"'));
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).

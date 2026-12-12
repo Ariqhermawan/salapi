@@ -394,7 +394,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} /> :
+    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading"} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
@@ -438,10 +438,10 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
 
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
       {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
+        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
         <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
       </button> : <Link prefetch={false} href="/vaults" className={styles.tile}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={44} height={32} />
+        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
         <strong>{copy("Arisan")}</strong>
       </Link>}
       <Link prefetch={false} href="/vault" className={styles.tile}>
@@ -449,7 +449,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
       <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
-        <Image src="/illustrations/tile-feed.png" alt="" width={44} height={32} />
+        <Image src="/illustrations/tile-feed.png" alt="" width={20} height={37} />
         <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
       </button>
     </section>

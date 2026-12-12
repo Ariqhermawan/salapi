@@ -9,7 +9,7 @@ import MediaImg from "@/components/ui/MediaImg";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
-import { homeCauseHref, homeTickerCauses, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
+import { homeCauseHref, homeTickerDonations, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { watchLiveTicker } from "@/lib/ui/live-ticker";
@@ -43,10 +43,13 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
  * It slides at one reading speed (lib/ui/live-ticker.ts): the loop's time is that half width, measured, at 32 px a
  * second, and measured again when the donations, their language or the strip's type size change.
  */
-export default function HomeDonationTicker({ causes, donations }: {
+export default function HomeDonationTicker({ causes, donations, hold = false }: {
   causes: readonly HomeCause[];
   /** The confirmed Cause v2 donations, read after Home's own data (`readHomeRecentDonations`). */
   donations?: HomeRecentDonations | null;
+  /** Home's catalog is not drawn yet: on a page load whose device copy draws the strip at hydration, its row is held
+   *  (lib/home-public-copy.ts HOME_LIVE_BOOT_SCRIPT); otherwise this draws nothing, as before. */
+  hold?: boolean;
 }) {
   const { locale } = useT();
   const { prices: marketPrices } = useMarketPrices();
@@ -59,11 +62,10 @@ export default function HomeDonationTicker({ causes, donations }: {
   // is USDC, exactly; an earlier XLM gift has no dollars from its own time on this public strip, so it is left out
   // (Home lists only the v3 causes then, so none is expected).
   const dollarsOnly = useCatalogDollarsOnly();
-  const items = homeTickerCauses(causes).filter(cause => !dollarsOnly || cause.id.startsWith("v3-"))
-    .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2)
-    .map(donation => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
+  const items = homeTickerDonations(causes, donations, dollarsOnly)
+    .map(({ cause, donation }) => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
       photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
-      amount: cause.id.startsWith("v3-") ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) })));
+      amount: cause.id.startsWith("v3-") ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) }));
   const track = useRef<HTMLDivElement>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   // Before the first paint, and again for other donations or another language; the observer catches the rest.
@@ -73,15 +75,17 @@ export default function HomeDonationTicker({ causes, donations }: {
     if (!element) return;
     return watchLiveTicker(element, setSeconds);
   }, [shown, locale]);
-  if (!items.length) return null;
+  const tag = <span className={styles.tag} aria-hidden="true">
+    <span className={styles.dot} />
+    <span className={styles.word}>{copy("Live")}</span>
+  </span>;
+  // The held row is the same element the strip then fills, so nothing around it moves.
+  if (!items.length) return hold ? <div className={`${styles.row} ${styles.hold}`} aria-hidden="true" data-live-hold="">{tag}</div> : null;
 
   // Until it is measured the stylesheet's own time stands; the strip is drawn on the client, so that is never seen.
   const style = seconds === null ? undefined : { "--live-time": `${seconds}s` } as CSSProperties;
   return <div className={styles.row} role="group" aria-label={copy("Live donations")} data-live-ticker="" data-testid="home-donation-ticker">
-    <span className={styles.tag} aria-hidden="true">
-      <span className={styles.dot} />
-      <span className={styles.word}>{copy("Live")}</span>
-    </span>
+    {tag}
     <div className={styles.window}>
       <div ref={track} className={styles.track} style={style} data-live-track="">
         {[...items, ...items].map(({ cause, donation, handle, photoUrl, amount }, index) => {

@@ -124,6 +124,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/ui/OperationalAllowanceExplainer") return { Stage2Pill: () => null, WhyExistsLink: box };
       if (dependency === "@/components/ui/OrganizerVerification") return { default: () => null };
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => false };
+      // Supabase is off here, so no page load is ever a guest's by its cookies (components/SessionCookieHint.tsx).
+      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => false };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: forbidden };
       if (dependency === "@/app/actions") return { walletState: mounted?.walletState ?? forbidden, myHandle: forbidden, topUpSandbox: forbidden, withdrawSandbox: forbidden, renameUsername: forbidden, registerUsername: forbidden };
       if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: mounted?.walletState ?? forbidden, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden };
