@@ -87,13 +87,15 @@ const DOCK_ROOM = 88;
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
 // a gift to a cause, a Vault contribution, a room deposit or refund, a payout and a withdrawal.
-export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false }: {
+export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone }: {
   receipt: WalletActivityItem | null;
   address: string | null;
   identities: WalletActivityIdentity[];
   unavailable: boolean;
   /** Drawn from the row Activity already holds, while the server reads the same movement. */
   fromRow?: boolean;
+  /** The viewer's zone from the server (lib/time-zone.ts), so the day and time drawn there are the phone's. */
+  timeZone?: string;
 }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
@@ -182,8 +184,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const marketAmount = atTime ? atTime.usd
     : equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
   const signedAmount = marketAmount ? approximateSignedFigure(sign, marketAmount) : atTime ? noValue : `${sign}${native}`;
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
-  const date = `${activityDayLabel(receipt.createdAt, locale)}, ${time}`;
+  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(receipt.createdAt));
+  const date = `${activityDayLabel(receipt.createdAt, locale, undefined, timeZone)}, ${time}`;
   const stellar = `https://stellar.expert/explorer/testnet/tx/${receipt.hash}`;
   const gift = kind === "donation";
   // A USDC viewer's XLM gift with no dollars from its time shows no split: its parts would only be XLM.
@@ -315,7 +317,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const amount = <p className={styles.amount} title={atTime ? undefined : `${native} · Stellar`}>{signedAmount}</p>;
   const amountNotes = <>
     {marketAmount && !atTime ? <p className={styles.native} data-receipt-native-amount>{sign}{native}</p> : null}
-    {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale) })}</p> : null}
+    {atTime?.usd ? <p className={styles.native} data-receipt-value-at-time>{t("valueOnDate", { date: valueDate(receipt.createdAt, locale, timeZone) })}</p> : null}
   </>;
   const checkMark = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
     <path className={styles.drawCheck} pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />

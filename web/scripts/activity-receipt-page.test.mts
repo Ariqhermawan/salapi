@@ -30,7 +30,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -66,7 +66,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
-  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false }));
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone }));
 }
 
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
@@ -353,4 +353,15 @@ test("a receipt opened from an Activity row is drawn from that row at once; any 
   assert.match(draw({ ...page, ownerId: "owner-b" }, "owner-a"), /data-frame/, "never another account's list");
   assert.match(draw({ ...page, ok: false }, "owner-a"), /data-frame/);
   assert.match(draw(page, "owner-a", `${"b".repeat(64)}.25791987282128897.sac-0`), /data-frame/, "a receipt the kept page does not hold");
+});
+
+test("the server writes the receipt's day and time in the viewer's zone, as the phone does (React #418, 11 Dec 2026)", () => {
+  // 13:32 WIB on 12 Dec is 06:32 UTC: the server used to write "06:32" and the phone "13:32".
+  const receipt = base({ createdAt: new Date(Date.now() - 60_000).toISOString().slice(0, 11) + "06:32:00Z" });
+  assert.match(text(render(receipt, { timeZone: "Asia/Jakarta" })), /, 13:32 /);
+  assert.match(text(render(receipt, { timeZone: "UTC" })), /, 06:32 /);
+  // A late-night movement is that day in Jakarta, the day before in UTC.
+  const late = base({ createdAt: "2026-11-28T20:15:00Z" });
+  assert.match(text(render(late, { timeZone: "Asia/Jakarta" })), /Nov 29, 03:15 /);
+  assert.match(text(render(late, { timeZone: "UTC" })), /Nov 28, 20:15 /);
 });

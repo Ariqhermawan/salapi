@@ -123,10 +123,10 @@ export function receiptCopy(locale: Locale | undefined) {
 }
 
 /** The date of a value at the time, in the reader's language: "Dec 3, 2026" (the transaction's own day). */
-export function valueDate(value: string, locale: Locale | undefined): string {
+export function valueDate(value: string, locale: Locale | undefined, timeZone?: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale ?? "en", { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale ?? "en", { timeZone, day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
 /** The prototype's inbox time: "Just now", "2m", "1h" today; "Yesterday", "3d" this week; then the date. */
