@@ -24,6 +24,12 @@ const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", 
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
+// The real session-cookie hint (components/SessionCookieHint.tsx): the root layout's answer for a page load, then the
+// browser's own cookies. Its cookie test is the exact project ref (lib/supabase/client.ts hasAuthCookie, tested in
+// scripts/auth-no-verdict.test.mts); this fixture's project is `abc`.
+const hintCompiled = ts.transpileModule(readFileSync(new URL("../components/SessionCookieHint.tsx", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+}).outputText;
 const ast = ts.createSourceFile("SettingsScreen.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const screenFunction = ast.statements.find((node): node is ts.FunctionDeclaration =>
   ts.isFunctionDeclaration(node) && node.name?.text === "SettingsScreen");
@@ -64,7 +70,7 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
-  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie,
+  settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -77,8 +83,19 @@ function loadScreen({
   routerPush?: (path: string) => void;
   accountPhoto?: { status: string; profile: unknown };
   cookie?: string;
+  /** The root layout found no session cookie in the request (a guest's page load). */
+  serverNoSession?: boolean;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
+  const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
+  runInNewContext(hintCompiled, { exports: hint, require(dependency: string) {
+    if (dependency === "react") return hooks;
+    if (dependency === "react/jsx-runtime") return jsxRuntime;
+    if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
+    if (dependency === "@/lib/supabase/client") return { hasAuthCookie: () => (cookie ?? "").split(/;\s*/)
+      .some(pair => pair.startsWith("sb-abc-auth-token=") || pair.startsWith("sb-abc-auth-token.0=")) };
+    throw new Error(`Unexpected hint dependency: ${dependency}`);
+  } });
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
     props.children as React.ReactNode);
   const kit = new Proxy({
@@ -124,6 +141,7 @@ function loadScreen({
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
+      if (dependency === "@/components/SessionCookieHint") return hint;
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: () => {
         if (clientThrows) throw new AuthSessionMissingError();
         return { auth: { getUser, signOut: forbidden } };
@@ -138,7 +156,9 @@ function loadScreen({
       throw new Error(`Unexpected dependency: ${dependency}`);
     },
   });
-  return screen.default;
+  if (serverNoSession === undefined) return screen.default;
+  const Screen = screen.default;
+  return function PageLoad() { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen)); };
 }
 
 // Initial render uses real React hooks and SSR. Transition tests additionally
@@ -690,6 +710,44 @@ for (const locale of LOCALES) {
     assert.ok(!html.includes(accountCopy(locale).profileLoading));
   });
 }
+// A page load (reload, the installed app's launch): the root layout read the request's cookies. With none of Supabase's,
+// the server's HTML is already the guest card, so the page does not move once the browser finds the same.
+for (const locale of LOCALES) {
+  test(`${locale}: a guest's page load of You draws the guest card in the server's HTML`, () => {
+    const html = renderToStaticMarkup(React.createElement(loadScreen({ locale, serverNoSession: true })));
+    profileState(html, "ready");
+    assert.ok(html.includes(accountCopy(locale).guestAccount));
+    assert.ok(html.includes(translate(locale, "signin.signIn")));
+    assert.ok(!html.includes(accountCopy(locale).profileLoading));
+  });
+}
+test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
+  const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
+  profileState(held, "loading");
+  // A session cookie: a signed-in account's rows are held, inert, so the kept account fills them without moving.
+  for (const title of [accountCopy("en").accountDetails, accountCopy("en").inviteFriends]) {
+    assert.match(held, new RegExp(`<div class="row"><span class="rowIcon">(?:(?!class="row").)*?<span class="rowTitle">${title}</span>`), title);
+    assert.doesNotMatch(held, new RegExp(`<button type="button" class="row"[^>]*>(?:(?!</button>).)*${title}`), `${title} is not a button while held`);
+  }
+  // Its email's line is held too, so the title does not rise when the email arrives.
+  assert.ok(held.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span><span class="rowSub">\u00a0</span>`));
+  assert.match(held, /<button type="button" class="signOutRow" disabled="" aria-haspopup="dialog">Sign out<\/button>/);
+  // Their section says it is busy, so a screen reader does not offer rows that cannot be opened yet.
+  assert.match(held, /<section class="sheet" aria-labelledby="account-title" aria-busy="true">/);
+  // The wallet line keeps the address's own box.
+  assert.match(held, /<span class="walletCopy" aria-hidden="true">\u00a0<\/span>/);
+  // No session cookie (the guest's card, above) or no Supabase: no account rows.
+  const guest = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true })));
+  assert.ok(!guest.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span>`));
+  assert.ok(!guest.includes(">Sign out<"));
+  assert.ok(guest.includes("<section class=\"sheet\" aria-labelledby=\"account-title\">"), "a guest's account section is not busy");
+  // Without Supabase the layout never says "no session", and You stays as it was even if it did.
+  profileState(renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true, configured: false }))), "loading");
+  // The root layout asks with each cookie's value, so a session cookie proxy.ts emptied (a refused refresh) is none
+  // (lib/supabase/client.ts hasAuthCookie, tested in auth-no-verdict).
+  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    /supabaseConfigured\(\) && !hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\)/);
+});
 test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
   for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {
     const html = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie })));

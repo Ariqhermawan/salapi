@@ -6,7 +6,7 @@ import { requireWalletState } from "@/lib/wallet-state";
 // Help & legal, and a lone Sign out row that asks first. Every row is one size with a Salapi doodle in its chip.
 // Unavailable features stay labelled instead of resembling enabled controls.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RiPencilFill, RiUser3Line } from "@remixicon/react";
 import { CopySimple } from "@phosphor-icons/react/dist/csr/CopySimple";
@@ -30,6 +30,7 @@ import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import {
   Ico,
   Btn,
@@ -58,6 +59,7 @@ function SettingRow({
   busy,
   switchOn,
   ariaLabel,
+  className,
 }: {
   icon: ReactNode;
   title: ReactNode;
@@ -68,6 +70,7 @@ function SettingRow({
   busy?: boolean;
   switchOn?: boolean;
   ariaLabel?: string;
+  className?: string;
 }) {
   const content = (
     <>
@@ -81,7 +84,7 @@ function SettingRow({
   );
   return (
     onClick
-      ? <button type="button" className={styles.row} onClick={onClick} disabled={disabled} aria-busy={busy} role={switchOn === undefined ? undefined : "switch"} aria-checked={switchOn} aria-label={switchOn === undefined ? undefined : ariaLabel}>{content}</button>
+      ? <button type="button" className={className ? `${styles.row} ${className}` : styles.row} onClick={onClick} disabled={disabled} aria-busy={busy} role={switchOn === undefined ? undefined : "switch"} aria-checked={switchOn} aria-label={switchOn === undefined ? undefined : ariaLabel}>{content}</button>
       : <div className={styles.row}>{content}</div>
   );
 }
@@ -117,12 +120,6 @@ function keptYou(): YouKept | null {
   return kept && kept.ownerId === owner ? kept : null;
 }
 
-const subscribeNever = () => () => {};
-/** No Supabase session cookie in this browser (`sb-<ref>-auth-token`, or its chunks): it cannot be signed in, and every
- *  read You makes answers as a guest's. Any session cookie, even one that turns out stale, leaves You waiting for its
- *  reads as before. */
-const noSessionCookie = () => !/(?:^|;\s*)sb-[^=]*-auth-token/.test(document.cookie ?? "");
-
 export default function SettingsScreen({ version }: { version?: string } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
@@ -130,10 +127,11 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const router = useRouter();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
-  // A guest's card from the first render when You is opened in the app (a tab tap): no 40 px jump when the Sign in
-  // button and its note arrive. False in the server's HTML and while a page load hydrates (the server snapshot), so
-  // both agree; the card follows right after.
-  const cookieGuest = useSyncExternalStore(subscribeNever, () => configured && noSessionCookie(), () => false);
+  // No Supabase session cookie: this browser cannot be signed in, and every read You makes answers as a guest's, so the
+  // guest card is drawn from the first render, the server's HTML of a page load included (the root layout read the
+  // request's cookies): no 40 px jump when the Sign in button and its note arrive. Any session cookie, even one that
+  // turns out stale, leaves You waiting for its reads as before.
+  const cookieGuest = useNoSessionCookie() && configured;
   const [name, setName] = useState<string | null>(isLocalPreview ? PREVIEW_WALLET.handle : kept?.handle ?? null);
   const [nameStatus, setNameStatus] = useState<"loading" | "ready" | "error">(isLocalPreview || kept ? "ready" : "loading");
   const [addr, setAddr] = useState<string>(isLocalPreview ? PREVIEW_WALLET.address : kept?.address ?? "");
@@ -322,6 +320,9 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
   const profileStatus = cookieGuest && !name && !supaEmail && nameStatus !== "error" && !authFailed ? "ready"
     : nameStatus !== "ready" || name ? nameStatus : !authChecked ? "loading" : authFailed ? "error" : "ready";
   const signedIn = isLocalPreview || Boolean(supaEmail) || Boolean(name);
+  // A session cookie (on a page load, the root layout's answer): almost surely signed in, so while the reads run You
+  // already holds a signed-in account's rows, inert, and what this device kept fills them in place: nothing moves.
+  const accountRows = signedIn || (configured && !cookieGuest && profileStatus === "loading");
   const display = profileStatus === "loading" ? c.profileLoading
     : profileStatus === "error" ? c.profileUnavailable
       : name ? `@${name}` : signedIn ? supaEmail ?? c.profileUnavailable : c.guestAccount;
@@ -379,12 +380,15 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         <span className={styles.profileCopy}>
           {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
               screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
-          {profileStatus === "loading" ? <span className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
+          {/* Two elements (keys), not one restyled: the name replaces the shimmer on the same 28 px line, so its text is not
+              counted as moving down the 5 px the shimmer sits from the line's top. */}
+          {profileStatus === "loading" ? <span key="loading" className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
-          </span> : <span className={styles.profileName}>{display}</span>}
+          </span> : <span key="name" className={styles.profileName}>{display}</span>}
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? <>
-            <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
+            {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}
+            <span className={styles.walletCopy} aria-hidden="true">{"\u00a0"}</span>
             <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
           </> : signedIn ? <>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
@@ -406,6 +410,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
           {/* "Install Salapi" (Catatu's PWA guide \u00a73, owner request 10 Dec 2026; not in source v4.2): the browser's own dialog
               when it has one, otherwise the steps for this browser. Hidden in the installed app (lib/ui/install.ts). */}
           {install !== "hidden" ? <SettingRow
+            className={styles.installRow}
             icon={doodle("install")}
             title={shellCopy(locale, "Install Salapi")}
             sub={shellCopy(locale, "Open it from your home screen")}
@@ -458,7 +463,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
       </section>
 
       <SectionLabel id="account-title">{p.account}</SectionLabel>
-      <section className={styles.sheet} aria-labelledby="account-title">
+      {/* Busy while its held rows (a session cookie, the account still on its way) cannot be opened yet. */}
+      <section className={styles.sheet} aria-labelledby="account-title" aria-busy={accountRows && !signedIn ? true : undefined}>
         <div className={styles.rows}>
           {/* A claimed name is read-only (You57): it shows, it does not open a rename. */}
           <SettingRow
@@ -467,18 +473,19 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
             onClick={profileStatus !== "ready" || name ? undefined : () => router.push("/username")}
             trailing={name ? quiet(`@${name}`) : profileStatus === "ready" ? <span className={styles.textAction}>{t("settings.claim")}</span> : undefined}
           />
-          {signedIn ? <>
+          {accountRows ? <>
             <SettingRow
               icon={doodle("account-details")}
               title={c.accountDetails}
-              sub={supaEmail ?? undefined}
-              onClick={() => router.push("/you/account")}
+              // The email's line is kept while it is on its way (or its read failed), so the title never moves.
+              sub={supaEmail ?? "\u00a0"}
+              onClick={signedIn ? () => router.push("/you/account") : undefined}
               trailing={chevron}
             />
             <SettingRow
               icon={doodle("invite-friends")}
               title={c.inviteFriends}
-              onClick={() => router.push("/you/invite")}
+              onClick={signedIn ? () => router.push("/you/invite") : undefined}
               trailing={chevron}
             />
           </> : null}
@@ -564,8 +571,8 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
         </div>
       </section>
 
-      {signedIn ? <section className={styles.support} aria-label={t("settings.signOut")}>
-        <button type="button" className={styles.signOutRow} onClick={() => { setSignOutError(false); setLeaving(true); }} aria-haspopup="dialog">{t("settings.signOut")}</button>
+      {accountRows ? <section className={styles.support} aria-label={t("settings.signOut")}>
+        <button type="button" className={styles.signOutRow} disabled={!signedIn} onClick={() => { setSignOutError(false); setLeaving(true); }} aria-haspopup="dialog">{t("settings.signOut")}</button>
       </section> : null}
 
       <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>

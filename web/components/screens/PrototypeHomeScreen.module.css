@@ -229,6 +229,9 @@
 .liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
 .liveHome .tile:not(:nth-child(2)) { background:#476cff1a; }
 .liveHome .tile > span { font-size:12px; line-height:16px; }
+/* The Vault figure's line is the tile's width, so the shimmer, a kept figure and a new one sit in one place. Only that
+   figure: the Coming soon pills keep the width of their words (source `.hc-soon`). */
+.liveHome .tile:nth-child(2) > span:last-child { align-self:stretch; }
 .liveHome .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
 .liveHome .vaultPig { width:36px; height:16px; }
 .liveHome .vaultPig img { height:38px; }
@@ -260,7 +263,7 @@
 .liveHome[data-fit="short"] .tile > strong { font-size:12px; line-height:16px; }
 .liveHome[data-fit="short"] .tile > span { font-size:11px; line-height:14px; }
 /* Home's Vault tile while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
-.tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; }
+.tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; vertical-align: top; }
 .tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }
 /* The Vault tile is dark: its shimmer is a light veil rather than the grey one used on white cards. */
 .tile .tileValueSkeleton { background: linear-gradient(90deg, #ffffff26 0%, #ffffff59 50%, #ffffff26 100%); background-size: 200% 100%; }

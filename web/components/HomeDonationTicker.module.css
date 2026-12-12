@@ -8,6 +8,10 @@
 .dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: #fb3748; animation: liveDot 1600ms ease-in-out infinite; }
 .word { flex: none; color: #fb3748; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .04em; text-transform: uppercase; }
 .window { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+/* A page load holds the row only when this device's copy draws the strip at hydration (<html data-home-live>, set
+   before the first paint by lib/home-public-copy.ts): a first-ever open holds no empty space (owner decision 1). */
+.hold { display: none; }
+:global(html[data-home-live]) .hold { display: flex; }
 .track { display: flex; width: max-content; animation: liveSlide var(--live-time, 24s) linear infinite; }
 .row:focus-within .track { animation-play-state: paused; }
 @media (hover: hover) and (pointer: fine) { .row:hover .track { animation-play-state: paused; } }

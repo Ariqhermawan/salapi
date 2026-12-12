@@ -106,7 +106,8 @@
    width, with a 6 px gap under it. */
 :global([data-fit="short"]) .heading { margin-bottom:6px; }
 /* Under the LIVE strip the title sits 8 px down on a short phone (ariq-review.css: `[data-fit='short'] > .live-row + *`). */
-:global([data-fit="short"] > [data-live-ticker]) + .causes > .heading { margin-top:8px; }
+:global([data-fit="short"] > [data-live-ticker]) + .causes > .heading,
+:global(html[data-home-live] [data-fit="short"] > [data-live-hold]) + .causes > .heading { margin-top:8px; }
 :global([data-fit="short"]) .heading h2 { font-size:20px; line-height:24px; }
 :global([data-fit="short"]) .picks { min-height:120px; }
 :global([data-fit="short"]) .picks[data-count] { min-height:112px; }

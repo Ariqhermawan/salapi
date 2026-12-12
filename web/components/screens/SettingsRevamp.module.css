@@ -43,6 +43,8 @@
    size (owner 10 Dec 2026): 64 px, which also holds a title that wraps beside a value; its line is kept to one line. */
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; color: inherit; background: transparent; border: 0; border-radius: 0; font: inherit; text-align: left; }
 .row + .row { border-top: 1px solid var(--sl-line); }
+/* Install Salapi is in the server's HTML; the installed app hides it before the first paint (lib/ui/install.ts). */
+@media (display-mode: standalone) { .installRow { display: none; } .installRow + .row { border-top: 0; } }
 button.row { cursor: pointer; transition: opacity 150ms ease-out; }
 button.row:active { opacity: .7; }
 button.row:disabled { cursor: default; opacity: .6; }

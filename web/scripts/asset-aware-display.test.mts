@@ -269,7 +269,9 @@ test("[C8] public lists take the dollars-only choice from the phase alone, and a
   const peek = read("../components/CausePeek.tsx");
   assert.match(peek, /causePeekAmounts\(cause, checked\.status === "unavailable" \? null : checked, useCatalogDollarsOnly\(\)\)/);
   const ticker = read("../components/HomeDonationTicker.tsx");
-  assert.match(ticker, /filter\(cause => !dollarsOnly \|\| cause\.id\.startsWith\("v3-"\)\)/);
+  // The strip's rows come from lib/home-campaigns.ts, which Home's page-load hold (lib/home-public-copy.ts) shares.
+  assert.match(ticker, /homeTickerDonations\(causes, donations, dollarsOnly\)/);
+  assert.match(read("../lib/home-campaigns.ts"), /filter\(cause => !dollarsOnly \|\| cause\.id\.startsWith\("v3-"\)\)/);
   for (const path of ["../components/screens/CauseV1CausesScreen.tsx", "../components/screens/PrototypeCausesScreen.tsx", "../components/CausePeek.tsx",
     "../components/HomeDonationTicker.tsx", "../components/CampaignDiscoveryNav.tsx"])
     assert.doesNotMatch(read(path), /useXlmDollarsOnly|usdcForUser/, `${path} never depends on the viewer`);
