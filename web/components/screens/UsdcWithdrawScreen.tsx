@@ -192,7 +192,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     </div>;
   }
 
-  return <div className={kit.screen} data-withdraw-screen="true">
+  // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
+  return <div className={kit.screen} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}>
     <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}

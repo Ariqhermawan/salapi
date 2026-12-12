@@ -161,7 +161,8 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null }:
   );
 
   return (
-    <div className={styles.screen}>
+    // One page (data-one-page, app/globals.css); the email form, once opened, may scroll.
+    <div className={styles.screen} data-one-page={emailMode ? undefined : ""}>
       <header className={styles.brand}>
         <Image src="/salapi-mark-prototype.svg" alt="" width={28} height={28} priority />
         <span className={styles.wordmark}>Salapi<span>.</span></span>
@@ -169,7 +170,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null }:
 
       <main className={styles.middle}>
         {/* The drawing is part of the centred block, so no band is left above or under the sign-in. */}
-        <Image className={styles.doodle} src="/prototype-causes/doodle-people.png" alt="" width={240} height={240} priority unoptimized />
+        <Image className={styles.doodle} src="/prototype-causes/doodle-people.png" alt="" width={240} height={240} priority unoptimized data-give="" />
         <div className={styles.copy}>
           {invitedBy ? <p className={styles.invited} data-testid="signin-invited"><RiUserAddLine size={16} aria-hidden="true" />{e("@{name} invited you", { name: invitedBy })}</p> : null}
           <h1>{t("signin.signIn")}</h1>

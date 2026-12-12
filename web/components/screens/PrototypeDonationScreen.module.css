@@ -200,6 +200,10 @@
 /* Review fits one screen with nothing under Confirm (owner decision, 9 Dec 2026): the room under the content is the
    pinned bar's own (64 px, 12 px under it) and a 12 px gap; the spacing above is a little tighter, no text is smaller. */
 .screen.review { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+/* The amount step is one page (data-one-page, app/globals.css): it keeps its bar’s room only, as Review does, and on a
+   short phone (Android Chrome at 360x640) its gaps give way. */
+.screen[data-one-page] { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+@media (max-height: 700px) { .screen[data-one-page] { gap: 8px; } }
 .review .total { padding: 0; }
 .review .groupLabel { margin: 12px 4px 6px; }
 .review .escrowNote { margin: 8px 4px 0; }

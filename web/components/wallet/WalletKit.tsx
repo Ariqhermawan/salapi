@@ -166,7 +166,7 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
   const art = <img src="/prototype-ui/doodle-coins.png" alt="" />;
   return variant === "success"
     ? <div className={styles.successDoodle} aria-hidden>{art}</div>
-    : <div className={styles.shortDoodle} aria-hidden><div>{art}</div></div>;
+    : <div className={styles.shortDoodle} data-give="" aria-hidden><div>{art}</div></div>;
 }
 
 /** BottomSheet: slides up inside the phone frame; closes on the overlay and on Escape. A modal dialog keeps focus.

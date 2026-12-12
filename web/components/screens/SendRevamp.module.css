@@ -369,6 +369,16 @@
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
 .formNote { margin:4px 4px 0; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
+/* The form is one page while it lists no one (data-one-page, app/globals.css; its end then keeps only the Review bar's
+   room, WalletKit). On a short phone (Android Chrome at 360x640) the cards' padding and the gaps give way, as on
+   Create's step 1, whether or not it lists anyone, so recent people arriving after the first paint move nothing else;
+   the text keeps its size. */
+@media (max-height:700px) {
+  .screen .liveComposer { gap:8px; }
+  .screen .liveComposer > section { padding:12px 16px; }
+  .screen .formNote { margin-top:0; }
+  .screen .listBlock { margin-top:8px; }
+}
 .receiptNote { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails > summary { color:var(--sl-ink); font-weight:500; }
