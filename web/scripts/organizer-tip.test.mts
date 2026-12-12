@@ -52,7 +52,7 @@ test("the organizer profile's button is Tip, opens the tip flow (not a cause), a
   const page = read("../app/organizer/[username]/tip/page.tsx");
   assert.match(page, /await requireWalletSession\(`\/organizer\/\$\{handle\}\/tip`\);/);
   assert.match(page, /if \(await viewerSendAsset\(\) === "USDC"\)/);
-  assert.match(page, /readContract\(CONTRACTS\.usernameRegistry, "resolve", \[sc\.str\(handle\)\]\)/);
+  assert.match(page, /resolved = await resolveUsernameWallet\(handle\);/);
   // The E2E harness organizer (e2e/organizer-tip.spec.ts) exists on the development and CI E2E servers only.
   assert.match(page, /const harnessWallet = harnessTipOrganizer\(handle\);/);
   assert.match(page, /if \(!harnessWallet && !await organizerTipsReady\(\)\) return/);

@@ -36,6 +36,11 @@ export function instantTapStub(name: string, resolve?: (name: string) => unknown
       const stellar = resolve("@/lib/server/stellar") as { CONTRACTS: { usernameRegistry: string }; readContract(...args: unknown[]): Promise<unknown>; sc: { addr(value: string): unknown } };
       return stellar.readContract(stellar.CONTRACTS.usernameRegistry, "username_of", [stellar.sc.addr(address)]);
     },
+    // The live-wallet check (a deleted account's name) is lib/recipient-review.ts's, tested in transfer-recipient.test.mts.
+    resolveUsernameWallet(username: string) {
+      const stellar = resolve("@/lib/server/stellar") as { CONTRACTS: { usernameRegistry: string }; readContract(...args: unknown[]): Promise<unknown>; sc: { str(value: string): unknown } };
+      return stellar.readContract(stellar.CONTRACTS.usernameRegistry, "resolve", [stellar.sc.str(username)]);
+    },
     forgetWalletUsername() {},
   };
   // Shallow harnesses keep the loading list as one element: its label is what they check.

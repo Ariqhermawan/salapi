@@ -1,7 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { federationDomain, federationOptionsResponse, lookupFederationAccount } from "@/lib/stellar-federation";
 import { recipientLookupFailure } from "@/lib/recipient-review";
-import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { resolveUsernameWallet } from "@/lib/server/walletUsername";
 
 function configuredDomain() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app";
@@ -11,7 +11,7 @@ function configuredDomain() {
 export async function GET(request: Request) {
   return lookupFederationAccount(request, {
     domain: configuredDomain(),
-    resolve: username => readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(username)], 4_000),
+    resolve: username => resolveUsernameWallet(username, 4_000),
     isPublicKey: StrKey.isValidEd25519PublicKey,
     isNotFound: error => recipientLookupFailure(error) === "not_found",
   });

@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import TipScreen from "@/components/screens/TipScreen";
-import { CONTRACTS, networkFeeSponsored, readContract, sc } from "@/lib/server/stellar";
+import { networkFeeSponsored } from "@/lib/server/stellar";
+import { resolveUsernameWallet } from "@/lib/server/walletUsername";
 import { requireWalletSession } from "@/lib/server/walletGate";
 import { harnessSpendingBalance, harnessTipOrganizer, harnessUsdcSpending } from "@/lib/server/e2eHarness";
 import { viewerSendAsset } from "@/lib/server/usdcSend";
@@ -25,8 +26,8 @@ export default async function OrganizerTipPage({ params }: { params: Promise<{ u
   const harnessWallet = harnessTipOrganizer(handle);
   let resolved: unknown = harnessWallet;
   if (!harnessWallet) {
-    try { resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(handle)]); }
-    catch { /* Unregistered, or the registry did not answer: there is no wallet to tip. */ }
+    try { resolved = await resolveUsernameWallet(handle); }
+    catch { /* Unregistered, a deleted account, or the registry did not answer: there is no wallet to tip. */ }
   }
   if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved)) notFound();
   // Tips are offered only while they can be told apart (tips table and saved reviews readable), so an Anonymous choice

@@ -30,7 +30,7 @@ import {
   type MoneyInput,
 } from "@/lib/money";
 import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
-import { forgetWalletUsername, walletUsernameOf } from "@/lib/server/walletUsername";
+import { forgetWalletUsername, resolveUsernameWallet, walletUsernameOf } from "@/lib/server/walletUsername";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
@@ -260,7 +260,7 @@ export async function lookupRecipient(name: string) {
   }
   try {
     const [address, own] = await Promise.all([
-      readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(clean)]), currentWalletPublicKey(),
+      resolveUsernameWallet(clean), currentWalletPublicKey(),
     ]);
     if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) return { ok: false as const, code: "unavailable" as const, error: "Recipient lookup is unavailable. Try again before sending." };
     if (own === address) return { ok: false as const, code: "self" as const, error: "Choose someone other than yourself." };
@@ -364,7 +364,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     // While the rollout is off this is XLM for everyone; a preview owner's XLM amount is refused, never sent as USDC.
     const current = sendAssetForUser(wallet.ownerId);
     if (current !== "XLM") return sendAssetChangedResult(current);
-    const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(username)]);
+    const resolved = await resolveUsernameWallet(username);
     if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
       return { ok: false as const, error: `@${username} is not registered.` };
     const reviewError = recipientReviewError(resolved, expectedAddress);
@@ -420,7 +420,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
     // [C9] A page rendered before a rollback sends USD to a user who is back on XLM: refused, never read as stroops.
     const current = sendAssetForUser(wallet.ownerId);
     if (current !== "USDC") return sendAssetChangedResult(current);
-    const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(username)]);
+    const resolved = await resolveUsernameWallet(username);
     if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
       return { ok: false as const, error: `@${username} is not registered.` };
     const reviewError = recipientReviewError(resolved, expectedAddress);
@@ -498,7 +498,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
 
     // The network and sponsor reads the submit needs run while the username and wallet are checked.
     prewarmSubmission();
-    const resolved = await readContract(CONTRACTS.usernameRegistry, "resolve", [sc.str(payload.username)]);
+    const resolved = await resolveUsernameWallet(payload.username);
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
     if (reviewError) return { ok: false as const, error: reviewError };
 
