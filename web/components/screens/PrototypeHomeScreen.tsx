@@ -604,5 +604,5 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
 function localizeHomeCause(cause: HomeCause, locale: string): HomeCause {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
   if (!text) return cause;
-  return { ...cause, title: text.title, ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
+  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover } : {}), ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }

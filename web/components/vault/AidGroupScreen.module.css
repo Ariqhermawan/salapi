@@ -1,0 +1,24 @@
+/* Board I6: an aid group's page. */
+.head { display: flex; align-items: flex-start; gap: 12px; margin-top: 4px; }
+.head > span { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; }
+.head h2 { margin: 0; color: var(--sl-ink); font: 700 21px/26px var(--font-sans); letter-spacing: -0.015em; }
+.for { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.about { margin: 14px 0 0; color: var(--sl-ink); font: 400 15px/21px var(--font-sans); }
+.details { display: grid; gap: 10px; margin-top: 14px; padding: 12px; }
+.details ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.details li { display: flex; align-items: flex-start; gap: 10px; }
+.details li > svg { flex: none; margin-top: 7px; color: var(--sl-sub); }
+.details li > span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; font-size: 14px; line-height: 19px; }
+.details small { color: var(--sl-sub); font-size: 12px; }
+.details b { color: var(--sl-ink); font-weight: 400; }
+.details li a { display: inline-flex; align-items: flex-start; gap: 4px; color: var(--sl-primary); text-decoration: none; }
+.details li a > svg { flex: none; margin-top: 3px; }
+.map { position: relative; display: grid; height: 104px; place-items: center; overflow: hidden; border-radius: 14px; background: linear-gradient(90deg, var(--sl-line) 1px, transparent 1px) 0 0 / 26px 26px, linear-gradient(var(--sl-line) 1px, transparent 1px) 0 0 / 26px 26px, var(--sl-fill); color: #ff5b4f; text-decoration: none; }
+.map > span { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 13px; font-weight: 600; }
+.map:focus-visible, .details a:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+.got { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; }
+.got > span { display: flex; flex-direction: column; }
+.got small { color: var(--sl-sub); font-size: 13px; }
+.got strong { color: var(--sl-ink); font-size: 17px; font-weight: 600; }
+.foot { margin: 12px 2px 0; color: var(--sl-sub); font-size: 12.5px; line-height: 17px; }
+@media (hover: hover) and (pointer: fine) { .details li a:hover { text-decoration: underline; } }

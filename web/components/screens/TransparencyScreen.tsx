@@ -33,6 +33,10 @@ import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
 import MediaImg from "@/components/ui/MediaImg";
+import { AidGroupsLine, DisasterPager, IllustrationChip, MediaCount, NewsLine, ShowcaseNewsCard, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
+import show from "@/components/vault/DisasterShowcase.module.css";
+import { disasterShowcase, showcaseLocale, type DisasterShowcase } from "@/lib/disaster-showcase";
+import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
@@ -175,32 +179,50 @@ function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALE
 
 /** Row H (owner, 12 Dec 2026; boards H1 and H2): one running disaster cause, opening its cause page. Its donations go
  *  to its own beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
-function DisasterCard({ disaster, href, raised, closes, copy }: {
+function DisasterCard({ disaster, href, raised, closes, copy, showcase }: {
   disaster: FeaturedDisaster; href: string; raised: string; closes: string | null; copy: (phrase: string) => string;
+  /** Row I (boards I2, I3): an illustrated disaster's full card, its clip as the banner, its news and aid groups. */
+  showcase: DisasterShowcase | null;
 }) {
   // "$60.76 raised" in the reader's word order, the amount bold and the rest muted.
   const [beforeAmount, afterAmount = ""] = copy("{amount} raised").split("{amount}");
   const donors = disaster.donors === null ? null
     : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", String(disaster.donors));
-  return <Link className={vault.dCard} href={href}>
-    <MediaImg src={disaster.coverSrc} className={vault.dCover} alt="" sizes="(max-width: 639px) 92vw, (pointer: coarse) 92vw, 380px" minWidth={384} />
-    <div className={vault.dBody}>
+  const body = <div className={vault.dBody}>
       {disaster.organizer || closes ? <div className={vault.dMeta}>
-        {/* A live cause is made by a user, so its chip is the organizer's initial, never the Salapi team's mark. */}
-        {disaster.organizer ? <span className={vault.dBy}><i aria-hidden="true">{disaster.organizer[0].toUpperCase()}</i>
+        {/* A live cause is made by a user, so its chip is the organizer's photo or initial, never the Salapi team's mark. */}
+        {disaster.organizer ? <span className={vault.dBy}>{disaster.organizerPhoto
+          // eslint-disable-next-line @next/next/no-img-element -- the organizer's 256 px public photo (lib/public-account-photo.ts)
+          ? <img className={show.face} src={disaster.organizerPhoto} alt="" />
+          : <i aria-hidden="true">{disaster.organizer[0].toUpperCase()}</i>}
           <span>{copy("By {name}").replace("{name}", `@${disaster.organizer}`)}</span></span> : <span />}
         {closes ? <span className={vault.dCloses}><RiTimeLine size={14} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</span> : null}
       </div> : null}
       <div><h3 className="sl-cause-title">{disaster.title}</h3><p className={vault.place}>{disaster.location}</p></div>
+      {showcase ? <NewsLine news={showcase.news[0]} /> : null}
       {/* Where the vault's share is in its path; only the first step has happened for any disaster so far. */}
       <ol className={vault.steps} aria-label={copy("Steps")}>
         <li aria-current="step"><span><RiHandHeartLine size={14} aria-hidden="true" /></span>{copy("Donations")}</li>
         <li><span><RiMoneyDollarCircleLine size={14} aria-hidden="true" /></span>{copy("Money sent")}</li>
         <li><span><RiCameraLine size={14} aria-hidden="true" /></span>{copy("Updates")}</li>
       </ol>
+      {showcase ? <AidGroupsLine showcase={showcase} copy={copy} /> : null}
       <p className={vault.dRaised}><span>{beforeAmount}<strong>{raised}</strong>{afterAmount}</span>{donors ? <span>{donors}</span> : null}</p>
-    </div>
+    </div>;
+  if (!showcase) return <Link className={vault.dCard} href={href}>
+    <MediaImg src={disaster.coverSrc} className={vault.dCover} alt="" sizes="(max-width: 639px) 92vw, (pointer: coarse) 92vw, 380px" minWidth={384} />
+    {body}
   </Link>;
+  // The sound switch is a button, so the card is an article under one stretched link, not a link holding a button.
+  return <article className={`${vault.dCard} ${show.card}`}>
+    <div className={show.banner}>
+      <ShowcaseVideo showcase={showcase} copy={copy} />
+      <IllustrationChip copy={copy} />
+      <MediaCount showcase={showcase} copy={copy} />
+    </div>
+    {body}
+    <Link className={show.stretch} href={href} aria-label={disaster.title} />
+  </article>;
 }
 
 export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null, archive = false,
@@ -277,8 +299,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     void document.fonts?.ready.then(fit);
     return () => { observer.disconnect(); panel.style.removeProperty("zoom"); };
   }, [onePage, view]);
-  const featured = featuredResponse?.ok ? featuredResponse.featured : null;
-  const disasters = featuredResponse?.ok ? featuredResponse.disasters : [];
+  // Row I: an illustrated disaster is known by its chain title (lib/disaster-showcase.ts); every card then reads the
+  // illustration's title, place and photo, as the cause page does (lib/i18n/cause-seed-content.ts).
+  const feed = featuredResponse?.ok ? featuredResponse.disasters : [];
+  const showcases = new Map(feed.map(item => [item.id, disasterShowcase({ routeId: `${causeKey}-${item.id}` }, item.title)]));
+  const disasters = feed.map(item => localizeSeedCause({ routeId: `${causeKey}-${item.id}` }, item, locale));
+  const featured = disasters[0] ?? null;
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
   // Every pool read is kept for the next visit, the one after this screen's own Contribute too (owner decision 7, 10 Dec
@@ -605,7 +631,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   function marketOnly(value: string | null) { return value ? `≈ ${value}` : copy("Value unavailable"); }
   const causeHref = (disaster: FeaturedDisaster) => `/cause/${causeKey}-${disaster.id}`;
   const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.id} disaster={disaster} href={causeHref(disaster)}
-    raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} />;
+    raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} showcase={showcases.get(disaster.id) ?? null} />;
+  const inTheNews = disasters.flatMap((disaster, index) => {
+    const showcase = showcases.get(disaster.id);
+    return showcase ? [{ disaster, showcase, number: index + 1 }] : [];
+  });
   const tabLabels: Record<VaultTab, string> = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
   const onContribute = contributeOffered && !archive ? () => {
     setErr("");
@@ -639,8 +669,16 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
           <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} />
-          {/* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */}
-          {featured ? <section className={vault.now} aria-labelledby="disaster-now-title">
+          {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. A running disaster without one
+              keeps the Disasters tab. ponytail: only illustrated ones here while any runs; list the rest here if both ever run. */}
+          {inTheNews.length ? <section className={vault.now} aria-labelledby="disaster-now-title">
+            <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
+              <IllustrationChip copy={copy} className={show.headChip} /></h2>
+            {inTheNews.map(({ disaster, showcase, number }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase} number={number}
+              href={causeHref(disaster)} copy={copy} locale={locale} />)}
+          </section>
+          /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
+          : featured ? <section className={vault.now} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(disasters.length))}</h2>
             {card(featured)}
           </section> : null}
@@ -649,6 +687,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         {view === "disasters" && <section className={`${vault.now} ${vault.list}`} aria-label={copy("Disasters")}>
           {!featuredResponse ? <SkeletonRows label={copy("Checking…")} rows={2} />
             : !featuredResponse.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse.error)}</p>
+              : disasters.length > 1 && inTheNews.length
+                ? <DisasterPager label={copy("Disasters")} labels={disasters.map(disaster => {
+                  const showcase = showcases.get(disaster.id);
+                  return showcase ? showcase.text[showcaseLocale(locale)].short : disaster.location;
+                })}>{disasters.map(card)}</DisasterPager>
               : disasters.length ? disasters.map(card)
                 : <div className={`${parts.card} ${vault.noneCard}`}>
                   <p>{copy("No disaster is running right now.")}</p>

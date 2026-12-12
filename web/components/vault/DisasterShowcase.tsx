@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
+import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, RiPlayFill, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
+import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
+import styles from "./DisasterShowcase.module.css";
+
+type Copy = (phrase: string) => string;
+
+/** "Illustration · Testnet": every place that draws a showcase says it is one (lib/disaster-showcase.ts). */
+export function IllustrationChip({ copy, label = "Illustration · Testnet", className = "" }: { copy: Copy; label?: string; className?: string }) {
+  // <small>, not <span>: it sits in headings whose spans are styled as their live dot.
+  return <small className={`${styles.chip} ${className}`}><RiInformationLine size={14} aria-hidden="true" />{copy(label)}</small>;
+}
+
+export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: number }) {
+  // <b>, not <span>: the rows it sits in lay out their spans as text columns.
+  return <b className={styles.mark} style={{ width: size, height: size, background: news.tone, fontSize: news.mark.length > 2 ? size * 0.36 : size * 0.48 }}
+    aria-hidden="true">{news.mark}</b>;
+}
+
+export function AidGroupLogo({ slug, size }: { slug: AidGroupSlug; size: number }) {
+  // A real group's own logo, shown as an illustration only; the files are in /public/aid-groups.
+  // eslint-disable-next-line @next/next/no-img-element -- a 160 px logo from this origin, drawn as is
+  return <img className={styles.logo} src={AID_GROUPS[slug].logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+}
+
+/** The disaster's clip as its banner: muted, looping and inline, as X and TikTok play a feed video, with a sound
+ *  switch. Reduced motion shows the poster and plays nothing until asked. */
+export function ShowcaseVideo({ showcase, copy, className }: { showcase: DisasterShowcase; copy: Copy; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(true);
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    video.play().catch(() => undefined);
+  }, []);
+  return <div className={`${styles.video} ${className ?? ""}`}>
+    <video ref={ref} src={showcase.video.src} poster={showcase.video.poster} muted={muted} loop playsInline preload="metadata"
+      style={{ objectPosition: showcase.video.position }} aria-label={copy(showcase.video.label)}
+      onTimeUpdate={event => { const video = event.currentTarget; if (video.duration) setProgress(video.currentTime / video.duration); }} />
+    <button type="button" className={styles.sound} aria-pressed={!muted} aria-label={muted ? copy("Turn sound on") : copy("Turn sound off")}
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const video = ref.current;
+        setMuted(value => !value);
+        if (video?.paused) video.play().catch(() => undefined);
+      }}>
+      {muted ? <RiVolumeMuteLine size={16} aria-hidden="true" /> : <RiVolumeUpLine size={16} aria-hidden="true" />}
+    </button>
+    <span className={styles.progress} aria-hidden="true"><span style={{ transform: `scaleX(${progress})` }} /></span>
+  </div>;
+}
+
+/** Board I1: one disaster on the Vault tab, told by its first news item. */
+export function ShowcaseNewsCard({ showcase, number, href, copy, locale }: {
+  showcase: DisasterShowcase; number: number; href: string; copy: Copy; locale: string;
+}) {
+  const news = showcase.news[0];
+  return <article className={styles.newsCard}>
+    {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
+    <img src={showcase.photos[0].src} alt={copy(showcase.photos[0].alt)} />
+    <div>
+      <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · {news.date}</p>
+      <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
+        <span>{news.headline}</span><RiArrowRightUpLine size={14} aria-hidden="true" />
+      </a>
+      <Link className={styles.more} href={href}>
+        {copy("Disaster {n} · {name}").replace("{n}", String(number)).replace("{name}", showcase.text[showcaseLocale(locale)].short)}
+        <RiArrowRightSLine size={16} aria-hidden="true" />
+      </Link>
+    </div>
+  </article>;
+}
+
+/** The disaster's first news item in one line (board I2). */
+export function NewsLine({ news }: { news: ShowcaseNews }) {
+  return <span className={styles.newsLine}>
+    <NewsMark news={news} size={20} />
+    <span><small>{news.outlet} · {news.date}</small><span>{news.headline}</span></span>
+    <RiArrowRightUpLine size={14} aria-hidden="true" />
+  </span>;
+}
+
+export function AidGroupsLine({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
+  const [first, second] = showcase.groups.map(slug => AID_GROUPS[slug].name);
+  return <span className={styles.groupsLine}>
+    <span className={styles.logos}>{showcase.groups.map(slug => <AidGroupLogo key={slug} slug={slug} size={28} />)}</span>
+    <span>{copy("Aid groups:")} <b>{copy("{a} and {b}").replace("{a}", first).replace("{b}", second)}</b></span>
+  </span>;
+}
+
+/** The chip over a full card's banner: "Video · 8 photos". */
+export function MediaCount({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
+  return <span className={styles.count}><RiPlayFill size={13} aria-hidden="true" />{copy("Video")} ·
+    <RiImageLine size={13} aria-hidden="true" />{copy("{n} photos").replace("{n}", String(showcase.photos.length))}</span>;
+}
+
+/** Board I2/I3: one full card per disaster, side by side: swipe, or tap its numbered sub-tab; dots show where. */
+export function DisasterPager({ labels, label, children }: { labels: readonly string[]; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const go = (index: number) => {
+    const pager = ref.current;
+    const card = pager?.children[index] as HTMLElement | undefined;
+    if (!pager || !card) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pager.scrollTo({ left: card.offsetLeft - (pager.children[0] as HTMLElement).offsetLeft, behavior: reduced ? "auto" : "smooth" });
+    setActive(index);
+  };
+  return <>
+    <div className={styles.pills} role="tablist" aria-label={label} style={{ "--count": labels.length } as CSSProperties}>
+      {labels.map((name, index) => <button key={index} type="button" role="tab" aria-selected={index === active} onClick={() => go(index)}>
+        <i aria-hidden="true">{index + 1}</i><span>{name}</span>
+      </button>)}
+    </div>
+    <div ref={ref} className={styles.pager} onScroll={event => {
+      const pager = event.currentTarget;
+      setActive(Math.min(labels.length - 1, Math.round(pager.scrollLeft / (pager.scrollWidth / labels.length))));
+    }}>{children}</div>
+    <div className={styles.dots} aria-hidden="true">{labels.map((_, index) => <span key={index} data-on={index === active ? "" : undefined} />)}</div>
+  </>;
+}
+
+/** Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. */
+export function ShowcaseHero({ showcase, copy, badges }: { showcase: DisasterShowcase; copy: Copy; badges: ReactNode }) {
+  return <div className={styles.hero}>
+    <ShowcaseVideo showcase={showcase} copy={copy} />
+    <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>
+  </div>;
+}
+
+/** "Photos · 8" in a 4 x 2 grid; a tap opens the cause's gallery at that photo, See all at the first. */
+export function ShowcasePhotos({ showcase, copy, onOpen }: { showcase: DisasterShowcase; copy: Copy; onOpen: (index: number) => void }) {
+  const total = showcase.photos.length;
+  return <section aria-labelledby="showcase-photos">
+    <div className={styles.photosHead}>
+      <h2 id="showcase-photos">{copy("Photos · {n}").replace("{n}", String(total))}</h2>
+      <button type="button" onClick={() => onOpen(0)}>{copy("See all")}</button>
+    </div>
+    <div className={styles.photoGrid}>
+      {showcase.photos.map((photo, index) => <button key={photo.src} type="button" onClick={() => onOpen(index)}
+        aria-label={copy("Open photo {n} of {total}").replace("{n}", String(index + 1)).replace("{total}", String(total))}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
+        <img src={photo.src} alt={copy(photo.alt)} loading="lazy" />
+      </button>)}
+    </div>
+  </section>;
+}
+
+export function ShowcaseNews({ showcase, copy, locale, className, titleClassName }: {
+  showcase: DisasterShowcase; copy: Copy; locale: string; className: string; titleClassName: string;
+}) {
+  return <section className={className} aria-labelledby="showcase-news">
+    <div className={styles.newsHead}>
+      <h2 id="showcase-news" className={titleClassName}>{copy("In the news")}</h2>
+      <span>{showcase.tag[showcaseLocale(locale)]}</span>
+    </div>
+    <div className={styles.newsList}>
+      {showcase.news.map(news => <a key={news.url} className={styles.newsItem} href={news.url} target="_blank" rel="noopener noreferrer">
+        <NewsMark news={news} size={28} />
+        <span><small>{news.outlet} · {news.date}</small><strong>{news.headline}</strong><em>{new URL(news.url).hostname.replace(/^www\./, "")}</em></span>
+        <RiArrowRightUpLine size={16} aria-hidden="true" />
+      </a>)}
+    </div>
+  </section>;
+}
+
+/** Under the story: what is real and what is not, then whose video and photos these are. */
+export function ShowcaseStoryNote({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
+  return <>
+    <p className={styles.note}>{copy("Illustration on Testnet: a real event, real news and real aid groups, so you can picture how the Vault helps. No real money moves, and the aid groups are not Salapi partners yet.")}</p>
+    <p className={styles.credit}>{copy("Video: {label}.").replace("{label}", copy(showcase.video.label))} {copy(showcase.credit)}</p>
+  </>;
+}
+
+export function ShowcaseAidGroups({ showcase, copy, locale, className, titleClassName }: {
+  showcase: DisasterShowcase; copy: Copy; locale: string; className: string; titleClassName: string;
+}) {
+  const language = showcaseLocale(locale);
+  return <section className={className} aria-labelledby="showcase-groups">
+    <div className={styles.newsHead}>
+      <h2 id="showcase-groups" className={titleClassName}>{copy("Aid groups")}</h2>
+      <span>{copy("20% of the Vault, half each")}</span>
+    </div>
+    {showcase.groups.map(slug => {
+      const group = AID_GROUPS[slug];
+      return <Link key={slug} className={styles.groupRow} href={`/vault/aid-groups/${slug}`}>
+        <AidGroupLogo slug={slug} size={42} />
+        <span><strong>{group.name}</strong><small>{group.line[language]}</small>
+          <small>{group.city} · {new URL(group.website).hostname.replace(/^www\./, "")}</small></span>
+        <RiArrowRightSLine size={20} aria-hidden="true" />
+      </Link>;
+    })}
+    <p className={styles.groupNote}><RiInformationLine size={14} aria-hidden="true" />{copy("Shown as an example. Salapi has not invited or paid these groups.")}</p>
+  </section>;
+}

@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { disasterShowcase, showcaseLocale } from "../disaster-showcase.ts";
 
 /**
  * Authored translations of the example causes Salapi seeded on Testnet from `scripts/seed/causes.json` (English, on
@@ -451,6 +452,8 @@ export type SeedCauseText = Readonly<{
   title: string; summary: string; story: string; location: string;
   /** A recurring cause's stage title in this language, or the given title when it is not one of the seeded stages. */
   stage: (title: string) => string;
+  /** An illustrated disaster's cover photo (lib/disaster-showcase.ts), drawn over the cause's own; absent otherwise. */
+  cover?: string;
 }>;
 
 function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null {
@@ -471,6 +474,12 @@ function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null
 
 /** The seeded cause's text in `locale`, or null: English, an unknown cause, or a title that is not the seeded one. */
 export function seedCauseText(ref: SeedCauseRef, englishTitle: string, locale: Locale | string | undefined): SeedCauseText | null {
+  // Row I (owner, 13 Dec 2026): an illustrated disaster cause reads its illustration in every language, English too.
+  const showcase = disasterShowcase(ref, englishTitle);
+  if (showcase) {
+    const { title, summary, story, location } = showcase.text[showcaseLocale(locale)];
+    return { title, summary, story, location, stage: stage => stage, cover: showcase.photos[0].src };
+  }
   if (locale !== "tl" && locale !== "id" && locale !== "vi") return null;
   const slug = seedSlug(ref, englishTitle);
   if (!slug) return null;
@@ -491,7 +500,7 @@ export function seedCauseTitle(ref: SeedCauseRef, title: string, locale: Locale 
 }
 
 /** A cause row (catalog card, Home pick) with its title, summary and place in `locale`; the same row when not seeded. */
-export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string }>(
+export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; coverSrc?: string | null }>(
   ref: SeedCauseRef, row: T, locale: Locale | string | undefined): T {
   const text = seedCauseText(ref, row.title, locale);
   if (!text) return row;
@@ -500,20 +509,29 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
     ...(typeof row.summary === "string" ? { summary: text.summary } : {}),
     ...(typeof row.location === "string" ? { location: text.location } : {}),
     ...(typeof row.place === "string" ? { place: text.location } : {}),
+    ...(text.cover && "coverSrc" in row ? { coverSrc: text.cover } : {}),
   };
 }
 
 /**
  * A cause page's record (title, summary, stage titles) and its verified publication (place, story) in `locale`, for
- * the cause detail and donate screens. The same objects when the cause is not a seeded one.
+ * the cause detail and donate screens. The same objects when the cause is not a seeded one. An illustrated disaster
+ * (lib/disaster-showcase.ts) also shows its own photos and clip in place of the cause's.
  */
 export function localizeSeedCampaign<C extends { title: string; summary: string; stages: ReadonlyArray<{ title: string }> },
-  D extends { place: string; story?: string }>(routeId: string, campaign: C, display: D | undefined, locale: Locale | string | undefined) {
+  D extends { place: string; story?: string; coverSrc?: string; media?: Array<{ url: string; type: string; cover: boolean }> }>(
+  routeId: string, campaign: C, display: D | undefined, locale: Locale | string | undefined) {
   const text = seedCauseText({ routeId }, campaign.title, locale);
   if (!text) return { campaign, display };
+  const showcase = disasterShowcase({ routeId }, campaign.title);
+  const media = showcase ? {
+    coverSrc: showcase.photos[0].src,
+    media: [...showcase.photos.map((photo, index) => ({ url: photo.src, type: "image", cover: index === 0 })),
+      { url: showcase.video.src, type: "video", cover: false }],
+  } : {};
   return {
     campaign: { ...campaign, title: text.title, summary: text.summary,
       stages: campaign.stages.map(stage => ({ ...stage, title: text.stage(stage.title) })) } as C,
-    display: display ? { ...display, place: text.location, story: text.story } as D : display,
+    display: display ? { ...display, place: text.location, story: text.story, ...media } as D : display,
   };
 }

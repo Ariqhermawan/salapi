@@ -211,16 +211,21 @@ test("the Vault's running disaster and Home's pool balance are public GETs, kept
 test("the featured disaster and the pool balance are accepted only in their verified shapes", () => {
   const featured = { id: "4", title: "Flood relief in Bekasi", summary: "Kits.", story: "Kits for 40 families.", location: "Bekasi, ID",
     coverSrc: "https://cdn.fixture/a.jpg", media: [{ url: "https://cdn.fixture/a.jpg", cover: true }], goal: "100000000", raised: "2500000",
-    createdAt: "1799990000", state: "Funding", fundingDeadline: "1800000000", organizer: "biancacruz", donors: 12 };
-  const second = { ...featured, id: "5", title: "Mud clean-up in Garut", organizer: null, donors: 0 };
+    createdAt: "1799990000", state: "Funding", fundingDeadline: "1800000000", organizer: "biancacruz",
+    organizerPhoto: "/api/public/account-photo/biancacruz?v=AbCdEfGhIjKlMnOp", donors: 12 };
+  const second = { ...featured, id: "5", title: "Mud clean-up in Garut", organizer: null, organizerPhoto: null, donors: 0 };
   // Row H: every active disaster in catalog order; featured is the first.
   assert.deepEqual(validFeaturedDisaster({ ok: true, featured, disasters: [featured, second] }), { ok: true, featured, disasters: [featured, second] });
   assert.deepEqual(validFeaturedDisaster({ ok: true, featured: null, disasters: [] }), { ok: true, featured: null, disasters: [] });
   // An answer from before the list (an edge copy across the deploy) reads as its one disaster; one without the new
   // fields reads them as unknown.
-  const { fundingDeadline: _deadline, organizer: _organizer, donors: _donors, ...older } = featured;
-  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: older }), { ok: true, featured: { ...older, fundingDeadline: null, organizer: null, donors: null },
-    disasters: [{ ...older, fundingDeadline: null, organizer: null, donors: null }] });
+  const { fundingDeadline: _deadline, organizer: _organizer, organizerPhoto: _photo, donors: _donors, ...older } = featured;
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: older }), { ok: true, featured: { ...older, fundingDeadline: null, organizer: null, organizerPhoto: null, donors: null },
+    disasters: [{ ...older, fundingDeadline: null, organizer: null, organizerPhoto: null, donors: null }] });
+  // Row I: the organizer's photo is kept only as the public photo route's exact URL; anything else shows initials.
+  for (const stray of ["https://evil.example/a.jpg", "/api/public/account-photo/biancacruz", "/api/public/account-photo/biancacruz?v=short",
+    "javascript:alert(1)", 7])
+    assert.equal((validFeaturedDisaster({ ok: true, featured: { ...featured, organizerPhoto: stray } }) as { featured: { organizerPhoto: unknown } }).featured.organizerPhoto, null);
   // A snapshot from before the donor count (row H parity, 13 Dec 2026) reads it as unknown: the card shows no count.
   const countless = { ...featured, donors: undefined };
   assert.deepEqual(validFeaturedDisaster({ ok: true, featured: countless, disasters: [countless] }),
