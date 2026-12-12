@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 11,
+    date: "2026-12-12",
+    items: {
+      en: [
+        "Fixed: on the donation review, the cause's name under the title sat right on top of the amount. There's clear room between them again, and the review still fits your screen.",
+      ],
+      tl: [
+        "Naayos: sa review ng donasyon, nakadikit sa halaga ang pangalan ng cause sa ilalim ng title. May malinaw na pagitan na ulit ang dalawa, at kasya pa rin sa screen mo ang review.",
+      ],
+      id: [
+        "Diperbaiki: di layar cek donasi, nama cause di bawah judul menempel ke nominal. Sekarang ada jarak yang jelas lagi di antaranya, dan layar cek tetap pas di layarmu.",
+      ],
+      vi: [
+        "Đã sửa: ở màn hình xem lại quyên góp, tên mục gây quỹ dưới tiêu đề nằm sát ngay số tiền. Giờ giữa chúng đã có khoảng cách rõ ràng, và màn hình vẫn vừa khít điện thoại của bạn.",
+      ],
+    },
+  },
+  {
     id: 10,
     date: "2026-12-12",
     items: {
