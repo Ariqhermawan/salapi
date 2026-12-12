@@ -84,7 +84,8 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
 // where it is.
 test("the Vault pool, a featured Causes card's raised figure and share, and the cause bars move only when a re-read changes them", () => {
   const vault = read("../components/DisasterControls.tsx");
-  assert.match(vault, /\{usdc \? <MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/> : marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
+  // Row H: the USDC pool carries the USDC mark beside its figure.
+  assert.match(vault, /\{usdc \? <><img className=\{vault\.usdcMark\} src="\/home-money\/usdc\.svg" alt="" width=\{24\} height=\{24\} \/><MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/><\/>\s+: marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
   const causes = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(causes, /return <>\{flow \? <MoneyFlow value=\{figure\} \/> : figure\}/);
   assert.match(causes, /<b><Raised cause=\{cause\} flow \/><\/b>/);

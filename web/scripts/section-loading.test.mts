@@ -211,11 +211,22 @@ test("the Vault's running disaster and Home's pool balance are public GETs, kept
 test("the featured disaster and the pool balance are accepted only in their verified shapes", () => {
   const featured = { id: "4", title: "Flood relief in Bekasi", summary: "Kits.", story: "Kits for 40 families.", location: "Bekasi, ID",
     coverSrc: "https://cdn.fixture/a.jpg", media: [{ url: "https://cdn.fixture/a.jpg", cover: true }], goal: "100000000", raised: "2500000",
-    createdAt: "1799990000", state: "Funding" };
-  assert.deepEqual(validFeaturedDisaster({ ok: true, featured }), { ok: true, featured });
-  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: null }), { ok: true, featured: null });
+    createdAt: "1799990000", state: "Funding", fundingDeadline: "1800000000", organizer: "biancacruz" };
+  const second = { ...featured, id: "5", title: "Mud clean-up in Garut", organizer: null };
+  // Row H: every active disaster in catalog order; featured is the first.
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured, disasters: [featured, second] }), { ok: true, featured, disasters: [featured, second] });
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: null, disasters: [] }), { ok: true, featured: null, disasters: [] });
+  // An answer from before the list (an edge copy across the deploy) reads as its one disaster; one without the new
+  // fields reads them as unknown.
+  const { fundingDeadline: _deadline, organizer: _organizer, ...older } = featured;
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: older }), { ok: true, featured: { ...older, fundingDeadline: null, organizer: null },
+    disasters: [{ ...older, fundingDeadline: null, organizer: null }] });
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: null }), { ok: true, featured: null, disasters: [] });
   const local = { ...featured, coverSrc: "/prototype-causes/campaign-bantayan.jpg", media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }] };
-  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: local }), { ok: true, featured: local }, "a same-origin path is accepted");
+  assert.deepEqual(validFeaturedDisaster({ ok: true, featured: local, disasters: [local] }), { ok: true, featured: local, disasters: [local] }, "a same-origin path is accepted");
+  for (const disasters of [[second, featured], [featured, { ...second, organizer: "Not A Handle" }], [featured, { ...second, fundingDeadline: "soon" }],
+    Array.from({ length: 21 }, () => featured), "nope"])
+    assert.deepEqual(validFeaturedDisaster({ ok: true, featured, disasters }), { ok: false, error: FEATURED_DISASTER_UNAVAILABLE });
   for (const broken of [{ ...featured, raised: "1.5" }, { ...featured, coverSrc: "http://cdn.fixture/a.jpg" }, { ...featured, id: "0" },
     { ...featured, media: [] }, { ...featured, media: [{ url: "javascript:alert(1)", cover: true }] }, { ...featured, title: " " },
     { ...featured, coverSrc: "//elsewhere.example/a.jpg" }])

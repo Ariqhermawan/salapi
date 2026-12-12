@@ -138,15 +138,19 @@ test("Vault activity fails closed when the cursor stops advancing, and caches on
   assert.equal(h.calls.length, calls, "a fresh read is reused for a few seconds");
 });
 
-test("a Vault link with no tab opens Activity; tab, category, NGO and partner links open the Vault tab", async () => {
+test("row H: a Vault link with no tab opens Vault; category, NGO and partner links open Progress; a named tab wins", async () => {
   const { vaultTabFromParams } = await import("../lib/vault-flow.ts");
   const tab = (query: string) => vaultTabFromParams(new URLSearchParams(query));
-  assert.equal(tab(""), "activity");
-  assert.equal(tab("tab=activity&filter=in"), "activity");
+  assert.equal(tab(""), "vault");
+  assert.equal(tab("tab=activity&filter=in"), "activity", "an old filter link still opens Activity");
   assert.equal(tab("tab=vault"), "vault");
-  assert.equal(tab("cat=relief"), "vault");
-  assert.equal(tab("ngo=unassigned"), "vault");
-  assert.equal(tab("partner=ref-1"), "vault");
+  assert.equal(tab("tab=disasters"), "disasters");
+  assert.equal(tab("tab=progress"), "progress");
+  assert.equal(tab("cat=relief"), "progress");
+  assert.equal(tab("ngo=unassigned"), "progress");
+  assert.equal(tab("partner=ref-1"), "progress");
   assert.equal(tab("tab=activity&cat=relief"), "activity", "an explicit tab wins");
-  assert.equal(tab("tab=bogus"), "activity");
+  assert.equal(tab("tab=vault&partner=ref-1"), "progress", "a pre-row-H directory or partner link still reaches its panel");
+  assert.equal(tab("tab=vault&cat=relief"), "progress");
+  assert.equal(tab("tab=bogus"), "vault");
 });

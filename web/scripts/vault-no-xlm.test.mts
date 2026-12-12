@@ -118,8 +118,11 @@ function controls(options: Options) {
   });
 }
 // DisasterControls' useState cells: 0 list, 1 feed, 2 before, 3 review, 4 busy, 5 infoOpen, 6 error, 7 receipt.
-const activity = (options: Options) => controls({ ...options, seeds: { 1: feed, 5: true } })({ pool, vaultKey: "legacy-v4", onRefresh: async () => {}, hideTabs: true, tab: "activity", plainCauseLabel: true });
-const guardianTab = (options: Options) => controls({ ...options, seeds: { 0: proposals } })({ pool, vaultKey: "legacy-v4", onRefresh: async () => {}, hideTabs: true, tab: "vault" });
+// Row H (12 Dec 2026): the pool card (Vault tab), the test payouts (Progress) and the contributions (Activity) are three
+// views of one feed; together they are what the single Activity tab drew before.
+const activity = (options: Options) => (["balance", "progress", "activity"] as const).map(tab => controls({ ...options, seeds: { 1: feed, 5: true } })(
+  { pool, vaultKey: "legacy-v4", onRefresh: async () => {}, tab, plainCauseLabel: true })).join("");
+const guardianTab = (options: Options) => controls({ ...options, seeds: { 0: proposals } })({ pool, vaultKey: "legacy-v4", onRefresh: async () => {}, tab: "vault" });
 
 test("the XLM vault's Activity tab for a USDC viewer: dollars at their time, today's estimate for the pool, no XLM", () => {
   const asked: NonNullable<Options["asked"]> = [];

@@ -71,7 +71,7 @@ export default function DisasterNgoDirectory() {
 
   function selectCategory(nextCategory: DisasterNgoCategoryId | null) {
     const next = new URLSearchParams(params.toString());
-    next.set("tab", "vault");
+    next.set("tab", "progress"); // Row H: the directory lives on Progress.
     if (nextCategory) next.set("cat", nextCategory);
     else next.delete("cat");
     const query = next.toString();

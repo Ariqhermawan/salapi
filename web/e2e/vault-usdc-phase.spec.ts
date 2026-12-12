@@ -73,16 +73,19 @@ const keysOf = (calls: { name: string; args: unknown[] }[], name: string) =>
   calls.filter(call => call.name === name).map(call => name === "disasterV4Proposals" ? call.args[1] : call.args.at(-1));
 
 test("rollout off: /vault is CB76 in Testnet XLM exactly as before; every action names legacy-v4", async ({ page }) => {
-  const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in");
-  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
-  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  // Row H (12 Dec 2026): a bare /vault opens the Vault tab with the pool; the contributions are on Activity.
+  const { calls, feeds } = await fixture(page, "/vault");
+  const vault = page.getByRole("tabpanel", { name: "Vault", exact: true });
+  const pool = vault.getByRole("region", { name: "Shared pool balance" });
   await expect(pool).toContainText("≈ 8.03 XLM");
+  await expect(vault.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
   await expect(panel.getByText("Direct deposits and Cause v2 fees", { exact: true })).toBeVisible();
   // #209 → PR-10: the cause fee row keeps "Cause v2 #N" while the rollout is off.
   const row = panel.getByRole("link", { name: /Cause v2 #42/ });
   await expect(row).toHaveAttribute("href", "/cause/v2-42");
   await expect(row).toContainText("+0.01 XLM");
-  await expect(panel.getByRole("button", { name: "Contribute", exact: true })).toBeEnabled();
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
   expect(new Set(keysOf(calls, "disasterV4Events"))).toEqual(new Set(["legacy-v4"]));
   expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
@@ -100,7 +103,7 @@ test("rollout off: the archive route and the explicit USDC key leave a guest on 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   // [C30] `?vault=usdc-v4` opens the USDC vault only to its guardians and its assigned partners (signed in); the CI
   // server has no sign-in, so a guest keeps CB76 (where sign-in exists a guest is sent to it first).
-  const explicit = await fixture(page, "/vault?vault=usdc-v4&tab=activity");
+  const explicit = await fixture(page, "/vault?vault=usdc-v4&tab=vault");
   await expect(page.getByRole("tabpanel").getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
   expect(new Set(keysOf(explicit.calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
 });
@@ -109,7 +112,8 @@ test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC v
   const { calls, feeds } = await fixture(page, "/vault?vault=usdc-v4&partner=x");
   // The partner reference's format alone opens nothing: CB76, in XLM, current (no "archived" panel), no partner panel.
   await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Vault", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Row H: a partner link opens Progress, where the partner panel and the payout rules live.
+  await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "How the vault pays out", exact: true })).toBeVisible();
   await expect.poll(() => keysOf(calls, "disasterV4State").length).toBeGreaterThan(0);
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
@@ -118,8 +122,8 @@ test("rollout off: a guest with `?vault=usdc-v4&partner=x` never sees the USDC v
   await expect(page.getByTestId("vault-archive-note")).toHaveCount(0);
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\?vault=usdc-v4&partner=x&tab=activity$/);
-  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
-  await expect(panel.getByRole("region", { name: "Shared pool balance" })).toContainText("≈ 8.03 XLM");
+  const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
+  await expect(panel.getByRole("link", { name: /Cause v2 #42/ })).toContainText("+0.01 XLM");
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
   await expect(page.getByRole("link", { name: /Review the earlier vault/ })).toHaveCount(0);
   expect(calls.filter(call => call.args.includes("usdc-v4"))).toEqual([]);
@@ -135,13 +139,16 @@ test("rollout off: contribute is the XLM amount step, unchanged (quote notice, s
 });
 
 test("phase `default` (harness cookie): /vault is the USDC vault in exact dollars, and CB76 is linked as the archive", async ({ page, baseURL }) => {
-  const { calls, feeds } = await fixture(page, "/vault?tab=activity&filter=in", { phase: "default", baseURL });
-  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
-  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  const { calls, feeds } = await fixture(page, "/vault", { phase: "default", baseURL });
+  const pool = page.getByRole("tabpanel", { name: "Vault", exact: true }).getByRole("region", { name: "Shared pool balance" });
   // The pool figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
   await expect(pool.getByRole("img", { name: "$8.03", exact: true })).toBeVisible();
+  // Row H: the USDC mark sits beside the figure.
+  await expect(pool.locator('img[src="/home-money/usdc.svg"]')).toBeVisible();
   await expect(pool).toContainText("Testnet USDC");
   await expect(pool).not.toContainText("XLM");
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
   await expect(panel.getByText("Direct deposits and cause fees", { exact: true })).toBeVisible();
   const row = panel.getByRole("link", { name: /Cause #42/ });
   await expect(row).toHaveAttribute("href", "/cause/v3-42");
@@ -172,7 +179,7 @@ test("phase `default`: the USDC pool is still on first paint and rolls when the 
   });
   const rolls = () => page.evaluate(() => [...new Set((window as unknown as { __rolls: string[] }).__rolls.splice(0))]);
   await page.clock.install();
-  await fixture(page, "/vault?tab=activity", { phase: "default", baseURL, balance: () => balance });
+  await fixture(page, "/vault?tab=vault", { phase: "default", baseURL, balance: () => balance });
   const pool = page.getByRole("tabpanel").getByRole("region", { name: "Shared pool balance" });
   await expect(pool.locator('number-flow-react[aria-label="$8.03"]')).toBeVisible();
   await page.waitForTimeout(800);
@@ -186,7 +193,7 @@ test("phase `default`: the USDC pool is still on first paint and rolls when the 
 });
 
 test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ page, baseURL }) => {
-  const { calls } = await fixture(page, "/vault?tab=vault", { phase: "default", viewer: signers[0], baseURL });
+  const { calls } = await fixture(page, "/vault?tab=progress", { phase: "default", viewer: signers[0], baseURL });
   await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
   const controls = page.getByRole("region", { name: "Disaster Vault controls" });
   await expect(controls.getByText("$8.0307692", { exact: true })).toBeVisible();
@@ -197,26 +204,29 @@ test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ p
 });
 
 test("phase `default`: /vault/legacy-v4 is CB76's archive in dollars only, takes no contribution, and its guardians still act on it", async ({ page, baseURL }) => {
-  const { calls, feeds } = await fixture(page, "/vault/legacy-v4?tab=activity", { phase: "default", viewer: signers[0], baseURL });
+  const { calls, feeds } = await fixture(page, "/vault/legacy-v4", { phase: "default", viewer: signers[0], baseURL });
   await expect(page.getByRole("heading", { name: "Earlier Disaster Vault", exact: true })).toBeVisible();
   await expect(page.getByTestId("vault-archive-note")).toBeVisible();
-  const panel = page.getByRole("tabpanel").filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) });
   // Owner decision (7 Dec 2026): once USDC is the default no XLM amount shows here. With no quote the pool says so, and
   // a row with no price from its time reads "Value unavailable" (this server has no price history).
-  const pool = panel.getByRole("region", { name: "Shared pool balance" });
+  const vault = page.getByRole("tabpanel", { name: "Vault", exact: true });
+  const pool = vault.getByRole("region", { name: "Shared pool balance" });
   await expect(pool).toContainText("Market estimate unavailable");
   await expect(pool).not.toContainText("XLM");
+  await expect(vault.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
+  // Tabs stay on the archive route.
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/legacy-v4\?tab=activity$/);
+  const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
   // Under the rollout the archive's cause fee row reads "Cause #N" and still opens the Cause v2 (XLM) cause.
   const row = panel.getByRole("link", { name: /Cause #42/ });
   await expect(row).toHaveAttribute("href", "/cause/v2-42");
   await expect(row).toContainText("Value unavailable");
   await expect(panel).not.toContainText("XLM");
-  await expect(panel.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["legacy-v4"]));
   expect(feeds.every(feed => feed === "cause-campaign-v2")).toBe(true);
-  // Tabs stay on the archive route.
-  await page.getByRole("tab", { name: "Vault", exact: true }).click();
-  await expect(page).toHaveURL(/\/vault\/legacy-v4\?tab=vault$/);
+  await page.getByRole("tab", { name: "Progress", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/legacy-v4\?tab=progress$/);
   await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
   await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
   await page.getByRole("button", { name: "Confirm control", exact: true }).click();

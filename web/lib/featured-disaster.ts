@@ -1,4 +1,4 @@
-/** The Disaster Vault's running disaster as the public feed returns it (`/api/public/cause-campaign-v{2,3}/featured-disaster`). */
+/** One of the Disaster Vault's running disasters as the public feed returns it (`/api/public/cause-campaign-v{2,3}/featured-disaster`). */
 export type FeaturedDisaster = {
   id: string;
   title: string;
@@ -11,12 +11,20 @@ export type FeaturedDisaster = {
   raised: string;
   createdAt: string;
   state: string;
+  /** Unix seconds when funding closes; null from an answer that predates the field. */
+  fundingDeadline: string | null;
+  /** The organizer's registered @username (without the @), or null. */
+  organizer: string | null;
 };
-export type FeaturedDisasterResult = { ok: true; featured: FeaturedDisaster | null } | { ok: false; error: string };
+/** `featured` is the first of `disasters` (every active disaster, in catalog order). */
+export type FeaturedDisasterResult = { ok: true; featured: FeaturedDisaster | null; disasters: FeaturedDisaster[] } | { ok: false; error: string };
 
 export const FEATURED_DISASTER_UNAVAILABLE = "The verified disaster response feed is temporarily unavailable. Try again.";
+/** The server's MAX_FEATURED_DISASTERS (lib/server/causeCampaignV2.ts). */
+const MAX_DISASTERS = 20;
 const ID = /^[1-9]\d{0,19}$/;
 const AMOUNT = /^(?:0|[1-9]\d{0,38})$/;
+const HANDLE = /^[a-z0-9_]{3,32}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -39,25 +47,39 @@ function text(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length <= max;
 }
 
-/** Accepts only the shape the server projects from a verified on-chain cause; anything else reads as unavailable. */
-export function validFeaturedDisaster(value: unknown): FeaturedDisasterResult {
-  const unavailable = { ok: false as const, error: FEATURED_DISASTER_UNAVAILABLE };
-  if (!record(value)) return unavailable;
-  if (value.ok === false) return typeof value.error === "string" && value.error.length <= 300 ? { ok: false, error: value.error } : unavailable;
-  if (value.ok !== true) return unavailable;
-  if (value.featured === null) return { ok: true, featured: null };
-  const item = value.featured;
+/** One disaster in the shape the server projects from a verified on-chain cause, or null. */
+function validDisaster(item: unknown): FeaturedDisaster | null {
   if (!record(item) || typeof item.id !== "string" || !ID.test(item.id) || !text(item.title, 200) || !item.title.trim()
     || !text(item.summary, 2000) || !text(item.story, 20_000) || !text(item.location, 60) || !publicUrl(item.coverSrc)
     || !Array.isArray(item.media) || item.media.length === 0 || item.media.length > 20
     || !item.media.every(photo => record(photo) && publicUrl(photo.url) && typeof photo.cover === "boolean")
     || typeof item.goal !== "string" || !AMOUNT.test(item.goal) || typeof item.raised !== "string" || !AMOUNT.test(item.raised)
-    || typeof item.createdAt !== "string" || !AMOUNT.test(item.createdAt) || !text(item.state, 40)) return unavailable;
-  return { ok: true, featured: {
+    || typeof item.createdAt !== "string" || !AMOUNT.test(item.createdAt) || !text(item.state, 40)
+    || !(item.fundingDeadline === undefined || item.fundingDeadline === null || (typeof item.fundingDeadline === "string" && AMOUNT.test(item.fundingDeadline)))
+    || !(item.organizer === undefined || item.organizer === null || (typeof item.organizer === "string" && HANDLE.test(item.organizer)))) return null;
+  return {
     id: item.id, title: item.title, summary: item.summary, story: item.story, location: item.location, coverSrc: item.coverSrc,
     media: item.media.map(photo => ({ url: (photo as { url: string }).url, cover: (photo as { cover: boolean }).cover })),
     goal: item.goal, raised: item.raised, createdAt: item.createdAt, state: item.state,
-  } };
+    fundingDeadline: typeof item.fundingDeadline === "string" ? item.fundingDeadline : null,
+    organizer: typeof item.organizer === "string" ? item.organizer : null,
+  };
+}
+
+/** Accepts only the shape the server projects from verified on-chain causes; anything else reads as unavailable. An
+ *  answer without `disasters` (an edge copy from before the list) reads as its one featured disaster. */
+export function validFeaturedDisaster(value: unknown): FeaturedDisasterResult {
+  const unavailable = { ok: false as const, error: FEATURED_DISASTER_UNAVAILABLE };
+  if (!record(value)) return unavailable;
+  if (value.ok === false) return typeof value.error === "string" && value.error.length <= 300 ? { ok: false, error: value.error } : unavailable;
+  if (value.ok !== true) return unavailable;
+  const featured = value.featured === null ? null : validDisaster(value.featured);
+  if (value.featured !== null && !featured) return unavailable;
+  if (value.disasters === undefined) return { ok: true, featured, disasters: featured ? [featured] : [] };
+  if (!Array.isArray(value.disasters) || value.disasters.length > MAX_DISASTERS) return unavailable;
+  const disasters = value.disasters.map(validDisaster);
+  if (!disasters.every((item): item is FeaturedDisaster => item !== null) || (disasters[0]?.id ?? null) !== (featured?.id ?? null)) return unavailable;
+  return { ok: true, featured, disasters };
 }
 
 /**
