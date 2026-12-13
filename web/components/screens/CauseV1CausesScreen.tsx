@@ -71,6 +71,8 @@ function catalogCause(value: unknown, v2 = false): value is CauseV2CatalogCause 
     && (value.recentDonors72h === undefined || value.recentDonors72h === null || typeof value.recentDonors72h === "number"
       && Number.isSafeInteger(value.recentDonors72h) && value.recentDonors72h >= 0)
     && (value.recentNetTotal === undefined || value.recentNetTotal === null || unsigned(value.recentNetTotal))
+    && (value.recentDonorHeat === undefined || value.recentDonorHeat === null || typeof value.recentDonorHeat === "number"
+      && Number.isFinite(value.recentDonorHeat) && value.recentDonorHeat >= 0)
     && CAUSE_STATES.has(String(value.state)) && typeof value.paused === "boolean" && typeof value.recurring === "boolean";
 }
 
@@ -337,7 +339,8 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     organizerRating: rating?.figure,
     organizerRatingCount: rating?.count,
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
-      recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null, fundingDeadline: cause.fundingDeadline },
+      recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null,
+      recentDonorHeat: cause.recentDonorHeat ?? null, fundingDeadline: cause.fundingDeadline },
     summary: text.summary,
     raised: amounts.raisedCents,
     target: amounts.targetCents,

@@ -107,9 +107,9 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
     "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 4]]),
-      // Cause 6: three donors and the creator's own gift, which Trending never counts.
-      donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 9n }], [wallet(7), { latest: now - 60, net: 5n }],
-        [wallet(8), { latest: now - 4 * 86_400, net: 5n }], [wallet(9), { latest: now - 2 * 86_400, net: 10n }]])]]) }; } },
+      // Cause 6: three donors and the creator's own gift, which Trending never counts (each over the 1-unit minimum).
+      donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 90_000_000n }], [wallet(7), { latest: now - 60, net: 50_000_000n }],
+        [wallet(8), { latest: now - 4 * 86_400, net: 50_000_000n }], [wallet(9), { latest: now - 2 * 86_400, net: 100_000_000n }]])]]) }; } },
     "@/lib/cause-trending": causeTrending,
   });
   return { api, calls };
@@ -127,7 +127,8 @@ test("catalog joins only the exact current on-chain publication and projects pub
   assert.ok(result.ok);
   assert.deepEqual(Array.from(result.page.causes, cause => [cause.id, cause.recentDonorCount]), [["6", 3], ["1", 0]]);
   assert.equal(result.page.causes[0].recentDonors72h, 2, "the creator's own gift is not a Trending donor");
-  assert.equal(result.page.causes[0].recentNetTotal, "20");
+  assert.equal(result.page.causes[0].recentNetTotal, "200000000");
+  assert.equal(result.page.causes[0].recentDonorHeat, 1.7498, "a donor's weight halves every 48 h: a minute (0.9998) + 4 days (0.25) + 2 days (0.5)");
   assert.deepEqual(h.calls.rpc, ["version", "token", "clock", "campaigns", "username_of", "username_of"]);
   assert.equal(h.calls.columns.length, 1);
   assert.doesNotMatch(h.calls.columns[0], /owner|proof|form_data/);
@@ -441,4 +442,45 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
   assert.equal(launch.ok, false);
   if (!launch.ok) assert.match(launch.error, /payout username must belong to your signed-in/);
   assert.equal(prepared, 0);
+});
+
+// Owner, 13 Dec 2026: replaying a week of contract events stopped at 100 receipts and Trending vanished; the v2/v3
+// catalog now reads the confirmed donations the app stored, and each donor's account age.
+test("Trending reads a week of the contract's confirmed donations and each donor's account age", async () => {
+  const nowMs = Date.now();
+  const ago = (ms: number) => new Date(nowMs - ms).toISOString();
+  const calls: string[] = [];
+  const query = (table: string, data: unknown[] | null) => {
+    const q = {
+      select(columns: string) { calls.push(`${table} ${columns}`); return q; },
+      eq(column: string, value: string) { calls.push(`${column}=${value}`); return q; },
+      gt(column: string, value: string) { calls.push(`${column}>week`); assert.ok(Math.abs(Date.parse(value) - (nowMs - 7 * 86_400_000)) < 5_000); return q; },
+      order(column: string, options: { ascending: boolean }) { calls.push(`order ${column} ${options.ascending ? "asc" : "desc"}`); return q; },
+      limit(count: number) { calls.push(`limit ${count}`); return q; },
+      in(column: string, values: string[]) { calls.push(`${column} in ${[...values].sort().join(",")}`); return q; },
+      async abortSignal(signal: AbortSignal) { assert.ok(signal instanceof AbortSignal); return data ? { data, error: null } : { data: null, error: { message: "down" } }; },
+    };
+    return q;
+  };
+  const rows = [
+    { owner_id: "u-old", wallet_address: wallet(7), campaign_id: "15", amount_stroops: "20000000",
+      receipt: { grossStroops: "20000000", netStroops: "19600000" }, confirmed_at: ago(60_000) },
+    { owner_id: "u-new", wallet_address: wallet(8), campaign_id: "15", amount_stroops: "20000000",
+      receipt: { netStroops: "19600000" }, confirmed_at: ago(60_000) },
+  ];
+  const births = [{ user_id: "u-old", created_at: ago(10 * 86_400_000) }, { user_id: "u-new", created_at: ago(3_600_000) }];
+  const reader = (operations: unknown[] | null) => load<typeof import("../lib/server/causeV2Trending.ts")>("../lib/server/causeV2Trending.ts", {
+    "@/lib/cause-trending": causeTrending,
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => query(table, table === "wallets" ? births : operations) }) },
+  });
+  const window = await reader(rows).readCauseV2Trending(contract);
+  assert.ok(window);
+  assert.deepEqual(calls, [
+    "cause_campaign_v2_operations owner_id,wallet_address,campaign_id,amount_stroops,receipt,confirmed_at",
+    `contract_id=${contract}`, "action=donate", "status=confirmed", "confirmed_at>week", "order confirmed_at desc", "limit 1000",
+    "wallets user_id,created_at", "user_id in u-new,u-old",
+  ]);
+  assert.deepEqual([...window.donations.get("15")!].map(([donor, gift]) => [donor, String(gift.net), String(gift.gross)]),
+    [[wallet(7), "19600000", "20000000"]], "the hour-old account's gift does not count");
+  assert.equal(await reader(null).readCauseV2Trending(contract), null, "a failed read is no Trending, never a partial one");
 });

@@ -116,7 +116,7 @@ test("only immutable deployment facts are memoized, not balances, totals or camp
     "Cause v2: one keyed memoized deployment reader");
   // The catalog page's independent reads overlap.
   assert.match(v2, /const \[now, catalog\] = await Promise\.all\(\[readContract\(contractId, "clock"\),\s*readPublishedCauseV2CatalogMetadata/);
-  assert.match(v2, /const trendingRead = catalog\.rows\.length \? readCauseV1Trending\(contractId\)\.catch\(\(\) => null\)/);
+  assert.match(v2, /const trendingRead = catalog\.rows\.length \? readCauseV2Trending\(contractId\) : Promise\.resolve\(null\);/);
   assert.match(v2, /const usernameRead = readContract\(CONTRACTS\.usernameRegistry, "username_of", \[sc\.addr\(campaign\.config\.creator\)\]\)\.catch/);
 });
 

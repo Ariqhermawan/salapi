@@ -23,11 +23,12 @@ export type HomeCause = {
   fundingDeadline: string;
   goal: string;
   netTotal: string;
-  /** Distinct donors in the last 7 days, the creator left out (null: history not read). */
+  /** Eligible distinct donors in the last 7 days (lib/cause-trending.ts; null: donations not read). */
   recentDonorCount: number | null;
-  /** Trending inputs (lib/cause-trending.ts): distinct donors in 72 h and net units in 7 days, creator left out. */
+  /** Trending inputs (lib/cause-trending.ts): eligible donors in 72 h, their net units in 7 days and their heat. */
   recentDonors72h?: number | null;
   recentNetTotal?: string | null;
+  recentDonorHeat?: number | null;
   /** All-time donors, Trending's first tie-break. */
   donorCount?: number;
   /** The contract state, when the catalog row carries it: only a Funding cause is ever a pick. */
@@ -106,12 +107,14 @@ export function homeOpenRow(value: HomeCause & { state?: unknown; paused?: unkno
 }
 
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const heat = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /** The optional Trending and state fields a row may carry, each kept only when well formed. */
 function homeTrendFields(value: Record<string, unknown>): Partial<HomeCause> {
   return {
     ...(count(value.recentDonors72h) ? { recentDonors72h: value.recentDonors72h } : {}),
     ...(amount(value.recentNetTotal) ? { recentNetTotal: value.recentNetTotal } : {}),
+    ...(heat(value.recentDonorHeat) ? { recentDonorHeat: value.recentDonorHeat } : {}),
     ...(count(value.donorCount) ? { donorCount: value.donorCount } : {}),
     ...(typeof value.state === "string" ? { state: value.state } : {}),
     ...(typeof value.paused === "boolean" ? { paused: value.paused } : {}),
@@ -419,12 +422,12 @@ function descending(a: bigint, b: bigint): number {
 }
 
 type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount"
-  | "recentDonors72h" | "recentNetTotal" | "donorCount"> & { fundingDeadline?: string };
+  | "recentDonors72h" | "recentNetTotal" | "recentDonorHeat" | "donorCount"> & { fundingDeadline?: string };
 
 /**
  * Each tag's rule, every cause that qualifies, best first (callers pass only causes still taking gifts):
- * - Trending: lib/cause-trending.ts (3+ distinct donors in 7 days, creator excluded; score weighs 72 h donors twice
- *   plus the share of the goal raised in 7 days), then more donors in all, then newest. None qualifies: no Trending.
+ * - Trending: lib/cause-trending.ts (3+ eligible donors in 7 days; each donor's weight halves every 48 h, plus the
+ *   damped share of the goal raised in 7 days), then more donors in all, then newest. None qualifies: no Trending.
  * - New: live within the last 14 days, newest first.
  * - Almost there: at least half of the goal and not all of it, in on-chain units; the closest to its goal first,
  *   ties to the one with fewer days left.
