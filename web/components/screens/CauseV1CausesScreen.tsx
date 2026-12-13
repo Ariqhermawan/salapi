@@ -19,6 +19,8 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useT } from "@/components/I18nProvider";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
+import { forYouPicks, type ForYouPick } from "@/lib/for-you";
+import { useForYouSignals } from "@/lib/ui/useForYouSignals";
 import { earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
 
 const MAX_CATALOG_PAGES = 20;
@@ -403,6 +405,18 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   const { locale } = useT();
   const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly, locale) : [], [shown, prices, photos, dollarsOnly, locale]);
   const loading = !error && (catalog === null || !shown?.causes.length && catalog.causes.length > 0);
+  // For you (owner decision 14 Dec 2026): a signed-in donor's own picks, first on the main list (never Saved or a
+  // category page), from their gifts and follows; the day seed is the catalog's clock in the viewer's time zone.
+  const signals = useForYouSignals(!initialSavedOnly && !categorySlugParam);
+  const forYou = useMemo((): ForYouPick[] | null | undefined => {
+    if (signals.status === "none") return undefined;
+    if (signals.status === "loading" || !shown) return null;
+    const follows = new Set(signals.followedWallets);
+    const followed = shown.causes.filter(row => follows.has(row.cause.creatorWallet))
+      .map(row => row.source === "v1" ? row.cause.id : causeRouteId(row.source, row.cause.id));
+    const day = new Date(Number(shown.now) * 1000).toLocaleDateString("en-CA");
+    return forYouPicks(causes, { donated: signals.donated, followed }, Number(shown.now), day);
+  }, [signals, shown, causes]);
 
   // Saved in `default` reads the earlier causes by id, so it waits for the account's saved ids (read once, by the
   // screen's own saved list): `savedIds` holds them once known; a read started before then waits for them.
@@ -471,5 +485,5 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   }, [giftAt, refresh]);
 
   return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
-    archiveLinks={usdcMainList === false} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;
+    archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;
 }

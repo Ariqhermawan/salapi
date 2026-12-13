@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 45,
+    date: "2026-12-14",
+    items: {
+      en: ["After your first donation, Donate opens on a new For you tab: causes picked from what you gave to and the organizers you follow, with a line saying why, plus some that few have helped yet. Tap Trending for the usual order."],
+      tl: ["Pagkatapos ng una mong donasyon, bubukas ang Donate sa bagong Para sa'yo tab: mga cause na pinili mula sa mga dinonate-an mo at sa mga organizer na fina-follow mo, may linya kung bakit, at ilang kaunti pa lang ang tumulong. I-tap ang Patok para sa karaniwang pagkakasunod."],
+      id: ["Setelah donasi pertamamu, Donasi terbuka di tab baru Untukmu: galang dana yang dipilih dari donasimu dan penggalang dana yang kamu ikuti, dengan baris alasannya, ditambah beberapa yang belum banyak dibantu. Ketuk Lagi ramai untuk urutan biasa."],
+      vi: ["Sau lần ủng hộ đầu tiên, mục Quyên góp mở ở thẻ mới Dành cho bạn: các mục gây quỹ được chọn từ những gì bạn đã ủng hộ và những người tổ chức bạn theo dõi, kèm một dòng giải thích lý do, cùng vài mục chưa nhiều người giúp. Chạm Đang thịnh hành để xem thứ tự thường."],
+    },
+  },
+  {
     id: 44,
     date: "2026-12-14",
     items: {
