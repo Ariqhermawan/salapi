@@ -8,6 +8,9 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 
 const timeout = () => AbortSignal.timeout(4_000);
+// ponytail: rows on causes that do not verify are dropped after the read, so each read takes 3x the feed's length;
+// an organizer with more unverified rows than that sees a shorter feed. Filter by campaign id if that ever shows up.
+const READ_LIMIT = ORGANIZER_ACTIVITY_LIMIT * 3;
 
 /**
  * The organizer profile's Activity · Organizer feed: their published updates and confirmed proofs and payouts on Cause
@@ -25,10 +28,10 @@ export async function readOrganizerActivity(wallet: string, causes: OrganizerCau
     const [updates, operations] = ids.length && causes.some(cause => cause.version !== "v1") ? await Promise.all([
       admin.from("cause_v2_updates").select("update_id,contract_id,campaign_id,author_wallet,title,body,media,status,created_at")
         .eq("author_wallet", wallet).eq("status", "published").in("contract_id", ids)
-        .order("created_at", { ascending: false }).limit(ORGANIZER_ACTIVITY_LIMIT).abortSignal(timeout()),
+        .order("created_at", { ascending: false }).limit(READ_LIMIT).abortSignal(timeout()),
       admin.from("cause_campaign_v2_operations").select("contract_id,campaign_id,wallet_address,action,status,transaction_hash,receipt,confirmed_at")
         .eq("wallet_address", wallet).eq("status", "confirmed").in("action", ["submit_proof", "release"]).in("contract_id", ids)
-        .order("confirmed_at", { ascending: false }).limit(ORGANIZER_ACTIVITY_LIMIT).abortSignal(timeout()),
+        .order("confirmed_at", { ascending: false }).limit(READ_LIMIT).abortSignal(timeout()),
     ]) : [{ data: [], error: null }, { data: [], error: null }];
     if (updates.error || operations.error) return null;
     let storageOrigin = "";

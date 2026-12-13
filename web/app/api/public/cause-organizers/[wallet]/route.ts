@@ -19,6 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ wall
   if (query.size > 1 || (query.size === 1 && scope !== "profile" && scope !== "peek")) return new Response(null, { status: 400, headers });
   const { handle, rating, profile, photoUrl = null } = await publicCauseOrganizer(wallet, scope === "profile" || scope === "peek" ? scope : "summary");
   return Response.json(scope === "profile" ? { handle, rating, profile, photoUrl } : { handle, rating, photoUrl },
-    // A degraded profile (one deployment unread) is never edge-cached, so Retry reaches the server [C11].
-    { headers: profile && !profile.degraded ? edge : headers });
+    // A degraded profile (one deployment unread) is never edge-cached, so Retry reaches the server [C11]; nor is a
+    // profile whose Activity · Organizer read failed (activity null), so its Retry reads again too.
+    { headers: profile && !profile.degraded && (scope !== "profile" || profile.activity !== null) ? edge : headers });
 }

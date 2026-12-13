@@ -543,7 +543,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             <button type="button" aria-pressed={feed === "organizer"} onClick={() => setOption("feed", "organizer")}>{c("Organizer")}</button>
           </div>
           {feed === "organizer" ? loading ? <div className={source.feed}><SkeletonRows label={c("Loading organizer causes…")} rows={2} /></div>
-            : <OrganizerActivityFeed handle={handle} items={preview ? [] : profile?.activity ?? null} onRetry={() => setAttempt(value => value + 1)} />
+            : <OrganizerActivityFeed handle={handle} items={preview || !address ? [] : profile?.activity ?? null} onRetry={() => setAttempt(value => value + 1)} />
             : preview || !address ? <div className={source.feed}><div className={source.empty}><h3>{c("No tips yet")}</h3></div></div> : null}
         </section> : currentTab === "trust" ? <section className={styles.trust}>
           <h2>{c("Why this profile can be trusted")}</h2>

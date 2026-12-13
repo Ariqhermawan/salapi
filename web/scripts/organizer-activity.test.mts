@@ -70,4 +70,7 @@ test("the profile reads the feed for its own scope only, and the read is the org
   const organizer = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
   assert.match(organizer, /if \(scope !== "profile"\) return base;/);
   assert.match(organizer, /readOrganizerActivity\(wallet, result\.profile\.causes\)/);
+  // A failed read (null) is never kept at the edge, so the feed's Retry reads again.
+  const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /profile && !profile\.degraded && \(scope !== "profile" \|\| profile\.activity !== null\) \? edge : headers/);
 });
