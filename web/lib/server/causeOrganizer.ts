@@ -13,6 +13,7 @@ import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
 import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
 import { readOrganizerActivity } from "@/lib/server/organizerActivity";
 import { readOrganizerAccount } from "@/lib/server/organizerSocials";
+import { readCauseCards } from "@/lib/server/youCauses";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
@@ -169,7 +170,11 @@ export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" |
     if (!result.profile) return result;
     const [reviews, activity, account] = await Promise.all([profileReviews(wallet, result.profile.causes),
       readOrganizerActivity(wallet, result.profile.causes), result.handle ? readOrganizerAccount(wallet) : Promise.resolve(null)]);
-    return { ...result, socials: account?.socials ?? null, giving: account?.giving ?? null, profile: { ...result.profile, ...reviews, activity } };
+    // The causes its owner shows (board Y6v2): read on Stellar like the catalog, only when some are switched on.
+    const cards = account?.supports?.length ? await readCauseCards(account.supports.map(item => item.route)) : null;
+    const supports = !account?.supports ? null : !account.supports.length ? [] : !cards ? null
+      : account.supports.flatMap(item => { const cause = cards.find(card => card.route === item.route); return cause ? [{ cause, month: item.month }] : []; });
+    return { ...result, socials: account?.socials ?? null, giving: account?.giving ?? null, supports, profile: { ...result.profile, ...reviews, activity } };
   });
 }
 

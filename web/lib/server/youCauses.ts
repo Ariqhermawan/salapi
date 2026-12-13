@@ -92,19 +92,29 @@ async function news(reads: Read[]): Promise<OrganizerActivityItem[] | null> {
   } catch { return null; }
 }
 
+/** The causes behind these route ids (checked ones, lib/you-causes.ts), with their organizers' @usernames. */
+async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: YouCause[] }> {
+  const ids = (key: string) => routes.filter(route => route.startsWith(`${key}-`)).map(route => route.slice(key.length + 1));
+  const [v2, v3, v1] = await Promise.all([causeSet("v2", ids("v2")), causeSet("v3", ids("v3")), causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
+  const reads = [...v2, ...v3];
+  const names = await handles([...new Set(reads.map(read => read.cause.organizer.wallet))]);
+  return { reads, causes: [...reads.map(read => ({ ...read.cause, organizer: { ...read.cause.organizer, handle: names.get(read.cause.organizer.wallet) ?? null } })), ...v1] };
+}
+
 /** `supported` and `saved`: route ids, newest first (lib/you-causes.ts youCauseRoutes checks them). */
 export async function readYouCauses(supported: string[], saved: string[]): Promise<YouTabsResult> {
   if (isLocalPreview) return { ok: false };
-  const all = [...new Set([...supported, ...saved])];
-  const ids = (key: string) => all.filter(route => route.startsWith(`${key}-`)).map(route => route.slice(key.length + 1));
   try {
-    const [v2, v3, v1] = await Promise.all([causeSet("v2", ids("v2")), causeSet("v3", ids("v3")), causeV1Set(all.filter(route => /^\d+$/.test(route)))]);
-    const reads = [...v2, ...v3];
-    const names = await handles([...new Set(reads.map(read => read.cause.organizer.wallet))]);
-    const causes = [...reads.map(read => ({ ...read.cause, organizer: { ...read.cause.organizer, handle: names.get(read.cause.organizer.wallet) ?? null } })), ...v1];
+    const { reads, causes } = await causeReads([...new Set([...supported, ...saved])]);
     const wanted = new Set(supported);
     return { ok: true, causes, saved, news: await news(reads.filter(read => wanted.has(read.cause.route))) };
   } catch {
     return { ok: false };
   }
+}
+
+/** The cards of the causes an account chose to show on its public profile (board Y6v2); null when unreadable. */
+export async function readCauseCards(routes: string[]): Promise<YouCause[] | null> {
+  if (isLocalPreview || !routes.length) return isLocalPreview ? null : [];
+  try { return (await causeReads(routes)).causes; } catch { return null; }
 }

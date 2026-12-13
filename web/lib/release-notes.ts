@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 50,
+    date: "2026-12-14",
+    items: {
+      en: ["Choose which causes you supported appear on your public profile: switch them on in You > Supported. Others see the cause and the month, never the amount. Public view now shows exactly what others see."],
+      tl: ["Piliin kung aling mga cause na sinuportahan mo ang lalabas sa public profile mo: i-on sila sa You > Sinuportahan. Cause at buwan lang ang makikita ng iba, hindi ang halaga. Ipinapakita na ng Public view ang eksaktong nakikita ng iba."],
+      id: ["Pilih galang dana yang kamu dukung untuk tampil di profil publikmu: nyalakan di Kamu > Didukung. Orang lain melihat galang dana dan bulannya, tidak pernah nominalnya. Public view kini menunjukkan persis apa yang dilihat orang lain."],
+      vi: ["Chọn các mục bạn đã ủng hộ sẽ hiện trên hồ sơ công khai: bật chúng trong Bạn > Đã ủng hộ. Người khác thấy mục và tháng, không bao giờ thấy số tiền. Public view giờ hiện đúng những gì người khác thấy."],
+    },
+  },
+  {
     id: 49,
     date: "2026-12-14",
     items: {

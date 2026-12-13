@@ -63,3 +63,19 @@ export function newsTime(iso: string, nowMs: number, locale: Locale, timeZone?: 
     : days >= 2 && days <= 7 ? words.format(-days, "day") : "";
   return ago ? `${day}, ${clock} · ${ago}` : `${day}, ${clock}`;
 }
+
+/** Auth app_metadata `salapi_shown_causes`: the supported causes (Cause v2/v3 routes) an account switched on for its
+ *  public profile (board Y2), at most YOU_TAB_CAUSES. Off unless switched on; anything else is dropped. */
+export function shownCauseRoutes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const routes: string[] = [];
+  for (const item of value) if (typeof item === "string" && SUPPORTED_ROUTE.test(item) && !routes.includes(item) && routes.length < YOU_TAB_CAUSES) routes.push(item);
+  return routes;
+}
+
+/** What a public profile names of the shown causes: those the account really gave to, newest gift first, with the
+ *  UTC month of the first gift ("2026-12"). Never an amount or an exact time. */
+export function publicSupports(gifts: YouGift[], shown: string[]): Array<{ route: string; month: string }> {
+  const on = new Set(shown);
+  return supportedCauses(gifts).filter(cause => on.has(cause.route)).map(cause => ({ route: cause.route, month: new Date(cause.firstAt).toISOString().slice(0, 7) }));
+}

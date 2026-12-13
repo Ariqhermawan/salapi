@@ -67,3 +67,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tab { transition: none; }
 }
+
+/* A Supported row with its "On profile" switch beside the link (board Y2). */
+.withEnd { display: flex; align-items: center; gap: 12px; }
+.withEnd > a { flex: 1; min-width: 0; }

@@ -187,3 +187,12 @@
 /* A shimmer that stands for one line of text holds exactly that line (its own line-height), so the page does not move
    when the place or a figure arrives (owner, 13 Dec 2026). */
 .pendingLine { height: 1lh; display: flex; align-items: center; }
+
+/* "Causes @x supports" (board Y6v2/Y7), last on the page; the Public view note (board Y6v2) under the header. */
+.supports { margin-top: 20px; }
+.supports > h2 { margin: 0 4px; color: var(--sl-ink); font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -.017em; }
+.supports > p { margin: 2px 4px 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.supports > h2 + .emptyCard { margin-top: 12px; }
+.publicNote { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px;
+  background: color-mix(in srgb, var(--sl-primary) 9%, var(--sl-surface)); color: var(--sl-primary); font-size: 13px; line-height: 18px; }
+.publicNote svg { flex: none; margin-top: 1px; }

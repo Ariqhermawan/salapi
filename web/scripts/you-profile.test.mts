@@ -115,3 +115,33 @@ test("the earlier XLM line names the unit once (formatXlmList already writes it)
   assert.match(ui, /c\("Plus \{amount\} from earlier causes", \{ amount: formatXlmList\(xlm\) \}\)/);
   for (const text of YOU_COPY["Plus {amount} from earlier causes"]) assert.doesNotMatch(text, /XLM/);
 });
+
+test("shown causes: only checked v2/v3 routes, unique, at most 12; the public side names month and route, never an amount", async () => {
+  const { shownCauseRoutes, publicSupports } = await import("../lib/you-causes.ts");
+  assert.deepEqual(shownCauseRoutes(["v3-1", "v3-1", "12", "v2-0", "v2-4", 7]), ["v3-1", "v2-4"]);
+  assert.deepEqual(shownCauseRoutes("v3-1"), []);
+  assert.equal(shownCauseRoutes(Array.from({ length: 20 }, (_, i) => `v3-${i + 1}`)).length, 12);
+  const gift = (route: string, at: string) => ({ route, asset: "USDC" as const, units: "990000000", at });
+  const gifts = [gift("v3-1", "2026-12-10T03:00:00+00:00"), gift("v3-1", "2026-09-30T23:30:00+00:00"), gift("v3-2", "2026-11-02T01:00:00+00:00")];
+  assert.deepEqual(publicSupports(gifts, ["v3-1", "v3-9"]), [{ route: "v3-1", month: "2026-09" }], "never a cause it did not give to");
+  assert.deepEqual(publicSupports(gifts, []), []);
+});
+
+test("a cause goes on the profile only when the signed-in owner gave to it, and only the owner can switch it", () => {
+  const server = readFileSync(new URL("../lib/server/youProfile.ts", import.meta.url), "utf8");
+  assert.match(server, /if \(!user \|\| user\.id !== expectedOwner \|\| !supabaseAdminConfigured\(\)\) return \{ ok: false \};\n    const admin/);
+  assert.match(server, /if \(!gifts \|\| !supportedCauses\(gifts\)\.some\(cause => cause\.route === route\)\) return \{ ok: false \};/);
+  assert.match(server, /app_metadata: \{ salapi_shown_causes: next \}/);
+  // The public page lists only what its owner switched on, intersected with the confirmed gifts.
+  assert.match(server, /return gifts \? publicSupports\(gifts, shown\) : null;/);
+  const page = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
+  assert.match(page, /<PublicSupports handle=\{handle\} supports=\{preview \? \[\] : organizer\?\.supports\}/);
+  assert.match(page, /asPublic && !\(follow\?\.ok && follow\.viewer !== "self"\)/);
+});
+
+test("Supported says 'most recent' only at the cap, and counts causes it could not read apart (legacy v2 rows)", () => {
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /supported\.length > YOU_TAB_CAUSES \? <p className=\{styles\.note\}>\{c\("Showing your \{count\} most recent\.", \{ count: YOU_TAB_CAUSES \}\)/);
+  assert.match(tabs, /c\("\{count\} earlier causes can't be shown here\."/);
+  assert.doesNotMatch(tabs, /most recent\.", \{ count: rows\.length \}/);
+});
