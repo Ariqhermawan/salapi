@@ -6,7 +6,8 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { walletUsernameOf } from "@/lib/server/walletUsername";
-import type { AccountDetailsResult } from "@/lib/account-details";
+import type { AccountDetailsResult, AccountSocialsResult } from "@/lib/account-details";
+import { SOCIAL_PLATFORMS, parseOrganizerSocials, socialUsername, type OrganizerSocials } from "@/lib/organizer-socials";
 
 type Owner = { ok: true; user: User } | { ok: false; code: "unavailable" | "unauthenticated" | "account_changed" | "invalid_input" };
 async function requestOwner(expectedOwner: unknown): Promise<Owner> {
@@ -33,6 +34,7 @@ export async function readAccountDetails(expectedOwner: unknown): Promise<Accoun
   const account = {
     ownerId: owner.user.id, email: typeof owner.user.email === "string" ? owner.user.email.trim() : "",
     address: null as string | null, handle: null as string | null, identityUnavailable: false,
+    socials: parseOrganizerSocials(owner.user.app_metadata?.salapi_socials),
   };
   if (!supabaseAdminConfigured()) return { ok: true, account: { ...account, identityUnavailable: true } };
   try {
@@ -50,6 +52,30 @@ export async function readAccountDetails(expectedOwner: unknown): Promise<Accoun
     }
     return { ok: true, account };
   } catch { return { ok: true, account: { ...account, identityUnavailable: true } }; }
+}
+
+/**
+ * Saves the signed-in owner's social links into Auth app_metadata, which only the server can write (the client may
+ * change user_metadata). Each field may be a username, @username or a profile link; only the username is kept.
+ */
+export async function saveAccountSocials(expectedOwner: unknown, input: unknown): Promise<AccountSocialsResult> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, code: "invalid_input" };
+  const socials: OrganizerSocials = {};
+  for (const platform of SOCIAL_PLATFORMS) {
+    const raw = (input as Record<string, unknown>)[platform] ?? "";
+    const name = typeof raw === "string" ? socialUsername(platform, raw) : undefined;
+    if (name === undefined) return { ok: false, code: "invalid_input", platform };
+    if (name) socials[platform] = name;
+  }
+  const owner = await requestOwner(expectedOwner);
+  if (!owner.ok) return owner;
+  if (!supabaseAdminConfigured()) return { ok: false, code: "unavailable" };
+  try {
+    // GoTrue merges app_metadata by key, so provider and the rest stay; a null value removes the key.
+    const { error } = await createSupabaseAdmin().auth.admin.updateUserById(owner.user.id,
+      { app_metadata: { salapi_socials: Object.keys(socials).length ? socials : null } });
+    return error ? { ok: false, code: "save_failed" } : { ok: true, socials };
+  } catch { return { ok: false, code: "save_failed" }; }
 }
 
 /**

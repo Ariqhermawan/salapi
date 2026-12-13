@@ -69,6 +69,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   } }));
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
     handle: "readers_club", rating: { count: 5, figure: "4.6" },
+    // Social links (14 Dec 2026): a malformed served value is dropped, never linked.
+    socials: { instagram: "readers.club", x: "readers_club", facebook: "javascript:alert(1)" },
     profile: { partial: false, now, causes: [
       { ...base, id: "9", version: "v2", title: "A library for new readers" },
       { ...base, id: "4", version: "v1", title: "A neighborhood learning center" },
@@ -114,6 +116,16 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
+  // The organizer's social links open the profile on that site in a new tab; the card keeps its height with them.
+  const socials = identity.getByRole("list", { name: "Social links" });
+  await expect(socials.getByRole("link")).toHaveCount(2);
+  const instagram = socials.getByRole("link", { name: "Instagram @readers.club", exact: true });
+  await expect(instagram).toHaveAttribute("href", "https://www.instagram.com/readers.club/");
+  await expect(instagram).toHaveAttribute("target", "_blank");
+  await expect(instagram).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(socials.getByRole("link", { name: "X @readers_club", exact: true })).toHaveAttribute("href", "https://x.com/readers_club");
+  const followRow = socials.locator("..");
+  expect(await followRow.evaluate(node => node.getBoundingClientRect().height)).toBe(20);
   // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest (back to the tip page),
   // never a cause's donate screen, whichever cause is in view.
   const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club%2Ftip$/;

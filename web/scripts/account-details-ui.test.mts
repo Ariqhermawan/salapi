@@ -12,13 +12,14 @@ import { accountDetailsCopy } from "../lib/i18n/account-details.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { AccountDetails, AccountDetailsResult } from "../lib/account-details.ts";
 import type { AccountPhoto } from "../lib/account-photo.ts";
+import * as organizerSocials from "../lib/organizer-socials.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
 const publicKey = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const profile = (id = ownerId): AccountPhoto => ({ ownerId: id, email: "fixture@example.invalid", photoUrl: null, googlePhotoUrl: null, source: "google" });
 const account = (id = ownerId): AccountDetails => ({ ownerId: id, email: `${id === ownerId ? "fixture" : "other"}@example.invalid`,
-  address: publicKey, handle: id === ownerId ? "fixture_user" : "other_user", identityUnavailable: false });
+  address: publicKey, handle: id === ownerId ? "fixture_user" : "other_user", identityUnavailable: false, socials: { instagram: "fixture.ig", x: "fixture_x" } });
 const forbidden = () => { throw Error("External boundary forbidden in isolated Account Details UI tests"); };
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -40,6 +41,7 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
   let photo = initialPhoto;
   const cells: unknown[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   const reads: { owner: string; result: ReturnType<typeof deferred<AccountDetailsResult>> }[] = [];
+  const saves: { owner: string; socials: Record<string, string> }[] = [];
   const calls = { reloads: 0, backs: 0 }; let cursor = 0;
   const hooks = {
     useState(initial: unknown) {
@@ -77,7 +79,11 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
     if (name === "next/link") return { __esModule: true, default: (props: { href: string; children: React.ReactNode }) => React.createElement("a", { href: props.href }, props.children) };
     if (name === "@/app/account-details-actions") return {
       accountDetails(owner: string) { const result = deferred<AccountDetailsResult>(); reads.push({ owner, result }); return result.promise; },
+      saveSocials(owner: string, socials: Record<string, string>) { saves.push({ owner, socials }); return Promise.resolve({ ok: true, socials: {} }); },
     };
+    if (name === "@/lib/organizer-socials") return organizerSocials;
+    if (name === "@/components/ui/kit") return { Btn: (props: { type: "submit"; disabled?: boolean; children: React.ReactNode }) =>
+      React.createElement("button", { type: props.type, disabled: props.disabled }, props.children) };
     if (name === "@/lib/i18n/account-details") return { accountDetailsCopy };
     if (name === "@/lib/i18n/account-parity") return { accountParityCopy };
     if (name === "@/lib/i18n/signup-source") return { signupSourceCopy };
@@ -107,13 +113,13 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
     const result = nodes(render()).find(node => node.type === "button" && node.props.children === accountDetailsCopy(locale).retry);
     assert.ok(result, "Actual retry control must exist"); (result.props.onClick as () => void)();
   };
-  return { render, html, nodes, clickRetry, reads, calls,
+  return { render, html, nodes, clickRetry, reads, saves, calls,
     setPhoto(next: typeof photo) { photo = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
 }
 
 for (const locale of LOCALES) {
-  test(`${locale}: Account details shows the four Account60 rows only, with no photo, email or privacy controls`, async () => {
+  test(`${locale}: Account details shows the four Account60 rows, then the social links, with no photo, email or privacy controls`, async () => {
     const h = setup({ locale }); h.render(); assert.equal(h.reads[0].owner, ownerId);
     h.reads[0].result.resolve({ ok: true, account: account() }); await flush();
     const html = h.html(); const c = accountDetailsCopy(locale); const p = accountParityCopy(locale);
@@ -122,6 +128,12 @@ for (const locale of LOCALES) {
     assert.ok(html.includes(p.limits)); assert.match(html, /href="\/you\/tiers"/); assert.ok(html.includes(p.levelZero));
     assert.doesNotMatch(html, /type="checkbox"|type="file"|fixture@example\.invalid|href="\/you\/kyc-tier"|stellar\.expert/);
     assert.doesNotMatch(html, /localStorage|sessionStorage/);
+    // Social links (14 Dec 2026): one field per site, filled with what is saved; Save waits for a change.
+    assert.ok(html.includes(c.socials)); assert.match(html, /id="social-links"/);
+    assert.equal(html.match(/<input /g)?.length, 4);
+    assert.match(html, /value="fixture\.ig"/); assert.match(html, /value="fixture_x"/);
+    assert.match(html, /<button type="submit" disabled="">/);
+    assert.equal(h.saves.length, 0);
   });
 }
 

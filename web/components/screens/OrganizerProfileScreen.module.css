@@ -29,6 +29,17 @@
 /* Prototype .og-follow: the follower count under the name, 14/20 in the quiet colour. */
 .followers { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .followers > svg { flex: none; }
+/* The followers line also holds the social links (14 Dec 2026): 32px buttons pulled into the 20px line, so the card is
+   the same height with or without them and nothing moves when they arrive. */
+.followRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; margin: 10px 0 0; }
+.followRow > .followers { margin: 0; }
+.followRow:empty { display: none; }
+.socials { display: flex; gap: 6px; margin: -6px 0 -6px auto; padding: 0; list-style: none; }
+.socials a { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--sl-line); border-radius: 999px;
+  background: var(--sl-surface); color: var(--sl-sub); transition: scale 150ms ease-out, color 150ms ease-out; }
+.socials a:hover { color: var(--sl-primary); }
+.socials a:active { scale: .94; }
+.socialAdd { margin-left: auto; color: var(--sl-primary); font-size: 14px; font-weight: 500; line-height: 20px; }
 .followOffer { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 14px; background: var(--sl-surface-alt); }
 .followOffer p { margin: 0; color: var(--sl-ink); font-size: 14px; line-height: 20px; }
 .followOffer div { display: flex; flex-wrap: wrap; gap: 8px; }
