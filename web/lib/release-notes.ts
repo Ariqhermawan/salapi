@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 40,
+    date: "2026-12-14",
+    items: {
+      en: ["On a receipt in Activity, Share now sits on the left and Done in blue on the right, the same as every Thank you screen."],
+      tl: ["Sa resibo sa Activity, nasa kaliwa na ang I-share at nasa kanan ang asul na Tapos na, gaya ng bawat Thank you screen."],
+      id: ["Di struk Activity, tombol Bagikan kini di kiri dan Selesai berwarna biru di kanan, sama seperti setiap layar Terima kasih."],
+      vi: ["Trên biên lai trong Hoạt động, nút Chia sẻ giờ nằm bên trái và nút Xong màu xanh nằm bên phải, giống mọi màn hình Cảm ơn."],
+    },
+  },
+  {
     id: 39,
     date: "2026-12-13",
     items: {

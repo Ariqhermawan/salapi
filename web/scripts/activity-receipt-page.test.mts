@@ -365,3 +365,8 @@ test("the server writes the receipt's day and time in the viewer's zone, as the 
   assert.match(text(render(late, { timeZone: "Asia/Jakarta" })), /Nov 29, 03:15 /);
   assert.match(text(render(late, { timeZone: "UTC" })), /Nov 28, 20:15 /);
 });
+
+test("the receipt bar reads Share then Done, Done in blue, as every Thank you and success screen (owner, 14 Dec 2026)", () => {
+  const tsx = readFileSync(new URL("../components/screens/TransferActivityDetail.tsx", import.meta.url), "utf8");
+  assert.match(tsx, /<button type="button" onClick=\{\(\) => void share\(\)\}><RiShareLine size=\{18\} aria-hidden \/>\{t\("share"\)\}<\/button>\s*<button type="button" onClick=\{goBack\} className=\{styles\.primary\}>\{t\("done"\)\}<\/button>/);
+});
