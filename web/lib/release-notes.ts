@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 47,
+    date: "2026-12-14",
+    items: {
+      en: ["You is now your profile: your photo, social links, followers and the causes you supported, plus Your giving with a switch to show it on your profile (off unless you turn it on). Settings moved to the menu at the top right."],
+      tl: ["Profile mo na ang You: ang larawan mo, social links, followers at mga cause na tinulungan mo, kasama ang Iyong pagbibigay na may switch para ipakita ito sa profile mo (naka-off hangga't hindi mo ino-on). Nasa menu sa kanang itaas na ang mga setting."],
+      id: ["Tab Kamu kini jadi profilmu: foto, tautan sosial, pengikut, dan galang dana yang kamu dukung, plus Donasimu dengan tombol untuk menampilkannya di profil (mati sampai kamu nyalakan). Pengaturan pindah ke menu di kanan atas."],
+      vi: ["Mục Bạn giờ là hồ sơ của bạn: ảnh, liên kết mạng xã hội, người theo dõi và các mục bạn đã ủng hộ, cùng phần Bạn đã ủng hộ có công tắc để hiện trên hồ sơ (tắt cho đến khi bạn bật). Cài đặt đã chuyển vào menu ở góc trên bên phải."],
+    },
+  },
+  {
     id: 46,
     date: "2026-12-14",
     items: {

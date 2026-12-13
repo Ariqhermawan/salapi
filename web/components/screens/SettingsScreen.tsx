@@ -43,10 +43,17 @@ import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@
 import { WhatsNewSheet } from "@/components/WhatsNewSheet";
 import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
+import { givingSummary, type YouProfile } from "@/lib/you-profile";
+import { YourGiving, YouProfileExtras, shareProfile, youCopyFor } from "@/components/YouProfile";
+import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
 
 /** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
 const SIGNED_OUT_NOTICE = "salapi.signed-out";
+/** Local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1, never Production): a sample profile so the profile view can be seen. */
+const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: "sampleuser", x: "sampleuser" }, showGiving: false, followers: 12, following: 8,
+  gifts: [{ route: "v3-1", asset: "USDC", units: "745000000", at: "2026-09-20T03:00:00.000Z" }, { route: "v3-2", asset: "USDC", units: "120000000", at: new Date().toISOString() }],
+  tips: [{ asset: "USDC", units: "30000000", at: "2026-12-01T03:00:00.000Z" }] };
 const YOU_NOTICE = "salapi.you-notice";
 
 function SettingRow({
@@ -110,7 +117,7 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 }
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
-type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string };
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null };
 /** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
  *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
  *  first render agree, and the effect below fills it. */
@@ -120,8 +127,11 @@ function keptYou(): YouKept | null {
   return kept && kept.ownerId === owner ? kept : null;
 }
 
-/** `inPanel`: inside Home's settings panel, whose own title names it, so the page heading stays out. */
-export default function SettingsScreen({ version, inPanel = false }: { version?: string; inPanel?: boolean } = {}) {
+/** `inPanel`: inside Home's settings panel, whose own title names it, so the page heading stays out. `view="profile"`: You as
+ *  a profile (owner decision 14 Dec 2026, board Y1v2): the centered card, its counts and actions, and Your giving; the rows
+ *  stay in the settings panel and at /settings. `header` is drawn first there (YouHeader, kept out of this module). */
+export default function SettingsScreen({ version, inPanel = false, view = "settings", header }: {
+  version?: string; inPanel?: boolean; view?: "settings" | "profile"; header?: ReactNode } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
@@ -159,12 +169,16 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
   const counts = useAccountCounts(photo.profile?.ownerId ?? (photo.status === "loading" ? kept?.ownerId ?? null : null), ownedCounts);
   const [toast, showToast] = useToast();
   const theme = useThemeChoice();
+  const profileView = view === "profile";
+  // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
+  const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
+  const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
 
   useEffect(() => {
     let active = true;
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
-    const arrived = { handle: false, wallet: false, counts: false, email: false };
+    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false };
     const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
@@ -172,7 +186,7 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
       void privateCacheOwner().then(owner => {
         // Not kept when a money write or a sign-out (any tab) dropped it while these reads ran.
         if (active && !signOutInFlight.current && owner && fresh.counts?.ownerId === owner && fresh.handle !== undefined && fresh.address && fresh.email)
-          writeCached(owner, PRIVATE_KEYS.you, { ...fresh, ownerId: owner }, { since });
+          writeCached(owner, PRIVATE_KEYS.you, { ...fresh, profile: fresh.profile?.ownerId === owner ? fresh.profile : undefined, ownerId: owner }, { since });
       }).catch(() => {});
     };
     if (!isLocalPreview) {
@@ -182,6 +196,7 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
         if (!arrived.handle) { setName(kept.handle); setNameStatus("ready"); }
         if (!arrived.wallet) setAddr(kept.address);
         if (!arrived.counts) setOwnedCounts(kept.counts);
+        if (!arrived.profile && kept.profile) { setYouProfile(kept.profile); setYouProfileRead("ready"); }
         if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
@@ -191,6 +206,10 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
       }).catch(() => {});
+      overview.then(read => read.profile).then(value => {
+        if (!active || signOutInFlight.current) return;
+        arrived.profile = true; fresh.profile = value; setYouProfile(value); setYouProfileRead(value ? "ready" : "failed"); keep();
+      }).catch(() => { if (active && !signOutInFlight.current) setYouProfileRead("failed"); });
       overview.then(read => read.handle).then((result) => {
         if (!active || signOutInFlight.current) return;
         arrived.handle = true;
@@ -333,6 +352,9 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
   const photoEditable = !isLocalPreview && signedIn && Boolean(supaEmail) && photo.status === "ready" && photo.profile?.email === supaEmail;
   const shortAddr = addr ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : "-";
   const joined = joinedMonth(joinedAt, locale);
+  const yc = youCopyFor(locale);
+  const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
+  const avatarSize = profileView ? 88 : 64;
   // The row names the release only, so its line fits one line in every language; the footer keeps the build.
   const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
   async function copyAddress() {
@@ -355,30 +377,31 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
     <div className={`${styles.screen} sl-stagger`}>
       {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
-      {inPanel ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
+      {profileView ? header : null}
+      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
-      <section className={styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
+      <section className={profileView ? `${styles.profile} ${you.centered}` : styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
         <span className={styles.profileTop}>
           <span className={styles.testnet}>Testnet</span>
           <span className={styles.stellarMark} aria-hidden="true" />
         </span>
-        <span className={styles.profileMain}>
+        <span className={profileView ? `${styles.profileMain} ${you.centerMain}` : styles.profileMain}>
         {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
             does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
-        {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
+        {photoEditable ? <button type="button" className={profileView ? `${styles.avatarButton} ${you.bigRing}` : styles.avatarButton} aria-haspopup="dialog"
             aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
-            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} />
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={avatarSize} alt={accountPhotoCopy(locale).alt} />
             <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={12} /></span>
           </button>
           : profileStatus === "loading" || profileStatus === "error"
-          ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : signedIn ? <span className={styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} /></span>
+          ? <span className={profileView ? `${styles.profileAvatarPlaceholder} ${you.big}` : styles.profileAvatarPlaceholder} aria-hidden="true" />
+          : signedIn ? <span className={profileView ? `${styles.avatarRing} ${you.bigRing}` : styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={avatarSize} alt={accountPhotoCopy(locale).alt} /></span>
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
-            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
-        <span className={styles.profileCopy}>
+            : <span className={profileView ? `${styles.guestMark} ${you.big}` : styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
+        <span className={profileView ? `${styles.profileCopy} ${you.centerCopy}` : styles.profileCopy}>
           {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
               screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
           {/* Two elements (keys), not one restyled: the name replaces the shimmer on the same 28 px line, so its text is not
@@ -397,13 +420,21 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
               {copiedAddress ? Ico.check({ size: 14, c: "#fff" }) : <CopySimple size={14} aria-hidden="true" />}
             </button>
             {/* The sign-up month from the verified Auth record; its line is kept while that record is still on its way. */}
-            <span className={styles.profileSub}>{joined ? c.joined.replace("{date}", joined) : "\u00a0"}</span>
+            <span className={profileView && joined ? `${styles.profileSub} ${you.joined}` : styles.profileSub}>{joined ? c.joined.replace("{date}", joined) : "\u00a0"}</span>
           </> : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
         </span>
         {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
         </span>
+        {profileView && accountRows ? <YouProfileExtras handle={name} socials={youProfile?.socials ?? null} followers={youProfile?.followers ?? null}
+          following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
+          onShare={() => { if (name) void shareProfile(name, yc, showToast); }} /> : null}
       </section>
 
+      {profileView && accountRows ? <YourGiving ownerId={youProfile?.ownerId ?? null} summary={giving}
+        failed={youProfileRead === "failed" || (youProfileRead === "ready" && !giving)} showGiving={youProfile?.showGiving ?? false}
+        onShowGiving={on => setYouProfile(value => value && { ...value, showGiving: on })} locale={locale} c={yc} toast={showToast} /> : null}
+
+      {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}
       <SectionLabel id="app-title">{c.salapiApp}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="app-title">
@@ -578,6 +609,7 @@ export default function SettingsScreen({ version, inPanel = false }: { version?:
       </section> : null}
 
       <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>
+      </>}
 
       <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>
         <AccountPhotoEditor photo={photo} name={avatarName} />

@@ -42,7 +42,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
     "@/lib/server/organizerActivity": { readOrganizerActivity: async () => [] },
     // Social links (14 Dec 2026): read for the profile scope only, beside the reviews and activity.
-    "@/lib/server/organizerSocials": { readOrganizerSocials: async (wallet: string) => ({ instagram: `${wallet.replace("-", "_")}.ig` }) },
+    "@/lib/server/organizerSocials": { readOrganizerAccount: async (wallet: string) => ({ socials: { instagram: `${wallet.replace("-", "_")}.ig` }, giving: null }) },
     // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
     "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
       count.v2Reviews.push([contractId, [...causeIds]]);

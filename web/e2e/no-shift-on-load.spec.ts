@@ -96,12 +96,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-home-live"))).toBe(false);
     });
 
-    test("You: a guest's reload never moves (the Install row is in the server's HTML)", async ({ page, baseURL }) => {
+    test("Settings: a guest's reload never moves (the Install row is in the server's HTML)", async ({ page, baseURL }) => {
       await holdAccountReads(page);
       await watchShifts(page);
-      const html = await (await page.request.get(new URL("/you", baseURL).href)).text();
+      const html = await (await page.request.get(new URL("/settings", baseURL).href)).text();
       expect(html).toContain("Install Salapi");
-      await page.goto("/you");
+      await page.goto("/settings");
       await expect(page.getByRole("button", { name: /Install Salapi/ })).toBeVisible();
       await page.reload();
       await expect(page.getByRole("button", { name: /Install Salapi/ })).toBeVisible();

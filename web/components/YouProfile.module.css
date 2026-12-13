@@ -1,0 +1,96 @@
+/* You as a profile (board Y1v2). Inside the blue card: white on the gradient, glass for secondary controls. */
+.socials { display: flex; justify-content: center; gap: 10px; min-height: 36px; margin: 0; padding: 0; list-style: none; }
+.socials a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: color-mix(in srgb, #fff 16%, transparent);
+  color: #fff; transition: scale 150ms ease-out, background-color 150ms ease-out; }
+.socials a:hover { background: color-mix(in srgb, #fff 26%, transparent); }
+.socials a:active { scale: .94; }
+.socialsPlaceholder { display: block; height: 36px; }
+.socialAdd { align-self: center; display: inline-flex; align-items: center; min-height: 36px; color: #fff; font-size: 14px; font-weight: 500; line-height: 20px;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, #fff 50%, transparent); }
+
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid color-mix(in srgb, #fff 24%, transparent); border-radius: 16px;
+  background: color-mix(in srgb, #fff 10%, transparent); }
+.counts > div { display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-end; min-width: 0; padding: 10px 4px; text-align: center; }
+.counts > div + div { border-left: 1px solid color-mix(in srgb, #fff 24%, transparent); }
+.counts dd { margin: 0; font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.counts dt { color: color-mix(in srgb, #fff 85%, transparent); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+
+.actions { display: flex; gap: 8px; }
+.actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 999px;
+  font: inherit; font-size: 15px; font-weight: 600; letter-spacing: -.011em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out, opacity 150ms ease-out; }
+.actions button:active:not(:disabled) { scale: .97; }
+.actions button:disabled { opacity: .55; cursor: default; }
+.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.edit { flex: 1; min-width: 0; border: 0; background: #fff; color: var(--sl-grad-top); }
+.glass, .share { border: 1px solid color-mix(in srgb, #fff 32%, transparent); background: color-mix(in srgb, #fff 16%, transparent); color: #fff; }
+.glass { flex: 1; min-width: 0; }
+.share { flex: 0 0 44px; width: 44px; padding: 0 !important; }
+
+/* "Your giving" and an organizer page's "Giving". */
+.giving { margin-top: 16px; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); }
+.giving header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 20px; }
+.giving h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.015em; }
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub);
+  font-size: 13px; font-weight: 500; line-height: 26px; white-space: nowrap; }
+.note { margin: 0; padding: 0 20px 16px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+
+.stats { border-top: 1px solid var(--sl-line); }
+.lead { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 20px; text-align: center; }
+.lead span { color: var(--sl-sub); font-size: 15px; line-height: 20px; }
+.lead strong { font-size: 34px; font-weight: 600; line-height: 40px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.lead small { color: var(--sl-primary); font-size: 13px; font-weight: 500; line-height: 18px; }
+.lead small.xlm { color: var(--sl-sub); font-weight: 400; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--sl-line); }
+.pair > div { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 12px 8px; text-align: center; }
+.pair > div + div { border-left: 1px solid var(--sl-line); }
+.pair strong { font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.pair span { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+/* Loading keeps each figure's own line, so nothing moves when it lands. */
+.lead span:global(.sl-skel) { width: 112px; height: 16px; margin: 2px 0; border-radius: 6px; }
+.lead strong:global(.sl-skel) { width: 140px; height: 32px; margin: 4px 0; border-radius: 8px; }
+.pair strong:global(.sl-skel) { width: 72px; height: 20px; margin: 4px 0; border-radius: 6px; }
+.lead small:global(.sl-skel) { width: 150px; height: 14px; margin: 2px 0; border-radius: 6px; }
+.pair span:global(.sl-skel) { width: 64px; height: 16px; margin: 2px 0; border-radius: 6px; }
+
+.switchRow { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--sl-line); }
+.switchRow > span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.switchRow strong { font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.switchRow small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+/* The switch of CauseV2ManageScreen.module.css. */
+.switch { position: relative; width: 32px; height: 20px; flex: none; padding: 0; border: 0; border-radius: 99px; background: var(--sl-fill); cursor: pointer;
+  transition: background-color 150ms cubic-bezier(.32,.72,0,1), scale 150ms ease-out; }
+.switch::before { position: absolute; inset: -12px; content: ""; }
+.switch::after { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(14 18 27 / .24); content: "";
+  transition: translate 150ms cubic-bezier(.32,.72,0,1); }
+.switch[aria-checked="true"] { background: #335cff; }
+.switch[aria-checked="true"]::after { translate: 12px 0; }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch:active:not(:disabled) { scale: .96; }
+.switch:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+
+.consent { display: grid; gap: 12px; color: var(--sl-ink); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
+.consent p { margin: 0; color: var(--sl-sub); }
+.consent ul { display: grid; margin: 0 0 4px; padding: 4px 16px; border: 1px solid var(--sl-line); border-radius: 20px; list-style: none; }
+.consent li { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.consent li + li { border-top: 1px solid var(--sl-line); }
+.consent li > span:first-child { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); }
+.consent li > span:first-child.shown { color: #1fc16b; }
+.consent li > span:first-child.ledger { color: var(--sl-primary); }
+.consent li > span:last-child { display: flex; flex-direction: column; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.consent strong { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; }
+.consent :global(.sl-btn) { min-height: 52px !important; border-radius: 999px !important; font-weight: 500 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .switch, .switch::after, .socials a, .actions button { transition: none; }
+}
+
+/* The blue card on You, centered (board Y1v2): photo on top, then the name, wallet · Joined, socials, counts, actions.
+   Doubled class names: these override SettingsRevamp.module.css, whichever of the two loads last. */
+.centered.centered { gap: 14px; text-align: center; }
+.centerMain.centerMain { flex-direction: column; gap: 10px; }
+.big.big { flex: none; width: 88px; height: 88px; }
+.bigRing.bigRing { flex: none; }
+.centerCopy.centerCopy { display: flex; flex: none; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 6px; width: 100%; }
+.centerCopy.centerCopy > :first-child { flex: 0 0 100%; text-align: center; }
+.joined.joined { margin-top: 2px; }
+.joined.joined::before { content: "·"; margin-right: 6px; }

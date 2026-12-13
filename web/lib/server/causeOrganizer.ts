@@ -12,7 +12,7 @@ import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
 import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
 import { readOrganizerActivity } from "@/lib/server/organizerActivity";
-import { readOrganizerSocials } from "@/lib/server/organizerSocials";
+import { readOrganizerAccount } from "@/lib/server/organizerSocials";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
@@ -167,9 +167,9 @@ export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" |
   if (scope !== "profile") return base;
   return base.then(async result => {
     if (!result.profile) return result;
-    const [reviews, activity, socials] = await Promise.all([profileReviews(wallet, result.profile.causes),
-      readOrganizerActivity(wallet, result.profile.causes), result.handle ? readOrganizerSocials(wallet) : Promise.resolve(null)]);
-    return { ...result, socials, profile: { ...result.profile, ...reviews, activity } };
+    const [reviews, activity, account] = await Promise.all([profileReviews(wallet, result.profile.causes),
+      readOrganizerActivity(wallet, result.profile.causes), result.handle ? readOrganizerAccount(wallet) : Promise.resolve(null)]);
+    return { ...result, socials: account?.socials ?? null, giving: account?.giving ?? null, profile: { ...result.profile, ...reviews, activity } };
   });
 }
 
