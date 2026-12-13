@@ -335,11 +335,15 @@ function TimePicker({ id, value, onChange, c }: { id: string; value: string; onC
 }
 
 /** Source `kyc-row`: the identity check, its note, and Verify / View / Try again, or a check once approved. */
-function KycRow({ kyc, c, busy, onAction }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void }) {
+function KycRow({ kyc, c, busy, onAction, gate }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void;
+  /** `required`: Continue waits for an approved check. `soon`: Sumsub is not connected yet, so no check can start. */
+  gate?: "required" | "soon" }) {
+  const soon = gate === "soon" && (kyc === "none" || kyc === "retry" || kyc === "unavailable");
+  const note = soon ? KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
   return <div className={styles.kyc} data-kyc={kyc} data-done={kyc === "approved" || undefined}>
-    <span><strong>{c("Identity check (KYC)")}</strong><small>{c(CAUSE_KYC_NOTE[kyc])}</small></span>
+    <span><strong>{c("Identity check (KYC)")}</strong><small>{c(note)}</small></span>
     {kyc === "approved" ? <RiCheckboxCircleFill size={24} className={styles.kycDone} aria-label={c(CAUSE_KYC_LABEL.approved)} />
-      : <button type="button" disabled={busy || kyc === "loading"} onClick={onAction}>{busy ? c("Saving…") : c(CAUSE_KYC_ACTION[kyc])}</button>}
+      : <button type="button" disabled={busy || kyc === "loading" || soon} onClick={onAction}>{busy ? c("Saving…") : c(CAUSE_KYC_ACTION[kyc])}</button>}
   </div>;
 }
 
@@ -369,15 +373,20 @@ const noStore = () => () => {};
 /** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
 const CTA_MOTION = { transition: "scale 150ms ease-out, background .18s, box-shadow .18s, opacity 200ms ease-out" };
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
+/** Step 2's KYC notes for the owner's 13 Dec 2026 rule (mockup C2): before Sumsub is connected, and once it locks Continue. */
+const KYC_SOON_NOTE = "Identity checks open soon. You can continue for now.";
+const KYC_REQUIRED_NOTE = "Required to start a cause. Continue opens once it is approved. It takes a few minutes.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
-  deploymentKey = "v2", initialDraft = null, initialKyc = null }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
+  deploymentKey = "v2", initialDraft = null, initialKyc = null, kycRequired = false }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
   /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM) or `v3` (USDC). Every action names its contract. */
   deploymentKey?: "v2" | "v3";
   /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
    *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
-  initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null } = {}) {
+  initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null;
+  /** Sumsub is connected (the page's sumsubReady): step 2 then needs an approved check before Continue (owner, 13 Dec 2026). */
+  kycRequired?: boolean } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useT();
@@ -667,7 +676,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const validLink = !links.trim() || httpsLink(links.trim());
   const validBeneficiary = validKind && validName && validPlace && validLink && (!live || !!payout);
   const canContinue = step === 1 ? validTitle && validStory && !!category
-    : step === 2 ? validBeneficiary
+    : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
       : step === 3 ? photoCount >= MEDIA_MIN
         : validGoal && (!recurring || stagesComplete);
   const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && (!recurring || stagesComplete);
@@ -1027,7 +1036,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         </div>
         <FieldHint>{c("Released funds go to your own Salapi account.")}</FieldHint>
         {live && sessionReady && ownerId && !payout && <p className={styles.hint}>{c("Set a Salapi username before launching.")} <button type="button" className={styles.inlineLink} onClick={() => router.push("/you")}>{c("Open your account")}</button></p>}
-        <KycRow kyc={kyc} c={c} busy={live && saving} onAction={() => void verifyIdentity()} />
+        <KycRow kyc={kyc} c={c} busy={live && saving} onAction={() => void verifyIdentity()}
+          gate={!live ? undefined : kycRequired ? "required" : "soon"} />
         <label htmlFor="beneficiary-name">{c("Name")}</label>
         <input id="beneficiary-name" maxLength={80} value={beneficiaryName} placeholder={c(nameHint)}
           aria-invalid={beneficiaryName.trim().length > 0 && !validName || undefined} onChange={event => setBeneficiaryName(event.target.value)} />

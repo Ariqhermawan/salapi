@@ -29,6 +29,7 @@ import { causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, curr
 import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
+import { refuseLaunchWithoutKyc } from "@/lib/server/causeKyc";
 
 const MAX_DONATION_STROOPS = 9_223_372_036_854_775_807n;
 const APP_ORIGIN = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
@@ -248,6 +249,7 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
     const version = deployment ? 2 : contractId === causeCampaignV1Id() ? 1 : 0;
     if (version === 0 || typeof contractId !== "string") throw new Error("Cause deployment is not configured.");
     if (deployment) refuseCreateElsewhere(deployment, wallet.ownerId);
+    if (deployment) await refuseLaunchWithoutKyc(wallet);
     const target = deployment ? deploymentTarget(deployment) : causeV1Target();
     const usdc = target.asset === "USDC";
     const draft = await readCauseV1PublishDraft(wallet.ownerId, draftId, contractId);

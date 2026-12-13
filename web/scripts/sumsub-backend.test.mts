@@ -46,6 +46,7 @@ function loadSumsub(processEnv: Record<string, string | undefined> = {}, admin: 
   return exports as {
     readSumsubApiConfig(env: Record<string, string | undefined>): unknown;
     readSumsubWebhookConfig(env: Record<string, string | undefined>): unknown;
+    sumsubReady(env: Record<string, string | undefined>): boolean;
     signSumsubApiRequest(secret: string, timestamp: string, method: string, uri: string, body?: string): string;
     createSumsubApiClient(config: unknown, dependencies?: { fetch?: typeof fetch; now?: () => number }): {
       createAccessToken(externalUserId: string, levelName: string): Promise<string>;
@@ -141,6 +142,10 @@ test("Sumsub is disabled when sandbox mode, host or server secrets are missing o
   }
   for (const broken of [{}, { ...env, SUMSUB_MODE: "production" }, { ...env, SUMSUB_API_BASE_URL: "https://api.sumsub.com.evil.test" }, { ...env, SUMSUB_WEBHOOK_SECRET: "" }])
     assert.equal(api.readSumsubWebhookConfig(broken), null);
+  // Create's KYC lock turns on only when a check can both start (API) and be approved (webhook).
+  assert.equal(api.sumsubReady(env), true);
+  for (const broken of [{}, { ...env, SUMSUB_WEBHOOK_SECRET: "" }, { ...env, SUMSUB_SECRET_KEY: "" }, { ...env, SUMSUB_MODE: "production" }])
+    assert.equal(api.sumsubReady(broken), false);
   const repository = memoryRepository();
   const disabled = await api.createSumsubSession({ ownerId, walletAddress, applicantType: "individual" }, { env: {}, repository });
   assert.equal(disabled.ok, false);
