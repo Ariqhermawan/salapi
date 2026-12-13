@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 37,
+    date: "2026-12-13",
+    items: {
+      en: ["An organizer profile no longer moves while it loads: the place, Total raised and the figures appear in the spots they already hold."],
+      tl: ["Hindi na gumagalaw ang profile ng organizer habang naglo-load: lumalabas ang lugar, ang Kabuuang nalikom at ang mga numero sa mga puwestong nakalaan na para sa kanila."],
+      id: ["Profil penggalang dana tidak lagi bergeser saat dimuat: lokasi, Total terkumpul, dan angka-angkanya muncul di tempat yang sudah disiapkan."],
+      vi: ["Hồ sơ người tổ chức không còn xê dịch khi đang tải: địa điểm, Tổng đã quyên góp và các con số hiện ra đúng chỗ đã được giữ sẵn."],
+    },
+  },
+  {
     id: 36,
     date: "2026-12-13",
     items: {

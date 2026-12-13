@@ -506,7 +506,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         <div className={styles.identityCopy}>
           <p className={styles.identityBadge}>{preview ? c("Example organizer") : c("Stellar Testnet")}</p>
           <h2>@{handle}</h2>
-          {loading && !preview ? <p aria-hidden="true"><SkeletonLine width="70%" /></p>
+          {loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
             : (preview || address) && causes[0]?.card.place && <p className={arrive}>{causes[0].card.place}</p>}
           {address ? <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c("View organizer wallet")}</a>
             : pending && <span className={styles.walletLink} aria-hidden="true">{c("View organizer wallet")}</span>}
@@ -535,13 +535,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {reportError && <p role="alert" className={styles.notice}>{reportError}</p>}
       <dl className={styles.figures}>
         <div className={styles.leadFigure}>
-          <dt>{c("Total raised")} {hasData && <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
-          <dd className={arrive}>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
+          <dt>{c("Total raised")} {hasData ? <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>
+            : loading && <button type="button" disabled aria-hidden="true" tabIndex={-1}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
+          <dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
           <small>{preview ? c("Across the example causes shown") : c("Across every cause on this page")}</small>
         </div>
-        <div><dd className={arrive}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
-        <div><dd className={arrive}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd className={arrive}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
+        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
+        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>
