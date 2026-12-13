@@ -199,10 +199,13 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // The cause's verified cover (source ReceiptView + ActivityCard), the icon of the gift's "To" row.
   const cardCover = gift ? donationRowCover(context) : null;
   const purposeHref = activityContextHref(context);
-  const sendAgain = !context && !receipt.grant && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
+  // The tipper’s own tip opens the organizer’s page, never a plain Send to them (owner, 14 Dec 2026).
+  const organizerHref = !incoming && receipt.tip && other?.handle ? `/organizer/${other.handle}` : null;
+  const sendAgain = !context && !receipt.grant && !organizerHref && other?.handle ? `/send?${new URLSearchParams({ to: other.handle })}` : null;
   const about = purposeHref
     ? { href: purposeHref, label: t(kind === "vault" || context?.type === "disaster-payout" ? "viewVault" : context?.type.startsWith("campaign-") ? "viewCause"
       : context?.type.startsWith("savings-") ? "viewSavings" : "viewRoom") }
+    : organizerHref ? { href: organizerHref, label: t("viewOrganizer") }
     : sendAgain ? { href: sendAgain, label: incoming ? t("sendTo", { name: peer }) : t("sendAgain") } : null;
   // The donation split is in the donation's own asset (the same contract math for XLM and USDC causes). For a USDC
   // viewer an XLM gift's parts are their share of its dollars at the time ("≈ $1.91"), never XLM.

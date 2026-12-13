@@ -759,3 +759,11 @@ test("a routed tip whose row is missing is reconciled from its saved review with
     assert.deepEqual(refused.calls.upserts, []);
   }
 });
+
+test("the tipper's tip receipt opens the organizer's page, not a plain Send; a received tip still offers Send to the tipper", () => {
+  const detail = read("../components/screens/TransferActivityDetail.tsx");
+  assert.match(detail, /const organizerHref = !incoming && receipt\.tip && other\?\.handle \? `\/organizer\/\$\{other\.handle\}` : null;/);
+  assert.match(detail, /const sendAgain = !context && !receipt\.grant && !organizerHref && other\?\.handle \?/);
+  assert.match(detail, /: organizerHref \? \{ href: organizerHref, label: t\("viewOrganizer"\) \}\n\s+: sendAgain \?/);
+  assert.match(read("../lib/i18n/activity-receipts.ts"), /viewOrganizer: \["View organizer", "Tingnan ang organizer", "Lihat penggalang dana", "Xem người tổ chức"\]/);
+});
