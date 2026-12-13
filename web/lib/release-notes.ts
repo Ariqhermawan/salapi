@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 28,
+    date: "2026-12-13",
+    items: {
+      en: ["The Disaster Vault balance and this month's total now update live when money comes in, and its tabs switch at once."],
+      tl: ["Live nang nag-a-update ang balanse ng Disaster Vault at ang total ngayong buwan kapag may pumasok na pera, at agad lumilipat ang mga tab nito."],
+      id: ["Saldo Disaster Vault dan total bulan ini kini berubah langsung saat ada uang masuk, dan tab-nya berpindah seketika."],
+      vi: ["Số dư Disaster Vault và tổng tháng này giờ cập nhật trực tiếp khi có tiền vào, và các tab chuyển ngay lập tức."],
+    },
+  },
+  {
     id: 27,
     date: "2026-12-13",
     items: {

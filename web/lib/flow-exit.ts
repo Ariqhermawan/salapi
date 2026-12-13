@@ -18,6 +18,9 @@ export type FlowExit = {
   dest: string;
   /** True for a pathname that belongs to the flow (its steps and the detours it passes through). */
   inFlow: (pathname: string) => boolean;
+  /** True when the destination's query only picks a view its screen reads in the browser (the vault's tabs): landing
+   *  on that screen then switches the query in place, with no server round trip in between. */
+  viewQuery?: boolean;
 };
 
 export type FlowExitPlan = {
@@ -62,7 +65,7 @@ export const FLOW_EXITS = {
   },
   /** Disaster Vault contribute (and its receipt) end on the vault, or on the screen that opened Contribute. */
   vault(dest: string): FlowExit {
-    return { dest, inFlow: pathname => under(pathname, ["/vault/contribute", "/vault/success", ...SIGN_IN_DETOUR, ...TOP_UP_DETOUR]) };
+    return { dest, viewQuery: true, inFlow: pathname => under(pathname, ["/vault/contribute", "/vault/success", ...SIGN_IN_DETOUR, ...TOP_UP_DETOUR]) };
   },
   /** Identity check (KYC tiers, Verify) returns to the screen that asked for it. */
   verify(dest: string): FlowExit {

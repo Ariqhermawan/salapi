@@ -321,3 +321,26 @@ test("Vault, Disasters and Progress fit one screen at every height; Activity scr
   assert.match(screen, /if \(over > 0 && zoom >= 0\.8\) panel\.style\.zoom = String\(zoom\);/);
   assert.match(screen, /<div ref=\{panelRef\} role="tabpanel"/);
 });
+
+test("the vault is live and switches without a server wait (owner, 13 Dec 2026)", async () => {
+  // Money that comes in anywhere moves the landing snapshot; the vault follows it over Realtime and reads the pool again.
+  assert.match(screen, /supabase\.channel\("vault-live-pool"\)\s*\.on\("postgres_changes", \{ event: "UPDATE", schema: "public", table: "landing_stats_snapshot" \}/);
+  assert.match(screen, /setLiveAt\(at\);\s*void refresh\(\);/);
+  assert.match(screen, /return \(\) => \{ void supabase\.removeChannel\(channel\); \};/);
+  // Activity and the pool card read their lists again on each change; the month total rolls like the pool.
+  assert.match(screen, /onContribute=\{onContribute\} live=\{liveAt\} \/>/);
+  assert.match(screen, /tab="activity"\s*plainCauseLabel=\{plainCauseLabel\} live=\{liveAt\} \/>/);
+  assert.match(controls, /\}, \[refresh, onRefresh, live\]\);/);
+  assert.match(controls, /<>\{before\}<MoneyFlow value=\{total\(units\)\} \/>\{after\}<\/>/);
+  for (const [, ...translations] of [["en", ...DISASTER_VAULT_COPY["{amount} collected in {month}"]]])
+    for (const line of translations) assert.match(line, /\{amount\}/);
+  // A tab is a view the screen reads in the browser: no server round trip, and a gift's Done lands on it the same way.
+  assert.match(screen, /window\.history\.replaceState\(null, "", `\$\{basePath\}\$\{query \? `\?\$\{query\}` : ""\}`\);/);
+  assert.doesNotMatch(screen, /router\.replace\(`\$\{basePath\}/);
+  const { FLOW_EXITS } = await import("../lib/flow-exit.ts");
+  assert.equal(FLOW_EXITS.vault("/vault?tab=activity").viewQuery, true);
+  assert.equal(FLOW_EXITS.donate("v3-4").viewQuery, undefined);
+  assert.equal(FLOW_EXITS.verify("/you").viewQuery, undefined);
+  const exit = readFileSync(new URL("../lib/ui/useExitFlow.ts", import.meta.url), "utf8");
+  assert.match(exit, /if \(exit\.viewQuery\) window\.history\.replaceState\(null, "", dest\); else router\.replace\(dest\);/);
+});

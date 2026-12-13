@@ -45,6 +45,8 @@ import { privateCacheOwner } from "@/lib/ui/private-read";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import { supabaseConfigured } from "@/lib/supabase/env";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
@@ -335,6 +337,24 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const initialLoad = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(initialLoad);
   }, [refresh]);
+  // Owner (13 Dec 2026): the pool moves as soon as money comes in, as the landing's figures do. Every confirmed gift (a
+  // vault contribution, or a cause donation with its 1% on the way) moves the landing's one-row snapshot
+  // (lib/server/landingStats.ts); followed here over Supabase Realtime as Home does, it reads the pool again at once and
+  // the balance rolls (MoneyFlow). `liveAt` has Activity read its list and month total again too.
+  const [liveAt, setLiveAt] = useState("");
+  useEffect(() => {
+    if (!supabaseConfigured()) return;
+    const supabase = createSupabaseBrowser();
+    const channel = supabase.channel("vault-live-pool")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "landing_stats_snapshot" }, payload => {
+        const at = String((payload.new as { as_of?: unknown } | null)?.as_of ?? "");
+        if (!at) return;
+        setLiveAt(at);
+        void refresh();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [refresh]);
 
   // Amount step: USD typed by the person, its live XLM estimate, and their balance.
   const quote = validateMarketPrices(prices);
@@ -463,7 +483,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     if (!params.has("vault")) params.delete("partner");
     params.set("tab", tab);
     const query = params.toString();
-    router.replace(`${basePath}${query ? `?${query}` : ""}`, { scroll: false });
+    // Owner (13 Dec 2026, "motion ... ga smooth"): a tab is a view this screen reads in the browser, so it switches at
+    // once (Next keeps useSearchParams in step with replaceState) instead of waiting for the server to answer the query.
+    window.history.replaceState(null, "", `${basePath}${query ? `?${query}` : ""}`);
   }
   const finish = () => {
     setDone(null);
@@ -668,7 +690,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       </div>
       <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
-          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} />
+          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} live={liveAt} />
           {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. A running disaster without one
               keeps the Disasters tab. ponytail: only illustrated ones here while any runs; list the rest here if both ever run. */}
           {inTheNews.length ? <section className={vault.now} aria-labelledby="disaster-now-title">
@@ -733,7 +755,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         </>}
 
         {view === "activity" && <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
-          plainCauseLabel={plainCauseLabel} />}
+          plainCauseLabel={plainCauseLabel} live={liveAt} />}
       </div>
       {/* Vault, Disasters and Progress are one screen each (boards H1-H3, owner 13 Dec 2026): the credit shows only under
           Activity, the one list that scrolls. */}

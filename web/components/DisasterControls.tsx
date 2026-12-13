@@ -94,6 +94,7 @@ export default function DisasterControls({
   onContribute,
   plainCauseLabel = false,
   sentRows,
+  live = "",
 }: {
   pool: Pool | null;
   /** The vault every read and guardian action below names [C3]. */
@@ -106,6 +107,9 @@ export default function DisasterControls({
   plainCauseLabel?: boolean;
   /** Progress: the running disasters' rows (the screen's), drawn first in the Money sent card, its test payouts under them. */
   sentRows?: ReactNode;
+  /** When money last came in anywhere (the landing snapshot's time, followed by the screen): each change reads this
+   *  view's list and month total again at once, so a gift shows without waiting for the 30-second read. */
+  live?: string;
 }) {
   const submission = useUnresolvedSubmission("disaster:v4");
   // The vault's token and the cause deployment whose fees fund it: every figure and cause link below follows them.
@@ -181,7 +185,7 @@ export default function DisasterControls({
       clearTimeout(initialLoad);
       clearInterval(interval);
     };
-  }, [refresh, onRefresh]);
+  }, [refresh, onRefresh, live]);
 
   async function confirm() {
     if (!review || busy) return;
@@ -331,10 +335,15 @@ export default function DisasterControls({
     ...month, collectedUnits: (BigInt(month.collectedUnits) + justConfirmed).toString(),
     giftUnits: (BigInt(month.giftUnits) + justConfirmed).toString(),
   });
+  // The month's total rolls when money comes in, as the pool does (MoneyFlow); each language keeps its own word order.
+  const collected = (units: string | bigint, month: string) => {
+    const [before, after = ""] = t("{amount} collected in {month}", { month }).split("{amount}");
+    return <>{before}<MoneyFlow value={total(units)} />{after}</>;
+  };
   const monthSummary = (art: ReactNode) => !monthRows.length ? activitySummary(art) : <details className={vault.monthSummary}>
     <summary className={vault.activitySummary}>
       {art}
-      <span><strong>{t("{amount} collected in {month}", { amount: total(monthRows[0].collectedUnits), month: monthName(monthRows[0].month, false) })}</strong>
+      <span><strong>{collected(monthRows[0].collectedUnits, monthName(monthRows[0].month, false))}</strong>
         <small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
       <RiArrowDownSLine className={vault.monthChevron} size={20} aria-hidden="true" />
     </summary>
