@@ -35,7 +35,8 @@ import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { trackOnce } from "@/lib/analytics";
-import PrototypeFeeStory, { organizerFeeStory } from "./PrototypeFeeStory";
+import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
+import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
@@ -459,7 +460,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [mainPhotoUrl, setMainPhotoUrl] = useState<string | null>(restored?.mainPhotoUrl ?? null);
   const [done, setDone] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [feeInfoOpen, setFeeInfoOpen] = useState(false);
+  // The fee header's i and each fee row's i (owner, 13 Dec 2026: as on Donate's review): the organizer story at that
+  // row's slide, or Donate's Disaster Vault sheet.
+  const [feeInfo, setFeeInfo] = useState<keyof typeof organizerStoryStart | "vault" | null>(null);
+  const feeStory = feeInfo === "vault" ? null : feeInfo;
+  const feeRowInfo = (key: "organizer" | "vault" | "platform" | "cause", label: string) => <button className={styles.feeInfo} type="button"
+    aria-label={label} aria-haspopup="dialog" onClick={() => setFeeInfo(key)}><RiInformationFill size={16} aria-hidden="true" /></button>;
   const [persistError, setPersistError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -628,11 +634,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, [step]);
 
   useEffect(() => {
-    if (!feeInfoOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setFeeInfoOpen(false); };
+    if (!feeStory) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setFeeInfo(null); };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [feeInfoOpen]);
+  }, [feeStory]);
 
   const validTitle = title.trim().length >= 3;
   const validStory = story.trim().length >= STORY_MIN;
@@ -1116,7 +1122,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <FieldHint>{daysUntilEnd === null ? " " : c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>
         <div className={styles.feeHeader}>
           <label htmlFor="cause-fee">{c("Organizer fee")}</label>
-          <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeInfoOpen(true)}><RiInformationFill size={16} aria-hidden="true" /></button>
+          <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeInfo("story")}><RiInformationFill size={16} aria-hidden="true" /></button>
           <output htmlFor="cause-fee" className={styles.feeValue}>{feeLabel}</output>
         </div>
         <input id="cause-fee" className={styles.range} type="range" min="0" max="5" step="0.5" value={fee} aria-valuetext={feeLabel} style={{ "--fill": `${fee * 20}%` } as CSSProperties} onChange={event => setFee(Number(event.target.value))} />
@@ -1124,12 +1130,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <div className={styles.feeBox}>
           <strong>{c("If the goal is reached")}</strong>
           {projection ? <dl>
-            <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}</dd></div>
-            <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}</dd></div>
-            {/* One row each, as on Donate's review (owner, 13 Dec 2026). */}
-            <div><dt>{c("Disaster Vault · 1%")}</dt><dd>{money(projection.vault)}</dd></div>
-            <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}</dd></div>
-            <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}</dd></div>
+            <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}<span className={styles.feeSlot} aria-hidden="true" /></dd></div>
+            <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}{feeRowInfo("organizer", c("What is the organizer fee?"))}</dd></div>
+            {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. */}
+            <div><dt>{c("Disaster Vault · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the Disaster Vault?"))}</dd></div>
+            <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
+            <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
         </div>
         <FieldHint>{c("You set the fee, from 0 to 5%. It comes out of each donation and donors see it before they give.")}</FieldHint>
@@ -1187,7 +1193,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         : pendingPublish ? <Btn style={CTA_MOTION} disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
           : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>}
     </div>, frame)}
-    {portalHost && (reviewOpen || feeInfoOpen) && createPortal(<>
+    <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
+      vaultLabel={c("If the goal is reached")} vaultLink={false} />
+    {portalHost && (reviewOpen || feeStory) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">
         <div className={styles.handle} /><h2 id="launch-confirm-title">{pendingPublish ? c("Checking your launch") : c("Launch cause?")}</h2>
@@ -1201,10 +1209,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         {!pendingPublish && <button type="button" onClick={() => live ? void closeLaunchReview() : setReviewOpen(false)}>{c("Go back")}</button>}
       </section>
     </div>}
-    {feeInfoOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeInfoOpen(false); }}>
+    {feeStory && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeInfo(null); }}>
       <section className={`${styles.sheet} ${styles.storySheet}`} role="dialog" aria-modal="true" aria-label={c("Organizer fee")}>
         <div className={styles.handle} />
-        <PrototypeFeeStory slides={organizerFeeStory(c)} ariaLabel={c("Organizer fee")} onDone={() => setFeeInfoOpen(false)} />
+        <PrototypeFeeStory slides={organizerFeeStory(c)} start={organizerStoryStart[feeStory]} ariaLabel={c("Organizer fee")} onDone={() => setFeeInfo(null)} />
       </section>
     </div>}
     </>, portalHost)}

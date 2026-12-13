@@ -403,6 +403,9 @@
 .feeBox p { margin:0; color:var(--sl-sub); font-size:16px; line-height:24px; }
 .feeBox .total { padding-top:8px; border-top:1px solid #d1d1d1; }
 .feeBox .total dt,.feeBox .total dd { color:var(--sl-ink); font-weight:500; }
+/* Each amount carries Donate's i (or its empty slot), so the amounts stay in one column. */
+.feeBox dd { display:inline-flex; align-items:center; gap:4px; }
+.feeBox dd .feeInfo,.feeSlot { flex:none; width:24px; height:24px; margin:-2px -4px -2px 0; }
 .feeInfo { transition:scale 150ms ease-out; }
 .feeInfo:active { scale:.96; }
 .causeType { transition-property:scale,border-color,background-color; transition-duration:150ms; transition-timing-function:ease-out; }

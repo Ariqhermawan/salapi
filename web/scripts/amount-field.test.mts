@@ -144,3 +144,19 @@ test("Create's goal box has no 0 placeholder and its preview lists the Vault and
   assert.match(create, /c\("Platform fee · 1%"\)\}<\/dt><dd>\{money\(projection\.salapi\)\}/);
   assert.doesNotMatch(create, /projection\.salapi \+ projection\.vault/);
 });
+
+test("every fee line in Create's preview has Donate's i, opening its own explanation", () => {
+  const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  for (const [key, label] of [["organizer", "What is the organizer fee?"], ["vault", "What is the Disaster Vault?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])
+    assert.ok(create.includes(`{feeRowInfo("${key}", c("${label}"))}</dd>`), key);
+  assert.match(create, /c\("Donors give"\)\}<\/dt><dd>\{money\(projection\.donation\)\}<span className=\{styles\.feeSlot\}/);
+  assert.match(create, /start=\{organizerStoryStart\[feeStory\]\}/);
+  assert.match(create, /<DonorFeeInfo open=\{feeInfo === "vault" \? "vault" : null\}[^;]*?vaultLabel=\{c\("If the goal is reached"\)\} vaultLink=\{false\}/);
+  const story = read("../components/screens/PrototypeFeeStory.tsx");
+  const slides = [...story.matchAll(/\{ art: "([a-z-]+)", title:/g)].map(match => match[1]);
+  const start = Function(`return ${story.match(/organizerStoryStart = (\{[^}]+\})/)![1]}`)();
+  assert.deepEqual({ story: slides[start.story], cause: slides[start.cause], organizer: slides[start.organizer], platform: slides[start.platform] },
+    { story: "work", cause: "split", organizer: "share", platform: "salapi" });
+  const organizerCopy = read("../lib/i18n/cause-organizer.ts");
+  for (const label of ["What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
+});

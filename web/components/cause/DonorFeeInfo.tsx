@@ -42,8 +42,12 @@ function storyStart(slides: Slide[], key: Exclude<DonorFeeInfoKey, "vault">, inS
  * The sheets behind a donation's info buttons, on donate Review and on the donation receipt (owner decision, 9 Dec
  * 2026: the receipt's i buttons explain the same things as Review's). `vaultAmount` is this gift's Disaster Vault share.
  */
-export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages }: {
+export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages, vaultLabel, vaultLink = true }: {
   open: DonorFeeInfoKey | null; onClose: () => void; vaultAmount: string; inStages?: boolean;
+  /** The Vault row's label where the amount is not one gift's (Create's fee preview: "If the goal is reached"). */
+  vaultLabel?: string;
+  /** Off where leaving the page would drop unsaved input (Create saves its draft only on Continue). */
+  vaultLink?: boolean;
 }) {
   const t = useCauseCopy();
   const slides = useMemo(() => donorStory(t, inStages), [t, inStages]);
@@ -60,12 +64,12 @@ export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages }: {
       <p className={source.sheetText}>{t("1% of every donation goes into the Disaster Vault, a shared pool for disaster relief. Every amount in and out is public on Stellar.")}{" "}
         {t("It stays in this cause's escrow, and can be refunded, until a payout stage is released.")}</p>
       <div className={styles.vaultRows}>
-        <div><span>{t("From this donation")}</span><strong>{vaultAmount}</strong></div>
+        <div><span>{vaultLabel ?? t("From this donation")}</span><strong>{vaultAmount}</strong></div>
         <div><span>{t("Network")}</span><strong>Stellar Testnet</strong></div>
       </div>
       <div className={source.sheetActions} style={{ marginTop: 12 }}>
         <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={onClose}>{t("Got it")}</button>
-        <Link href="/vault" className={`${source.btn} ${source.btnSecondary}`}>{t("See the vault")}</Link>
+        {vaultLink && <Link href="/vault" className={`${source.btn} ${source.btnSecondary}`}>{t("See the vault")}</Link>}
       </div>
     </CauseSheet>
   </>;

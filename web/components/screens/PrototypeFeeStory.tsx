@@ -21,6 +21,8 @@ const ORGANIZER_SLIDES = [
   { art: "vault", title: "1% for the Disaster Vault", body: "Every donation adds 1% to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
   { art: "helpers", title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help." },
 ] as const;
+/** Where each i in Create's fee preview opens the organizer story: the fee header at the start, each row at its own slide. */
+export const organizerStoryStart = { story: 0, cause: 1, organizer: 2, platform: 4 } as const;
 const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
 
 /** The organizer story in the reader's language. */
