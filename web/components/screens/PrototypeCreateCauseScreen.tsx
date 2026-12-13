@@ -1068,7 +1068,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       {step === 4 && <section className={styles.card} data-step="4">
         <h1>{c("Set the goal and the payout.")}</h1>
         <label htmlFor="cause-goal">{c("Goal amount · USD")}</label>
-        <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal} placeholder="0"
+        <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
           aria-invalid={goal !== "" && !validGoal || undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
         <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
         <p className={styles.fieldLabel} id="cause-kind">{c("Cause type")}</p>
@@ -1095,7 +1095,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                 <label htmlFor={`stage-title-${index}`}>{c("Title")}</label>
                 <input id={`stage-title-${index}`} maxLength={STAGE_TITLE_MAX} value={stage.title} placeholder={c("What this stage pays for")} onChange={event => updateStage(index, { title: event.target.value })} />
                 <div className={styles.stageFields}>
-                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" placeholder="0" value={amountText} aria-invalid={small || undefined} onChange={event => {
+                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" value={amountText} aria-invalid={small || undefined} onChange={event => {
                     const text = event.target.value;
                     if (!isAmountDraft(text)) return;
                     updateStage(index, { amountText: text, amountCents: parseCents(text) });
@@ -1126,7 +1126,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           {projection ? <dl>
             <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}</dd></div>
             <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}</dd></div>
-            <div><dt>{c("Salapi 1% and Disaster Vault 1%")}</dt><dd>{money(projection.salapi + projection.vault)}</dd></div>
+            {/* One row each, as on Donate's review (owner, 13 Dec 2026). */}
+            <div><dt>{c("Disaster Vault · 1%")}</dt><dd>{money(projection.vault)}</dd></div>
+            <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}</dd></div>
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
         </div>
