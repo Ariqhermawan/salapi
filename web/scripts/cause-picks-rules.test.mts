@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { causeBrowseStatus, donatePicks } from "../lib/donate-catalog.ts";
 import { homeCausePickList, homeCausePicks, homeCauseProgress, openHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
-import { causeTrendStats, causeUnitsPercent, trendingEligible, trendingScore } from "../lib/cause-trending.ts";
+import { causeTrendStats, causeUnitsPercent, storedTrendDonations, trendingEligible, trendingScore } from "../lib/cause-trending.ts";
 import { causeV2FundingOpen, causeV2StatusWord } from "../lib/cause-v2-view.ts";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "../lib/prototype-causes.ts";
 
@@ -18,7 +18,8 @@ function cause(id: string, fields: Partial<HomeCause> = {}): HomeCause {
 function card(row: HomeCause, status: PrototypeCause["status"] = "Funding"): PrototypeCause {
   return { ...PROTOTYPE_CAUSES[0], id: row.id, title: row.title, status, donors: row.donorCount ?? 0,
     pick: { createdAt: row.createdAt, now: String(now), goal: row.goal, netTotal: row.netTotal, recentDonorCount: row.recentDonorCount,
-      recentDonors72h: row.recentDonors72h ?? null, recentNetTotal: row.recentNetTotal ?? null, fundingDeadline: row.fundingDeadline } };
+      recentDonors72h: row.recentDonors72h ?? null, recentNetTotal: row.recentNetTotal ?? null,
+      recentDonorHeat: row.recentDonorHeat ?? null, fundingDeadline: row.fundingDeadline } };
 }
 
 const kinds = (picks: ReturnType<typeof donatePicks>) => picks.map(pick => [pick.kind, pick.causes.map(item => item.id)]);
@@ -69,7 +70,7 @@ test("progress comes from on-chain units and never passes 100%", () => {
   assert.equal(homeCauseProgress(cause("y", { goal: "100000", netTotal: "99996" })), 99.99);
 });
 
-test("Trending needs 3 distinct donors in 7 days, creator excluded, and weighs the last 72 h twice", () => {
+test("Trending needs 3 eligible donors in 7 days; each donor's weight halves every 48 h (owner, 13 Dec 2026)", () => {
   const one = cause("one", { netTotal: "3300", recentDonorCount: 1, recentDonors72h: 1, recentNetTotal: "3300" });
   const three = cause("three", { recentDonorCount: 3, recentDonors72h: 0, recentNetTotal: "100" });
   assert.equal(trendingEligible(one), false);
@@ -77,21 +78,49 @@ test("Trending needs 3 distinct donors in 7 days, creator excluded, and weighs t
   assert.deepEqual(donatePicks([card(one)]).map(pick => pick.kind).includes("trending"), false);
   assert.deepEqual(donatePicks([card(three)]).find(pick => pick.kind === "trending")?.causes.map(item => item.id), ["three"]);
 
-  // Four donors this week, all in the last 72 h, beat five who gave earlier in the week.
-  const fresh = cause("fresh", { recentDonorCount: 4, recentDonors72h: 4, recentNetTotal: "0", createdAt: String(now - 30 * DAY) });
-  const stale = cause("stale", { recentDonorCount: 5, recentDonors72h: 0, recentNetTotal: "0", createdAt: String(now - 30 * DAY) });
+  // Four donors who gave just now beat five who gave four days ago (5 × 2^-2): no cliff at 72 h or 7 days.
+  const fresh = cause("fresh", { recentDonorCount: 4, recentDonorHeat: 4, recentNetTotal: "0", createdAt: String(now - 30 * DAY) });
+  const stale = cause("stale", { recentDonorCount: 5, recentDonorHeat: 1.25, recentNetTotal: "0", createdAt: String(now - 30 * DAY) });
   assert.equal(trendingScore(fresh), 8);
-  assert.equal(trendingScore(stale), 5);
-  assert.equal(trendingScore(cause("share", { goal: "1000", recentDonorCount: 3, recentDonors72h: 0, recentNetTotal: "500" })), 8);
+  assert.equal(trendingScore(stale), 2.5);
   assert.deepEqual(donatePicks([card(stale), card(fresh)]).find(pick => pick.kind === "trending")?.causes.map(item => item.id), ["fresh", "stale"]);
+  // A row read before the rule (no heat) ranks as it did: 2 × 72 h donors + older donors.
+  assert.equal(trendingScore(cause("before", { recentDonorCount: 5, recentDonors72h: 1, recentNetTotal: "0" })), 6);
 
-  // The creator's own gifts are not donors and not raised: two donors plus the creator is not Trending.
+  // Both raised half their goal this week; the 100-unit prior keeps one gift from making the 5-unit goal the hotter.
+  const small = cause("small", { goal: "50000000", recentDonorCount: 3, recentDonorHeat: 0, recentNetTotal: "25000000" });
+  const big = cause("big", { goal: "5000000000", recentDonorCount: 3, recentDonorHeat: 0, recentNetTotal: "2500000000" });
+  assert.ok(Math.abs(trendingScore(small) - 0.23809) < 1e-9, String(trendingScore(small)));
+  assert.ok(Math.abs(trendingScore(big) - 4.16666) < 1e-9, String(trendingScore(big)));
+
+  // The creator is never a donor, nor is anyone who gave under 1 unit gross; heat halves every 48 h.
   const creator = "GCREATOR";
   const stats = causeTrendStats(new Map([
-    [creator, { latest: now - 60, net: 900n }], ["GA", { latest: now - 60, net: 10n }], ["GB", { latest: now - 4 * DAY, net: 5n }],
+    [creator, { latest: now, net: 900_000_000n }],
+    ["GA", { latest: now, net: 19_600_000n, gross: 20_000_000n }],
+    ["GB", { latest: now - 4 * DAY, net: 9_800_000n, gross: 10_000_000n }],
+    ["GDUST", { latest: now, net: 98n, gross: 100n }],
   ]), creator, now);
-  assert.deepEqual(stats, { donors7d: 2, donors72h: 1, net7d: "15" });
+  assert.deepEqual(stats, { donors7d: 2, donors72h: 1, net7d: "29400000", heat: 1.25 });
   assert.equal(trendingEligible({ goal: "1000", recentDonorCount: stats.donors7d }), false);
+});
+
+test("Trending reads stored donations; a gift counts only once its donor's account is a day old", () => {
+  const at = (secondsAgo: number) => new Date((now - secondsAgo) * 1_000).toISOString();
+  const gift = (ownerId: string, wallet: string, campaignId: string, secondsAgo: number) =>
+    ({ ownerId, wallet, campaignId, gross: "20000000", net: "19600000", confirmedAt: at(secondsAgo) });
+  const births = new Map([["old", now - 10 * DAY], ["new", now - 3_600]]);
+  const window = storedTrendDonations([
+    gift("old", "GOLD", "15", 60), gift("old", "GOLD", "15", 2 * DAY),
+    gift("new", "GNEW", "15", 60), gift("ghost", "GHOST", "15", 60),
+    gift("old", "GOLD", "16", 8 * DAY), { ...gift("old", "GOLD", "17", 60), net: null },
+  ], births, now);
+  assert.deepEqual([...window.keys()], ["15"], "outside the week, or without a net, counts nothing");
+  assert.deepEqual([...window.get("15")!], [["GOLD", { latest: now - 60, net: 39_200_000n, gross: 40_000_000n }]],
+    "one donor sums their gifts and keeps the latest; an hour-old account and an unknown account count nothing");
+  // 76 of 109 weekly gifts on 13 Dec 2026 came from accounts under a day old; exactly 24 h old counts.
+  const edge = storedTrendDonations([gift("day", "GDAY", "15", 60)], new Map([["day", now - 60 - DAY]]), now);
+  assert.equal(edge.get("15")?.has("GDAY"), true);
 });
 
 test("with no Trending cause the tab and Home card are left out, and Home fills Almost there and New", () => {

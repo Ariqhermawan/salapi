@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 39,
+    date: "2026-12-13",
+    items: {
+      en: ["Trending on Home and Causes no longer disappears in a busy week.", "It counts donors whose account is at least a day old and who gave at least 1 USDC, and each donor's weight halves every two days instead of dropping off at once."],
+      tl: ["Hindi na nawawala ang Patok sa Home at Mga fundraiser kapag maraming donasyon sa isang linggo.", "Binibilang nito ang mga donor na may account na hindi bababa sa isang araw at nagbigay ng hindi bababa sa 1 USDC, at nahahati sa kalahati ang bigat ng bawat donor tuwing dalawang araw sa halip na biglang mawala."],
+      id: ["Lagi ramai di Home dan Galang dana tidak lagi hilang saat minggu sedang ramai.", "Kini yang dihitung adalah donatur yang akunnya berumur minimal sehari dan memberi minimal 1 USDC, dan bobot setiap donatur berkurang separuh setiap dua hari, tidak lagi hilang sekaligus."],
+      vi: ["Mục Đang thịnh hành trên Home và Các mục đích không còn biến mất vào những tuần đông người ủng hộ.", "Mục này tính những người ủng hộ có tài khoản ít nhất một ngày tuổi và đã góp ít nhất 1 USDC, và trọng số của mỗi người giảm một nửa sau mỗi hai ngày thay vì mất hẳn cùng lúc."],
+    },
+  },
+  {
     id: 37,
     date: "2026-12-13",
     items: {

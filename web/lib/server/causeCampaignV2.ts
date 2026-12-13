@@ -12,7 +12,7 @@ import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/caus
 import { causeV2BeneficiaryProofs } from "@/lib/cause-v2-view";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
-import { readCauseV1Trending } from "@/lib/server/causeV1Trending";
+import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
 import { causeTrendStats } from "@/lib/cause-trending";
 import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
@@ -232,7 +232,7 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       readPublishedCauseV2CatalogMetadata(contractId, offsetValue, CAUSE_V2_CATALOG_PAGE_SIZE)]);
     if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
     // Trending is read beside the campaigns (it keeps its own short cache) and used only when a cause is funding.
-    const trendingRead = catalog.rows.length ? readCauseV1Trending(contractId).catch(() => null) : Promise.resolve(null);
+    const trendingRead = catalog.rows.length ? readCauseV2Trending(contractId) : Promise.resolve(null);
     // One registry read per organizer on the page, however many of their causes it lists.
     const usernames = new Map<string, Promise<unknown>>();
     const usernameOf = (creator: string) => {
@@ -261,11 +261,12 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
     const causes = causeRows.filter((cause): cause is CauseV2CatalogCause => cause !== null);
     const trending = causes.some(cause => cause.state === "Funding" && !cause.paused) ? await trendingRead : null;
     if (trending) for (const cause of causes) {
-      // Trending figures leave out the creator's own gifts and weigh recent donors (lib/cause-trending.ts).
+      // Trending counts eligible donors only and weighs recent ones (lib/cause-trending.ts).
       const trend = causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, Number(trending.asOf));
       cause.recentDonorCount = trend.donors7d;
       cause.recentDonors72h = trend.donors72h;
       cause.recentNetTotal = trend.net7d;
+      cause.recentDonorHeat = trend.heat;
     }
     return { ok: true, page: { contractId, now: now.toString(),
       nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };

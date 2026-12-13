@@ -14,7 +14,7 @@ export type PrototypeCause = {
   organizerRatingCount?: number;
   pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null;
     /** Trending inputs and the deadline (Almost there's tie-break), from the verified catalog row. */
-    recentDonors72h?: number | null; recentNetTotal?: string | null; fundingDeadline?: string };
+    recentDonors72h?: number | null; recentNetTotal?: string | null; recentDonorHeat?: number | null; fundingDeadline?: string };
   verified?: boolean;
   summary?: string;
   story?: string;
