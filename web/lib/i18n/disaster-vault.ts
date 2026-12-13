@@ -330,6 +330,7 @@ export const DISASTER_VAULT_COPY = {
   "+{amount} just now": ["+{amount} ngayon lang", "+{amount} barusan", "+{amount} vừa xong"],
   "What the Disaster Vault does": ["Ano ang ginagawa ng Disaster Vault", "Fungsi Disaster Vault", "Disaster Vault làm gì"],
   "Give again any time with Contribute, or donate straight to a disaster.": ["Magbigay ulit anumang oras gamit ang Mag-ambag, o direktang mag-donate sa isang sakuna.", "Kasih lagi kapan saja lewat Kontribusi, atau donasi langsung ke bencana.", "Góp thêm bất cứ lúc nào bằng nút Đóng góp, hoặc quyên góp thẳng cho một thiên tai."],
+  "Anyone can give on salapi.app, or donate straight to a disaster.": ["Kahit sino ay puwedeng magbigay sa salapi.app, o direktang mag-donate sa isang sakuna.", "Siapa pun bisa ikut memberi di salapi.app, atau donasi langsung ke bencana.", "Ai cũng có thể góp tại salapi.app, hoặc quyên góp thẳng cho một thiên tai."],
   "Amount": ["Amount", "Nominal", "Số tiền"],
   "Network": ["Network", "Jaringan", "Mạng"],
   "Status": ["Status", "Status", "Trạng thái"],
