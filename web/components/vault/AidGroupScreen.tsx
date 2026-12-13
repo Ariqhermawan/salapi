@@ -1,6 +1,6 @@
 "use client";
 
-import { RiArrowRightUpLine, RiGlobalLine, RiMapPin2Line, RiNewspaperLine } from "@remixicon/react";
+import { RiArrowRightUpLine, RiGlobalLine, RiMapPin2Fill, RiMapPin2Line, RiNewspaperLine } from "@remixicon/react";
 import { ScreenHeaderBar } from "@/components/VaultParts";
 import { useT } from "@/components/I18nProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -50,8 +50,11 @@ export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
     {/* The address is the link for a screen reader and the keyboard; this tile repeats it for a tap while there is room. */}
     <a className={styles.map} href={maps} target="_blank" rel="noopener noreferrer" data-give="" aria-hidden="true" tabIndex={-1}>
       <span className={styles.mapTile}>
-        <RiMapPin2Line size={30} />
-        <span>{copy("Open in Google Maps")}<RiArrowRightUpLine size={14} /></span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 33 KB snapshot from this origin, drawn as is */}
+        <img src={`/aid-groups/maps/${slug}.webp`} alt="" width={720} height={225} loading="lazy" decoding="async" />
+        <RiMapPin2Fill className={styles.pin} size={26} />
+        <small className={styles.credit}>© OpenStreetMap</small>
+        <span className={styles.go}>{copy("Open in Google Maps")}<RiArrowRightUpLine size={14} /></span>
       </span>
     </a>
     <section className={`${cause.card} ${styles.got}`}>

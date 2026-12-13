@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 25,
+    date: "2026-12-13",
+    items: {
+      en: ["An aid group's page now shows a real map of its office, with a pin on it; tap it to open Google Maps."],
+      tl: ["Makikita na sa page ng aid group ang totoong mapa ng opisina nito, may pin; i-tap ito para buksan ang Google Maps."],
+      id: ["Halaman lembaga bantuan kini menampilkan peta asli kantornya beserta pinnya; ketuk untuk membuka Google Maps."],
+      vi: ["Trang nhóm cứu trợ giờ hiện bản đồ thật của văn phòng nhóm, có ghim vị trí; chạm để mở Google Maps."],
+    },
+  },
+  {
     id: 24,
     date: "2026-12-13",
     items: {
