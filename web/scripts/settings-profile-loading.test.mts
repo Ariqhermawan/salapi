@@ -121,6 +121,7 @@ function loadScreen({
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
+      if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };

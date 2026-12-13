@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 49,
+    date: "2026-12-14",
+    items: {
+      en: ["You has three new tabs: News (updates, proofs and payouts from the causes you supported, with the exact time and the cause each one is about), Supported and Saved. Only you see them."],
+      tl: ["May tatlong bagong tab ang You: Balita (mga update, patunay at payout mula sa mga cause na sinuportahan mo, may eksaktong oras at kung aling cause), Sinuportahan at Naka-save. Ikaw lang ang nakakakita."],
+      id: ["Tab Kamu punya tiga tab baru: Kabar (kabar, bukti, dan pencairan dari galang dana yang kamu dukung, lengkap dengan waktu persis dan galang dananya), Didukung, dan Disimpan. Hanya kamu yang melihatnya."],
+      vi: ["Mục Bạn có ba thẻ mới: Tin mới (cập nhật, bằng chứng và khoản rút từ các mục bạn đã ủng hộ, kèm giờ chính xác và mục liên quan), Đã ủng hộ và Đã lưu. Chỉ bạn thấy chúng."],
+    },
+  },
+  {
     id: 47,
     date: "2026-12-14",
     items: {

@@ -26,12 +26,14 @@ export type OrganizerActivityItem = {
 };
 
 export const ORGANIZER_ACTIVITY_LIMIT = 20;
+/** What the feed reads of a cause: the organizer profile passes its OrganizerCause, You's News a cause it checked. */
+export type ActivityCause = Pick<OrganizerCause, "version" | "id" | "title" | "asset" | "createdAt" | "stageFunded">;
 const HASH = /^[a-f0-9]{64}$/;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isoTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 
 export function organizerActivityItems({ wallet, causes, contracts, updates, operations, storageOrigin }: {
-  wallet: string; causes: OrganizerCause[];
+  wallet: string; causes: ActivityCause[];
   /** Contract id → the route key of the Cause v2-WASM deployment it is (v2 XLM, v3 USDC). */
   contracts: ReadonlyMap<string, OrganizerCause["version"]>;
   updates: unknown; operations: unknown; storageOrigin: string;
@@ -39,7 +41,7 @@ export function organizerActivityItems({ wallet, causes, contracts, updates, ope
   const byKey = new Map(causes.map(cause => [`${cause.version}:${cause.id}`, cause]));
   const causeOf = (contract: unknown, campaign: unknown) => typeof contract === "string" && typeof campaign === "string"
     ? byKey.get(`${contracts.get(contract)}:${campaign}`) : undefined;
-  const about = (cause: OrganizerCause) => ({ version: cause.version, id: cause.id, title: cause.title, asset: cause.asset ?? "XLM" });
+  const about = (cause: ActivityCause) => ({ version: cause.version, id: cause.id, title: cause.title, asset: cause.asset ?? "XLM" });
   const items: OrganizerActivityItem[] = [];
 
   for (const cause of causes) {

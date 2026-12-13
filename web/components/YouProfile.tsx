@@ -69,7 +69,7 @@ export async function shareProfile(handle: string, c: Copy, toast: (text: string
   }
 }
 
-const monthOf = (at: string, locale: string) =>
+export const monthOf = (at: string, locale: string) =>
   new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale, { month: "short", year: "numeric" }).format(new Date(at));
 
 /** The giving figures: all time (rolling on a real change), its causes line, this month and tips. */
