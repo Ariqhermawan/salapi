@@ -73,7 +73,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
-      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
+      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }) };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: ssr.prices ?? { status: "unavailable" } }) };
       if (name === "@/lib/market-prices") return { estimateUsdc, formatMarketValue, validateMarketPrices };
@@ -96,6 +96,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
+      if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -169,7 +170,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
-      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }), homeGreetingWraps: () => false };
+      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }) };
       if (name === "@/lib/home-campaigns") return { openHomeCauses };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({
         prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" },
@@ -185,6 +186,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
+      if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window: {

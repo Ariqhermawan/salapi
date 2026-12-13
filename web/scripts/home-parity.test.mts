@@ -94,3 +94,26 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.match(vaultScreen, /params\.set\("tab", tab\)/);
   assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });
+
+// Owner pick H-D, 14 Dec 2026: the header is the mark, the wordmark, the bell and the photo; Help moved into the panel.
+test("Home header opens profile and settings from the photo, once shown by a one-time tip", () => {
+  const screen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
+  const header = screen.slice(screen.indexOf("<header className={styles.greeting}>"), screen.indexOf("</header>"));
+  assert.match(header, /data-testid="home-wordmark">Salapi</);
+  assert.match(header, /<h1 className="sr-only">\{greeting\}<\/h1>/, "the greeting stays the page heading for screen readers");
+  assert.doesNotMatch(header, /href="\/learn"/, "Help center lives in the settings panel");
+  assert.ok(header.indexOf('href="/notifications"') < header.indexOf("<HomeAccountButton"), "the photo is the last control");
+  const button = readFileSync(new URL("../components/HomeAccountButton.tsx", import.meta.url), "utf8");
+  assert.match(button, /MENU_TIP_KEY = "salapi\.menu-tip\.v1"/);
+  assert.match(button, /unreadNotes\(startSeen\(localStore\(\), hasAuthCookie\(\)\)\)\.length/, "the tip waits for What's new");
+  assert.match(button, /readGuards\(document, window\.sessionStorage, false\)\.sheetOpen/, "the tip waits for an open sheet");
+  assert.match(button, /if \(guest \|\|/, "a guest gets no tip");
+  const panel = readFileSync(new URL("../components/SettingsPanel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /<SettingsScreen inPanel \/>/, "the panel holds You's own settings list");
+  assert.match(panel, /panel\.current\?\.contains\(focus\)/, "Escape closes a sheet opened from the panel before the panel");
+  for (const locale of LOCALES.filter(locale => locale !== "en")) {
+    for (const phrase of ["Profile and settings", "Settings", "Close", "Your profile and settings", "Got it"]) {
+      assert.notEqual(homeCopy(locale, phrase), phrase, `${locale}: ${phrase}`);
+    }
+  }
+});

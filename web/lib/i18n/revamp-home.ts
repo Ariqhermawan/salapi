@@ -147,13 +147,19 @@ export const HOME_COPY = {
   "Smart Savings is not available yet. No savings deposits can be made here.": ["Hindi pa available ang Smart Savings. Hindi ka pa makakapag-deposit ng ipon dito.", "Smart Savings belum tersedia. Kamu belum bisa setor tabungan di sini.", "Smart Savings chưa khả dụng. Chưa thể gửi tiền tiết kiệm tại đây."],
   "Public proof on Stellar Testnet": ["Public proof sa Stellar Testnet", "Bukti publik di Stellar Testnet", "Bằng chứng công khai trên Stellar Testnet"],
   "How Salapi works": ["Paano gumagana ang Salapi", "Cara kerja Salapi", "Cách Salapi hoạt động"],
-  "Help": ["Tulong", "Bantuan", "Trợ giúp"],
   "Show balance": ["Ipakita ang balance", "Tampilkan saldo", "Hiện số dư"],
   "Hidden. Show it in Security": ["Nakatago. Ipakita sa Security", "Tersembunyi. Tampilkan di Security", "Đã ẩn. Hiện trong Bảo mật"],
   "Price details": ["Detalye ng presyo", "Detail harga", "Chi tiết giá"],
   "EXAMPLES": ["MGA HALIMBAWA", "CONTOH", "VÍ DỤ"],
   "TESTNET": ["TESTNET", "TESTNET", "TESTNET"],
   "View vault": ["Tingnan ang vault", "Lihat vault", "Xem vault"],
+  // The header's account button, its settings panel and the one-time tip (owner pick H-D, 14 Dec 2026).
+  "Profile and settings": ["Profile at mga setting", "Profil dan pengaturan", "Hồ sơ và cài đặt"],
+  "Settings": ["Mga Setting", "Pengaturan", "Cài đặt"],
+  "Close": ["Isara", "Tutup", "Đóng"],
+  "Your profile and settings": ["Ang iyong profile at mga setting", "Profil dan pengaturanmu", "Hồ sơ và cài đặt của bạn"],
+  "Tap your photo for your profile, wallet, language and more.": ["I-tap ang iyong larawan para sa profile, wallet, wika at iba pa.", "Ketuk fotomu untuk profil, wallet, bahasa, dan lainnya.", "Chạm vào ảnh của bạn để xem hồ sơ, ví, ngôn ngữ và hơn thế nữa."],
+  "Got it": ["Sige", "Oke, mengerti", "Đã hiểu"],
 } as const;
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];

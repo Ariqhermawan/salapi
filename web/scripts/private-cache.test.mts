@@ -330,6 +330,7 @@ test("Home's wallet answer says when Auth could not name the account, and Home n
     runInNewContext(compile("../app/home-read-actions.ts"), { exports, Promise, require(name: string) {
       if (name === "./actions") return { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" };
       if (name === "@/lib/server/userWallet") return { verifiedOwnerOrNull: owner };
+      if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency: ${name}`);
     } });
     return exports.homeWalletOverview();
@@ -439,6 +440,7 @@ function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
       if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
       if (name === "@/lib/local-preview") return { isLocalPreview: false };
       if (name === "@/lib/ui/private-cache") return cache;
+      if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
@@ -602,6 +604,7 @@ test("a cold start names the account from the session cookie alone, never an ano
     if (name === "@supabase/ssr") return ssr;
     if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { throw Error("the cookie path never starts the SDK"); } };
     if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://abcdefghijklmnop.supabase.co", supabaseConfigured: () => true };
+    if (name === "@/components/HomeAccountButton") return { default: () => null };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
   const name = "sb-abcdefghijklmnop-auth-token";
@@ -655,6 +658,7 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
         const next = reads.shift();
         return next ? next() : Promise.reject(Error("No more reads in this test"));
       } };
+      if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });

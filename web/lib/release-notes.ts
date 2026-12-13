@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 46,
+    date: "2026-12-14",
+    items: {
+      en: ["Home has a cleaner top: tap your photo at the top right to open your profile and settings in a panel from the side."],
+      tl: ["Mas malinis na ang itaas ng Home: i-tap ang iyong larawan sa kanang itaas para buksan ang profile at mga setting mo sa isang panel mula sa gilid."],
+      id: ["Bagian atas Home kini lebih rapi: ketuk fotomu di kanan atas untuk membuka profil dan pengaturan di panel dari samping."],
+      vi: ["Phần trên của Home gọn gàng hơn: chạm vào ảnh của bạn ở góc trên bên phải để mở hồ sơ và cài đặt trong một bảng trượt từ bên cạnh."],
+    },
+  },
+  {
     id: 45,
     date: "2026-12-14",
     items: {
