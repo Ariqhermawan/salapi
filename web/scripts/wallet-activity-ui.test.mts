@@ -1071,9 +1071,12 @@ test("layout B (owner, 10 Dec 2026): a doodle per kind for each theme, the side 
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   const vault = { ...item("25791987282128920:sac-0", "sent"), context: { type: "disaster-contribution", contractId: "C" + "D".repeat(55), referenceId: null, title: null } } as WalletActivityItem;
   const received = item("25791987282128921:payment"), sent = item("25791987282128922:payment", "sent");
-  h.historyRequests[0].deferred.resolve(pageResult([vault, received, sent])); await h.flush();
+  // A tip, either way, is the gold card with the tip jar (owner pick, POV 7, 13 Dec 2026).
+  const tipSent = { ...item("25791987282128923:payment", "sent"), tip: { anonymous: false } } as WalletActivityItem;
+  const tipReceived = { ...item("25791987282128924:payment"), tip: { anonymous: true } } as WalletActivityItem;
+  h.historyRequests[0].deferred.resolve(pageResult([vault, received, sent, tipSent, tipReceived])); await h.flush();
   const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
-  assert.deepEqual([vault, received, sent].map(row => card(row.id).props["data-art"]), ["vault", "received", "sent"]);
+  assert.deepEqual([vault, received, sent, tipSent, tipReceived].map(row => card(row.id).props["data-art"]), ["vault", "received", "sent", "tip", "tip"]);
   // A Disaster Vault contribution reads "for Disaster Vault" beside the vault's piggy bank, as on its receipt.
   assert.match(String(card(vault.id).props["aria-label"]), /^Contributed\. for Disaster Vault\. /);
   assert.deepEqual(nodes(card(vault.id)).filter(node => node.type === "Image").map(node => [node.props.src, node.props.width]), [["/prototype-ui/disaster-vault-funded-288.webp", 30]]);
@@ -1083,6 +1086,8 @@ test("layout B (owner, 10 Dec 2026): a doodle per kind for each theme, the side 
   assert.deepEqual((["en", "tl", "id", "vi"] as const).map(locale => receiptCopyModule.receiptCopy(locale)("sideFor")), ["for", "para sa", "untuk", "cho"]);
   // Each kind has a Light and a Dark doodle, and every file the stylesheet names ships in public/.
   const css = readFileSync(new URL("../components/screens/ActivityRevamp.module.css", import.meta.url), "utf8");
+  assert.ok(css.includes('.activityCard[data-art="tip"] .activityArt { right: 32px; background-image: url("/activity-art/tip-light.webp"); }'));
+  assert.ok(css.includes(':global([data-theme="dark"]) .activityCard[data-art="tip"] .activityArt { background-image: url("/activity-art/tip-dark.webp"); }'));
   for (const kind of ["sent", "received", "vault", "grant"]) {
     const rule = '.activityCard[data-art="' + kind + '"] .activityArt { background-image: url("/activity-art/' + kind;
     assert.ok(css.includes("\n" + rule + '-light.webp"); }'), kind + " light");

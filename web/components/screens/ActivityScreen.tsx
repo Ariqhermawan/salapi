@@ -538,8 +538,9 @@ export default function ActivityScreen() {
                           const detailHref = walletActivityDetailHref(receipt);
                           // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
                           // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
+                          // A tip, sent or received, is a gold card with the tip jar (owner pick, POV 7, 13 Dec 2026).
                           const art = rowCover ? undefined : kind === "vault" ? "vault"
-                            : kind === "transfer" ? receipt.grant ? "grant" : received ? "received" : "sent" : undefined;
+                            : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
                           const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 639px) calc(100vw - 32px), (pointer: coarse) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
                           // The 30 px picture before the name: the person, the cause (the same file as the card's cover, so no
                           // second download), the vault's piggy bank, Salapi's mark, or an icon.

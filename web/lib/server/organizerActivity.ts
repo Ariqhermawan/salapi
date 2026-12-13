@@ -1,0 +1,38 @@
+import "server-only";
+
+import type { OrganizerCause } from "@/lib/cause-organizer";
+import { ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type OrganizerActivityItem } from "@/lib/organizer-activity";
+import { isLocalPreview } from "@/lib/local-preview";
+import { pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
+
+const timeout = () => AbortSignal.timeout(4_000);
+
+/**
+ * The organizer profile's Activity · Organizer feed: their published updates and confirmed proofs and payouts on Cause
+ * v2/v3 (cause_v2_updates, cause_campaign_v2_operations; both service-role only), checked against the verified causes
+ * by organizerActivityItems. Null when either read fails, so the screen says so instead of a short list.
+ * ponytail: Cause v1 proofs and payouts (cause_campaign_v1_operations) are not read; v1 causes add only "Started".
+ */
+export async function readOrganizerActivity(wallet: string, causes: OrganizerCause[]): Promise<OrganizerActivityItem[] | null> {
+  if (isLocalPreview || !supabaseAdminConfigured()) return null;
+  const contracts = new Map(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.contractId
+    && deployment.opsTable === "cause_campaign_v2_operations" ? [[deployment.contractId, deployment.key] as const] : []));
+  const ids = [...contracts.keys()];
+  try {
+    const admin = createSupabaseAdmin();
+    const [updates, operations] = ids.length && causes.some(cause => cause.version !== "v1") ? await Promise.all([
+      admin.from("cause_v2_updates").select("update_id,contract_id,campaign_id,author_wallet,title,body,media,status,created_at")
+        .eq("author_wallet", wallet).eq("status", "published").in("contract_id", ids)
+        .order("created_at", { ascending: false }).limit(ORGANIZER_ACTIVITY_LIMIT).abortSignal(timeout()),
+      admin.from("cause_campaign_v2_operations").select("contract_id,campaign_id,wallet_address,action,status,transaction_hash,receipt,confirmed_at")
+        .eq("wallet_address", wallet).eq("status", "confirmed").in("action", ["submit_proof", "release"]).in("contract_id", ids)
+        .order("confirmed_at", { ascending: false }).limit(ORGANIZER_ACTIVITY_LIMIT).abortSignal(timeout()),
+    ]) : [{ data: [], error: null }, { data: [], error: null }];
+    if (updates.error || operations.error) return null;
+    let storageOrigin = "";
+    try { storageOrigin = new URL(SUPABASE_URL).origin; } catch { /* No media without a known store. */ }
+    return organizerActivityItems({ wallet, causes, contracts, updates: updates.data, operations: operations.data, storageOrigin });
+  } catch { return null; }
+}

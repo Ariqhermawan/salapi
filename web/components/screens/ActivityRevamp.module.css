@@ -814,6 +814,16 @@
 :global([data-theme="dark"]) .activityCard[data-art="received"] .activityArt { background-image: url("/activity-art/received-dark.webp"); }
 :global([data-theme="dark"]) .activityCard[data-art="vault"] .activityArt { background-image: url("/activity-art/vault-dark.webp"); }
 :global([data-theme="dark"]) .activityCard[data-art="grant"] .activityArt { background-image: url("/activity-art/grant-dark.webp"); }
+/* A tip is a gold card (owner pick, POV 7, 13 Dec 2026): the tip jar sits 22 px further in than the other doodles, and a
+   received tip's amount is a deeper green that reads on gold. Dark keeps the gold as a deep amber. */
+.activityCards .activityCard[data-art="tip"] { --tip-card: #ffefc8; border-color: #efcb7b !important; background-color: var(--tip-card); }
+:global([data-theme="dark"]) .activityCards .activityCard[data-art="tip"] { --tip-card: #3a2d12; border-color: #6b5320 !important; }
+.activityCard[data-art="tip"]::before { background: linear-gradient(90deg, color-mix(in srgb, var(--tip-card) 96%, transparent) 44%, transparent 62%); }
+.activityCards .activityCard[data-art="tip"] .activityMeta { text-shadow: 0 0 2px var(--tip-card), 0 0 6px var(--tip-card), 0 0 10px var(--tip-card); }
+.activityCards .activityCard[data-art="tip"] .activityReceivedAmount { color: #0f7a45; }
+:global([data-theme="dark"]) .activityCards .activityCard[data-art="tip"] .activityReceivedAmount { color: var(--sl-success); }
+.activityCard[data-art="tip"] .activityArt { right: 32px; background-image: url("/activity-art/tip-light.webp"); }
+:global([data-theme="dark"]) .activityCard[data-art="tip"] .activityArt { background-image: url("/activity-art/tip-dark.webp"); }
 /* Owner D2 (10 Dec 2026): a gift to a cause sits on the cause's cover under a dark shade in both themes, the words white,
    the cause's full title on up to two lines. The photo is a lazy <img> under the shade instead of a CSS background, so
    off-screen rows load no photo; it fills the card, so the row's size never changes when it arrives. */

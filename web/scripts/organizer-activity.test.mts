@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems } from "../lib/organizer-activity.ts";
+import type { OrganizerCause } from "../lib/cause-organizer.ts";
+
+const wallet = "G" + "A".repeat(55), other = "G" + "B".repeat(55);
+const v2 = "C" + "2".repeat(55), v3 = "C" + "3".repeat(55), stranger = "C" + "9".repeat(55);
+const hash = (n: number) => n.toString(16).padStart(64, "0");
+const origin = "https://store.example";
+const cause = (version: OrganizerCause["version"], id: string, createdAt: string, extra: Partial<OrganizerCause> = {}) => ({
+  version, id, title: `Cause ${version}-${id}`, category: "Health", location: "", coverSrc: "", createdAt, state: "Funding", paused: false,
+  netTotal: "0", goal: "0", fundingDeadline: "0", donorCount: 0, goalUsdCents: null, proofDocumented: false, ratings: { count: 0, sum: 0 },
+  asset: version === "v3" ? "USDC" : "XLM", stageFunded: ["400000000", "0"], ...extra,
+}) as OrganizerCause;
+const causes = [cause("v2", "5", "1765000000"), cause("v3", "7", "1765100000"), cause("v1", "3", "1764000000")];
+const contracts = new Map<string, OrganizerCause["version"]>([[v2, "v2"], [v3, "v3"]]);
+const update = (id: string, extra: Record<string, unknown> = {}) => ({ update_id: id, contract_id: v3, campaign_id: "7", author_wallet: wallet,
+  title: "Water tank installed", body: "40 families draw water.", media: [{ url: `${origin}/storage/v1/object/public/u/a.jpg`, type: "image" }],
+  status: "published", created_at: "2026-12-12T09:00:00Z", ...extra });
+const operation = (n: number, extra: Record<string, unknown> = {}) => ({ contract_id: v2, campaign_id: "5", wallet_address: wallet, action: "release",
+  status: "confirmed", transaction_hash: hash(n), receipt: { campaignId: "5", stageIndex: 0 }, confirmed_at: "2026-12-10T09:00:00Z", ...extra });
+
+test("the Organizer feed: the organizer's own updates, proofs and payouts on their verified causes, and when each cause started", () => {
+  const items = organizerActivityItems({ wallet, causes, contracts, storageOrigin: origin,
+    updates: [
+      update("11111111-1111-4111-8111-111111111111"),
+      update("22222222-2222-4222-8222-222222222222", { author_wallet: other }), // someone else's words
+      update("33333333-3333-4333-8333-333333333333", { contract_id: stranger }), // not a pinned deployment
+      update("44444444-4444-4444-8444-444444444444", { campaign_id: "8" }), // not one of this organizer's causes
+      update("55555555-5555-4555-8555-555555555555", { status: "removed" }),
+    ],
+    operations: [
+      operation(1),
+      operation(2, { action: "submit_proof", confirmed_at: "2026-12-11T09:00:00Z" }),
+      operation(3, { wallet_address: other }), // signed by another wallet
+      operation(4, { status: "submitted" }),
+      operation(5, { transaction_hash: "not-a-hash" }),
+      operation(6, { receipt: { campaignId: "5", stageIndex: 5 } }), // no such stage
+      operation(7, { receipt: { campaignId: "5", stageIndex: 1 } }), // a stage that moved nothing
+      operation(8, { receipt: { campaignId: "6", stageIndex: 0 } }), // receipt names another cause
+      operation(9, { action: "donate" }),
+    ],
+  });
+  assert.deepEqual(items.map(item => [item.kind, item.at.slice(0, 10), item.cause.version + "-" + item.cause.id]), [
+    ["update", "2026-12-12", "v3-7"], ["proof", "2026-12-11", "v2-5"], ["release", "2026-12-10", "v2-5"],
+    ["started", "2025-12-07", "v3-7"], ["started", "2025-12-06", "v2-5"], ["started", "2025-11-24", "v1-3"],
+  ]);
+  const [shown, proof, payout] = items;
+  assert.equal(shown.title, "Water tank installed");
+  assert.equal(shown.media?.length, 1);
+  assert.equal(shown.cause.asset, "USDC");
+  assert.deepEqual([proof.stage, proof.transactionHash, proof.amountUnits], [1, hash(2), undefined]);
+  // A payout reads the stage's on-chain funded amount, as the cause page counts released money.
+  assert.deepEqual([payout.stage, payout.amountUnits, payout.transactionHash], [1, "400000000", hash(1)]);
+});
+
+test("the feed is newest first and bounded, and unreadable rows add nothing", () => {
+  const many = Array.from({ length: 30 }, (_, n) => operation(100 + n, { confirmed_at: new Date(Date.UTC(2026, 11, 1, n)).toISOString() }));
+  const items = organizerActivityItems({ wallet, causes, contracts, storageOrigin: origin, updates: null, operations: many });
+  assert.equal(items.length, ORGANIZER_ACTIVITY_LIMIT);
+  assert.ok(items.every((item, index) => index === 0 || items[index - 1].at >= item.at));
+  assert.deepEqual(organizerActivityItems({ wallet, causes: [], contracts, storageOrigin: origin, updates: "x", operations: [null, 1] }), []);
+});
+
+test("the profile reads the feed for its own scope only, and the read is the organizer's wallet on Cause v2-WASM deployments", () => {
+  const server = readFileSync(new URL("../lib/server/organizerActivity.ts", import.meta.url), "utf8");
+  assert.match(server, /\.eq\("author_wallet", wallet\)\.eq\("status", "published"\)\.in\("contract_id", ids\)/);
+  assert.match(server, /\.eq\("wallet_address", wallet\)\.eq\("status", "confirmed"\)\.in\("action", \["submit_proof", "release"\]\)\.in\("contract_id", ids\)/);
+  const organizer = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
+  assert.match(organizer, /if \(scope !== "profile"\) return base;/);
+  assert.match(organizer, /readOrganizerActivity\(wallet, result\.profile\.causes\)/);
+});

@@ -36,6 +36,7 @@ import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { donationParams, expectConversion, trackExpected, trackOnce } from "@/lib/analytics";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import ThanksBadge from "@/components/cause/ThanksBadge";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import AccountAvatar from "@/components/AccountAvatar";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
@@ -82,9 +83,6 @@ function withChip(text: string, amount: string, className: string) {
   const at = amount ? text.indexOf(amount) : -1;
   return at < 0 ? text : <>{text.slice(0, at)}<span className={className}>{amount}</span>{text.slice(at + amount.length)}</>;
 }
-const HEART = "M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.8 0 6 3.8 4.5 7.3C19.5 16.4 12 21 12 21z";
-const SPARK = "M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z";
-const BURST = [HEART, HEART, SPARK, SPARK, SPARK, HEART];
 /** The Disaster Vault's piggy bank (Home's vault tile), on the Thank you card and its poster. */
 const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -753,13 +751,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
       {step === "success" && <section key={receiptState === "confirmed" && receipt && receiptSplit ? "thanks" : "status"} className={styles.success} data-testid="cause-v2-donation-status">
         {receiptState === "confirmed" && receipt && receiptSplit ? <>
-          {/* The mark draws its check, two rings spread and a few hearts and sparks burst out, once (reduced motion: still). */}
-          <div className={styles.badge} aria-hidden="true">
-            <span className={styles.ripple} /><span className={styles.ripple} />
-            <span className={styles.burst}>{BURST.map((d, n) => <i key={n}><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d={d} /></svg></i>)}</span>
-            <span className={styles.badgeCore}><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"
-              strokeLinecap="round" strokeLinejoin="round"><path pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-          </div>
+          <ThanksBadge />
           <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
           <figure className={styles.gift}>

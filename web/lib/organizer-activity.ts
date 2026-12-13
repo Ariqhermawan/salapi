@@ -1,0 +1,83 @@
+/**
+ * The organizer profile's Activity · Organizer feed (owner pick, POV 7 board G8, 13 Dec 2026): what the organizer did
+ * across their causes, newest first. Pure and network free, so its rules are tested on their own:
+ * - an update is listed only while it is published by the organizer on one of their verified Cause v2/v3 causes
+ *   (causeV2UpdateRows keeps the cause page's own checks);
+ * - a proof or a payout is listed only from a confirmed `submit_proof` or `release` operation signed by the organizer's
+ *   wallet on one of those causes; a payout's amount is the stage's on-chain funded amount, as the cause page counts it;
+ * - every verified cause adds when it started.
+ */
+import { causeV2UpdateRows, type CauseV2ActivityMedia } from "./cause-v2-activity.ts";
+import type { OrganizerCause } from "./cause-organizer.ts";
+
+export type OrganizerActivityItem = {
+  id: string;
+  kind: "update" | "proof" | "release" | "started";
+  /** ISO time. */
+  at: string;
+  cause: { version: OrganizerCause["version"]; id: string; title: string; asset: "XLM" | "USDC" };
+  /** An update's own title, body and media. */
+  title?: string; body?: string; media?: CauseV2ActivityMedia[];
+  /** A proof's or payout's stage, from 1. */
+  stage?: number;
+  /** A payout's amount in its cause's seven-decimal units (stroops or USDC units). */
+  amountUnits?: string;
+  transactionHash?: string;
+};
+
+export const ORGANIZER_ACTIVITY_LIMIT = 20;
+const HASH = /^[a-f0-9]{64}$/;
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const isoTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+
+export function organizerActivityItems({ wallet, causes, contracts, updates, operations, storageOrigin }: {
+  wallet: string; causes: OrganizerCause[];
+  /** Contract id → the route key of the Cause v2-WASM deployment it is (v2 XLM, v3 USDC). */
+  contracts: ReadonlyMap<string, OrganizerCause["version"]>;
+  updates: unknown; operations: unknown; storageOrigin: string;
+}): OrganizerActivityItem[] {
+  const byKey = new Map(causes.map(cause => [`${cause.version}:${cause.id}`, cause]));
+  const causeOf = (contract: unknown, campaign: unknown) => typeof contract === "string" && typeof campaign === "string"
+    ? byKey.get(`${contracts.get(contract)}:${campaign}`) : undefined;
+  const about = (cause: OrganizerCause) => ({ version: cause.version, id: cause.id, title: cause.title, asset: cause.asset ?? "XLM" });
+  const items: OrganizerActivityItem[] = [];
+
+  for (const cause of causes) {
+    const seconds = Number(cause.createdAt);
+    if (Number.isSafeInteger(seconds) && seconds > 0)
+      items.push({ id: `started:${cause.version}-${cause.id}`, kind: "started", at: new Date(seconds * 1000).toISOString(), cause: about(cause) });
+  }
+
+  // Updates, read for the organizer's wallet, are checked one cause at a time by the cause page's own rules.
+  const groups = new Map<string, unknown[]>();
+  for (const row of Array.isArray(updates) ? updates : []) {
+    if (!record(row) || !causeOf(row.contract_id, row.campaign_id)) continue;
+    const key = `${row.contract_id}:${row.campaign_id}`;
+    groups.set(key, [...groups.get(key) ?? [], row]);
+  }
+  for (const rows of groups.values()) {
+    const first = rows[0] as Record<string, unknown>;
+    const cause = causeOf(first.contract_id, first.campaign_id)!;
+    for (const update of causeV2UpdateRows(cause.id, wallet, rows, storageOrigin))
+      items.push({ id: `update:${update.id}`, kind: "update", at: update.createdAt, cause: about(cause), title: update.title, body: update.body, media: update.media });
+  }
+
+  for (const row of Array.isArray(operations) ? operations : []) {
+    if (!record(row) || row.status !== "confirmed" || row.wallet_address !== wallet || (row.action !== "submit_proof" && row.action !== "release")) continue;
+    const cause = causeOf(row.contract_id, row.campaign_id);
+    const at = isoTime(row.confirmed_at);
+    const receipt = row.receipt;
+    if (!cause || !at || typeof row.transaction_hash !== "string" || !HASH.test(row.transaction_hash) || !record(receipt)
+      || receipt.campaignId !== cause.id || !Number.isSafeInteger(receipt.stageIndex)) continue;
+    const index = receipt.stageIndex as number;
+    const funded = cause.stageFunded?.[index];
+    if (index < 0 || funded === undefined) continue;
+    if (row.action === "release" && !/^[1-9]\d*$/.test(funded)) continue;
+    items.push({ id: `${row.action === "release" ? "release" : "proof"}:${row.transaction_hash}`, kind: row.action === "release" ? "release" : "proof",
+      at, cause: about(cause), stage: index + 1, transactionHash: row.transaction_hash, ...(row.action === "release" ? { amountUnits: funded } : {}) });
+  }
+
+  const seen = new Set<string>();
+  return items.filter(item => !seen.has(item.id) && !!seen.add(item.id))
+    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, ORGANIZER_ACTIVITY_LIMIT);
+}

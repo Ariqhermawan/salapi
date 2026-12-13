@@ -1,25 +1,29 @@
 "use client";
 
-// The organizer profile's transparent tip history (owner request, 5 Dec 2026; lib/organizer-tip.ts): the totals, then
-// each tip, newest first, a page at a time: @username with their photo, or "Anonymous" with no name, photo or wallet;
-// the amount in its own asset (USDC to the cent, rounded down; XLM as Activity writes it) and how long ago. Until the
-// organizer_tips table exists the public read answers "unavailable" and nothing is drawn.
+// The organizer profile's transparent tip history (owner request, 5 Dec 2026; lib/organizer-tip.ts), in the Activity tab's
+// Tips view since the owner's pick of 13 Dec 2026 (POV 7 board G7): the cause page's Activity template, so each tip is a
+// donor-style row grouped by day. @username with their photo, or "Anonymous" with no name, photo or wallet; the amount in
+// its own asset (USDC to the cent, rounded down; XLM as Activity writes it). Until the organizer_tips table exists the
+// public read answers "unavailable" and nothing is drawn.
 import { useCallback, useEffect, useState } from "react";
-import { RiUser3Line } from "@remixicon/react";
+import { RiArrowRightSLine, RiCheckboxCircleFill, RiRefreshLine, RiUser3Line } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
+import { CauseSheet, useClientReady } from "@/components/cause/CauseParts";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import { formatCauseDate } from "@/lib/cause-date";
+import { causeV2ActivityDays } from "@/lib/cause-v2-activity";
 import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
-import { tipRelativeDate } from "@/lib/i18n/organizer-tip";
 import { parseOrganizerTipsPage, takeOrganizerTip, tipAmountText, tipTotalText, withJustTipped, type OrganizerTipRow, type OrganizerTipsPage } from "@/lib/organizer-tip";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
 import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable } from "@/lib/xlm-dollars";
-import styles from "./OrganizerTipsSection.module.css";
+import styles from "@/components/cause/CauseSource.module.css";
 
 type Loaded = Extract<OrganizerTipsPage, { ok: true }>;
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
 async function readTips(wallet: string, before: string | null): Promise<OrganizerTipsPage> {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
@@ -30,13 +34,20 @@ async function readTips(wallet: string, before: string | null): Promise<Organize
   return parseOrganizerTipsPage(await response.json());
 }
 
-/** `onAvailability`: whether tips can be told apart now (the history read answered). The profile offers Tip only then. */
-export default function OrganizerTipsSection({ wallet, handle, onAvailability }: { wallet: string; handle: string; onAvailability?: (ready: boolean) => void }) {
+/** `onAvailability`: whether tips can be told apart now (the history read answered). The profile offers Tip only then.
+ *  `hidden`: still read (the Tip button waits on it), drawn only while the Activity tab shows Tips. */
+export default function OrganizerTipsSection({ wallet, handle, onAvailability, hidden = false }: {
+  wallet: string; handle: string; onAvailability?: (ready: boolean) => void; hidden?: boolean;
+}) {
   const { locale } = useT();
   const c = organizerProfileCopy(locale);
+  const ready = useClientReady();
   const [page, setPage] = useState<Loaded | null | "hidden">(null);
+  const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
+  const [detail, setDetail] = useState<OrganizerTipRow | null>(null);
   const photos = usePublicAccountPhotos(page && page !== "hidden" ? page.tips.map(tip => tip.tipper?.wallet ?? null) : []);
   // A viewer whose money is USDC (owner decision, 7 Dec 2026): an earlier XLM tip reads its dollars at its own time
   // ([C16]) or "Value unavailable", and the XLM part of the total today's "≈" estimate; never XLM. USDC tips are exact.
@@ -45,11 +56,15 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
     .map(tip => ({ key: tip.id, stroops: tip.amountUnits, at: tip.confirmedAt })) : [], xlm.dollarsOnly);
   const totalText = (totals: Loaded["totals"]) => !xlm.dollarsOnly || totals.xlmStroops === "0" ? tipTotalText(totals)
     : [totals.usdcUnits !== "0" ? tipTotalText({ ...totals, xlmStroops: "0" }) : null, xlm.now(totals.xlmStroops)].filter(Boolean).join(" + ");
+  const amountText = (tip: OrganizerTipRow) => xlm.dollarsOnly && tip.asset === "XLM" ? dollarsOrUnavailable(atTime.figure(tip.id), locale) : tipAmountText(tip);
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
+    { hour: "2-digit", minute: "2-digit" });
 
   useEffect(() => {
     let active = true;
     void Promise.all([readTips(wallet, null).catch((): OrganizerTipsPage => ({ ok: false, code: "unavailable" })), sessionOwnerId()]).then(([first, owner]) => {
       if (!active) return;
+      setRefreshing(false);
       onAvailability?.(first.ok);
       if (!first.ok) { setPage("hidden"); return; }
       // The tip this tab just confirmed is listed at once, for the account that made it (PR #204's pattern).
@@ -58,7 +73,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
       setPage(withJustTipped(first, just));
     });
     return () => { active = false; };
-  }, [wallet, onAvailability]);
+  }, [wallet, onAvailability, attempt]);
 
   const loadMore = useCallback(async () => {
     if (!page || page === "hidden" || !page.nextCursor || loadingMore) return;
@@ -73,33 +88,67 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability }:
     finally { setLoadingMore(false); }
   }, [page, wallet, loadingMore]);
 
-  if (page === "hidden") return null;
+  if (hidden) return null;
+  if (page === "hidden") return <section aria-label={c("Tips")} data-testid="organizer-tips"><div className={styles.feed}><div className={styles.empty}>
+    <h3>{c("Tips couldn't be loaded right now.")}</h3>
+    <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => { setPage(null); setAttempt(value => value + 1); }}>{c("Retry")}</button>
+  </div></div></section>;
   const count = page?.totals.count ?? 0;
-  return <section className={styles.tips} aria-label={c("Tips")} data-testid="organizer-tips">
-    <h2>{count ? `${c("Tips")} · ${count}` : c("Tips")}</h2>
-    <div className={styles.card}>
+  const days = ready && page ? causeV2ActivityDays(page.tips, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
+  return <section aria-label={c("Tips")} data-testid="organizer-tips">
+    <div className={styles.feed}>
       {page === null ? <SkeletonRows label={c("Loading tips…")} rows={2} /> : <>
-        <dl className={styles.totals}>
-          <div><dt>{c("Total tips")}</dt><dd data-testid="organizer-tips-total">{totalText(page.totals)}</dd></div>
-          <div><dt>{c("Tips received")}</dt><dd data-testid="organizer-tips-count">{c(count === 1 ? "1 tip" : "{count} tips", { count: count.toLocaleString("en-US") })}</dd></div>
-        </dl>
-        <p className={styles.note}>{c("Tips go straight to @{handle}’s own wallet, not to a cause. Every tip is on Stellar Testnet.", { handle })}</p>
-        {page.totals.partial ? <p className={styles.note}>{c("Totals cover the latest {count} tips.", { count: count.toLocaleString("en-US") })}</p> : null}
-        {page.tips.length ? <ol className={styles.list}>
-          {page.tips.map(tip => <li key={tip.id} data-tip-anonymous={tip.tipper ? undefined : ""}>
-            {tip.tipper ? <AccountAvatar name={tip.tipper.username} photoUrl={photos.get(tip.tipper.wallet) ?? null} size={40} alt="" />
-              : <span className={styles.anonymous} aria-hidden><RiUser3Line size={18} /></span>}
-            <span className={styles.who}>
-              <strong>{tip.tipper ? `@${tip.tipper.username}` : c("Anonymous")}</strong>
-              <time dateTime={tip.confirmedAt}>{tipRelativeDate(tip.confirmedAt, locale)}</time>
-            </span>
-            <span className={styles.amount}>{xlm.dollarsOnly && tip.asset === "XLM" ? dollarsOrUnavailable(atTime.figure(tip.id), locale) : tipAmountText(tip)}</span>
-          </li>)}
-        </ol> : <div className={styles.empty}><strong>{c("No tips yet")}</strong><p>{c("Be the first to thank @{handle} with a tip.", { handle })}</p></div>}
-        {page.nextCursor ? <button type="button" className={styles.more} disabled={loadingMore} aria-busy={loadingMore || undefined}
+        <header className={styles.caHead}>
+          <div>
+            <h3 className={styles.labelLg}>{count ? `${c("Tips")} · ${count}` : c("Tips")}</h3>
+            <p className={`${styles.paraSm} ${styles.sub}`}>{c("Confirmed tips · Testnet")}</p>
+            {count > 0 && <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`} style={{ marginTop: 8 }} data-testid="organizer-tips-total">
+              {c(page.tips.length === 1 ? "1 record shown · Total {total}" : "{n} records shown · Total {total}", { n: page.tips.length, total: totalText(page.totals) })}</p>}
+          </div>
+          <button type="button" className={styles.caRefresh} data-busy={refreshing || undefined} aria-label={c("Refresh activity")}
+            disabled={refreshing} onClick={() => { setRefreshing(true); setAttempt(value => value + 1); }}><RiRefreshLine size={20} aria-hidden="true" /></button>
+        </header>
+        {page.totals.partial ? <p className={`${styles.paraXs} ${styles.sub}`}>{c("Totals cover the latest {count} tips.", { count: count.toLocaleString("en-US") })}</p> : null}
+        {page.tips.length === 0 && <div className={styles.empty}>
+          <h3>{c("No tips yet")}</h3><p>{c("Be the first to thank @{handle} with a tip.", { handle })}</p>
+        </div>}
+        {days.map(({ day, rows }) => <section key={day}>
+          <h4 className={styles.caDay}>{day}</h4>
+          <div className={styles.caRail}>
+            {rows.map(tip => <article key={tip.id} className={styles.caItem} data-tip-anonymous={tip.tipper ? undefined : ""}>
+              <span className={styles.caFace} aria-hidden="true">{tip.tipper
+                ? <AccountAvatar name={tip.tipper.username} photoUrl={photos.get(tip.tipper.wallet) ?? null} size={40} alt="" /> : <RiUser3Line size={18} />}</span>
+              <div className={styles.caMain}>
+                <p className={styles.labelSm}>{tip.tipper ? `@${tip.tipper.username}` : c("Anonymous")}
+                  <span className={`${styles.paraXs} ${styles.sub}`}>{" · "}<time dateTime={tip.confirmedAt}>{time(tip.confirmedAt)}</time></span></p>
+                <p className={`${styles.paraSm} ${styles.tabular}`}>{c("Tipped")} <b className={styles.caAmount}>{amountText(tip)}</b></p>
+                <p className={styles.caMeta}>
+                  <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{c("Confirmed Testnet")}</span>
+                  <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(tip)}>
+                    {c("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
+                </p>
+              </div>
+            </article>)}
+          </div>
+        </section>)}
+        {page.nextCursor ? <button type="button" className={`${styles.link} ${styles.mt3}`} disabled={loadingMore} aria-busy={loadingMore || undefined}
           onClick={() => void loadMore()}>{c("Load older tips")}</button> : null}
-        {moreError ? <p className={styles.note} role="status">{c("Older tips could not be loaded.")}</p> : null}
+        {moreError ? <p className={`${styles.paraXs} ${styles.sub}`} role="status">{c("Older tips could not be loaded.")}</p> : null}
       </>}
     </div>
+    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go straight to @{handle}’s own wallet, not to a cause. Every tip is on Stellar Testnet.", { handle })}</p>
+
+    <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
+      {detail && <dl className={styles.caRows}>
+        <div><dt>{c("From")}</dt><dd>{detail.tipper ? `@${detail.tipper.username}` : c("Anonymous")}</dd></div>
+        <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
+        <div><dt>{c("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
+        <div><dt>{c("Status")}</dt><dd>{c("Confirmed")}</dd></div>
+        <div><dt>{c("Network")}</dt><dd>Stellar Testnet</dd></div>
+        {/* An Anonymous tip carries no hash (organizer_tips): only a tipper shown by @username links to Stellar. */}
+        {detail.tipper && detail.transactionHash && <div><dt>{c("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
+          {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>}
+      </dl>}
+    </CauseSheet>
   </section>;
 }

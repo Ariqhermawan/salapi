@@ -64,10 +64,19 @@ test("the tip screen fits a phone: a header and a Done that name no one, and a c
   // of the receipt bar. e2e/organizer-tip.spec.ts measures both in every language.
   const screen = read("../components/screens/TipScreen.tsx");
   assert.match(screen, /: c\("Tip"\)\} backLabel=\{c\("Back"\)\}/);
-  assert.match(screen, /doneLabel=\{c\("Done"\)\}/);
   assert.doesNotMatch(screen, /c\("Tip @\{handle\}"|c\("Back to @\{handle\}"/);
   assert.deepEqual(ORGANIZER_TIP_COPY.Tip, ORGANIZER_PROFILE_COPY.Tip);
-  assert.match(screen, /: c\("You tipped @\{handle\}", \{ handle \}\);/);
+  // Owner pick (POV 7 board G4, 13 Dec 2026): a confirmed tip ends on the donation's Thank you template, not a receipt.
+  // Done names no one, and a tip confirmed by "Check submitted tip" (no amount in this tab) still thanks without one.
+  assert.match(screen, /return <TipThanks c=\{c\} handle=\{handle\}[^>]*amount=\{shown\}/);
+  assert.doesNotMatch(screen, /WalletReceipt/);
+  const thanks = read("../components/organizer/TipThanks.tsx");
+  assert.match(thanks, /<ThanksBadge \/>/);
+  assert.match(thanks, /data-testid="tip-done" onClick=\{onDone\}>\{c\("Done"\)\}/);
+  assert.match(thanks, /\{amount && <p className=\{styles\.giftAmount\}>/);
+  // The whole tip goes to the organizer until the owner approves the Vault and Salapi split: no vault column.
+  assert.match(thanks, /c\("Organizer · 100%"\)/);
+  assert.doesNotMatch(thanks, /VAULT_PIG|c\("Disaster Vault"\)|disaster-vault/);
 });
 
 test("Tip reads as the owner asked in every language", () => {
