@@ -82,7 +82,7 @@ export function GivingStats({ summary, locale, c }: { summary: GivingSummary; lo
       {/* Always one line, so an account with no gifts yet is as tall as one with some. */}
       <small>{summary.since ? c(summary.causes === 1 ? "Across 1 cause · since {month}" : "Across {count} causes · since {month}",
         { count: summary.causes, month: monthOf(summary.since, locale) }) : c("No gifts yet")}</small>
-      {xlm > 0n ? <small className={styles.xlm}>{c("Plus {amount} XLM from earlier causes", { amount: formatXlmList(xlm) })}</small> : null}
+      {xlm > 0n ? <small className={styles.xlm}>{c("Plus {amount} from earlier causes", { amount: formatXlmList(xlm) })}</small> : null}
     </div>
     <div className={styles.pair}>
       <div><strong><MoneyFlow value={formatUsdcList(summary.monthUsdcUnits)} /></strong><span>{c("This month")}</span></div>

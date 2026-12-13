@@ -23,7 +23,7 @@ export const YOU_COPY = {
   "Given all time": ["Kabuuang naibigay", "Total donasi", "Tổng đã ủng hộ"],
   "Across {count} causes · since {month}": ["Sa {count} cause · mula {month}", "Di {count} galang dana · sejak {month}", "Cho {count} mục · từ {month}"],
   "Across 1 cause · since {month}": ["Sa 1 cause · mula {month}", "Di 1 galang dana · sejak {month}", "Cho 1 mục · từ {month}"],
-  "Plus {amount} XLM from earlier causes": ["Dagdag ang {amount} XLM mula sa mga naunang cause", "Ditambah {amount} XLM dari galang dana sebelumnya", "Cộng thêm {amount} XLM từ các mục trước đây"],
+  "Plus {amount} from earlier causes": ["Dagdag ang {amount} mula sa mga naunang cause", "Ditambah {amount} dari galang dana sebelumnya", "Cộng thêm {amount} từ các mục trước đây"],
   "This month": ["Ngayong buwan", "Bulan ini", "Tháng này"],
   "Tips given": ["Naibigay na tip", "Tip diberikan", "Tiền tip đã tặng"],
   "No gifts yet": ["Wala pang donasyon", "Belum ada donasi", "Chưa có khoản ủng hộ nào"],

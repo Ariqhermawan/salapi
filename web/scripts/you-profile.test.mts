@@ -109,3 +109,9 @@ test("News is read only for You's profile view, from the causes the account gave
   assert.match(screen, /youOverview\(\{ tabs: profileView \}\)/);
   assert.match(screen, /profileView && signedIn \? <YouTabs/);
 });
+
+test("the earlier XLM line names the unit once (formatXlmList already writes it)", () => {
+  const ui = readFileSync(new URL("../components/YouProfile.tsx", import.meta.url), "utf8");
+  assert.match(ui, /c\("Plus \{amount\} from earlier causes", \{ amount: formatXlmList\(xlm\) \}\)/);
+  for (const text of YOU_COPY["Plus {amount} from earlier causes"]) assert.doesNotMatch(text, /XLM/);
+});
