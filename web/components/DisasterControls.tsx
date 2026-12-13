@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RiAddLine, RiArrowDownSLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiTeamLine, RiUser3Line } from "@remixicon/react";
 import {
@@ -29,6 +29,7 @@ import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -53,7 +54,6 @@ type Review =
 type Tab = "vault" | "balance" | "progress" | "activity";
 const REPORT =
   "https://github.com/Ariqhermawan/salapi/blob/98a4a701b3fbd6d71a55c346c06d76c0001bc37e/docs/instawards/week-3-d3.md";
-const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52, 45];
 const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
 
 /** The vault's public event feed (app/api/public/disaster-vault/events), the same answer the Server Action gave. */
@@ -395,32 +395,7 @@ export default function DisasterControls({
         <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} />
         <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance">
           <div className={vault.bankTop}>
-            <div className={styles.vaultScene} aria-hidden="true">
-              <svg width="0" height="0" className={styles.vaultOptics} aria-hidden="true">
-                <filter id="disaster-vault-rim" colorInterpolationFilters="sRGB">
-                  <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 3 0 0" result="cool" />
-                  <feFlood style={{ floodColor: "var(--sl-primary, #3155dc)" }} />
-                  <feComposite in2="cool" operator="in" />
-                  <feComposite in2="SourceGraphic" operator="atop" />
-                </filter>
-              </svg>
-              {funded && (
-                <div className={styles.vaultNotes}>
-                  {VAULT_NOTES.map((left, index) => (
-                    <span key={index} className={styles.vaultBanknote} style={{
-                      left: `${left}%`,
-                      "--delay": `${-index * 210}ms`,
-                      "--drift": `${(left - 46) * 13}%`,
-                      "--tilt": `${(index % 5 - 2) * 8}deg`,
-                    } as CSSProperties} />
-                  ))}
-                </div>
-              )}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={styles.vaultArt} src={vaultPoster} alt="" width={720} height={480} />
-              {!funded && <><div className={styles.vaultGlassShimmer} /><div className={styles.vaultTwinkles}><i /><i /><i /></div></>}
-              {funded && <><div className={styles.vaultCashHighlights} style={{ backgroundImage: `url("${vaultPoster}")` }} /><div className={styles.vaultTwinkles}><i /><i /><i /></div></>}
-            </div>
+            <VaultPiggyScene funded={funded} />
             <div className={styles.vaultSummary}>
               {/* Board H1: no info button; the three rules under the card and Progress's "How the vault pays out" say it. */}
               <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>

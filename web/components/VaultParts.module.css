@@ -117,20 +117,56 @@ button.row:active, a.row:active { opacity: 0.7; }
 /* ── Success screen (SuccessScreen + ReceiptRows) ───────────── */
 /* The shell keeps the room under the pinned bar (`data-dock`), so the success keeps only a little of its own. */
 .success { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; padding: 12px 16px 16px; color: var(--sl-ink); }
-/* One blue card for the heading and the gift (owner decision, 9 Dec 2026), like the receipt's hero on the theme's blues:
-   the vault's piggy bank with the check on it, what was given and what the vault holds now. White on blue in both themes. */
-.successHero { margin: 0 0 12px; padding: 12px 16px 16px; border-radius: 24px; color: #fff; text-align: center; background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, #fff 16%, transparent), transparent 62%), linear-gradient(180deg, var(--sl-primary-pressed), var(--sl-primary)); }
-.successArt { position: relative; display: block; width: 120px; height: 80px; margin: 0 auto 8px; }
-.successArt > img { display: block; width: 120px; height: 80px; filter: drop-shadow(0 6px 10px rgb(14 18 27 / 0.3)); }
-.successMark { position: absolute; right: -4px; bottom: 2px; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 999px; background: #fff; color: #1fc16b; box-shadow: 0 4px 12px rgb(14 18 27 / 0.2); animation: vault-pop 380ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
-.successHero h1 { margin: 0; font-size: 22px; font-weight: 500; line-height: 28px; letter-spacing: -0.015em; }
-.successHero p { margin: 4px 0 0; color: color-mix(in srgb, #fff 86%, transparent); font-size: 14px; line-height: 20px; }
+/* Board J1 (owner pick, 13 Dec 2026): one blue card says thank you over the vault's moving piggy bank and holds what the
+   vault now has on the landing's waves; a card says what the vault does; the receipt rows follow. White on blue in both
+   themes, gold for the balance's words as on the board. */
+.successHero { margin: 0 0 12px; padding: 16px; border-radius: 24px; color: #fff; text-align: center; background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, #fff 16%, transparent), transparent 62%), linear-gradient(180deg, var(--sl-primary-pressed), var(--sl-primary)); }
+.successArt { position: relative; display: block; width: 132px; height: 88px; margin: 0 auto 6px; }
+.successMark { position: absolute; z-index: 4; right: 6px; bottom: 4px; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 999px; background: #fff; color: #1fc16b; box-shadow: 0 4px 12px rgb(14 18 27 / 0.2); animation: vault-pop 380ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
+.successMark::after { content: ""; position: absolute; inset: 0; border: 2px solid #fff; border-radius: 999px; opacity: 0; pointer-events: none; animation: vault-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) 700ms infinite; }
+.successMark svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.successMark path { stroke-dasharray: 18; stroke-dashoffset: 18; animation: vault-trace 420ms cubic-bezier(0.65, 0, 0.35, 1) 380ms forwards; }
+@keyframes vault-trace { to { stroke-dashoffset: 0; } }
+@keyframes vault-ring { 0% { opacity: 0.7; transform: scale(1); } 60%, 100% { opacity: 0; transform: scale(1.7); } }
+.successHero h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 34px; letter-spacing: -0.02em; }
+.successHero > p { margin: 4px 0 0; color: color-mix(in srgb, #fff 86%, transparent); font-size: 16px; line-height: 22px; text-wrap: balance; }
+/* What the vault does: the Vault tab's three rules, in its icons. */
+.purpose { margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.purpose h2 { margin: 0 0 10px; font-size: 15px; font-weight: 500; line-height: 20px; }
+.purpose ul { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.purpose li { display: flex; align-items: flex-start; gap: 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-wrap: pretty; }
+.purpose li > span { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
+.confirmed { display: inline-flex; align-items: center; gap: 6px; }
+.confirmed svg { color: var(--sl-success); }
 @keyframes vault-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-/* Source SuccessScreen `.entrance`: the card and the rows rise 90 ms apart, from 80 ms. */
-.success > :is(.successHero, .rows) { animation: vault-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
-.success > .rows { --n: 1; }
+/* Source SuccessScreen `.entrance`: the card, the vault's rules and the rows rise 90 ms apart, from 80 ms. */
+.success > :is(.successHero, .purpose, .rows) { animation: vault-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
+.success > .purpose { --n: 1; }
+.success > .rows { --n: 2; }
 @keyframes vault-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
-@media (prefers-reduced-motion: reduce) { .successMark, .success > * { animation: none; } }
+/* A receipt never scrolls (owner, 10 Dec 2026): shorter phones tighten it (360 × 800, then a 667 px phone); shorter still,
+   the receipt is drawn a little smaller (useOnePage, never under 80%). */
+@media (max-height: 843px) {
+  .success { padding-top: 8px; padding-bottom: 8px; }
+  .successHero { padding: 12px 16px 14px; }
+  .successArt { width: 120px; height: 80px; margin-bottom: 4px; }
+  .successHero h1 { font-size: 24px; line-height: 30px; }
+  .successHero > p { font-size: 15px; line-height: 20px; }
+  .purpose { padding: 12px 16px; }
+  .purpose h2 { margin-bottom: 8px; }
+  .purpose ul { gap: 8px; }
+  .purpose li > span { width: 28px; height: 28px; }
+  .purpose li > span svg { width: 14px; height: 14px; }
+  .success .rows .row { min-height: 40px; padding: 10px 0; }
+}
+@media (max-height: 729px) {
+  .successArt { width: 96px; height: 64px; }
+  .successHero, .purpose { margin-bottom: 8px; }
+  .successHero h1 { font-size: 22px; line-height: 28px; }
+  .purpose li { font-size: 13px; line-height: 18px; }
+  .success .rows .row { min-height: 36px; padding: 8px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .successMark, .successMark::after, .successMark path, .success > * { animation: none; } .successMark::after { display: none; } .successMark path { stroke-dashoffset: 0; } }
 .missing { display: grid; min-height: 60vh; place-items: center; align-content: center; gap: 4px; padding: 24px 16px; text-align: center; }
 .missing h1 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; }
 .missing p { margin: 0 0 16px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }

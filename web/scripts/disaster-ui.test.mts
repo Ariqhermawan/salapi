@@ -48,15 +48,25 @@ test("v4 success receipt requires a verified Testnet hash and refreshes the pool
   assert.match(screen, /result\.ok && \/\^\[a-f0-9\]\{64\}\$\/i\.test\(result\.hash\)/);
   assert.match(screen, /const balance = await readVault\(\);\s*setDone\(\{ link: result\.link, hash: result\.hash, amountStroops: result\.amountStroops, amountUsd: result\.amountUsd, balance \}\);\s*setPhase\("done"\)/);
   assert.match(screen, /<VaultContributionReceipt hash=\{done\.hash\} link=\{done\.link\} amountStroops=\{done\.amountStroops\} amountUsd=\{done\.amountUsd\}/);
-  // The balance under the receipt is only the pool read after the write, never the one from before it.
-  assert.match(screen, /vaultBalanceStroops=\{done\.balance\}/);
-  // The receipt carries the heading on one card with the vault's piggy bank (owner decision, 9 Dec 2026), the rows and a share sheet.
+  // The balance under the receipt is the pool read after the write, never the one from before it; once that read has
+  // answered, a later Realtime read that is higher moves it (board J1, owner 13 Dec 2026), and the gift rolls in once.
+  assert.match(screen, /const receiptBalance = typeof done\.balance === "string" && livePool !== null && BigInt\(livePool\) > BigInt\(done\.balance\) \? livePool : done\.balance;/);
+  assert.match(screen, /vaultBalanceStroops=\{receiptBalance\} onDone=\{finish\} asset=\{done\.asset\} fresh \/>/);
+  // Board J1 (owner pick, 13 Dec 2026): one card thanks the giver over the Vault tab's moving piggy bank and holds the
+  // vault's balance on the landing's waves, rolling (MoneyFlow); a card says what the vault does; the rows and a share sheet.
+  assert.match(parts, /copy\("Thank you!"\)/);
   assert.match(parts, /You gave \{amount\} to the Disaster Vault/);
   assert.match(parts, /The vault now holds \{amount\}/);
-  assert.match(parts, /<img src="\/prototype-ui\/disaster-vault-funded-288\.webp" alt="" width=\{120\} height=\{80\} \/>/);
+  assert.match(parts, /<VaultPiggyScene funded \/>/);
+  assert.match(parts, /<VaultBalance copy=\{copy\}/);
+  assert.match(readFileSync(new URL("../components/vault/VaultBalance.tsx", import.meta.url), "utf8"), /<SilkDrift className=\{styles\.balanceWaves\} \/>/);
+  assert.match(parts, /<MoneyFlow value=\{formatUsdcList\(shown\)\} \/>/);
+  for (const rule of ["1% of every cause donation lands here once it is paid out.", "When a disaster hits, 20% of the vault goes to two aid groups there, half each.",
+    "Give again any time with Contribute, or donate straight to a disaster."]) assert.ok(parts.includes(`copy("${rule}")`), rule);
   assert.doesNotMatch(parts, /VaultGiftCard|doodle-coins\.png" alt="" \/>\s*<\/div>/, "no second poster and no doodle: the receipt fits one screen");
   assert.match(parts, /<VaultGiftShareSheet amount=\{amountLabel\}/);
-  for (const row of ["To", "Amount", "Network", "Status", "Receipt ID"]) assert.match(parts, new RegExp(`label=\\{copy\\("${row}"\\)\\}`));
+  for (const row of ["Amount", "Status", "Receipt ID"]) assert.match(parts, new RegExp(`label=\\{copy\\("${row}"\\)\\}`));
+  assert.match(parts, /\{copy\("Confirmed"\)\} · Stellar Testnet/, "status and network share one row");
   assert.match(parts, /formatStroops\(amountStroops\)/, "the receipt keeps the exact stroop amount");
 });
 

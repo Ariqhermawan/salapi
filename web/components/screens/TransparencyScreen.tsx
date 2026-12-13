@@ -495,14 +495,19 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     else setPhase("view");
   };
 
-  if (phase === "done" && done)
+  if (phase === "done" && done) {
+    // Board J1 (owner, 13 Dec 2026): once the read after the write has answered, the receipt follows the pool as the
+    // Realtime reads above move it (a read that started before the write never takes it below that answer).
+    const livePool = pool?.ok ? pool.status.balance : null;
+    const receiptBalance = typeof done.balance === "string" && livePool !== null && BigInt(livePool) > BigInt(done.balance) ? livePool : done.balance;
     return (
       <div className={parts.flowHost}>
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
         <VaultContributionReceipt hash={done.hash} link={done.link} amountStroops={done.amountStroops} amountUsd={done.amountUsd}
-          vaultBalanceStroops={done.balance} onDone={finish} asset={done.asset} />
+          vaultBalanceStroops={receiptBalance} onDone={finish} asset={done.asset} fresh />
       </div>
     );
+  }
   if (phase === "amount") {
     const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
       : usdc ? (usdcLine ? formatUsdcAvailable(usdcLine.availableUnits) : copy("Unavailable"))

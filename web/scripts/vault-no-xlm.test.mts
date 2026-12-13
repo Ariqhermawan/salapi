@@ -78,6 +78,12 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/components/ui/LoadingSkeleton": { SkeletonRows: () => null },
     "@/components/AccountAvatar": { default: () => null },
     "@/components/ui/MediaImg": { default: () => null },
+    // The vault's piggy bank draws nothing to test here; the balance panel is its words (its waves are WebGL), and
+    // the balance's figure is its plain text.
+    "@/components/vault/VaultPiggyScene": { default: () => null },
+    "@/components/vault/VaultBalance": { default: ({ figure, chip, sentence }: { figure: React.ReactNode; chip: string; sentence: string }) =>
+      React.createElement("div", null, React.createElement("span", null, figure), React.createElement("span", null, chip), React.createElement("span", null, sentence)) },
+    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
     ...extra,
   };
   return { reset: () => { cursor = 0; }, require(name: string) {
@@ -226,6 +232,30 @@ test("an XLM vault receipt for a USDC viewer: its dollars at its time, the vault
   const before = render({ dollarsOnly: false, prices: freshQuote() });
   assert.match(before, /You gave 5\.00 XLM to the Disaster Vault/);
   assert.match(before, /5\.0000000 XLM|5 XLM/);
+});
+
+// Board J1 (owner pick, 13 Dec 2026): the USDC receipt holds the vault balance live. useState cells, by call order:
+// 0 share URL, then useLiveBalance: 1 the balance last seen, 2 what came in since, 3 the opening roll.
+test("a USDC vault receipt: the balance opens less this gift and rolls up to it, then names what comes in later", () => {
+  const extra = { "@/components/ui/VaultGift": { VaultGiftShareSheet: () => null } };
+  const props = { hash: "b".repeat(64), link: "https://stellar.expert/explorer/testnet/tx/bbb", amountStroops: "10000000", amountUsd: "1",
+    vaultBalanceStroops: "4915200000", onDone() {}, asset: "USDC" };
+  const render = (options: Options, more: Record<string, unknown> = {}) =>
+    component<Record<string, unknown>>("../components/VaultParts.tsx", options, extra, "VaultContributionReceipt")({ ...props, ...more });
+  const flow = render({ dollarsOnly: false }, { fresh: true });
+  assert.match(flow, /Thank you!/);
+  assert.match(flow, /You gave \$1 to the Disaster Vault\./);
+  assert.match(flow, />\$490\.52</, "the flow receipt opens on the balance less this gift");
+  assert.match(flow, /The vault now holds \$491\.52/, "assistive tech reads the balance read after the write");
+  assert.match(flow, /\+\$1 from you/);
+  assert.match(render({ dollarsOnly: false }), />\$491\.52</, "a reopened receipt shows the balance as read");
+  const later = render({ dollarsOnly: false, seeds: { 2: { units: "50000000", count: 1 } } });
+  assert.match(later, /\+\$5 just now/);
+  assert.doesNotMatch(later, /from you/);
+  const reading = render({ dollarsOnly: false }, { vaultBalanceStroops: undefined, fresh: true });
+  assert.doesNotMatch(reading, /\$49[01]/, "while the pool is read again, no figure: never the balance from before");
+  assert.doesNotMatch(render({ dollarsOnly: false }, { vaultBalanceStroops: null }), /The vault now holds/, "a failed read drops the panel");
+  assert.doesNotMatch(flow, /XLM/);
 });
 
 test("the D3 settlement keeps the exact XLM a payout fixes for its configured signers only", () => {
