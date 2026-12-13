@@ -2,7 +2,7 @@
 // display layer only (lib/disaster-showcase.ts). It applies to exactly those causes while the chain still holds the
 // seeded title, in every language, and carries its own media, news and aid groups; files it names exist in /public.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACT, aidGroup, aidGroupShowcase, disasterShowcase, googleMapsUrl }
   from "../lib/disaster-showcase.ts";
@@ -36,6 +36,15 @@ test("an illustrated cause reads its illustration in every language, English too
   const row = localizeSeedCause({ routeId: "v3-6" }, { title: GUIUAN, location: "Guiuan", coverSrc: "/old.jpg" }, "en");
   assert.deepEqual(row, { title: DISASTER_SHOWCASES[0].text.en.title, location: "West Kalimantan, Indonesia",
     coverSrc: "/disasters/karhutla-kalbar-2026/photo-1.jpg" });
+});
+
+test("each news card donates straight to its disaster, in every language (owner, 13 Dec 2026)", () => {
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../components/vault/DisasterShowcase.tsx", import.meta.url), "utf8");
+  // "Disaster 1 · Forest fires" read as a label: the link now says what it does and opens that cause's donate step.
+  assert.match(screen, /donateHref=\{`\/donate\/\$\{causeKey\}-\$\{disaster\.id\}`\}/);
+  assert.match(card, /<Link className=\{styles\.more\} href=\{donateHref\}>\s*\{copy\("Donate straight to this disaster"\)\}/);
+  for (const locale of LOCALES.slice(1)) assert.notEqual(disasterVaultCopy(locale)("Donate straight to this disaster"), "Donate straight to this disaster");
 });
 
 test("the cause page shows the illustration's 8 photos and clip in place of the cause's own media", () => {

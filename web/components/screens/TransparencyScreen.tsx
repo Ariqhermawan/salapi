@@ -642,9 +642,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const causeHref = (disaster: FeaturedDisaster) => `/cause/${causeKey}-${disaster.id}`;
   const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.id} disaster={disaster} href={causeHref(disaster)}
     raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} showcase={showcases.get(disaster.id) ?? null} />;
-  const inTheNews = disasters.flatMap((disaster, index) => {
+  const inTheNews = disasters.flatMap(disaster => {
     const showcase = showcases.get(disaster.id);
-    return showcase ? [{ disaster, showcase, number: index + 1 }] : [];
+    return showcase ? [{ disaster, showcase }] : [];
   });
   const tabLabels: Record<VaultTab, string> = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
   const onContribute = contributeOffered && !archive ? () => {
@@ -686,8 +686,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           : inTheNews.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
               <IllustrationChip copy={copy} className={show.headChip} /></h2>
-            {inTheNews.map(({ disaster, showcase, number }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase} number={number}
-              href={causeHref(disaster)} copy={copy} locale={locale} />)}
+            {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase}
+              donateHref={`/donate/${causeKey}-${disaster.id}`} copy={copy} />)}
           </section>
           /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
           : featured ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">

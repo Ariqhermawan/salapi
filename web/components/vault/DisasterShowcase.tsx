@@ -55,9 +55,10 @@ export function ShowcaseVideo({ showcase, copy, className }: { showcase: Disaste
   </div>;
 }
 
-/** Board I1: one disaster on the Vault tab, told by its first news item. */
-export function ShowcaseNewsCard({ showcase, number, href, copy, locale }: {
-  showcase: DisasterShowcase; number: number; href: string; copy: Copy; locale: string;
+/** Board I1: one disaster on the Vault tab, told by its first news item, and a way to donate straight to it (owner, 13 Dec
+ *  2026: "Disaster 1 · Forest fires" read as a label; it now says what it does and opens the cause's donate step). */
+export function ShowcaseNewsCard({ showcase, donateHref, copy }: {
+  showcase: DisasterShowcase; donateHref: string; copy: Copy;
 }) {
   const news = showcase.news[0];
   return <article className={styles.newsCard}>
@@ -68,8 +69,8 @@ export function ShowcaseNewsCard({ showcase, number, href, copy, locale }: {
       <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
         <span>{news.headline}</span><RiArrowRightUpLine size={14} aria-hidden="true" />
       </a>
-      <Link className={styles.more} href={href}>
-        {copy("Disaster {n} · {name}").replace("{n}", String(number)).replace("{name}", showcase.text[showcaseLocale(locale)].short)}
+      <Link className={styles.more} href={donateHref}>
+        {copy("Donate straight to this disaster")}
         <RiArrowRightSLine size={16} aria-hidden="true" />
       </Link>
     </div>
