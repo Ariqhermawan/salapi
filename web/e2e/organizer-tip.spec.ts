@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { causeCopy } from "../lib/i18n/cause-v42";
 import { organizerTipCopy } from "../lib/i18n/organizer-tip";
 import type { Locale } from "../lib/i18n/config";
 
@@ -74,12 +75,21 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
 
 /** Text that does not fit its box (a clipped header, a label wider than its button). */
 const clipped = (page: Page) => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("h1, button, a"))
-  .filter(element => element.checkVisibility() && element.scrollWidth > element.clientWidth + 1 && !element.closest("[data-copy-row], article"))
+  // Text that runs past its box; an icon-only button (Review's i, its hit area drawn past it by ::after) has no text to clip.
+  .filter(element => element.checkVisibility() && !!element.textContent?.trim() && element.scrollWidth > element.clientWidth + 1 && !element.closest("[data-copy-row], article"))
   .map(element => element.textContent?.trim()));
 /** What the shell scrolls beyond the phone, in px (0 when the screen fits). */
-/** Thank you's entrance has finished, so what is measured and pictured is the settled screen. */
+/** Thank you's entrance has finished, so what is measured and pictured is the settled screen. The success mark repeats
+ *  (owner request, 13 Dec 2026), so its endless animations are not waited for. */
 const settled = (page: Page) => page.locator("[data-tip-screen=\"done\"]").evaluate(element =>
-  Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => undefined))));
+  Promise.all(element.getAnimations({ subtree: true }).filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .map(animation => animation.finished.catch(() => undefined))));
+/** Review is one page (owner rule): px between its last line and the top of the pinned Confirm bar. */
+const roomAboveBar = (page: Page) => page.getByTestId("tip-review").evaluate(review => {
+  const bar = document.querySelector("[data-wallet-cta]")!.getBoundingClientRect().top;
+  const last = Math.max(...Array.from(review.children).map(child => child.getBoundingClientRect().bottom));
+  return Math.round(bar - last);
+});
 const extraScroll = (page: Page) => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight);
 
 async function openTip(page: Page, options: Parameters<typeof fixture>[1] = {}) {
@@ -114,18 +124,24 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   const review = page.getByTestId("tip-review");
   await expect(review).toBeVisible();
   await expect(page.locator(".sl-tabbar")).toHaveCount(0);
-  // From you with your photo and the You chip; To the organizer with theirs.
-  await expect(review.locator("[data-account-avatar]")).toHaveCount(2);
-  await expect(review).toContainText("@reader You");
-  await expect(review).toContainText(`@${handle}`);
+  // Donate's Review split (owner check, 13 Dec 2026): From your Salapi balance; To the organizer, with their photo, who
+  // gets an XLM tip whole; no Disaster Vault row and a free platform fee; the XLM sent in the line under them.
+  await expect(review.locator("[data-account-avatar]")).toHaveCount(1);
+  await expect(review).toContainText("Salapi balance");
+  await expect(review.locator('[data-tip-row="organizer"]')).toContainText(`@${handle}`);
+  await expect(review.locator('[data-tip-row="organizer"]')).toContainText("100%");
   await expect(review.locator(`img[src*="/api/public/account-photo/${organizer}"]`)).toHaveCount(1);
-  await expect(review).toContainText("20.0000000 XLM");
+  await expect(review.locator('[data-tip-row="vault"]')).toHaveCount(0);
+  await expect(review.locator('[data-tip-row="platform"]')).toContainText("Free");
+  await expect(review).toContainText("You send 20.0000000 XLM on Stellar Testnet.");
+  expect(await extraScroll(page)).toBe(0);
+  expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
   // "Tip anonymously" starts unticked, so the tipper is named (owner decision, 7 Dec 2026).
   expect(calls.prepare).toEqual([[handle, "200000000", organizer, true]]);
   await expect(review.getByRole("checkbox", { name: "Tip anonymously" })).not.toBeChecked();
   await page.screenshot({ path: testInfo.outputPath("tip-review-393.png") });
-  // Back out of the review (Escape, as the sheet's backdrop): the saved review is cancelled and the amount kept.
-  await page.keyboard.press("Escape");
+  // Back out of the review (its header's Back): the saved review is cancelled and the amount kept.
+  await review.getByRole("button", { name: "Back", exact: true }).click();
   await expect(review).toHaveCount(0);
   await expect.poll(() => calls.cancel).toBe(1);
   await expect(field).toHaveValue("5");
@@ -138,7 +154,7 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await review.getByRole("checkbox").click();
   await expect.poll(() => calls.prepare.at(-1)).toEqual([handle, "200000000", organizer, true]);
   await expect(review.getByRole("checkbox")).not.toBeChecked();
-  await review.getByRole("button", { name: "Confirm tip", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm tip", exact: true }).click();
   // Owner pick (POV 7 board G4, 13 Dec 2026): the donation's Thank you, worded for a tip, thanks the tipper by name.
   const thanks = main.getByTestId("tip-thanks");
   await expect(thanks.getByRole("heading", { level: 2 })).toHaveText("Thank you, @reader");
@@ -183,7 +199,13 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
     expect(await clipped(page)).toEqual([]);
     expect(await extraScroll(page)).toBe(0);
     await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
-    await page.getByTestId("tip-review").getByRole("button", { name: c("Confirm tip"), exact: true }).click();
+    await expect(page.getByTestId("tip-review")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await clipped(page)).toEqual([]);
+    expect(await extraScroll(page)).toBe(0);
+    expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
+    await page.screenshot({ path: testInfo.outputPath(`tip-review-dark-${locale}.png`) });
+    await page.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
     await expect(page.getByRole("button", { name: c("Done"), exact: true })).toBeVisible();
     await settled(page);
     expect(await clipped(page)).toEqual([]);
@@ -203,24 +225,62 @@ for (const locale of ["en", "id"] as const) {
     const review = page.getByTestId("tip-review");
     await expect(review).toBeVisible();
     expect(calls.prepare.at(-1)).toEqual([handle, { asset: "USDC", usd: "5.00" }, organizer, true]);
-    for (const [label, amount, share] of [[c("Organizer"), "$4.90", "98%"], [c("Disaster Vault"), "$0.05", "1%"], [c("Salapi fee"), "$0.05", "1%"]]) {
-      const row = review.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
-      await expect(row).toContainText(amount); await expect(row).toContainText(share);
+    for (const [row, amount, share] of [["organizer", "$4.90", "98%"], ["vault", "$0.05", "1%"], ["platform", "$0.05", "1%"]]) {
+      await expect(review.locator(`[data-tip-row="${row}"]`)).toContainText(amount);
+      await expect(review.locator(`[data-tip-row="${row}"]`)).toContainText(share);
     }
-    expect(await clipped(page)).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-${locale}.png`) });
-    await review.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
+    await expect(review).toContainText(causeCopy(locale)("You send {usdc} USDC on Stellar Testnet.", { usdc: "5.00" }));
+    // The vault's i opens Donate's Disaster Vault sheet, with this tip's part and no cause escrow line.
+    await review.locator('[data-tip-row="vault"] button').click();
+    const sheet = page.getByRole("dialog", { name: c("Disaster Vault") });
+    await expect(sheet).toContainText(c("From this tip"));
+    await expect(sheet).toContainText("$0.05");
+    await expect(sheet).not.toContainText(causeCopy(locale)("It stays in this cause's escrow, and can be refunded, until a payout stage is released."));
+    await sheet.getByRole("button", { name: causeCopy(locale)("Got it"), exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    // One page on an iPhone 15, a 375 x 812 phone and Android Chrome's 360 x 640 (owner rule: one-page screens never scroll).
+    for (const size of [{ width: 393, height: 852 }, { width: 375, height: 812 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => extraScroll(page), { message: `${size.width}x${size.height}` }).toBe(0);
+      expect(await roomAboveBar(page), `${size.width}x${size.height}`).toBeGreaterThanOrEqual(8);
+      expect(await clipped(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-${locale}-${size.width}x${size.height}.png`) });
+    }
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
     const thanks = main.getByTestId("tip-thanks");
     await expect(thanks).toContainText(c("Organizer · 98%"));
     await expect(thanks).toContainText(c("Gets {amount}", { amount: "$4.90" }));
     await expect(thanks).toContainText(c("Disaster Vault"));
     await expect(thanks).toContainText(c("Gets 1% of this tip"));
     await expect(thanks).not.toContainText(c("Organizer · 100%"));
+    // The green check keeps playing (owner request, 13 Dec 2026): its draw, rings and burst repeat without end.
+    expect(await thanks.locator("[aria-hidden=true]").first().evaluate(badge => badge.getAnimations({ subtree: true })
+      .filter(animation => animation.effect?.getComputedTiming().iterations === Infinity).length)).toBeGreaterThanOrEqual(3);
     expect(calls.confirm).toEqual([[intentId, "USDC", organizer, true]]);
     await settled(page);
     expect(await clipped(page)).toEqual([]);
     expect(await extraScroll(page)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath(`tip-usdc-thanks-${locale}.png`) });
     expect(calls.unexpected).toEqual([]);
+  });
+}
+
+for (const locale of ["tl", "vi"] as const) {
+  test(`a USDC tip's Review without a username still fits 360x640 in ${locale}`, async ({ page }, testInfo) => {
+    // The longest Review: no @username, so the anonymous card adds "Claim a username to show it." (Tagalog and
+    // Vietnamese run longest), on Android Chrome's 360 x 640 (owner rule: one-page screens never scroll).
+    const { main, c } = await openTip(page, { usdc: true, locale, mine: null });
+    await main.locator("#tip-amount").fill("5");
+    await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+    const review = page.getByTestId("tip-review");
+    await expect(review.getByRole("link", { name: c("Claim a username to show it."), exact: true })).toBeVisible();
+    await expect(review.getByRole("checkbox")).toBeDisabled();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => extraScroll(page)).toBe(0);
+    expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
+    expect(await clipped(page)).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-anonymous-${locale}-360x640.png`) });
   });
 }

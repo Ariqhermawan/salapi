@@ -329,7 +329,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
 
   // Owner decisions (9-10 Dec 2026): every receipt fits one screen with its pinned bar and opens on the same blue card
   // (mockups R3 and A, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
-  // popping in, drawing itself and sending out two rings, once; then the amount, with a USDC chip when it moved USDC
+  // popping in, drawing itself and sending out two rings (the draw and rings again every 2.8 s, 13 Dec 2026); then the amount, with a USDC chip when it moved USDC
   // ("$" is one USDC), and one "Confirmed · date" pill. The other side is named once, in its From or To card.
   return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}
     {...playedMs !== null ? { "data-drawn": "", style: { "--drawn": `${-playedMs}ms` } as CSSProperties } : {}}>

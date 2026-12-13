@@ -48,7 +48,7 @@
 /* Kept to one screen down to 360 × 800: Review's rows a little lower, its group labels and the gaps a little tighter. */
 .line.line { min-height: 52px; padding: 6px 0; }
 /* Every receipt opens on a blue card (owner's mockups R3, 9 Dec 2026, and A, 10 Dec 2026) drawn on Home's balance card (its waves, its Testnet pill
-   and Stellar mark, 10 Dec 2026): the check pops in, draws itself and sends out two rings, once; then the amount, its
+   and Stellar mark, 10 Dec 2026): the check pops in, draws itself and sends out two rings, the draw and rings again every 2.8 s; then the amount, its
    USDC chip and one "Confirmed · date" pill. Its From and To are two cards with an arrow between. */
 .hero { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; padding: 14px 16px 16px; overflow: hidden; border-radius: 24px; color: #fff; text-align: center; background: url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%, #ffffff29, transparent 62%), linear-gradient(180deg, #2547d0, #4d82ff); box-shadow: 0 10px 24px -12px rgb(37 71 208 / .55); }
 .heroTop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; width: 100%; }
@@ -58,10 +58,13 @@
 .assetChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px; border: 1px solid #ffffff56; border-radius: 999px; background: #ffffff19; font-size: 14px; line-height: 20px; font-weight: 500; }
 .badge { position: relative; flex: none; width: 44px; height: 44px; }
 .badge > span { position: absolute; inset: 0; border-radius: 999px; }
-.ring { border: 2px solid #fff; opacity: 0; animation: ring 900ms cubic-bezier(.2,0,0,1) 300ms both; }
+.ring { border: 2px solid #fff; opacity: 0; animation: ring 2800ms cubic-bezier(.2,0,0,1) 300ms infinite both; }
 .ring + .ring { animation-delay: 620ms; }
 .badgeCheck { display: grid; place-items: center; background: #fff; color: #12a150; box-shadow: 0 10px 20px -10px rgb(18 161 80 / .7); animation: badgePop 420ms cubic-bezier(.2,0,0,1) 60ms both; }
-.badgeCheck .drawCheck { animation-delay: 260ms; animation-duration: 380ms; }
+/* After its pop the check draws again and the rings spread every 2.8 s (owner request, 13 Dec 2026: every success mark
+   repeats). */
+.badgeCheck .drawCheck { animation: trace-loop 2800ms ease-out 260ms infinite both; }
+@keyframes trace-loop { 0% { stroke-dashoffset:1; } 14%, 100% { stroke-dashoffset:0; } }
 /* The server's draw of a receipt first drawn from its Activity row: the check carries on (--drawn is minus the time
    already played), never starts again. */
 .screen[data-drawn] .ring { animation-delay: calc(300ms + var(--drawn)); }
@@ -72,7 +75,7 @@
 .status::before { content: ''; width: 6px; height: 6px; border-radius: 999px; background: #3ddc84; }
 .status > span, .status time { font-weight: 400; color: rgb(255 255 255 / .8); }
 @keyframes badgePop { 0% { opacity: 0; scale: .6; } 60% { opacity: 1; scale: 1.08; } 100% { opacity: 1; scale: 1; } }
-@keyframes ring { 0% { opacity: 0; scale: 1; } 12% { opacity: .5; } 100% { opacity: 0; scale: 1.9; } }
+@keyframes ring { 0% { opacity: 0; scale: 1; } 4% { opacity: .5; } 32%, 100% { opacity: 0; scale: 1.9; } }
 .route { margin-bottom: 8px; }
 .side.side { font-size: 12px; line-height: 16px; }
 /* The arrow sits in the gap between From and To, under the avatar's centre (card border, padding, half the 40px avatar), and
