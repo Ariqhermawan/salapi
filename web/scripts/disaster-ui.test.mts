@@ -6,6 +6,7 @@ import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
 const vaultCss = readFileSync(new URL("../components/screens/VaultScreen.module.css", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
+const pending = readFileSync(new URL("../components/vault/VaultPoolPending.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
 const parts = readFileSync(new URL("../components/VaultParts.tsx", import.meta.url), "utf8");
 const partsCss = readFileSync(new URL("../components/VaultParts.module.css", import.meta.url), "utf8");
@@ -24,10 +25,12 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
-  // Board H1 (13 Dec 2026): three short rules under the pool, no info sheet.
-  assert.match(controls, /1% of every cause donation lands here once it is paid out\./);
-  assert.match(controls, /Give to the vault with Contribute, or donate straight to a disaster below\./);
-  assert.match(controls, /When a disaster hits, 20% of the vault goes to two aid groups there, half each\./);
+  // Board H1 (13 Dec 2026): three short rules under the pool, no info sheet; the loaded card and the one waiting for the
+  // pool (also the route's loading frame) share them.
+  assert.match(pending, /1% of every cause donation lands here once it is paid out\./);
+  assert.match(pending, /Give to the vault with Contribute, or donate straight to a disaster below\./);
+  assert.match(pending, /When a disaster hits, 20% of the vault goes to two aid groups there, half each\./);
+  assert.match(controls, /<VaultFacts copy=\{copy\} \/>/);
   assert.doesNotMatch(controls, /VaultSheet|infoOpen|RiInformationFill/);
   assert.match(controls, /Create an urgent cause/);
   assert.match(controls, /Direct gifts and 1% Cause v2 fees/);
@@ -189,7 +192,10 @@ test("Disaster Vault never presents preview balances, events, NGO assignments, o
   }
   // The payout card rounds to two decimals; the guardian review states where the odd stroop goes, exactly.
   assert.match(readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8"), /Any odd stroop goes to the second wallet\./);
-  assert.match(controls, /disabled=\{!pool\?\.ok \|\| !onContribute\}/);
+  // Until the pool is read and verified, Contribute is drawn disabled (VaultPoolPending), in the page and its loading frame.
+  assert.match(controls, /if \(\(!pool \|\| !pool\.ok\) && tab !== "vault"\) \{[\s\S]*?<VaultPoolPending copy=\{copy\} failed=\{!loading\} \/>/);
+  assert.match(pending, /\$\{vault\.bankButton\}`\} disabled>\{copy\("Contribute"\)\}/);
+  assert.match(readFileSync(new URL("../components/route-loading/VaultLoading.tsx", import.meta.url), "utf8"), /<VaultPoolPending copy=\{copy\} \/>/);
 });
 
 test("guardian partner setup keeps a stable disclosure and wallet input IDs", () => {

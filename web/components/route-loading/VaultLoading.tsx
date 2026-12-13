@@ -1,24 +1,29 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { useT } from "@/components/I18nProvider";
 import { Ico } from "@/components/ui/kit";
 import { ScreenHeaderBar, vaultPartStyles as parts } from "@/components/VaultParts";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { VAULT_TABS, vaultTabFromParams } from "@/lib/vault-flow";
+import VaultPoolPending from "@/components/vault/VaultPoolPending";
 import screens from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
 import styles from "./RouteLoading.module.css";
 
-/** The Disaster Vault while the server picks the viewer's vault: its header (Back works), the Vault/Activity switch
- *  and the pool card shimmer. `/vault/contribute` draws Contribute's header and amount card instead, and the earlier
- *  vault (`/vault/legacy-v4`) its own title. The other pages this boundary wraps (the D3 archive, a contribution's
- *  receipt) are other screens, so they get no frame here. */
+/** The Disaster Vault while the server picks the viewer's vault: its header (Back works), its four tabs and, on the
+ *  Vault tab, the pool card as the page itself first draws it (VaultPoolPending), so the page lands without a jump.
+ *  `/vault/contribute` draws Contribute's header and amount card instead, and the earlier vault (`/vault/legacy-v4`)
+ *  its own title. The other pages this boundary wraps (the D3 archive, a contribution's receipt) are other screens, so
+ *  they get no frame here. */
 export default function VaultLoading() {
   const { t, locale } = useT();
   const copy = disasterVaultCopy(locale);
   const pathname = usePathname();
+  const view = vaultTabFromParams(useSearchParams());
+  const tabLabels = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
   const goBack = useGoBack(pathname === "/vault/contribute" ? "/vault" : "/");
   const status = <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>;
   if (pathname === "/vault/contribute") return <div className={parts.flow} data-testid="vault-loading">
@@ -38,7 +43,10 @@ export default function VaultLoading() {
       <span className={screens.headerSpacer} aria-hidden="true" />
     </div>
     {status}
-    <div className={vault.segmented} aria-hidden="true"><SkeletonLine height={28} /><SkeletonLine height={28} /></div>
-    <span className={`${styles.block} sl-skel`} style={{ height: 320 }} aria-hidden="true" />
+    <div className={`${vault.segmented} ${vault.fourTabs}`} aria-hidden="true">
+      {VAULT_TABS.map(tab => <button key={tab} type="button" tabIndex={-1} aria-pressed={view === tab}>{tabLabels[tab]}</button>)}
+    </div>
+    {view === "vault" ? <div className={`${screens.panel} ${screens.activityPanel}`}><VaultPoolPending copy={copy} /></div>
+      : <span className={`${styles.block} sl-skel`} style={{ height: 320 }} aria-hidden="true" />}
   </div>;
 }

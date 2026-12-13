@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { RiAddLine, RiArrowDownSLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiTeamLine, RiUser3Line } from "@remixicon/react";
+import { RiArrowDownSLine, RiArrowRightSLine, RiCheckLine, RiHandHeartLine, RiUser3Line } from "@remixicon/react";
 import {
   disasterV4Approve,
   type disasterV4Events,
@@ -30,6 +30,7 @@ import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } f
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
+import VaultPoolPending, { VaultFacts } from "@/components/vault/VaultPoolPending";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -141,6 +142,9 @@ export default function DisasterControls({
     event.amount ? [{ key: event.id, stroops: event.amount, at: event.time }] : []) : [], dollarsOnly);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
+  // Last of this screen's states (tests seed the others by order). Opened before the pool was read (no kept copy): the piggy and the figure come into focus where the placeholder stood
+  // (.sl-arrive) instead of popping in. A kept pool is there from the first paint and stays still.
+  const [arrive] = useState(() => pool ? "" : " sl-arrive");
   const contractId = pool?.ok ? pool.contractId : null;
   // Proposals wait for the pool (guardian controls need it); the feed does not, so on a feed view the pool's arrival
   // never restarts this read.
@@ -230,11 +234,6 @@ export default function DisasterControls({
           : t(count === 1 ? "1 gift in the last {days} days" : "{n} gifts in the last {days} days", { n: count, days: feed.windowDays });
   // Row H (owner, 12 Dec 2026): three short rules under the pool. Each is a contract rule; the third says what a
   // payout does, not that one has happened (none has reached an aid group yet, and Progress says so).
-  const facts = <ul className={vault.facts}>
-    <li><RiHandHeartLine size={16} aria-hidden="true" /><span>{copy("1% of every cause donation lands here once it is paid out.")}</span></li>
-    <li><RiAddLine size={16} aria-hidden="true" /><span>{copy("Give to the vault with Contribute, or donate straight to a disaster below.")}</span></li>
-    <li><RiTeamLine size={16} aria-hidden="true" /><span>{copy("When a disaster hits, 20% of the vault goes to two aid groups there, half each.")}</span></li>
-  </ul>;
   const activitySummary = (art: ReactNode) => <div className={vault.activitySummary}>
     {art}
     <span><strong>{giftLine}</strong><small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
@@ -253,25 +252,7 @@ export default function DisasterControls({
       <div className={`${styles.panel} ${styles.activityPanel}`}>
         {tab === "balance" && <>
           <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
-          <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance" aria-busy={loading || undefined}>
-            <div className={vault.bankTop}>
-              {/* The empty piggy means a verified zero balance (source Vault44), so a pool not read yet, or not
-                  readable, never draws it: the same space waits, plain. */}
-              <div className={styles.vaultScene} aria-hidden="true"><span className={`${styles.vaultScenePending} sl-skel`} /></div>
-              <div className={styles.vaultSummary}>
-                <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
-                {loading ? <>
-                  <span className={vault.loadingLine} aria-hidden="true" />
-                  <p className={`${styles.vaultNativeValue} ${vault.bankSub}`} role="status"><span className="sr-only">{copy("Reading the configured v4 Testnet pool…")}</span><span className="sl-skel" style={{ display: "inline-block", width: 96, height: 12, borderRadius: 6, verticalAlign: "middle" }} aria-hidden="true" /></p>
-                </> : <>
-                  <p className={`${styles.vaultMarketValue} ${vault.bankAmount}`}>—</p>
-                  <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Testnet balance unavailable")}</p>
-                </>}
-                <button type="button" className={`${parts.button} ${parts.primary} ${vault.bankButton}`} disabled={!pool?.ok || !onContribute} onClick={onContribute}>{copy("Contribute")}</button>
-              </div>
-            </div>
-            {facts}
-          </section>
+          <VaultPoolPending copy={copy} failed={!loading} />
         </>}
         {tab === "progress" && moneySent(<li>{loading ? <SkeletonRows label={copy("Loading activity…")} rows={1} />
           : <p className={styles.activityEmpty}>{copy("Payout history is unavailable until the Testnet pool is verified.")}</p>}</li>)}
@@ -395,11 +376,11 @@ export default function DisasterControls({
         <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} />
         <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance">
           <div className={vault.bankTop}>
-            <VaultPiggyScene funded={funded} />
+            <VaultPiggyScene funded={funded} className={arrive} />
             <div className={styles.vaultSummary}>
               {/* Board H1: no info button; the three rules under the card and Progress's "How the vault pays out" say it. */}
               <p className={vault.poolCaption}>{copy("Shared pool balance")}</p>
-              <p className={marketEstimate || usdc ? `${styles.vaultMarketValue} ${vault.bankAmount}` : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`} aria-live="polite">
+              <p className={(marketEstimate || usdc ? `${styles.vaultMarketValue} ${vault.bankAmount}` : `${styles.vaultMarketValue} ${styles.vaultMarketUnavailable}`) + arrive} aria-live="polite">
                 {/* A re-read that moves the pool rolls the figure (MoneyFlow, source Vault44 `<Money id="vault">`); the first value,
                     kept or read, is drawn still, and so is a currency switch (key). */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -408,9 +389,9 @@ export default function DisasterControls({
               </p>
               {/* Pool summary, so the source's rounded XLM applies. The guardian
                   controls, proposals and activity rows stay exact. The USDC pool is exact dollars above. */}
-              {usdc ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Testnet USDC")}</p>
-                : dollarsOnly ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{copy("Earlier Testnet vault")}</p>
-                : <p className={`${styles.vaultNativeValue} ${vault.bankSub}`}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
+              {usdc ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{copy("Testnet USDC")}</p>
+                : dollarsOnly ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{copy("Earlier Testnet vault")}</p>
+                : <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
               <button type="button" className={`${parts.button} ${funded ? parts.primary : parts.secondary} ${vault.bankButton}`} disabled={!onContribute} onClick={onContribute}>{copy("Contribute")}</button>
             </div>
           </div>
@@ -419,7 +400,7 @@ export default function DisasterControls({
             <p>{copy("Nothing can be released from it today. If people need help now, start an urgent cause and donors can give to it directly.")}</p>
             <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
           </div>}
-          {facts}
+          <VaultFacts copy={copy} />
         </section>
       </>}
 
