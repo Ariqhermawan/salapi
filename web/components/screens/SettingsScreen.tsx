@@ -45,6 +45,8 @@ import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { YourGiving, YouProfileExtras, shareProfile, youCopyFor } from "@/components/YouProfile";
+import { YouTabs } from "@/components/YouTabs";
+import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
 
@@ -54,6 +56,20 @@ const SIGNED_OUT_NOTICE = "salapi.signed-out";
 const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: "sampleuser", x: "sampleuser" }, showGiving: false, followers: 12, following: 8,
   gifts: [{ route: "v3-1", asset: "USDC", units: "745000000", at: "2026-09-20T03:00:00.000Z" }, { route: "v3-2", asset: "USDC", units: "120000000", at: new Date().toISOString() }],
   tips: [{ asset: "USDC", units: "30000000", at: "2026-12-01T03:00:00.000Z" }] };
+const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
+/** Local preview only, like PREVIEW_PROFILE: sample causes and News so the tabs can be seen. */
+const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
+  causes: [
+    { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" } },
+    { route: "v3-2", title: "Free clinic day for elders in Bohol", coverSrc: PREVIEW_IMG("bohol-clinic-day"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
+  ],
+  news: [
+    { id: "update:preview-1", kind: "update", at: "2026-12-13T23:00:00.000Z", cause: { version: "v3", id: "1", title: "Reading shelves for a barangay library", asset: "USDC" },
+      title: "All four shelves are up", body: "Thank you. 31 donors filled all four shelves. Photos of the opening are below.",
+      media: [{ url: PREVIEW_IMG("barangay-library"), type: "image" }, { url: PREVIEW_IMG("bohol-reading-shelves"), type: "image" }, { url: PREVIEW_IMG("bohol-health-screening"), type: "image" }, { url: PREVIEW_IMG("bohol-clinic-day"), type: "image" }] },
+    { id: "release:preview", kind: "release", at: "2026-12-12T11:30:00.000Z", cause: { version: "v3", id: "1", title: "Reading shelves for a barangay library", asset: "USDC" },
+      stage: 1, amountUnits: "2000000000", transactionHash: "a".repeat(64) },
+  ] };
 const YOU_NOTICE = "salapi.you-notice";
 
 function SettingRow({
@@ -173,6 +189,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
   const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
   const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
+  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading.
+  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : null);
 
   useEffect(() => {
     let active = true;
@@ -201,7 +219,10 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
       // arrives on its own, so the @username does not wait for the wallet or the counts.
-      const overview = youOverview();
+      const overview = youOverview({ tabs: profileView });
+      if (profileView) overview.then(read => read.tabs).then(value => {
+        if (active && !signOutInFlight.current) setYouTabs(value ?? { ok: false });
+      }).catch(() => { if (active && !signOutInFlight.current) setYouTabs({ ok: false }); });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
@@ -273,7 +294,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       void loadAccountEmail();
     }
     return () => { active = false; };
-  }, [configured]);
+  }, [configured, profileView]);
 
   // The page reloads after sign-out to drop private client state; the toast says it once it is back.
   // Send feedback hands its thanks over the same way when it closes back to You.
@@ -433,6 +454,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       {profileView && accountRows ? <YourGiving ownerId={youProfile?.ownerId ?? null} summary={giving}
         failed={youProfileRead === "failed" || (youProfileRead === "ready" && !giving)} showGiving={youProfile?.showGiving ?? false}
         onShowGiving={on => setYouProfile(value => value && { ...value, showGiving: on })} locale={locale} c={yc} toast={showToast} /> : null}
+      {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} locale={locale} c={yc} /> : null}
 
       {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}

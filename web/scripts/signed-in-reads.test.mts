@@ -76,7 +76,7 @@ test("You reads everything in ONE Server Action, every part started at once, eac
   const parts = { handle: deferred<unknown>(), wallet: deferred<unknown>(), owner: deferred<string | null>(), saved: deferred<unknown>(),
     v1: deferred<unknown>(), v2: deferred<unknown>(), v3: deferred<unknown>(), profile: deferred<unknown>() };
   const call = (name: keyof typeof parts) => { started.push(name); return parts[name].promise; };
-  const exports = {} as { youOverview(): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown> }> };
+  const exports = {} as { youOverview(options?: unknown): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown>; tabs: Promise<unknown> }> };
   runInNewContext(compile("../app/you-read-actions.ts"), { exports, Promise, require(name: string) {
     if (name === "./actions") return { walletState: () => call("wallet") };
     if (name === "./account-actions") return { settingsHandle: () => call("handle") };
@@ -85,6 +85,8 @@ test("You reads everything in ONE Server Action, every part started at once, eac
     if (name === "./cause-v2-actions") return { causeV2ReadOwnedCauses: (_: string, key = "v2") => call(key === "v3" ? "v3" : "v2") };
     if (name === "@/lib/server/userWallet") return { currentUserId: () => call("owner") };
     if (name === "@/lib/server/youProfile") return { readYouProfile: () => call("profile") };
+    if (name === "@/lib/server/youCauses") return { readYouCauses: () => { started.push("causes"); return Promise.resolve({ ok: false }); } };
+    if (name === "@/lib/you-causes") return { YOU_TAB_CAUSES: 12, supportedCauses: () => [], youCauseRoutes: (value: unknown) => value };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
   const overview = await exports.youOverview();
@@ -104,13 +106,16 @@ test("You reads everything in ONE Server Action, every part started at once, eac
   // The profile part (socials, follows, giving) arrives on its own too; a guest gets null.
   parts.profile.resolve(null);
   assert.equal(await overview.profile, null);
+  // News, Supported and Saved are asked only by You's profile view, so Settings and the panel never read them.
+  assert.equal(await overview.tabs, null);
+  assert.ok(!started.includes("causes"));
 });
 
 test("You's screen calls only that one Server Action, and shows counts only for the account the photo read verified", () => {
   const settings = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
   assert.match(settings, /import \{ youOverview, type YouCounts \} from "@\/app\/you-read-actions";/);
   assert.doesNotMatch(settings, /from "@\/app\/(actions|account-actions|cause-saved-actions|cause-v1-actions|cause-v2-actions)"/);
-  assert.equal(settings.match(/youOverview\(\)/g)?.length, 1);
+  assert.equal(settings.match(/youOverview\(/g)?.length, 1);
   const counts = {} as { useAccountCounts(owner: string | null, counts: unknown): unknown };
   runInNewContext(compile("../components/screens/useAccountCounts.ts"), { exports: counts, require: () => ({}) });
   assert.deepEqual(plain(counts.useAccountCounts(ownerA, { ownerId: ownerA, causes: 3, saved: 2 })), { causes: 3, saved: 2 });

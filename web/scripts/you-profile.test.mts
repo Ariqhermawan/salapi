@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
+import { newsTime, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
 
 const USDC = "CUSDC", XLM = "CXLM";
 const routeOf = (contract: string) => contract === USDC ? { asset: "USDC" as const, key: "v3" as const }
@@ -39,7 +40,7 @@ test("totals: USDC and XLM apart, this month in the reader's month, causes count
 });
 
 test("every You profile phrase is translated (only proper names stay English)", () => {
-  const shared = new Set(["Stellar Testnet", "Followers", "Public view"]);
+  const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout"]);
   for (const [phrase, row] of Object.entries(YOU_COPY)) {
     assert.equal(row.length, 3, phrase);
     row.forEach((text, index) => {
@@ -74,4 +75,43 @@ test("public giving is off unless the owner turned it on, and the switch asks be
   assert.match(server, /showGiving: user\.app_metadata\?\.salapi_show_giving === true/);
   assert.match(server, /if \(!user \|\| user\.id !== expectedOwner/, "only the signed-in owner can change it");
   assert.match(ui, /onClick=\{\(\) => showGiving \? void save\(false\) : setAsking\(true\)\}/, "on asks first (Y3); off does not");
+});
+
+test("Supported: one row per cause, newest gift first, dated by its first gift", () => {
+  const gift = (route: string, at: string) => ({ route, asset: "USDC" as const, units: "10000000", at });
+  assert.deepEqual(supportedCauses([gift("v3-1", "2026-09-01T00:00:00.000Z"), gift("v3-2", "2026-10-01T00:00:00.000Z"),
+    gift("v3-1", "2026-12-01T00:00:00.000Z")]), [{ route: "v3-1", firstAt: "2026-09-01T00:00:00.000Z" }, { route: "v3-2", firstAt: "2026-10-01T00:00:00.000Z" }]);
+});
+
+test("the tabs read only checked routes, at most 12 of each list", () => {
+  assert.deepEqual(youCauseRoutes({ supported: ["v3-1", "v2-9"], saved: ["12", "v3-4"] }), { supported: ["v3-1", "v2-9"], saved: ["12", "v3-4"] });
+  for (const bad of [null, [], { supported: ["12"], saved: [] }, { supported: ["v1-3"], saved: [] }, { supported: ["v3-1", "v3-1"], saved: [] },
+    { supported: [], saved: ["v3-0"] }, { supported: Array.from({ length: 13 }, (_, i) => `v3-${i + 1}`), saved: [] }, { supported: [], saved: ["v3-1;"] }])
+    assert.equal(youCauseRoutes(bad), null, JSON.stringify(bad));
+});
+
+test("a news card names the exact local day and clock, then how long ago while fresh", () => {
+  const now = Date.parse("2026-12-14T10:00:00.000Z"), zone = "Asia/Jakarta"; // 17:00 WIB
+  assert.equal(newsTime("2026-12-14T08:00:00.000Z", now, "en", zone), "Today, 15:00 · 2 hours ago");
+  assert.equal(newsTime("2026-12-14T09:58:00.000Z", now, "en", zone), "Today, 16:58 · 2 minutes ago");
+  assert.equal(newsTime("2026-12-13T12:40:00.000Z", now, "en", zone), "Yesterday, 19:40");
+  assert.equal(newsTime("2026-12-11T09:05:00.000Z", now, "en", zone), "11 Dec, 16:05 · 3 days ago");
+  assert.equal(newsTime("2026-11-02T01:00:00.000Z", now, "en", zone), "2 Nov, 08:00");
+  assert.match(newsTime("2026-12-14T08:00:00.000Z", now, "id", zone), /^Hari ini, 15\.00 · 2 jam yang lalu$/);
+  assert.equal(newsTime("soon", now, "en", zone), "");
+});
+
+test("News is read only for You's profile view, from the causes the account gave to", () => {
+  const actions = readFileSync(new URL("../app/you-read-actions.ts", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
+  assert.match(actions, /tabs: wantTabs \? youTabs\(profile, savedList\)/);
+  assert.match(actions, /supportedCauses\(read\.gifts\)\.slice\(0, YOU_TAB_CAUSES\)/);
+  assert.match(screen, /youOverview\(\{ tabs: profileView \}\)/);
+  assert.match(screen, /profileView && signedIn \? <YouTabs/);
+});
+
+test("the earlier XLM line names the unit once (formatXlmList already writes it)", () => {
+  const ui = readFileSync(new URL("../components/YouProfile.tsx", import.meta.url), "utf8");
+  assert.match(ui, /c\("Plus \{amount\} from earlier causes", \{ amount: formatXlmList\(xlm\) \}\)/);
+  for (const text of YOU_COPY["Plus {amount} from earlier causes"]) assert.doesNotMatch(text, /XLM/);
 });

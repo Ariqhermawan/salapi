@@ -1,0 +1,65 @@
+/**
+ * You's News, Supported and Saved tabs (owner pick, board Y1v3, 14 Dec 2026). Pure and network free, so node tests load
+ * it: which causes the tabs ask for, and how a news card writes its time.
+ */
+import type { Locale } from "./i18n/config.ts";
+import type { OrganizerActivityItem } from "./organizer-activity.ts";
+import type { YouGift } from "./you-profile.ts";
+
+/** At most this many causes per tab are read: the newest supported, the newest saved. */
+export const YOU_TAB_CAUSES = 12;
+const SUPPORTED_ROUTE = /^v[23]-[1-9]\d{0,19}$/;
+// Saved keeps a Cause v1 cause by its bare id (lib/saved-causes.ts), never as "v1-N".
+const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[23]-[1-9]\d{0,19})$/;
+
+export type SupportedCause = { route: string; firstAt: string };
+export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null } };
+/** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread. */
+export type YouTabsResult = { ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null } | { ok: false };
+
+/** One row per cause the account gave to, the newest gift first; `firstAt` is its first gift. */
+export function supportedCauses(gifts: readonly YouGift[]): SupportedCause[] {
+  const byRoute = new Map<string, SupportedCause>();
+  for (const gift of [...gifts].sort((a, b) => b.at.localeCompare(a.at))) {
+    const seen = byRoute.get(gift.route);
+    if (!seen) byRoute.set(gift.route, { route: gift.route, firstAt: gift.at });
+    else if (gift.at < seen.firstAt) byRoute.set(gift.route, { ...seen, firstAt: gift.at });
+  }
+  return [...byRoute.values()];
+}
+
+/** The server action's input, checked: unique valid routes, at most YOU_TAB_CAUSES of each list; anything else is null. */
+export function youCauseRoutes(input: unknown): { supported: string[]; saved: string[] } | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const { supported, saved } = input as Record<string, unknown>;
+  const list = (value: unknown, pattern: RegExp) => Array.isArray(value) && value.length <= YOU_TAB_CAUSES
+    && value.every(item => typeof item === "string" && pattern.test(item)) && new Set(value).size === value.length ? value as string[] : null;
+  const a = list(supported, SUPPORTED_ROUTE), b = list(saved, SAVED_ROUTE);
+  return a && b ? { supported: a, saved: b } : null;
+}
+
+const LOCALE_TAG: Record<Locale, string> = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" };
+const DAY = 86_400_000;
+const capital = (value: string) => value.charAt(0).toLocaleUpperCase() + value.slice(1);
+
+/**
+ * A news card's time (board Y1v3): the exact local day and clock, then how long ago while it is fresh.
+ * "Today, 07:12 · 2 hours ago", "Yesterday, 19:40", "11 Dec, 16:05 · 3 days ago", "2 Nov, 08:00".
+ * `timeZone` exists for tests; the page leaves it unset so the phone's zone applies.
+ */
+export function newsTime(iso: string, nowMs: number, locale: Locale, timeZone?: string): string {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs)) return "";
+  const tag = LOCALE_TAG[locale];
+  const zone = timeZone ? { timeZone } : {};
+  const dayKey = (ms: number) => new Date(ms).toLocaleDateString("en-CA", zone);
+  const days = Math.round((Date.parse(dayKey(nowMs)) - Date.parse(dayKey(at))) / DAY);
+  const words = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
+  const day = days === 0 || days === 1 ? capital(words.format(-days, "day"))
+    : new Date(at).toLocaleDateString(tag, { day: "numeric", month: "short", ...(days > 300 ? { year: "numeric" } : {}), ...zone });
+  const clock = new Date(at).toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit", hour12: false, ...zone });
+  const minutes = Math.max(0, Math.floor((nowMs - at) / 60_000));
+  const ago = days === 0 ? (minutes < 60 ? words.format(-Math.max(1, minutes), "minute") : words.format(-Math.floor(minutes / 60), "hour"))
+    : days >= 2 && days <= 7 ? words.format(-days, "day") : "";
+  return ago ? `${day}, ${clock} · ${ago}` : `${day}, ${clock}`;
+}
