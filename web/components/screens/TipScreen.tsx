@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RiExternalLinkLine } from "@remixicon/react";
 import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, prepareOrganizerTip } from "@/app/organizer-tip-actions";
 import { useT } from "@/components/I18nProvider";
@@ -18,8 +17,8 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
-import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
-import { Card, CopyRow, CtaBar, EmptyState, ListRow, PoweredBy, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import TipThanks from "@/components/organizer/TipThanks";
+import { Card, CtaBar, EmptyState, PoweredBy, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
@@ -310,26 +309,14 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   </div>;
 
   if (done) {
+    // A tip confirmed by "Check submitted tip" has no reviewed amount in this tab: Thank you still says it went through.
     const shown = done.asset === "USDC" ? formatUsdcList(done.units) : done.input ? usd(done.input) : null;
-    // A tip confirmed by "Check submitted tip" has no reviewed amount in this tab: the heading still says it went through.
-    const heading = shown ? c("You tipped @{handle} {amount}", { handle, amount: shown }) : c("You tipped @{handle}", { handle });
-    return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="done">
-      <WalletReceipt heading={heading} sub={done.tipId ? c("Thank you. It is on @{handle}’s profile now.", { handle })
-        : c("Thank you. It moved on Stellar; the profile list could not be updated yet.")}
-        rowsLabel={c("Tip receipt details")} shareLabel={c("Share")} doneLabel={c("Done")}
-        onShare={() => setSharing(true)} onDone={() => router.replace(profile)}>
-        <ReceiptRoute from={{ side: c("From"), name: mine ? `@${mine}` : c("Your wallet"), photoUrl: myPhoto, you: c("You") }}
-          to={{ side: c("To"), name: `@${handle}`, photoUrl: organizerPhoto }} />
-        {done.units !== "0" ? <ListRow label={c("Amount")} value={done.asset === "USDC" ? `${formatUsdcExact(done.units)} (USDC)` : `${exactXlm(done.units)} XLM`} /> : null}
-        {done.units !== "0" ? <ListRow label={c("Shown as")} value={done.showUsername && mine ? `@${mine}` : c("Anonymous")} /> : null}
-        <ListRow label={c("Date")} value={new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.at)} />
-        <CopyRow label={c("Receipt ID")} shown={`${done.hash.slice(0, 8)}…${done.hash.slice(-4)}`} text={done.hash}
-          copyLabel={c("Receipt ID")} copiedLabel="✓" failedLabel="—" />
-        <a className={styles.explorer} href={done.link} target="_blank" rel="noopener noreferrer">{c("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a>
-      </WalletReceipt>
+    return <TipThanks c={c} handle={handle} mine={mine} myPhoto={myPhoto} organizerPhoto={organizerPhoto} amount={shown}
+      anonymous={done.units !== "0" && !done.showUsername} listed={!!done.tipId} link={done.link}
+      onShare={shown ? () => setSharing(true) : null} onDone={() => router.replace(profile)}>
       {shown ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={shown} name={`@${handle}`}
         photoUrl={organizerPhoto} at={done.at} /> : null}
-    </div>;
+    </TipThanks>;
   }
 
   return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="form">

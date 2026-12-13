@@ -13,7 +13,6 @@
 .stack { display: grid; gap: 8px; margin-top: 14px; }
 .sendingTop { display: flex; justify-content: center; padding-top: 16px; }
 .sending { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; }
-.explorer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0; color: var(--sl-primary, #335cff); font-size: 14px; font-weight: 500; text-decoration: none; }
 
 .review { display: grid; gap: 0; min-width: 0; }
 .reviewAmount { margin: 4px 0 8px; color: var(--sl-ink); font-size: clamp(32px, 10cqw, 44px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -.04em; text-align: center; overflow-wrap: anywhere; }

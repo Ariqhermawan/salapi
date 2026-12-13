@@ -11,6 +11,7 @@ import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/cause
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
 import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
+import { readOrganizerActivity } from "@/lib/server/organizerActivity";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 
@@ -67,6 +68,7 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
         version, asset: deployment.asset, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
         fundingDeadline, donorCount, ratings,
         proofDocumented: cause.stages.some(stage => !!stage.proofHash && (stage.approved || stage.released)),
+        stageFunded: cause.stages.map(stage => stage.funded),
       } satisfies OrganizerCause;
     }));
     for (const result of results) {
@@ -164,7 +166,8 @@ export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" |
   if (scope !== "profile") return base;
   return base.then(async result => {
     if (!result.profile) return result;
-    return { ...result, profile: { ...result.profile, ...await profileReviews(wallet, result.profile.causes) } };
+    const [reviews, activity] = await Promise.all([profileReviews(wallet, result.profile.causes), readOrganizerActivity(wallet, result.profile.causes)]);
+    return { ...result, profile: { ...result.profile, ...reviews, activity } };
   });
 }
 

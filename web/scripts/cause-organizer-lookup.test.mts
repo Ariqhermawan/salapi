@@ -40,6 +40,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
+    "@/lib/server/organizerActivity": { readOrganizerActivity: async () => [] },
     // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
     "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
       count.v2Reviews.push([contractId, [...causeIds]]);

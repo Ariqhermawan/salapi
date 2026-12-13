@@ -5,10 +5,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
-import { RiGroupLine } from "@remixicon/react";
+import { RiGroupLine, RiPulseLine, RiShieldCheckLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
+import OrganizerActivityFeed from "@/components/organizer/OrganizerActivityFeed";
 import OrganizerTipsSection from "@/components/organizer/OrganizerTipsSection";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
@@ -41,6 +42,7 @@ import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfileP
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
 import styles from "./OrganizerProfileScreen.module.css";
+import source from "@/components/cause/CauseSource.module.css";
 
 type LegacyCampaign = Omit<Campaign, "contribution">;
 type ProfileCause = {
@@ -55,7 +57,10 @@ type ProfileCause = {
   asset: "XLM" | "USDC";
 };
 
-const tabs = [{ key: "", label: "Running" }, { key: "completed", label: "Completed" }, { key: "trust", label: "Trust" }] as const;
+// Owner pick (POV 7, tab bar B, 13 Dec 2026): Running, Activity, Trust, Completed as centred tiles, a count or an icon
+// above each label, the selected tile in the main button's blue.
+const tabs = [{ key: "", label: "Running" }, { key: "activity", label: "Activity" }, { key: "trust", label: "Trust" }, { key: "completed", label: "Completed" }] as const;
+const TAB_ICON = { activity: RiPulseLine, trust: RiShieldCheckLine } as const;
 // The D4 archive is read a page of 10 at a time; this organizer's legacy causes are gathered from up to 10 pages
 // in the background, so there is no "Load older causes" control (the source has none).
 const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>> = {
@@ -228,7 +233,10 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reopenReport = useRef(false);
   const rail = useRef<HTMLDivElement>(null);
   const tabsId = useId();
-  const currentTab = params.get("tab") === "trust" ? "trust" : params.get("tab") === "completed" ? "completed" : "";
+  const currentTab = tabs.find(tab => tab.key && tab.key === params.get("tab"))?.key ?? "";
+  // Activity shows Tips or the organizer's own activity (POV 7 boards G7, G8).
+  const feed = params.get("feed") === "organizer" ? "organizer" : "tips";
+  const reviewsRef = useRef<HTMLHeadingElement>(null);
   const list = params.get("view") === "list";
   const returnToReport = params.get("report") === "1";
   const totalOpen = params.get("total") === "open";
@@ -337,7 +345,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   };
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   const loading = Boolean(address) && organizer === null;
-  const tally = { "": running.length, completed: completed.length, trust: 0 };
+  const tally: Partial<Record<(typeof tabs)[number]["key"], number>> = { "": running.length, completed: completed.length };
 
   const openReport = useCallback(async (causeId: string, returning = false) => {
     setReportChecking(true);
@@ -378,6 +386,13 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     if (value) next.set(name, value);
     else next.delete(name);
     window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
+  }
+
+  function showReviews() {
+    const heading = reviewsRef.current;
+    if (!heading) return;
+    heading.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    heading.focus({ preventScroll: true });
   }
 
   function changeTab(next: string) {
@@ -494,7 +509,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
         <div><dd>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
         <div><dd>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd><dt>{c("Rating")}</dt></div>
+        <div><dd>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+          {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
+          <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>
     </section>
 
@@ -508,14 +525,27 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         changeTab(tabs[next].key);
         document.getElementById(`${tabsId}-${next}`)?.focus();
       }}>
-        {tabs.map(({ key, label }, index) => <button key={key} type="button" role="tab" id={`${tabsId}-${index}`}
-          aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}>
-          {c(label)}{tally[key] ? ` · ${tally[key]}` : ""}
-        </button>)}
+        {tabs.map(({ key, label }, index) => {
+          const count = tally[key];
+          const Icon = key === "activity" || key === "trust" ? TAB_ICON[key] : null;
+          return <button key={key} type="button" role="tab" id={`${tabsId}-${index}`} aria-label={count ? `${c(label)} · ${count}` : undefined}
+            aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}>
+            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? count ?? 0 : "–"}</span>
+            <span className={styles.tabLabel}>{c(label)}</span>
+          </button>;
+        })}
       </div>
 
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tabs.findIndex(tab => tab.key === currentTab)}`}>
-        {currentTab === "trust" ? <section className={styles.trust}>
+        {currentTab === "activity" ? <section>
+          <div className={`${source.segmented} ${source.sourceSwitch}`} role="group" aria-label={c("Activity source")}>
+            <button type="button" aria-pressed={feed === "tips"} onClick={() => setOption("feed")}>{c("Tips")}</button>
+            <button type="button" aria-pressed={feed === "organizer"} onClick={() => setOption("feed", "organizer")}>{c("Organizer")}</button>
+          </div>
+          {feed === "organizer" ? loading ? <div className={source.feed}><SkeletonRows label={c("Loading organizer causes…")} rows={2} /></div>
+            : <OrganizerActivityFeed handle={handle} items={preview || !address ? [] : profile?.activity ?? null} onRetry={() => setAttempt(value => value + 1)} />
+            : preview || !address ? <div className={source.feed}><div className={source.empty}><h3>{c("No tips yet")}</h3></div></div> : null}
+        </section> : currentTab === "trust" ? <section className={styles.trust}>
           <h2>{c("Why this profile can be trusted")}</h2>
           <ul>
             <li><CheckCircle size={22} aria-hidden="true" /><span><strong>{preview ? c("Example profile") : c("Stellar username registered")}</strong><small>{preview ? c("This profile contains sample data.") : c("The username resolves to the organizer’s public wallet.")}</small></span></li>
@@ -556,6 +586,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           </> : loading ? <CatalogSkeleton part="featured" label={c("Loading organizer causes…")} />
             : <div className={styles.emptyCard}><h2>{c("No live causes")}</h2><p>{c("Nothing from this organizer is open right now.")}</p></div>}
         </section>}
+        {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability}
+          hidden={currentTab !== "activity" || feed !== "tips"} />}
       </div>
 
       {loading && currentTab === "trust" && <p className={styles.notice} role="status">{c("Loading organizer causes…")}</p>}
@@ -566,10 +598,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
       {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
 
-      {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability} />}
-
       <section className={styles.reviews} aria-label={c("Reviews")}>
-        <h2>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
+        <h2 ref={reviewsRef} tabIndex={-1}>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
         <div className={styles.reviewCard}>
           {writtenReviews.map(item => <article key={`${item.version}-${item.review.id}`}>
             <header><strong>{item.review.by === "Anonymous" ? c("Anonymous") : item.review.by}</strong><OrganizerRating figure={String(item.review.stars)} /></header>

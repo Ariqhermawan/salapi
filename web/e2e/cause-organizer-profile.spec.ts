@@ -78,6 +78,13 @@ test("Organizer shows verified public history in the prototype layout", async ({
         proofDocumented: true, ratings: { count: 2, sum: 9 } },
     ], reviews: [
       { id: "001", causeId: "5", by: "Anonymous", stars: 5, text: "Clear receipts", stage: 1, createdAt: "2026-11-28T00:00:00Z" },
+    ],
+    // Activity · Organizer (lib/organizer-activity.ts): an update, then a payout confirmed on Stellar.
+    activity: [
+      { id: "update:u1", kind: "update", at: "2026-12-12T09:00:00.000Z", cause: { version: "v2", id: "9", title: "A library for new readers", asset: "XLM" },
+        title: "Shelves are up", body: "Forty new readers signed up this week.", media: [] },
+      { id: "release:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", kind: "release", at: "2026-12-10T09:00:00.000Z", cause: { version: "v2", id: "8", title: "School books delivered", asset: "XLM" },
+        stage: 1, amountUnits: "40000000", transactionHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
     ] },
   } }));
   await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now,
@@ -114,18 +121,48 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await panels.getByRole("button", { name: "Cause 2 of 2" }).click();
   await expect(identity.getByRole("link", { name: "Tip", exact: true })).toHaveAttribute("href", tipLink);
 
-  // The transparent tip history: totals per asset, newest first, @username or Anonymous.
+  // Tab bar B (owner pick, POV 7, 13 Dec 2026): Running, Activity, Trust, Completed.
+  await expect(page.getByRole("tab")).toHaveText(["2Running", "Activity", "Trust", "3Completed"]);
+  await expect(page.getByRole("region", { name: "Tips" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("tab") === "activity");
+
+  // The transparent tip history, in the cause page's Activity template: totals per asset, newest first, @username or Anonymous.
   const tips = page.getByRole("region", { name: "Tips" });
+  await expect(panels.getByRole("button", { name: "Tips", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(tips.getByRole("heading", { name: "Tips · 2" })).toBeVisible();
-  await expect(tips.getByTestId("organizer-tips-total")).toHaveText("$5.00 + 20 XLM");
-  await expect(tips.getByTestId("organizer-tips-count")).toHaveText("2 tips");
-  const rows = tips.getByRole("listitem");
+  await expect(tips.getByTestId("organizer-tips-total")).toHaveText("2 records shown · Total $5.00 + 20 XLM");
+  const rows = tips.getByRole("article");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("@reader");
   await expect(rows.nth(0)).toContainText("$5.00");
   await expect(rows.nth(1)).toContainText("Anonymous");
   await expect(rows.nth(1)).toContainText("20 XLM");
   await expect(rows.nth(1).locator("img")).toHaveCount(0);
+  await rows.nth(0).getByRole("button", { name: "Details" }).click();
+  const tipSheet = page.getByRole("dialog", { name: "Tip" });
+  await expect(tipSheet).toContainText("From@reader");
+  await expect(tipSheet.getByRole("link", { name: "aaaaaa…aaaa" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`);
+  await page.keyboard.press("Escape");
+  await expect(tipSheet).toHaveCount(0);
+
+  // Activity · Organizer: what the organizer did, a green check only where Stellar confirms it.
+  await panels.getByRole("button", { name: "Organizer", exact: true }).click();
+  await expect(tips).toHaveCount(0);
+  const feed = page.getByTestId("organizer-activity-feed");
+  const done = feed.getByRole("article");
+  await expect(done).toHaveCount(2);
+  await expect(done.nth(0)).toContainText("Shelves are up");
+  await expect(done.nth(0)).toContainText("Update · A library for new readers");
+  await expect(done.nth(0).getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v2-9");
+  // The payout reads the stage's on-chain funded amount, in this viewer's XLM.
+  await expect(done.nth(1)).toContainText("Withdrew 4.00 XLM");
+  await expect(done.nth(1)).toContainText("Confirmed Testnet");
+  await expect(done.nth(1).getByRole("link", { name: "View transaction" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}`);
+
+  // Rating opens the written reviews.
+  await identity.getByRole("button", { name: "Rating · Read reviews" }).click();
+  await expect(page.getByRole("region", { name: "Reviews" }).getByRole("heading", { level: 2 })).toBeFocused();
 
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();
   const sheet = page.getByRole("dialog", { name: "Total raised" });

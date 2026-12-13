@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 34,
+    date: "2026-12-13",
+    items: {
+      en: ["Organizer profiles have new tabs and an Activity tab: the tips an organizer received, and what they did, like updates, proofs and withdrawals.", "Tap Rating on an organizer profile to jump to the reviews.", "Tips you send or receive show as gold cards in Activity, and after a tip you see a thank-you screen like the one after a donation."],
+      tl: ["May bagong tabs at Activity tab na ang profile ng organizer: ang mga tip na natanggap ng organizer, at ang ginawa nila, gaya ng updates, proof at pag-withdraw.", "I-tap ang Rating sa profile ng organizer para mapunta sa mga review.", "Gold card na sa Activity ang mga tip na ipinadala o natanggap mo, at pagkatapos mag-tip, may thank-you screen na gaya ng pagkatapos mag-donate."],
+      id: ["Profil penggalang dana kini punya tab baru dan tab Aktivitas: tip yang diterima penggalang dana, serta apa yang mereka lakukan, seperti kabar, bukti, dan pencairan.", "Ketuk Rating di profil penggalang dana untuk langsung ke ulasan.", "Tip yang kamu kirim atau terima kini tampil sebagai kartu emas di Aktivitas, dan setelah memberi tip kamu melihat layar terima kasih seperti setelah berdonasi."],
+      vi: ["Hồ sơ người tổ chức giờ có các tab mới và tab Hoạt động: các lượt tip người tổ chức nhận được, và những gì họ đã làm, như cập nhật, bằng chứng và rút tiền.", "Chạm vào Đánh giá trên hồ sơ người tổ chức để đến phần đánh giá.", "Tip bạn gửi hoặc nhận giờ hiện thành thẻ vàng trong Hoạt động, và sau khi tip bạn thấy màn hình cảm ơn giống như sau khi quyên góp."],
+    },
+  },
+  {
     id: 33,
     date: "2026-12-13",
     items: {

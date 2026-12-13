@@ -72,8 +72,8 @@ const clipped = (page: Page) => page.evaluate(() => Array.from(document.querySel
   .filter(element => element.checkVisibility() && element.scrollWidth > element.clientWidth + 1 && !element.closest("[data-copy-row], article"))
   .map(element => element.textContent?.trim()));
 /** What the shell scrolls beyond the phone, in px (0 when the screen fits). */
-/** The receipt's entrance has finished, so what is measured and pictured is the settled screen. */
-const settled = (page: Page) => page.locator("[data-wallet-receipt]").evaluate(element =>
+/** Thank you's entrance has finished, so what is measured and pictured is the settled screen. */
+const settled = (page: Page) => page.locator("[data-tip-screen=\"done\"]").evaluate(element =>
   Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => undefined))));
 const extraScroll = (page: Page) => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight);
 
@@ -134,11 +134,13 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await expect.poll(() => calls.prepare.at(-1)).toEqual([handle, "200000000", organizer, true]);
   await expect(review.getByRole("checkbox")).not.toBeChecked();
   await review.getByRole("button", { name: "Confirm tip", exact: true }).click();
-  const receipt = main.getByRole("article", { name: "Tip receipt details" });
-  await expect(main.getByRole("status").first()).toContainText(`You tipped @${handle} $5`);
-  await expect(receipt).toContainText("20.0000000 XLM");
-  await expect(receipt).toContainText("Shown as@reader");
-  await expect(main.locator(`a[href="${link}"]`)).toBeVisible();
+  // Owner pick (POV 7 board G4, 13 Dec 2026): the donation's Thank you, worded for a tip, thanks the tipper by name.
+  const thanks = main.getByTestId("tip-thanks");
+  await expect(thanks.getByRole("heading", { level: 2 })).toHaveText("Thank you, @reader");
+  await expect(thanks).toContainText("tipped $5");
+  await expect(thanks).toContainText(`to @${handle} as a thank-you`);
+  await expect(thanks).toContainText("Organizer · 100%");
+  await expect(thanks.locator(`a[href="${link}"]`)).toBeVisible();
   expect(calls.confirm).toEqual([[intentId, "XLM", organizer, true]]);
   await expect(page.locator(".sl-tabbar")).toHaveCount(0);
   // Send's "Done", not a label naming the organizer that overflowed its half of the bar.
@@ -180,6 +182,8 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
     await expect(page.getByRole("button", { name: c("Done"), exact: true })).toBeVisible();
     await settled(page);
     expect(await clipped(page)).toEqual([]);
+    // Thank you is one page (owner rule): the doodle gives way, nothing scrolls.
+    expect(await extraScroll(page)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath(`tip-receipt-dark-${locale}.png`) });
   });
 }
