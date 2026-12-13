@@ -484,7 +484,7 @@ export const DISASTER_VAULT_COPY = {
   "Turn sound on": ["I-on ang tunog", "Nyalakan suara", "Bật âm thanh"],
   "Turn sound off": ["I-off ang tunog", "Matikan suara", "Tắt âm thanh"],
   "In the news · {n}": ["Nasa balita · {n}", "Di berita · {n}", "Trên báo chí · {n}"],
-  "Disaster {n} · {name}": ["Sakuna {n} · {name}", "Bencana {n} · {name}", "Thiên tai {n} · {name}"],
+  "Donate straight to this disaster": ["Direktang mag-donate dito", "Donasi langsung ke bencana ini", "Góp thẳng cho thiên tai này"],
   "Video": ["Video", "Video", "Video"],
   "{n} photos": ["{n} larawan", "{n} foto", "{n} ảnh"],
   "Aid groups:": ["Mga aid group:", "Lembaga bantuan:", "Nhóm cứu trợ:"],
