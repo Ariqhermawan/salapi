@@ -134,6 +134,11 @@ for (const locale of LOCALES) {
     assert.match(html, /value="fixture\.ig"/); assert.match(html, /value="fixture_x"/);
     assert.match(html, /<button type="submit" disabled="">/);
     assert.equal(h.saves.length, 0);
+    // One page (owner, 14 Dec 2026): the screen is marked, and a notice replaces the hint in its own line instead of
+    // adding one, so checking or saving never pushes Save under the tab bar (measured per PR; CI has no session).
+    assert.match(html, /data-one-page=""/);
+    assert.ok(html.includes(`aria-live="polite">${c.socialsHint}</p>`));
+    assert.doesNotMatch(html, /role="alert"|role="status"/);
   });
 }
 

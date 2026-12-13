@@ -53,24 +53,26 @@ function SocialLinks({ ownerId, saved, c }: { ownerId: string; saved: OrganizerS
       setStatus(result.platform ? "idle" : "failed");
     } catch { setStatus("failed"); }
   }
+  // One page (owner, 14 Dec 2026): the four fields sit two by two, and a notice takes the hint's own two lines, so
+  // checking or saving never moves Save under the tab bar.
+  const notice = invalid ? c.socialInvalid.replace("{site}", SOCIAL_LABELS[invalid]) : status === "failed" ? c.socialFailed
+    : status === "saved" && !dirty ? c.socialSaved : null;
   return <section className={styles.socials} aria-labelledby="social-links-title" id="social-links">
     <h2 id="social-links-title">{c.socials}</h2>
-    <p>{c.socialsHint}</p>
+    <p className={styles.socialNote} data-tone={invalid || status === "failed" ? "error" : notice ? "saved" : undefined} aria-live="polite">
+      {notice ?? c.socialsHint}</p>
     <form onSubmit={event => void save(event)} noValidate>
-      <div className={styles.rows}>
-        {SOCIAL_PLATFORMS.map(platform => <label key={platform} className={styles.navRow}>
-          <span className={styles.rowIcon} aria-hidden="true">{SOCIAL_ICONS[platform]}</span>
+      <div className={styles.socialGrid}>
+        {SOCIAL_PLATFORMS.map(platform => <label key={platform} className={styles.socialField}>
+          <span className={styles.socialIcon} aria-hidden="true">{SOCIAL_ICONS[platform]}</span>
           <span className="sr-only">{SOCIAL_LABELS[platform]}</span>
-          <input className={styles.socialInput} value={fields[platform]} placeholder={c.socialPlaceholder.replace("{site}", SOCIAL_LABELS[platform])}
+          <input className={styles.socialInput} value={fields[platform]} placeholder={SOCIAL_LABELS[platform]}
             aria-invalid={invalid === platform || undefined} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
             maxLength={200} onChange={event => { const value = event.target.value; setFields(current => ({ ...current, [platform]: value }));
               if (invalid === platform) setInvalid(null); if (status !== "saving") setStatus("idle"); }} />
         </label>)}
       </div>
-      {invalid ? <p role="alert" className={styles.socialError}>{c.socialInvalid.replace("{site}", SOCIAL_LABELS[invalid])}</p>
-        : status === "failed" ? <p role="alert" className={styles.socialError}>{c.socialFailed}</p>
-          : status === "saved" && !dirty ? <p role="status" className={styles.socialSaved}>{c.socialSaved}</p> : null}
-      <Btn type="submit" disabled={!dirty} loading={status === "saving"}>{c.save}</Btn>
+      <Btn type="submit" size="md" disabled={!dirty} loading={status === "saving"}>{c.save}</Btn>
     </form>
   </section>;
 }
@@ -122,7 +124,8 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const joined = source === "direct" ? signupWords.direct : source === "referral" ? signupWords.referral
     : source === "community" ? signupWords.community : source === "invite_link" ? signupWords.inviteLink : null;
 
-  return <div className={styles.screen}>
+  // One page (owner, 14 Dec 2026; data-one-page, app/globals.css): the rows and the social links fit above the tab bar.
+  return <div className={styles.screen} data-one-page="">
     <header className={styles.header}>
       <button type="button" onClick={back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <h1>{c.title}</h1>

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 44,
+    date: "2026-12-14",
+    items: {
+      en: ["Account details fits on one screen again: the social links sit two by two above Save, so nothing hides under the tab bar."],
+      tl: ["Kasya na ulit sa isang screen ang Account details: dalawahan na ang mga social link sa itaas ng I-save, kaya walang natatakpan ng tab bar."],
+      id: ["Detail akun kembali muat satu layar: tautan sosial tersusun dua-dua di atas Simpan, jadi tidak ada yang tertutup bar bawah."],
+      vi: ["Thông tin tài khoản lại vừa một màn hình: các liên kết mạng xã hội xếp hai cột phía trên nút Lưu, nên không còn gì bị thanh điều hướng che."],
+    },
+  },
+  {
     id: 42,
     date: "2026-12-14",
     items: {
