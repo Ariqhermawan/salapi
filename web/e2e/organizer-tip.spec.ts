@@ -21,7 +21,7 @@ function actionNames() {
   return new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
 }
 
-async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string } = {}) {
+async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string; usdc?: boolean } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
   const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
   let hydrated!: () => void;
@@ -30,6 +30,8 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
     { name: "salapi_e2e_balance", value: "5000000000", url: base },
     ...(options.locale ? [{ name: "salapi_locale", value: options.locale, url: base }] : []),
     ...(options.theme ? [{ name: "salapi-theme", value: options.theme, url: base }] : []),
+    // USDC default (Production since 7 Dec 2026), with $100 of USDC: a tip then goes through the tip router.
+    ...(options.usdc ? [{ name: "salapi_e2e_phase", value: "default", url: base }, { name: "salapi_e2e_usdc", value: "1000000000", url: base }] : []),
   ]);
   await page.route("**/*", async route => {
     const request = route.request();
@@ -55,11 +57,14 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
     if (name === "myHandle") { result = mine; hydrated(); }
     else if (name === "prepareOrganizerTip") {
       calls.prepare.push(args);
-      result = { ok: true, intentId, sender: tipper, username: args[0], recipient: args[2], amountStroops: args[1], feeStroops: "100",
-        expiresAt: "2099-01-01T00:00:00.000Z", showUsername: args[3] === true && !!mine };
+      const usdc = typeof args[1] === "object" && args[1]?.asset === "USDC";
+      result = { ok: true, intentId, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
+        expiresAt: "2099-01-01T00:00:00.000Z", showUsername: args[3] === true && !!mine,
+        ...(usdc ? { asset: "USDC", amountUnits: "50000000", routed: true } : { amountStroops: args[1] }) };
     } else if (name === "confirmOrganizerTip") {
       calls.confirm.push(args);
-      result = { ok: true, to: organizer, hash, link, amountStroops: "200000000", tipId: intentId };
+      result = args[1] === "USDC" ? { ok: true, asset: "USDC", to: organizer, hash, link, amountUnits: "50000000", tipId: intentId, routed: true }
+        : { ok: true, to: organizer, hash, link, amountStroops: "200000000", tipId: intentId };
     } else if (name === "cancelUsernameSend") { calls.cancel++; result = { ok: true }; }
     else { calls.unexpected.push(name ?? "unknown"); result = { ok: false, error: `Unexpected Server Action ${name}` }; }
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
@@ -185,5 +190,37 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
     // Thank you is one page (owner rule): the doodle gives way, nothing scrolls.
     expect(await extraScroll(page)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath(`tip-receipt-dark-${locale}.png`) });
+  });
+}
+
+for (const locale of ["en", "id"] as const) {
+  test(`a USDC tip shows the tip router's split in ${locale}: 98% to the organizer, 1% to the Disaster Vault and 1% to Salapi`, async ({ page }, testInfo) => {
+    // Owner decision, 13 Dec 2026: a USDC tip goes through the tip router (CONTRACTS.tipRouterUsdc).
+    const { main, calls, c } = await openTip(page, { usdc: true, locale });
+    await expect(main).toContainText(c("98% goes to @{handle}’s own wallet, 1% to the Disaster Vault and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle }));
+    await main.locator("#tip-amount").fill("5");
+    await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+    const review = page.getByTestId("tip-review");
+    await expect(review).toBeVisible();
+    expect(calls.prepare.at(-1)).toEqual([handle, { asset: "USDC", usd: "5.00" }, organizer, true]);
+    for (const [label, amount, share] of [[c("Organizer"), "$4.90", "98%"], [c("Disaster Vault"), "$0.05", "1%"], [c("Salapi fee"), "$0.05", "1%"]]) {
+      const row = review.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
+      await expect(row).toContainText(amount); await expect(row).toContainText(share);
+    }
+    expect(await clipped(page)).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-${locale}.png`) });
+    await review.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
+    const thanks = main.getByTestId("tip-thanks");
+    await expect(thanks).toContainText(c("Organizer · 98%"));
+    await expect(thanks).toContainText(c("Gets {amount}", { amount: "$4.90" }));
+    await expect(thanks).toContainText(c("Disaster Vault"));
+    await expect(thanks).toContainText(c("Gets 1% of this tip"));
+    await expect(thanks).not.toContainText(c("Organizer · 100%"));
+    expect(calls.confirm).toEqual([[intentId, "USDC", organizer, true]]);
+    await settled(page);
+    expect(await clipped(page)).toEqual([]);
+    expect(await extraScroll(page)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`tip-usdc-thanks-${locale}.png`) });
+    expect(calls.unexpected).toEqual([]);
   });
 }

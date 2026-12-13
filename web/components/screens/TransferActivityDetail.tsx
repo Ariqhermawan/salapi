@@ -190,6 +190,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const gift = kind === "donation";
   // A USDC viewer's XLM gift with no dollars from its time shows no split: its parts would only be XLM.
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
+  // The tipper's tip through the tip router (lib/server/organizerTips.ts folds its three transfers into this one row).
+  const tipParts = !gift && !incoming && receipt.tip?.vaultUnits && receipt.tip.salapiUnits ? {
+    organizer: BigInt(receipt.amountStroops) - BigInt(receipt.tip.vaultUnits) - BigInt(receipt.tip.salapiUnits),
+    vault: BigInt(receipt.tip.vaultUnits), salapi: BigInt(receipt.tip.salapiUnits) } : null;
   // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   // The cause's verified cover (source ReceiptView + ActivityCard), the icon of the gift's "To" row.
@@ -342,6 +346,19 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     </section>
     {gift ? giftCards : <>
       {incoming ? route(endCard("from", otherEnd), endCard("to", selfEnd)) : route(endCard("from", selfEnd), endCard("to", otherEnd))}
+      {tipParts ? <section className={review.breakdown}>
+        <div className={row} data-receipt-split="organizer"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
+          <span className={review.rowMain}><strong>{t("organizerGets")}</strong></span>
+          <strong className={review.value}>{splitAmount(tipParts.organizer)}<small>98%</small></strong></div>
+        <div className={row} data-receipt-split="vault"><span className={`${review.rowIcon} ${review.vaultIcon}`} aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Review */}
+          <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
+          <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
+          <strong className={review.value}>{splitAmount(tipParts.vault)}<small>1%</small></strong></div>
+        <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
+          <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
+          <strong className={review.value}>{splitAmount(tipParts.salapi)}<small>1%</small></strong></div>
+      </section> : null}
       {ids}
       {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
       {about ? <section className={`${styles.rows} ${styles.links}`}>

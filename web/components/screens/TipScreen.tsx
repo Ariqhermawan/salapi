@@ -3,8 +3,9 @@
 // Tip the organizer (owner request, 5 Dec 2026). The amount card of Send (AmountCard, $2/$5/$10/$20), then a review
 // sheet (From you with your photo, To @organizer with theirs, amount, network fee, Salapi fee free, and "Tip anonymously",
 // unticked by default per the donor display rule of 7 Dec 2026), then Confirm and the receipt. The money moves through
-// the username Send server path (app/organizer-tip-actions.ts): Testnet XLM at today's CoinGecko quote while the USDC
-// rollout is off, exact USDC for a preview owner. The tip context is bound into the saved review on the server.
+// the username Send server path (app/organizer-tip-actions.ts): exact USDC through the tip router (1% Disaster Vault, 1%
+// Salapi, the rest to the organizer; owner decision 13 Dec 2026), or Testnet XLM sent whole at today's CoinGecko quote
+// while the USDC rollout is off for this user. The tip context is bound into the saved review on the server.
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,7 @@ import { organizerTipCopy } from "@/lib/i18n/organizer-tip";
 import { moneyMessage } from "@/lib/i18n/revamp-money";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
-import { rememberOrganizerTip, unresolvedTipKey } from "@/lib/organizer-tip";
+import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
@@ -47,8 +48,11 @@ type Unresolved = { intentId: string; hash: string | null };
 type Review = {
   intentId: string; asset: SendAsset; units: string; feeStroops: string; showUsername: boolean; sender: string;
   input: string; quote: AvailableMarketPrices | null;
+  /** Prepared through the tip router: 1% Disaster Vault and 1% Salapi come out of the tip. */
+  routed: boolean;
 };
-type Done = { hash: string; link: string; asset: SendAsset; units: string; input: string | null; showUsername: boolean; tipId: string | null; at: number };
+type Done = { hash: string; link: string; asset: SendAsset; units: string; input: string | null; showUsername: boolean; tipId: string | null; at: number;
+  routed: boolean };
 
 function readUnresolved(key: string): Unresolved | null {
   try {
@@ -214,7 +218,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         }
         if (/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
         setReview({ intentId: prepared.intentId, asset: preparedAsset, units: preparedUnits, feeStroops: prepared.feeStroops,
-          showUsername: prepared.showUsername, sender: prepared.sender, input: typed, quote: marketQuote });
+          showUsername: prepared.showUsername, sender: prepared.sender, input: typed, quote: marketQuote,
+          routed: "routed" in prepared && prepared.routed === true });
       } catch { if (request === version.current) setError(balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")); }
     });
   }
@@ -228,14 +233,17 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     setUnresolved(null);
   }
 
-  function finish(result: { hash: string; link: string; tipId: string | null }, reviewed: Review) {
+  function finish(result: { hash: string; link: string; tipId: string | null; routed?: boolean }, reviewed: Review) {
     const at = Date.now();
+    // Confirm says how the reviewed transaction went: through the tip router, or whole.
+    const routed = result.routed === true;
     setDone({ hash: result.hash, link: result.link, asset: reviewed.asset, units: reviewed.units, input: reviewed.input,
-      showUsername: reviewed.showUsername, tipId: result.tipId, at });
+      showUsername: reviewed.showUsername, tipId: result.tipId, at, routed });
     // Listed on the profile at once for this account (lib/organizer-tip.ts), as the tipper chose to appear.
     if (owner.current) rememberOrganizerTip(window.sessionStorage, { intentId: reviewed.intentId, ownerId: owner.current, organizerWallet: address,
       transactionHash: result.hash, tipId: result.tipId, tipper: reviewed.showUsername && mine ? { username: mine, wallet: reviewed.sender } : null,
-      asset: reviewed.asset, amountUnits: reviewed.units, confirmedAt: new Date(at).toISOString() });
+      asset: reviewed.asset, amountUnits: reviewed.units, confirmedAt: new Date(at).toISOString(),
+      organizerUnits: routed ? tipRouterSplit(BigInt(reviewed.units)).organizer.toString() : null });
   }
 
   function confirmTip() {
@@ -283,7 +291,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (result.ok) {
           clearUnresolved();
           setError("");
-          setDone({ hash: saved.hash, link: result.link, asset: sendAsset, units: "0", input: null, showUsername: false, tipId: result.tipId, at: Date.now() });
+          setDone({ hash: saved.hash, link: result.link, asset: sendAsset, units: "0", input: null, showUsername: false, tipId: result.tipId, at: Date.now(), routed: false });
         } else if ("pending" in result && result.pending) setError(result.error);
         else { clearUnresolved(); setError(result.error); }
       } catch { setError(moneyMessage(locale, "The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
@@ -292,6 +300,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   const reviewedAmount = review ? usdcMode ? formatUsdcExact(review.units) : usd(review.input) : "";
+  // What the tip router will move, exactly as the contract splits it (lib/organizer-tip.ts tipRouterSplit).
+  const routedSplit = review?.routed && review.asset === "USDC" ? tipRouterSplit(BigInt(review.units)) : null;
   const presets = PRESETS.map(text => {
     const presetUnits = usdcMode ? usdcSendDraft(text)?.units ?? null : freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
     const limit = usdcMode ? usableUsdc : usableStroops;
@@ -310,8 +320,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 
   if (done) {
     // A tip confirmed by "Check submitted tip" has no reviewed amount in this tab: Thank you still says it went through.
-    const shown = done.asset === "USDC" ? formatUsdcList(done.units) : done.input ? usd(done.input) : null;
-    return <TipThanks c={c} handle={handle} mine={mine} myPhoto={myPhoto} organizerPhoto={organizerPhoto} amount={shown}
+    const shown = done.units === "0" ? null : done.asset === "USDC" ? formatUsdcList(done.units) : done.input ? usd(done.input) : null;
+    const organizerGets = shown && done.routed ? formatUsdcList(tipRouterSplit(BigInt(done.units)).organizer) : null;
+    return <TipThanks c={c} handle={handle} mine={mine} myPhoto={myPhoto} organizerPhoto={organizerPhoto} amount={shown} organizerGets={organizerGets}
       anonymous={done.units !== "0" && !done.showUsername} listed={!!done.tipId} link={done.link}
       onShare={shown ? () => setSharing(true) : null} onDone={() => router.replace(profile)}>
       {shown ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={shown} name={`@${handle}`}
@@ -325,7 +336,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     <div className={styles.content}>
       <section className={styles.recipient} aria-label={c("To")}>
         <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={organizerPhoto} size={48} alt="" />
-        <div><strong>@{handle}</strong><small>{c("Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.", { handle })}</small></div>
+        <div><strong>@{handle}</strong><small>{usdcMode ? c("98% goes to @{handle}’s own wallet, 1% to the Disaster Vault and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle })
+          : c("Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.", { handle })}</small></div>
       </section>
       {unresolved ? <Card>
         <p role="status" className={styles.note}>{unresolved.hash ? c("This tip may already have been accepted. Check only this hash; do not tip again.")
@@ -383,7 +395,11 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           {/* A USDC tip names no XLM (owner decision, 7 Dec 2026): no XLM fee row, only "Paid by Salapi" while Salapi pays it. */}
           {feeSponsored ? <div><dt>{c("Network fee")}</dt><dd>{moneyMessage(locale, "Paid by Salapi")}</dd></div>
             : review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
-          <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>
+          {routedSplit ? <>
+            <div><dt>{c("Organizer")}</dt><dd>{formatUsdcExact(routedSplit.organizer)}<small>98%</small></dd></div>
+            <div><dt>{c("Disaster Vault")}</dt><dd>{formatUsdcExact(routedSplit.vault)}<small>1%</small></dd></div>
+            <div><dt>{c("Salapi fee")}</dt><dd>{formatUsdcExact(routedSplit.salapi)}<small>1%</small></dd></div>
+          </> : <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>}
         </dl>
         {/* Donor display rule (owner, 7 Dec 2026): "Tip anonymously" unticked by default shows @username; ticked, or
             without a username, the tip is Anonymous. The choice is part of the saved review, so changing it prepares the

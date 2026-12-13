@@ -21,7 +21,7 @@ import * as sendAsset from "../lib/send-asset.ts";
 import { confirmationIntentDigest } from "../lib/confirmation-intent.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
-type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null };
+type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null; routed?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
 type Row = { public_key: string; secret_cipher?: string };
 type Read = { data: Row | null; error?: object | null };
@@ -377,6 +377,8 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
 
 type UsdcLine = { trustline: boolean; authorized: boolean; availableUnits: string };
 type RecipientLine = { trustline: boolean; authorized: boolean; headroomUnits?: string } | null | "unavailable";
+/** The tip router's pinned id (CONTRACTS.tipRouterUsdc). */
+const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
 function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
   /** The USDC rollout switch's environment, read live by the real lib/server/usdcRollout.ts (mutate it to flip). */
   rollout?: Record<string, string>;
@@ -400,7 +402,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   const dependencies = {
     "@stellar/stellar-sdk": { StrKey },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => ({ ok: true, publicKey: arisanSender }) },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token" },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: "token", tokenUsdcSac: "usdc-token", tipRouterUsdc: TIP_ROUTER },
       prewarmSubmission: () => {}, // only starts reads: nothing is signed, written or sent
       FRIENDS: ["one", "two"].map(name => ({ label: name, pub: () => `friend-${name}`, secret: () => `isolated-${name}` })),
       paluwaganId: () => "isolated-paluwagan", smartSavingsId: () => "isolated-savings", arisanRoomsId: () => "isolated-arisan",
@@ -1233,7 +1235,7 @@ test("a tip review binds its context (organizer wallet, display choice) into the
   const usdc = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview() });
   assert.equal((await usdc.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient, tipContextFor(sendRecipient, false))).ok, true);
   assert.deepEqual(plain(usdc.calls.intentPayloads[0]), { network: "Testnet", username: "jamamam", sender: arisanSender, recipient: sendRecipient,
-    asset: "USDC", amountUnits: "50000000", context: tipContextFor(sendRecipient, false) });
+    asset: "USDC", amountUnits: "50000000", context: tipContextFor(sendRecipient, false), tipRouter: TIP_ROUTER });
   // A plain Send's payload is unchanged: no context key at all.
   const send = actionsSetup({ recipient: sendRecipient });
   await send.api.prepareUsernameSend("jamamam", "3595427709", sendRecipient);
@@ -1274,7 +1276,7 @@ test("a tip confirms only as the same tip: never as a plain Send, never with ano
   const tipped = await recorded.api.confirmUsernameSend(sendIntent, undefined, tipContextFor(sendRecipient, false));
   assert.equal(tipped.tipId, sendIntent);
   assert.deepEqual(plain(recorded.calls.tipRecords), [{ intentId: sendIntent, ownerId: "00000000-0000-4000-8000-000000000001", tipperWallet: arisanSender,
-    organizerWallet: sendRecipient, asset: "XLM", amountUnits: "3595427709", showUsername: false, transactionHash: hash }]);
+    organizerWallet: sendRecipient, asset: "XLM", amountUnits: "3595427709", organizerUnits: null, showUsername: false, transactionHash: hash }]);
   // The row write failing (the migration missing, an insert error) never fails the confirmed tip.
   const failing = actionsSetup({ recipient: sendRecipient, result: { ok: true, hash }, tipRecordFails: true });
   await failing.api.prepareUsernameSend("jamamam", "100", sendRecipient, tipContextFor(sendRecipient));
@@ -1298,4 +1300,37 @@ test("a tip confirms only as the same tip: never as a plain Send, never with ano
   // The check runs before the signer is read.
   const confirm = actionsCode.slice(actionsCode.indexOf("async function confirmUsernameSend"), actionsCode.indexOf("async function cancelUsernameSend"));
   assert.ok(confirm.indexOf("sendContextMatches") > 0 && confirm.indexOf("sendContextMatches") < confirm.indexOf("getAuthenticatedSigner"));
+});
+
+test("a USDC tip goes through the pinned tip router: one transaction, 98% to the organizer, 1% to the Vault and 1% to Salapi", async () => {
+  const { api, calls } = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  const prepared = await api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient, tipContextFor(sendRecipient, false));
+  assert.equal(prepared.ok, true); assert.equal(prepared.routed, true);
+  // tip(from, to, amount) on CONTRACTS.tipRouterUsdc with the whole amount: the contract splits it.
+  assert.deepEqual(Array.from(calls.preparedArgs ?? []), [arisanSender, TIP_ROUTER, "tip", arisanSender, sendRecipient, 50_000_000n]);
+  const result = await api.confirmUsernameSend(sendIntent, "USDC", tipContextFor(sendRecipient, false));
+  assert.equal(result.ok, true); assert.equal(result.routed, true); assert.equal(result.tipId, sendIntent);
+  assert.deepEqual(Array.from(calls.submittedArgs ?? []), [arisanSender, TIP_ROUTER, "tip", arisanSender, sendRecipient, 50_000_000n]);
+  // $5.00: $0.05 to the Vault, $0.05 to Salapi, $4.90 to the organizer. The row keeps the tip and the organizer's part.
+  assert.deepEqual(plain(calls.tipRecords), [{ intentId: sendIntent, ownerId: "00000000-0000-4000-8000-000000000001", tipperWallet: arisanSender,
+    organizerWallet: sendRecipient, asset: "USDC", amountUnits: "50000000", organizerUnits: "49000000", showUsername: false, transactionHash: hash }]);
+  // A plain USDC Send is still a USDC SAC transfer, with no router in its saved review.
+  const send = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  const plainSend = await send.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  assert.equal("routed" in plain(plainSend), false);
+  assert.equal(send.calls.preparedArgs?.[1], "usdc-token"); assert.equal("tipRouter" in plain(send.calls.intentPayloads[0]), false);
+  // A saved review naming another router, or a router without a tip, is never submitted.
+  const elsewhere = StrKey.encodeContract(Buffer.alloc(32, 9));
+  for (const change of [(payload: Record<string, unknown>) => { payload.tipRouter = elsewhere; }, (payload: Record<string, unknown>) => { payload.tipRouter = "router"; }]) {
+    const swapped = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+    await swapped.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient, tipContextFor(sendRecipient, false));
+    swapped.tamper(change);
+    assert.equal((await swapped.api.confirmUsernameSend(sendIntent, "USDC", tipContextFor(sendRecipient, false))).ok, false);
+    assert.equal(swapped.calls.preparedSubmissions, 0); assert.deepEqual(swapped.calls.tipRecords, []);
+  }
+  const stray = actionsSetup({ recipient: sendRecipient, rollout: usdcPreview(), result: { ok: true, hash } });
+  await stray.api.prepareUsernameSend("jamamam", { asset: "USDC", usd: "5" }, sendRecipient);
+  stray.tamper(payload => { payload.tipRouter = TIP_ROUTER; });
+  assert.equal((await stray.api.confirmUsernameSend(sendIntent, "USDC")).ok, false);
+  assert.equal(stray.calls.preparedSubmissions, 0);
 });

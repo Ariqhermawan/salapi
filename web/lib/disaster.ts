@@ -55,6 +55,16 @@ export function describeCauseVaultRelease(campaignId: unknown, stageIndex: unkno
   };
 }
 
+/** A tip router `tipped` event ((organizer, vault_fee, salapi_fee), contracts/tip-router): its 1% Disaster Vault part.
+ * Counted only when the same transaction really moved it (lib/server/disasterV4Activity.ts checks the transfer). */
+export function describeTipVaultFee(tipper: unknown, value: unknown) {
+  if (typeof tipper !== "string" || !StrKey.isValidEd25519PublicKey(tipper) || !Array.isArray(value) || value.length !== 3
+    || value.some(amount => typeof amount !== "bigint" || amount < 0n)) return null;
+  const vaultFee = value[1] as bigint;
+  if (vaultFee <= 0n) return null;
+  return { action: "Tip fee", kind: "contribution" as const, counterparty: null, amount: vaultFee.toString(), tipFee: true as const, from: tipper };
+}
+
 export function parseDisasterAction(input: unknown): DisasterAction {
   if (!input || typeof input !== "object") throw new Error("Invalid proposal");
   const p = input as Record<string, unknown>;

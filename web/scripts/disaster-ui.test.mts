@@ -163,7 +163,9 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   // Board H4: the week's gifts, then "Latest gifts" with each row's day and time.
   assert.match(controls, /<h3>\{copy\("Latest gifts"\)\}<\/h3><span>\{copy\("Newest first"\)\}<\/span>/);
   assert.match(controls, /count === 1 \? "1 gift in the last \{days\} days" : "\{n\} gifts in the last \{days\} days"/);
-  assert.match(controls, /causeFee \? t\("\{time\} · 1% cause fee", \{ time: whenOf\(event\) \}\) : whenOf\(event\)/);
+  assert.match(controls, /causeFee \? t\("\{time\} · 1% cause fee", \{ time: whenOf\(event\) \}\) : tipFee \? copy\("\{time\} · 1% of a tip"\)\.replace\("\{time\}", \(\) => whenOf\(event\)\) : whenOf\(event\)/);
+  // The tip router's 1% (13 Dec 2026) names no tipper: "A tip", never a wallet or @name, even for a named tip.
+  assert.match(controls, /: tipFee \? copy\("A tip"\) : contributor \?/);
   // Loading is not a failure.
   assert.match(controls, /const loading = !pool;/);
   assert.match(controls, /D3 report, controls and acceptance evidence/);
@@ -263,7 +265,11 @@ test("Cause v2 Vault activity requires both its release record and matching nati
   assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: vault\.tokenSac/);
   assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
   assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
-  assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(causeV2Id\), addr\(vaultId\), "\*"\]\]/);
+  assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(from\), addr\(vaultId\), "\*"\]\]/);
+  assert.match(scanner, /return description \? \[\{ event, description, from: causeV2Id \}\] : \[\];/);
+  // The tip router's 1%: its `tipped` event, checked against the tipper's own transfer to the vault in the same ledger.
+  assert.match(scanner, /topics: \[\[sym\("tipped"\), "\*", "\*"\]\]/);
+  assert.match(scanner, /describeTipVaultFee\(scValToNative\(event\.topic\[1\]\), scValToNative\(event\.value\)\)/);
   assert.match(scanner, /amount\.toString\(\) === description\.amount/);
   assert.match(scanner, /describeCauseVaultRelease/);
 });

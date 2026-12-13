@@ -3,12 +3,12 @@
 import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
 import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { isSavedTransaction, organizerTipsReady, recordOrganizerTip } from "@/lib/server/organizerTips";
-import { parseSendContext, tipContext, tipHash, tipWallet, type TipAsset } from "@/lib/organizer-tip";
+import { parseSendContext, tipContext, tipHash, tipOrganizerUnits, tipWallet, type TipAsset } from "@/lib/organizer-tip";
 
 /*
  * Tip the organizer (lib/organizer-tip.ts). A tip is a username Send to the organizer's personal wallet: the same server
- * path, asset rule ([C9]: Testnet XLM at today's quote while the USDC rollout is off, exact USDC for a preview owner),
- * balance checks and single-use review. The tip context (organizer wallet, display choice) is bound into the saved
+ * path, balance checks and single-use review, in USDC only, through the tip router (CONTRACTS.tipRouterUsdc: 1% Disaster
+ * Vault, 1% Salapi, the rest to the organizer; owner decision 13 Dec 2026). The tip context (organizer wallet, display choice) is bound into the saved
  * intent payload. Confirm (app/actions.ts) records a confirmed tip on the server; a pending one is recorded by the
  * reconcile below or by the next Activity read of either side (lib/server/organizerTips.ts). Nothing here signs anything.
  */
@@ -59,7 +59,8 @@ export async function checkSubmittedOrganizerTip(intentId: string, hash: string)
     if (intent && context && asset && typeof amountUnits === "string" && payload?.sender === intent.walletAddress
       && payload?.recipient === context.organizerWallet && await isSavedTransaction(intent.transactionXdr, status.hash)) {
       const recorded = await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: intent.walletAddress,
-        organizerWallet: context.organizerWallet, asset, amountUnits, showUsername: context.showUsername, transactionHash: status.hash });
+        organizerWallet: context.organizerWallet, asset, amountUnits, organizerUnits: tipOrganizerUnits(asset, amountUnits, payload?.tipRouter),
+        showUsername: context.showUsername, transactionHash: status.hash });
       tipId = recorded?.id ?? null;
     }
   } catch { /* The transfer is confirmed either way; Activity's reconcile writes the record later. */ }

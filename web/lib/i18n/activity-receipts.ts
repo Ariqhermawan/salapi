@@ -53,6 +53,8 @@ const copy = {
   // A gift's parts, as on donate Review: the share of the gift is printed under each amount.
   organizerFee: ["Organizer fee", "Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],
   platformFee: ["Platform fee", "Platform fee", "Biaya platform", "Phí nền tảng"],
+  // A tip through the tip router (13 Dec 2026): the organizer's 98%, then the 1% Vault and 1% platform rows.
+  organizerGets: ["Organizer gets", "Matatanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],
   feeHeld: ["Fee shares stay in the cause's escrow until a stage is paid out.", "Nasa escrow muna ng cause ang mga fee hanggang ma-pay out ang isang stage.", "Bagian biaya ditahan di escrow galang dana sampai satu tahap dicairkan.", "Phần phí được giữ trong escrow của mục đích cho đến khi một giai đoạn được chi trả."],
   receiptId: ["Receipt ID", "Receipt ID", "ID transaksi", "Mã biên lai"],
   recipientWallet: ["Recipient wallet", "Wallet ng tatanggap", "Wallet penerima", "Ví người nhận"],

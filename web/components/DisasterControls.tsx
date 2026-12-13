@@ -332,7 +332,7 @@ export default function DisasterControls({
     <summary className={vault.activitySummary}>
       {art}
       <span><strong>{collected(monthRows[0].collectedUnits, monthName(monthRows[0].month, false))}</strong>
-        <small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
+        <small>{usdc ? copy("Direct gifts, 1% cause fees and 1% of tips") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
       <RiArrowDownSLine className={vault.monthChevron} size={20} aria-hidden="true" />
     </summary>
     <ul className={`${parts.card} ${vault.monthList}`} aria-label={copy("Collected each month")}>
@@ -342,6 +342,7 @@ export default function DisasterControls({
         <dl className={vault.monthStats}>
           <div><dt>{copy("Gifts")}</dt><dd>{total(month.giftUnits)}</dd></div>
           <div><dt>{copy("1% cause fees")}</dt><dd>{total(month.causeFeeUnits)}</dd></div>
+          {month.tipFeeUnits !== "0" && <div><dt>{copy("1% tip fees")}</dt><dd>{total(month.tipFeeUnits)}</dd></div>}
           {month.openingUnits !== "0" && <div><dt>{copy("Earlier")}</dt><dd>{total(month.openingUnits)}</dd></div>}
           <div><dt>{copy("Paid out")}</dt><dd>{total(month.paidOutUnits)}</dd></div>
         </dl>
@@ -444,13 +445,15 @@ export default function DisasterControls({
             if ("fee" in item) return feeRow(item.fee);
             const { event } = item;
             const causeFee = "causeId" in event && typeof event.causeId === "string";
+            // The tip router's 1% of a tip: no tipper and no transaction (an Anonymous tip stays untraceable from here).
+            const tipFee = "tipFee" in event && event.tipFee === true;
             // #209 → PR-10: "Cause #N" under the USDC rollout (users never see "v3"); "Cause v2 #N" while it is off.
             // A direct contributor the username registry names shows as @username with their photo (lib/vault-contributors.ts).
             const contributor = !causeFee && "contributor" in event ? event.contributor : undefined;
             const donor = causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
-              : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
+              : tipFee ? copy("A tip") : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
             // Board H4: the row's day and time, and which gifts are a cause's 1% fee.
-            const detail = causeFee ? t("{time} · 1% cause fee", { time: whenOf(event) }) : whenOf(event);
+            const detail = causeFee ? t("{time} · 1% cause fee", { time: whenOf(event) }) : tipFee ? copy("{time} · 1% of a tip").replace("{time}", () => whenOf(event)) : whenOf(event);
             const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "in", copy("Value unavailable"))
               : vaultRowAmount(event.amount, "in", asset)) ?? `${event.hash.slice(0, 9)}…`;
             // A USDC row is already exact dollars: no market estimate under it. A dollars-only row is its value at
@@ -458,7 +461,7 @@ export default function DisasterControls({
             const estimate = event.amount && !usdc && !dollarsOnly ? formatMarketValue(event.amount, prices, currency) : null;
             const face = <i className={styles.vaultContributorFace} aria-hidden="true">{contributor
               ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={36} alt="" />
-              : causeFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
+              : causeFee || tipFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
             const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
             const causeLink = causeFee ? `/cause/${causeKey}-${event.causeId}` : null;
             return causeLink

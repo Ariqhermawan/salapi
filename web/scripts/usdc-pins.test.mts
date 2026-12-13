@@ -40,7 +40,7 @@ test("no environment value can pin, repoint or disable a USDC deployment", () =>
     assert.doesNotMatch(code, /["'`]C[A-Z2-7]{55}["'`]/, `${path}: ids are CONTRACTS.* constants`);
   }
   assert.match(source("../lib/server/causeDeployments.ts"), /\{ key: "v3", contractId: CONTRACTS\.causeCampaignV3Usdc, wasm: 2, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac,/);
-  assert.match(source("../lib/server/vaultDeployments.ts"), /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3" \}/);
+  assert.match(source("../lib/server/vaultDeployments.ts"), /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", tipRouter: CONTRACTS\.tipRouterUsdc \}/);
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default", CAUSE_CAMPAIGN_V3_CONTRACT: IDS.v2, DISASTER_V4_USDC_CONTRACT: IDS.legacyVault,
     DISASTER_V4_CONTRACT: "not-a-contract" } });
   assert.equal(registry.causes.requireCauseDeployment("v3").contractId, CAUSE);

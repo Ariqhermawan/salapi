@@ -243,6 +243,40 @@ fresh deployment. Every transfer to a `G…` account needs an authorized Circle
 USDC trustline with enough limit headroom, or the whole invocation reverts with
 SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
+## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
+
+**Status: deployed on Stellar Testnet on 13 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`
+(`web/lib/server/stellar.ts`) and the `tipRouter` of the `usdc-v4` vault entry (`web/lib/server/vaultDeployments.ts`).
+Owner decision (13 Dec 2026): every USDC tip on an organizer profile pays 1% to the USDC Disaster Vault and 1% to
+Salapi's fee wallet, the rest to the organizer, in the tipper's one transaction (`tip(from, to, amount)`, three USDC SAC
+transfers, then the event `("tipped", from, to)` with `(organizer, vault_fee, salapi_fee)`). The fee is Cause v2's
+`rounded_fee`: `(amount × 100 + 5,000) / 10,000` units, once for each receiver. An XLM tip (USDC rollout off) still goes
+whole to the organizer. The receivers are the same as Cause v2 · USDC's (owner choice). The constructor has no admin,
+setter or upgrade, so the arguments below are permanent; any change is a new deployment and a new code change.
+
+| Item | Value |
+|---|---|
+| Contract | `CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW` |
+| Source | `contracts/tip-router` (soroban-sdk 22, 10 unit tests), built with `RUSTUP_TOOLCHAIN=1.98.0` for `wasm32v1-none` |
+| WASM hash | `e22f349f8f5da8f81b48400f94668580b489eb58d53ba63a1d8d67d6af3b606b` |
+| Upload transaction | [`a1705a23…4913`](https://stellar.expert/explorer/testnet/tx/a1705a238769fd5bba6cd38374ffbeb29e540a3f5f409f51e6f268204ade4913) |
+| Deploy transaction | [`81e0fad5…39ae`](https://stellar.expert/explorer/testnet/tx/81e0fad504af09446d08b9a29082974cdb7ab562bdeb64d76f2fd5210ea139ae) |
+| Constructor arguments | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT` |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-tip-router-deployer-20261213` = `GAOV4WOBVTVIEIP4QBRUFZMGVKKJHSK2BL4Y4WP6MDHAS52CUPIYAC5B` (owner choice; it holds no authority over the contract) |
+| Read-back | `config()` = `[USDC SAC, CCYTNWES…IU75, GBNLHGO5…7SAT]`: PASS |
+| Script | `scripts/deploy-tip-router-testnet.sh` (dry run unless `--execute`) |
+
+Refusals, as contract errors (never the SAC's #10, #11 or #13): #1 not a positive amount or nothing left for the
+organizer, #2 arithmetic, #3 tipper is the organizer, #4 either side is a fee receiver, the token or the router, #5 not
+configured. TTL: each tip extends the instance to 500,000 ledgers (about 29 days) once fewer than 100,000 remain. After
+about four weeks with no tip, the instance or its code may need `stellar contract extend` (or a restore) before the next
+tip; the app then answers with the simulation's error and nothing moves.
+
+The app: Review and Confirm prepare and submit `tip` on the pinned router (the saved review binds `tipRouter`, Confirm
+refuses any other); `organizer_tips.organizer_units` (migration `20261213150000`) keeps what reached the organizer; the
+Vault feed and its monthly ledger count the 1% only after the tipper's own transfer to the vault is found in the same
+transaction (`kind = 'tip_fee'`, migration `20261213150100`, stored with no transaction hash).
+
 ## Prototype-compatible full-deposit Arisan — Testnet deployment on 2026-11-29
 
 The immutable replacement adds the prototype's full-deposit creation terms,

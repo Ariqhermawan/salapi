@@ -27,6 +27,31 @@ const UNITS = /^[1-9]\d{0,38}$/;
 // A Postgres timestamptz as PostgREST writes it ("2026-12-05T10:00:00.123456+00:00"), or an ISO string.
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
+/**
+ * What a USDC tip through the tip router (contracts/tip-router) moves, as the contract computes it: Cause v2's
+ * `rounded_fee` (amount × 100 bps, plus 5,000, over 10,000) once for the Disaster Vault and once for Salapi, the rest
+ * to the organizer. In the tip's own seven-decimal units; the three always sum to the amount.
+ */
+export function tipRouterSplit(amountUnits: bigint): { organizer: bigint; vault: bigint; salapi: bigint } {
+  const fee = (amountUnits * 100n + 5_000n) / 10_000n;
+  return { organizer: amountUnits - fee - fee, vault: fee, salapi: fee };
+}
+
+/** What reached the organizer, as a decimal string, for a USDC tip whose saved review named the tip router; null for a
+ *  tip sent whole (every tip before the router, and any XLM one). */
+export function tipOrganizerUnits(asset: unknown, amountUnits: unknown, tipRouter: unknown): string | null {
+  if (asset !== "USDC" || typeof tipRouter !== "string" || typeof amountUnits !== "string" || !UNITS.test(amountUnits)) return null;
+  const organizer = tipRouterSplit(BigInt(amountUnits)).organizer;
+  // A tip so small that both fees round to 0 reached the organizer whole.
+  return organizer > 0n && organizer < BigInt(amountUnits) ? organizer.toString() : null;
+}
+
+/** A stored or sent `organizer_units`: null (sent whole), or a positive amount below the tip's own. */
+function organizerUnitsOf(value: unknown, amountUnits: string): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "string" && UNITS.test(value) && BigInt(value) < BigInt(amountUnits) ? value : undefined;
+}
+
 /** Rows per page of the public history. */
 export const ORGANIZER_TIPS_PAGE_SIZE = 20;
 /** The totals add at most this many rows; more is said as a partial total, never guessed. */
@@ -73,7 +98,11 @@ export type OrganizerTipRow = {
   id: string;
   tipper: { username: string; wallet: string } | null;
   asset: TipAsset;
+  /** What the tipper gave. */
   amountUnits: string;
+  /** What reached the organizer when the tip router took 1% for the Disaster Vault and 1% for Salapi; null for a tip
+   *  sent whole. */
+  organizerUnits: string | null;
   confirmedAt: string;
   transactionHash: string | null;
 };
@@ -100,12 +129,14 @@ export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>)
     || (row.asset !== "XLM" && row.asset !== "USDC") || typeof row.amount_units !== "string" || !UNITS.test(row.amount_units)
     || typeof row.confirmed_at !== "string" || !TIMESTAMP.test(row.confirmed_at) || typeof row.show_username !== "boolean"
     || !tipHash(row.transaction_hash)) return null;
+  const organizerUnits = organizerUnitsOf(row.organizer_units, row.amount_units);
+  if (organizerUnits === undefined) return null;
   const handle = handles.get(row.tipper_wallet);
   // Shown only when the tipper chose it AND the account still has a verified @username; otherwise Anonymous, with
   // nothing that identifies the tipper or the transaction.
   const named = row.show_username === true && row.tipper_owner_id !== null && typeof handle === "string" && USERNAME.test(handle);
   return {
-    id: row.id, asset: row.asset, amountUnits: row.amount_units, confirmedAt: new Date(row.confirmed_at).toISOString(),
+    id: row.id, asset: row.asset, amountUnits: row.amount_units, organizerUnits, confirmedAt: new Date(row.confirmed_at).toISOString(),
     tipper: named ? { username: handle, wallet: row.tipper_wallet } : null,
     transactionHash: named ? row.transaction_hash : null,
   };
@@ -138,6 +169,8 @@ export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
     if (!record(tip) || typeof tip.id !== "string" || !UUID.test(tip.id) || (tip.asset !== "XLM" && tip.asset !== "USDC")
       || typeof tip.amountUnits !== "string" || !UNITS.test(tip.amountUnits)
       || typeof tip.confirmedAt !== "string" || !Number.isFinite(Date.parse(tip.confirmedAt))) return unavailable;
+    const organizerUnits = organizerUnitsOf(tip.organizerUnits, tip.amountUnits);
+    if (organizerUnits === undefined) return unavailable;
     let tipper: OrganizerTipRow["tipper"] = null;
     if (tip.tipper !== null) {
       if (!record(tip.tipper) || typeof tip.tipper.username !== "string" || !USERNAME.test(tip.tipper.username) || !tipWallet(tip.tipper.wallet))
@@ -146,7 +179,7 @@ export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
     }
     // An Anonymous tip never carries a hash; a named one may.
     if (!(tip.transactionHash === null || (tipper && tipHash(tip.transactionHash)))) return unavailable;
-    tips.push({ id: tip.id, tipper, asset: tip.asset, amountUnits: tip.amountUnits, confirmedAt: tip.confirmedAt,
+    tips.push({ id: tip.id, tipper, asset: tip.asset, amountUnits: tip.amountUnits, organizerUnits, confirmedAt: tip.confirmedAt,
       transactionHash: tip.transactionHash as string | null });
   }
   return { ok: true, tips, totals: { count: totals.count, xlmStroops: totals.xlmStroops, usdcUnits: totals.usdcUnits, partial: totals.partial },
@@ -181,6 +214,8 @@ export type OrganizerJustTipped = {
   intentId: string;
   ownerId: string; organizerWallet: string; transactionHash: string; tipId: string | null;
   tipper: { username: string; wallet: string } | null; asset: TipAsset; amountUnits: string; confirmedAt: string;
+  /** Through the tip router: what reached the organizer (absent or null: sent whole). */
+  organizerUnits?: string | null;
 };
 type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const JUST_TIPPED_KEY = "salapi.organizer-just-tipped.v1";
@@ -192,15 +227,17 @@ function parseJustTipped(value: string | null): OrganizerJustTipped | null {
     const row: unknown = JSON.parse(value);
     if (!record(row)) return null;
     const { intentId, ownerId, organizerWallet, transactionHash, tipId, tipper, asset, amountUnits, confirmedAt } = row;
+    const organizerUnits = typeof amountUnits === "string" && UNITS.test(amountUnits) ? organizerUnitsOf(row.organizerUnits, amountUnits) : undefined;
     if (typeof intentId !== "string" || !UUID.test(intentId) || typeof ownerId !== "string" || !UUID.test(ownerId) || !tipWallet(organizerWallet) || !tipHash(transactionHash)
       || !(tipId === null || (typeof tipId === "string" && UUID.test(tipId))) || (asset !== "XLM" && asset !== "USDC")
-      || typeof amountUnits !== "string" || !UNITS.test(amountUnits) || typeof confirmedAt !== "string" || !Number.isFinite(Date.parse(confirmedAt)))
+      || typeof amountUnits !== "string" || !UNITS.test(amountUnits) || typeof confirmedAt !== "string" || !Number.isFinite(Date.parse(confirmedAt))
+      || organizerUnits === undefined)
       return null;
     if (!(tipper === null || (record(tipper) && typeof tipper.username === "string" && USERNAME.test(tipper.username) && tipWallet(tipper.wallet))))
       return null;
     return { intentId, ownerId, organizerWallet, transactionHash, tipId: tipId as string | null,
       tipper: tipper === null ? null : { username: (tipper as { username: string }).username, wallet: (tipper as { wallet: string }).wallet },
-      asset, amountUnits, confirmedAt };
+      asset, amountUnits, confirmedAt, organizerUnits };
   } catch { return null; }
 }
 
@@ -221,7 +258,8 @@ export function takeOrganizerTip(storage: SessionStore, organizerWallet: string,
     const age = now - Date.parse(row.confirmedAt);
     if (age < 0 || age > JUST_TIPPED_MAX_AGE_MS) return null;
     return { id: row.tipId ?? row.intentId, tipper: row.tipper, asset: row.asset,
-      amountUnits: row.amountUnits, confirmedAt: new Date(row.confirmedAt).toISOString(), transactionHash: row.tipper ? row.transactionHash : null };
+      amountUnits: row.amountUnits, organizerUnits: row.organizerUnits ?? null, confirmedAt: new Date(row.confirmedAt).toISOString(),
+      transactionHash: row.tipper ? row.transactionHash : null };
   } catch { return null; }
 }
 

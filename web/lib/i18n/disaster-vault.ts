@@ -52,6 +52,11 @@ export const DISASTER_VAULT_COPY = {
   "Collected each month": ["Nalikom bawat buwan", "Terkumpul tiap bulan", "Đã quyên được mỗi tháng"],
   "Gifts": ["Regalo", "Donasi", "Quà"],
   "1% cause fees": ["1% mula sa cause", "Biaya 1% cause", "Phí 1% cause"],
+  // The tip router's 1% of tips (owner decision, 13 Dec 2026).
+  "1% tip fees": ["1% mula sa tip", "Biaya 1% tip", "Phí 1% tip"],
+  "Direct gifts, 1% cause fees and 1% of tips": ["Direktang ambag, 1% fee mula sa mga cause at 1% ng mga tip", "Sumbangan langsung, biaya 1% galang dana, dan 1% dari tip", "Ủng hộ trực tiếp, phí 1% từ các mục đích và 1% tiền tip"],
+  "A tip": ["Isang tip", "Sebuah tip", "Một lượt tip"],
+  "{time} · 1% of a tip": ["{time} · 1% ng isang tip", "{time} · 1% dari tip", "{time} · 1% của một lượt tip"],
   "Earlier": ["Nauna", "Sebelumnya", "Trước đó"],
   "Paid out": ["Naipadala", "Dicairkan", "Đã chi"],
   "Anonymous": ["Anonymous", "Anonim", "Ẩn danh"],

@@ -59,6 +59,12 @@ export const CONTRACTS = {
    * token = the USDC SAC, cap_bps 2000, timelock_ledgers 20; starts paused (docs/operations/deployments.md).
    */
   disasterV4Usdc: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75",
+  /**
+   * Tip router (contracts/tip-router, WASM e22f349f…606b, owner decision 13 Dec 2026): a USDC tip pays 1% to
+   * disasterV4Usdc, 1% to GBNLHGO5…7SAT (Cause v3's fee wallet) and the rest to the organizer in one call. Deployed
+   * 13 Dec 2026 in tx 81e0fad5…39ae; config() read back PASS (docs/operations/deployments.md). No admin: immutable.
+   */
+  tipRouterUsdc: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW",
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).

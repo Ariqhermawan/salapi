@@ -142,3 +142,23 @@ test("the migration carries its rollback (down) notes as comments, never as SQL 
   assert.match(notes, /drop index if exists public\.wallet_confirmation_intents_tip_recipient_idx;/);
   assert.doesNotMatch(statementsOf(sql).join("\n"), /\bdrop table\b/);
 });
+
+// Tip router (20261213150000_organizer_tips_organizer_units.sql): one nullable column and its check, nothing else.
+const UNITS_MIGRATION = "20261213150000_organizer_tips_organizer_units.sql";
+
+test("organizer_units is additive: one nullable column for what reached the organizer, USDC only and below the tip", () => {
+  const all = readdirSync(MIGRATIONS).filter(name => name.endsWith(".sql")).sort();
+  assert.ok(all.includes(UNITS_MIGRATION) && TIPS < UNITS_MIGRATION);
+  const sql = read(UNITS_MIGRATION);
+  assert.deepEqual(statementsOf(sql), [
+    "begin",
+    "alter table public.organizer_tips add column if not exists organizer_units text",
+    "alter table public.organizer_tips add constraint organizer_tips_organizer_units_check check (organizer_units is null or (asset = 'USDC' and organizer_units ~ '^[1-9][0-9]{0,38}$' and organizer_units::numeric < amount_units::numeric))",
+    "commit",
+  ]);
+  // No grant, policy or data change: existing rows keep organizer_units null, which reads as sent whole.
+  for (const statement of statementsOf(sql)) for (const pattern of DESTRUCTIVE) assert.doesNotMatch(statement, pattern, statement);
+  const notes = sql.slice(sql.indexOf("-- Rollback (down)."), sql.indexOf("\nbegin;"));
+  for (const line of notes.trim().split("\n")) assert.match(line, /^--/);
+  assert.match(notes, /drop column if exists organizer_units;/);
+});
