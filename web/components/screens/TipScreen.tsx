@@ -333,7 +333,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     return <TipThanks c={c} handle={handle} mine={mine} myPhoto={myPhoto} organizerPhoto={organizerPhoto} amount={shown} organizerGets={organizerGets}
       anonymous={done.units !== "0" && !done.showUsername} listed={!!done.tipId} link={done.link}
       onShare={shown ? () => setSharing(true) : null} onDone={() => router.replace(profile)}>
-      {shown ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={shown} name={`@${handle}`}
+      {shown ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent" amount={shown} name={`@${handle}`} tip
         photoUrl={organizerPhoto} at={done.at} /> : null}
     </TipThanks>;
   }

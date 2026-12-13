@@ -230,3 +230,56 @@ test("the poster sheet shares the picture with the words, then the words and lin
   assert.match(read, /\.from\("referral_codes"\)\.select\("code"\)\.eq\("owner_id", user\.id\)/);
   assert.doesNotMatch(read, /upsert|insert|update|delete/);
 });
+
+// The tip poster a tipper shares (owner pick A4, 14 Dec 2026): for friends, so they tip too; no tipper, no cause.
+test("a tip's words thank the organizer in general, ask friends to tip too and link the organizer's profile, in every language", async () => {
+  const { tipShareLink, tipShareWords } = await import("../lib/transfer-share.ts");
+  assert.equal(tipShareLink("@yogapratama"), "https://salapi.app/organizer/yogapratama");
+  assert.deepEqual(tipShareWords("en", { amount: " $1.00 ", name: "@yogapratama" }), {
+    headline: "I tipped @yogapratama $1.00",
+    body: "A thank-you for the causes they open on Salapi. Small tips keep organizers going.",
+    action: "Tip @yogapratama too",
+    message: "I just tipped @yogapratama on Salapi to thank them for organizing. Small tips keep organizers going. Tip them too:",
+    link: "https://salapi.app/organizer/yogapratama",
+    initials: "YO",
+  });
+  assert.equal(tipShareWords("id", { amount: "$1.00", name: "@yogapratama" })?.headline, "Aku memberi tip $1.00 ke @yogapratama");
+  for (const locale of LOCALES) {
+    const words = tipShareWords(locale, { amount: "$1.00", name: "@imam" })!;
+    assert.match(words.headline, /\$1\.00/, locale);
+    for (const line of [words.headline, words.action, words.message]) assert.match(line, /@imam/, locale);
+    for (const line of Object.values(words)) { assert.doesNotMatch(line, /[{}]/, locale); assert.doesNotMatch(line, leaks, locale); }
+  }
+  // Without a registered @username there is no tip poster: the caller keeps the transfer poster.
+  for (const name of [address, "Your wallet", null]) assert.equal(tipShareWords("en", { amount: "$1.00", name }), null, String(name));
+});
+
+test("the tip poster draws the tip doodle, the organizer in gold, the words, the button, the profile and the Testnet pill", async () => {
+  const { drawTipPoster } = await import("../lib/tip-poster.ts");
+  const { tipShareWords } = await import("../lib/transfer-share.ts");
+  const words = tipShareWords("en", { amount: "$1.00", name: "@yogapratama" })!;
+  const input = { headline: words.headline, body: words.body, action: words.action, link: words.link, network: TRANSFER_POSTER_NETWORK, initials: words.initials };
+  let drawn = browser();
+  assert.ok(await drawTipPoster(input));
+  assert.deepEqual(drawn.size, [1080, 1920]);
+  const text = drawn.texts.join(" ");
+  assert.equal(drawn.texts[0], "Salapi");
+  assert.equal(drawn.texts[1], "YO", "no photo: the organizer's initials");
+  for (const part of ["I tipped @yogapratama $1.00", "Small tips keep organizers going.", "Tip @yogapratama too", "salapi.app/organizer/yogapratama"])
+    assert.ok(text.replace(/\s+/g, " ").includes(part), part);
+  assert.equal(drawn.texts.at(-1), "Stellar Testnet");
+  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", "/prototype-causes/doodle-tip-thanks.png"]);
+  drawn = browser({ photo: "ok" });
+  await drawTipPoster({ ...input, photoUrl: "https://photos.example/organizer.png" });
+  assert.ok(drawn.images.includes("https://photos.example/organizer.png"));
+  assert.ok(!drawn.texts.includes("YO"));
+});
+
+test("tip Thank you and the tipper's tip receipt share the tip poster; a received tip keeps the transfer poster", () => {
+  assert.match(source("../components/screens/TipScreen.tsx"), /direction="sent" amount=\{shown\} name=\{`@\$\{handle\}`\} tip\s+photoUrl=\{organizerPhoto\}/);
+  assert.match(source("../components/screens/TransferActivityDetail.tsx"), /at=\{receipt\.createdAt\} tip=\{!incoming && Boolean\(receipt\.tip\)\} \/>/);
+  const sheet = source("../components/wallet/TransferShareSheet.tsx");
+  assert.match(sheet, /const tipWords = tip && direction === "sent" \? tipShareWords\(locale, \{ amount, name \}\) : null;/);
+  assert.match(sheet, /link=\{tipWords\?\.link \?\? invite\}/);
+  assert.match(sheet, /if \(!open \|\| invite !== null \|\| tipped\) return;/);
+});
