@@ -17,6 +17,7 @@ import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScree
 import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
+import { replaceAppView } from "@/lib/ui/app-navigation";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -399,7 +400,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     const next = new URLSearchParams(window.location.search);
     if (value) next.set(name, value);
     else next.delete(name);
-    window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
+    // A tab or a feed is this page's own view: the page stays where it is (owner, 13 Dec 2026).
+    replaceAppView(`${pathname}${next.size ? `?${next}` : ""}`);
   }
 
   function showReviews() {

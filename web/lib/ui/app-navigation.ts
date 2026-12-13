@@ -116,6 +116,8 @@ export function createAppNavigationTracker(win: Window) {
     if (entry) result[MARKER] = marker(entry);
     return result;
   }
+  // Set only while replaceView changes this screen's own view (a tab): that replace keeps the scroll.
+  let keepView = false;
   function rememberScroll() {
     const current = trusted();
     if (current && current === active && !pending) current.scroll = Math.min(1000000, Math.max(0, win.document.getElementById("app-content")?.scrollTop ?? 0));
@@ -151,7 +153,7 @@ export function createAppNavigationTracker(win: Window) {
         const samePath = current?.pathname === url.pathname;
         const entry = !push && samePath ? current : makeEntry(url.pathname, push ? current?.id ?? null : current?.previous ?? null);
         original.call(history, merged(data, entry), unused, destination);
-        if (!push && entry === active && sameUrl) { persist(); return; }
+        if (!push && entry === active && (sameUrl || keepView)) { persist(); return; }
         transition(entry, false);
       };
       const push: History["pushState"] = (data, unused, url) => change(true, data, unused, url);
@@ -193,6 +195,12 @@ export function createAppNavigationTracker(win: Window) {
   }
   return {
     start,
+    /** A same-screen view change (a tab on the page): the URL's query is replaced and the scroll stays where it is.
+     *  Any other replace to a new URL starts the screen at the top, as before. */
+    replaceView(url: string) {
+      keepView = true;
+      try { win.history.replaceState(null, "", url); } finally { keepView = false; }
+    },
     canGoBack() { const current = trusted(); return !!current?.previous && registry.entries.some((entry) => entry.id === current.previous && entry.id !== current.id); },
     /** Pathnames of the in-app history entries behind the current one, nearest first (one per entry). */
     ancestors(): string[] {
@@ -242,6 +250,7 @@ export function installAppNavigation() { return clientTracker()?.start() ?? (() 
 export function canGoBackInApp() { return clientTracker()?.canGoBack() ?? false; }
 export function appHistoryAncestors(): string[] { return clientTracker()?.ancestors() ?? []; }
 export function claimAppBack(): AppBackDecision { return clientTracker()?.claimBack() ?? "fallback"; }
+export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
 export function getNavigationEntrySnapshot() { return clientTracker()?.entrySnapshot() ?? ""; }
 export function getNavigationViewStateSnapshot(key: string) { return clientTracker()?.viewSnapshot(key) ?? ""; }
