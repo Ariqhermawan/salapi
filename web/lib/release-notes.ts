@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 41,
+    date: "2026-12-14",
+    items: {
+      en: ["After a tip, Share makes a poster that thanks the organizer and asks your friends to tip them too, with a link to their profile."],
+      tl: ["Pagkatapos mag-tip, gumagawa ang I-share ng poster na nagpapasalamat sa organizer at nag-aanyaya sa mga kaibigan mo na mag-tip din, may link sa profile nila."],
+      id: ["Setelah memberi tip, Bagikan membuat poster yang berterima kasih kepada penggalang dana dan mengajak temanmu ikut memberi tip, dengan link ke profilnya."],
+      vi: ["Sau khi tip, Chia sẻ tạo một poster cảm ơn người tổ chức và mời bạn bè cùng tip cho họ, kèm đường dẫn tới hồ sơ của họ."],
+    },
+  },
+  {
     id: 40,
     date: "2026-12-14",
     items: {

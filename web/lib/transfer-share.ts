@@ -81,6 +81,37 @@ export function transferShareWords(locale: Locale | undefined, input: TransferSh
   return { headline, message, name, initials: name ? transferShareInitials(name) : "" };
 }
 
+/** The organizer's public profile: where a tip poster's "Tip @x too" lands. */
+export function tipShareLink(name: string): string {
+  return `${SHARE_SITE}/organizer/${name.replace(/^@/, "")}`;
+}
+
+export type TipShareWords = {
+  /** "I tipped @imam $1.00". */
+  headline: string;
+  /** The thank-you under it; it names no cause. */
+  body: string;
+  /** The poster's button: "Tip @imam too". */
+  action: string;
+  /** What is shared with the picture, before the link. */
+  message: string;
+  /** The organizer's profile (tipShareLink). */
+  link: string;
+  initials: string;
+};
+
+/**
+ * A tipper's poster words (owner pick A4, 14 Dec 2026): written for the friends who see it, so they tip the organizer
+ * too. Null without a registered @username, so the caller keeps the plain transfer poster.
+ */
+export function tipShareWords(locale: Locale | undefined, input: { amount: string; name?: string | null }): TipShareWords | null {
+  const name = transferShareName(input.name);
+  if (!name) return null;
+  const t = receiptCopy(locale);
+  return { headline: t("tipPosterHeadline", { amount: input.amount.trim(), name }), body: t("tipPosterBody"), action: t("tipPosterAction", { name }),
+    message: t("tipShareMessage", { name }), link: tipShareLink(name), initials: transferShareInitials(name) };
+}
+
 /** The message and the link as one text, for a share sheet that takes a picture and words, or the clipboard. */
 export function transferShareText(message: string, link: string): string {
   return `${message}\n${link}`;
