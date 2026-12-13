@@ -4,15 +4,20 @@
 // cause_v2_updates after the server checks the signed-in wallet is the cause's on-chain creator; the donor list is
 // the confirmed Salapi donations, each "Anonymous" unless that donor opted in on Review (owner decision, 2 Dec 2026).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
 import { causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
-import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_TITLE_MAX } from "@/lib/cause-v2-updates";
-import { causeV2RemoveUpdate, causeV2SaveUpdate } from "@/app/cause-v2-updates-actions";
+import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_PHOTOS_MAX, CAUSE_V2_UPDATE_TITLE_MAX, causeV2UpdatePhotoPathOf,
+  causeV2UpdatePhotoSha } from "@/lib/cause-v2-updates";
+import { CAMPAIGN_MEDIA_BUCKET } from "@/lib/campaign-media";
+import { CampaignPhotoPreparationError, campaignPhotoSha256, prepareCampaignPhotos } from "@/lib/ui/campaign-photo-preparation";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
+import MediaImg from "@/components/ui/MediaImg";
+import { causeV2DiscardUpdatePhotos, causeV2PrepareUpdatePhotos, causeV2RemoveUpdate, causeV2SaveUpdate } from "@/app/cause-v2-updates-actions";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { PoweredByStellar } from "@/components/ui/kit";
@@ -33,6 +38,15 @@ import styles from "./CauseV2ManageScreen.module.css";
 
 export type ActivitySection = "updates" | "update-form" | "donations";
 const flashKey = (id: string) => `salapi:cause-v2-updates-flash:${id}`;
+
+/** A photo on the update form: a kept one carries its storage path, a new one its prepared JPEG (owner, 14 Dec 2026). */
+type UpdatePhoto = { url: string; path: string | null; file: File | null; sha256: string };
+function keptPhotos(update: CauseV2ActivityUpdate | null): UpdatePhoto[] {
+  return (update?.media ?? []).flatMap(item => {
+    const path = item.type === "image" ? causeV2UpdatePhotoPathOf(item.url) : null;
+    return path ? [{ url: item.url, path, file: null, sha256: causeV2UpdatePhotoSha(path) }] : [];
+  });
+}
 
 /** A confirmed donation's USD figure ("5" or "5.50") as whole cents, read from the text, never through a float. */
 function usdTextCents(text: string) {
@@ -84,8 +98,17 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   const [menu, setMenu] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const [photos, setPhotos] = useState<UpdatePhoto[]>(() => keptPhotos(editing));
+  const [preparing, setPreparing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const blobUrls = useRef(new Set<string>());
 
   useEffect(() => { setFrame(document.querySelector<HTMLElement>(".sl-app-frame")); }, []);
+  useEffect(() => {
+    const urls = blobUrls.current;
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, []);
   useEffect(() => {
     try {
       const flash = sessionStorage.getItem(flashKey(storageId));
@@ -115,16 +138,80 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
 
   function flash(text: string) { try { sessionStorage.setItem(flashKey(storageId), text); } catch { /* optional */ } }
 
-  async function save() {
-    if (busy || !owner) return;
-    setBusy(true); setError("");
+  const photoProblem = (failure: unknown) => {
+    const code = failure instanceof CampaignPhotoPreparationError ? failure.code : null;
+    return code === "invalid_type" ? c("Choose a JPG, PNG or WebP photo.") : code === "too_large" ? c("Choose a smaller photo, up to 12 MB.")
+      : code === "duplicate_photos" ? c("This photo is already added.") : c("This photo could not be used. Try another one.");
+  };
+
+  /** Shrinks the picked photos to JPEGs of at most 150 KB on this device; nothing is uploaded until the update is saved. */
+  async function addPhotos(list: FileList | null) {
+    const picked = [...(list ?? [])];
+    const room = CAUSE_V2_UPDATE_PHOTOS_MAX - photos.length;
+    if (!picked.length || room <= 0 || preparing || busy) return;
+    setPreparing(true); setError("");
     try {
-      const result = await causeV2SaveUpdate(routeId, title, body, editing?.id);
-      if (!result.ok) { setError(known(result.error)); return; }
+      const prepared = await prepareCampaignPhotos(picked.slice(0, room), undefined, { min: 1, max: CAUSE_V2_UPDATE_PHOTOS_MAX });
+      const added: UpdatePhoto[] = [];
+      let repeated = false;
+      for (const file of prepared) {
+        const sha256 = await campaignPhotoSha256(new Uint8Array(await file.arrayBuffer()));
+        if ([...photos, ...added].some(photo => photo.sha256 === sha256)) { repeated = true; continue; }
+        const url = URL.createObjectURL(file);
+        blobUrls.current.add(url);
+        added.push({ url, path: null, file, sha256 });
+      }
+      setPhotos(current => [...current, ...added]);
+      if (picked.length > room) setError(c("You can add up to {max} photos.", { max: CAUSE_V2_UPDATE_PHOTOS_MAX }));
+      else if (repeated) setError(c("This photo is already added."));
+    } catch (failure) { setError(photoProblem(failure)); }
+    finally { setPreparing(false); }
+  }
+
+  function removePhoto(index: number) {
+    const photo = photos[index];
+    if (photo?.file) { URL.revokeObjectURL(photo.url); blobUrls.current.delete(photo.url); }
+    setPhotos(current => current.filter((_, at) => at !== index));
+    setError("");
+  }
+
+  /** New photos are uploaded first; the update is written only after every upload went through. */
+  async function save() {
+    if (busy || preparing || !owner) return;
+    setBusy(true); setError("");
+    let orphans: string[] = [];
+    let stage: "photos" | "save" = "photos";
+    try {
+      const fresh = photos.filter(photo => photo.file);
+      let tickets: Array<{ path: string; token: string }> = [];
+      if (fresh.length) {
+        setUploading(true);
+        const prepared = await causeV2PrepareUpdatePhotos(routeId, fresh.map(photo => ({ size: photo.file?.size, sha256: photo.sha256 })));
+        if (!prepared.ok) { setError(known(prepared.error)); return; }
+        tickets = prepared.tickets;
+        orphans = tickets.map(ticket => ticket.path);
+        const storage = createSupabaseBrowser().storage.from(CAMPAIGN_MEDIA_BUCKET);
+        for (const [index, ticket] of tickets.entries()) {
+          const sent = await storage.uploadToSignedUrl(ticket.path, ticket.token, fresh[index].file as File, { contentType: "image/jpeg", upsert: false });
+          if (sent.error) { setError(c("The photos could not be uploaded. Nothing was posted. Try again.")); return; }
+        }
+        setUploading(false);
+      }
+      let next = 0;
+      const paths = photos.map(photo => photo.path ?? tickets[next++].path);
+      // A save that never answers may still have posted, so its photos stay; a refused save takes them back out.
+      const uploaded = orphans;
+      orphans = []; stage = "save";
+      const result = await causeV2SaveUpdate(routeId, title, body, editing?.id, paths);
+      if (!result.ok) { orphans = uploaded; setError(known(result.error)); return; }
       flash(result.edited ? c("Update saved") : c("Update posted"));
       saved();
-    } catch { setError(c("The update could not be posted. Try again.")); }
-    finally { setBusy(false); }
+    } catch {
+      setError(stage === "photos" ? c("The photos could not be uploaded. Nothing was posted. Try again.") : c("The update could not be posted. Try again."));
+    } finally {
+      if (orphans.length) void causeV2DiscardUpdatePhotos(routeId, orphans).catch(() => undefined);
+      setUploading(false); setBusy(false);
+    }
   }
 
   async function remove(updateId: string, after: () => void) {
@@ -157,7 +244,8 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   if (section === "update-form") {
     const titleLeft = CAUSE_V2_UPDATE_TITLE_MAX - [...title].length;
     const valid = title.trim().length > 0 && body.trim().length > 0 && titleLeft >= 0 && [...body].length <= CAUSE_V2_UPDATE_BODY_MAX;
-    const unchanged = !!editing && title.trim() === editing.title && body.trim() === editing.body;
+    const photosChanged = photos.some(photo => photo.file) || photos.length !== keptPhotos(editing).length;
+    const unchanged = !!editing && title.trim() === editing.title && body.trim() === editing.body && !photosChanged;
     return <>
       <main className={styles.screen}>
         <CauseScreenHeader title={editing ? c("Edit update") : c("Post an update")} onBack={back} backLabel={c("Back")} />
@@ -169,6 +257,19 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
           <textarea id="update-body" className={styles.textarea} maxLength={CAUSE_V2_UPDATE_BODY_MAX} value={body} disabled={!owner}
             onChange={event => setBody(event.target.value)} />
           <p className={styles.fieldHint}>{c("{count} / {max} characters", { count: [...body].length, max: CAUSE_V2_UPDATE_BODY_MAX })}</p>
+          {/* One fixed row of four square tiles, so adding or removing a photo never moves the form. */}
+          <p className={styles.fieldLabel} id="update-photos">{c("Photos · {count} of {max}", { count: photos.length, max: CAUSE_V2_UPDATE_PHOTOS_MAX })}</p>
+          <div className={styles.photoGrid} role="group" aria-labelledby="update-photos" aria-busy={preparing || uploading || undefined}>
+            {photos.map((photo, index) => <div className={styles.photo} key={photo.url}>
+              <MediaImg src={photo.url} alt="" sizes="80px" maxWidth={256} />
+              {owner && <button type="button" className={styles.removePhoto} disabled={busy} aria-label={c("Remove photo {n}", { n: index + 1 })}
+                onClick={() => removePhoto(index)}>×</button>}
+            </div>)}
+            {owner && photos.length < CAUSE_V2_UPDATE_PHOTOS_MAX && <button type="button" className={styles.photoAdd} disabled={busy || preparing}
+              onClick={() => photoInput.current?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{preparing ? c("Adding…") : c("Add photos")}</small></button>}
+          </div>
+          <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp" multiple tabIndex={-1} aria-hidden="true"
+            onChange={event => { void addPhotos(event.target.files); event.currentTarget.value = ""; }} />
           <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Activity tab of your cause page.")}</p>
           {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
@@ -176,8 +277,8 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
         {editing && owner && <button type="button" className={styles.dangerButton} disabled={busy} onClick={() => setRemoving(true)}>{c("Delete update")}</button>}
       </main>
       {frame && createPortal(<div className={styles.cta}>
-        <button type="button" className={styles.primaryButton} disabled={!owner || !valid || unchanged || busy} onClick={() => void save()}>
-          {busy ? c("Saving…") : editing ? c("Save update") : c("Post update")}</button>
+        <button type="button" className={styles.primaryButton} disabled={!owner || !valid || unchanged || busy || preparing} onClick={() => void save()}>
+          {uploading ? c("Uploading photos…") : busy ? c("Saving…") : editing ? c("Save update") : c("Post update")}</button>
       </div>, frame)}
       <CauseSheet open={removing} onClose={() => { if (!busy) setRemoving(false); }} title={c("Delete this update?")} closeLabel={c("Close")}>
         <p className={styles.sheetLine}>{c("It leaves your cause page.")}</p>
