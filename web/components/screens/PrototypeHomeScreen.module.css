@@ -2,9 +2,7 @@
 .greeting { display:flex; align-items:center; gap:10px; min-height:40px; margin:0 0 10px; }
 .mark { display:grid; flex:none; width:28px; height:28px; place-items:center; overflow:hidden; border-radius:8px; }
 .mark img { display:block; width:28px; height:28px; }
-.greetingTitle { flex:1; min-width:0; }
-.greeting h1 { width:fit-content; max-width:100%; min-width:0; overflow:hidden; margin:0; font-size:20px; font-weight:500; line-height:28px; letter-spacing:-.015em; text-overflow:ellipsis; white-space:nowrap; background:linear-gradient(90deg,var(--sl-sub),var(--sl-ink) 45%,var(--sl-ink) 70%,var(--sl-title-end)); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
-.greeting h1[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; line-height:18px; text-wrap:balance; white-space:normal; }
+.wordmark { flex:1; min-width:0; overflow:hidden; color:var(--sl-ink); font-size:22px; font-weight:600; line-height:28px; letter-spacing:-.02em; white-space:nowrap; }
 .round + .round { margin-left:-8px; }
 .round { display:grid; flex:none; width:40px; height:40px; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--sl-ink); }
 @media (hover:hover) and (pointer:fine) { .round:hover { background:var(--sl-surface-alt); } .ticker:hover .tickerTrack { animation-play-state:paused; } }

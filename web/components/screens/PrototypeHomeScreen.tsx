@@ -13,7 +13,6 @@ import {
   RiInformationLine,
   RiNotification3Line,
   RiQrCodeLine,
-  RiQuestionLine,
   RiRefreshLine,
   RiSendPlaneLine,
   RiGoogleFill,
@@ -28,11 +27,12 @@ import { entryCopy } from "@/lib/i18n/home-entry";
 import { arisanClosed } from "@/lib/arisan-availability";
 import { showToast } from "@/lib/entry-toast";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { homeFit, homeGreetingWraps } from "@/lib/home-fit";
+import { homeFit } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
+import HomeAccountButton from "@/components/HomeAccountButton";
 import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
@@ -165,6 +165,9 @@ export type PrototypeHomeLiveData = {
   handle: string | null;
   /** A signed-in account whose @username is not read yet: the greeting row keeps its height, empty, rather than greet a guest. */
   handlePending?: boolean;
+  /** The account photo for the header button (useAccountPhoto in app/page.tsx); loading keeps a same-size shimmer. */
+  photoUrl?: string | null;
+  photoLoading?: boolean;
   /** The wallet state from the server. `asset: "USDC"` means this user's money is USDC (usdcForUser), so the card shows
    *  USDC first; `usdcUnits` without it is the USDC an XLM-first wallet also holds ([C10]). A guest never has either. */
   wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
@@ -191,7 +194,6 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const checkedPrices = validateMarketPrices(prices);
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const homeRef = useRef<HTMLDivElement>(null);
-  const greetingRef = useRef<HTMLHeadingElement>(null);
   const currency = useHomeBalanceCurrency();
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
@@ -212,28 +214,6 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
   const greeting = liveData && !liveData.guest && liveData.handle
     ? copy("Welcome, {username}").replace("{username}", `@${liveData.handle}`)
     : liveData && !liveData.guest && liveData.handlePending ? "" : copy("Welcome to Salapi");
-
-  useLayoutEffect(() => {
-    const heading = greetingRef.current;
-    if (!heading) return;
-    const fit = () => {
-      delete heading.dataset.lines;
-      for (const size of [20, 18, 16, 14]) {
-        heading.style.fontSize = `${size}px`;
-        if (heading.scrollWidth <= heading.clientWidth) break;
-      }
-      const phone = homeRef.current?.closest<HTMLElement>(".sl-app-frame");
-      if (heading.scrollWidth > heading.clientWidth && phone && homeGreetingWraps(phone.clientWidth)) heading.dataset.lines = "2";
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(heading);
-    document.fonts.addEventListener("loadingdone", fit);
-    return () => {
-      observer.disconnect();
-      document.fonts.removeEventListener("loadingdone", fit);
-    };
-  }, [greeting]);
 
   useLayoutEffect(() => {
     const home = homeRef.current;
@@ -321,11 +301,13 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
     <header className={styles.greeting}>
       {/* The mark is a picture, not a control (source `Home08`). */}
       <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>
-      <div className={styles.greetingTitle}><h1 ref={greetingRef} title={greeting}>{greeting}</h1></div>
-      <Link prefetch={false} href="/learn" className={styles.round} aria-label={copy("Help")}><RiQuestionLine size={24} aria-hidden="true" /></Link>
+      {/* The wordmark (owner pick H-D, 14 Dec 2026): the greeting stays as the page heading for screen readers only. */}
+      <span className={styles.wordmark} aria-hidden="true" data-testid="home-wordmark">Salapi</span>
+      <h1 className="sr-only">{greeting}</h1>
       <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>
+      <HomeAccountButton guest={liveData?.guest ?? false} handle={liveData?.handle ?? null} photoUrl={liveData?.photoUrl ?? null} photoLoading={liveData?.photoLoading ?? false} />
     </header>
 
     <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>

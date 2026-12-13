@@ -1,0 +1,24 @@
+/* The settings panel slides in from the right over the phone (owner, 14 Dec 2026). Under the sheets the settings open. */
+.layer { pointer-events: auto; position: absolute; inset: 0; z-index: 19; }
+.layer[data-open='false'] { pointer-events: none; }
+.overlay { position: absolute; inset: 0; border: 0; padding: 0; background: var(--sl-overlay); opacity: 1; transition: opacity 300ms cubic-bezier(.32, .72, 0, 1); }
+.panel { position: absolute; top: 0; right: 0; bottom: 0; display: flex; width: min(360px, 88%); flex-direction: column; overflow: hidden; border-radius: 24px 0 0 24px;
+  background: var(--sl-canvas); box-shadow: -12px 0 32px -12px rgb(14 18 27 / .28); color: var(--sl-ink); transform: translateX(0);
+  transition: transform 300ms cubic-bezier(.32, .72, 0, 1); will-change: transform; outline: none; }
+.layer[data-open='false'] .overlay { opacity: 0; transition-duration: 200ms; }
+.layer[data-open='false'] .panel { transform: translateX(100%); transition-duration: 200ms; }
+@starting-style {
+  .layer[data-open='true'] .overlay { opacity: 0; }
+  .layer[data-open='true'] .panel { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) { .overlay, .panel { transition: none; } }
+.head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: max(16px, env(safe-area-inset-top)) 16px 4px 20px; }
+/* The drawn phone on a computer (globals.css) and the landing's handset have a 54-56 px status bar on top. */
+@media (min-width: 640px) and (pointer: fine) { .head { padding-top: 58px; } }
+:global(html[data-landing-embed="framed"]) .head { padding-top: 60px; }
+.head h2 { margin: 0; font: 500 24px/32px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.015em; }
+.close { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border: 1px solid var(--sl-glass-hair); border-radius: 20px; background: var(--sl-glass-fill);
+  color: var(--sl-ink); box-shadow: inset 0 1px 0 var(--sl-glass-rim), 0 1px 2px rgba(14, 18, 27, .06), 0 4px 12px -4px rgba(14, 18, 27, .12); transition: scale 150ms ease-out; }
+.close:active { scale: .96; }
+.close:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }

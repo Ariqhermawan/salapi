@@ -321,7 +321,7 @@ test.describe("the drawn phone on a computer", () => {
       };
       return {
         frame: { width: frame.clientWidth, height: frame.clientHeight },
-        greeting: bounds(home.querySelector("header h1")!),
+        wordmark: bounds(home.querySelector("[data-testid=\"home-wordmark\"]")!),
         balance: bounds(home.querySelector('section[aria-label="Your Testnet wallet"]')!),
         card: bounds(home.querySelector("[data-empty]")!),
         art: bounds(home.querySelector('img[src="/illustrations/empty-causes.png"]')!),
@@ -331,9 +331,10 @@ test.describe("the drawn phone on a computer", () => {
       };
     });
     expect(geometry.frame).toEqual({ width: 390, height: 844 });
-    expect(geometry.greeting.x).toBe(54);
-    expect(geometry.greeting.y).toBe(62);
-    expect(Math.abs(geometry.greeting.width - 158.83)).toBeLessThan(5);
+    // The wordmark sits where the greeting sat (owner pick H-D, 14 Dec 2026): same row, same 28 px line.
+    expect(geometry.wordmark.x).toBe(54);
+    expect(geometry.wordmark.y).toBe(62);
+    expect(geometry.wordmark.height).toBe(28);
     expect(geometry.balance.y).toBe(106);
     // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
     // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
@@ -345,8 +346,7 @@ test.describe("the drawn phone on a computer", () => {
     expect(geometry.button.height).toBe(52);
     expect(geometry.tiles.y).toBe(674);
     await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await expect(home.locator("header h1")).toHaveCSS("text-rendering", "auto");
-    await expect(home.locator("header h1")).toHaveCSS("background-image", /linear-gradient/);
+    await expect(home.getByTestId("home-wordmark")).toHaveCSS("text-rendering", "auto");
     const guestTitle = home.locator('section[aria-label="Your Testnet wallet"] [class*="liveGuest"] strong');
     await expect(guestTitle).toHaveCSS("font-size", "36px");
     await expect(guestTitle).toHaveCSS("line-height", "44px");
@@ -356,20 +356,28 @@ test.describe("the drawn phone on a computer", () => {
   });
 });
 
-test("Home wraps a translated greeting inside the short phone header", async ({ page }) => {
+test("Home header: wordmark, bell and the photo that opens the settings panel", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.addInitScript(() => localStorage.setItem("salapi_locale", "tl"));
   await mockHomeCauses(page, []);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const heading = homeLocator(page).locator("header h1");
-  await expect(heading).toHaveText("Maligayang pagdating sa Salapi");
-  await heading.evaluate(element => {
-    element.textContent = `Maligayang pagdating, @${"edwin".repeat(8)}`;
-    document.fonts.dispatchEvent(new Event("loadingdone"));
-  });
-  await expect(heading).toContainText("Maligayang pagdating, @");
-  await expect(heading).toHaveAttribute("data-lines", "2");
-  expect(await heading.evaluate(element => getComputedStyle(element).lineHeight)).toBe("18px");
+  const header = homeLocator(page).locator("header");
+  // The greeting stays the page heading for screen readers; the row shows the wordmark (owner pick H-D, 14 Dec 2026).
+  await expect(header.getByRole("heading", { level: 1 })).toHaveText("Maligayang pagdating sa Salapi");
+  await expect(header.getByTestId("home-wordmark")).toHaveText("Salapi");
+  await expect(header.locator("a[href=\"/learn\"]")).toHaveCount(0);
+  const button = header.getByRole("button", { name: "Profile at mga setting" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  // As large a target as the bell beside it (Home scales the whole screen on a short phone).
+  const [box, bell] = await Promise.all([button.boundingBox(), header.locator("a[href=\"/notifications\"]").boundingBox()]);
+  expect(box?.width).toBe(bell?.width);
+  await button.click();
+  const panel = page.getByRole("dialog", { name: "Mga Setting" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Isara" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
 test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
