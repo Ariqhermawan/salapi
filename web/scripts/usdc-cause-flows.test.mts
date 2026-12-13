@@ -804,7 +804,7 @@ test("PR-08: the catalog projection takes the USDC goal shape only for the USDC 
     "@stellar/stellar-sdk": sdk, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value, causeV2Struct: () => null },
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
-    "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV1Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
+    "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV2Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
   });
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {

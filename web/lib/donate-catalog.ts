@@ -67,6 +67,7 @@ export function donatePicks(causes: PrototypeCause[]) {
       recentDonorCount: cause.pick ? cause.pick.recentDonorCount : cause.donors * Math.min(1, 7 / Math.max(1, days)),
       recentDonors72h: cause.pick?.recentDonors72h ?? null,
       recentNetTotal: cause.pick?.recentNetTotal ?? null,
+      recentDonorHeat: cause.pick?.recentDonorHeat ?? null,
       donorCount: cause.donors,
       fundingDeadline: cause.pick?.fundingDeadline ?? String(Number(now) + (cause.daysLeft ?? 0) * DAY),
       cause,

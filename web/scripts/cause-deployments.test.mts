@@ -246,7 +246,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     "@/lib/cause-v2-view": strict("view", { causeV2BeneficiaryProofs: () => [] }),
     "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/server/causeV1Drafts": strict("drafts", {}),
-    "@/lib/server/causeV1Trending": strict("trending", {}),
+    "@/lib/server/causeV2Trending": strict("trending", {}),
     "@/lib/cause-trending": strict("cause-trending", {}),
     "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) },

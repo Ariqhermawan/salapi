@@ -17,11 +17,12 @@ export type CauseV1CatalogCause = {
   state: "Funding" | "Scheduled" | "AwaitingProof" | "InReview" | "Approved" | "Refundable" | "Released" | "Closed";
   paused: boolean;
   donorCount: number;
-  /** Distinct donors in the last 7 days, the creator left out; null when the history was not read. */
+  /** Eligible distinct donors in the last 7 days (lib/cause-trending.ts); null when the donations were not read. */
   recentDonorCount: number | null;
-  /** Trending (lib/cause-trending.ts): distinct donors in the last 72 h and net units in 7 days, creator left out. */
+  /** Trending (lib/cause-trending.ts): eligible donors in the last 72 h, their net units in 7 days and their heat. */
   recentDonors72h?: number | null;
   recentNetTotal?: string | null;
+  recentDonorHeat?: number | null;
   ratings?: { count: number; sum: number };
   recurring: boolean;
 };

@@ -195,6 +195,7 @@ export async function publicCauseV1Catalog(beforeValue: unknown = "0", browse = 
       cause.recentDonorCount = trend.donors7d;
       cause.recentDonors72h = trend.donors72h;
       cause.recentNetTotal = trend.net7d;
+      cause.recentDonorHeat = trend.heat;
     }
     return { ok: true, page: { contractId, now, nextBefore, trendingAsOf: trending?.asOf ?? null, causes: withCreatorNames } };
   } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
