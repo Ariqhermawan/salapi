@@ -380,8 +380,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     {sharing === "vault" ? <VaultGiftShareSheet amount={atTime ? marketAmount ? approximateFigure(marketAmount) : noValue : native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}
     {layer && createPortal(<div className={styles.dock}>
-      <button type="button" onClick={goBack}>{t("done")}</button>
-      <button type="button" onClick={() => void share()} className={styles.primary}><RiShareLine size={18} aria-hidden />{t("share")}</button>
+      {/* Share then Done, Done in blue: the order every Thank you and success screen uses (owner, 14 Dec 2026). */}
+      <button type="button" onClick={() => void share()}><RiShareLine size={18} aria-hidden />{t("share")}</button>
+      <button type="button" onClick={goBack} className={styles.primary}>{t("done")}</button>
     </div>, layer)}
   </div>;
 }
