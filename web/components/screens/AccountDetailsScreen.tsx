@@ -1,8 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiAtLine, RiShieldCheckLine, RiUserAddLine, RiWallet3Line } from "@remixicon/react";
-import { accountDetails } from "@/app/account-details-actions";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiAtLine, RiFacebookCircleLine, RiInstagramLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine,
+  RiUserAddLine, RiWallet3Line } from "@remixicon/react";
+import { accountDetails, saveSocials } from "@/app/account-details-actions";
+import { Btn } from "@/components/ui/kit";
+import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUsername, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
 import type { AccountDetails, AccountDetailsResult } from "@/lib/account-details";
 import { accountDetailsCopy } from "@/lib/i18n/account-details";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
@@ -21,6 +24,55 @@ function DetailRow({ icon, title, value, href }: { icon: ReactNode; title: strin
   const body = <><span className={styles.rowIcon} aria-hidden="true">{icon}</span><span className={styles.rowTitle}>{title}</span>{value}
     {href ? <RiArrowRightSLine size={20} className={styles.rowChev} aria-hidden="true" /> : null}</>;
   return href ? <Link href={href} className={styles.navRow}>{body}</Link> : <div className={styles.navRow}>{body}</div>;
+}
+
+const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
+  instagram: <RiInstagramLine size={20} />, tiktok: <RiTiktokLine size={20} />, facebook: <RiFacebookCircleLine size={20} />, x: <RiTwitterXLine size={20} />,
+};
+type Words = ReturnType<typeof accountDetailsCopy>;
+const fieldsOf = (socials: OrganizerSocials) => Object.fromEntries(SOCIAL_PLATFORMS.map(platform => [platform, socials[platform] ?? ""])) as Record<SocialPlatform, string>;
+
+/** Social links (owner request, 14 Dec 2026): a username, @username or profile link per site, shown as icons on the
+ *  organizer page. Checked here as typed, then again by the server, which keeps only the username. */
+function SocialLinks({ ownerId, saved, c }: { ownerId: string; saved: OrganizerSocials; c: Words }) {
+  const [stored, setStored] = useState(() => fieldsOf(saved));
+  const [fields, setFields] = useState(stored);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [invalid, setInvalid] = useState<SocialPlatform | null>(null);
+  const dirty = SOCIAL_PLATFORMS.some(platform => fields[platform].trim() !== stored[platform]);
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const wrong = SOCIAL_PLATFORMS.find(platform => socialUsername(platform, fields[platform]) === undefined) ?? null;
+    setInvalid(wrong);
+    if (wrong) return;
+    setStatus("saving");
+    try {
+      const result = await saveSocials(ownerId, fields);
+      if (result.ok) { const next = fieldsOf(result.socials); setStored(next); setFields(next); setStatus("saved"); return; }
+      if (result.platform) setInvalid(result.platform);
+      setStatus(result.platform ? "idle" : "failed");
+    } catch { setStatus("failed"); }
+  }
+  return <section className={styles.socials} aria-labelledby="social-links-title" id="social-links">
+    <h2 id="social-links-title">{c.socials}</h2>
+    <p>{c.socialsHint}</p>
+    <form onSubmit={event => void save(event)} noValidate>
+      <div className={styles.rows}>
+        {SOCIAL_PLATFORMS.map(platform => <label key={platform} className={styles.navRow}>
+          <span className={styles.rowIcon} aria-hidden="true">{SOCIAL_ICONS[platform]}</span>
+          <span className="sr-only">{SOCIAL_LABELS[platform]}</span>
+          <input className={styles.socialInput} value={fields[platform]} placeholder={c.socialPlaceholder.replace("{site}", SOCIAL_LABELS[platform])}
+            aria-invalid={invalid === platform || undefined} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+            maxLength={200} onChange={event => { const value = event.target.value; setFields(current => ({ ...current, [platform]: value }));
+              if (invalid === platform) setInvalid(null); if (status !== "saving") setStatus("idle"); }} />
+        </label>)}
+      </div>
+      {invalid ? <p role="alert" className={styles.socialError}>{c.socialInvalid.replace("{site}", SOCIAL_LABELS[invalid])}</p>
+        : status === "failed" ? <p role="alert" className={styles.socialError}>{c.socialFailed}</p>
+          : status === "saved" && !dirty ? <p role="status" className={styles.socialSaved}>{c.socialSaved}</p> : null}
+      <Btn type="submit" disabled={!dirty} loading={status === "saving"}>{c.save}</Btn>
+    </form>
+  </section>;
 }
 
 export default function AccountDetailsScreen({ signup, initialDetails }: {
@@ -90,5 +142,6 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
       <DetailRow icon={<RiShieldCheckLine size={20} />} title={p.limits} href="/you/tiers" value={<span className={styles.quiet}>{p.levelZero}</span>} />
       {joined ? <DetailRow icon={<RiUserAddLine size={20} />} title={p.joinedVia} value={<span className={styles.quiet}>{joined}</span>} /> : null}
     </section> : null}
+    {ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null}
   </div>;
 }

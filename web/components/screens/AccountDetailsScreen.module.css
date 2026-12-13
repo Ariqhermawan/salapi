@@ -29,6 +29,16 @@ a.navRow:active { opacity: .7; }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
 .preference { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; line-height: 1.4; cursor: pointer; }
 .preference input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #2563eb; }
+.socials { margin-top: 24px; }
+.socials h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.011em; }
+.socials > p { margin: 4px 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.socialInput { flex: 1; min-width: 0; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 16px; line-height: 24px; }
+.socialInput::placeholder { color: var(--sl-soft); }
+label.navRow:focus-within .rowIcon { box-shadow: 0 0 0 2px var(--sl-primary); }
+.socialInput[aria-invalid] { color: var(--sl-danger); }
+.socialError, .socialSaved { margin: -4px 0 12px; font-size: 14px; line-height: 20px; }
+.socialError { color: var(--sl-danger); }
+.socialSaved { color: var(--sl-success-ink); }
 .screen :focus-visible { outline: 3px solid #93b6ff; outline-offset: 3px; }
 @media (max-width: 360px) { .screen { padding-inline: 12px; } .card { padding: 15px; } .rows { padding-inline: 12px; } }
 

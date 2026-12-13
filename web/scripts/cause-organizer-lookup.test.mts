@@ -41,6 +41,8 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
     "@/lib/server/organizerActivity": { readOrganizerActivity: async () => [] },
+    // Social links (14 Dec 2026): read for the profile scope only, beside the reviews and activity.
+    "@/lib/server/organizerSocials": { readOrganizerSocials: async (wallet: string) => ({ instagram: `${wallet.replace("-", "_")}.ig` }) },
     // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
     "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
       count.v2Reviews.push([contractId, [...causeIds]]);
@@ -115,6 +117,9 @@ test("only the profile scope reads written reviews: Cause v2 rows from the v2 de
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(profile.profile?.reviews)), []);
   assert.equal(profile.handle, summary.handle);
+  assert.ok(profile.handle, "the fixture organizer has a username");
+  assert.deepEqual(profile.socials, { instagram: "wallet_0.ig" }, "the profile carries the organizer's social links");
+  assert.equal(summary.socials, undefined, "a cause page's organizer row does not read them");
   await api.publicCauseOrganizer("wallet-0", "profile");
   assert.equal(count.v2Reviews.length, 1, "the profile's reviews are shared for 30 s");
 });

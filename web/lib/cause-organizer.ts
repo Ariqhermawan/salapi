@@ -2,6 +2,7 @@ import type { CauseV1CatalogCause } from "./cause-v1-catalog";
 import type { CauseV1RatingReview } from "./cause-v1-rating-reviews";
 import type { RatingTotals } from "./organizer-rating";
 import type { OrganizerActivityItem } from "./organizer-activity";
+import type { OrganizerSocials } from "./organizer-socials";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
   version: "v1" | "v2" | "v3";
@@ -29,4 +30,7 @@ export type PublicCauseOrganizer = {
     activity?: OrganizerActivityItem[] | null } | null;
   /** The organizer's public profile photo (`/api/public/account-photo/<wallet>?v=…`), or null for initials. */
   photoUrl?: string | null;
+  /** Profile scope only: the organizer's Instagram, TikTok, Facebook and X usernames (lib/organizer-socials.ts); null
+   *  when they could not be read, absent from an older server. */
+  socials?: OrganizerSocials | null;
 };

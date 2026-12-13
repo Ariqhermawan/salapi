@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
-import { RiGroupLine, RiPulseLine, RiShieldCheckLine } from "@remixicon/react";
+import { RiFacebookCircleLine, RiGroupLine, RiInstagramLine, RiPulseLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -32,6 +32,7 @@ import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUrl, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
   type OrganizerFollowRead } from "@/lib/organizer-follows";
@@ -150,6 +151,23 @@ function previewCards(handle: string): ProfileCause[] {
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
  *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. Closed (`open` false),
  *  it stays 200 ms while it slides down, then the screen lets it go. */
+const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
+  instagram: <RiInstagramLine size={18} aria-hidden="true" />, tiktok: <RiTiktokLine size={18} aria-hidden="true" />,
+  facebook: <RiFacebookCircleLine size={18} aria-hidden="true" />, x: <RiTwitterXLine size={18} aria-hidden="true" />,
+};
+
+/** The organizer's social links (owner request, 14 Dec 2026), on the followers line so the card keeps its height. */
+function SocialLinks({ socials, own, className, c }: { socials: OrganizerSocials | null | undefined; own: boolean; className?: string;
+  c: OrganizerProfileCopy }) {
+  const shown = SOCIAL_PLATFORMS.filter(platform => socials?.[platform]);
+  if (!shown.length) return own && socials ? <Link className={`${styles.socialAdd} ${className ?? ""}`} href="/settings/account#social-links">{c("Add social links")}</Link> : null;
+  return <ul className={`${styles.socials} ${className ?? ""}`} aria-label={c("Social links")} data-testid="organizer-socials">
+    {shown.map(platform => { const name = socials![platform]!; return <li key={platform}>
+      <a href={socialUrl(platform, name)} target="_blank" rel="noopener noreferrer"
+        aria-label={`${SOCIAL_LABELS[platform]} ${platform === "facebook" ? name : `@${name}`}`}>{SOCIAL_ICONS[platform]}</a></li>; })}
+  </ul>;
+}
+
 function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
   causes: ProfileCause[]; total: ReactNode; format: (value: bigint, asset: ProfileCause["asset"]) => ReactNode; open: boolean; onClose: () => void; c: OrganizerProfileCopy;
 }) {
@@ -512,10 +530,13 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             : pending && <span className={styles.walletLink} aria-hidden="true">{c("View organizer wallet")}</span>}
         </div>
       </div>
-      {!preview && (address || pending) && (followers !== null
-        ? <p className={`${styles.followers} ${arrive ?? ""}`} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
-          {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}</p>
-        : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null)}
+      {!preview && (address || pending) && <div className={styles.followRow}>
+        {followers !== null
+          ? <p className={`${styles.followers} ${arrive ?? ""}`} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
+            {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}</p>
+          : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null}
+        {!loading && <SocialLinks socials={organizer?.socials} own={ownProfile} className={arrive} c={c} />}
+      </div>}
       <div className={styles.actions}>
         {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
           disabled={followBusy} onClick={() => void toggleFollow()}>{following ? c("Following") : c("Follow")}</button>}

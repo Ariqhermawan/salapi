@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 42,
+    date: "2026-12-14",
+    items: {
+      en: ["Organizers can add their Instagram, TikTok, Facebook and X in You, Account details, and the links show as buttons on their organizer page."],
+      tl: ["Puwede nang ilagay ng mga organizer ang Instagram, TikTok, Facebook at X nila sa You, Account details, at lalabas ang mga link bilang mga button sa organizer page nila."],
+      id: ["Penggalang dana kini bisa menambahkan Instagram, TikTok, Facebook, dan X di You, Detail akun, dan tautannya tampil sebagai tombol di halaman penggalang dana."],
+      vi: ["Người tổ chức giờ có thể thêm Instagram, TikTok, Facebook và X trong You, Thông tin tài khoản, và các liên kết hiện thành nút trên trang người tổ chức."],
+    },
+  },
+  {
     id: 41,
     date: "2026-12-14",
     items: {

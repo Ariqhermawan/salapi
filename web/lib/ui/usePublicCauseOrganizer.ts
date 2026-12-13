@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
+import { parseOrganizerSocials } from "@/lib/organizer-socials";
 
 /** The last answer per wallet and scope in this tab (a public read). The read below still runs and replaces it. */
 const known = new Map<string, PublicCauseOrganizer>();
@@ -20,8 +21,9 @@ export function usePublicCauseOrganizer(wallet: string | null, scope: "summary" 
       .then(async response => {
         if (!response.ok) throw new Error("Organizer could not be loaded.");
         const organizer = await response.json() as PublicCauseOrganizer;
-        // Only the exact public photo URL for this organizer's wallet is ever shown.
-        const answer = { ...organizer, photoUrl: publicAccountPhotoUrl(organizer.photoUrl, wallet) };
+        // Only the exact public photo URL for this organizer's wallet is ever shown, and only well-formed social usernames.
+        const answer = { ...organizer, photoUrl: publicAccountPhotoUrl(organizer.photoUrl, wallet),
+          ...(organizer.socials === undefined ? {} : { socials: organizer.socials === null ? null : parseOrganizerSocials(organizer.socials) }) };
         known.set(`${wallet}:${scope}`, answer);
         if (!controller.signal.aborted) setResult({ key, organizer: answer });
       }).catch(() => {
