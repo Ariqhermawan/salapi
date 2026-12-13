@@ -7,9 +7,10 @@
 .transfer{flex-direction:column;gap:15px;padding:26px 20px;text-align:center;border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--sl-success) 7%,var(--sl-surface)),color-mix(in srgb,var(--sl-success) 12%,var(--sl-surface)))}
 .transfer .markWrap{width:86px;height:86px;flex-basis:86px}
 .transfer strong{font-size:19px}.transfer .body{font-size:14px;max-width:350px}
-.ripple{position:absolute;inset:2px;border:2px solid color-mix(in srgb,var(--sl-success) 60%,var(--sl-surface));border-radius:50%;animation:ripple .85s .15s ease-out both}
-.halo{fill:color-mix(in srgb,var(--sl-success) 18%,var(--sl-surface))}.ring{fill:none;stroke:var(--sl-success);stroke-width:2;stroke-dasharray:108;stroke-dashoffset:108;animation:trace .55s .05s ease forwards}.check{fill:none;stroke:var(--sl-success);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;animation:trace .32s .3s ease forwards}
+.ripple{position:absolute;inset:2px;border:2px solid color-mix(in srgb,var(--sl-success) 60%,var(--sl-surface));border-radius:50%;animation:ripple 2.8s .15s ease-out infinite both}
+.halo{fill:color-mix(in srgb,var(--sl-success) 18%,var(--sl-surface))}.ring{fill:none;stroke:var(--sl-success);stroke-width:2;stroke-dasharray:108;stroke-dashoffset:108;animation:ring-loop 2.8s .05s ease infinite both}.check{fill:none;stroke:var(--sl-success);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;animation:check-loop 2.8s .3s ease infinite both}
 .body{margin-top:4px;font-size:12px;line-height:1.5;color:color-mix(in srgb,var(--sl-success) 25%,var(--sl-sub))}.body p{margin:0}.body a{color:var(--sm-ink);text-decoration:underline}
-@keyframes trace{to{stroke-dashoffset:0}}@keyframes pop{from{transform:scale(.72)}to{transform:scale(1)}}@keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@keyframes ripple{from{transform:scale(.85);opacity:.8}to{transform:scale(1.4);opacity:0}}
+/* The ring and check draw again every 2.8 s (owner request, 13 Dec 2026: every success mark repeats). */
+@keyframes ring-loop{20%,100%{stroke-dashoffset:0}}@keyframes check-loop{12%,100%{stroke-dashoffset:0}}@keyframes pop{from{transform:scale(.72)}to{transform:scale(1)}}@keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ripple{0%{transform:scale(.85);opacity:.8}30%,100%{transform:scale(1.4);opacity:0}}
 @media(prefers-reduced-motion:reduce){.ripple{display:none}.ring,.check{stroke-dashoffset:0}}

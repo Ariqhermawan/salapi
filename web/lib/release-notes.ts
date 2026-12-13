@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 38,
+    date: "2026-12-13",
+    items: {
+      en: ["A tip’s Review now looks like a donation’s: what you pay, what the organizer receives and the Disaster Vault’s and Salapi’s 1% each, all on one screen with nothing to scroll.", "The green check on every success screen now plays again and again.", "On a Thank you card without a photo, your profile photo no longer covers the Salapi name."],
+      tl: ["Kamukha na ng Review ng donation ang Review ng tip: ang babayaran mo, ang matatanggap ng organizer at ang tig-1% ng Disaster Vault at ng Salapi, lahat sa iisang screen na walang kailangang i-scroll.", "Paulit-ulit nang gumagalaw ang berdeng check sa bawat screen ng tagumpay.", "Sa Thank you card na walang larawan, hindi na natatakpan ng profile photo mo ang pangalang Salapi."],
+      id: ["Halaman Cek tip kini sama seperti cek donasi: yang kamu bayar, yang diterima penggalang dana, serta 1% untuk Disaster Vault dan 1% untuk Salapi, semua di satu layar tanpa perlu di-scroll.", "Tanda centang hijau di setiap layar berhasil kini beranimasi berulang-ulang.", "Di kartu Terima kasih tanpa foto, foto profilmu tidak lagi menutupi nama Salapi."],
+      vi: ["Màn Xem lại tip giờ giống màn xem lại quyên góp: số bạn trả, số người tổ chức nhận và 1% cho Disaster Vault cùng 1% cho Salapi, tất cả trên một màn hình, không cần cuộn.", "Dấu tích xanh trên mọi màn hình thành công giờ lặp lại liên tục.", "Trên thẻ Cảm ơn không có ảnh, ảnh hồ sơ của bạn không còn che chữ Salapi."],
+    },
+  },
+  {
     id: 37,
     date: "2026-12-13",
     items: {

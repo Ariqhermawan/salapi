@@ -110,9 +110,19 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   assert.match(screen, /function reviewTip\(show: boolean = named, replacing: Review \| null = null\)/);
   assert.match(screen, /prepareOrganizerTip\(handle, [^\n]+, address, show\)/);
   assert.match(screen, /<strong>\{c\("Tip anonymously"\)\}<\/strong>/);
-  // From you with your photo, To @organizer with theirs, the amount, the network fee, the free Salapi fee.
-  for (const phrase of ['c("From")', 'c("To")', 'c("You send")', 'c("Network fee")', 'c("Salapi fee")', 'c("Free")', "photoUrl={myPhoto}", "photoUrl={organizerPhoto}"])
+  // Review is a page on Donate's Review template (owner check, 13 Dec 2026: the same split as Donate, on one screen): You
+  // pay, From the Salapi balance, To @organizer with their photo and what they receive, the vault's and the platform's 1%
+  // (an XLM tip: a free platform fee), and Donate's send line; Confirm sits in the pinned bar.
+  assert.doesNotMatch(screen, /WalletSheet/);
+  assert.match(screen, /import donate from "\.\/PrototypeDonationScreen\.module\.css";/);
+  assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="">/);
+  for (const phrase of ['cc("You pay")', 'c("From")', 'cc("Salapi balance")', 'c("To")', "photoUrl={organizerPhoto}", "donate.causeReceives", 'cc("Arrives instantly.")',
+    'routedSplit ? "98%" : "100%"', 'c("Disaster Vault")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
+    '<CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
     assert.ok(screen.includes(phrase), phrase);
+  // The vault's i opens Donate's Disaster Vault sheet with this tip's part, without the cause escrow's line.
+  assert.match(screen, /vaultLabel=\{c\("From this tip"\)\} escrow=\{false\} \/>/);
+  assert.match(read("../components/cause/DonorFeeInfo.tsx"), /\{escrow && <>\{" "\}\{t\("It stays in this cause's escrow/);
   // The box is the opposite of the saved review's showUsername; without a username it is disabled, with the
   // claim-username hint back to this tip.
   assert.match(screen, /checked=\{mine \? !review\.showUsername : anonymous\} disabled=\{!mine \|\| pending\}/);
@@ -138,7 +148,8 @@ test("a USDC tip while Salapi pays the network fee is not checked against the wa
   const screen = read("../components/screens/TipScreen.tsx");
   assert.match(screen, /const feeSponsored = usdcMode && networkFeeSponsored;/);
   assert.match(screen, /usdcSpendCheck\(\{ [^\n]*feeStroops: balance && !feeSponsored \? fee : 0n \}\)/);
-  assert.match(screen, /feeSponsored \? <div><dt>\{c\("Network fee"\)\}<\/dt><dd>\{moneyMessage\(locale, "Paid by Salapi"\)\}<\/dd><\/div>/);
+  // Review says so in Donate's send line, and names no XLM.
+  assert.match(screen, /review\.asset === "USDC" \? feeSponsored\s+\? cc\("You send \{usdc\} USDC on Stellar Testnet\. Network fee · Paid by Salapi\.", \{ usdc \}\)/);
   assert.doesNotMatch(screen, /process\.env/);
 });
 
