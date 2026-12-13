@@ -1,6 +1,7 @@
 /* Account60: the pushed-screen top bar, then the Username / Wallet address / Limits / Joined via rows.
    The photo, receipt-privacy and verification cards follow as the live account's own controls. */
-.screen { padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+/* The shell keeps the tab bar's room under a one-page screen (app/globals.css), so the screen adds only 16 px. */
+.screen { padding: 0 16px 16px; color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 .header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; background: color-mix(in srgb, var(--sl-canvas) 85%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .header button { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 999px; border: 1px solid var(--sl-glass-line); background: var(--sl-glass-fill); color: var(--sl-sub); box-shadow: inset 0 1px 0 #fff9, inset 0 -2px 6px rgb(14 18 27 / .09), inset 0 0 3px rgb(14 18 27 / .05), 0 1px 2px rgb(14 18 27 / .06), 0 4px 12px -4px rgb(14 18 27 / .12); cursor: pointer; transition: scale 150ms ease-out; }
 .header button:active { scale: .96; }
@@ -29,16 +30,28 @@ a.navRow:active { opacity: .7; }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
 .preference { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; line-height: 1.4; cursor: pointer; }
 .preference input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #2563eb; }
-.socials { margin-top: 24px; }
+/* Social links: a hint that a notice replaces in the same two lines, four fields two by two, then Save. */
+.socials { margin-top: 20px; }
 .socials h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.011em; }
-.socials > p { margin: 4px 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.socialInput { flex: 1; min-width: 0; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 16px; line-height: 24px; }
+.socialNote { display: -webkit-box; min-height: 40px; margin: 2px 0 10px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.socialNote[data-tone="error"] { color: var(--sl-danger); }
+.socialNote[data-tone="saved"] { color: var(--sl-success-ink); }
+.socialGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.socialField { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 12px 0 7px; border: 1px solid var(--sl-line);
+  border-radius: 16px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); cursor: text; transition: border-color 150ms ease-out; }
+.socialField:focus-within { border-color: var(--sl-primary); }
+.socialIcon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 999px; background: #476cff1a; color: var(--sl-primary); }
+.socialInput { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--sl-ink); font: inherit; font-size: 16px; line-height: 24px; }
 .socialInput::placeholder { color: var(--sl-soft); }
-label.navRow:focus-within .rowIcon { box-shadow: 0 0 0 2px var(--sl-primary); }
 .socialInput[aria-invalid] { color: var(--sl-danger); }
-.socialError, .socialSaved { margin: -4px 0 12px; font-size: 14px; line-height: 20px; }
-.socialError { color: var(--sl-danger); }
-.socialSaved { color: var(--sl-success-ink); }
+.socialField:has(.socialInput[aria-invalid]) { border-color: var(--sl-danger); }
+/* A short phone (Android with its bars, 360x640): the rows take 48 px, so the page still ends above the tab bar. */
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
+  .header { margin-bottom: 8px; }
+  .navRow { min-height: 48px; padding: 4px 0; }
+  .rowIcon { width: 36px; height: 36px; }
+}
 .screen :focus-visible { outline: 3px solid #93b6ff; outline-offset: 3px; }
 @media (max-width: 360px) { .screen { padding-inline: 12px; } .card { padding: 15px; } .rows { padding-inline: 12px; } }
 
