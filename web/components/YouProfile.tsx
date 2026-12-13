@@ -1,0 +1,151 @@
+"use client";
+
+// You as a profile (owner decision 14 Dec 2026, boards Y1v2 and Y3; not in source v4.2): what the blue card adds on You
+// (social links, follow counts, Edit profile / Public view / Share), the "Your giving" card with its privacy switch,
+// and the giving figures an organizer page shows when its owner turned that switch on.
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { RiEyeLine, RiFacebookCircleLine, RiGlobalLine, RiInstagramLine, RiLockLine, RiPencilLine, RiShareForwardLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
+import { Btn } from "@/components/ui/kit";
+import MoneyFlow from "@/components/ui/MoneyFlow";
+import { BottomSheet } from "@/components/screens/AccountKit";
+import { setShowGiving } from "@/app/account-details-actions";
+import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUrl, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
+import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
+import { youCopy, type YouPhrase } from "@/lib/i18n/you-profile";
+import type { GivingSummary } from "@/lib/you-profile";
+import styles from "./YouProfile.module.css";
+
+type Copy = (phrase: YouPhrase, vars?: Record<string, string | number>) => string;
+export const youCopyFor = (locale: string): Copy => (phrase, vars) => youCopy(locale, phrase, vars);
+
+const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
+  instagram: <RiInstagramLine size={18} aria-hidden="true" />, tiktok: <RiTiktokLine size={18} aria-hidden="true" />,
+  facebook: <RiFacebookCircleLine size={18} aria-hidden="true" />, x: <RiTwitterXLine size={18} aria-hidden="true" />,
+};
+
+const count = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");
+
+/** Inside You's blue card, under the wallet line: socials, three counts and the three actions. Every count keeps its
+ *  cell while it loads ("—"), so nothing moves when the reads land. */
+export function YouProfileExtras({ handle, socials, followers, following, supported, c, onShare }: {
+  handle: string | null; socials: OrganizerSocials | null; followers: number | null; following: number | null; supported: number | null;
+  c: Copy; onShare: () => void;
+}) {
+  const router = useRouter();
+  const shown = SOCIAL_PLATFORMS.filter(platform => socials?.[platform]);
+  return <>
+    {shown.length ? <ul className={styles.socials} aria-label={c("Social links")} data-testid="you-socials">
+      {shown.map(platform => { const name = socials![platform]!; return <li key={platform}>
+        <a href={socialUrl(platform, name)} target="_blank" rel="noopener noreferrer"
+          aria-label={`${SOCIAL_LABELS[platform]} ${platform === "facebook" ? name : `@${name}`}`}>{SOCIAL_ICONS[platform]}</a></li>; })}
+    </ul> : socials ? <Link className={styles.socialAdd} href="/settings/account#social-links">{c("Add social links")}</Link>
+      : <span className={styles.socialsPlaceholder} aria-hidden="true" />}
+    <dl className={styles.counts} data-testid="you-counts">
+      <div><dt>{c("Followers")}</dt><dd>{count(followers)}</dd></div>
+      <div><dt>{c("Following")}</dt><dd>{count(following)}</dd></div>
+      <div><dt>{c("Causes supported")}</dt><dd>{count(supported)}</dd></div>
+    </dl>
+    <div className={styles.actions}>
+      <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
+      <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}`)}
+        title={handle ? undefined : c("Set a username to get a public profile.")}><RiEyeLine size={18} aria-hidden="true" />{c("Public view")}</button>
+      <button type="button" className={styles.share} disabled={!handle} aria-label={c("Share profile")} onClick={onShare}><RiShareForwardLine size={20} aria-hidden="true" /></button>
+    </div>
+  </>;
+}
+
+/** Share the public profile: the phone's share sheet, else the link to the clipboard. */
+export async function shareProfile(handle: string, c: Copy, toast: (text: string) => void) {
+  const url = new URL(`/organizer/${handle}`, window.location.origin).href;
+  try {
+    if (navigator.share) { await navigator.share({ title: `@${handle} · Salapi`, url }); return; }
+    await navigator.clipboard.writeText(url);
+    toast(c("Profile link copied"));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    toast(c("Could not share. Try again."));
+  }
+}
+
+const monthOf = (at: string, locale: string) =>
+  new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale, { month: "short", year: "numeric" }).format(new Date(at));
+
+/** The giving figures: all time (rolling on a real change), its causes line, this month and tips. */
+export function GivingStats({ summary, locale, c }: { summary: GivingSummary; locale: string; c: Copy }) {
+  const xlm = BigInt(summary.xlmStroops);
+  return <div className={styles.stats}>
+    <div className={styles.lead}>
+      <span>{c("Given all time")}</span>
+      <strong data-testid="giving-total"><MoneyFlow value={formatUsdcList(summary.usdcUnits)} /></strong>
+      {/* Always one line, so an account with no gifts yet is as tall as one with some. */}
+      <small>{summary.since ? c(summary.causes === 1 ? "Across 1 cause · since {month}" : "Across {count} causes · since {month}",
+        { count: summary.causes, month: monthOf(summary.since, locale) }) : c("No gifts yet")}</small>
+      {xlm > 0n ? <small className={styles.xlm}>{c("Plus {amount} XLM from earlier causes", { amount: formatXlmList(xlm) })}</small> : null}
+    </div>
+    <div className={styles.pair}>
+      <div><strong><MoneyFlow value={formatUsdcList(summary.monthUsdcUnits)} /></strong><span>{c("This month")}</span></div>
+      <div><strong><MoneyFlow value={formatUsdcList(summary.tipsUsdcUnits)} /></strong><span>{c("Tips given")}</span></div>
+    </div>
+  </div>;
+}
+
+/** "Your giving" on You. `summary` null with `failed` false is still loading: the card keeps its height. The switch
+ *  asks first (board Y3) before the totals go public; turning it off needs no question. */
+export function YourGiving({ ownerId, summary, failed, showGiving, onShowGiving, locale, c, toast }: {
+  ownerId: string | null; summary: GivingSummary | null; failed: boolean; showGiving: boolean;
+  onShowGiving: (on: boolean) => void; locale: string; c: Copy; toast: (text: string) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const save = async (on: boolean) => {
+    if (!ownerId || saving) return;
+    setSaving(true);
+    const result = await setShowGiving(ownerId, on).catch(() => ({ ok: false as const }));
+    setSaving(false);
+    setAsking(false);
+    if (!result.ok) return toast(c("Could not save. Try again."));
+    onShowGiving(result.showGiving);
+    toast(c(result.showGiving ? "Your giving is on your profile" : "Your giving is hidden from your profile"));
+  };
+  return <section className={styles.giving} aria-labelledby="you-giving-title" data-testid="you-giving">
+    <header>
+      <h2 id="you-giving-title">{c("Your giving")}</h2>
+      <span className={styles.pill}>{showGiving ? <RiGlobalLine size={14} aria-hidden="true" /> : <RiLockLine size={14} aria-hidden="true" />}
+        {c(showGiving ? "On your profile" : "Only you")}</span>
+    </header>
+    {failed ? <p className={styles.note} role="status">{c("Your giving can't be loaded right now.")}</p>
+      : summary ? <GivingStats summary={summary} locale={locale} c={c} />
+        // Line for line what GivingStats draws, so nothing moves when the figures land.
+        : <div className={styles.stats} aria-busy="true"><div className={styles.lead}><span className="sl-skel" /><strong className="sl-skel" /><small className="sl-skel" /></div>
+          <div className={styles.pair}><div><strong className="sl-skel" /><span className="sl-skel" /></div><div><strong className="sl-skel" /><span className="sl-skel" /></div></div></div>}
+    <div className={styles.switchRow}>
+      <span><strong>{c("Show on my profile")}</strong><small>{c("Off by default. Turn on to let anyone who opens your profile see these totals.")}</small></span>
+      <button type="button" className={styles.switch} role="switch" aria-checked={showGiving} aria-label={c("Show on my profile")}
+        aria-busy={saving || undefined} disabled={!ownerId || saving} onClick={() => showGiving ? void save(false) : setAsking(true)} data-testid="you-giving-switch" />
+    </div>
+    <BottomSheet open={asking} onClose={() => !saving && setAsking(false)} title={c("Show your giving on your profile?")} closeLabel={c("Not now")}>
+      <div className={styles.consent}>
+        <p>{c("Anyone who opens your profile will see these totals. You can turn this off any time.")}</p>
+        <ul>
+          <li><span className={styles.shown}><RiEyeLine size={20} aria-hidden="true" /></span><span><strong>{c("Shown")}</strong>{c("Total given, this month, tips and how many causes")}</span></li>
+          <li><span><RiLockLine size={20} aria-hidden="true" /></span><span><strong>{c("Never shown")}</strong>{c("Each donation, sends, balance and wallet")}</span></li>
+          <li><span className={styles.ledger}><RiGlobalLine size={20} aria-hidden="true" /></span><span><strong>{c("Stellar Testnet")}</strong>{c("Every transaction is public on the ledger, even when this is off")}</span></li>
+        </ul>
+        <Btn kind="primary" loading={saving} onClick={() => void save(true)}>{c("Show on my profile")}</Btn>
+        <Btn kind="secondary" disabled={saving} onClick={() => setAsking(false)}>{c("Not now")}</Btn>
+      </div>
+    </BottomSheet>
+  </section>;
+}
+
+/** On an organizer page: the giving its owner made public. */
+export function PublicGiving({ summary, handle, locale }: { summary: GivingSummary; handle: string; locale: string }) {
+  const c = youCopyFor(locale);
+  return <section className={styles.giving} aria-labelledby="public-giving-title" data-testid="public-giving">
+    <header><h2 id="public-giving-title">{c("Giving")}</h2></header>
+    <GivingStats summary={summary} locale={locale} c={c} />
+    <p className={styles.note}>{c("@{handle} chose to show these totals.", { handle })}</p>
+  </section>;
+}

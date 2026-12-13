@@ -74,9 +74,9 @@ test("an account read fires once per page load: the same owner's repeated Auth e
 test("You reads everything in ONE Server Action, every part started at once, each part arriving on its own", async () => {
   const started: string[] = [];
   const parts = { handle: deferred<unknown>(), wallet: deferred<unknown>(), owner: deferred<string | null>(), saved: deferred<unknown>(),
-    v1: deferred<unknown>(), v2: deferred<unknown>(), v3: deferred<unknown>() };
+    v1: deferred<unknown>(), v2: deferred<unknown>(), v3: deferred<unknown>(), profile: deferred<unknown>() };
   const call = (name: keyof typeof parts) => { started.push(name); return parts[name].promise; };
-  const exports = {} as { youOverview(): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown> }> };
+  const exports = {} as { youOverview(): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown> }> };
   runInNewContext(compile("../app/you-read-actions.ts"), { exports, Promise, require(name: string) {
     if (name === "./actions") return { walletState: () => call("wallet") };
     if (name === "./account-actions") return { settingsHandle: () => call("handle") };
@@ -84,11 +84,12 @@ test("You reads everything in ONE Server Action, every part started at once, eac
     if (name === "./cause-v1-actions") return { causeV1ReadOwnedCauses: () => call("v1") };
     if (name === "./cause-v2-actions") return { causeV2ReadOwnedCauses: (_: string, key = "v2") => call(key === "v3" ? "v3" : "v2") };
     if (name === "@/lib/server/userWallet") return { currentUserId: () => call("owner") };
+    if (name === "@/lib/server/youProfile") return { readYouProfile: () => call("profile") };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
   const overview = await exports.youOverview();
   // Nothing waits for anything else (the saved list needs only the verified owner).
-  assert.deepEqual(started.sort(), ["handle", "owner", "v1", "v2", "v3", "wallet"]);
+  assert.deepEqual(started.sort(), ["handle", "owner", "profile", "v1", "v2", "v3", "wallet"]);
   parts.handle.resolve({ ok: true, handle: "ariq" });
   assert.deepEqual(await overview.handle, { ok: true, handle: "ariq" }, "the @username does not wait for the wallet or the counts");
   let counted: unknown = null; void overview.counts.then(value => { counted = value; });
@@ -100,6 +101,9 @@ test("You reads everything in ONE Server Action, every part started at once, eac
   // A partial history shows no number rather than a wrong one, and a failed part never rejects.
   parts.wallet.resolve({ ok: false, error: "Your wallet balance is unavailable." });
   assert.deepEqual(await overview.wallet, { ok: false, error: "Your wallet balance is unavailable." });
+  // The profile part (socials, follows, giving) arrives on its own too; a guest gets null.
+  parts.profile.resolve(null);
+  assert.equal(await overview.profile, null);
 });
 
 test("You's screen calls only that one Server Action, and shows counts only for the account the photo read verified", () => {

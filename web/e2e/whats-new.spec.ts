@@ -67,9 +67,9 @@ test("Indonesian: title, points and a dated heading in Indonesian", async ({ pag
   await expect(sheet(page).getByRole("button", { name: "Oke, mengerti" })).toBeVisible();
 });
 
-test("You > What's new opens the history and counts it as read", async ({ page }) => {
+test("Settings > What's new opens the history and counts it as read", async ({ page }) => {
   await seed(page, LATEST - 1);
-  await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.goto("/settings", { waitUntil: "domcontentloaded", timeout: 45000 });
   // Tap only once React owns the page (the app router marks history then).
   await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20000 }).toBe(true);
   const row = page.getByRole("button", { name: /What's new/ });

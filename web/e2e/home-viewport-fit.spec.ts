@@ -380,6 +380,24 @@ test("Home header: wordmark, bell and the photo that opens the settings panel", 
   await expect(button).toBeFocused();
 });
 
+// You as a profile (owner decision 14 Dec 2026, board Y1v2): a titled page whose menu opens the same settings panel as
+// Home's photo; the rows are no longer on You itself.
+test("You: the profile page, and its menu opens the settings panel", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page.getByRole("heading", { name: "You", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("button", { name: /Install Salapi/ })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20000 }).toBe(true);
+  const menu = page.getByRole("button", { name: "Settings", exact: true });
+  await menu.click();
+  const panel = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Install Salapi/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
 test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
@@ -538,7 +556,7 @@ for (const viewport of [
   test(`You/Preferences keeps the kept Dark look and names it, without a dark-mode switch, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await page.goto("/settings", { waitUntil: "domcontentloaded", timeout: 45000 });
     await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: new URL(page.url()).origin }]);
     await page.evaluate(() => localStorage.setItem("salapi-theme", "dark"));
     await page.reload({ waitUntil: "domcontentloaded" });

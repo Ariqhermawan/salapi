@@ -1,0 +1,7 @@
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin: 0 4px 12px; }
+.top h1 { margin: 0; color: var(--sl-ink); font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -.025em; }
+.menu { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px;
+  background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); cursor: pointer; transition: scale 150ms ease-out; }
+.menu:active { scale: .94; }
+.menu:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .menu { transition: none; } }
