@@ -120,7 +120,8 @@ function keptYou(): YouKept | null {
   return kept && kept.ownerId === owner ? kept : null;
 }
 
-export default function SettingsScreen({ version }: { version?: string } = {}) {
+/** `inPanel`: inside Home's settings panel, whose own title names it, so the page heading stays out. */
+export default function SettingsScreen({ version, inPanel = false }: { version?: string; inPanel?: boolean } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
@@ -354,7 +355,7 @@ export default function SettingsScreen({ version }: { version?: string } = {}) {
     <div className={`${styles.screen} sl-stagger`}>
       {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
-      <h1 className={styles.srOnly}>{t("settings.you")}</h1>
+      {inPanel ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's

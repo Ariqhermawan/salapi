@@ -88,6 +88,7 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
       };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
       if (instantTapStub(dependency)) return instantTapStub(dependency);
+      if (dependency === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });
@@ -297,6 +298,7 @@ for (const locale of LOCALES) {
         if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
         if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
         if (instantTapStub(dependency)) return instantTapStub(dependency);
+        if (dependency === "@/components/HomeAccountButton") return { default: () => null };
         throw new Error(`Unexpected dependency ${dependency}`);
       },
     });
@@ -343,6 +345,7 @@ test("actual avatar renders provider photo without leaking a referrer, retries a
       if (dependency === "@/components/ui/kit") return { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) };
       if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
       if (instantTapStub(dependency)) return instantTapStub(dependency);
+      if (dependency === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency ${dependency}`);
     },
   });

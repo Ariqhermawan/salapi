@@ -276,6 +276,8 @@ function LiveHome() {
     guest,
     handle: handle ?? null,
     handlePending: handle === undefined,
+    photoUrl: photo.status === "ready" ? photo.profile?.photoUrl ?? null : null,
+    photoLoading: !guest && photo.status === "loading",
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,
