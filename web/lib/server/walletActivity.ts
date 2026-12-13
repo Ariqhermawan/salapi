@@ -125,7 +125,9 @@ export async function readWalletActivityPage(address: string, cursor: string | n
   } catch { return unavailable(address); }
 }
 
-/** Resolve a confirmed movement by operation ID and match it to the signed-in wallet. */
+/** Resolve a confirmed movement by operation ID and match it to the signed-in wallet. Every movement of that operation
+ *  for this wallet is returned: the tip fold (organizerTips.ts) needs a tip router tip's two fee transfers beside it.
+ *  ownedActivity keeps only the opened movement afterwards. */
 async function readWalletActivityDetail(address: string, detail: NonNullable<ReturnType<typeof parseWalletActivityDetailId>>): Promise<WalletActivityPageResult> {
   const empty: WalletActivityPageResult = { ok: true, address, items: [], nextCursor: null };
   try {
@@ -136,8 +138,9 @@ async function readWalletActivityDetail(address: string, detail: NonNullable<Ret
     if (!response.ok) return unavailable(address);
     const record = await limitedJson(response, 512_000) as Record<string, unknown>;
     if (!record || record.id !== detail.operationId || record.transaction_hash !== detail.hash) return empty;
-    const matches = normalizeWalletActivity(normalizeMuxedContractActivity([record]), address).filter(item => item.id === detail.itemId);
-    const items = attachActivityContexts(await attachOuterFees(matches, [record], address), [record], address);
+    const movements = normalizeWalletActivity(normalizeMuxedContractActivity([record]), address);
+    if (!movements.some(item => item.id === detail.itemId)) return empty;
+    const items = attachActivityContexts(await attachOuterFees(movements, [record], address), [record], address);
     return { ...empty, items };
   } catch { return unavailable(address); }
 }
@@ -217,8 +220,10 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
     const withdrawals = await attachConfirmedWalletWithdrawals(userId, page.address, page.items);
     // Organizer tips: "Tip to @organizer" / "Tip from @x". A received Anonymous tip comes back with no sender wallet, so
     // no surface can name it; when tips cannot be told apart, incoming senders' names and photos are withheld.
-    const { items: annotated, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
+    const { items: tipped, withheld } = await attachOrganizerTips(page.address, withdrawals, userId)
       .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
+    // A receipt shows only the movement it opened, picked after the tip fold has seen the whole operation.
+    const annotated = detail ? tipped.filter(item => item.id === detail.itemId) : tipped;
     const [[identities, applyTitles, values, grants], phase] = await Promise.all([lookups, phaseRead]);
     const titled = applyTitles(annotated);
     // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
