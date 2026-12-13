@@ -265,3 +265,22 @@ for (const locale of ["en", "id"] as const) {
     expect(calls.unexpected).toEqual([]);
   });
 }
+
+for (const locale of ["tl", "vi"] as const) {
+  test(`a USDC tip's Review without a username still fits 360x640 in ${locale}`, async ({ page }, testInfo) => {
+    // The longest Review: no @username, so the anonymous card adds "Claim a username to show it." (Tagalog and
+    // Vietnamese run longest), on Android Chrome's 360 x 640 (owner rule: one-page screens never scroll).
+    const { main, c } = await openTip(page, { usdc: true, locale, mine: null });
+    await main.locator("#tip-amount").fill("5");
+    await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+    const review = page.getByTestId("tip-review");
+    await expect(review.getByRole("link", { name: c("Claim a username to show it."), exact: true })).toBeVisible();
+    await expect(review.getByRole("checkbox")).toBeDisabled();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => extraScroll(page)).toBe(0);
+    expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
+    expect(await clipped(page)).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-anonymous-${locale}-360x640.png`) });
+  });
+}
