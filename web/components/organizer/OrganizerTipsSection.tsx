@@ -136,12 +136,14 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         {moreError ? <p className={`${styles.paraXs} ${styles.sub}`} role="status">{c("Older tips could not be loaded.")}</p> : null}
       </>}
     </div>
-    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go straight to @{handle}’s own wallet, not to a cause. Every tip is on Stellar Testnet.", { handle })}</p>
+    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })}</p>
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
       {detail && <dl className={styles.caRows}>
         <div><dt>{c("From")}</dt><dd>{detail.tipper ? `@${detail.tipper.username}` : c("Anonymous")}</dd></div>
         <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
+        {/* A tip-router tip: the 98% that reached the organizer (1% Disaster Vault, 1% Salapi). Older tips went whole. */}
+        {detail.organizerUnits && <div><dt>{c("Organizer received")}</dt><dd>{tipAmountText({ asset: detail.asset, amountUnits: detail.organizerUnits })}</dd></div>}
         <div><dt>{c("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
         <div><dt>{c("Status")}</dt><dd>{c("Confirmed")}</dd></div>
         <div><dt>{c("Network")}</dt><dd>Stellar Testnet</dd></div>

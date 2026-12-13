@@ -26,14 +26,31 @@ test("months are WIB calendar months: 16:59:59Z on 31 Dec is December, 17:00:00Z
     row(4, "payout", 4n, "2027-01-03T01:00:00Z"),
   ], new Date("2027-01-05T00:00:00Z"));
   assert.deepEqual(months, [
-    { month: "2027-01", collectedUnits: "10", giftUnits: "7", causeFeeUnits: "3", openingUnits: "0", gifts: 1, paidOutUnits: "4" },
-    { month: "2026-12", collectedUnits: "10", giftUnits: "10", causeFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "0" },
+    { month: "2027-01", collectedUnits: "10", giftUnits: "7", causeFeeUnits: "3", tipFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "4" },
+    { month: "2026-12", collectedUnits: "10", giftUnits: "10", causeFeeUnits: "0", tipFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "0" },
   ]);
   // A new month starts at 00:00 WIB with zeros, before its first gift; at 23:59:59 WIB it is still the old month.
   assert.equal(bucketVaultMonths([], new Date("2026-12-31T17:00:00Z"))[0].month, "2027-01");
   assert.equal(bucketVaultMonths([], new Date("2026-12-31T16:59:59Z"))[0].month, "2026-12");
   assert.deepEqual(bucketVaultMonths([], new Date("2026-12-13T00:00:00Z")),
-    [{ month: "2026-12", collectedUnits: "0", giftUnits: "0", causeFeeUnits: "0", openingUnits: "0", gifts: 0, paidOutUnits: "0" }]);
+    [{ month: "2026-12", collectedUnits: "0", giftUnits: "0", causeFeeUnits: "0", tipFeeUnits: "0", openingUnits: "0", gifts: 0, paidOutUnits: "0" }]);
+});
+
+test("the tip router's 1% (tip_fee) counts as collected, apart from gifts and Cause fees, and survives the store", () => {
+  const months = bucketVaultMonths([row(1, "gift", 10n, "2026-12-14T01:00:00Z"), row(2, "tip_fee", 500_000n, "2026-12-14T02:00:00Z")],
+    new Date("2026-12-15T00:00:00Z"));
+  assert.deepEqual(months[0], { month: "2026-12", collectedUnits: "500010", giftUnits: "10", causeFeeUnits: "0", tipFeeUnits: "500000",
+    openingUnits: "0", gifts: 1, paidOutUnits: "0" });
+  // Stored with no transaction hash (the tipper is never traceable from the vault) and read back as tip_fee.
+  assert.deepEqual(parseStoredLedgerRows([{ event_id: eventId(2), kind: "tip_fee", amount_units: "500000", occurred_at: "2026-12-14T02:00:00Z",
+    ledger: 2, tx_hash: null }]).map(item => [item.kind, item.amountUnits, item.txHash]), [["tip_fee", 500_000n, null]]);
+  // The migration only widens the kind check; every existing kind still passes.
+  const sql = read("../supabase/migrations/20261213150100_disaster_vault_ledger_tip_fee.sql");
+  const run = sql.split("\n").filter(line => !line.startsWith("--")).join("\n").replace(/\s+/g, " ").trim();
+  assert.equal(run, "begin; alter table public.disaster_vault_ledger drop constraint if exists disaster_vault_ledger_kind_check; "
+    + "alter table public.disaster_vault_ledger add constraint disaster_vault_ledger_kind_check check (kind in ('gift', 'cause_fee', 'tip_fee', 'payout', 'opening')); commit;");
+  // The constraint it replaces is the table's own inline check, which Postgres names <table>_<column>_check.
+  assert.match(read("../supabase/migrations/20261213090000_disaster_vault_ledger.sql"), /^  kind text not null check \(kind in \('gift', 'cause_fee', 'payout', 'opening'\)\),$/m);
 });
 
 test("history keeps the newest 24 months and starts reading at 00:00 WIB on the 1st, 23 months back", () => {
@@ -64,7 +81,7 @@ test("Supabase down: the live window still answers, marked partial; the live win
   const live = [row(7, "gift", 25n, "2026-12-13T01:00:00Z")];
   const now = new Date("2026-12-13T02:00:00Z");
   assert.deepEqual(vaultMonthsFrom(null, live, now), { partial: true, months: [
-    { month: "2026-12", collectedUnits: "25", giftUnits: "25", causeFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "0" }] });
+    { month: "2026-12", collectedUnits: "25", giftUnits: "25", causeFeeUnits: "0", tipFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "0" }] });
   assert.equal(vaultMonthsFrom(live, null, now).partial, true);
   assert.equal(vaultMonthsFrom(live, null, now).months[0].collectedUnits, "25");
 });
@@ -248,7 +265,7 @@ test("server: Supabase down, the months fall back to the live window and say par
   const down = serverModule({ supabaseDown: true, activity: feedActivity(windowEvents) });
   const months = plain(await down.api.vaultMonths("legacy-v4", new Date("2026-12-13T00:00:00Z")));
   assert.deepEqual(months, { partial: true, available: true, months: [
-    { month: "2026-12", collectedUnits: "150", giftUnits: "100", causeFeeUnits: "50", openingUnits: "0", gifts: 1, paidOutUnits: "30" }] });
+    { month: "2026-12", collectedUnits: "150", giftUnits: "100", causeFeeUnits: "50", tipFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "30" }] });
   const feed = plain(await down.api.readVaultMonthsFeed("legacy-v4"));
   assert.equal(feed.ok, true);
   assert.equal(feed.partial, true);

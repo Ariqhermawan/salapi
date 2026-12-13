@@ -9,22 +9,25 @@ import { publicAccountPhotoUrl } from "./public-account-photo.ts";
  *
  * - A month is a WIB calendar month (UTC+7, no DST): it starts at 00:00 WIB on the 1st.
  * - "Collected" counts only money that arrived in the vault: direct gifts, Cause fees the cause contract really moved
- *   to the vault (lib/server/disasterV4Activity.ts checks the transfer), and the one-time `opening` row.
+ *   to the vault (lib/server/disasterV4Activity.ts checks the transfer), tip fees (the tip router's 1%, owner decision
+ *   13 Dec 2026, checked the same way and stored with no transaction hash), and the one-time `opening` row.
  * - `opening` is the vault's money from before the ledger started that the RPC window (7 days on Testnet) no longer
  *   shows, dated at the vault's deployment. At most one per vault (primary key (vault_key, 'opening')).
  */
 
-export type VaultLedgerKind = "gift" | "cause_fee" | "payout" | "opening";
+export type VaultLedgerKind = "gift" | "cause_fee" | "tip_fee" | "payout" | "opening";
 export type VaultLedgerRow = {
   eventId: string; kind: VaultLedgerKind; amountUnits: bigint; occurredAt: string; ledger: number | null; txHash: string | null;
 };
 export type VaultMonth = {
   /** WIB calendar month, e.g. "2026-12". */
   month: string;
-  /** giftUnits + causeFeeUnits + openingUnits: everything that arrived in the vault that month. */
+  /** giftUnits + causeFeeUnits + tipFeeUnits + openingUnits: everything that arrived in the vault that month. */
   collectedUnits: string;
   giftUnits: string;
   causeFeeUnits: string;
+  /** The tip router's 1% of tips. */
+  tipFeeUnits: string;
   /** Money from before the ledger started, dated at the vault's deployment (0 in every other month). */
   openingUnits: string;
   /** How many direct gifts arrived. */
@@ -56,21 +59,22 @@ const WIB_OFFSET_MS = 7 * 3_600_000;
 const UNITS = /^[1-9]\d{0,38}$/;
 const EVENT_ID = /^\d{19}-\d{10}$/;
 const HASH = /^[a-f0-9]{64}$/;
-const KINDS: readonly VaultLedgerKind[] = ["gift", "cause_fee", "payout", "opening"];
+const KINDS: readonly VaultLedgerKind[] = ["gift", "cause_fee", "tip_fee", "payout", "opening"];
 
 const isoTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
-/** The vault feed's events (readDisasterV4Activity) as ledger rows: a Cause release fee carries its `causeId`. */
+/** The vault feed's events (readDisasterV4Activity) as ledger rows: a Cause release fee carries its `causeId`, a tip
+ *  fee `tipFee` (and no hash). */
 export function ledgerRowsFromActivity(events: ReadonlyArray<{
-  id: string; kind: string; amount: string | null; causeId?: string; ledger: number; hash: string; time: string;
+  id: string; kind: string; amount: string | null; causeId?: string; tipFee?: true; ledger: number; hash: string; time: string;
 }>): VaultLedgerRow[] {
   return events.flatMap(event => {
     const kind: VaultLedgerKind | null = event.kind === "payout" ? "payout"
-      : event.kind !== "contribution" ? null : event.causeId ? "cause_fee" : "gift";
+      : event.kind !== "contribution" ? null : event.causeId ? "cause_fee" : event.tipFee ? "tip_fee" : "gift";
     const occurredAt = isoTime(event.time);
     if (!kind || !event.amount || !UNITS.test(event.amount) || !EVENT_ID.test(event.id) || !occurredAt) return [];
-    return [{ eventId: event.id, kind, amountUnits: BigInt(event.amount), occurredAt, ledger: event.ledger, txHash: event.hash }];
+    return [{ eventId: event.id, kind, amountUnits: BigInt(event.amount), occurredAt, ledger: event.ledger, txHash: HASH.test(event.hash) ? event.hash : null }];
   });
 }
 
@@ -106,7 +110,7 @@ export function vaultMonthsSince(now: Date, count = VAULT_MONTHS_MAX): string {
 /** Per WIB month, newest first, at most 24; the current month is always there (zeros before its first gift). */
 export function bucketVaultMonths(rows: readonly VaultLedgerRow[], now: Date): VaultMonth[] {
   const current = wibMonth(now.toISOString());
-  const zero = () => ({ gift: 0n, causeFee: 0n, opening: 0n, payout: 0n, gifts: 0 });
+  const zero = () => ({ gift: 0n, causeFee: 0n, tipFee: 0n, opening: 0n, payout: 0n, gifts: 0 });
   const totals = new Map([[current, zero()]]);
   for (const row of rows) {
     const month = wibMonth(row.occurredAt);
@@ -116,12 +120,13 @@ export function bucketVaultMonths(rows: readonly VaultLedgerRow[], now: Date): V
     totals.set(month, total);
     if (row.kind === "gift") { total.gift += row.amountUnits; total.gifts += 1; }
     else if (row.kind === "cause_fee") total.causeFee += row.amountUnits;
+    else if (row.kind === "tip_fee") total.tipFee += row.amountUnits;
     else if (row.kind === "opening") total.opening += row.amountUnits;
     else total.payout += row.amountUnits;
   }
   return [...totals].sort(([a], [b]) => b.localeCompare(a)).slice(0, VAULT_MONTHS_MAX).map(([month, total]) => ({
-    month, collectedUnits: (total.gift + total.causeFee + total.opening).toString(), giftUnits: total.gift.toString(),
-    causeFeeUnits: total.causeFee.toString(), openingUnits: total.opening.toString(), gifts: total.gifts,
+    month, collectedUnits: (total.gift + total.causeFee + total.tipFee + total.opening).toString(), giftUnits: total.gift.toString(),
+    causeFeeUnits: total.causeFee.toString(), tipFeeUnits: total.tipFee.toString(), openingUnits: total.opening.toString(), gifts: total.gifts,
     paidOutUnits: total.payout.toString(),
   }));
 }

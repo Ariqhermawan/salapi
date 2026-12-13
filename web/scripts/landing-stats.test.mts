@@ -238,7 +238,8 @@ test("a confirmed write counts the figures again after the response and hands th
   // Each write that changes a figure, only once the app has confirmed it.
   // A confirmed gift, Vault contribution or USDC Send also carries its exact amount, added before the full count.
   const hooks: Array<[string, RegExp]> = [
-    ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(\{ add: \{ kind: "send", from: payload\.sender, to: payload\.recipient, units: saved\.amount \}, sendHash: result\.hash \}\);/],
+    // What reached the other wallet: the whole Send, or the organizer's 98% of a tip-router tip (13 Dec 2026).
+    ["../app/actions.ts", /if \(saved\.asset === "USDC"\) refreshLandingStatsAfter\(\{ add: \{ kind: "send", from: payload\.sender, to: payload\.recipient, units: organizerUnits \}, sendHash: result\.hash \}\);/],
     ["../app/cause-v2-actions.ts", /hash, "confirmed", receipt\);\n    refreshLandingStatsAfter\(\{ add: \{ kind: "gift", contractId, campaignId: campaign\.id, unlisted: campaign\.unlisted === true, units: amount \} \}\);\n    return \{ ok: true as const, \.\.\.receipt/],
     ["../app/cause-v2-actions.ts", /if \(receipt\.action === "donate" \|\| receipt\.action === "refund"\) refreshLandingStatsAfter\(\);/],
     ["../app/disaster-v4-actions.ts", /if \(sent\.ok\) \{\n    refreshLandingStatsAfter\(\{ add: \{ kind: "vault", contractId: id, units: amount \} \}\);/],

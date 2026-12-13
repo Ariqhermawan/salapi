@@ -1,5 +1,5 @@
 import { Address, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
-import { describeCauseVaultRelease, describeDisasterEvent } from "../disaster.ts";
+import { describeCauseVaultRelease, describeDisasterEvent, describeTipVaultFee } from "../disaster.ts";
 
 // The Vault's public activity, read from the RPC's whole retention window
 // (seven days on Testnet), not just the last hour. Short or empty pages can
@@ -17,7 +17,7 @@ const LEDGER_SECONDS = 5;
 
 type Provider = Pick<rpc.Server, "getHealth" | "getEvents">;
 type EventFilter = rpc.Api.EventFilter;
-type Described = ReturnType<typeof describeDisasterEvent> & { causeId?: string; stageIndex?: number };
+type Described = ReturnType<typeof describeDisasterEvent> & { causeId?: string; stageIndex?: number; tipFee?: true };
 export type DisasterV4ActivityEvent = Described & { id: string; ledger: number; hash: string; link: string; time: string };
 export type DisasterV4Activity = {
   events: DisasterV4ActivityEvent[];
@@ -93,16 +93,20 @@ function windowDays(page: rpc.Api.GetEventsResponse, oldest: number, latest: num
   return Math.max(1, Math.round(seconds / 86_400));
 }
 
-export async function scanDisasterV4Activity(provider: Provider, { vaultId, causeV2Id, sacId }: {
+export async function scanDisasterV4Activity(provider: Provider, { vaultId, causeV2Id, sacId, tipRouterId }: {
   vaultId: string; causeV2Id: string; sacId: string;
+  /** The tip router that pays this vault 1% of every tip (CONTRACTS.tipRouterUsdc, the USDC vault only). */
+  tipRouterId?: string;
 }): Promise<DisasterV4Activity> {
   const health = await provider.getHealth();
   const { oldestLedger: oldest, latestLedger: latest } = health;
   if (!ledgerNumber(oldest) || !ledgerNumber(latest) || oldest > latest) throw new Error("Vault event range is unavailable.");
 
-  const [own, releases] = await Promise.all([
+  const [own, releases, tips] = await Promise.all([
     scanRange(provider, [{ type: "contract", contractIds: [vaultId] }], oldest, latest),
     scanRange(provider, [{ type: "contract", contractIds: [causeV2Id], topics: [[sym("released"), "*", "*"]] }], oldest, latest),
+    tipRouterId ? scanRange(provider, [{ type: "contract", contractIds: [tipRouterId], topics: [[sym("tipped"), "*", "*"]] }], oldest, latest)
+      : Promise.resolve({ events: [] as rpc.Api.EventResponse[] }),
   ]);
 
   const direct: DisasterV4ActivityEvent[] = own.events.map(event => {
@@ -111,17 +115,32 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
     return { id: event.id, ledger: event.ledger, hash: event.txHash, link: txLink(event.txHash), ...detail, time: event.ledgerClosedAt };
   });
 
-  // A Cause v2 release reports the Vault fee; it counts only when the same
-  // transaction really moved that amount from the cause contract to the Vault.
-  const described = releases.events.flatMap(event => {
-    if (event.topic.length < 3 || topicName(event) !== "released") return [];
-    const description = describeCauseVaultRelease(scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value));
-    return description ? [{ event, description }] : [];
-  }).sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
-  const checked = described.slice(0, MAX_FEE_CHECKS);
-  const transferFilter: EventFilter[] = [{ type: "contract", contractIds: [sacId],
-    topics: [[sym("transfer"), addr(causeV2Id), addr(vaultId), "*"]] }];
-  const fees = (await Promise.all(checked.map(async ({ event, description }) => {
+  // A Cause v2 release, or a tip router tip, reports the Vault fee; it counts only when the same transaction really moved
+  // that amount from the cause contract (or the tipper) to the Vault.
+  // Each kind is checked newest first with its own budget: anyone can call the router, so a burst of dust tips must never
+  // push a Cause fee out of the check (the reverse cannot happen: only real causes release).
+  // ponytail: 40 of each per scan; a busier vault (over 40 tips between 6-hour ledger runs) needs paging here.
+  const newest = <T extends { event: rpc.Api.EventResponse }>(list: T[]) =>
+    list.sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
+  const releaseFees = newest(
+    releases.events.flatMap(event => {
+      if (event.topic.length < 3 || topicName(event) !== "released") return [];
+      const description = describeCauseVaultRelease(scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value));
+      return description ? [{ event, description, from: causeV2Id }] : [];
+    }));
+  const tipFees = newest(
+    tips.events.flatMap(event => {
+      if (event.topic.length < 3 || topicName(event) !== "tipped") return [];
+      const tip = describeTipVaultFee(scValToNative(event.topic[1]), scValToNative(event.value));
+      if (!tip) return [];
+      // The tipper's wallet is only used to check the transfer: an Anonymous tip must not be traceable from the vault.
+      const { from, ...description } = tip;
+      return [{ event, description, from }];
+    }));
+  const checked = [...releaseFees.slice(0, MAX_FEE_CHECKS), ...tipFees.slice(0, MAX_FEE_CHECKS)];
+  const fees = (await Promise.all(checked.map(async ({ event, description, from }) => {
+    const transferFilter: EventFilter[] = [{ type: "contract", contractIds: [sacId],
+      topics: [[sym("transfer"), addr(from), addr(vaultId), "*"]] }];
     const transfers = await readEvents(provider, { startLedger: event.ledger, endLedger: event.ledger + 1, filters: transferFilter, limit: PAGE_SIZE });
     const moved = transfers.events.some(transfer => {
       if (transfer.txHash !== event.txHash || transfer.inSuccessfulContractCall === false) return false;
@@ -129,7 +148,9 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
       const amount = typeof value === "bigint" ? value : value && typeof value === "object" && typeof value.amount === "bigint" ? value.amount : null;
       return amount !== null && amount.toString() === description.amount;
     });
-    return moved ? [{ id: event.id, ledger: event.ledger, hash: event.txHash, link: txLink(event.txHash),
+    // A tip fee carries no transaction: its hash would lead to the tipper's wallet, even for an Anonymous tip.
+    const tipFee = "tipFee" in description;
+    return moved ? [{ id: event.id, ledger: event.ledger, hash: tipFee ? "" : event.txHash, link: tipFee ? "" : txLink(event.txHash),
       ...description, time: event.ledgerClosedAt } as DisasterV4ActivityEvent] : [];
   }))).flat();
 
@@ -140,7 +161,7 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
       contributions: all.filter(event => event.kind === "contribution").length,
       payouts: all.filter(event => event.kind === "payout").length,
     },
-    complete: own.events.some(event => topicName(event) === "init") && described.length <= MAX_FEE_CHECKS,
+    complete: own.events.some(event => topicName(event) === "init") && releaseFees.length <= MAX_FEE_CHECKS && tipFees.length <= MAX_FEE_CHECKS,
     windowDays: windowDays(own.firstPage, oldest, latest),
   };
 }
@@ -148,8 +169,8 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
 const recent = new Map<string, { expiresAt: number; result: Promise<DisasterV4Activity> }>();
 
 /** Cached for a few seconds, so every open Activity tab does not rescan the window. */
-export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; sacId: string }) {
-  const key = `${ids.vaultId}:${ids.causeV2Id}:${ids.sacId}`;
+export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; sacId: string; tipRouterId?: string }) {
+  const key = `${ids.vaultId}:${ids.causeV2Id}:${ids.sacId}:${ids.tipRouterId ?? ""}`;
   const now = Date.now();
   const cached = recent.get(key);
   if (cached && cached.expiresAt > now) return cached.result;

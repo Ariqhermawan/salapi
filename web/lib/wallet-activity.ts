@@ -91,8 +91,9 @@ export type WalletActivityItem = {
   kind: "payment" | "soroban-transfer" | "account-created" | "path-payment";
   context?: WalletActivityContext;
   /** A confirmed organizer tip (organizer_tips, matched to both ends of this movement). `anonymous`: the tipper chose
-   *  not to be named, so the organizer's view names and pictures nobody. */
-  tip?: { anonymous: boolean };
+   *  not to be named, so the organizer's view names and pictures nobody. A tipper's tip through the tip router is one row:
+   *  `amountStroops` is the whole tip, and `vaultUnits` / `salapiUnits` are its 1% Disaster Vault and 1% Salapi parts. */
+  tip?: { anonymous: boolean; vaultUnits?: string; salapiUnits?: string };
   /** An XLM movement's dollars at its transaction time (PR-13, DESIGN.md §1.4), set by the server only when this
    *  viewer's money is USDC (the server's per-viewer rollout rule: a preview owner, or everyone once the phase is `default`): the value, or null
    *  when no price from that time is known. Owner decision (Farrel, 7 Dec 2026): such a viewer sees XLM only as the

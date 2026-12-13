@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 36,
+    date: "2026-12-13",
+    items: {
+      en: ["A USDC tip now gives 1% to the Disaster Vault and 1% to Salapi in the same transaction, and the organizer receives 98%. The tip screen, the Thank you and the receipt show each part.", "The Disaster Vault lists the 1% it receives from tips, and counts it in the month's total."],
+      tl: ["Ang isang USDC tip ay nagbibigay na ngayon ng 1% sa Disaster Vault at 1% sa Salapi sa iisang transaksyon, at 98% ang natatanggap ng organizer. Makikita ang bawat bahagi sa tip screen, sa Thank you at sa resibo.", "Nakalista na sa Disaster Vault ang 1% na natatanggap nito mula sa mga tip, at kasama na ito sa kabuuan ng buwan."],
+      id: ["Tip USDC kini memberi 1% ke Disaster Vault dan 1% ke Salapi dalam transaksi yang sama, dan penggalang dana menerima 98%. Layar tip, Terima kasih, dan struk menampilkan setiap bagiannya.", "Disaster Vault kini mencantumkan 1% yang diterimanya dari tip, dan menghitungnya dalam total bulan itu."],
+      vi: ["Một lượt tip USDC giờ trao 1% cho Disaster Vault và 1% cho Salapi trong cùng một giao dịch, và người tổ chức nhận 98%. Màn hình tip, màn hình Cảm ơn và biên lai hiển thị từng phần.", "Disaster Vault giờ liệt kê 1% nhận được từ các lượt tip, và tính vào tổng của tháng."],
+    },
+  },
+  {
     id: 35,
     date: "2026-12-13",
     items: {

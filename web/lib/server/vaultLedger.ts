@@ -46,7 +46,7 @@ const VAULT_DEPLOYED_AT: Readonly<Record<string, string>> = {
 function scanIds(id: string, vault: VaultDeployment) {
   const causeV2Id = causeDeployment(vault.causeKey)?.contractId;
   if (!causeV2Id) throw new Error("Cause v2 is unavailable");
-  return { vaultId: id, causeV2Id, sacId: vault.tokenSac };
+  return { vaultId: id, causeV2Id, sacId: vault.tokenSac, tipRouterId: vault.tipRouter };
 }
 
 async function vaultBalance(id: string) {

@@ -1,8 +1,11 @@
 "use client";
 
 // Thank you after a tip (owner pick, POV 7 board G4, 13 Dec 2026): the donation's Thank you template (badge, gift card,
-// Stellar link, doodle, Share and Done), worded for a tip. The organizer gets the whole tip today; the 1% Disaster Vault
-// and 1% Salapi split is a payment change still waiting for the owner's go-ahead, so no vault column is drawn.
+// Stellar link, doodle, Share and Done), worded for a tip. A USDC tip goes through the tip router (owner decision, 13 Dec
+// 2026): the organizer's 98% and the Disaster Vault's column, as on the donation's card. An XLM tip went whole.
+
+/** The Disaster Vault's piggy bank, as on the donation's Thank you (CauseV2DonationScreen). */
+const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RiShareLine } from "@remixicon/react";
@@ -19,12 +22,14 @@ function withChip(text: string, amount: string) {
   return at < 0 ? text : <>{text.slice(0, at)}<span className={styles.giftChip}>{amount}</span>{text.slice(at + amount.length)}</>;
 }
 
-export default function TipThanks({ c, handle, mine, myPhoto, organizerPhoto, amount, anonymous, listed, link, onShare, onDone, children }: {
+export default function TipThanks({ c, handle, mine, myPhoto, organizerPhoto, amount, organizerGets = null, anonymous, listed, link, onShare, onDone, children }: {
   c: OrganizerTipCopy; handle: string;
   /** The tipper's own @username and photo (their screen thanks them by name even when the tip is Anonymous to others). */
   mine: string | null; myPhoto: string | null; organizerPhoto: string | null;
   /** "$5.00", or null for a tip confirmed by "Check submitted tip", whose amount this tab never saw. */
   amount: string | null; anonymous: boolean;
+  /** Through the tip router: the organizer's 98% ("$4.90"); null for a tip that went whole. */
+  organizerGets?: string | null;
   /** Whether the tip is on the organizer's profile list (organizer_tips) yet. */
   listed: boolean; link: string; onShare: (() => void) | null; onDone: () => void; children?: ReactNode;
 }) {
@@ -48,8 +53,11 @@ export default function TipThanks({ c, handle, mine, myPhoto, organizerPhoto, am
           {amount && <p className={styles.giftAmount}>{withChip(c("tipped {amount}", { amount }), amount)}</p>}
           <p className={styles.giftTitle}>{c("to @{handle} as a thank-you", { handle })}</p>
           <div className={styles.giftFoot}>
-            <div><small>{c("Organizer · 100%")}</small><span><AccountAvatar name={handle} photoUrl={organizerPhoto} size={28} alt="" />
-              <b>{amount ? c("Gets {amount}", { amount }) : `@${handle}`}</b></span></div>
+            <div><small>{organizerGets ? c("Organizer · 98%") : c("Organizer · 100%")}</small><span><AccountAvatar name={handle} photoUrl={organizerPhoto} size={28} alt="" />
+              <b>{organizerGets ? c("Gets {amount}", { amount: organizerGets }) : amount ? c("Gets {amount}", { amount }) : `@${handle}`}</b></span></div>
+            {organizerGets && <div><small>{c("Disaster Vault")}</small><span><i aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
+              <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{c("Gets 1% of this tip")}</b></span></div>}
           </div>
         </figcaption>
       </figure>

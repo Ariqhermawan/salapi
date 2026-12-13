@@ -45,7 +45,7 @@ import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall, type SacCall } from "@/lib/spend-check";
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
-import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
+import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, tipRouterSplit, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
@@ -290,6 +290,9 @@ type UsernameSendUsdcIntentPayload = {
   asset: "USDC";
   amountUnits: string;
   context?: TipContext;
+  /** A tip through the tip router (CONTRACTS.tipRouterUsdc, 13 Dec 2026): 1% Vault, 1% Salapi, the rest to the organizer.
+   *  Absent on a plain Send, and on a tip reviewed before the router, which Confirm still sends whole. */
+  tipRouter?: string;
 };
 
 function parseUsernameSendIntent(value: unknown): UsernameSendIntentPayload | null {
@@ -322,11 +325,20 @@ function parseSendIntent(value: unknown):
     || typeof payload.username !== "string" || !RECIPIENT_USERNAME_PATTERN.test(payload.username)
     || typeof payload.sender !== "string" || !StrKey.isValidEd25519PublicKey(payload.sender)
     || typeof payload.recipient !== "string" || !StrKey.isValidEd25519PublicKey(payload.recipient)
-    || typeof payload.amountUnits !== "string" || !/^[1-9]\d{0,18}$/.test(payload.amountUnits))
+    || typeof payload.amountUnits !== "string" || !/^[1-9]\d{0,18}$/.test(payload.amountUnits)
+    || (payload.tipRouter !== undefined && (payload.context === undefined || typeof payload.tipRouter !== "string" || !StrKey.isValidContract(payload.tipRouter))))
     return null;
   const amount = BigInt(payload.amountUnits);
   if (amount < USDC_SEND_MIN_UNITS || amount > USDC_SEND_MAX_UNITS) return null;
   return { asset: "USDC", payload: payload as UsernameSendUsdcIntentPayload, amount };
+}
+
+/** The contract and method a USDC Send review calls: the tip router's tip for a tip that names it (and only the pinned
+ *  router), else the USDC SAC's transfer. Both take (from, to, amount). */
+function sendCall(payload: UsernameSendUsdcIntentPayload): { contractId: string; method: "tip" | "transfer" } {
+  if (payload.tipRouter === undefined) return { contractId: sendAssetSac("USDC"), method: "transfer" };
+  if (payload.tipRouter !== CONTRACTS.tipRouterUsdc) throw new Error("The tip details changed. Review the tip again.");
+  return { contractId: CONTRACTS.tipRouterUsdc, method: "tip" };
 }
 
 /** [C9] The Stellar Asset Contract a Send calls, from its asset: a pinned constant, never a contract id from a payload. */
@@ -352,6 +364,8 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
   const contextField = sendContext ? { context: sendContext } : {};
   const input = parseSendAmountInput(amount);
   if (input?.asset === "USDC") return prepareUsdcUsernameSend(username, input.usd, expectedAddress, contextField);
+  // ponytail: an XLM tip (only while the USDC rollout is off for this user; never in Production since 7 Dec 2026) is
+  // still sent whole. The tip router is USDC only; an XLM one would be a new contract.
   const stroops = input?.stroops;
   if (typeof stroops !== "string" || !/^[1-9]\d{0,15}$/.test(stroops)
     || BigInt(stroops) > MAX_AMOUNT_STROOPS)
@@ -444,12 +458,15 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
     if (!beforeFee) return usdcBalanceUnavailableResult();
     if (!beforeFee.ok) return usdcShortfallResult(beforeFee, username);
 
+    // A tip calls the tip router's tip(from, to, amount) (same arguments as a transfer): its review binds the router.
+    const tipRouter = contextField.context ? { tipRouter: CONTRACTS.tipRouterUsdc } : {};
     const payload: UsernameSendUsdcIntentPayload = {
       network: "Testnet", username, sender: wallet.address, recipient: resolved, asset: "USDC", amountUnits: amountUnits.toString(),
-      ...contextField,
+      ...contextField, ...tipRouter,
     };
     const expectedArgs = [sc.addr(wallet.address), sc.addr(resolved), sc.i128(amountUnits)];
-    const prepared = await prepareContractCallAs(wallet.address, sendAssetSac("USDC"), "transfer", expectedArgs);
+    const call = sendCall(payload);
+    const prepared = await prepareContractCallAs(wallet.address, call.contractId, call.method, expectedArgs);
     const withFee = spend(BigInt(prepared.feeStroops));
     if (!withFee) return usdcBalanceUnavailableResult();
     if (!withFee.ok) return usdcShortfallResult(withFee, username);
@@ -458,17 +475,18 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
       feeStroops: prepared.feeStroops, expectedWallet: wallet,
     });
     return { ok: true as const, asset: "USDC" as const, intentId: intent.id, sender: wallet.address, username,
-      recipient: resolved, amountUnits: payload.amountUnits, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
+      recipient: resolved, amountUnits: payload.amountUnits, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt,
+      ...(call.method === "tip" ? { routed: true as const } : {}) };
   } catch (error) {
-    // A direct SAC call: a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
+    // A direct SAC call (or the tip router, whose own errors #1-#5 never collide with the SAC's #10, #11 and #13): a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
   }
 }
 
 /** What Confirm answers. Written out, so the screen can tell each case apart (a pending hash, a USDC receipt). */
 type UsernameSendConfirmResult =
-  | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null }
-  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null }
+  | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null; routed?: boolean }
+  | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null; routed?: boolean }
   | { ok: false; pending: true; hash: string; link: string; error: string }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
@@ -506,19 +524,25 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     if (signer.demo || signer.publicKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the transaction again." };
     const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(saved.amount)];
+    const call = saved.asset === "USDC" ? sendCall(saved.payload) : { contractId: sendAssetSac(saved.asset), method: "transfer" as const };
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
-      source: payload.sender, contractId: sendAssetSac(saved.asset), method: "transfer", args: expectedArgs,
+      source: payload.sender, contractId: call.contractId, method: call.method, args: expectedArgs,
       feeStroops: intent.feeStroops,
     });
     if (result.ok) {
       // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
       // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
+      // Through the tip router the organizer receives the amount less 1% Vault and 1% Salapi.
+      const routed = call.method === "tip";
+      const organizerUnits = routed ? tipRouterSplit(saved.amount).organizer : saved.amount;
       const tip = payload.context ? await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: payload.sender,
         organizerWallet: payload.context.organizerWallet, asset: saved.asset, amountUnits: saved.amount.toString(),
+        organizerUnits: routed ? organizerUnits.toString() : null,
         showUsername: payload.context.showUsername, transactionHash: result.hash }).catch(() => null) : undefined;
-      const tipField = payload.context ? { tipId: tip?.id ?? null } : {};
-      // A USDC Send between Salapi wallets is part of the landing's volume: its amount is added now, then counted again.
-      if (saved.asset === "USDC") refreshLandingStatsAfter({ add: { kind: "send", from: payload.sender, to: payload.recipient, units: saved.amount }, sendHash: result.hash });
+      const tipField = payload.context ? { tipId: tip?.id ?? null, routed } : {};
+      // A USDC Send between Salapi wallets is part of the landing's volume: what reached the other wallet is added now,
+      // then counted again.
+      if (saved.asset === "USDC") refreshLandingStatsAfter({ add: { kind: "send", from: payload.sender, to: payload.recipient, units: organizerUnits }, sendHash: result.hash });
       return saved.asset === "USDC"
         ? { ok: true as const, asset: "USDC" as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountUnits: saved.payload.amountUnits, ...tipField }
         : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };

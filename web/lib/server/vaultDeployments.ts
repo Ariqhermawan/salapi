@@ -26,12 +26,14 @@ export type VaultDeployment = Readonly<{
   tokenSac: string;
   /** The cause deployment whose 1% fee funds this vault (its activity scan reads that contract's releases). */
   causeKey: "v2" | "v3";
+  /** The tip router that pays this vault 1% of every tip (its activity scan reads that contract's tips). */
+  tipRouter?: string;
 }>;
 
 function vaultDeploymentEntries(): readonly VaultDeployment[] {
   return [
     { key: "legacy-v4", contractId: disasterV4Id(), asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac, causeKey: "v2" },
-    { key: "usdc-v4", contractId: CONTRACTS.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac, causeKey: "v3" },
+    { key: "usdc-v4", contractId: CONTRACTS.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac, causeKey: "v3", tipRouter: CONTRACTS.tipRouterUsdc },
   ];
 }
 
