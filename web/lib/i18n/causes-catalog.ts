@@ -41,6 +41,12 @@ export const CAUSES_CATALOG_COPY = {
   "raised of {goal}": ["nalikom sa {goal}", "terkumpul dari {goal}", "trên {goal}"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
+  // For you on Causes (owner decision 14 Dec 2026): the tab, and why each card is there.
+  "For you": ["Para sa'yo", "Untukmu", "Dành cho bạn"],
+  "Because you helped {title}": ["Dahil tinulungan mo ang {title}", "Karena kamu bantu {title}", "Vì bạn đã giúp {title}"],
+  "You follow {name}": ["Fina-follow mo si {name}", "Kamu mengikuti {name}", "Bạn đang theo dõi {name}"],
+  "Popular this week": ["Patok ngayong linggo", "Lagi ramai minggu ini", "Được quan tâm tuần này"],
+  "Few have helped yet": ["Kaunti pa lang ang tumulong", "Belum banyak yang bantu", "Chưa nhiều người giúp"],
   "Rated {figure}": ["Rating {figure}", "Rating {figure}", "Đánh giá {figure}"],
   "Rated {figure} by {count} donor": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người quyên góp"],
   "Rated {figure} by {count} donors": ["Rating {figure} mula sa {count} donor", "Rating {figure} dari {count} donatur", "Đánh giá {figure} từ {count} người quyên góp"],

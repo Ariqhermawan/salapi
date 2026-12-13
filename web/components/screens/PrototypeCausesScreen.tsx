@@ -4,7 +4,7 @@ import Image from "next/image";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
-import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiSearchLine } from "@remixicon/react";
+import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
@@ -24,9 +24,23 @@ import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
+import type { ForYouPick, ForYouReason } from "@/lib/for-you";
+import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
 import styles from "./PrototypeCausesScreen.module.css";
 
-const pickLabels = { trending: "Trending", almost: "Almost there", new: "New" };
+const pickLabels = { foryou: "For you", trending: "Trending", almost: "Almost there", new: "New" };
+type PickList = { kind: keyof typeof pickLabels; causes: PrototypeCause[]; reasons?: ReadonlyMap<string, ForYouReason> };
+const REASON_ICONS = { gave: RiHeart3Line, follow: RiUserFollowLine, popular: RiFireLine, fresh: RiSeedlingLine };
+
+/** Why a For you card is there: the cause the viewer helped, the organizer they follow, or the slot's own kind. */
+function ReasonLine({ reason, organizer }: { reason: ForYouReason; organizer: string }) {
+  const { locale } = useT();
+  const Icon = REASON_ICONS[reason.kind];
+  const text = reason.kind === "gave" ? causesCopy(locale, "Because you helped {title}").replace("{title}", () => reason.title)
+    : reason.kind === "follow" ? causesCopy(locale, "You follow {name}").replace("{name}", () => organizer)
+    : causesCopy(locale, reason.kind === "popular" ? "Popular this week" : "Few have helped yet");
+  return <span className={styles.reason}><Icon size={16} aria-hidden="true" /><span>{text}</span></span>;
+}
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
 const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
@@ -152,8 +166,9 @@ function reachLine(locale: ReturnType<typeof useT>["locale"], cause: PrototypeCa
   return [donors, deadline].filter(Boolean).join(" · ");
 }
 
-export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false }: {
+export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false, reason }: {
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string; busy?: boolean;
+  reason?: ForYouReason;
 }) {
   const { locale } = useT();
   const prefetch = useConnectionAllowsExtras();
@@ -164,6 +179,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
+      {reason && <ReasonLine reason={reason} organizer={cause.organizer} />}
       <strong className={styles.featuredTitle}>{cause.title}</strong>
       <span className={styles.byline}>
         <span className={styles.who}>
@@ -274,8 +290,9 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   </div>;
 }
 
-function PickTrack({ causes, live, saved, pending, onSave }: {
-  causes: PrototypeCause[]; live: boolean; saved: string[]; pending: string | null; onSave: (cause: PrototypeCause) => void;
+function PickTrack({ causes, reasons, live, saved, pending, onSave }: {
+  causes: PrototypeCause[]; reasons?: ReadonlyMap<string, ForYouReason>; live: boolean; saved: string[]; pending: string | null;
+  onSave: (cause: PrototypeCause) => void;
 }) {
   const { locale } = useT();
   const of = (index: number) => causesCopy(locale, "{index} of {count}").replace("{index}", String(index + 1)).replace("{count}", String(causes.length));
@@ -298,7 +315,8 @@ function PickTrack({ causes, live, saved, pending, onSave }: {
       }}>
       {causes.map((cause, index) => <div key={cause.id} role="group" aria-roledescription="slide"
         aria-label={of(index)} inert={index !== active} className={styles.slide}>
-        <FeaturedCard cause={cause} saved={saved.includes(cause.id)} busy={pending === cause.id} onSave={() => onSave(cause)} live={live} embedded />
+        <FeaturedCard cause={cause} saved={saved.includes(cause.id)} busy={pending === cause.id} onSave={() => onSave(cause)} live={live} embedded
+          reason={reasons?.get(cause.id)} />
       </div>)}
     </div>
     {causes.length > 1 && <div className={styles.dots} role="group" aria-label={causesCopy(locale, "Go to cause")}>
@@ -309,14 +327,29 @@ function PickTrack({ causes, live, saved, pending, onSave }: {
 }
 
 function DonatePicks({ picks, kind, onKind, live, saved, pending, onSave }: {
-  picks: ReturnType<typeof donatePicks>; kind: string; onKind: (kind: string) => void;
+  picks: PickList[]; kind: string; onKind: (kind: PickList["kind"]) => void;
   live: boolean; saved: string[]; pending: string | null; onSave: (cause: PrototypeCause) => void;
 }) {
   const { locale } = useT();
   const id = useId();
   const current = picks.find(pick => pick.kind === kind) ?? picks[0];
+  // Four tabs do not fit every language at phone width (Indonesian and Vietnamese at 390 px, all at 320 px, measured
+  // 14 Dec 2026): the row then scrolls sideways and its edge fades, as the category rows do.
+  const tabs = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const list = tabs.current;
+    if (list) setMore(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+  }, []);
+  useLayoutEffect(() => {
+    if (!tabs.current) return;
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(tabs.current);
+    return () => resize.disconnect();
+  }, [measure, picks.length]);
   return <section className={styles.picks} aria-label={causesCopy(locale, "Picked causes")}>
-    <div className={styles.pickTabs} role="tablist" aria-label={causesCopy(locale, "Picked causes")} onKeyDown={event => {
+    <div ref={tabs} className={styles.pickTabs} data-more={more || undefined} onScroll={measure} role="tablist" aria-label={causesCopy(locale, "Picked causes")} onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const index = picks.indexOf(current);
@@ -326,12 +359,15 @@ function DonatePicks({ picks, kind, onKind, live, saved, pending, onSave }: {
       document.getElementById(`${id}-${picks[next].kind}`)?.focus();
     }}>
       {picks.map(pick => <button key={pick.kind} type="button" role="tab" id={`${id}-${pick.kind}`} aria-controls={`${id}-panel`}
-        aria-selected={pick.kind === current.kind} tabIndex={pick.kind === current.kind ? 0 : -1} onClick={() => onKind(pick.kind)}>
+        aria-selected={pick.kind === current.kind} tabIndex={pick.kind === current.kind ? 0 : -1} onClick={event => {
+          event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+          onKind(pick.kind);
+        }}>
         {causesCopy(locale, pickLabels[pick.kind])}
       </button>)}
     </div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${current.kind}`}>
-      <PickTrack key={`${current.kind}:${current.causes.map(cause => cause.id).join(",")}`} causes={current.causes} live={live} saved={saved} pending={pending} onSave={onSave} />
+      <PickTrack key={`${current.kind}:${current.causes.map(cause => cause.id).join(",")}`} causes={current.causes} reasons={current.reasons} live={live} saved={saved} pending={pending} onSave={onSave} />
     </div>
   </section>;
 }
@@ -487,8 +523,11 @@ const TOGGLE_TOAST: Partial<Record<SavedCauseToggle, string>> = {
 };
 
 export default function PrototypeCausesScreen({ initialSavedOnly = false, categorySlugParam, live = false, causes, loading = false, loadError = null, onRetry,
-  archiveLinks = true, onSavedIds }: {
+  archiveLinks = true, onSavedIds, forYou }: {
   initialSavedOnly?: boolean; categorySlugParam?: string; live?: boolean; causes?: PrototypeCause[];
+  /** The signed-in donor's For you picks (lib/for-you.ts), shown as the first picks tab; null while they are read (the
+   *  picks wait, so Trending never flashes before them); undefined or empty: none (a guest, or no gift yet). */
+  forYou?: readonly ForYouPick[] | null;
   loading?: boolean; loadError?: string | null; onRetry?: () => void;
   /** Told the account's saved ids once read (null when they cannot be: failed, unverified or a guest), so the live
    *  Saved catalog reads only the earlier causes saved (CauseV1CausesScreen). */
@@ -534,7 +573,19 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const showGrid = !!pageCategory || category !== ALL || !!query.trim();
   const pool = filterBrowseCauses(catalog, category, status);
   const shown = query.trim() ? filterBrowseCauses(pool, ALL, ALL, query) : pool;
-  const picks = ready && !savedOnly && !categorySlugParam && !query.trim() ? donatePicks(pool) : [];
+  const showPicks = ready && !savedOnly && !categorySlugParam && !query.trim();
+  const forYouCauses = (forYou ?? []).flatMap(pick => {
+    const cause = pool.find(item => item.id === pick.id);
+    return cause ? [{ cause, reason: pick.reason }] : [];
+  });
+  const picks: PickList[] = !showPicks ? [] : [
+    ...(forYouCauses.length ? [{ kind: "foryou" as const, causes: forYouCauses.map(entry => entry.cause),
+      reasons: new Map(forYouCauses.map(entry => [entry.cause.id, entry.reason])) }] : []),
+    ...donatePicks(pool),
+  ];
+  const picksPending = showPicks && forYou === null;
+  const prefersGeneral = usePrefersGeneralPicks();
+  const firstPick = picks[0]?.kind === "foryou" && !prefersGeneral ? "foryou" : "trending";
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
   const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
   const savedReady = savedCauseList.status === "ready";
@@ -605,8 +656,14 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     {loading && (savedOnly || showGrid || categorySlugParam
       ? <CatalogSkeleton part={savedOnly ? "saved" : "grid"} label={copy("Loading Testnet causes…")} />
       : <CatalogSkeleton part="picks" label={copy("Loading Testnet causes…")} />)}
-    {picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? "trending"} live={live} saved={saved} pending={savedCauseList.pending}
-      onKind={next => updateParams({ pick: next === "trending" ? null : next })} onSave={cause => void toggleSaved(cause.id)} />}
+    {picksPending ? <CatalogSkeleton part="picks" label={copy("Loading Testnet causes…")} />
+      : picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? firstPick} live={live} saved={saved} pending={savedCauseList.pending}
+      onKind={next => {
+        // With For you first, Trending goes in the URL too, so it holds where the choice cannot be kept.
+        const personal = picks[0]?.kind === "foryou";
+        if (personal) rememberPickChoice(next === "foryou" ? "foryou" : "general");
+        updateParams({ pick: next === "trending" && !personal ? null : next });
+      }} onSave={cause => void toggleSaved(cause.id)} />}
 
     {(ready ? catalog.length > 0 : loading && !showGrid) && !savedOnly && !categorySlugParam && <header className={styles.collectionHead}>
       <h2>{copy("All causes")}</h2>

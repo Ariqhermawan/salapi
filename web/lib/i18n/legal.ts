@@ -14,7 +14,7 @@ export type LegalDoc = "terms" | "privacy";
  *  organizer follows (only the count is public) and written review comments. Both changed on 5 December 2026 for
  *  the one-time 100 Testnet USDC grant (a server-added Circle trustline; Circle can freeze USDC), and on 12 December
  *  2026 for account deletion, the hallo@salapi.app contact and the analytics tools (Google Play's listing rules). */
-export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-12", privacy: "2026-12-12" };
+export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-12", privacy: "2026-12-14" };
 
 const UPDATED_LABEL: Record<Locale, string> = {
   en: "Last updated {date}",
@@ -152,6 +152,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Salapi manages your wallet. A wallet record links its public address to your user ID and keeps an encrypted signing secret on the server, so you do not hold the signing key yourself. No real funds are held in it.",
         "If Salapi sends your wallet its one-time 100 Testnet USDC, a server-only record links your user ID and wallet address to that transaction, so it is sent only once. The transaction itself is public on the Stellar network.",
         "The app uses cookies for sign-in, browser storage for preferences and some drafts, and a service worker for cached app files. Clearing them can remove preferences and drafts and sign you out.",
+        "When you are signed in and have given to a cause, Donate shows a For you tab first. Its order is worked out on Salapi's server each time you open Donate, from your own confirmed donations and the organizers you follow, and is not stored or shown to anyone else. Tap Trending to go back to the general order; your choice stays on this device.",
       ] },
       { heading: "What becomes public", paragraphs: [
         "Stellar transactions, wallet addresses, registered usernames and cause terms can be seen by anyone. Proof links and document hashes submitted to a cause are public. Do not put private, financial or sensitive personal information in a public proof document.",
@@ -184,6 +185,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Ang Salapi ang nagma-manage ng wallet mo. Naka-link sa user ID mo ang public address ng wallet, at naka-store sa server ang encrypted na signing secret, kaya hindi ikaw ang may hawak ng signing key. Walang totoong pondo rito.",
         "Kapag pinadala ng Salapi sa wallet mo ang one-time na 100 Testnet USDC, may record sa server lang na nagli-link ng user ID at wallet address mo sa transaction na iyon, para isang beses lang ito maipadala. Public sa Stellar network ang mismong transaction.",
         "Gumagamit ang app ng cookies para sa sign-in, browser storage para sa preferences at ilang draft, at service worker para sa naka-cache na app files. Kapag binura mo ang mga ito, puwedeng mawala ang preferences at drafts mo at ma-sign out ka.",
+        "Kapag naka-sign in ka at nakapag-donate na sa isang cause, may Para sa'yo tab na mauuna sa Donate. Kinakalkula ang pagkakasunod nito sa server ng Salapi tuwing bubuksan mo ang Donate, mula sa sarili mong mga kumpirmadong donasyon at sa mga organizer na fina-follow mo, at hindi ito iniimbak o ipinapakita kaninuman. I-tap ang Patok para bumalik sa pangkalahatang pagkakasunod; mananatili ang pinili mo sa device na ito.",
       ] },
       { heading: "Ano ang nagiging public", paragraphs: [
         "Kita ng kahit sino ang mga transaction sa Stellar, wallet address, registered na username at rules ng cause. Public ang mga proof link at document hash na na-submit sa isang cause. Huwag maglagay ng pribado, financial o sensitibong personal na impormasyon sa public proof.",
@@ -216,6 +218,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Salapi mengelola wallet-mu. Catatan wallet menghubungkan alamat publiknya dengan user ID-mu dan menyimpan rahasia penandatanganan terenkripsi di server, jadi kamu tidak memegang kunci penandatanganan sendiri. Tidak ada dana sungguhan di dalamnya.",
         "Jika Salapi mengirim 100 USDC Testnet satu kali ke wallet kamu, catatan yang hanya ada di server menghubungkan ID pengguna dan alamat wallet kamu ke transaksi itu, supaya USDC itu hanya dikirim sekali. Transaksinya sendiri publik di jaringan Stellar.",
         "Aplikasi memakai cookie untuk masuk, penyimpanan browser untuk preferensi dan sebagian draf, serta service worker untuk file aplikasi yang di-cache. Menghapusnya dapat menghilangkan preferensi dan draf serta membuatmu keluar.",
+        "Jika kamu sudah masuk dan pernah berdonasi ke galang dana, Donasi menampilkan tab Untukmu paling depan. Urutannya dihitung di server Salapi setiap kali kamu membuka Donasi, dari donasimu sendiri yang sudah terkonfirmasi dan penggalang dana yang kamu ikuti, dan tidak disimpan atau ditampilkan ke siapa pun. Ketuk Lagi ramai untuk kembali ke urutan umum; pilihanmu tersimpan di perangkat ini.",
       ] },
       { heading: "Apa yang menjadi publik", paragraphs: [
         "Transaksi Stellar, alamat wallet, username terdaftar, dan ketentuan galang dana dapat dilihat siapa saja. Tautan bukti dan hash dokumen yang dikirim ke galang dana bersifat publik. Jangan memasukkan informasi pribadi, keuangan, atau sensitif ke dokumen bukti publik.",
@@ -248,6 +251,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Salapi quản lý ví của bạn. Hồ sơ ví liên kết địa chỉ công khai với user ID của bạn và lưu một khóa ký đã mã hóa trên máy chủ, nên bạn không tự giữ khóa ký. Ví không chứa tiền thật.",
         "Nếu Salapi gửi 100 USDC Testnet một lần vào ví của bạn, một bản ghi chỉ lưu trên máy chủ liên kết ID người dùng và địa chỉ ví của bạn với giao dịch đó, để nó chỉ được gửi một lần. Bản thân giao dịch được công khai trên mạng Stellar.",
         "Ứng dụng dùng cookie để đăng nhập, bộ nhớ trình duyệt cho tùy chọn và một số bản nháp, và service worker cho các tệp ứng dụng được lưu đệm. Nếu xóa, bạn có thể mất tùy chọn, bản nháp và bị đăng xuất.",
+        "Khi bạn đã đăng nhập và từng ủng hộ một mục gây quỹ, mục Quyên góp hiển thị thẻ Dành cho bạn đầu tiên. Thứ tự của thẻ này được tính trên máy chủ Salapi mỗi lần bạn mở Quyên góp, từ các khoản ủng hộ đã xác nhận của chính bạn và những người tổ chức bạn theo dõi, và không được lưu hay hiển thị cho ai khác. Chạm Đang thịnh hành để quay lại thứ tự chung; lựa chọn của bạn được giữ trên thiết bị này.",
       ] },
       { heading: "Những gì được công khai", paragraphs: [
         "Giao dịch Stellar, địa chỉ ví, tên người dùng đã đăng ký và điều khoản của mục đích gây quỹ có thể được bất kỳ ai xem. Liên kết bằng chứng và mã băm tài liệu gửi cho mục đích gây quỹ là công khai. Đừng đưa thông tin riêng tư, tài chính hoặc nhạy cảm vào tài liệu bằng chứng công khai.",
