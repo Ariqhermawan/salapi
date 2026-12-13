@@ -306,8 +306,11 @@ function tipServer(options: ServerOptions = {}) {
           return { data, error: null, count: data.length };
         }
         if (options.error || options.tipsError) return { data: null, error: { code: "42P01" } };
-        if (columns === "asset, amount_units") return { data: options.totals ?? options.rows ?? [], error: null };
-        return { data: options.rows ?? [], error: null };
+        // Only the selected columns come back, as from PostgREST: a column the server forgot to select reads as missing.
+        const selected = columns.split(",").map(name => name.trim());
+        const project = (rows: Row[]) => rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => selected.includes(key))));
+        if (columns === "asset, amount_units") return { data: project(options.totals ?? options.rows ?? []), error: null };
+        return { data: project(options.rows ?? []), error: null };
       };
       const chain: Record<string, unknown> = {
         select(value: string) { columns = value; calls.selects.push(value); return chain; },

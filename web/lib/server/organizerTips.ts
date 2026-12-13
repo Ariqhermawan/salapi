@@ -210,7 +210,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
     .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
   const [rowsRead, sentRead, receivedRead, innerByOuter] = await Promise.all([
-    Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, show_username")
+    Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, organizer_units, show_username")
       .in("transaction_hash", hashes).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } })),
     sentTo.length && OWNER.test(ownerId ?? "") ? Promise.resolve(consumedTips().eq("owner_id", ownerId as string).eq("wallet_address", walletAddress)
       .in("payload->>recipient", sentTo).limit(100).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } }))

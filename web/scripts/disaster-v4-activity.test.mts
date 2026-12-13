@@ -207,3 +207,39 @@ test("the tip router's 1% counts only when the tipper's own transfer reached the
   await scanDisasterV4Activity(provider, { vaultId: usdcVault, causeV2Id: usdcCause, sacId: usdcSac });
   assert.ok(calls.slice(before).every(call => call.filters[0].contractIds?.[0] !== router));
 });
+
+test("a burst of dust tips never pushes a Cause fee out of the check: each kind has its own budget", async () => {
+  const usdcVault = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
+  const usdcCause = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
+  const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+  const router = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
+  const tipper = wallet(8), organizer = wallet(9);
+  const addr = (value: string) => new sdk.Address(value).toScVal();
+  const asset = sdk.nativeToScVal("USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", { type: "string" });
+  const txOf = (n: number) => n.toString(16).padStart(64, "0");
+  const own = [event(usdcVault, 2_000, [sym("init")], sdk.xdr.ScVal.scvVoid(), hash("a"))];
+  // One real Cause fee, then 45 newer one-unit tips (anyone can call the router).
+  const release = event(usdcCause, 50_000, [sym("released"), sdk.nativeToScVal(3n, { type: "u64" }), sdk.nativeToScVal(0, { type: "u32" })],
+    sdk.xdr.ScVal.scvVec([i128(100n), i128(1_000_000n), i128(0n), i128(0n)]), hash("c"));
+  const tips = Array.from({ length: 45 }, (_, n) => event(router, 60_000 + n, [sym("tipped"), addr(tipper), addr(organizer)],
+    sdk.xdr.ScVal.scvVec([i128(48n), i128(1n), i128(1n)]), txOf(n + 1)));
+  const transfers = [event(usdcSac, 50_000, [sym("transfer"), addr(usdcCause), addr(usdcVault), asset], i128(1_000_000n), hash("c")),
+    ...tips.map(tip => event(usdcSac, tip.ledger, [sym("transfer"), addr(tipper), addr(usdcVault), asset], i128(1n), tip.txHash))];
+  const provider = {
+    async getHealth() { return { status: "healthy" as const, oldestLedger: OLDEST, latestLedger: LATEST, ledgerRetentionWindow: LATEST - OLDEST }; },
+    async getEvents(request: sdk.rpc.Api.GetEventsRequest) {
+      const filter = request.filters[0];
+      const id = filter.contractIds?.[0];
+      const from = request.cursor ? Number(BigInt(request.cursor.split("-")[0]) >> 32n) + 1 : request.startLedger!;
+      const to = Math.min(request.endLedger ? request.endLedger - 1 : LATEST, from + 9_999, LATEST);
+      const pool = id === usdcVault ? own : id === router ? tips : id === usdcCause ? [release]
+        : transfers.filter(item => item.topic[1].toXDR("base64") === filter.topics?.[0][1]);
+      return { events: pool.filter(item => item.ledger >= from && item.ledger <= to), cursor: cursor(to),
+        oldestLedger: OLDEST, latestLedger: LATEST, oldestLedgerCloseTime: "1800000000", latestLedgerCloseTime: String(1_800_000_000 + 7 * 86_400) };
+    },
+  };
+  const result = await scanDisasterV4Activity(provider, { vaultId: usdcVault, causeV2Id: usdcCause, sacId: usdcSac, tipRouterId: router });
+  assert.ok(ledgerRowsFromActivity(result.events).some(row => row.kind === "cause_fee" && row.amountUnits === 1_000_000n), "the Cause fee is still counted");
+  assert.equal(result.counts.contributions, 41, "the newest 40 tip fees and the Cause fee");
+  assert.equal(result.complete, false, "more tips than the budget: the scan says it is not complete");
+});

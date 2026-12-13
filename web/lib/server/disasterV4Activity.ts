@@ -117,22 +117,27 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
 
   // A Cause v2 release, or a tip router tip, reports the Vault fee; it counts only when the same transaction really moved
   // that amount from the cause contract (or the tipper) to the Vault.
-  const described = [
-    ...releases.events.flatMap(event => {
+  // Each kind is checked newest first with its own budget: anyone can call the router, so a burst of dust tips must never
+  // push a Cause fee out of the check (the reverse cannot happen: only real causes release).
+  // ponytail: 40 of each per scan; a busier vault (over 40 tips between 6-hour ledger runs) needs paging here.
+  const newest = <T extends { event: rpc.Api.EventResponse }>(list: T[]) =>
+    list.sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
+  const releaseFees = newest(
+    releases.events.flatMap(event => {
       if (event.topic.length < 3 || topicName(event) !== "released") return [];
       const description = describeCauseVaultRelease(scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value));
       return description ? [{ event, description, from: causeV2Id }] : [];
-    }),
-    ...tips.events.flatMap(event => {
+    }));
+  const tipFees = newest(
+    tips.events.flatMap(event => {
       if (event.topic.length < 3 || topicName(event) !== "tipped") return [];
       const tip = describeTipVaultFee(scValToNative(event.topic[1]), scValToNative(event.value));
       if (!tip) return [];
       // The tipper's wallet is only used to check the transfer: an Anonymous tip must not be traceable from the vault.
       const { from, ...description } = tip;
       return [{ event, description, from }];
-    }),
-  ].sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
-  const checked = described.slice(0, MAX_FEE_CHECKS);
+    }));
+  const checked = [...releaseFees.slice(0, MAX_FEE_CHECKS), ...tipFees.slice(0, MAX_FEE_CHECKS)];
   const fees = (await Promise.all(checked.map(async ({ event, description, from }) => {
     const transferFilter: EventFilter[] = [{ type: "contract", contractIds: [sacId],
       topics: [[sym("transfer"), addr(from), addr(vaultId), "*"]] }];
@@ -156,7 +161,7 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
       contributions: all.filter(event => event.kind === "contribution").length,
       payouts: all.filter(event => event.kind === "payout").length,
     },
-    complete: own.events.some(event => topicName(event) === "init") && described.length <= MAX_FEE_CHECKS,
+    complete: own.events.some(event => topicName(event) === "init") && releaseFees.length <= MAX_FEE_CHECKS && tipFees.length <= MAX_FEE_CHECKS,
     windowDays: windowDays(own.firstPage, oldest, latest),
   };
 }
