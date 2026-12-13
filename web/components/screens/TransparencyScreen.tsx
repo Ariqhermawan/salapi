@@ -687,7 +687,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
               <IllustrationChip copy={copy} className={show.headChip} /></h2>
             {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase}
-              donateHref={`/donate/${causeKey}-${disaster.id}`} copy={copy} />)}
+              href={causeHref(disaster)} copy={copy} />)}
           </section>
           /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
           : featured ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
