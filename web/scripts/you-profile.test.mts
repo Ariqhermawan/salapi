@@ -145,3 +145,11 @@ test("Supported says 'most recent' only at the cap, and counts causes it could n
   assert.match(tabs, /c\("\{count\} earlier causes can't be shown here\."/);
   assert.doesNotMatch(tabs, /most recent\.", \{ count: rows\.length \}/);
 });
+
+test("the organizer route sends the giving totals and shown causes the profile scope reads (they never reached the page)", () => {
+  const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /giving = null, supports = null \}/);
+  assert.match(route, /scope === "profile" \? \{ handle, rating, profile, photoUrl, socials, giving, supports \} : \{ handle, rating, photoUrl \}/);
+  const server = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
+  assert.match(server, /giving: account\?\.giving \?\? null, supports,/);
+});
