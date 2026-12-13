@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 31,
+    date: "2026-12-13",
+    items: {
+      en: ["The picture you share after giving to the Disaster Vault now explains the vault in three points: where its money comes from, how it helps after a disaster, and how anyone can give."],
+      tl: ["Ang larawang ibinabahagi mo pagkatapos magbigay sa Disaster Vault ay nagpapaliwanag na ngayon ng vault sa tatlong punto: saan galing ang pera nito, paano ito tumutulong pagkatapos ng sakuna, at paano makakapagbigay ang kahit sino."],
+      id: ["Gambar yang kamu bagikan setelah memberi ke Disaster Vault kini menjelaskan vault dalam tiga poin: dari mana uangnya, bagaimana vault membantu setelah bencana, dan bagaimana siapa pun bisa ikut memberi."],
+      vi: ["Ảnh bạn chia sẻ sau khi góp vào Disaster Vault giờ giải thích quỹ qua ba điểm: tiền đến từ đâu, quỹ giúp thế nào sau thiên tai, và ai cũng có thể góp ra sao."],
+    },
+  },
+  {
     id: 30,
     date: "2026-12-13",
     items: {

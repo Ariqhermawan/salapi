@@ -6,7 +6,7 @@ import { X } from "@phosphor-icons/react";
 import { Btn } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
-import { drawVaultGiftPoster } from "@/lib/vault-gift-poster";
+import { drawVaultGiftPoster, VAULT_POSTER_HEADING, VAULT_POSTER_POINTS } from "@/lib/vault-gift-poster";
 import styles from "./VaultGift.module.css";
 
 const filename = "salapi-disaster-vault.png";
@@ -116,7 +116,8 @@ export function VaultGiftShareSheet({ amount, url, preview = false, onClose }: {
       </header>
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className={styles.poster} src={image.url} alt={copy("I gave {amount} to the Disaster Vault.").replace("{amount}", amount)} />
+        <img className={styles.poster} src={image.url} alt={[copy("I gave {amount} to the Disaster Vault.").replace("{amount}", amount),
+          `${copy(VAULT_POSTER_HEADING)}:`, ...VAULT_POSTER_POINTS.map(([, text]) => copy(text))].join(" ")} />
       ) : <p className={styles.generating} role="status">{failed ? copy("The image is unavailable.") : copy("Making your image…")}</p>}
       <div className={styles.actions}>
         <Btn kind="secondary" disabled={!image} onClick={download}>{copy("Download")}</Btn>
