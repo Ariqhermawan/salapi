@@ -133,3 +133,14 @@ test("MoneyFlow's parts print the formatter's text again, character for characte
   // What NumberFlow would print differently stays plain text: a leading zero, two numbers, no number.
   for (const text of ["007", "$5.00 + 20 XLM", "Loading price…", ""]) assert.equal(moneyFlowParts(text), null, text);
 });
+
+// Owner, 13 Dec 2026: Create's goal box showed a "0" that read as a typed value to delete, and its fee preview joined
+// Salapi and the Disaster Vault in one row. The box starts empty; each 1% has its own row, as on Donate's review.
+test("Create's goal box has no 0 placeholder and its preview lists the Vault and platform 1% apart", () => {
+  const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.doesNotMatch(create, /<input id="cause-goal"[^>]*placeholder=/);
+  assert.doesNotMatch(create, /<input id=\{`stage-amount-\$\{index\}`\}[^>]*placeholder=/);
+  assert.match(create, /c\("Disaster Vault · 1%"\)\}<\/dt><dd>\{money\(projection\.vault\)\}/);
+  assert.match(create, /c\("Platform fee · 1%"\)\}<\/dt><dd>\{money\(projection\.salapi\)\}/);
+  assert.doesNotMatch(create, /projection\.salapi \+ projection\.vault/);
+});
