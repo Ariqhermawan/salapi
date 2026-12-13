@@ -25,8 +25,12 @@ export function useExitFlow() {
     const arrive = () => {
       if (plan.then === "replace") { replace(); return; }
       const wanted = new URL(dest, window.location.href);
-      if (wanted.search && wanted.search !== window.location.search) router.replace(dest);
-      else if (options.refresh) router.refresh();
+      // Owner (13 Dec 2026, "ga smooth"): a vault gift's Done showed the Vault tab until the server answered for Activity.
+      // A query that only picks a view switches in place (Next keeps useSearchParams in step with replaceState); that
+      // screen reads its own data again when it opens, so it needs no server refresh.
+      if (wanted.search && wanted.search !== window.location.search) {
+        if (exit.viewQuery) window.history.replaceState(null, "", dest); else router.replace(dest);
+      } else if (options.refresh) router.refresh();
     };
     // Next restores the popped entry from its own popstate listener; this one runs after it.
     window.addEventListener("popstate", () => window.setTimeout(arrive, 0), { once: true });
