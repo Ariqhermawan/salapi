@@ -376,7 +376,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     {gift && split ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={splitAmount(split.vault)} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
       amount={transferShareAmount(receipt, marketAmount, noValue)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
-      at={receipt.createdAt} /> : null}
+      at={receipt.createdAt} tip={!incoming && Boolean(receipt.tip)} /> : null}
     {sharing === "vault" ? <VaultGiftShareSheet amount={atTime ? marketAmount ? approximateFigure(marketAmount) : noValue : native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}
     {layer && createPortal(<div className={styles.dock}>

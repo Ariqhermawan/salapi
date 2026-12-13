@@ -94,6 +94,18 @@ const copy = {
   transferShareSentAnon: ["You sent {amount} on Salapi", "Nagpadala ka ng {amount} sa Salapi", "Kamu mengirim {amount} di Salapi", "Bạn đã gửi {amount} trên Salapi"],
   transferShareReceived: ["{name} sent you {amount} on Salapi", "Pinadalhan ka ni {name} ng {amount} sa Salapi", "{name} mengirimimu {amount} di Salapi", "{name} đã gửi bạn {amount} trên Salapi"],
   transferShareReceivedAnon: ["You received {amount} on Salapi", "Nakatanggap ka ng {amount} sa Salapi", "Kamu menerima {amount} di Salapi", "Bạn đã nhận {amount} trên Salapi"],
+  // The poster a tipper shares (drawTipPoster, owner pick A4, 14 Dec 2026): written for the friends who see it, so they
+  // tip too. It thanks the organizer in general and names no cause.
+  tipPosterHeadline: ["I tipped {name} {amount}", "Nag-tip ako ng {amount} kay {name}", "Aku memberi tip {amount} ke {name}", "Tôi đã tip {amount} cho {name}"],
+  tipPosterBody: ["A thank-you for the causes they open on Salapi. Small tips keep organizers going.",
+    "Pasasalamat sa mga fundraiser na binubuksan nila sa Salapi. Ang maliliit na tip ang nagpapatuloy sa mga organizer.",
+    "Terima kasih atas galang dana yang mereka buka di Salapi. Tip kecil bikin mereka terus semangat.",
+    "Lời cảm ơn cho những mục đích họ mở trên Salapi. Những khoản tip nhỏ giúp người tổ chức tiếp tục."],
+  tipPosterAction: ["Tip {name} too", "Mag-tip ka rin kay {name}", "Ikut beri tip ke {name}", "Bạn cũng tip cho {name}"],
+  tipShareMessage: ["I just tipped {name} on Salapi to thank them for organizing. Small tips keep organizers going. Tip them too:",
+    "Nag-tip ako kay {name} sa Salapi bilang pasasalamat sa pag-organize. Ang maliliit na tip ang nagpapatuloy sa mga organizer. Mag-tip ka rin:",
+    "Aku baru memberi tip ke {name} di Salapi sebagai terima kasih sudah menggalang dana. Tip kecil bikin mereka terus semangat. Ikut beri tip juga:",
+    "Tôi vừa tip cho {name} trên Salapi để cảm ơn họ đã tổ chức. Những khoản tip nhỏ giúp người tổ chức tiếp tục. Bạn cũng tip nhé:"],
   messageCopied: ["Message and link copied", "Na-copy ang message at link", "Pesan dan link disalin", "Đã sao chép tin nhắn và đường dẫn"],
   close: ["Close", "Isara", "Tutup", "Đóng"],
   giftAmount: ["I gave {amount}", "Nagbigay ako ng {amount}", "Aku donasi {amount}", "Tôi đã góp {amount}"],
