@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 25,
+    id: 26,
     date: "2026-12-13",
     items: {
       en: ["When you create a cause, every fee line in step 4 now has an i button that explains it, as on Donate's review."],
       tl: ["Kapag gumagawa ka ng cause, may i button na ang bawat linya ng fee sa step 4 na nagpapaliwanag nito, gaya ng review sa Donate."],
       id: ["Saat membuat cause, setiap baris biaya di langkah 4 kini punya tombol i yang menjelaskannya, sama seperti review sebelum donasi."],
       vi: ["Khi tạo cause, mỗi dòng phí ở bước 4 giờ có nút i giải thích dòng đó, giống như phần xem lại trước khi quyên góp."],
+    },
+  },
+  {
+    id: 25,
+    date: "2026-12-13",
+    items: {
+      en: ["An aid group's page now shows a real map of its office, with a pin on it; tap it to open Google Maps."],
+      tl: ["Makikita na sa page ng aid group ang totoong mapa ng opisina nito, may pin; i-tap ito para buksan ang Google Maps."],
+      id: ["Halaman lembaga bantuan kini menampilkan peta asli kantornya beserta pinnya; ketuk untuk membuka Google Maps."],
+      vi: ["Trang nhóm cứu trợ giờ hiện bản đồ thật của văn phòng nhóm, có ghim vị trí; chạm để mở Google Maps."],
     },
   },
   {
