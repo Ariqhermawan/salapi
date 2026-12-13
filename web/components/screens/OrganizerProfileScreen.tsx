@@ -15,6 +15,8 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
 import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
+import MoneyFlow from "@/components/ui/MoneyFlow";
+import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -200,22 +202,27 @@ function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
   </dialog>;
 }
 
-/** `donationsClosed` [C17]: set by the server page once USDC is the default; D4 cards then read Closed while funding. */
-export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false }: {
-  handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean;
+/** `donationsClosed` [C17]: set by the server page once USDC is the default; D4 cards then read Closed while funding.
+ *  `pending`: the route's loading frame (OrganizerLoading) while the username resolves: this very page with every figure
+ *  shimmering, so the page that replaces it only fills in (owner, 13 Dec 2026: the profile came in four steps). */
+export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false }: {
+  handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean;
 }) {
   const back = useGoBack("/causes");
-  const { locale } = useT();
+  const { t, locale } = useT();
   const c = useMemo(() => organizerProfileCopy(locale), [locale]);
   const [toastNode, toast] = useCauseToast();
-  const savedCauses = useSavedCauses(!preview);
+  const savedCauses = useSavedCauses(!preview && !pending);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const { prices } = useMarketPrices();
   const dollarsOnly = useXlmDollarsOnly();
   const [attempt, setAttempt] = useState(0);
-  const organizer = usePublicCauseOrganizer(address, "profile", attempt);
+  // Owner (13 Dec 2026): figures are live, as on the landing. A confirmed gift anywhere reads the profile again (past the
+  // edge copy); what it shows meanwhile stays, and Total raised rolls to the new sum (MoneyFlow).
+  const giftAt = useLiveGiftAt(pending || preview ? "" : "organizer-live");
+  const organizer = usePublicCauseOrganizer(address, "profile", attempt, giftAt);
   const [legacy, setLegacy] = useState<LegacyCampaign[]>([]);
   const [legacyClock, setLegacyClock] = useState("0");
   const [legacyLoading, setLegacyLoading] = useState(false);
@@ -290,14 +297,15 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const followers = follow?.ok ? follow.followers : null;
   const following = preview ? previewFollowing : follow?.ok === true && follow.following;
   const ownProfile = follow?.ok === true && follow.viewer === "self";
-  // Tip is offered only while tips can be told apart (the public tips read answered): until the tips table and the
-  // saved reviews are readable, an Anonymous choice could not be kept, so neither the button nor the history shows.
-  const [tipsWallet, setTipsWallet] = useState<string | null>(null);
-  const tipsReady = !!address && tipsWallet === address;
-  const onTipsAvailability = useCallback((ready: boolean) => setTipsWallet(ready ? address : null), [address]);
+  // Tip is hidden once the public tips read says tips cannot be told apart (the tips table or the saved reviews are not
+  // readable, so an Anonymous choice could not be kept). Until it answers the button is drawn (owner, 13 Dec 2026: it
+  // appeared late and pushed the row); the tip page checks the same on the server and offers no tip while it is not so.
+  const [tipsRead, setTipsRead] = useState<{ wallet: string; ready: boolean } | null>(null);
+  const tipsReady = address && tipsRead?.wallet === address ? tipsRead.ready : null;
+  const onTipsAvailability = useCallback((ready: boolean) => { if (address) setTipsRead({ wallet: address, ready }); }, [address]);
   // Tip (owner request, 5 Dec 2026): straight to the organizer's own wallet, never a cause. Hidden on your own profile
   // and for an organizer without a wallet; a guest signs in first and comes back to the tip page.
-  const tipHref = preview || !address || ownProfile || !tipsReady ? null
+  const tipHref = preview || (!address && !pending) || ownProfile || tipsReady === false ? null
     : follow?.ok === true && follow.viewer === "guest" ? `/signin?${new URLSearchParams({ next: `/organizer/${handle}/tip` })}` : `/organizer/${handle}/tip`;
   const profile = organizer?.profile;
   const quote = validateMarketPrices(prices);
@@ -311,8 +319,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const current = running[Math.min(shown, running.length - 1)];
   const reportId = current?.reportId ?? causes.find(cause => cause.reportId)?.reportId;
   const proofs = causes.filter(cause => cause.proofDocumented).length;
+  // A figure that changes after it was drawn rolls (MoneyFlow); the first one is drawn still.
   const show = (figure: { text: string; estimate: boolean }): ReactNode =>
-    <>{figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
+    <><MoneyFlow value={figure.text} />{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
   // A v3 cause raised USDC, dollars exactly; every earlier cause raised XLM, shown as the market estimate.
   const format = (value: bigint, asset: ProfileCause["asset"]): ReactNode => show(preview ? previewAmount(value)
     : asset === "USDC" ? { text: formatUsdcList(value), estimate: false }
@@ -344,7 +353,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     return title && version === "v2" ? seedCauseTitle({ routeId: `v2-${review.causeId}` }, title, locale) : title;
   };
   const hasData = preview || Boolean(profile) || legacy.length > 0;
-  const loading = Boolean(address) && organizer === null;
+  const loading = pending || (Boolean(address) && organizer === null);
+  // What replaces a shimmer arrives with the blur-fade the app's other screens use (sl-arrive); a page drawn whole at once
+  // (this tab read it before) does not play it.
+  const [shimmered, setShimmered] = useState(loading);
+  if (loading && !shimmered) setShimmered(true);
+  const arrive = !loading && shimmered ? "sl-arrive" : undefined;
   const tally: Partial<Record<(typeof tabs)[number]["key"], number>> = { "": running.length, completed: completed.length };
 
   const openReport = useCallback(async (causeId: string, returning = false) => {
@@ -395,7 +409,15 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     heading.focus({ preventScroll: true });
   }
 
+  // A shorter tab never pulls the page up (owner, 13 Dec 2026: tapping the tabs jumped back to the top): the panel keeps
+  // the height that holds the current scroll, so the tab bar stays where it was tapped; a taller tab simply grows.
   function changeTab(next: string) {
+    const panel = document.getElementById(`${tabsId}-panel`);
+    const scroller = document.getElementById("app-content");
+    if (panel && scroller) {
+      const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      panel.style.minHeight = `${Math.max(0, panel.offsetHeight - below)}px`;
+    }
     setShown(0);
     setOption("tab", next);
   }
@@ -468,22 +490,26 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     <footer className={styles.powered}><PoweredByStellar /></footer>
   </div>;
 
-  return <div className={styles.screen}>
+  return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined}>
     <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
+    {pending && <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>}
 
     <section className={styles.identity} aria-label={c("Organizer profile")}>
       <div className={styles.identityTop}>
-        <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null
-          : organizer?.photoUrl ?? null} size={72} alt="" />
+        {loading && !preview ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
+          : <span className={`${styles.avatarSlot} ${arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
+            ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : organizer?.photoUrl ?? null} size={72} alt="" /></span>}
         <div className={styles.identityCopy}>
           <p className={styles.identityBadge}>{preview ? c("Example organizer") : c("Stellar Testnet")}</p>
           <h2>@{handle}</h2>
-          {(preview || address) && causes[0]?.card.place && <p>{causes[0].card.place}</p>}
-          {address && <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c("View organizer wallet")}</a>}
+          {loading && !preview ? <p aria-hidden="true"><SkeletonLine width="70%" /></p>
+            : (preview || address) && causes[0]?.card.place && <p className={arrive}>{causes[0].card.place}</p>}
+          {address ? <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c("View organizer wallet")}</a>
+            : pending && <span className={styles.walletLink} aria-hidden="true">{c("View organizer wallet")}</span>}
         </div>
       </div>
-      {!preview && address && (followers !== null
-        ? <p className={styles.followers} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
+      {!preview && (address || pending) && (followers !== null
+        ? <p className={`${styles.followers} ${arrive ?? ""}`} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
           {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}</p>
         : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null)}
       <div className={styles.actions}>
@@ -492,6 +518,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         {tipHref && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip">{c("Tip")}</Link>}
         {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
           aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
+        {/* Its place is kept while the causes load, so Follow and Tip never resize when it arrives. */}
+        {!(reportId && address) && loading && !preview && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
       </div>
       {legacyOffer && !following && <div className={styles.followOffer} role="status">
         <p>{c("You followed @{handle} on this device before. Follow with your Salapi account?", { handle })}</p>
@@ -504,12 +532,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <dl className={styles.figures}>
         <div className={styles.leadFigure}>
           <dt>{c("Total raised")} {hasData && <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
-          <dd>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
+          <dd className={arrive}>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
           <small>{preview ? c("Across the example causes shown") : c("Across every cause on this page")}</small>
         </div>
-        <div><dd>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
-        <div><dd>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+        <div><dd className={arrive}>{hasData ? <MoneyFlow value={String(completed.length)} /> : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
+        <div><dd className={arrive}>{hasData ? <MoneyFlow value={String(proofs)} /> : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
+        <div><dd className={arrive}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>
@@ -530,7 +558,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           const Icon = key === "activity" || key === "trust" ? TAB_ICON[key] : null;
           return <button key={key} type="button" role="tab" id={`${tabsId}-${index}`} aria-label={count ? `${c(label)} · ${count}` : undefined}
             aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}>
-            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? count ?? 0 : "–"}</span>
+            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? <MoneyFlow value={String(count ?? 0)} /> : "–"}</span>
             <span className={styles.tabLabel}>{c(label)}</span>
           </button>;
         })}

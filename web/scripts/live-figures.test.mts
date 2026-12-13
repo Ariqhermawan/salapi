@@ -1,0 +1,66 @@
+// Owner (13 Dec 2026): the organizer page came in four steps (skeleton, letter avatar with Follow alone, Tip, then the
+// photo, place and flag), Tip opened on the organizer's frame, a tab tap jumped back to the top, Home's LIVE strip
+// pushed the picks down on a cold start after a break, and every figure should move as soon as money moves.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { catalogFreshQuery, noteLiveGift } from "../lib/catalog-fresh.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const storage = { getItem: () => null, setItem: () => {} };
+
+test("a gift anywhere has this tab's catalog reads ask past the warm copies for a minute, in the fresh tag's shape", () => {
+  const now = 1_800_000_000_000;
+  assert.equal(catalogFreshQuery(storage, now), "");
+  noteLiveGift("not a time", now);
+  assert.equal(catalogFreshQuery(storage, now), "", "only a gift time marks");
+  noteLiveGift(String(now - 2_000), now);
+  const query = catalogFreshQuery(storage, now + 59_000);
+  assert.match(query, /^&fresh=[a-f0-9]{8}$/, "the catalog route's own shape");
+  assert.equal(catalogFreshQuery(storage, now + 60_000), "", "a minute later the warm copies answer again");
+  assert.equal(catalogFreshQuery(storage, now - 1), "", "a clock set back marks nothing");
+});
+
+test("every live screen follows the landing snapshot and reads past the edge copy", () => {
+  const hook = read("../lib/ui/useLiveGiftAt.ts");
+  assert.match(hook, /table: "landing_stats_snapshot"/);
+  assert.match(hook, /if \(!channelName \|\| !supabaseConfigured\(\)\) return;/);
+  const profile = read("../components/screens/OrganizerProfileScreen.tsx");
+  assert.match(profile, /const giftAt = useLiveGiftAt\(pending \|\| preview \? "" : "organizer-live"\);/);
+  assert.match(profile, /usePublicCauseOrganizer\(address, "profile", attempt, giftAt\)/);
+  assert.match(profile, /<><MoneyFlow value=\{figure\.text\} \/>/, "Total raised rolls to a new sum");
+  const organizer = read("../lib/ui/usePublicCauseOrganizer.ts");
+  assert.match(organizer, /\.\.\.\(\/\^\\d\{1,13\}\$\/\.test\(at\) \? \{ at \} : \{\}\)/);
+  assert.match(organizer, /known\.get\(`\$\{wallet\}:\$\{scope\}`\) \?\? \{ handle: null, rating: null, profile: null \}/, "a failed live read keeps the profile");
+  const route = read("../app/api/public/cause-organizers/[wallet]/route.ts");
+  assert.match(route, /\(at !== null && !\/\^\\d\{1,13\}\$\/\.test\(at\)\)\) return new Response\(null, \{ status: 400, headers \}\);/);
+  const vault = read("../app/api/public/disaster-vault/route.ts");
+  assert.match(vault, /if \(query\.size > \(at === null \? 0 : 1\) \|\| \(at !== null && !\/\^\\d\{1,13\}\$\/\.test\(at\)\)\)/);
+  const causes = read("../components/screens/CauseV1CausesScreen.tsx");
+  assert.match(causes, /const giftAt = useLiveGiftAt\("causes-live"\);/);
+  assert.match(causes, /noteLiveGift\(giftAt\);/);
+});
+
+test("the organizer page arrives in one step: its loading frame is the page itself, every part in its place", () => {
+  assert.match(read("../components/route-loading/OrganizerLoading.tsx"), /<OrganizerProfileScreen key=\{handle\} handle=\{handle\} address=\{null\} pending \/>/);
+  const profile = read("../components/screens/OrganizerProfileScreen.tsx");
+  assert.match(profile, /const loading = pending \|\| \(Boolean\(address\) && organizer === null\);/);
+  assert.match(profile, /\{loading && !preview \? <span className=\{`\$\{styles\.avatarPending\} sl-skel`\} aria-hidden="true" \/>/, "no letter avatar before the photo");
+  assert.match(profile, /\{loading && !preview \? <p aria-hidden="true"><SkeletonLine width="70%" \/><\/p>/, "the place line is held");
+  assert.match(profile, /\{!\(reportId && address\) && loading && !preview && <button type="button" className=\{styles\.flag\} disabled aria-hidden="true" tabIndex=\{-1\}>/);
+  assert.match(profile, /const savedCauses = useSavedCauses\(!preview && !pending\);/, "the frame reads nothing of its own");
+  // A tab tap keeps the panel's height that holds the scroll, so the tab bar stays where it was tapped.
+  assert.match(profile, /panel\.style\.minHeight = `\$\{Math\.max\(0, panel\.offsetHeight - below\)\}px`;/);
+});
+
+test("the tip page has its own loading frame, not the organizer's", () => {
+  assert.match(read("../app/organizer/[username]/tip/loading.tsx"), /return <TipLoading \/>;/);
+  const frame = read("../components/route-loading/TipLoading.tsx");
+  assert.match(frame, /<WalletHeader title=\{c\("Tip"\)\}/);
+  assert.match(frame, /<CtaBar><WalletButton chevron disabled>\{c\("Review tip"\)\}<\/WalletButton><\/CtaBar>/);
+});
+
+test("a signed-in cold start never greets the account as a guest", () => {
+  const home = read("../app/page.tsx");
+  assert.match(home, /knownOwner\(\) \? keptHandle\(knownOwner\(\)\) : noSessionCookie \|\| !supabaseConfigured\(\) \? null : undefined\);/);
+});

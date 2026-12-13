@@ -55,11 +55,13 @@ export function keepLiveMark(dollarsOnly: boolean, now = Date.now()) {
 /** Before the first paint of a page load of Home: `<html data-home-live="<now>">` while the catalog is under ten minutes
  *  old and the mark says the strip is drawn, with the kept donations or, once they are ten minutes old, without them
  *  (readPublicCopy's own test), so the server's HTML holds the strip's row (components/HomeDonationTicker.tsx) and the
- *  picks never move when React draws it from this copy. Home reads the copy at that same time, then drops the mark. */
+ *  picks never move when React draws it from this copy. Home reads the copy at that same time, and drops the mark once
+ *  the strip's own read answers. An older copy (owner, 13 Dec 2026: after a longer break the strip came in late and
+ *  pushed the picks down) still holds the row when it last drew the strip; the strip is then drawn from the fresh read. */
 export const HOME_LIVE_BOOT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=="/"&&p!=="/app")return;` +
   `var c=JSON.parse(localStorage.getItem(${JSON.stringify(PUBLIC_COPY)})||"{}")||{},l=c.live,n=Date.now(),` +
   `f=function(k){var a=c[k]&&c[k].at;return typeof a==="number"&&a<=n&&n-a<${PUBLIC_COPY_MS}};` +
-  `if(Array.isArray(l)&&f("catalog")&&l[f("recent")?0:1]===true)` +
+  `if(Array.isArray(l)&&c.catalog&&(f("catalog")?l[f("recent")?0:1]===true:l[0]===true||l[1]===true))` +
   `document.documentElement.setAttribute("data-home-live",String(n))}catch(e){}})()`;
 export function keepPublicCopy<K extends keyof PublicCopy>(part: K, value: NonNullable<PublicCopy[K]>["value"], at = Date.now()) {
   try {

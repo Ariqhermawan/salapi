@@ -177,6 +177,8 @@ export type PrototypeHomeLiveData = {
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
   recentDonations?: HomeRecentDonations | null;
+  /** The LIVE row the boot script held, kept until its donations answer (app/page.tsx). */
+  liveHold?: boolean;
   /** [C25] The rollout phase is not `off`: a guest's Sign in offers the 100 Testnet USDC that signing in brings. */
   usdcSignInGrant?: boolean;
   onRetryWallet: () => void;
@@ -394,7 +396,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
-    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading"} /> :
+    {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
         <div className={styles.tickerWindow}>
