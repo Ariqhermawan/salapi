@@ -128,7 +128,9 @@ type Options = { preview?: boolean; configured?: boolean; adminConfigured?: bool
   grants?: Map<string, string>; grantsThrow?: unknown;
   /** SALAPI_USDC_ROLLOUT_OWNERS for `phase` (the vault this viewer's `/vault` shows), the dev/CI harness phase cookie, or a
    *  phase read that fails. */
-  owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown };
+  owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown;
+  /** What the tip fold returns for the rows it is given (organizerTips.ts has its own suite); default: the rows as they are. */
+  fold?: (items: WalletActivityItem[]) => WalletActivityItem[] };
 const serverCode = code("../lib/server/walletActivity.ts");
 /** The real grant marking (lib/server/walletActivityGrant.ts); its database read is replaced per test in setup. */
 const grantMarking = isolated<{ markSalapiGrants(items: WalletActivityItem[], grants: Map<string, string>): WalletActivityItem[] }>(
@@ -153,7 +155,7 @@ function valuationModule(calls: { valuations: unknown[] }, options: Options) {
 function setup(options: Options = {}) {
   const verifiedOwner = (options.authResult as { data?: { user?: { id?: string } } } | undefined)?.data?.user?.id ?? "authenticated-a";
   const calls = { auth: 0, admin: 0, tables: [] as string[], columns: [] as string[], filters: [] as unknown[], network: [] as { url: URL; init: RequestInit }[], forbidden: [] as string[], valuations: [] as unknown[],
-    vaults: [] as unknown[], grantReads: [] as unknown[], order: [] as string[] };
+    vaults: [] as unknown[], grantReads: [] as unknown[], order: [] as string[], tipped: [] as string[][] };
   // The real vault registry and rollout switch (lib/server/vaultDeployments.ts currentVaultKey) for the same phase; the
   // phase is read as lib/server/vaultViewer.ts viewerRolloutPhase reads it (the harness cookie, else the switch).
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: options.phase ?? "off", SALAPI_USDC_ROLLOUT_OWNERS: options.owners ?? "" } });
@@ -178,7 +180,8 @@ function setup(options: Options = {}) {
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => { calls.order.push("withdrawals"); await options.withdrawalGate; calls.order.push("withdrawals-done"); return items; } },
     "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
       calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
-    "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: unknown) => ({ items, withheld: new Set<string>() }) },
+    "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: WalletActivityItem[]) => { calls.tipped.push(items.map(item => item.id));
+      return { items: options.fold ? options.fold(items) : items, withheld: new Set<string>() }; } },
     "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcForUser: registry.rollout.usdcForUser },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
@@ -596,4 +599,33 @@ test("fee-bump reads have a strict page request budget and never follow transact
   const screen = setup({ records }); const result = await screen.invoke(); assert.equal(result.ok, true);
   assert.equal(screen.calls.network.length, 9); assert.ok(screen.calls.network.every(call => call.url.origin === "https://horizon-testnet.stellar.org"));
   if (result.ok) assert.ok(result.items.every(item => item.fee.status === "unavailable"));
+});
+
+test("a receipt gives the tip fold its whole operation, so a tip router tip reads what the tipper paid; only the opened movement is shown", async () => {
+  const usdc = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER, type: "transfer", from: address };
+  const feeWallet = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 11));
+  // One tip router invoke: 1% to the Vault, 1% to Salapi, 98% to the organizer, all from the tipper.
+  const operation = sacRecord([{ ...usdc, to: contract, amount: "0.0100000" }, { ...usdc, to: feeWallet, amount: "0.0100000" },
+    { ...usdc, to: other, amount: "0.9800000" }], { id: "101", paging_token: "101" });
+  const opened = (itemId: string, fold?: Options["fold"]) => {
+    const screen = setup({ fold, response: new Response(JSON.stringify(operation), { status: 200 }) });
+    return { screen, result: screen.api.currentWalletActivity(null, { hash, operationId: "101", itemId }) };
+  };
+  // The fold sees every movement of the operation and folds the two fee transfers into the organizer's row.
+  const fold = (items: WalletActivityItem[]) => items.filter(item => item.counterparty === other)
+    .map(item => ({ ...item, amountStroops: "10000000", tip: { anonymous: false, vaultUnits: "100000", salapiUnits: "100000" } }));
+  const tip = opened("101:sac-2", fold);
+  const folded = await tip.result;
+  assert.equal(tip.screen.calls.tipped.length, 1);
+  assert.deepEqual([...tip.screen.calls.tipped[0]].sort(), ["101:sac-0", "101:sac-1", "101:sac-2"]);
+  assert.equal(folded.ok, true); if (!folded.ok) return;
+  assert.deepEqual(folded.items.map(item => [item.id, item.amountStroops, item.tip?.vaultUnits]), [["101:sac-2", "10000000", "100000"]]);
+  // Any other movement of the operation: still that movement alone, as before.
+  const leg = await opened("101:sac-0").result;
+  assert.equal(leg.ok, true); if (leg.ok) assert.deepEqual(leg.items.map(item => item.id), ["101:sac-0"]);
+  // A movement id the operation does not have is not found, and the fold is given no rows.
+  const missing = opened("101:sac-7");
+  const none = await missing.result;
+  assert.equal(none.ok, true); if (none.ok) assert.equal(none.items.length, 0);
+  assert.equal(missing.screen.calls.tipped.flat().length, 0);
 });

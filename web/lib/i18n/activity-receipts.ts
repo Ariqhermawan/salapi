@@ -64,6 +64,7 @@ const copy = {
   copied: ["Copied", "Na-copy na", "Disalin", "Đã sao chép"],
   copyFailed: ["Could not copy", "Hindi ma-copy", "Gagal menyalin", "Không thể sao chép"],
   confirmed: ["Confirmed", "Kumpirmado", "Terkonfirmasi", "Đã xác nhận"],
+  viewOrganizer: ["View organizer", "Tingnan ang organizer", "Lihat penggalang dana", "Xem người tổ chức"],
   viewCause: ["View cause", "Tingnan ang cause", "Lihat galang dana", "Xem mục đích"],
   viewVault: ["View Disaster Vault", "Tingnan ang Disaster Vault", "Lihat Disaster Vault", "Xem Disaster Vault"],
   viewRoom: ["View room", "Tingnan ang room", "Lihat room", "Xem room"],

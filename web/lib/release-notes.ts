@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 43,
+    date: "2026-12-14",
+    items: {
+      en: ["A tip's receipt now shows the whole tip you paid, with its 1% Disaster Vault and 1% Salapi parts, and opens the organizer's page instead of Send again."],
+      tl: ["Ipinapakita na ng resibo ng tip ang buong tip na binayaran mo, kasama ang 1% para sa Disaster Vault at 1% para sa Salapi, at binubuksan nito ang page ng organizer sa halip na Magpadala ulit."],
+      id: ["Struk tip kini menampilkan seluruh tip yang kamu bayar, termasuk bagian 1% Disaster Vault dan 1% Salapi, dan membuka halaman penggalang dana, bukan Kirim lagi."],
+      vi: ["Biên lai tip giờ hiển thị toàn bộ số tiền tip bạn đã trả, gồm phần 1% cho Disaster Vault và 1% cho Salapi, và mở trang của người tổ chức thay vì Gửi lại."],
+    },
+  },
+  {
     id: 42,
     date: "2026-12-14",
     items: {
