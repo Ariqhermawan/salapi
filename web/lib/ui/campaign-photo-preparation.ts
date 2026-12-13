@@ -98,9 +98,14 @@ const browserEnvironment: CampaignPhotoPreparationEnvironment = {
   },
 };
 
-/** Re-encode sequentially, stripping metadata, with enough room for multipart overhead below 1 MB. */
-export async function prepareCampaignPhotos(files: readonly File[], environment = browserEnvironment): Promise<File[]> {
-  if (files.length < CAMPAIGN_MEDIA_MIN_PHOTOS || files.length > CAMPAIGN_MEDIA_MAX_PHOTOS) throw new CampaignPhotoPreparationError("invalid_count");
+/** SHA-256 hex of a prepared photo, the same digest the preparation uses (Cause update photos name their files by it). */
+export const campaignPhotoSha256 = (bytes: Uint8Array) => browserEnvironment.digest(bytes);
+
+/** Re-encode sequentially, stripping metadata, with enough room for multipart overhead below 1 MB. `count` is the D4
+ *  gallery's 3 to 6 unless a caller names its own (Cause update photos: 1 to 4). */
+export async function prepareCampaignPhotos(files: readonly File[], environment = browserEnvironment,
+  count = { min: CAMPAIGN_MEDIA_MIN_PHOTOS, max: CAMPAIGN_MEDIA_MAX_PHOTOS }): Promise<File[]> {
+  if (files.length < count.min || files.length > count.max) throw new CampaignPhotoPreparationError("invalid_count");
   for (const file of files) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new CampaignPhotoPreparationError("invalid_type");
     if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > CAMPAIGN_PHOTO_MAX_INPUT_BYTES) throw new CampaignPhotoPreparationError("too_large");
