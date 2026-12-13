@@ -97,6 +97,13 @@ export function validFeaturedDisaster(value: unknown): FeaturedDisasterResult {
   return { ok: true, featured, disasters };
 }
 
+// The last good answer per cause deployment, for this page's life: a soft navigation back to the vault draws its news at
+// once (public data, read again on every open), and its loading frame knows how many news cards to hold a place for.
+const lastAnswer = new Map<string, Extract<FeaturedDisasterResult, { ok: true }>>();
+export function lastFeaturedDisaster(causeKey: "v2" | "v3"): Extract<FeaturedDisasterResult, { ok: true }> | null {
+  return lastAnswer.get(causeKey) ?? null;
+}
+
 /**
  * One public GET, so the feed loads beside the pool's Server Action instead of queueing behind it. [C19] `causeKey` is
  * the cause deployment whose fees fund the vault on screen: the XLM vault features Cause v2 (`v2`, the default), the
@@ -109,7 +116,9 @@ export async function readFeaturedDisaster(causeKey: "v2" | "v3" = "v2", signal?
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     });
     if (!response.ok && response.status !== 503) return { ok: false, error: FEATURED_DISASTER_UNAVAILABLE };
-    return validFeaturedDisaster(await response.json());
+    const result = validFeaturedDisaster(await response.json());
+    if (result.ok) lastAnswer.set(causeKey, result);
+    return result;
   } catch {
     return { ok: false, error: FEATURED_DISASTER_UNAVAILABLE };
   }

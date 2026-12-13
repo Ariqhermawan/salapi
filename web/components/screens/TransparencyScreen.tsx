@@ -1,18 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowRightSLine, RiCameraLine, RiHandHeartLine, RiLoader4Line, RiMoneyDollarCircleLine, RiTimeLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
-import { readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
+import { lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -35,6 +36,7 @@ import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, Vaul
 import MediaImg from "@/components/ui/MediaImg";
 import { AidGroupsLine, DisasterPager, IllustrationChip, MediaCount, NewsLine, ShowcaseNewsCard, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
 import show from "@/components/vault/DisasterShowcase.module.css";
+import { VaultNewsPending, vaultNewsSlots } from "@/components/vault/VaultPoolPending";
 import { disasterShowcase, showcaseLocale, type DisasterShowcase } from "@/lib/disaster-showcase";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import styles from "./VaultsRevamp.module.css";
@@ -262,7 +264,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const exitFlow = useExitFlow();
   const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
   const [pool, setPool] = useState<Pool | null>(() => keptPool(vaultKey));
-  const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(null);
+  // The news this page last read is drawn at once and stays still; a first read comes into focus in place (.sl-arrive).
+  const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(() => lastFeaturedDisaster(causeKey));
+  const [newsArrive] = useState(() => lastFeaturedDisaster(causeKey) ? "" : " sl-arrive");
   const [phase, setPhase] = useState<"view" | "amount" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
@@ -276,31 +280,10 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
-  // Owner (13 Dec 2026): Vault, Disasters and Progress are one screen each, on every phone and in both computer handsets.
-  // The stylesheet tightens them on shorter screens; on a screen shorter still the panel is drawn a little smaller (never
-  // under 80%) until nothing scrolls, as a receipt is (TransferActivityDetail). Activity is a list and scrolls, and so do
-  // Disasters with many running: what 80% cannot fit keeps its full size and scrolls rather than shrink for nothing.
+  // Vault, Disasters and Progress are one screen each (lib/ui/useOnePageFit.ts); Activity is a list and scrolls.
   const panelRef = useRef<HTMLDivElement>(null);
   const onePage = phase === "view" && view !== "activity";
-  useLayoutEffect(() => {
-    const scroller = document.getElementById("app-content");
-    const panel = panelRef.current;
-    if (!onePage || !scroller || !panel) return;
-    const fit = () => {
-      panel.style.removeProperty("zoom");
-      const over = scroller.scrollHeight - scroller.clientHeight;
-      const height = panel.offsetHeight;
-      const zoom = height > 0 ? Math.floor((height - over - 1) / height * 1000) / 1000 : 1;
-      if (over > 0 && zoom >= 0.8) panel.style.zoom = String(zoom);
-    };
-    fit();
-    // The scroller for a new window size, the panel for a section that fills in after its read.
-    const observer = new ResizeObserver(fit);
-    observer.observe(scroller);
-    observer.observe(panel);
-    void document.fonts?.ready.then(fit);
-    return () => { observer.disconnect(); panel.style.removeProperty("zoom"); };
-  }, [onePage, view]);
+  useOnePageFit(panelRef, onePage, view);
   // Row I: an illustrated disaster is known by its chain title (lib/disaster-showcase.ts); every card then reads the
   // illustration's title, place and photo, as the cause page does (lib/i18n/cause-seed-content.ts).
   const feed = featuredResponse?.ok ? featuredResponse.disasters : [];
@@ -696,17 +679,18 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
           <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} live={liveAt} />
-          {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. It is read after the screen
-              opens, so it comes into focus in place (.sl-arrive). A running disaster without one
+          {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. Until it is read its place is
+              held at its size (VaultNewsPending), then it comes into focus in place. A running disaster without one
               keeps the Disasters tab. ponytail: only illustrated ones here while any runs; list the rest here if both ever run. */}
-          {inTheNews.length ? <section className={`${vault.now} sl-arrive`} aria-labelledby="disaster-now-title">
+          {!featuredResponse ? <VaultNewsPending slots={vaultNewsSlots(causeKey)} />
+          : inTheNews.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
               <IllustrationChip copy={copy} className={show.headChip} /></h2>
             {inTheNews.map(({ disaster, showcase, number }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase} number={number}
               href={causeHref(disaster)} copy={copy} locale={locale} />)}
           </section>
           /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
-          : featured ? <section className={`${vault.now} sl-arrive`} aria-labelledby="disaster-now-title">
+          : featured ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(disasters.length))}</h2>
             {card(featured)}
           </section> : null}
@@ -728,21 +712,21 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         </section>}
 
         {view === "progress" && <>
-          {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: one Money sent card, then the aid groups'
+          {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: Not sent yet, Money sent, then the aid groups'
               updates; guardians alone get more below. A running disaster's vault share has not been sent (no aid group
-              has been paid), so its row says where it will go and where the proof will show, with no amount; the test
-              payouts follow it in the same card. */}
+              has been paid), so its row sits under Not sent yet and says where it will go and where the proof will show,
+              with no amount and no link (owner: "money sent tapi gaada, setelah di klik malah ke campaign nya"). */}
           <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel}
             sentRows={disasters.length ? disasters.map(disaster => {
               const after = deadlineDay(disaster, locale);
               return <li key={disaster.id}>
-                <Link className={vault.sentRow} href={causeHref(disaster)}>
+                <div className={vault.sentRow}>
                   <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
                   <span>
                     <span className={vault.sentHead}><strong>{disaster.title}</strong>{after ? <small>{copy("After {date}").replace("{date}", after)}</small> : null}</span>
-                    <small>{copy("Two aid groups get 20% of the vault for this disaster. The transfer proof shows here.")}</small>
+                    <small>{copy("Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.")}</small>
                   </span>
-                </Link>
+                </div>
                 <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
               </li>;
             }) : null} />

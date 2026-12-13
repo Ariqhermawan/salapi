@@ -238,11 +238,18 @@ export default function DisasterControls({
     {art}
     <span><strong>{giftLine}</strong><small>{usdc ? copy("Direct gifts and 1% cause fees") : copy("Direct gifts and 1% Cause v2 fees")}</small></span>
   </div>;
-  // Progress (board H3): one Money sent card, each running disaster first, then each test payout.
-  const moneySent = (rows: ReactNode) => <section className={vault.sent} aria-labelledby="vault-money-sent">
-    <h2 id="vault-money-sent" className={vault.sectionTitle}>{copy("Money sent")}</h2>
-    <ul className={`${parts.card} ${vault.sentList}`}>{sentRows}{rows}</ul>
-  </section>;
+  // Progress (board H3; owner 13 Dec 2026, "money sent tapi gaada"): the running disasters, whose vault share has not
+  // gone out, under Not sent yet; Money sent lists only transfers that happened (each test payout), or says none has.
+  const moneySent = (rows: ReactNode) => <>
+    {sentRows ? <section className={vault.sent} aria-labelledby="vault-not-sent">
+      <h2 id="vault-not-sent" className={vault.sectionTitle}>{copy("Not sent yet")}</h2>
+      <ul className={`${parts.card} ${vault.sentList}`}>{sentRows}</ul>
+    </section> : null}
+    <section className={vault.sent} aria-labelledby="vault-money-sent">
+      <h2 id="vault-money-sent" className={vault.sectionTitle}>{copy("Money sent")}</h2>
+      <ul className={`${parts.card} ${vault.sentList}`}>{rows}</ul>
+    </section>
+  </>;
 
   if ((!pool || !pool.ok) && tab !== "vault") {
     // Loading is not a failure: a first read shows a placeholder, and only a
@@ -406,8 +413,7 @@ export default function DisasterControls({
 
       {tab === "progress" && moneySent(!feed ? <li><SkeletonRows label={copy("Loading activity…")} rows={1} testId="vault-activity-loading" /></li>
         : !feed.ok ? <li><p role="alert" className={styles.activityFeedback}>{copy(feed.error)}</p></li>
-        // No test payout yet: the disaster rows already say where the proof will show; alone, the card says none.
-        : payoutEvents.length === 0 ? sentRows ? null : <li><p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p></li>
+        : payoutEvents.length === 0 ? <li><p className={styles.activityEmpty}>{feed.complete ? copy("No payouts yet") : t("No payouts in the last {days} days", { days: feed.windowDays })}</p></li>
         : payoutEvents.map(event => {
           const wallets = "recipients" in event && event.recipients?.length ? event.recipients.length : event.counterparty ? 1 : 0;
           // ponytail: every payout reads as a test payout while no verified aid group exists (plan-v42 Disaster Vault: QA

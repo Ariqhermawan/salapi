@@ -202,4 +202,13 @@ test("an entering screen marks its cards and every row on screen, in order, and 
   for (const done of [...card.ends]) done({ target: card, animationName: "sl-rise-in" });
   assert.equal(card.attrs.has("data-rise"), false);
   assert.equal(card.ends.size, 0);
+  // Owner (13 Dec 2026, the Disaster Vault): a page that replaces its loading frame 30 ms into the rise joins it 30 ms in
+  // (a negative delay), so its card does not jump; once the rise is over (300 ms) nothing new is marked.
+  const joinEntering = exports.joinEntering as (root: unknown, elapsed: number) => void;
+  const page = node(); const late = node();
+  joinEntering({ querySelectorAll: (selector: string) => selector === ".sl-enter-rise:not([data-rise])" ? [page] : [] }, 30);
+  assert.equal(page.props.get("--rise"), "-0.6");
+  assert.ok(page.attrs.has("data-rise"));
+  joinEntering({ querySelectorAll: () => [late] }, 300);
+  assert.equal(late.attrs.size, 0);
 });

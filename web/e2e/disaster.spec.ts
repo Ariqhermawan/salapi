@@ -144,8 +144,11 @@ test.describe("verified disaster response card", () => {
 
     await page.getByRole("tab", { name: "Progress", exact: true }).click();
     const progress = page.getByRole("tabpanel", { name: "Progress", exact: true });
+    // Owner (13 Dec 2026): a running disaster's share has not gone out, so it sits under Not sent yet, as no link.
+    await expect(progress.getByRole("heading", { name: "Not sent yet", exact: true })).toBeVisible();
     await expect(progress.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();
-    await expect(progress.getByText("Two aid groups get 20% of the vault for this disaster. The transfer proof shows here.")).toHaveCount(2);
+    await expect(progress.getByText("Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.")).toHaveCount(2);
+    await expect(progress.getByRole("link", { name: /Cebu flood shelters/ })).toHaveCount(0);
     await expect(progress.getByText("After 21 Dec", { exact: true })).toHaveCount(2);
     await expect(progress.getByRole("region", { name: "Assigned disaster response partners" }).first().getByText("Accepted")).toBeVisible();
     await expect(progress.getByRole("heading", { name: "Updates from aid groups", exact: true })).toBeVisible();

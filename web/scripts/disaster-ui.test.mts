@@ -151,8 +151,11 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
   assert.match(controls, /wait \{ledgers\} ledgers[\s\S]*ledgers: pool\.config\.timelock_ledgers/);
-  // Board H3: one Money sent card, the disasters' rows first, then each test payout with its proof on Stellar.
-  assert.match(controls, /<ul className=\{`\$\{parts\.card\} \$\{vault\.sentList\}`\}>\{sentRows\}\{rows\}<\/ul>/);
+  // Board H3 (owner 13 Dec 2026, "money sent tapi gaada"): the running disasters under Not sent yet, and Money sent
+  // with only the transfers that happened, each test payout with its proof on Stellar, or "No payouts yet".
+  assert.match(controls, /<h2 id="vault-not-sent" className=\{vault\.sectionTitle\}>\{copy\("Not sent yet"\)\}<\/h2>\s*<ul className=\{`\$\{parts\.card\} \$\{vault\.sentList\}`\}>\{sentRows\}<\/ul>/);
+  assert.match(controls, /<h2 id="vault-money-sent" className=\{vault\.sectionTitle\}>\{copy\("Money sent"\)\}<\/h2>\s*<ul className=\{`\$\{parts\.card\} \$\{vault\.sentList\}`\}>\{rows\}<\/ul>/);
+  assert.match(controls, /: payoutEvents\.length === 0 \? <li><p className=\{styles\.activityEmpty\}>/);
   assert.match(controls, /t\("Test payout · \{day\}", \{ day: dayOf\(event\) \}\)/);
   assert.match(controls, /copy\("To 1 test wallet, not an aid group\."\) : wallets > 1 \? t\("To \{n\} test wallets, not aid groups\.", \{ n: wallets \}\)/);
   assert.match(controls, /<a href=\{event\.link\} target="_blank" rel="noopener noreferrer">\{copy\("See it on Stellar"\)\}<\/a>/);
@@ -210,7 +213,9 @@ test("Progress is one screen: no NGO directory or payout card, and old directory
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   // Owner (13 Dec 2026, board H3): Money sent, then the aid groups' updates; guardians alone get more below.
   assert.doesNotMatch(screen, /DisasterNgoDirectory|payout-info-title|copy\("How the vault pays out"\)/);
-  assert.match(screen, /copy\("Two aid groups get 20% of the vault for this disaster\. The transfer proof shows here\."\)/);
+  assert.match(screen, /copy\("Two aid groups get 20% of the vault for this disaster\. Its proof will show under Money sent\."\)/);
+  // Not sent yet rows open nothing: a row that leads to the cause read as if money had gone to it.
+  assert.match(screen, /<div className=\{vault\.sentRow\}>\s*<MediaImg src=\{disaster\.coverSrc\}/);
   // Vault, Disasters and Progress are one screen each: only Activity, the list that scrolls, carries the credit footer.
   assert.match(screen, /\{view === "activity" \? <footer className=\{styles\.footer\}>/);
   assert.match(screen, /params\.delete\("cat"\)/);
@@ -332,10 +337,19 @@ test("Vault, Disasters and Progress fit one screen at every height; Activity scr
   // The stylesheet's shorter tier also covers a mouse (the computer handset and the landing frame are under 844 px).
   assert.match(vaultCss, /@media \(max-height: 830px\), \(pointer: fine\) \{/);
   // Shorter still, the panel is drawn smaller (never under 80%) until nothing scrolls.
-  assert.match(screen, /const onePage = phase === "view" && view !== "activity";/);
+  assert.match(screen, /const onePage = phase === "view" && view !== "activity";\s*useOnePageFit\(panelRef, onePage, view\);/);
   // What 80% cannot fit (many running disasters) keeps its full size and scrolls.
-  assert.match(screen, /if \(over > 0 && zoom >= 0\.8\) panel\.style\.zoom = String\(zoom\);/);
+  const fit = readFileSync(new URL("../lib/ui/useOnePageFit.ts", import.meta.url), "utf8");
+  assert.match(fit, /if \(over > 0 && zoom >= 0\.8\) panel\.style\.zoom = String\(zoom\);/);
   assert.match(screen, /<div ref=\{panelRef\} role="tabpanel"/);
+  // Owner (13 Dec 2026, "layarnya masi ada gerak dikit lalu sempurna"): the loading frame fits the same way and holds the
+  // news's place, the page holds it until the news is read, and the pending figure is the figure's own 32 px.
+  const loading = readFileSync(new URL("../components/route-loading/VaultLoading.tsx", import.meta.url), "utf8");
+  assert.match(loading, /useOnePageFit\(panelRef, view === "vault"\);/);
+  assert.match(loading, /<VaultNewsPending slots=\{vaultNewsSlots\("v3"\)\} \/>/);
+  assert.match(screen, /\{!featuredResponse \? <VaultNewsPending slots=\{vaultNewsSlots\(causeKey\)\} \/>/);
+  assert.match(vaultCss, /\.loadingLine \{ display: block; width: 140px; height: 32px; margin: 0 auto;/);
+  assert.match(vaultCss, /\.bankCard \.bankTop \.bankAmount \{ display: flex; height: 32px;[^}]*line-height: 32px;/);
 });
 
 test("the vault is live and switches without a server wait (owner, 13 Dec 2026)", async () => {
