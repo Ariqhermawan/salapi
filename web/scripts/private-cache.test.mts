@@ -344,7 +344,7 @@ test("Home's wallet answer says when Auth could not name the account, and Home n
   // The answers a screen keeps itself carry when their read started, so one read before a drop (any tab) is not kept;
   // Send's early answer, read on the server, starts from shortly before the window loaded.
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.match(source("../components/screens/SettingsScreen.tsx"), /const since = Date\.now\(\);[\s\S]*writeCached\(owner, PRIVATE_KEYS\.you, \{ \.\.\.fresh, ownerId: owner \}, \{ since \}\);/);
+  assert.match(source("../components/screens/SettingsScreen.tsx"), /const since = Date\.now\(\);[\s\S]*writeCached\(owner, PRIVATE_KEYS\.you, \{ \.\.\.fresh, profile: fresh\.profile\?\.ownerId === owner \? fresh\.profile : undefined, ownerId: owner \}, \{ since \}\);/);
   assert.match(source("../components/screens/NotificationsScreen.tsx"), /const since = Date\.now\(\);\s*void readInboxCauseNotices\(\)[\s\S]*writeCached\(result\.ownerId, PRIVATE_KEYS\.causeNotices, notices, \{ since \}\);/);
   assert.match(source("../lib/ui/useOwnedAccountRead.ts"), /writeCached\(expectedOwner, path, value, \{ since: \(globalThis\.performance\?\.timeOrigin \?\? 0\) - SERVER_COPY_MS \}\);/);
   assert.match(userWallet, /export function verifiedOwnerOrNull\(\): Promise<string \| null> \{ return walletOwner\(false\); \}/);

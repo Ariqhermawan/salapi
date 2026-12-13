@@ -3,6 +3,7 @@ import type { CauseV1RatingReview } from "./cause-v1-rating-reviews";
 import type { RatingTotals } from "./organizer-rating";
 import type { OrganizerActivityItem } from "./organizer-activity";
 import type { OrganizerSocials } from "./organizer-socials";
+import type { GivingSummary } from "./you-profile";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
   version: "v1" | "v2" | "v3";
@@ -33,4 +34,6 @@ export type PublicCauseOrganizer = {
   /** Profile scope only: the organizer's Instagram, TikTok, Facebook and X usernames (lib/organizer-socials.ts); null
    *  when they could not be read, absent from an older server. */
   socials?: OrganizerSocials | null;
+  /** Profile scope only: the giving totals its owner made public (lib/you-profile.ts); null when off or unread. */
+  giving?: GivingSummary | null;
 };

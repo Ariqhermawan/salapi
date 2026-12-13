@@ -45,6 +45,7 @@ import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
+import { PublicGiving } from "@/components/YouProfile";
 import styles from "./OrganizerProfileScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 
@@ -568,6 +569,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>
     </section>
+    {/* The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. */}
+    {!preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null}
 
     <>
       <div className={styles.tabs} role="tablist" aria-label={c("Organizer")} onKeyDown={event => {
