@@ -320,21 +320,23 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const current = running[Math.min(shown, running.length - 1)];
   const reportId = current?.reportId ?? causes.find(cause => cause.reportId)?.reportId;
   const proofs = causes.filter(cause => cause.proofDocumented).length;
-  // A figure that changes after it was drawn rolls (MoneyFlow); the first one is drawn still.
-  const show = (figure: { text: string; estimate: boolean }): ReactNode =>
-    <><MoneyFlow value={figure.text} />{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
+  // Total raised rolls to a new sum after it was drawn (MoneyFlow; the first one is drawn still); other figures are text.
+  const show = (figure: { text: string; estimate: boolean }, roll = false): ReactNode =>
+    <>{roll ? <MoneyFlow value={figure.text} /> : figure.text}{figure.estimate && <span className="sr-only">, {c("market estimate")}</span>}</>;
   // A v3 cause raised USDC, dollars exactly; every earlier cause raised XLM, shown as the market estimate.
-  const format = (value: bigint, asset: ProfileCause["asset"]): ReactNode => show(preview ? previewAmount(value)
+  const format = (value: bigint, asset: ProfileCause["asset"], roll = false): ReactNode => show(preview ? previewAmount(value)
     : asset === "USDC" ? { text: formatUsdcList(value), estimate: false }
-      : amount(value, quoted, dollarsOnly ? VALUE_UNAVAILABLE[locale] : null));
+      : amount(value, quoted, dollarsOnly ? VALUE_UNAVAILABLE[locale] : null), roll);
   // Total raised per asset (DESIGN PR-17): one dollar sum while the XLM quote is usable, else each asset's own figure.
   const totals = causes.reduce((sum, cause) => ({ ...sum, [cause.asset]: sum[cause.asset] + cause.raised }), { XLM: 0n, USDC: 0n });
   const xlmUsd = !preview && quoted && totals.XLM > 0n ? estimateUsdc(totals.XLM.toString(), quoted) : null;
-  const total: ReactNode = preview || totals.USDC === 0n ? format(totals.XLM, "XLM")
-    : totals.XLM === 0n ? format(totals.USDC, "USDC")
+  // The profile card's figure rolls; the How it adds up sheet reads it still.
+  const totalOf = (roll: boolean): ReactNode => preview || totals.USDC === 0n ? format(totals.XLM, "XLM", roll)
+    : totals.XLM === 0n ? format(totals.USDC, "USDC", roll)
       : xlmUsd !== null && Number.isFinite(xlmUsd * 100)
-        ? show({ text: formatUsdCents(Number(usdcUnitsToCents(totals.USDC, "floor")) + Math.round(xlmUsd * 100)), estimate: true })
-        : <>{format(totals.USDC, "USDC")} + {format(totals.XLM, "XLM")}</>;
+        ? show({ text: formatUsdCents(Number(usdcUnitsToCents(totals.USDC, "floor")) + Math.round(xlmUsd * 100)), estimate: true }, roll)
+        : <>{format(totals.USDC, "USDC", roll)} + {format(totals.XLM, "XLM", roll)}</>;
+  const total = totalOf(true);
   // Cause v2: one row per written comment (lib/cause-v2-reviews.ts). The ratings of a cause that have no shown comment
   // (star-only, made outside the app, or hidden by moderation) keep the on-chain summary line, as the cause page's
   // "N more donor ratings": the whole count when the cause has no comment row (or rows cannot be read), else the rest.
@@ -649,7 +651,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       </section>
     </>
 
-    {totalShown && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={total} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
+    {totalShown && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
     {report && address && <CauseV1ReportSheet layer={report.layer} open causeId={report.causeId} name={`@${handle}`} organizerWallet={address}
       onClose={() => setReport(null)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />}
     <footer className={styles.powered}><PoweredByStellar /></footer>

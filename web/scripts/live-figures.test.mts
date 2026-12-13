@@ -28,7 +28,9 @@ test("every live screen follows the landing snapshot and reads past the edge cop
   const profile = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(profile, /const giftAt = useLiveGiftAt\(pending \|\| preview \? "" : "organizer-live"\);/);
   assert.match(profile, /usePublicCauseOrganizer\(address, "profile", attempt, giftAt\)/);
-  assert.match(profile, /<><MoneyFlow value=\{figure\.text\} \/>/, "Total raised rolls to a new sum");
+  assert.match(profile, /\{roll \? <MoneyFlow value=\{figure\.text\} \/> : figure\.text\}/, "Total raised rolls to a new sum");
+  assert.match(profile, /const total = totalOf\(true\);/);
+  assert.match(profile, /total=\{totalOf\(false\)\}/, "the sheet reads it still");
   const organizer = read("../lib/ui/usePublicCauseOrganizer.ts");
   assert.match(organizer, /\.\.\.\(\/\^\\d\{1,13\}\$\/\.test\(at\) \? \{ at \} : \{\}\)/);
   assert.match(organizer, /known\.get\(`\$\{wallet\}:\$\{scope\}`\) \?\? \{ handle: null, rating: null, profile: null \}/, "a failed live read keeps the profile");
