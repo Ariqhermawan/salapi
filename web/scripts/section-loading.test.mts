@@ -250,7 +250,9 @@ test("Home reads its wallet in one Server Action and its Vault tile with a GET, 
   const home = source("../app/page.tsx");
   assert.match(home, /fresh => homeWalletOverview\(fresh\)/);
   assert.match(home, /: await homeWalletOverview\(\);/);
-  assert.match(home, /readHomeVaultBalance\(request\.signal\)/);
+  assert.match(home, /readHomeVaultBalance\(request\.signal, at\)/);
+  // Owner (13 Dec 2026): a confirmed gift anywhere reads the tile again past the edge copy (`?at=`), the picks too.
+  assert.match(home, /noteLiveGift\(giftAt\);\s*void loadCatalog\(\);\s*void loadVault\(giftAt\);/);
   assert.doesNotMatch(home, /disasterV4State|walletState\(\)|myHandle\(\)/);
   const action = source("../app/home-read-actions.ts");
   assert.match(action, /^"use server";/);

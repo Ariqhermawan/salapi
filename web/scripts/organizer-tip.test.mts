@@ -40,7 +40,9 @@ const intentId = "11111111-1111-4111-8111-111111111111";
 test("the organizer profile's button is Tip, opens the tip flow (not a cause), and is hidden on your own profile and without a wallet", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
   assert.match(screen, /\{tipHref && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
-  assert.match(screen, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
+  // Drawn until the tips read answers, so it never appears late and resizes Follow (owner, 13 Dec 2026); hidden once it
+  // says tips cannot be told apart. The loading frame (`pending`, no wallet yet) draws it too.
+  assert.match(screen, /const tipHref = preview \|\| \(!address && !pending\) \|\| ownProfile \|\| tipsReady === false \? null/);
   // A guest goes to sign-in and comes back to the tip page; everyone else opens /organizer/<handle>/tip.
   assert.match(screen, /follow\.viewer === "guest" \? `\/signin\?\$\{new URLSearchParams\(\{ next: `\/organizer\/\$\{handle\}\/tip` \}\)\}` : `\/organizer\/\$\{handle\}\/tip`/);
   assert.doesNotMatch(screen, /c\("Donate"\)|causeV2DonatePath|causeV1DonationPath|current\?\.donate/);
@@ -367,7 +369,8 @@ test("tips are offered only while both the tips table and the saved reviews can 
   // The history (and with it the profile's Tip button) needs both too.
   assert.deepEqual(plain(await tipServer({ intentsError: true }).api.readOrganizerTipsPage(organizer)), { ok: false, code: "unavailable" });
   const profile = read("../components/screens/OrganizerProfileScreen.tsx");
-  assert.match(profile, /const tipHref = preview \|\| !address \|\| ownProfile \|\| !tipsReady \? null/);
+  assert.match(profile, /const tipHref = preview \|\| \(!address && !pending\) \|\| ownProfile \|\| tipsReady === false \? null/);
+  assert.match(profile, /const tipsReady = address && tipsRead\?\.wallet === address \? tipsRead\.ready : null;/);
   assert.match(read("../app/organizer/[username]/tip/page.tsx"), /if \(!harnessWallet && !await organizerTipsReady\(\)\) return <TipScreen handle=\{handle\} address=\{resolved\} unavailable \/>;/);
 });
 

@@ -168,3 +168,7 @@
 .slide > *:active { scale: .98; }
 .totalRows a:active { opacity: .7; }
 @media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled), .emptyAction:hover { background: var(--sl-surface-alt); } }
+
+/* The avatar's place while the profile loads (the route's loading frame and the page alike), and its slot once drawn. */
+.avatarPending { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
+.avatarSlot { display: block; flex: none; line-height: 0; }

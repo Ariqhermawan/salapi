@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 35,
+    date: "2026-12-13",
+    items: {
+      en: ["Amounts on Home, Causes and organizer profiles update by themselves as soon as a donation or tip is confirmed, and roll to the new figure.", "Organizer profiles open in one smooth step: the Tip button no longer appears late, and switching tabs keeps your place.", "Opening the app shows your own greeting right away, and the live donations strip no longer pushes the causes down."],
+      tl: ["Kusang nag-a-update ang mga halaga sa Home, Causes at profile ng organizer sa sandaling makumpirma ang isang donasyon o tip, at umiikot papunta sa bagong numero.", "Bumubukas na nang tuloy-tuloy ang profile ng organizer: hindi na nahuhuli ang Tip button, at hindi ka na naililipat sa itaas kapag nagpalit ng tab.", "Pagbukas ng app, agad na makikita ang sarili mong bati, at hindi na itinutulak pababa ng live donations strip ang mga cause."],
+      id: ["Angka di Beranda, Causes, dan profil penggalang dana kini berubah sendiri begitu donasi atau tip terkonfirmasi, dan bergulir ke angka barunya.", "Profil penggalang dana kini terbuka mulus sekaligus: tombol Tip tidak lagi muncul belakangan, dan pindah tab tidak lagi melompat ke atas.", "Saat membuka aplikasi, sapaanmu langsung tampil, dan strip donasi live tidak lagi mendorong daftar cause ke bawah."],
+      vi: ["Số tiền trên Trang chủ, Causes và hồ sơ người tổ chức tự cập nhật ngay khi một khoản quyên góp hoặc tip được xác nhận, và lăn tới con số mới.", "Hồ sơ người tổ chức giờ mở ra mượt mà trong một bước: nút Tip không còn hiện muộn, và chuyển tab vẫn giữ nguyên vị trí của bạn.", "Khi mở ứng dụng, lời chào của bạn hiện ngay, và dải quyên góp trực tiếp không còn đẩy các cause xuống dưới."],
+    },
+  },
+  {
     id: 34,
     date: "2026-12-13",
     items: {

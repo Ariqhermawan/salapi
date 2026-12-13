@@ -300,8 +300,15 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /recentDonations: recent && recent\.ids === tickerIds \? recent\.donations : null,/);
   // Owner decisions 1 and 2: the device's copy (under ten minutes) is drawn before the first paint, then read again.
   const layout = page.slice(page.indexOf("useLayoutEffect(() => {\n    if (lastPublic.catalog"), page.indexOf("// Each section reads on its own"));
-  // A page load reads it at the time the boot script held the strip's row (lib/home-public-copy.ts), then drops the mark.
-  assert.match(layout, /held = Number\(root\.dataset\.homeLive\);\s*root\.removeAttribute\("data-home-live"\);\s*const copy = readPublicCopy\(held > 0 \? held : undefined\);/);
+  // A page load reads it at the time the boot script held the strip's row (lib/home-public-copy.ts). The row stays held
+  // until the strip's own read answers or fails (owner, 13 Dec 2026: an older copy let the strip push the picks down).
+  assert.match(layout, /const held = Number\(document\.documentElement\.dataset\.homeLive\);[\s\S]*if \(held > 0\) setLiveHeld\(true\);\s*const copy = readPublicCopy\(held > 0 \? held : undefined\);/);
+  assert.doesNotMatch(layout, /removeAttribute/);
+  assert.match(page, /const liveSettled = catalog\.status !== "loading" && \(!tickerIds \|\| recent\?\.ids === tickerIds \|\| recentFailed === tickerIds\);/);
+  assert.match(page, /if \(!liveSettled\) return;\s*document\.documentElement\.removeAttribute\("data-home-live"\);\s*setLiveHeld\(false\);/);
+  assert.match(page, /\.catch\(\(\) => \{ if \(!request\.signal\.aborted\) setRecentFailed\(tickerIds\);/);
+  assert.match(page, /liveHold: liveHeld && !liveSettled,/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /hold=\{catalog\.status === "loading" \|\| !!liveData\?\.liveHold\}/);
   // The LIVE mark is kept in the same task as each copy the strip is drawn from, so no Home left in between leaves a
   // mark for another copy; and on mount and when the dollars-only rule changes.
   assert.match(page, /useEffect\(\(\) => \{ dollarsOnlyNow\.current = dollarsOnly; keepLiveMark\(dollarsOnly\); \}, \[dollarsOnly\]\);/);
@@ -311,7 +318,7 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
   assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
-  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} hold=\{catalog\.status === "loading"\} \/>/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} hold=\{catalog\.status === "loading" \|\| !!liveData\?\.liveHold\} \/>/);
 });
 
 test("a v3 gift is USDC, exactly; once the phase is `default` the strip shows no XLM at all (owner decision, 7 Dec 2026)", () => {
@@ -435,8 +442,12 @@ test("the boot script marks <html data-home-live> before the first paint only wh
   assert.equal(run({ ...older, live: [false, true] }, later), String(at + 10 * 60_000));
   assert.equal(run({ ...older, live: [true, false] }, later), null);
   assert.equal(run({ catalog: copy.catalog, live: [false, true] }), String(at + 60_000), "no donations kept: the second answer");
-  // The catalog ten minutes or older, a clock set back, no catalog, or no answer: nothing is held.
-  assert.equal(run(copy, { now: at + 10 * 60_000 }), null);
+  // Owner (13 Dec 2026): a catalog ten minutes or older still holds the row when this device last drew the strip, by
+  // either answer; Home then draws the strip from its fresh read, the row held until that read answers.
+  assert.equal(run(copy, { now: at + 10 * 60_000 }), String(at + 10 * 60_000));
+  assert.equal(run({ ...copy, live: [false, true] }, { now: at + 60 * 60_000 }), String(at + 60 * 60_000));
+  assert.equal(run({ ...copy, live: [false, false] }, { now: at + 10 * 60_000 }), null, "an old copy that drew no strip holds nothing");
+  // A clock set back, no catalog, or no answer: nothing is held.
   assert.equal(run(copy, { now: at + 500 }), null);
   assert.equal(run({ recent: copy.recent, live: [true, true] }), null);
   assert.equal(run({ ...copy, live: null }), null);

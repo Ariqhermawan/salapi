@@ -10,13 +10,16 @@ const headers = { "Cache-Control": "no-store" };
 const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" };
 
 /** No query: the summary a cause page's organizer row reads. `scope=peek`: the same summary for Home's peek, from a
- *  smaller share of the bounded reads. `scope=profile`: the full profile with written reviews. */
+ *  smaller share of the bounded reads. `scope=profile`: the full profile with written reviews. `at=<ms>`: a read after a
+ *  confirmed gift (lib/ui/useLiveGiftAt.ts), its own edge entry, so the figures it brings are never the edge's older copy. */
 export async function GET(request: Request, { params }: { params: Promise<{ wallet: string }> }) {
   const { wallet } = await params;
   if (isLocalPreview || !StrKey.isValidEd25519PublicKey(wallet)) return new Response(null, { status: 404, headers });
   const query = new URL(request.url).searchParams;
   const scope = query.get("scope");
-  if (query.size > 1 || (query.size === 1 && scope !== "profile" && scope !== "peek")) return new Response(null, { status: 400, headers });
+  const at = query.get("at");
+  if (query.size !== (scope === null ? 0 : 1) + (at === null ? 0 : 1) || (scope !== null && scope !== "profile" && scope !== "peek")
+    || (at !== null && !/^\d{1,13}$/.test(at))) return new Response(null, { status: 400, headers });
   const { handle, rating, profile, photoUrl = null } = await publicCauseOrganizer(wallet, scope === "profile" || scope === "peek" ? scope : "summary");
   return Response.json(scope === "profile" ? { handle, rating, profile, photoUrl } : { handle, rating, photoUrl },
     // A degraded profile (one deployment unread) is never edge-cached, so Retry reaches the server [C11]; nor is a

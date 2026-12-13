@@ -13,7 +13,9 @@ const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-
  * the edge cache.
  */
 export async function GET(request: Request) {
-  if (new URL(request.url).searchParams.size > 0)
+  // `at=<ms>`: Home's read after a confirmed gift (lib/ui/useLiveGiftAt.ts), its own edge entry, so it is never older.
+  const query = new URL(request.url).searchParams, at = query.get("at");
+  if (query.size > (at === null ? 0 : 1) || (at !== null && !/^\d{1,13}$/.test(at)))
     return Response.json({ ok: false }, { status: 400, headers });
   const harness = await harnessRolloutPhase();
   const result = await readDisasterV4PublicBalance(harness ?? undefined);

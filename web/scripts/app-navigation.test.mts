@@ -295,6 +295,19 @@ test("Next insertion-effect history replacement never synchronously invokes an u
   unsubscribe(); stop();
 });
 
+test("a same-screen view change keeps the scroll; any other query replace still starts at the top", () => {
+  const context = fakeWindow("/organizer/ana"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  context.document.scroll(400);
+  const before = tracker.entrySnapshot();
+  tracker.replaceView("/organizer/ana?tab=activity");
+  assert.equal(context.win.location.search, "?tab=activity");
+  assert.equal(tracker.entrySnapshot(), before, "the same entry, nothing to commit");
+  assert.equal(commit(context, tracker), null, "no plan: the page stays where it is");
+  context.win.history.replaceState(NEXT_STATE, "", "/organizer/ana?tab=trust");
+  assert.equal(commit(context, tracker)?.top, 0, "a plain replace still resets");
+  stop();
+});
+
 test("a turn's start, history and view writes coalesce into one notification of the latest synchronous state", async () => {
   const context = fakeWindow("/"); const tracker = context.tracker();
   const observed: { entry: string; view: string }[] = [];
