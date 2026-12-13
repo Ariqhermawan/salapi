@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 48,
+    date: "2026-12-14",
+    items: {
+      en: ["Organizers can add up to 4 photos to a cause update, and donors see the photos right in the update."],
+      tl: ["Puwede nang magdagdag ang mga organizer ng hanggang 4 na photo sa update ng cause, at makikita ito ng mga donor mismo sa update."],
+      id: ["Penggalang dana bisa menambahkan sampai 4 foto ke kabar galang dana, dan donatur langsung melihat fotonya di kabar itu."],
+      vi: ["Người tổ chức có thể thêm tối đa 4 ảnh vào bản cập nhật của mục gây quỹ, và người ủng hộ thấy ảnh ngay trong bản cập nhật."],
+    },
+  },
+  {
     id: 47,
     date: "2026-12-14",
     items: {

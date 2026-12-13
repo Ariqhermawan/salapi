@@ -519,8 +519,10 @@ test("organizer Updates are checked to the source limits and written only by the
   const action = source("../app/cause-v2-updates-actions.ts");
   // The creator is read from Stellar at the moment of every write, then pinned in the row and in each later match.
   assert.match(action, /campaign\.config\.creator !== wallet\.address\) throw new Error\("Only this cause's organizer can post updates\."\)/);
-  assert.equal(action.match(/await organizerOf\(routeIdValue\)/g)?.length, 2);
-  assert.equal(action.match(/\.eq\("owner_id", wallet\.ownerId\)\.eq\("author_wallet", wallet\.address\)/g)?.length, 2);
+  // Save, remove, and the two photo actions (prepare uploads, discard unsaved uploads) all check the creator first.
+  assert.equal(action.match(/await organizerOf\(routeIdValue\)/g)?.length, 4);
+  // Save reads the edited row's photos, then writes it; remove writes it: each pinned to this owner and wallet.
+  assert.equal(action.match(/\.eq\("owner_id", wallet\.ownerId\)\.eq\("author_wallet", wallet\.address\)/g)?.length, 3);
   assert.match(action, /author_wallet: wallet\.address/);
   // Removing marks the row; nothing is deleted.
   assert.match(action, /status: "removed"/);
