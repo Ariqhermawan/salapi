@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
+import { noteLiveGift } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { requireWalletState } from "@/lib/wallet-state";
@@ -56,14 +57,17 @@ function LiveHome() {
   const photo = useAccountPhoto();
   // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
   // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
-  const guest = useNoSessionCookie() || photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
+  const noSessionCookie = useNoSessionCookie();
+  const guest = noSessionCookie || photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const dollarsOnly = useCatalogDollarsOnly();
   const [initialWallet] = useState(() => keptWallet(knownOwner()));
   const [wallet, setWallet] = useState<PrototypeHomeLiveData["wallet"]>(initialWallet?.wallet ?? null);
   // undefined: a signed-in account whose @username this device has not read yet (its greeting row waits, empty). On a
-  // page load no account is known yet, so the server's HTML and the first render agree ("Welcome to Salapi").
+  // page load the session cookie alone (read by the root layout, so the server's HTML and the first render agree) says
+  // whether that row waits; "Welcome to Salapi" is only ever a guest's (owner, 13 Dec 2026: a cold start greeted the
+  // account as a guest for a moment).
   const [handle, setHandle] = useState<string | null | undefined>(() =>
-    initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : null);
+    initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : noSessionCookie || !supabaseConfigured() ? null : undefined);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
@@ -72,6 +76,10 @@ function LiveHome() {
   const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? { status: "loading", causes: [], now: "0" });
   // The LIVE strip's donations, kept with the causes they were read for, so a catalog with other causes never shows them.
   const [recent, setRecent] = useState<HomeRecent | null>(lastPublic.recent);
+  // The boot script held the LIVE row (lib/home-public-copy.ts): it stays until the donations for these causes answer or
+  // fail, so the picks never move down when the strip comes in.
+  const [liveHeld, setLiveHeld] = useState(false);
+  const [recentFailed, setRecentFailed] = useState("");
   const walletRequest = useRef(0);
   const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
@@ -97,8 +105,9 @@ function LiveHome() {
   // clock: the copy is read at that time, so the strip it held is drawn in it. The mark serves this first draw only.
   useLayoutEffect(() => {
     if (lastPublic.catalog && lastPublic.recent && lastPublic.vault) return;
-    const root = document.documentElement, held = Number(root.dataset.homeLive);
-    root.removeAttribute("data-home-live");
+    const held = Number(document.documentElement.dataset.homeLive);
+    // The held row stays until the strip's own read answers (below), however old the copy (owner, 13 Dec 2026).
+    if (held > 0) setLiveHeld(true);
     const copy = readPublicCopy(held > 0 ? held : undefined);
     if (!lastPublic.catalog && copy.catalog) { lastPublic.catalog = copy.catalog.value; setCatalog(copy.catalog.value); }
     if (!lastPublic.recent && copy.recent) {
@@ -179,13 +188,13 @@ function LiveHome() {
     }
   }, []);
 
-  const loadVault = useCallback(async () => {
+  const loadVault = useCallback(async (at = "") => {
     vaultRequest.current?.abort();
     const request = new AbortController();
     vaultRequest.current = request;
     if (!lastPublic.vault) setVaultLoading(true);
     try {
-      const figure = await readHomeVaultBalance(request.signal);
+      const figure = await readHomeVaultBalance(request.signal, at);
       if (!request.signal.aborted) { lastPublic.vault = figure; setVaultFigure(figure); if (figure) keepPublicCopy("vault", figure); }
     } catch {
       if (!request.signal.aborted && !lastPublic.vault) setVaultFigure(null);
@@ -233,9 +242,24 @@ function LiveHome() {
         keepPublicCopy("recent", { ids: tickerIds, donations: [...donations] });
         keepLiveMark(dollarsOnlyNow.current);
       })
-      .catch(() => { /* No strip. */ });
+      .catch(() => { if (!request.signal.aborted) setRecentFailed(tickerIds); /* No strip. */ });
     return () => { request.abort(); };
   }, [tickerIds, giftAt]);
+  // Owner (13 Dec 2026): every figure is live. The same gift reads the cause picks (their raised totals and bars) and the
+  // Vault tile again, past the warm copies; each keeps what it shows until the new answer, and the figures roll.
+  useEffect(() => {
+    if (!giftAt) return;
+    noteLiveGift(giftAt);
+    void loadCatalog();
+    void loadVault(giftAt);
+  }, [giftAt, loadCatalog, loadVault]);
+  const liveSettled = catalog.status !== "loading" && (!tickerIds || recent?.ids === tickerIds || recentFailed === tickerIds);
+  useEffect(() => {
+    if (!liveSettled) return;
+    document.documentElement.removeAttribute("data-home-live");
+    setLiveHeld(false);
+  }, [liveSettled]);
+  useEffect(() => () => document.documentElement.removeAttribute("data-home-live"), []);
 
   // What the next page load draws from this device's copy (its LIVE strip, or none), for the boot script to hold: kept
   // with every copy of the catalog or the donations (above, in the same task), and here on mount and when the rule changes.
@@ -260,6 +284,7 @@ function LiveHome() {
     vaultExactLabel: vaultFigure?.asset === "USDC" ? formatUsdcList(vaultFigure.balance) : null,
     vaultLoading,
     catalog,
+    liveHold: liveHeld && !liveSettled,
     recentDonations: recent && recent.ids === tickerIds ? recent.donations : null,
     usdcSignInGrant,
     onRetryWallet: () => { void loadWallet(); },

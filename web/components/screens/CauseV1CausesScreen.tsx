@@ -9,7 +9,8 @@ import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } f
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
-import { catalogFreshQuery } from "@/lib/catalog-fresh";
+import { catalogFreshQuery, noteLiveGift } from "@/lib/catalog-fresh";
+import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
@@ -455,6 +456,16 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh]);
+  // Owner (13 Dec 2026): figures are live, as on the landing. A confirmed gift anywhere reads the list again past the warm
+  // copies; the cards keep what they show until it answers (a failed read keeps them), and raised totals roll.
+  const giftAt = useLiveGiftAt("causes-live");
+  useEffect(() => {
+    if (!giftAt) return;
+    noteLiveGift(giftAt);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => { void refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])).catch(() => {}); }, 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [giftAt, refresh]);
 
   return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
     archiveLinks={usdcMainList === false} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;

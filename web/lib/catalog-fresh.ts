@@ -29,8 +29,19 @@ function readMark(storage: SessionStore | null | undefined, now: number): { tag:
   } catch { return null; }
 }
 
-/** `&fresh=<tag>` while this tab's mark stands, else "". */
+/** Owner (13 Dec 2026): figures are live, as on the landing. After a confirmed gift anywhere (lib/ui/useLiveGiftAt.ts)
+ *  this tab's catalog reads ask past the warm copies too for a minute (the server copy's own fresh time), tagged with
+ *  the gift's time in the same 8-hex shape, so the totals they bring are the new ones. */
+// ponytail: every open Home and Causes tab reads the catalog uncached once per gift (fine at Testnet traffic); let the
+// edge share a live tag's answer (one URL for every tab) if gifts and open tabs grow.
+const LIVE_MS = 60_000;
+let liveGift: { tag: string; at: number } | null = null;
+export function noteLiveGift(atMs: string, now = Date.now()) {
+  if (/^\d{1,13}$/.test(atMs)) liveGift = { tag: (Number(atMs) % 2 ** 32).toString(16).padStart(8, "0"), at: now };
+}
+
+/** `&fresh=<tag>` while this tab's mark (or a live gift's) stands, else "". */
 export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now()): string {
-  const mark = readMark(storage, now);
+  const mark = readMark(storage, now) ?? (liveGift && liveGift.at <= now && now - liveGift.at < LIVE_MS ? liveGift : null);
   return mark ? `&fresh=${mark.tag}` : "";
 }

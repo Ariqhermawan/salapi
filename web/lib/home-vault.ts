@@ -18,8 +18,8 @@ export function homeVaultFigure(body: unknown): HomeVaultFigure | null {
 }
 
 /** Home's Disaster Vault tile reads the pool with a public GET, beside (not behind) its account Server Action. */
-export async function readHomeVaultBalance(signal: AbortSignal): Promise<HomeVaultFigure | null> {
-  const response = await fetch("/api/public/disaster-vault", {
+export async function readHomeVaultBalance(signal: AbortSignal, at = ""): Promise<HomeVaultFigure | null> {
+  const response = await fetch(`/api/public/disaster-vault${/^\d{1,13}$/.test(at) ? `?at=${at}` : ""}`, {
     credentials: "same-origin", cache: "no-store", redirect: "error", headers: { Accept: "application/json" },
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
   });
