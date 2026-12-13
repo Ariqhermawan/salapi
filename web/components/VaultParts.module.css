@@ -125,8 +125,9 @@ button.row:active, a.row:active { opacity: 0.7; }
 .successMark { position: absolute; z-index: 4; right: 6px; bottom: 4px; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 999px; background: #fff; color: #1fc16b; box-shadow: 0 4px 12px rgb(14 18 27 / 0.2); animation: vault-pop 380ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
 .successMark::after { content: ""; position: absolute; inset: 0; border: 2px solid #fff; border-radius: 999px; opacity: 0; pointer-events: none; animation: vault-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) 700ms infinite; }
 .successMark svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.successMark path { stroke-dasharray: 18; stroke-dashoffset: 18; animation: vault-trace 420ms cubic-bezier(0.65, 0, 0.35, 1) 380ms forwards; }
-@keyframes vault-trace { to { stroke-dashoffset: 0; } }
+.successMark path { stroke-dasharray: 18; stroke-dashoffset: 18; animation: vault-trace 2400ms cubic-bezier(0.65, 0, 0.35, 1) 380ms infinite both; }
+/* The check draws again with each ring, every 2.4 s (owner request, 13 Dec 2026: every success mark repeats). */
+@keyframes vault-trace { 0% { stroke-dashoffset: 18; } 18%, 100% { stroke-dashoffset: 0; } }
 @keyframes vault-ring { 0% { opacity: 0.7; transform: scale(1); } 60%, 100% { opacity: 0; transform: scale(1.7); } }
 .successHero h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 34px; letter-spacing: -0.02em; }
 .successHero > p { margin: 4px 0 0; color: color-mix(in srgb, #fff 86%, transparent); font-size: 16px; line-height: 22px; text-wrap: balance; }

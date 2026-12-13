@@ -1,31 +1,35 @@
 "use client";
 
-// Tip the organizer (owner request, 5 Dec 2026). The amount card of Send (AmountCard, $2/$5/$10/$20), then a review
-// sheet (From you with your photo, To @organizer with theirs, amount, network fee, Salapi fee free, and "Tip anonymously",
-// unticked by default per the donor display rule of 7 Dec 2026), then Confirm and the receipt. The money moves through
+// Tip the organizer (owner request, 5 Dec 2026). The amount card of Send (AmountCard, $2/$5/$10/$20), then Review on the
+// donation's Review template (owner check, 13 Dec 2026: the same split as Donate, on one screen): You pay, From your
+// Salapi balance, To @organizer with what they receive, the Disaster Vault's and the platform's 1%, "Tip anonymously"
+// (unticked by default per the donor display rule of 7 Dec 2026) and the send line; then Confirm and Thank you. The money moves through
 // the username Send server path (app/organizer-tip-actions.ts): exact USDC through the tip router (1% Disaster Vault, 1%
 // Salapi, the rest to the organizer; owner decision 13 Dec 2026), or Testnet XLM sent whole at today's CoinGecko quote
 // while the USDC rollout is off for this user. The tip context is bound into the saved review on the server.
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { RiArrowLeftSLine, RiInformationFill, RiPercentLine, RiWallet3Line } from "@remixicon/react";
 import { useRouter } from "next/navigation";
 import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, prepareOrganizerTip } from "@/app/organizer-tip-actions";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
+import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import TipThanks from "@/components/organizer/TipThanks";
-import { Card, CtaBar, EmptyState, PoweredBy, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { Card, CtaBar, EmptyState, PoweredBy, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
+import { causeCopy } from "@/lib/i18n/cause-v42";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { organizerTipCopy } from "@/lib/i18n/organizer-tip";
 import { moneyMessage } from "@/lib/i18n/revamp-money";
-import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
+import { validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
@@ -39,6 +43,7 @@ import { shortfallLine, usdcShortfallLine, type ShortfallFigures, type UsdcShort
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import styles from "./TipScreen.module.css";
+import donate from "./PrototypeDonationScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 const PRESETS = ["2", "5", "10", "20"];
@@ -82,6 +87,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 }) {
   const { locale } = useT();
   const c = useMemo(() => organizerTipCopy(locale), [locale]);
+  // Review's shared words read exactly as on Donate's Review (lib/i18n/cause-v42.ts).
+  const cc = useMemo(() => causeCopy(locale), [locale]);
   const router = useRouter();
   const profile = `/organizer/${handle}`;
   const goBack = useGoBack(profile);
@@ -104,6 +111,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [serverGap, setServerGap] = useState<{ amount: string; xlm?: ShortfallFigures; usdc?: UsdcShortfallFigures } | null>(null);
   const [knownFee, setKnownFee] = useState<bigint | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [vaultInfo, setVaultInfo] = useState(false);
   const [pending, start] = useTransition();
   const busy = useRef(false);
   const owner = useRef<string | null>(null);
@@ -330,6 +338,68 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     </TipThanks>;
   }
 
+  if (review) {
+    const balanceLine = usdcMode ? usableUsdc !== null ? cc("{balance} available", { balance: formatUsdcAvailable(usableUsdc) }) : cc("Stellar Testnet wallet")
+      : usableStroops !== null && usdPerXlm ? cc("{balance} available", { balance: limitAmount(usableStroops, usdPerXlm) }) : cc("Stellar Testnet wallet");
+    const usdc = review.asset === "USDC" ? formatUsdcExact(review.units).slice(1) : "";
+    return <>
+      <div className={`${donate.screen} ${donate.review}`} data-testid="tip-review" data-tip-screen="review" data-one-page="">
+        <header className={donate.header}>
+          <button type="button" aria-label={c("Back")} onClick={closeReview}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+          <div className={donate.headerText}><h1>{c("Review tip")}</h1></div>
+        </header>
+        <div className={donate.total}><strong>{reviewedAmount}</strong><span>{cc("You pay")}</span></div>
+        <h2 className={donate.groupLabel}>{c("From")}</h2>
+        <section className={donate.breakdown}><div className={donate.row}>
+          <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
+          <span className={donate.rowMain}><strong>{cc("Salapi balance")}</strong><small>{balanceLine}</small></span>
+        </div></section>
+        {/* The organizer is who receives a tip: Donate's highlighted "Cause receives" card, with their photo. */}
+        <h2 className={donate.groupLabel}>{c("To")}</h2>
+        <section className={`${donate.breakdown} ${donate.causeReceives}`} data-tip-row="organizer"><div className={donate.row}>
+          <span className={donate.person} aria-hidden="true"><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={organizerPhoto} size={40} alt="" /></span>
+          <span className={donate.rowMain}><span className={donate.rowName}><strong>@{handle}</strong></span><small>{cc("Arrives instantly.")}</small></span>
+          <strong className={donate.value}>{routedSplit ? formatUsdcExact(routedSplit.organizer) : reviewedAmount}<small>{routedSplit ? "98%" : "100%"}</small></strong>
+          <span className={donate.slot} />
+        </div></section>
+        {/* A USDC tip goes through the tip router: 1% to the Disaster Vault and 1% to Salapi. An XLM tip goes whole. */}
+        <section className={donate.breakdown}>
+          {routedSplit ? <div className={donate.row} data-tip-row="vault"><span className={`${donate.rowIcon} ${donate.vaultIcon}`} aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Donate's Review */}
+            <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
+            <span className={donate.rowMain}><strong>{c("Disaster Vault")}</strong></span>
+            <strong className={donate.value}>{formatUsdcExact(routedSplit.vault)}<small>1%</small></strong>
+            <span className={donate.slot}><button type="button" className={donate.info} aria-label={cc("What is the Disaster Vault?")} aria-haspopup="dialog"
+              onClick={() => setVaultInfo(true)}><RiInformationFill size={18} aria-hidden="true" /></button></span></div> : null}
+          <div className={donate.row} data-tip-row="platform"><span className={donate.rowIcon} aria-hidden="true"><RiPercentLine size={20} /></span>
+            <span className={donate.rowMain}><strong>{cc("Platform fee")}</strong></span>
+            <strong className={donate.value}>{routedSplit ? <>{formatUsdcExact(routedSplit.salapi)}<small>1%</small></> : c("Free")}</strong>
+            <span className={donate.slot} /></div>
+        </section>
+        {/* Donor display rule (owner, 7 Dec 2026): "Tip anonymously" unticked by default shows @username; ticked, or
+            without a username, the tip is Anonymous. The choice is part of the saved review, so changing it prepares the
+            tip again. */}
+        <div className={donate.showName} data-testid="tip-show-username">
+          <input id="tip-show-username" type="checkbox" checked={mine ? !review.showUsername : anonymous} disabled={!mine || pending}
+            aria-describedby="tip-show-username-state" onChange={event => { setAnonymous(event.target.checked); reviewTip(!event.target.checked, review); }} />
+          <span><label htmlFor="tip-show-username"><strong>{c("Tip anonymously")}</strong></label>
+            <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("@{name} and your profile photo show in @{handle}’s public tips.", { name: mine, handle })
+              : c("Your @username is hidden in @{handle}’s public tips. Stellar transactions are public.", { handle }) : <>{c("Shown as Anonymous in Salapi. Stellar transactions are public.")}{" "}
+              <Link className={donate.claimLink} href={`/username?${new URLSearchParams({ next: `${profile}/tip` })}`}>{c("Claim a username to show it.")}</Link></>}</small></span>
+        </div>
+        {/* A USDC tip names no XLM (owner decision, 7 Dec 2026): its line says only that Salapi pays the network fee. */}
+        <p className={donate.escrowNote}>{review.asset === "USDC" ? feeSponsored
+          ? cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", { usdc }) : cc("You send {usdc} USDC on Stellar Testnet.", { usdc })
+          : cc("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", { xlm: exactXlm(review.units), fee: exactXlm(review.feeStroops) })}</p>
+        {error ? <p role="alert" className={donate.error}>{error}</p> : null}
+      </div>
+      <CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
+      {/* The tip leaves the vault's part at once, so the sheet leaves out the donation escrow's line. */}
+      <DonorFeeInfo open={vaultInfo ? "vault" : null} onClose={() => setVaultInfo(false)} vaultAmount={routedSplit ? formatUsdcExact(routedSplit.vault) : "—"}
+        vaultLabel={c("From this tip")} escrow={false} />
+    </>;
+  }
+
   return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="form">
     <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip")} backLabel={c("Back")}
       onBack={phase ? undefined : goBack} />
@@ -376,46 +446,5 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       {walletEmpty ? <WalletButton chevron onClick={() => router.push("/topup")}>{c("Add money")}</WalletButton>
         : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
     </CtaBar> : null}
-    <WalletSheet open={!!review && !phase} title={c("Review tip")} onClose={closeReview} closeDisabled={pending}>
-      {review ? <div className={styles.review} data-testid="tip-review">
-        <p className={styles.reviewAmount}>{reviewedAmount}</p>
-        <p className={styles.label}>{c("From")}</p>
-        <div className={styles.party}>
-          <AccountAvatar name={mine ?? "you"} photoUrl={myPhoto} size={40} alt="" />
-          <div><strong>{mine ? `@${mine}` : c("Your wallet")} <span className={styles.you}>{c("You")}</span></strong></div>
-        </div>
-        <p className={styles.label}>{c("To")}</p>
-        <div className={styles.party}>
-          <AccountAvatar name={handle} photoUrl={organizerPhoto} size={40} alt="" />
-          <div><strong>@{handle}</strong></div>
-        </div>
-        <dl className={styles.rows}>
-          <div><dt>{c("You send")}</dt><dd>{review.asset === "USDC" ? `${formatUsdcExact(review.units)} (USDC)` : `${exactXlm(review.units)} XLM`}
-            {review.quote ? <small>{formatMarketValue(review.units, review.quote, "en")}</small> : null}</dd></div>
-          {/* A USDC tip names no XLM (owner decision, 7 Dec 2026): no XLM fee row, only "Paid by Salapi" while Salapi pays it. */}
-          {feeSponsored ? <div><dt>{c("Network fee")}</dt><dd>{moneyMessage(locale, "Paid by Salapi")}</dd></div>
-            : review.asset !== "USDC" ? <div><dt>{c("Network fee")}</dt><dd>{c("Up to {fee} XLM", { fee: exactXlm(review.feeStroops) })}</dd></div> : null}
-          {routedSplit ? <>
-            <div><dt>{c("Organizer")}</dt><dd>{formatUsdcExact(routedSplit.organizer)}<small>98%</small></dd></div>
-            <div><dt>{c("Disaster Vault")}</dt><dd>{formatUsdcExact(routedSplit.vault)}<small>1%</small></dd></div>
-            <div><dt>{c("Salapi fee")}</dt><dd>{formatUsdcExact(routedSplit.salapi)}<small>1%</small></dd></div>
-          </> : <div><dt>{c("Salapi fee")}</dt><dd>{c("Free")}</dd></div>}
-        </dl>
-        {/* Donor display rule (owner, 7 Dec 2026): "Tip anonymously" unticked by default shows @username; ticked, or
-            without a username, the tip is Anonymous. The choice is part of the saved review, so changing it prepares the
-            tip again. */}
-        <div className={styles.showName} data-testid="tip-show-username">
-          <input id="tip-show-username" type="checkbox" checked={mine ? !review.showUsername : anonymous} disabled={!mine || pending}
-            aria-describedby="tip-show-username-state" onChange={event => { setAnonymous(event.target.checked); reviewTip(!event.target.checked, review); }} />
-          <span><label htmlFor="tip-show-username"><strong>{c("Tip anonymously")}</strong></label>
-            <small id="tip-show-username-state" role="status">{mine ? review.showUsername ? c("@{name} and your profile photo show in @{handle}’s public tips.", { name: mine, handle })
-              : c("Your @username is hidden in @{handle}’s public tips. Stellar transactions are public.", { handle }) : <>{c("Shown as Anonymous in Salapi. Stellar transactions are public.")}{" "}
-              <Link className={styles.claim} href={`/username?${new URLSearchParams({ next: `${profile}/tip` })}`}>{c("Claim a username to show it.")}</Link></>}</small></span>
-        </div>
-        <p className={styles.expiry}>{c("This review expires in 2 minutes. If it expires, review the tip again.")}</p>
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-        <WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton>
-      </div> : null}
-    </WalletSheet>
   </div>;
 }

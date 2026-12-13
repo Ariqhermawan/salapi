@@ -42,12 +42,14 @@ function storyStart(slides: Slide[], key: Exclude<DonorFeeInfoKey, "vault">, inS
  * The sheets behind a donation's info buttons, on donate Review and on the donation receipt (owner decision, 9 Dec
  * 2026: the receipt's i buttons explain the same things as Review's). `vaultAmount` is this gift's Disaster Vault share.
  */
-export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages, vaultLabel, vaultLink = true }: {
+export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages, vaultLabel, vaultLink = true, escrow = true }: {
   open: DonorFeeInfoKey | null; onClose: () => void; vaultAmount: string; inStages?: boolean;
   /** The Vault row's label where the amount is not one gift's (Create's fee preview: "If the goal is reached"). */
   vaultLabel?: string;
   /** Off where leaving the page would drop unsaved input (Create saves its draft only on Continue). */
   vaultLink?: boolean;
+  /** Off where the vault's part is not held in a cause's escrow (a tip moves it at once). */
+  escrow?: boolean;
 }) {
   const t = useCauseCopy();
   const slides = useMemo(() => donorStory(t, inStages), [t, inStages]);
@@ -61,8 +63,8 @@ export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages, vau
         {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's vault drawing */}
         <img src="/prototype-fee-story/illo-vault.png" alt="" /><figcaption>{t("A shared pool for the next disaster.")}</figcaption>
       </figure>
-      <p className={source.sheetText}>{t("1% of every donation goes into the Disaster Vault, a shared pool for disaster relief. Every amount in and out is public on Stellar.")}{" "}
-        {t("It stays in this cause's escrow, and can be refunded, until a payout stage is released.")}</p>
+      <p className={source.sheetText}>{t("1% of every donation goes into the Disaster Vault, a shared pool for disaster relief. Every amount in and out is public on Stellar.")}
+        {escrow && <>{" "}{t("It stays in this cause's escrow, and can be refunded, until a payout stage is released.")}</>}</p>
       <div className={styles.vaultRows}>
         <div><span>{vaultLabel ?? t("From this donation")}</span><strong>{vaultAmount}</strong></div>
         <div><span>{t("Network")}</span><strong>Stellar Testnet</strong></div>

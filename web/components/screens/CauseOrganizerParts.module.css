@@ -40,8 +40,9 @@
 .stageRowTop + .stageRowSub { margin-top:4px; }
 
 .checkCircle { display:grid; width:64px; height:64px; margin:8px auto 16px; place-items:center; border-radius:999px; background:var(--sl-success-tint); color:var(--sl-success); }
-.checkDraw { stroke-dasharray:1; stroke-dashoffset:0; animation:draw 320ms cubic-bezier(.65,0,.35,1) both; animation-delay:300ms; }
-@keyframes draw { from { stroke-dashoffset:1; } }
+.checkDraw { stroke-dasharray:1; stroke-dashoffset:0; animation:draw 2800ms cubic-bezier(.65,0,.35,1) infinite both; animation-delay:300ms; }
+/* The check draws itself again every 2.8 s (owner request, 13 Dec 2026: every success mark repeats). */
+@keyframes draw { 0% { stroke-dashoffset:1; } 12% { stroke-dashoffset:0; } }
 
 .posterFrame { display:grid; width:min(100%,270px,31.5dvh); aspect-ratio:9 / 16; margin-inline:auto; overflow:hidden; place-items:center; border-radius:16px; background:var(--sl-well); color:var(--sl-sub); font-size:16px; line-height:24px; }
 .posterFrame > img { display:block; width:100%; height:auto; }

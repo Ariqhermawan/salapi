@@ -4,8 +4,8 @@ const HEART = "M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 3 1.4
 const SPARK = "M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z";
 const BURST = [HEART, HEART, SPARK, SPARK, SPARK, HEART];
 
-/** Thank you's mark (donation and tip): it draws its check, two rings spread and a few hearts and sparks burst out, once
- *  (reduced motion: still). */
+/** Thank you's mark (donation and tip): it draws its check, two rings spread and a few hearts and sparks burst out, then
+ *  all but the pop again every 2.8 s (owner request, 13 Dec 2026; reduced motion: still). */
 export default function ThanksBadge() {
   return <div className={styles.badge} aria-hidden="true">
     <span className={styles.ripple} /><span className={styles.ripple} />
