@@ -43,6 +43,14 @@ export function readSumsubApiConfig(env: Env = process.env): ApiConfig | null {
   return { appToken, secretKey, individualLevel, companyLevel };
 }
 
+/**
+ * True once an organizer can both start a check (API) and have it approved (webhook). Create's step 2 locks Continue,
+ * and the launch is refused, only then (owner decision 13 Dec 2026): until Sumsub is connected, Create stays open.
+ */
+export function sumsubReady(env: Env = process.env): boolean {
+  return readSumsubApiConfig(env) !== null && readSumsubWebhookConfig(env) !== null;
+}
+
 export function readSumsubWebhookConfig(env: Env = process.env): WebhookConfig | null {
   const secret = env.SUMSUB_WEBHOOK_SECRET;
   if (env.SUMSUB_MODE !== "sandbox" || env.SUMSUB_API_BASE_URL !== API_HOST || !configuredValue(secret)) return null;

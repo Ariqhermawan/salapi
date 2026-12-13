@@ -538,3 +538,51 @@ test("the organizer's Donations list reads the confirmed donations with the Anon
     "This cause ended before anyone gave.", "No updates yet", "Post update", "Delete this update?"])
     assert.ok(Object.hasOwn(CAUSE_ORGANIZER_COPY, phrase), `${phrase} has TL/ID/VI copy`);
 });
+
+test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is connected (owner, 13 Dec 2026)", async () => {
+  const { default: ts } = await import("typescript");
+  const { runInNewContext } = await import("node:vm");
+  const code = ts.transpileModule(source("../lib/server/causeKyc.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const load = (ready: boolean, statuses: Record<string, unknown>) => {
+    const exports: Record<string, unknown> = {};
+    runInNewContext(code, { exports, require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "@/lib/cause-v2-manage") return { CAUSE_KYC_APPLICANT_TYPES: ["individual", "company"], causeKycFromSumsub };
+      if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) };
+      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready,
+        readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
+          ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } };
+      throw new Error(`Unexpected import ${name}`);
+    } });
+    return exports as { refuseLaunchWithoutKyc: (wallet: { ownerId: string; address: string }) => Promise<void>; KYC_BEFORE_LAUNCH: string };
+  };
+  const wallet = { ownerId: "owner", address: ownerWallet };
+  const refused = (ready: boolean, individual: unknown, company: unknown = "not_started") =>
+    load(ready, { individual, company }).refuseLaunchWithoutKyc(wallet).then(() => false, (error: Error) => error.message);
+  const message = load(true, {}).KYC_BEFORE_LAUNCH;
+  // Sumsub not connected: Create stays open, whatever the account holds.
+  assert.equal(await refused(false, "not_started"), false);
+  assert.equal(await refused(false, null), false);
+  // Connected: only an approved check (either applicant type) launches; pending, retry, rejected or unreadable is refused.
+  assert.equal(await refused(true, "approved"), false);
+  assert.equal(await refused(true, "not_started", "approved"), false);
+  for (const status of ["not_started", "pending", "retry", "rejected", null]) assert.equal(await refused(true, status), message);
+
+  // The launch checks it before anything is read or prepared, for every Cause v2-WASM deployment.
+  const actions = source("../app/cause-v1-actions.ts");
+  assert.match(actions, /refuseCreateElsewhere\(deployment, wallet\.ownerId\);\n    if \(deployment\) await refuseLaunchWithoutKyc\(wallet\);\n[\s\S]*?readCauseV1PublishDraft/);
+  // Step 2: the page passes Sumsub's state; Continue waits for an approved check only when it is connected.
+  assert.match(source("../app/create/page.tsx"), /kycRequired=\{sumsubReady\(\)\}/);
+  const screen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.match(screen, /step === 2 \? validBeneficiary && \(!kycRequired \|\| kyc === "approved"\)/);
+  assert.match(screen, /gate=\{!live \? undefined : kycRequired \? "required" : "soon"\}/);
+  assert.match(screen, /disabled=\{busy \|\| kyc === "loading" \|\| soon\}/);
+  for (const phrase of ["Identity checks open soon. You can continue for now.",
+    "Required to start a cause. Continue opens once it is approved. It takes a few minutes.", message]) {
+    assert.ok(screen.includes(phrase) || actions.includes("refuseLaunchWithoutKyc"), phrase);
+    const row = CAUSE_ORGANIZER_COPY[phrase as keyof typeof CAUSE_ORGANIZER_COPY];
+    assert.equal(row?.length, 3, phrase);
+    assert.ok(row.every(text => text.trim() && text !== phrase), phrase);
+  }
+});

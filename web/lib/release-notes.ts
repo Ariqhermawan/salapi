@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 27,
+    date: "2026-12-13",
+    items: {
+      en: ["Creating a cause will need an identity check in step 2 once checks open. Until then you can continue as before."],
+      tl: ["Kakailanganin ang ID verification sa step 2 para gumawa ng cause kapag bukas na ito. Hanggang doon, puwede kang tumuloy gaya ng dati."],
+      id: ["Membuat cause akan butuh verifikasi identitas di langkah 2 begitu verifikasi dibuka. Sampai saat itu kamu tetap bisa lanjut seperti biasa."],
+      vi: ["Tạo cause sẽ cần xác minh danh tính ở bước 2 khi tính năng này mở. Trước đó bạn vẫn tiếp tục như bình thường."],
+    },
+  },
+  {
     id: 26,
     date: "2026-12-13",
     items: {
