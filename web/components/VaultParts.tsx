@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiExternalLinkLine, RiFileCopyLine, RiInformationFill, RiShareLine } from "@remixicon/react";
+import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleLine, RiCheckLine, RiExternalLinkLine, RiFileCopyLine, RiHandHeartLine, RiInformationFill, RiShareLine, RiTeamLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
@@ -14,6 +14,9 @@ import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
+import MoneyFlow from "@/components/ui/MoneyFlow";
+import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
+import VaultBalance from "@/components/vault/VaultBalance";
 import styles from "./VaultParts.module.css";
 
 export { styles as vaultPartStyles };
@@ -138,20 +141,91 @@ export function usdLabel(amountUsd: string) {
 }
 
 /**
- * Owner decision (9 Dec 2026): the success fits one screen with its pinned bar, so its heading and the gift poster are
- * one blue card, the vault's piggy bank with the check on it (Share still draws the full poster), and the doodle is gone.
+ * Board J1 (owner pick, 13 Dec 2026): one blue card says thank you over the vault's piggy bank, which moves as on the
+ * Vault tab, then what the vault holds now on the landing's waves. Share still draws the full poster.
  */
-function SuccessHero({ title, line }: { title: string; line: string | null }) {
+function SuccessHero({ title, line, balance }: { title: string; line: string; balance: ReactNode }) {
   return <div className={styles.successHero}>
     <span className={styles.successArt} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-      <img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={120} height={80} />
-      <span className={styles.successMark}><RiCheckLine size={20} /></span>
+      <VaultPiggyScene funded />
+      <span className={styles.successMark}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" /></svg></span>
     </span>
     <h1>{title}</h1>
-    {line ? <p>{line}</p> : null}
+    <p>{line}</p>
+    {balance}
   </div>;
 }
+
+/**
+ * The vault's balance while the receipt is open (owner, 13 Dec 2026: "semisal user lagi baca terus ada donate masuk itu
+ * terus live bergerak angka nya"). `balance` is the pool as last read (undefined while the read after the write runs,
+ * null when it failed); every later read that is higher names what came in ("+$5 just now"). A `fresh` receipt, the one
+ * the Contribute flow ends on, opens on the balance less this gift and rolls up to it once, which is this gift landing.
+ */
+function useLiveBalance(balance: string | null | undefined, gift: string, fresh: boolean) {
+  const [seen, setSeen] = useState(balance);
+  const [added, setAdded] = useState<{ units: string; count: number } | null>(null);
+  const [opening, setOpening] = useState(fresh);
+  if (balance !== seen) {
+    setSeen(balance);
+    if (typeof seen === "string" && typeof balance === "string" && BigInt(balance) > BigInt(seen))
+      setAdded(last => ({ units: (BigInt(balance) - BigInt(seen)).toString(), count: (last?.count ?? 0) + 1 }));
+  }
+  const ready = typeof balance === "string";
+  useEffect(() => {
+    if (!opening || !ready) return;
+    // After the card has risen (vault-rise, about 400 ms), as the J1 board plays it.
+    const roll = window.setTimeout(() => setOpening(false), 450);
+    return () => window.clearTimeout(roll);
+  }, [opening, ready]);
+  const shown = opening && typeof balance === "string" && BigInt(balance) >= BigInt(gift)
+    ? (BigInt(balance) - BigInt(gift)).toString() : balance;
+  return { shown, added };
+}
+
+/**
+ * Owner (10 Dec 2026): a receipt never scrolls. The stylesheet tightens it on shorter screens; on one shorter still (a
+ * phone browser's toolbars) it is drawn a little smaller, never under 80%, until it fits, as TransferActivityDetail is.
+ */
+function useOnePage() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroller = document.getElementById("app-content");
+    const screen = ref.current;
+    if (!scroller || !screen) return;
+    const fit = () => {
+      screen.style.removeProperty("zoom");
+      const over = scroller.scrollHeight - scroller.clientHeight;
+      const height = screen.offsetHeight;
+      if (over > 0 && height > 0) screen.style.zoom = String(Math.max(0.8, Math.floor((height - over - 1) / height * 1000) / 1000));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroller);
+    observer.observe(screen);
+    void document.fonts?.ready.then(fit);
+    return () => { observer.disconnect(); screen.style.removeProperty("zoom"); };
+  }, []);
+  return ref;
+}
+
+/** What the vault is for, in the Vault tab's own words and icons, and how to give again. */
+function VaultPurpose({ copy }: { copy: (phrase: string) => string }) {
+  return <section className={styles.purpose}>
+    <h2>{copy("What the Disaster Vault does")}</h2>
+    <ul>
+      <li><span><RiHandHeartLine size={16} aria-hidden="true" /></span>{copy("1% of every cause donation lands here once it is paid out.")}</li>
+      <li><span><RiTeamLine size={16} aria-hidden="true" /></span>{copy("When a disaster hits, 20% of the vault goes to two aid groups there, half each.")}</li>
+      <li><span><RiAddLine size={16} aria-hidden="true" /></span>{copy("Give again any time with Contribute, or donate straight to a disaster.")}</li>
+    </ul>
+  </section>;
+}
+
+/** Status and network in one row: "✓ Confirmed · Stellar Testnet". */
+const confirmed = (copy: (phrase: string) => string) =>
+  <span className={styles.confirmed}><RiCheckboxCircleLine size={16} aria-hidden="true" />{copy("Confirmed")} · Stellar Testnet</span>;
+/** "$5" for a whole number of dollars, as the chip under the balance says it. */
+const shortUsdc = (units: string) => formatUsdcList(units).replace(/\.00$/, "");
 
 /**
  * The end of a Vault contribution (source ReceiptView success mode for
@@ -163,20 +237,23 @@ function SuccessHero({ title, line }: { title: string; line: string | null }) {
  * receipt then reads its dollars at the time (`time`, the ledger close in seconds) or "Value unavailable", and the vault
  * today as the "≈" estimate, never an XLM amount.
  */
-export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null }: {
+export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null, fresh = false }: {
   // undefined while the pool read after the write runs: the line keeps its place, so nothing below it moves.
   hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null | undefined; onDone: () => void;
   asset?: "XLM" | "USDC"; time?: number | null;
+  /** The receipt the Contribute flow ends on: its balance rolls up by this gift once (board J1). */
+  fresh?: boolean;
 }) {
   const { locale, currency } = useT();
   const copy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const screen = useOnePage();
   const dollarsOnly = useXlmDollarsOnly() && asset !== "USDC";
   const atTime = useXlmValuesAtTime(dollarsOnly && !amountUsd
     ? [{ key: hash, stroops: amountStroops, at: typeof time === "number" && Number.isFinite(time) ? time * 1000 : null }] : [], dollarsOnly && !amountUsd);
   if (asset === "USDC") return <UsdcContributionReceipt hash={hash} link={link} amountUnits={amountStroops} amountUsd={amountUsd}
-    vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} />;
+    vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} fresh={fresh} />;
   const exactXlm = `${formatStroops(amountStroops)} XLM`;
   const roundedXlm = `${formatXlmDisplay(amountStroops)} XLM`;
   // A dollars-only viewer's XLM gift: the dollars chosen, else its dollars at its time, never its XLM.
@@ -184,17 +261,17 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : giftDollars ?? roundedXlm;
   const usdEstimate = formatMarketValue(amountStroops, prices, "en");
   const vaultEstimate = vaultBalanceStroops ? formatMarketValue(vaultBalanceStroops, prices, currency) : null;
-  const vaultLine = vaultBalanceStroops == null ? null
-    : copy("The vault now holds {amount}").replace("{amount}", vaultEstimate ? `≈ ${vaultEstimate}`
-      : dollarsOnly ? xlmNowFigure(vaultBalanceStroops, prices, currency) ?? copy("Value unavailable") : `${formatXlmDisplay(vaultBalanceStroops)} XLM`);
-  return <div className={styles.success}>
-    <SuccessHero title={copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)} line={vaultLine} />
+  const vaultFigure = vaultBalanceStroops == null ? null : vaultEstimate ? `≈ ${vaultEstimate}`
+    : dollarsOnly ? xlmNowFigure(vaultBalanceStroops, prices, currency) ?? copy("Value unavailable") : `${formatXlmDisplay(vaultBalanceStroops)} XLM`;
+  const balance = vaultFigure === null ? null : <VaultBalance copy={copy} figure={vaultFigure} pulse={0}
+    sentence={copy("The vault now holds {amount}").replace("{amount}", vaultFigure)} chip={copy("+{amount} from you").replace("{amount}", amountLabel)} />;
+  return <div ref={screen} className={styles.success}>
+    <SuccessHero title={copy("Thank you!")} line={`${copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={balance} />
+    <VaultPurpose copy={copy} />
     <Rows>
-      <ListRow label={copy("To")} value={copy("Disaster Vault")} />
       <ListRow label={copy("Amount")} value={dollarsOnly ? <TwoLine main={amountUsd ? usdLabel(amountUsd) : giftDollars ?? ""} />
         : <TwoLine main={amountUsd ? usdLabel(amountUsd) : exactXlm} sub={amountUsd ? exactXlm : usdEstimate ? `≈ ${usdEstimate}` : undefined} />} />
-      <ListRow label={copy("Network")} value="Stellar Testnet" />
-      <ListRow label={copy("Status")} value={copy("Confirmed")} />
+      <ListRow label={copy("Status")} value={confirmed(copy)} />
       <CopyRow label={copy("Receipt ID")} shown={`${hash.slice(0, 8)}…${hash.slice(-4)}`} text={hash} copyLabel={copy("Copy receipt ID")} copiedLabel={copy("Copied")} />
       <a className={styles.row} href={link} target="_blank" rel="noopener noreferrer">
         <span className={styles.rowValue} style={{ color: "var(--sl-primary)" }}>{copy("View on Stellar")}</span>
@@ -210,20 +287,24 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
 }
 
 /** The USDC vault's receipt: the same rows as the XLM one, every figure in exact dollars of Testnet USDC. */
-function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy }: {
+function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy, fresh }: {
   hash: string; link: string; amountUnits: string; amountUsd?: string | null; vaultBalanceUnits: string | null | undefined; onDone: () => void;
-  shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string;
+  shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string; fresh: boolean;
 }) {
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : formatUsdcList(amountUnits);
-  const vaultLine = vaultBalanceUnits === undefined ? "\u00a0" : vaultBalanceUnits === null ? null
-    : copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits));
-  return <div className={styles.success}>
-    <SuccessHero title={copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)} line={vaultLine} />
+  const { shown, added } = useLiveBalance(vaultBalanceUnits, amountUnits, fresh);
+  const screen = useOnePage();
+  // While the read after the write runs the figure keeps its place (never the balance from before); a failed read drops it.
+  const balance = vaultBalanceUnits === null ? null : <VaultBalance copy={copy} pulse={added?.count ?? 0}
+    figure={typeof shown === "string" ? <MoneyFlow value={formatUsdcList(shown)} /> : "\u00a0"}
+    sentence={typeof vaultBalanceUnits === "string" ? copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits)) : ""}
+    chip={added ? copy("+{amount} just now").replace("{amount}", shortUsdc(added.units)) : copy("+{amount} from you").replace("{amount}", amountLabel)} />;
+  return <div ref={screen} className={styles.success}>
+    <SuccessHero title={copy("Thank you!")} line={`${copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={balance} />
+    <VaultPurpose copy={copy} />
     <Rows>
-      <ListRow label={copy("To")} value={copy("Disaster Vault")} />
       <ListRow label={copy("Amount")} value={<TwoLine main={formatUsdcExact(amountUnits)} sub={copy("Testnet USDC")} />} />
-      <ListRow label={copy("Network")} value="Stellar Testnet" />
-      <ListRow label={copy("Status")} value={copy("Confirmed")} />
+      <ListRow label={copy("Status")} value={confirmed(copy)} />
       <CopyRow label={copy("Receipt ID")} shown={`${hash.slice(0, 8)}…${hash.slice(-4)}`} text={hash} copyLabel={copy("Copy receipt ID")} copiedLabel={copy("Copied")} />
       <a className={styles.row} href={link} target="_blank" rel="noopener noreferrer">
         <span className={styles.rowValue} style={{ color: "var(--sl-primary)" }}>{copy("View on Stellar")}</span>

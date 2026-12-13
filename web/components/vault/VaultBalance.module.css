@@ -1,0 +1,28 @@
+/* Board J1 (owner pick, 13 Dec 2026): what the Disaster Vault holds, on the receipt's blue card in both themes. Its colours
+   are the board's, the same in Light and Dark (white and gold on the landing's blue waves), as the hero card around it. */
+/* The balance on the landing's Silk Drift waves (SilkDrift), under the landing's shade for the words; #2448d6 is the
+   card until the first frame, and stays it without WebGL2. A sweep crosses it each time money comes in. */
+.balance { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding: 12px 16px 14px; border: 1px solid rgb(255 214 140 / 0.32); border-radius: 18px; color: #fff; text-align: left; background: #2448d6; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 14px 30px -14px rgb(10 24 90 / 0.55); }
+.balanceWaves { position: absolute; z-index: -2; inset: 0; display: block; width: 100%; height: 100%; }
+.balance::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(8 16 46 / 0.32), rgb(8 16 46 / 0.1) 55%, transparent 75%); }
+.balanceSweep { position: absolute; z-index: -1; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgb(255 236 200 / 0.16) 48%, transparent 60%); transform: translateX(-120%); animation: vault-sweep 1.4s cubic-bezier(0.32, 0.72, 0, 1) 500ms both; }
+.balanceTop, .balanceRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.balanceRow { flex-wrap: wrap; row-gap: 6px; }
+.balanceTop > span:first-child { color: rgb(255 226 170 / 0.82); font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
+.balanceLive { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border: 1px solid rgb(255 214 140 / 0.3); border-radius: 999px; color: #ffe2aa; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.balanceLive::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #3ee07f; animation: vault-beat 1.6s ease-out infinite; }
+.balanceFigure { min-width: 0; color: #fff; font-size: 34px; font-weight: 500; line-height: 1.2; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.balanceFigure ::part(left) { color: rgb(255 226 170 / 0.9); }
+.balanceFigure ::part(fraction) { color: rgb(255 255 255 / 0.5); }
+.balanceChip { display: inline-flex; flex: none; align-items: center; height: 28px; padding: 0 10px; border: 1px solid rgb(255 214 140 / 0.35); border-radius: 999px; background: rgb(255 214 140 / 0.12); color: #ffdc9a; font-size: 13px; font-weight: 500; white-space: nowrap; animation: vault-chip 400ms cubic-bezier(0.32, 0.72, 0, 1) 450ms both; }
+@keyframes vault-sweep { to { transform: translateX(120%); } }
+@keyframes vault-chip { from { opacity: 0; translate: 0 4px; } }
+@keyframes vault-beat { from { box-shadow: 0 0 0 0 rgb(29 175 97 / 0.5); } to { box-shadow: 0 0 0 6px rgb(29 175 97 / 0); } }
+
+/* The receipt's height tiers (VaultParts.module.css) tighten the panel with the card. */
+@media (max-height: 843px) {
+  .balance { margin-top: 12px; padding: 10px 14px 12px; gap: 4px; }
+  .balanceFigure { font-size: 30px; }
+}
+@media (max-height: 729px) { .balanceFigure { font-size: 28px; } }
+@media (prefers-reduced-motion: reduce) { .balanceChip, .balanceLive::before { animation: none; } .balanceSweep { display: none; } }

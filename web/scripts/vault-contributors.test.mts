@@ -83,7 +83,7 @@ test("the receipt shows at confirm and Activity lists the contribution without w
   const actions = readFileSync(new URL("../app/disaster-v4-actions.ts", import.meta.url), "utf8");
   assert.match(screen, /rememberVaultContribution\(vaultKey, \{ hash, link, amount: result\.amountUnits, wallet: result\.wallet,/);
   assert.match(screen, /void readVault\(\)\.then\(balance => setDone\(shown => shown\?\.hash === hash/);
-  assert.match(screen, /vaultBalanceStroops=\{done\.balance\}/);
+  assert.match(screen, /vaultBalanceStroops=\{receiptBalance\}/);
   assert.match(controls, /setFeed\(current => withConfirmed\(vaultKey, next\)/);
   assert.match(actions, /wallet: signer\.publicKey, contributor: await contributor/);
 });
