@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 23,
+    date: "2026-12-13",
+    items: {
+      en: [
+        "When you create a cause, the goal amount now starts empty, so you can type it straight away.",
+        "Its fee preview now shows the Disaster Vault 1% and the platform fee 1% on their own rows, as Donate's review does.",
+      ],
+      tl: [
+        "Kapag gumagawa ka ng cause, blangko na ang goal amount sa simula, kaya puwede mo na itong i-type agad.",
+        "Ipinapakita na ng preview ng fee ang Disaster Vault 1% at ang platform fee 1% sa magkahiwalay na row, gaya ng review sa Donate.",
+      ],
+      id: [
+        "Saat membuat cause, kolom target kini kosong sejak awal, jadi kamu bisa langsung mengetik nominalnya.",
+        "Rincian biayanya kini menampilkan Disaster Vault 1% dan biaya platform 1% di baris masing-masing, sama seperti review sebelum donasi.",
+      ],
+      vi: [
+        "Khi tạo cause, ô mục tiêu giờ để trống từ đầu, nên bạn có thể nhập số tiền ngay.",
+        "Phần xem trước phí giờ hiện Disaster Vault 1% và phí nền tảng 1% trên từng dòng riêng, giống màn hình xem lại khi quyên góp.",
+      ],
+    },
+  },
+  {
     id: 22,
     date: "2026-12-13",
     items: {
