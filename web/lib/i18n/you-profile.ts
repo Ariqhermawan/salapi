@@ -70,6 +70,15 @@ export const YOU_COPY = {
   "Saved causes": ["Mga naka-save na cause", "Galang dana tersimpan", "Các mục đã lưu"],
   "Nothing saved yet. Tap the bookmark on a cause to keep it here.": ["Wala pang naka-save. I-tap ang bookmark sa isang cause para itago ito rito.", "Belum ada yang disimpan. Ketuk ikon simpan di galang dana untuk menyimpannya di sini.", "Chưa lưu mục nào. Nhấn dấu trang trên một mục để giữ ở đây."],
   "See all saved": ["Tingnan lahat ng naka-save", "Lihat semua yang disimpan", "Xem tất cả mục đã lưu"],
+  "Switch on the ones you want on your profile. Others see the name and month, never the amount.": ["I-on ang mga gusto mong ipakita sa profile mo. Pangalan at buwan lang ang makikita ng iba, hindi ang halaga.", "Nyalakan yang ingin kamu tampilkan di profilmu. Orang lain melihat nama dan bulannya, tidak pernah nominalnya.", "Bật những mục bạn muốn hiện trên hồ sơ. Người khác thấy tên và tháng, không bao giờ thấy số tiền."],
+  "On profile": ["Nasa profile", "Di profil", "Trên hồ sơ"],
+  "Show {title} on your profile": ["Ipakita ang {title} sa profile mo", "Tampilkan {title} di profilmu", "Hiện {title} trên hồ sơ của bạn"],
+  "You can show up to 12 causes on your profile.": ["Hanggang 12 cause lang ang maipapakita sa profile mo.", "Kamu bisa menampilkan sampai 12 galang dana di profilmu.", "Bạn có thể hiện tối đa 12 mục trên hồ sơ."],
+  "Causes @{handle} supports": ["Mga cause na sinusuportahan ni @{handle}", "Galang dana yang didukung @{handle}", "Các mục @{handle} ủng hộ"],
+  "{count} shown": ["{count} ang ipinapakita", "{count} ditampilkan", "Đang hiện {count}"],
+  "Nothing shown yet": ["Wala pang ipinapakita", "Belum ada yang ditampilkan", "Chưa hiện mục nào"],
+  "@{handle} has not chosen to show the causes they support.": ["Hindi pa pinipili ni @{handle} na ipakita ang mga cause na sinusuportahan niya.", "@{handle} belum memilih untuk menampilkan galang dana yang didukungnya.", "@{handle} chưa chọn hiện các mục họ ủng hộ."],
+  "This is how others see your profile. Only what you switched on in You shows here, never the amount of a gift.": ["Ganito ang nakikita ng iba sa profile mo. Ang mga in-on mo lang sa You ang lalabas dito, hindi kailanman ang halaga ng donasyon.", "Begini orang lain melihat profilmu. Hanya yang kamu nyalakan di Kamu yang tampil di sini, tidak pernah nominal donasinya.", "Đây là cách người khác thấy hồ sơ của bạn. Chỉ những gì bạn bật trong mục Bạn mới hiện ở đây, không bao giờ có số tiền ủng hộ."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type YouPhrase = keyof typeof YOU_COPY;

@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiFileTextLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
+import { setShownCause } from "@/app/account-details-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useClientReady } from "@/components/cause/CauseParts";
 import MediaImg from "@/components/ui/MediaImg";
@@ -19,6 +20,7 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { newsTime, supportedCauses, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import type { YouGift } from "@/lib/you-profile";
+import profileStyles from "./YouProfile.module.css";
 import styles from "./YouTabs.module.css";
 
 type Copy = (phrase: YouPhrase, vars?: Record<string, string | number>) => string;
@@ -78,14 +80,17 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
   </article>;
 }
 
-function CauseRows({ rows, c, locale }: { rows: Array<{ cause: YouCause; sub: string }>; c: Copy; locale: Locale }) {
+/** Cause rows that open the cause; also the public profile's "Causes @x supports" (board Y6v2). `end`: a control
+ *  beside the row (the Supported switch), drawn outside the link. */
+export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: YouCause; sub: string; end?: ReactNode }>; openLabel: string; locale: Locale }) {
   return <ul className={styles.rows}>
-    {rows.map(({ cause, sub }) => <li key={cause.route}>
-      <Link className={styles.row} href={causeHref(cause.route)} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${c("Open cause")}`}>
+    {rows.map(({ cause, sub, end }) => <li key={cause.route} className={end ? styles.withEnd : undefined}>
+      <Link className={styles.row} href={causeHref(cause.route)} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${openLabel}`}>
         <Thumb cause={cause} />
         <span className={styles.rowCopy}><strong>{seedCauseTitle({ routeId: cause.route }, cause.title, locale)}</strong><small>{sub}</small></span>
-        <RiArrowRightSLine size={20} aria-hidden="true" />
+        {end ? null : <RiArrowRightSLine size={20} aria-hidden="true" />}
       </Link>
+      {end}
     </li>)}
   </ul>;
 }
@@ -96,9 +101,28 @@ function Skeleton({ card }: { card?: boolean }) {
   </div>;
 }
 
-/** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs`: null while it is being read. */
-export function YouTabs({ gifts, tabs, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null; locale: Locale; c: Copy }) {
+/** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs`: null while it is being read.
+ *  `shown`: the supported causes its public profile names (board Y2); null while unread. */
+export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
+  ownerId: string | null; shown: string[] | null; onShown: (next: string[]) => void; toast: (text: string) => void; locale: Locale; c: Copy }) {
   const [tab, setTab] = useState<Tab>("news");
+  const [savingRoute, setSavingRoute] = useState<string | null>(null);
+
+  /** On or off for one cause; drawn at once and put back with a note if the server says no. */
+  async function toggleShown(route: string) {
+    if (!ownerId || !shown || savingRoute) return;
+    const on = !shown.includes(route);
+    setSavingRoute(route);
+    onShown(on ? [route, ...shown] : shown.filter(item => item !== route));
+    try {
+      const result = await setShownCause(ownerId, route, on);
+      if (result.ok) onShown(result.shown);
+      else { onShown(shown); toast(c(result.code === "full" ? "You can show up to 12 causes on your profile." : "Could not save. Try again.")); }
+    } catch {
+      onShown(shown);
+      toast(c("Could not save. Try again."));
+    } finally { setSavingRoute(null); }
+  }
   const ready = useClientReady();
   const [now] = useState(() => Date.now());
   const read = tabs?.ok ? tabs : null;
@@ -138,14 +162,19 @@ export function YouTabs({ gifts, tabs, locale, c }: { gifts: YouGift[] | null; t
   } else if (tab === "supported") {
     const rows = (supported ?? []).flatMap(row => {
       const cause = byRoute.get(row.route);
-      return cause ? [{ cause, sub: c("Since {month}", { month: monthOf(row.firstAt, locale) }) }] : [];
+      if (!cause) return [];
+      const on = shown?.includes(row.route) ?? false;
+      const title = seedCauseTitle({ routeId: cause.route }, cause.title, locale);
+      return [{ cause, sub: `${monthOf(row.firstAt, locale)} · ${c(on ? "On profile" : "Only you")}`,
+        end: <button type="button" className={profileStyles.switch} role="switch" aria-checked={on} aria-label={c("Show {title} on your profile", { title })}
+          aria-busy={savingRoute === row.route || undefined} disabled={!ownerId || !shown || Boolean(savingRoute)} onClick={() => void toggleShown(row.route)} /> }];
     });
     panel = <>
       <h2 className={styles.title}>{c("Causes you supported")}</h2>
-      <p className={styles.lead}>{c("Only you see this list.")}</p>
+      <p className={styles.lead}>{c("Switch on the ones you want on your profile. Others see the name and month, never the amount.")}</p>
       {loading ? <Skeleton /> : !read || !supported ? failedNote("These causes couldn't be loaded right now.")
         : !supported.length ? failedNote("No causes yet. Causes you give to show here.")
-          : <CauseRows rows={rows} c={c} locale={locale} />}
+          : <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />}
       {read && supported && supported.length > rows.length && rows.length ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: rows.length })}</p> : null}
     </>;
   } else {
@@ -158,7 +187,7 @@ export function YouTabs({ gifts, tabs, locale, c }: { gifts: YouGift[] | null; t
       <p className={styles.lead}>{c("Only you see this list.")}</p>
       {loading ? <Skeleton /> : !saved ? failedNote("These causes couldn't be loaded right now.")
         : !saved.length ? failedNote("Nothing saved yet. Tap the bookmark on a cause to keep it here.")
-          : <CauseRows rows={rows} c={c} locale={locale} />}
+          : <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />}
       {saved?.length ? <Link className={styles.seeAll} href="/saved">{c("See all saved")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
     </>;
   }

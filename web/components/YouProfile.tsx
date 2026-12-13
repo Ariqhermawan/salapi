@@ -49,7 +49,7 @@ export function YouProfileExtras({ handle, socials, followers, following, suppor
     </dl>
     <div className={styles.actions}>
       <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
-      <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}`)}
+      <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}?as=public`)}
         title={handle ? undefined : c("Set a username to get a public profile.")}><RiEyeLine size={18} aria-hidden="true" />{c("Public view")}</button>
       <button type="button" className={styles.share} disabled={!handle} aria-label={c("Share profile")} onClick={onShare}><RiShareForwardLine size={20} aria-hidden="true" /></button>
     </div>

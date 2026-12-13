@@ -12,6 +12,8 @@ export type YouProfile = {
   socials: OrganizerSocials;
   /** Auth app_metadata `salapi_show_giving`: off until the account turns it on. */
   showGiving: boolean;
+  /** Auth app_metadata `salapi_shown_causes` (lib/you-causes.ts): the supported causes its public profile names. */
+  shownCauses: string[];
   followers: number | null;
   following: number | null;
   /** Null when they could not be read in full: never a wrong total. */

@@ -4,12 +4,14 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { parseOrganizerSocials, type OrganizerSocials } from "@/lib/organizer-socials";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
-import { readPublicGiving } from "@/lib/server/youProfile";
+import { readPublicGiving, readPublicSupports } from "@/lib/server/youProfile";
 import type { GivingSummary } from "@/lib/you-profile";
 
 const DEADLINE_MS = 4_000;
 
-export type OrganizerAccount = { socials: OrganizerSocials; giving: GivingSummary | null };
+export type OrganizerAccount = { socials: OrganizerSocials; giving: GivingSummary | null;
+  /** The supported causes its owner chose to show (route + UTC month); null when unread. */
+  supports: Array<{ route: string; month: string }> | null };
 
 /** The social usernames of the account that owns this wallet (public.wallets → Auth app_metadata `salapi_socials`,
  *  lib/organizer-socials.ts), {} when there are none, and its giving totals when its owner made them public
@@ -23,11 +25,13 @@ export async function readOrganizerAccount(wallet: string): Promise<OrganizerAcc
       .abortSignal(AbortSignal.timeout(DEADLINE_MS));
     if (error || !Array.isArray(data)) return null;
     const owner = data.length === 1 ? (data[0] as { user_id?: unknown }).user_id : null;
-    if (typeof owner !== "string") return { socials: {}, giving: null };
+    if (typeof owner !== "string") return { socials: {}, giving: null, supports: [] };
     const { data: found, error: userError } = await admin.auth.admin.getUserById(owner);
     if (userError) return null;
     const socials = parseOrganizerSocials(found.user?.app_metadata?.salapi_socials);
-    return { socials, giving: found.user ? await readPublicGiving(admin, found.user).catch(() => null) : null };
+    if (!found.user) return { socials, giving: null, supports: [] };
+    const [giving, supports] = await Promise.all([readPublicGiving(admin, found.user).catch(() => null), readPublicSupports(admin, found.user).catch(() => null)]);
+    return { socials, giving, supports };
   })().catch(() => null);
   // ponytail: Auth reads take no abort signal, so the deadline races them; a 30 s per-wallet cache if profiles get busy.
   try { return await Promise.race([read, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), DEADLINE_MS); })]); }

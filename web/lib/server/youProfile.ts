@@ -7,6 +7,7 @@ import { supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env"
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { parseOrganizerSocials } from "@/lib/organizer-socials";
 import { givingSummary, storedGift, storedTip, type GivingSummary, type YouGift, type YouProfile, type YouTip } from "@/lib/you-profile";
+import { YOU_TAB_CAUSES, publicSupports, shownCauseRoutes, supportedCauses } from "@/lib/you-causes";
 
 /*
  * You as a profile (board Y1v2): socials, follow counts and the account's own confirmed gifts and tips, all for the
@@ -61,7 +62,8 @@ export async function readYouProfile(): Promise<YouProfile | null> {
     ownerTips(admin, user.id).catch(() => null),
   ]);
   return { ownerId: user.id, socials: parseOrganizerSocials(user.app_metadata?.salapi_socials),
-    showGiving: user.app_metadata?.salapi_show_giving === true, followers, following, gifts, tips };
+    showGiving: user.app_metadata?.salapi_show_giving === true, shownCauses: shownCauseRoutes(user.app_metadata?.salapi_shown_causes),
+    followers, following, gifts, tips };
 }
 
 /** What a public profile shows of an account's giving: only when its owner turned it on, and only the totals. */
@@ -81,5 +83,41 @@ export async function saveShowGiving(expectedOwner: unknown, on: unknown): Promi
     // GoTrue merges app_metadata by key: socials and the provider stay.
     const { error } = await createSupabaseAdmin().auth.admin.updateUserById(user.id, { app_metadata: { salapi_show_giving: on } });
     return error ? { ok: false } : { ok: true, showGiving: on };
+  } catch { return { ok: false }; }
+}
+
+/** The causes a public profile names (board Y6v2): the ones its owner switched on that it really gave to, with the
+ *  month of the first gift. [] when none are on; null when the gifts could not be read. */
+export async function readPublicSupports(admin: SupabaseClient, user: User): Promise<Array<{ route: string; month: string }> | null> {
+  const shown = shownCauseRoutes(user.app_metadata?.salapi_shown_causes);
+  if (!shown.length) return [];
+  const gifts = await ownerGifts(admin, user.id).catch(() => null);
+  return gifts ? publicSupports(gifts, shown) : null;
+}
+
+export type ShownCauseResult = { ok: true; shown: string[] } | { ok: false; code?: "full" };
+
+/** Name one supported cause on the signed-in account's public profile, or stop naming it (board Y2). Only a cause the
+ *  account gave to (a confirmed gift), at most YOU_TAB_CAUSES of them. */
+export async function saveShownCause(expectedOwner: unknown, route: unknown, on: unknown): Promise<ShownCauseResult> {
+  if (typeof on !== "boolean" || typeof route !== "string" || shownCauseRoutes([route]).length !== 1) return { ok: false };
+  try {
+    const user = await signedInUser();
+    if (!user || user.id !== expectedOwner || !supabaseAdminConfigured()) return { ok: false };
+    const admin = createSupabaseAdmin();
+    const current = shownCauseRoutes(user.app_metadata?.salapi_shown_causes);
+    let next = current.filter(item => item !== route);
+    if (on) {
+      const gifts = await ownerGifts(admin, user.id);
+      if (!gifts || !supportedCauses(gifts).some(cause => cause.route === route)) return { ok: false };
+      // Causes it no longer gave to recently enough to list are dropped first, so the cap never strands a switch.
+      const listed = new Set(supportedCauses(gifts).slice(0, YOU_TAB_CAUSES).map(cause => cause.route));
+      next = next.filter(item => listed.has(item));
+      if (next.length >= YOU_TAB_CAUSES) return { ok: false, code: "full" };
+      next = [route, ...next];
+    }
+    // GoTrue merges app_metadata by key: socials, the giving switch and the provider stay.
+    const { error } = await admin.auth.admin.updateUserById(user.id, { app_metadata: { salapi_shown_causes: next } });
+    return error ? { ok: false } : { ok: true, shown: next };
   } catch { return { ok: false }; }
 }

@@ -53,7 +53,7 @@ import styles from "./SettingsRevamp.module.css";
 /** Set just before the sign-out reload, so You can say "Signed out" once the page is back. */
 const SIGNED_OUT_NOTICE = "salapi.signed-out";
 /** Local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1, never Production): a sample profile so the profile view can be seen. */
-const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: "sampleuser", x: "sampleuser" }, showGiving: false, followers: 12, following: 8,
+const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: "sampleuser", x: "sampleuser" }, showGiving: false, shownCauses: ["v3-1"], followers: 12, following: 8,
   gifts: [{ route: "v3-1", asset: "USDC", units: "745000000", at: "2026-09-20T03:00:00.000Z" }, { route: "v3-2", asset: "USDC", units: "120000000", at: new Date().toISOString() }],
   tips: [{ asset: "USDC", units: "30000000", at: "2026-12-01T03:00:00.000Z" }] };
 const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
@@ -454,7 +454,9 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       {profileView && accountRows ? <YourGiving ownerId={youProfile?.ownerId ?? null} summary={giving}
         failed={youProfileRead === "failed" || (youProfileRead === "ready" && !giving)} showGiving={youProfile?.showGiving ?? false}
         onShowGiving={on => setYouProfile(value => value && { ...value, showGiving: on })} locale={locale} c={yc} toast={showToast} /> : null}
-      {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} locale={locale} c={yc} /> : null}
+      {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} ownerId={youProfile?.ownerId ?? null}
+        shown={youProfile?.shownCauses ?? null} onShown={next => setYouProfile(value => value && { ...value, shownCauses: next })}
+        toast={showToast} locale={locale} c={yc} /> : null}
 
       {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}

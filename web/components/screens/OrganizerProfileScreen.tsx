@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
-import { RiFacebookCircleLine, RiGroupLine, RiInstagramLine, RiPulseLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
+import { RiEyeLine, RiFacebookCircleLine, RiGroupLine, RiInstagramLine, RiPulseLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -45,7 +45,10 @@ import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
-import { PublicGiving } from "@/components/YouProfile";
+import { PublicGiving, monthOf, youCopyFor } from "@/components/YouProfile";
+import { CauseRows } from "@/components/YouTabs";
+import type { Locale } from "@/lib/i18n/config";
+import type { YouCause } from "@/lib/you-causes";
 import styles from "./OrganizerProfileScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 
@@ -225,6 +228,23 @@ function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
 /** `donationsClosed` [C17]: set by the server page once USDC is the default; D4 cards then read Closed while funding.
  *  `pending`: the route's loading frame (OrganizerLoading) while the username resolves: this very page with every figure
  *  shimmering, so the page that replaces it only fills in (owner, 13 Dec 2026: the profile came in four steps). */
+/** "Causes @x supports" (board Y6v2): the supported causes the account chose to show, with the month of its first gift
+ *  and never an amount. An account with no causes of its own says when none are shown (board Y7). */
+function PublicSupports({ handle, supports, supporterOnly, locale }: { handle: string; supports: Array<{ cause: YouCause; month: string }> | null | undefined;
+  supporterOnly: boolean; locale: Locale }) {
+  const yc = youCopyFor(locale);
+  if (!supports?.length) return supporterOnly && supports ? <section className={styles.supports}>
+    <h2>{yc("Causes @{handle} supports", { handle })}</h2>
+    <div className={styles.emptyCard}><h2>{yc("Nothing shown yet")}</h2><p>{yc("@{handle} has not chosen to show the causes they support.", { handle })}</p></div>
+  </section> : null;
+  return <section className={styles.supports}>
+    <h2>{yc("Causes @{handle} supports", { handle })}</h2>
+    <p>{yc("{count} shown", { count: supports.length })}</p>
+    <CauseRows openLabel={yc("Open cause")} locale={locale} rows={supports.map(({ cause, month }) => ({ cause,
+      sub: [monthOf(`${month}-15T12:00:00.000Z`, locale), cause.organizer.handle ? `@${cause.organizer.handle}` : null].filter(Boolean).join(" · ") }))} />
+  </section>;
+}
+
 export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false }: {
   handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean;
 }) {
@@ -266,6 +286,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reviewsRef = useRef<HTMLHeadingElement>(null);
   const list = params.get("view") === "list";
   const returnToReport = params.get("report") === "1";
+  // You's Public view (board Y6v2) opens this page with ?as=public; the note goes once the follow read says it is not
+  // the visitor's own profile.
+  const asPublic = params.get("as") === "public";
   const totalOpen = params.get("total") === "open";
   const totalShown = useExitDelay(totalOpen);
 
@@ -515,6 +538,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
 
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined}>
     <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
+    {asPublic && !(follow?.ok && follow.viewer !== "self") && <p className={styles.publicNote} role="note">
+      <RiEyeLine size={16} aria-hidden="true" />{youCopyFor(locale)("This is how others see your profile. Only what you switched on in You shows here, never the amount of a gift.")}</p>}
     {pending && <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>}
 
     <section className={styles.identity} aria-label={c("Organizer profile")}>
@@ -674,6 +699,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}
         </div>
       </section>
+      <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
+        supporterOnly={hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError} locale={locale} />
     </>
 
     {totalShown && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}

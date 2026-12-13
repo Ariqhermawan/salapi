@@ -4,6 +4,7 @@ import type { RatingTotals } from "./organizer-rating";
 import type { OrganizerActivityItem } from "./organizer-activity";
 import type { OrganizerSocials } from "./organizer-socials";
 import type { GivingSummary } from "./you-profile";
+import type { YouCause } from "./you-causes";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
   version: "v1" | "v2" | "v3";
@@ -36,4 +37,7 @@ export type PublicCauseOrganizer = {
   socials?: OrganizerSocials | null;
   /** Profile scope only: the giving totals its owner made public (lib/you-profile.ts); null when off or unread. */
   giving?: GivingSummary | null;
+  /** Profile scope only: the supported causes its owner chose to show (board Y6v2), with the UTC month ("2026-12") of
+   *  the first gift and never an amount; [] when none, null when unread. */
+  supports?: Array<{ cause: YouCause; month: string }> | null;
 };
