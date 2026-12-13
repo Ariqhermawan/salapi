@@ -4,6 +4,9 @@ import { RiAddLine, RiHandHeartLine, RiTeamLine } from "@remixicon/react";
 import { vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
+import show from "@/components/vault/DisasterShowcase.module.css";
+import { DISASTER_SHOWCASES, disasterShowcase } from "@/lib/disaster-showcase";
+import { lastFeaturedDisaster } from "@/lib/featured-disaster";
 
 type Copy = (phrase: string) => string;
 
@@ -14,6 +17,25 @@ export function VaultFacts({ copy }: { copy: Copy }) {
     <li><RiAddLine size={16} aria-hidden="true" /><span>{copy("Give to the vault with Contribute, or donate straight to a disaster below.")}</span></li>
     <li><RiTeamLine size={16} aria-hidden="true" /><span>{copy("When a disaster hits, 20% of the vault goes to two aid groups there, half each.")}</span></li>
   </ul>;
+}
+
+/** How many news cards the Vault tab draws: as many as it last drew, else one per illustrated disaster of the deployment.
+ *  ponytail: an illustrated disaster that stopped running still counts until its first read; drop it from the registry. */
+export function vaultNewsSlots(causeKey: "v2" | "v3") {
+  const last = lastFeaturedDisaster(causeKey);
+  return last ? last.disasters.filter(item => disasterShowcase({ routeId: `${causeKey}-${item.id}` }, item.title)).length
+    : DISASTER_SHOWCASES.filter(item => item.routeId.startsWith(`${causeKey}-`)).length;
+}
+
+/** The news section while the running disasters are read, at its own size: owner (13 Dec 2026), "layarnya masi ada gerak
+ *  dikit", the panel grew when the news came and the fit drew it smaller, so the page and its loading frame hold the
+ *  place from the first paint. */
+export function VaultNewsPending({ slots }: { slots: number }) {
+  if (!slots) return null;
+  return <section className={vault.now} aria-hidden="true">
+    <span className={`${vault.newsPendingHead} sl-skel`} />
+    {Array.from({ length: slots }, (_, index) => <span key={index} className={`${show.newsCard} ${vault.newsPendingCard}`}><span className="sl-skel" /></span>)}
+  </section>;
 }
 
 /**

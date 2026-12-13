@@ -43,9 +43,9 @@
 .poolCaption { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .poolStack { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
 .poolStack > :is(a, button) { margin-top: 0 !important; }
-/* The figure's place while the pool is read: 40 px tall like the balance line it becomes (.bankAmount), so Contribute
-   does not move when the figure arrives. */
-.loadingLine { display: block; width: 140px; height: 32px; margin: 4px auto; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
+/* The figure's place while the pool is read: 32 px tall like the balance line it becomes (.bankAmount, a flex line as
+   tall as its MoneyFlow), so nothing under it moves when the figure arrives. */
+.loadingLine { display: block; width: 140px; height: 32px; margin: 0 auto; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .loadingLine { animation: none; } }
 
 /* A list row's market estimate under its XLM figure ("≈ $0.24"), only when a fresh quote exists. */
@@ -75,7 +75,8 @@
 .bankCard .bankTop > :last-child { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; padding: 0; }
 .bankCard .bankTop > :last-child > p { margin-top: 0; }
 /* ponytail: one size for the figure; a pool past ~$99,999.99 would need a smaller step at 390 px. */
-.bankCard .bankTop .bankAmount { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; font-size: 32px; font-weight: 700; line-height: 40px; letter-spacing: -0.02em; white-space: nowrap; }
+/* 32 px whatever it holds (a MoneyFlow figure, "≈ $" or a word), the height of its loading line (.loadingLine). */
+.bankCard .bankTop .bankAmount { display: flex; height: 32px; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; font-size: 32px; font-weight: 700; line-height: 32px; letter-spacing: -0.02em; white-space: nowrap; }
 .bankCard .bankTop .bankSub { margin: 0; font-size: 13px; line-height: 18px; }
 .bankCard .bankButton { width: 100%; height: 42px; min-height: 42px; margin-top: 10px; }
 .usdcMark { display: block; width: 26px; height: 26px; flex: none; }
@@ -87,6 +88,11 @@
 .facts li:nth-child(1) svg { color: var(--sl-away); }
 .facts li:nth-child(2) svg { color: var(--sl-primary); }
 .facts li:nth-child(3) svg { color: var(--sl-success); }
+
+/* The news section's place while the running disasters are read (VaultNewsPending): the heading's 24 px line and each
+   card at the news card's own size (DisasterShowcase .newsCard: a 96 x 112 photo in its padding). */
+.newsPendingHead { display: block; width: 45%; height: 24px; border-radius: 8px; }
+.newsPendingCard > span { display: block; width: 96px; height: 112px; flex: none; border-radius: 14px; }
 
 /* "Happening now" and the Disasters tab (boards H1, H2): a short cover over the cause's own facts. */
 .now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
@@ -118,11 +124,13 @@
 .noneCard { display: grid; gap: 12px; padding: 20px; text-align: center; }
 .noneCard > p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 
-/* Progress tab (board H3): the section headings, one Money sent card (each disaster, then each test payout) and a
+/* Progress tab (board H3): the section headings, the Not sent yet card (each running disaster), the Money sent card
+   (each test payout) and a
    compact empty card for the aid groups' updates. */
 /* h2.: beats the screen's own `.screen h2` (20px, no margin), which loads first. */
 h2.sectionTitle { margin: 20px 2px 8px; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
 .sent > h2.sectionTitle { margin-top: 2px; }
+.sent + .sent > h2.sectionTitle { margin-top: 14px; }
 .sentList { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .sentList > li { padding: 10px 14px; }
 .sentList > li + li { border-top: 1px solid var(--sl-line); }

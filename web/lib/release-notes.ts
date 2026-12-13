@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 32,
+    date: "2026-12-13",
+    items: {
+      en: ["The Disaster Vault now opens still: nothing shifts or resizes while the balance and news load.", "Under Progress, disasters whose share has not gone out yet are listed under Not sent yet, and Money sent shows only money that was actually sent."],
+      tl: ["Hindi na gumagalaw ang Disaster Vault pagbukas: walang lumilipat o nagbabago ng laki habang naglo-load ang balanse at balita.", "Sa Progress, ang mga sakunang hindi pa naipapadala ang bahagi ay nasa Hindi pa naipapadala, at ang Naipadalang pera ay nagpapakita lang ng perang talagang naipadala."],
+      id: ["Disaster Vault kini terbuka dengan tenang: tidak ada yang bergeser atau berubah ukuran saat saldo dan berita dimuat.", "Di Progress, bencana yang bagiannya belum dikirim kini ada di Belum dikirim, dan Dana terkirim hanya menampilkan dana yang benar-benar sudah dikirim."],
+      vi: ["Disaster Vault giờ mở ra đứng yên: không gì xê dịch hay đổi kích thước khi số dư và tin tức đang tải.", "Trong Progress, các thiên tai chưa được gửi phần của mình nằm ở mục Chưa gửi, còn Tiền đã gửi chỉ hiện số tiền đã thực sự được gửi."],
+    },
+  },
+  {
     id: 31,
     date: "2026-12-13",
     items: {

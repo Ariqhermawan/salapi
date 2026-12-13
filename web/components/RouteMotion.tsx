@@ -22,19 +22,31 @@ export function replaceInPlace(url: string) {
  *  a row below the fold is not marked, and a list inside a list is left to its own rows (they rise, not it as a block). Anything drawn later (data that arrives) stays still. A box not laid out, or
  *  one with its own animation (a shimmer), is left alone; the mark goes once the rise ends, so a box hidden and shown
  *  again later does not rise a second time. */
-export function markEntering(root: HTMLElement) {
-  const rise = (box: HTMLElement, place: number) => {
-    if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return false;
-    box.style.setProperty("--rise", String(place));
-    box.setAttribute("data-rise", "");
-    const done = (event: AnimationEvent) => {
-      if (event.target !== box || event.animationName !== "sl-rise-in") return;
-      box.removeAttribute("data-rise");
-      box.removeEventListener("animationend", done);
-    };
-    box.addEventListener("animationend", done);
-    return true;
+function rise(box: HTMLElement, place: number) {
+  if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return false;
+  box.style.setProperty("--rise", String(place));
+  box.setAttribute("data-rise", "");
+  const done = (event: AnimationEvent) => {
+    if (event.target !== box || event.animationName !== "sl-rise-in") return;
+    box.removeAttribute("data-rise");
+    box.removeEventListener("animationend", done);
   };
+  box.addEventListener("animationend", done);
+  return true;
+}
+
+/** How long a card's rise lasts (globals.css sl-rise-in), in ms. */
+const RISE_MS = 300;
+
+/** A loading frame that gives way to its page while the screen still enters: the page's cards join the rise where the
+ *  frame's had got to (a negative delay, `elapsed` ms in) instead of popping in at the end. Owner, 13 Dec 2026, on the
+ *  Disaster Vault: "layarnya masi ada gerak dikit lalu sempurna". */
+export function joinEntering(root: HTMLElement, elapsed: number) {
+  if (elapsed >= RISE_MS) return;
+  for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise:not([data-rise])")) rise(box, -elapsed / 50);
+}
+
+export function markEntering(root: HTMLElement) {
   for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) rise(box, 0);
   for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger")) {
     let place = 0;
@@ -69,7 +81,13 @@ export default function RouteMotion({ children }: { children: ReactNode }) {
     const { key, enter } = motion.current;
     if (!enter || marked.current === key || !screen.current) return;
     marked.current = key;
-    markEntering(screen.current);
+    const root = screen.current;
+    markEntering(root);
+    // Before the next paint (a mutation's callback runs ahead of it), for as long as the rise lasts.
+    const start = performance.now();
+    const join = new MutationObserver(() => joinEntering(root, performance.now() - start));
+    join.observe(root, { childList: true, subtree: true });
+    setTimeout(() => join.disconnect(), RISE_MS);
   });
   // eslint-disable-next-line react-hooks/refs
   return <div key={motion.current.key} ref={screen} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;

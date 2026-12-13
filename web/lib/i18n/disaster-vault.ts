@@ -25,7 +25,8 @@ export const DISASTER_VAULT_COPY = {
   "Money sent": ["Naipadalang pera", "Dana terkirim", "Tiền đã gửi"],
   "Updates": ["Mga update", "Kabar terbaru", "Cập nhật"],
   "No disaster is running right now.": ["Wala pang disaster cause na tumatakbo ngayon.", "Saat ini belum ada galang dana bencana yang berjalan.", "Hiện chưa có mục đích cứu trợ thiên tai nào đang chạy."],
-  "Two aid groups get 20% of the vault for this disaster. The transfer proof shows here.": ["Sa sakunang ito, 20% ng vault ay sa dalawang aid group. Dito ang patunay ng transfer.", "Dua kelompok bantuan dapat 20% vault untuk bencana ini. Bukti transfer tampil di sini.", "Hai nhóm cứu trợ nhận 20% quỹ cho thiên tai này. Bằng chứng chuyển tiền hiển thị tại đây."],
+  "Not sent yet": ["Hindi pa naipapadala", "Belum dikirim", "Chưa gửi"],
+  "Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.": ["Sa sakunang ito, 20% ng vault ay sa dalawang aid group. Lalabas ang patunay sa Naipadalang pera.", "Dua kelompok bantuan dapat 20% vault untuk bencana ini. Buktinya akan tampil di Dana terkirim.", "Hai nhóm cứu trợ nhận 20% quỹ cho thiên tai này. Bằng chứng sẽ hiển thị ở mục Tiền đã gửi."],
   "Updates from aid groups": ["Mga update mula sa aid group", "Kabar dari kelompok bantuan", "Cập nhật từ các nhóm cứu trợ"],
   // Row H parity (13 Dec 2026): the boards' shorter pool rules, donor counts, Money sent rows and Activity's gifts.
   "1% of every cause donation lands here once it is paid out.": ["Dito napupunta ang 1% ng bawat donasyon sa cause kapag naibayad na ito.", "1% dari setiap donasi galang dana masuk ke sini begitu dananya dicairkan.", "1% mỗi khoản quyên góp cho mục đích sẽ vào đây khi khoản đó được giải ngân."],

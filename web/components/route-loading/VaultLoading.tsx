@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { useT } from "@/components/I18nProvider";
@@ -8,13 +9,15 @@ import { ScreenHeaderBar, vaultPartStyles as parts } from "@/components/VaultPar
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { VAULT_TABS, vaultTabFromParams } from "@/lib/vault-flow";
-import VaultPoolPending from "@/components/vault/VaultPoolPending";
+import VaultPoolPending, { VaultNewsPending, vaultNewsSlots } from "@/components/vault/VaultPoolPending";
+import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import screens from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
 import styles from "./RouteLoading.module.css";
 
 /** The Disaster Vault while the server picks the viewer's vault: its header (Back works), its four tabs and, on the
- *  Vault tab, the pool card as the page itself first draws it (VaultPoolPending), so the page lands without a jump.
+ *  Vault tab, the pool card and the news's place as the page itself first draws them (VaultPoolPending, VaultNewsPending),
+ *  fitted to one screen as the page is (useOnePageFit), so the page lands without a jump.
  *  `/vault/contribute` draws Contribute's header and amount card instead, and the earlier vault (`/vault/legacy-v4`)
  *  its own title. The other pages this boundary wraps (the D3 archive, a contribution's receipt) are other screens, so
  *  they get no frame here. */
@@ -25,6 +28,8 @@ export default function VaultLoading() {
   const view = vaultTabFromParams(useSearchParams());
   const tabLabels = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
   const goBack = useGoBack(pathname === "/vault/contribute" ? "/vault" : "/");
+  const panelRef = useRef<HTMLDivElement>(null);
+  useOnePageFit(panelRef, view === "vault");
   const status = <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>;
   if (pathname === "/vault/contribute") return <div className={parts.flow} data-testid="vault-loading">
     <ScreenHeaderBar title={copy("Contribute")} backLabel={copy("Back")} onBack={goBack} />
@@ -46,7 +51,11 @@ export default function VaultLoading() {
     <div className={`${vault.segmented} ${vault.fourTabs}`} aria-hidden="true">
       {VAULT_TABS.map(tab => <button key={tab} type="button" tabIndex={-1} aria-pressed={view === tab}>{tabLabels[tab]}</button>)}
     </div>
-    {view === "vault" ? <div className={`${screens.panel} ${screens.activityPanel}`}><VaultPoolPending copy={copy} /></div>
+    {/* ponytail: /vault is the USDC vault (v3 causes) for every viewer since the USDC default (7 Dec 2026). */}
+    {view === "vault" ? <div ref={panelRef}>
+      <div className={`${screens.panel} ${screens.activityPanel}`}><VaultPoolPending copy={copy} /></div>
+      {pathname === "/vault" ? <VaultNewsPending slots={vaultNewsSlots("v3")} /> : null}
+    </div>
       : <span className={`${styles.block} sl-skel`} style={{ height: 320 }} aria-hidden="true" />}
   </div>;
 }
