@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 23,
+    date: "2026-12-13",
+    items: {
+      en: ["An aid group's page in the Disaster Vault now fits on one screen with no scrolling, and its address opens Google Maps."],
+      tl: ["Kasya na sa isang screen ang page ng aid group sa Disaster Vault nang walang pag-scroll, at bumubukas sa Google Maps ang address nito."],
+      id: ["Halaman lembaga bantuan di Disaster Vault kini muat satu layar tanpa digulir, dan alamatnya membuka Google Maps."],
+      vi: ["Trang nhóm cứu trợ trong Disaster Vault giờ vừa một màn hình, không cần cuộn, và địa chỉ của nhóm mở Google Maps."],
+    },
+  },
+  {
     id: 22,
     date: "2026-12-13",
     items: {

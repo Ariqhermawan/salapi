@@ -27,6 +27,8 @@ const ROUTES: Route[] = [
   { path: "/notifications" },
   { path: "/signin?next=%2Fcreate" },
   { path: "/donate/v2-90001" },
+  // An aid group (row I), the one with the longest text: its map tile gives way first.
+  { path: "/vault/aid-groups/dompet-dhuafa" },
 ];
 const LOCALES: Locale[] = ["en", "tl"];
 // An iPhone 15, a Pixel 7, a common 360 px Android phone, and Android Chrome with its bars on a 360x640 phone.

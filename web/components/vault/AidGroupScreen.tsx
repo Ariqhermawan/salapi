@@ -13,7 +13,8 @@ import styles from "./AidGroupScreen.module.css";
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 /** Board I6 (owner, 13 Dec 2026): a real aid group shown with an illustrated disaster, from its own website's facts.
- *  It is not a Salapi partner and has got nothing from Salapi; the page says so twice. */
+ *  It is not a Salapi partner and has got nothing from Salapi; the page says so twice. It is one page (owner, 13 Dec
+ *  2026; data-one-page, app/globals.css): the map tile gives way first on a short phone, so the address is the link. */
 export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
@@ -22,7 +23,8 @@ export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
   const language = showcaseLocale(locale);
   const shownFor = aidGroupShowcase(slug);
   const disaster = shownFor ? shownFor.showcase.text[language] : null;
-  return <main className={cause.screen}>
+  const maps = googleMapsUrl(group.mapsQuery);
+  return <main className={styles.screen} data-one-page="">
     <ScreenHeaderBar title={copy("Aid group")} backLabel={copy("Back")} onBack={back} />
     <section className={styles.head}>
       <AidGroupLogo slug={slug} size={64} />
@@ -40,13 +42,18 @@ export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
           <a href={group.website} target="_blank" rel="noopener noreferrer">{host(group.website)}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>
         {group.work ? <li><RiNewspaperLine size={18} aria-hidden="true" /><span><small>{copy("Their work on this disaster")}</small>
           <a href={group.work.url} target="_blank" rel="noopener noreferrer">{group.work.headline} · {group.work.date}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li> : null}
-        <li><RiMapPin2Line size={18} aria-hidden="true" /><span><small>{copy("Address")}</small><b>{group.address ?? group.city}</b></span></li>
+        <li><RiMapPin2Line size={18} aria-hidden="true" /><span><small>{copy("Address")}</small>
+          <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`${group.address ?? group.city} · ${copy("Open in Google Maps")}`}>
+            {group.address ?? group.city}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>
       </ul>
-      <a className={styles.map} href={googleMapsUrl(group.mapsQuery)} target="_blank" rel="noopener noreferrer">
-        <RiMapPin2Line size={30} aria-hidden="true" />
-        <span>{copy("Open in Google Maps")}<RiArrowRightUpLine size={14} aria-hidden="true" /></span>
-      </a>
     </section>
+    {/* The address is the link for a screen reader and the keyboard; this tile repeats it for a tap while there is room. */}
+    <a className={styles.map} href={maps} target="_blank" rel="noopener noreferrer" data-give="" aria-hidden="true" tabIndex={-1}>
+      <span className={styles.mapTile}>
+        <RiMapPin2Line size={30} />
+        <span>{copy("Open in Google Maps")}<RiArrowRightUpLine size={14} /></span>
+      </span>
+    </a>
     <section className={`${cause.card} ${styles.got}`}>
       <span><small>{copy("Got from Salapi")}</small><strong>{copy("Nothing: example only")}</strong></span>
       <small>Testnet</small>
