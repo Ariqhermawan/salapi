@@ -18,7 +18,7 @@ import type { YouPhrase } from "@/lib/i18n/you-profile";
 import type { OrganizerActivityItem } from "@/lib/organizer-activity";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
-import { newsTime, supportedCauses, type YouCause, type YouTabsResult } from "@/lib/you-causes";
+import { newsTime, supportedCauses, YOU_TAB_CAUSES, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import type { YouGift } from "@/lib/you-profile";
 import profileStyles from "./YouProfile.module.css";
 import styles from "./YouTabs.module.css";
@@ -175,7 +175,9 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
       {loading ? <Skeleton /> : !read || !supported ? failedNote("These causes couldn't be loaded right now.")
         : !supported.length ? failedNote("No causes yet. Causes you give to show here.")
           : <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />}
-      {read && supported && supported.length > rows.length && rows.length ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: rows.length })}</p> : null}
+      {read && supported && supported.length > YOU_TAB_CAUSES ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: YOU_TAB_CAUSES })}</p> : null}
+      {read && supported && Math.min(supported.length, YOU_TAB_CAUSES) > rows.length
+        ? <p className={styles.note}>{c("{count} earlier causes can't be shown here.", { count: Math.min(supported.length, YOU_TAB_CAUSES) - rows.length })}</p> : null}
     </>;
   } else {
     const rows = (saved ?? []).flatMap(route => {

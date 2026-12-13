@@ -138,3 +138,10 @@ test("a cause goes on the profile only when the signed-in owner gave to it, and 
   assert.match(page, /<PublicSupports handle=\{handle\} supports=\{preview \? \[\] : organizer\?\.supports\}/);
   assert.match(page, /asPublic && !\(follow\?\.ok && follow\.viewer !== "self"\)/);
 });
+
+test("Supported says 'most recent' only at the cap, and counts causes it could not read apart (legacy v2 rows)", () => {
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /supported\.length > YOU_TAB_CAUSES \? <p className=\{styles\.note\}>\{c\("Showing your \{count\} most recent\.", \{ count: YOU_TAB_CAUSES \}\)/);
+  assert.match(tabs, /c\("\{count\} earlier causes can't be shown here\."/);
+  assert.doesNotMatch(tabs, /most recent\.", \{ count: rows\.length \}/);
+});

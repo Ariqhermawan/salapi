@@ -67,6 +67,7 @@ export const YOU_COPY = {
   "These causes couldn't be loaded right now.": ["Hindi ma-load ang mga cause na ito ngayon.", "Galang dana ini belum bisa dimuat sekarang.", "Không tải được các mục này lúc này."],
   "No causes yet. Causes you give to show here.": ["Wala pang cause. Dito lalabas ang mga cause na binigyan mo.", "Belum ada. Galang dana yang kamu dukung muncul di sini.", "Chưa có mục nào. Các mục bạn ủng hộ sẽ hiện ở đây."],
   "Showing your {count} most recent.": ["Ipinapakita ang {count} pinakabago mo.", "Menampilkan {count} terbarumu.", "Đang hiện {count} mục gần nhất."],
+  "{count} earlier causes can't be shown here.": ["{count} naunang cause ang hindi maipakita rito.", "{count} galang dana sebelumnya tidak bisa ditampilkan di sini.", "{count} mục trước đây không hiển thị được ở đây."],
   "Saved causes": ["Mga naka-save na cause", "Galang dana tersimpan", "Các mục đã lưu"],
   "Nothing saved yet. Tap the bookmark on a cause to keep it here.": ["Wala pang naka-save. I-tap ang bookmark sa isang cause para itago ito rito.", "Belum ada yang disimpan. Ketuk ikon simpan di galang dana untuk menyimpannya di sini.", "Chưa lưu mục nào. Nhấn dấu trang trên một mục để giữ ở đây."],
   "See all saved": ["Tingnan lahat ng naka-save", "Lihat semua yang disimpan", "Xem tất cả mục đã lưu"],
