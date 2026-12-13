@@ -15,13 +15,18 @@
 .details li a { display: inline-flex; align-items: flex-start; gap: 4px; color: var(--sl-primary); text-decoration: none; }
 .details li a > svg { flex: none; margin-top: 3px; }
 /* The map tile (data-give) takes only the room left, up to its 104 px and the 12 px above it, which it draws inside
-   itself so a tile that has given way leaves no gap; a shorter tile keeps its pin clear of the button, and under 56 px
-   it is not drawn at all. */
+   itself so a tile that has given way leaves no gap; under 64 px it is not drawn at all. It is the office's own
+   OpenStreetMap snapshot (public/aid-groups/maps), the office 30% across and half way down: the image keeps that point
+   at the tile's 30% / 50% at any size, so the pin stays on it and clear of the button. Dark mutes the light map. */
 .map { position: relative; display: block; max-height: 116px; overflow: hidden; container-type: size; text-decoration: none; }
-.mapTile { position: absolute; inset: 12px 0 0; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(90deg, var(--sl-line) 1px, transparent 1px) 0 0 / 26px 26px, linear-gradient(var(--sl-line) 1px, transparent 1px) 0 0 / 26px 26px, var(--sl-fill); color: #ff5b4f; }
-.mapTile > span { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 13px; font-weight: 600; }
-@container (max-height: 104px) { .mapTile { justify-items: start; padding-left: 24px; } }
-@container (max-height: 56px) { .mapTile { display: none; } }
+.mapTile { position: absolute; inset: 12px 0 0; overflow: hidden; border-radius: 14px; background: var(--sl-fill); }
+.mapTile > img { width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
+:global([data-theme="dark"]) .mapTile > img { filter: invert(0.92) hue-rotate(180deg) brightness(0.95) contrast(0.85); }
+:global([data-theme="dark"]) .credit { background: rgb(0 0 0 / 0.6); color: #ddd; }
+.pin { position: absolute; top: 50%; left: 30%; color: #ff5b4f; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.4)); transform: translate(-50%, -100%); }
+.credit { position: absolute; top: 0; right: 0; padding: 1px 6px; border-bottom-left-radius: 8px; background: rgb(255 255 255 / 0.78); color: #333; font-size: 10px; line-height: 14px; }
+.go { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 13px; font-weight: 600; }
+@container (max-height: 64px) { .mapTile { display: none; } }
 .details a:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 .got { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; }
 .got > span { display: flex; flex-direction: column; }

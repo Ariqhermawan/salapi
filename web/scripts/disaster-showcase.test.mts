@@ -68,6 +68,8 @@ test("every file, news link and aid group an illustration names is real and comp
   }
   for (const group of Object.values(AID_GROUPS)) {
     assert.ok(existsSync(new URL(`../public${group.logo}`, import.meta.url)), group.logo);
+    // The aid group page's map tile is the office's own snapshot (public/aid-groups/maps/README.md).
+    assert.ok(existsSync(new URL(`../public/aid-groups/maps/${group.slug}.webp`, import.meta.url)), `${group.slug} map`);
     assert.equal(new URL(group.website).protocol, "https:");
     assert.equal(aidGroup(group.slug), group);
     assert.ok(aidGroupShowcase(group.slug), group.slug);
