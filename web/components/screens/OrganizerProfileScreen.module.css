@@ -172,3 +172,7 @@
 /* The avatar's place while the profile loads (the route's loading frame and the page alike), and its slot once drawn. */
 .avatarPending { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
 .avatarSlot { display: block; flex: none; line-height: 0; }
+
+/* A shimmer that stands for one line of text holds exactly that line (its own line-height), so the page does not move
+   when the place or a figure arrives (owner, 13 Dec 2026). */
+.pendingLine { height: 1lh; display: flex; align-items: center; }
