@@ -537,8 +537,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <dd className={arrive}>{hasData ? total : loading ? <SkeletonLine width={120} height={32} center /> : "—"}</dd>
           <small>{preview ? c("Across the example causes shown") : c("Across every cause on this page")}</small>
         </div>
-        <div><dd className={arrive}>{hasData ? <MoneyFlow value={String(completed.length)} /> : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
-        <div><dd className={arrive}>{hasData ? <MoneyFlow value={String(proofs)} /> : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
+        <div><dd className={arrive}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
+        <div><dd className={arrive}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
         <div><dd className={arrive}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
@@ -560,7 +560,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           const Icon = key === "activity" || key === "trust" ? TAB_ICON[key] : null;
           return <button key={key} type="button" role="tab" id={`${tabsId}-${index}`} aria-label={count ? `${c(label)} · ${count}` : undefined}
             aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}>
-            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? <MoneyFlow value={String(count ?? 0)} /> : "–"}</span>
+            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? count ?? 0 : "–"}</span>
             <span className={styles.tabLabel}>{c(label)}</span>
           </button>;
         })}
