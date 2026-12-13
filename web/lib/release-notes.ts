@@ -11,10 +11,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 33,
     date: "2026-12-13",
     items: {
-      en: ["Each disaster in the Disaster Vault news now has a Donate straight to this disaster link that opens its donation step."],
-      tl: ["Bawat sakuna sa balita ng Disaster Vault ay may Direktang mag-donate dito na ngayon, na nagbubukas ng hakbang ng donasyon nito."],
-      id: ["Setiap bencana di berita Disaster Vault kini punya tautan Donasi langsung ke bencana ini yang membuka langkah donasinya."],
-      vi: ["Mỗi thiên tai trong tin tức của Disaster Vault giờ có liên kết Góp thẳng cho thiên tai này, mở bước quyên góp của thiên tai đó."],
+      en: ["Each disaster in the Disaster Vault news now has a Donate straight to this disaster link that opens that disaster's page."],
+      tl: ["Bawat sakuna sa balita ng Disaster Vault ay may Direktang mag-donate dito na ngayon, na nagbubukas ng page ng sakunang iyon."],
+      id: ["Setiap bencana di berita Disaster Vault kini punya tautan Donasi langsung ke bencana ini yang membuka halaman bencana tersebut."],
+      vi: ["Mỗi thiên tai trong tin tức của Disaster Vault giờ có liên kết Góp thẳng cho thiên tai này, mở trang của thiên tai đó."],
     },
   },
   {
