@@ -38,6 +38,12 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-route[data-enter] [data-rise]{animation:sl-rise-in 300ms cubic-bezier(.32,.72,0,1) backwards;animation-delay:calc(var(--rise,0) * 50ms)}
 .sl-route[data-enter] [data-rise]:has([aria-modal="true"]){animation:none}
 @keyframes sl-rise-in{from{opacity:0;translate:0 8px}}
+/* Owner, 13 Dec 2026 ("dari home terus klik disaster vault ... ga smooth", react-bits): what a read brings in where
+   its placeholder stood comes into focus in place, as react-bits FadeContent with blur does (opacity and blur only,
+   nothing moves). Used where a screen opened before its data was there; a kept copy drawn at once stays still. */
+.sl-arrive{animation:sl-arrive 450ms cubic-bezier(.33,1,.68,1) backwards}
+@keyframes sl-arrive{from{opacity:0;filter:blur(8px)}}
+@media (prefers-reduced-motion:reduce){.sl-arrive{animation:none}}
 
 /* ── Invisible Rails — design tokens ─────────────────────────────── */
 @theme {

@@ -8,9 +8,9 @@ const VAULT_NOTES = [45, 50, 42, 52, 47, 40, 49, 44, 53, 46, 41, 51, 43, 48, 52,
  * coins catch the light; an empty one floats with a glass shimmer. Motion is CSS only and stops under reduced motion
  * (VaultsRevamp.module.css). The Vault tab and a contribution's receipt (board J1, owner pick 13 Dec 2026) draw this one.
  */
-export default function VaultPiggyScene({ funded }: { funded: boolean }) {
+export default function VaultPiggyScene({ funded, className = "" }: { funded: boolean; className?: string }) {
   const poster = funded ? "/illustrations/disaster-vault-funded.webp" : "/illustrations/disaster-vault-empty.webp";
-  return <div className={styles.vaultScene} aria-hidden="true">
+  return <div className={styles.vaultScene + className} aria-hidden="true">
     <svg width="0" height="0" className={styles.vaultOptics} aria-hidden="true">
       <filter id="disaster-vault-rim" colorInterpolationFilters="sRGB">
         <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 3 0 0" result="cool" />

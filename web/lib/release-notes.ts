@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 30,
+    date: "2026-12-13",
+    items: {
+      en: ["Opening the Disaster Vault from Home is smoother: the page keeps its shape while it loads, and the piggy bank, balance and news fade in."],
+      tl: ["Mas maayos na ang pagbukas ng Disaster Vault mula sa Home: hindi nagbabago ang hugis ng page habang naglo-load, at dahan-dahang lumilitaw ang alkansya, balanse at balita."],
+      id: ["Membuka Disaster Vault dari Home kini lebih mulus: bentuk halamannya tetap saat dimuat, lalu celengan, saldo, dan berita muncul perlahan."],
+      vi: ["Mở Disaster Vault từ Home giờ mượt hơn: trang giữ nguyên bố cục khi đang tải, rồi heo đất, số dư và tin tức hiện dần lên."],
+    },
+  },
+  {
     id: 29,
     date: "2026-12-13",
     items: {

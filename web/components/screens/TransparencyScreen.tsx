@@ -696,16 +696,17 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
           <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} live={liveAt} />
-          {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. A running disaster without one
+          {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. It is read after the screen
+              opens, so it comes into focus in place (.sl-arrive). A running disaster without one
               keeps the Disasters tab. ponytail: only illustrated ones here while any runs; list the rest here if both ever run. */}
-          {inTheNews.length ? <section className={vault.now} aria-labelledby="disaster-now-title">
+          {inTheNews.length ? <section className={`${vault.now} sl-arrive`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
               <IllustrationChip copy={copy} className={show.headChip} /></h2>
             {inTheNews.map(({ disaster, showcase, number }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase} number={number}
               href={causeHref(disaster)} copy={copy} locale={locale} />)}
           </section>
           /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
-          : featured ? <section className={vault.now} aria-labelledby="disaster-now-title">
+          : featured ? <section className={`${vault.now} sl-arrive`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(disasters.length))}</h2>
             {card(featured)}
           </section> : null}

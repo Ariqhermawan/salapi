@@ -43,7 +43,9 @@
 .poolCaption { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .poolStack { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
 .poolStack > :is(a, button) { margin-top: 0 !important; }
-.loadingLine { display: block; width: 140px; height: 32px; margin: 4px auto 0; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
+/* The figure's place while the pool is read: 40 px tall like the balance line it becomes (.bankAmount), so Contribute
+   does not move when the figure arrives. */
+.loadingLine { display: block; width: 140px; height: 32px; margin: 4px auto; border-radius: 8px; background: linear-gradient(90deg, var(--sl-skel) 25%, var(--sl-skel-shine) 50%, var(--sl-skel) 75%); background-size: 200% 100%; animation: sl-shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .loadingLine { animation: none; } }
 
 /* A list row's market estimate under its XLM figure ("≈ $0.24"), only when a fresh quote exists. */

@@ -81,6 +81,8 @@ function modules(options: Options, extra: Record<string, unknown>) {
     // The vault's piggy bank draws nothing to test here; the balance panel is its words (its waves are WebGL), and
     // the balance's figure is its plain text.
     "@/components/vault/VaultPiggyScene": { default: () => null },
+    // The pool card waiting for its read, and the vault's rules under it: words this test does not read.
+    "@/components/vault/VaultPoolPending": { default: () => null, VaultFacts: () => null },
     "@/components/vault/VaultBalance": { default: ({ figure, chip, sentence }: { figure: React.ReactNode; chip: string; sentence: string }) =>
       React.createElement("div", null, React.createElement("span", null, figure), React.createElement("span", null, chip), React.createElement("span", null, sentence)) },
     "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
