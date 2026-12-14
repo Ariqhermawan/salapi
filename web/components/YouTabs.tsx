@@ -18,7 +18,7 @@ import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
 import type { OrganizerActivityItem } from "@/lib/organizer-activity";
-import { formatUsdcList } from "@/lib/usdc-money";
+import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { newsTime, supportedCauses, YOU_TAB_CAUSES, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import type { YouGift } from "@/lib/you-profile";
@@ -85,7 +85,7 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
 
 /** Cause rows that open the cause; also the public profile's "Causes @x supports" (board Y6v2). `end`: a control
  *  beside the row (the Supported switch), drawn outside the link. */
-export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: YouCause; sub: string; end?: ReactNode }>; openLabel: string; locale: Locale }) {
+export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: YouCause; sub: ReactNode; end?: ReactNode }>; openLabel: string; locale: Locale }) {
   return <ul className={styles.rows}>
     {rows.map(({ cause, sub, end }) => <li key={cause.route} className={end ? styles.withEnd : undefined}>
       <Link className={styles.row} href={causeHref(cause.route)} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${openLabel}`}>
@@ -180,7 +180,9 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
       if (!cause) return [];
       const on = shown?.includes(row.route) ?? false;
       const title = seedCauseTitle({ routeId: cause.route }, cause.title, locale);
-      return [{ cause, sub: `${monthOf(row.firstAt, locale)} · ${c(on ? "On profile" : "Only you")}`,
+      // What the account gave to it (owner only); the public profile row never carries an amount.
+      const given = row.asset === "USDC" ? formatUsdcList(row.units) : formatXlmList(row.units);
+      return [{ cause, sub: <><b className={styles.given}>{given}</b> · {monthOf(row.firstAt, locale)} · {c(on ? "On profile" : "Only you")}</>,
         end: <button type="button" className={profileStyles.switch} role="switch" aria-checked={on} aria-label={c("Show {title} on your profile", { title })}
           aria-busy={savingRoute === row.route || undefined} disabled={!ownerId || !shown || Boolean(savingRoute)}
           onClick={event => void switchShown([row.route], !on, row.route, event.currentTarget)} /> }];

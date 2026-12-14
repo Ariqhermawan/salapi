@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
-import { causeDone, newsTime, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
+import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
 
 const USDC = "CUSDC", XLM = "CXLM";
 const routeOf = (contract: string) => contract === USDC ? { asset: "USDC" as const, key: "v3" as const }
@@ -79,9 +79,20 @@ test("public giving is off unless the owner turned it on, and the switch asks be
 });
 
 test("Supported: one row per cause, newest gift first, dated by its first gift", () => {
-  const gift = (route: string, at: string) => ({ route, asset: "USDC" as const, units: "10000000", at });
+  const gift = (route: string, at: string, units = "10000000", asset: "USDC" | "XLM" = "USDC") => ({ route, asset, units, at });
   assert.deepEqual(supportedCauses([gift("v3-1", "2026-09-01T00:00:00.000Z"), gift("v3-2", "2026-10-01T00:00:00.000Z"),
-    gift("v3-1", "2026-12-01T00:00:00.000Z")]), [{ route: "v3-1", firstAt: "2026-09-01T00:00:00.000Z" }, { route: "v3-2", firstAt: "2026-10-01T00:00:00.000Z" }]);
+    gift("v3-1", "2026-12-01T00:00:00.000Z", "25000000"), gift("v2-9", "2026-08-01T00:00:00.000Z", "50000000", "XLM")]), [
+    { route: "v3-1", firstAt: "2026-09-01T00:00:00.000Z", asset: "USDC", units: "35000000" },
+    { route: "v3-2", firstAt: "2026-10-01T00:00:00.000Z", asset: "USDC", units: "10000000" },
+    { route: "v2-9", firstAt: "2026-08-01T00:00:00.000Z", asset: "XLM", units: "50000000" }]);
+});
+
+test("Supported rows show the owner what they gave to each cause; the public profile still names cause and month only", () => {
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /const given = row\.asset === "USDC" \? formatUsdcList\(row\.units\) : formatXlmList\(row\.units\);/);
+  assert.match(tabs, /sub: <><b className=\{styles\.given\}>\{given\}<\/b> · \{monthOf\(row\.firstAt, locale\)\}/);
+  assert.deepEqual(publicSupports([{ route: "v3-1", asset: "USDC", units: "990000000", at: "2026-12-01T00:00:00.000Z" }], ["v3-1"]),
+    [{ route: "v3-1", month: "2026-12" }], "no amount ever reaches the public profile");
 });
 
 test("the tabs read only checked routes, at most 12 of each list", () => {
