@@ -255,6 +255,18 @@ test("optional title reads are parallel, unique, unsigned and bind campaign IDs;
   }
 });
 
+test("every campaign on an Activity page gets its title, not only the newest eight, six reads at a time", async () => {
+  const h = harness();
+  const items = Array.from({ length: 12 }, (_, i) => {
+    const fixture = receipt(configured.campaign, "donate", [sc(BigInt(i + 1), "u64"), addr(), sc(100000000n, "i128")]);
+    return h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0];
+  });
+  const titled = await h.readActivityContextTitles(items, wallet);
+  assert.equal(h.calls.length, 12, "one read per campaign");
+  assert.ok(h.maxActive <= 6, `at most six at once, saw ${h.maxActive}`);
+  assert.deepEqual(titled.map(item => item.context?.title), Array(12).fill("Dialysis - 12 sessions"), "the ninth and later rows are named too");
+});
+
 test("recurring campaign title reads use the numeric Soroban ID and retain the route namespace", async () => {
   const h = harness();
   const fixture = receipt(configured.recurringCampaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
