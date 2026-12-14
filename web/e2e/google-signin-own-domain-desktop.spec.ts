@@ -68,6 +68,7 @@ test("desktop Chrome: a closed sheet is offered once more, a second close sends 
 
   // The third tap opens Google's page (Option B) in the same tap.
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible(); // Edge reports the popup before its URL.
   expectGoogleRequest(popup.url(), origin);
   await expect(page.getByRole("status").filter({ hasText: SHEET_PAGE })).toHaveCount(0);
   const closed = popup.waitForEvent("close");
@@ -99,8 +100,8 @@ test("a browser that passes as Chrome but refuses the sheet at once: the first t
   await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
   await page.goto("/signin");
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
-  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
   await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
   await expect(page.getByRole("status").filter({ hasText: /account list closed/ })).toHaveCount(0);
   expect(sheet.calls).toHaveLength(1);
   expect(sheet.reported).toEqual(["Google sign-in sheet failed: sheet:NetworkError"]);
@@ -113,6 +114,7 @@ test("a Chromium browser that is not Google Chrome (Edge, the Claude desktop pan
   await expect(ownButton(page)).toBeEnabled();
   await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toHaveCount(0);
   const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
   expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
 });
 
