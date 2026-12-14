@@ -53,6 +53,8 @@ export type CauseReportAlert = {
   reportId: string;
   causeId: string;
   subjectType: string;
+  /** The reported wallet; a Disaster Vault NGO report (cause id "vault") names it, as it has no cause. */
+  subjectId?: string;
   reason: string;
   details: string;
   username: string | null;
@@ -65,7 +67,8 @@ export function causeReportAlert(input: CauseReportAlert): string {
     "<b>🚩 LAPORAN CAUSE BARU</b>",
     "",
     `Dari: ${who(input.username)}`,
-    `Cause: ${escapeTelegram(input.causeId)} · ${escapeTelegram(input.subjectType)}`,
+    input.causeId === "vault" && input.subjectId ? `NGO Disaster Vault: ${escapeTelegram(input.subjectId)}`
+      : `Cause: ${escapeTelegram(input.causeId)} · ${escapeTelegram(input.subjectType)}`,
     `Alasan: ${escapeTelegram(input.reason)}`,
     `Foto bukti: ${input.photos}`,
     "",

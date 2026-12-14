@@ -15,6 +15,8 @@ const REASON_LABEL: Record<string, string> = {
   fraud: "Fraud", scam: "Scam", misleading_story: "Misleading story",
   money_not_used: "Money not used as promised", other: "Something else",
 };
+/** A Disaster Vault NGO report (cause id "vault") is about a partner wallet, not a cause. */
+const scopeName = (causeId: string) => causeId === "vault" ? "Disaster Vault NGO" : `Cause ${causeId}`;
 const DATE = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
@@ -61,7 +63,7 @@ function renderQueue(input: {
           <thead><tr><th>Submitted</th><th>Cause</th><th>Reason</th><th>Status</th><th>Evidence</th><th></th></tr></thead>
           <tbody>${rows.map(report => html`<tr>
             <td data-label="Submitted">${when(report.submittedAt)}</td>
-            <td data-label="Cause"><strong>${report.causeId}</strong><small>${report.subjectType} · ${report.subjectId}</small></td>
+            <td data-label="Cause"><strong>${scopeName(report.causeId)}</strong><small>${report.subjectType} · ${report.subjectId}</small></td>
             <td data-label="Reason">${REASON_LABEL[report.reason] ?? report.reason}</td>
             <td data-label="Status"><span class="pill report-status ${report.status}">${STATUS_LABEL[report.status]}</span></td>
             <td data-label="Evidence">${report.evidenceCount}</td>
@@ -83,7 +85,7 @@ function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: read
       <p>${STATUS_LABEL[report.status]} · submitted ${when(report.submittedAt)}</p></div></header>
     ${notice}
     <section class="panel report-detail" aria-labelledby="report-detail-title">
-      <div class="panel-title"><div><span class="eyebrow">${report.subjectType.toUpperCase()}</span><h2 id="report-detail-title">Cause ${report.causeId}</h2></div>
+      <div class="panel-title"><div><span class="eyebrow">${report.subjectType.toUpperCase()}</span><h2 id="report-detail-title">${scopeName(report.causeId)}</h2></div>
         <span class="pill report-status ${report.status}">${STATUS_LABEL[report.status]}</span></div>
       <dl class="report-facts"><div><dt>Reported entity</dt><dd>${report.subjectId}</dd></div>
         <div><dt>Reason</dt><dd>${REASON_LABEL[report.reason] ?? report.reason}</dd></div>

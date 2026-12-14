@@ -7,7 +7,7 @@ import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine,
 import { useT } from "@/components/I18nProvider";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { inboxTime, receiptCopy } from "@/lib/i18n/activity-receipts";
-import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, type CauseReportStatus } from "@/lib/cause-reports";
+import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, isVaultNgoReport, VAULT_REPORT_SCOPE, type CauseReportStatus } from "@/lib/cause-reports";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { activityAmountText, activityValueAtTime, approximateFigure, isWalletActivityCursor, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, walletActivityDetailHref, type WalletActivityContext, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { ARISAN_GATHERING_UUID, arisanGatheringScope, arisanRoomHref, type ArisanGatheringInboxResult, type ArisanGatheringNotification } from "@/lib/arisan-gatherings";
@@ -22,10 +22,10 @@ import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
-  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", recorded: "Recorded on Stellar" },
-  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Lagi cek notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu sudah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu sudah selesai ditangani", no_action: "Laporanmu ditutup tanpa tindakan" }, cause: "Galang dana #{id}", recorded: "Tercatat di Stellar" },
-  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", recorded: "Naka-record sa Stellar" },
-  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", recorded: "Đã ghi trên Stellar" },
+  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", ngo: "NGO {id}", recorded: "Recorded on Stellar" },
+  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Lagi cek notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu sudah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu sudah selesai ditangani", no_action: "Laporanmu ditutup tanpa tindakan" }, cause: "Galang dana #{id}", ngo: "LSM {id}", recorded: "Tercatat di Stellar" },
+  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", ngo: "NGO {id}", recorded: "Naka-record sa Stellar" },
+  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", ngo: "NGO {id}", recorded: "Đã ghi trên Stellar" },
 } as const;
 /** The screen's words, also drawn by its route loading frame (components/route-loading/NotificationsLoading.tsx). */
 export { labels as notificationLabels };
@@ -63,7 +63,8 @@ function validTimestamp(value: unknown): value is string {
 
 function validReport(value: unknown): value is Report {
   if (!isRecord(value)) return false;
-  return isReportUuid(value.id) && isCauseReportId(value.causeId) && isReportEntityType(value.subjectType)
+  return isReportUuid(value.id) && (isCauseReportId(value.causeId) || isVaultNgoReport(value.causeId, value.subjectType, value.subjectId))
+    && isReportEntityType(value.subjectType)
     && typeof value.subjectId === "string" && value.subjectId.length > 0 && value.subjectId.length <= 128
     && typeof value.reason === "string" && REPORT_REASONS.includes(value.reason)
     && isCauseReportStatus(value.status) && validTimestamp(value.submittedAt) && validTimestamp(value.statusUpdatedAt)
@@ -178,8 +179,10 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
     id: `report:${report.id}`,
     createdAt: report.statusUpdatedAt,
     title: text.report[report.status],
-    subtitle: text.cause.replace("{id}", report.causeId),
-    href: `/cause/${report.causeId}`,
+    // A Disaster Vault NGO report has no cause: it names the wallet and opens its NGO page.
+    ...report.causeId === VAULT_REPORT_SCOPE
+      ? { subtitle: text.ngo.replace("{id}", `${report.subjectId.slice(0, 6)}…${report.subjectId.slice(-4)}`), href: `/ngo/${report.subjectId}` }
+      : { subtitle: text.cause.replace("{id}", report.causeId), href: `/cause/${report.causeId}` },
     kind: "report",
   });
   for (const notification of arisan?.notifications ?? []) {

@@ -381,7 +381,7 @@ test("the vault is live and switches without a server wait (owner, 13 Dec 2026)"
   assert.match(exit, /if \(exit\.viewQuery\) window\.history\.replaceState\(null, "", dest\); else router\.replace\(dest\);/);
 });
 
-test("Report this NGO sends the NGO it is about; Send feedback keeps only a checked about", async () => {
+test("Send feedback keeps only a checked about", async () => {
   const { feedbackAbout } = await import("../lib/feedback-about.ts");
   const { StrKey } = await import("@stellar/stellar-sdk");
   const g = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
@@ -390,11 +390,63 @@ test("Report this NGO sends the NGO it is about; Send feedback keeps only a chec
   for (const bad of [undefined, "", "ngo:", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
     assert.equal(feedbackAbout(bad as string | string[] | undefined), undefined, String(bad));
   const ngo = readFileSync(new URL("../components/screens/DisasterRecipientScreen.tsx", import.meta.url), "utf8");
-  assert.match(ngo, /router\.push\(`\/you\/feedback\?\$\{new URLSearchParams\(\{ about: address \? `ngo:\$\{address\}` : "ngo" \}\)\}`\)/);
+  // The live flag opens the NGO ReportSheet (below); the Testnet example profile still sends feedback.
+  assert.match(ngo, /router\.push\("\/you\/feedback\?about=ngo"\)/);
   const page = readFileSync(new URL("../app/you/feedback/page.tsx", import.meta.url), "utf8");
   assert.match(page, /about=\{feedbackAbout\(about\)\}/);
   const sheet = readFileSync(new URL("../components/screens/YouFeedbackScreen.tsx", import.meta.url), "utf8");
   assert.match(sheet, /\[p\.techScreen, ngo \? `\/ngo\/\$\{ngo\}` : "\/you\/feedback"\]/);
   assert.match(sheet, /About: NGO/);
   assert.match(sheet, /aboutLine \? \[\.\.\.facts, aboutLine\] : facts/);
+});
+
+test("Report this NGO opens the source ReportSheet and saves against the NGO wallet, with no cause", async () => {
+  const { isReportScopeId, isVaultNgoReport, validCauseReportEvidencePath, purgeCauseReportCandidates, VAULT_REPORT_SCOPE } = await import("../lib/cause-reports.ts");
+  const { causeReportAlert } = await import("../lib/ops-messages.ts");
+  const { StrKey } = await import("@stellar/stellar-sdk");
+  const g = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
+  const reporter = "00000000-0000-4000-8000-000000000001";
+  const photo = "00000000-0000-4000-8000-000000000002.jpg";
+  assert.equal(VAULT_REPORT_SCOPE, "vault");
+  assert.equal(isReportScopeId("vault"), true);
+  assert.equal(isReportScopeId("v3-4"), true);
+  for (const bad of ["Vault", "vault-1", "ngo", ""]) assert.equal(isReportScopeId(bad), false, bad);
+  assert.equal(isVaultNgoReport("vault", "ngo", g), true);
+  assert.equal(isVaultNgoReport("vault", "organizer", g), false);
+  assert.equal(isVaultNgoReport("vault", "ngo", g.toLowerCase()), false);
+  assert.equal(isVaultNgoReport("7", "ngo", g), false);
+  assert.equal(validCauseReportEvidencePath(`${reporter}/vault/${photo}`, reporter, "vault"), true);
+  assert.equal(validCauseReportEvidencePath(`${reporter}/vault/${photo}`, reporter, "7"), false);
+  // The 90-day evidence retention purges an NGO report as it does a cause report.
+  const removed: string[][] = [];
+  const due = await purgeCauseReportCandidates([{ id: "00000000-0000-4000-8000-000000000003", reporter_id: reporter, cause_id: "vault",
+    status: "resolved", evidence_paths: [`${reporter}/vault/${photo}`], evidence_purge_after: "2026-01-01T00:00:00.000Z" }], new Date("2026-12-14T00:00:00Z"),
+  async paths => { removed.push(paths); return true; }, async () => true);
+  assert.deepEqual(removed, [[`${reporter}/vault/${photo}`]]);
+  assert.equal(due.failed, 0);
+  const alert = causeReportAlert({ reportId: "r", causeId: "vault", subjectType: "ngo", subjectId: g, reason: "scam", details: "long enough text", username: null, photos: 1, at: new Date(0) });
+  assert.match(alert, new RegExp(`NGO Disaster Vault: ${g}`));
+  assert.doesNotMatch(alert, /Cause: vault/);
+
+  const ngo = readFileSync(new URL("../components/screens/DisasterRecipientScreen.tsx", import.meta.url), "utf8");
+  assert.match(ngo, /aria-label=\{copy\("Report this NGO"\)\} aria-haspopup="dialog" onClick=\{\(\) => void openReport\(\)\}/);
+  assert.match(ngo, /<CauseV1ReportSheet layer=\{reportLayer\} open=\{Boolean\(reportLayer\)\} causeId=\{VAULT_REPORT_SCOPE\} ngoWallet=\{address\}/);
+  assert.match(ngo, /query\.set\("report", "1"\)/, "a guest signs in and comes back to the sheet");
+  const sheet = readFileSync(new URL("../components/screens/CauseV1DetailScreen.tsx", import.meta.url), "utf8");
+  assert.match(sheet, /ngoWallet \? "Report this NGO"/);
+  assert.match(sheet, /if \(input\.ngoWallet\) \{\n    form\.set\("subjectType", "ngo"\);\n    form\.set\("subjectId", input\.ngoWallet\);/);
+  const server = readFileSync(new URL("../lib/server/causeReports.ts", import.meta.url), "utf8");
+  assert.match(server, /causeId === VAULT_REPORT_SCOPE \? vaultNgoSubjectFor\(form\) : await causeSubject\(form, causeId\)/);
+  assert.match(server, /StrKey\.isValidEd25519PublicKey\(ids\[0\]\)/);
+  const notifications = readFileSync(new URL("../components/screens/NotificationsScreen.tsx", import.meta.url), "utf8");
+  assert.match(notifications, /href: `\/ngo\/\$\{report\.subjectId\}`/);
+
+  const migration = readFileSync(new URL("../supabase/migrations/20261214120000_cause_reports_vault_ngo.sql", import.meta.url), "utf8");
+  assert.match(migration, /^begin;$/m);
+  assert.match(migration, /^commit;$/m);
+  assert.ok(migration.includes("cause_id <> 'vault' or (subject_type = 'ngo' and subject_id ~ '^G[A-Z2-7]{55}$')"));
+  assert.ok(migration.includes("p_cause_id = 'vault' and (p_subject_type <> 'ngo' or p_subject_id !~ '^G[A-Z2-7]{55}$')"));
+  assert.ok(migration.includes("grant execute on function public.submit_cause_report(uuid, text, text, text, text, text, text[]) to service_role;"));
+  // Widening only: no row is changed or removed.
+  assert.doesNotMatch(migration.replace(/^--.*$/gm, ""), /\b(delete from|update public|truncate|drop table|alter column)\b/i);
 });

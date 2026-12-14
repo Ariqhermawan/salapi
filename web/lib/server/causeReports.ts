@@ -2,12 +2,13 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { campaignMediaSignatureAllowed } from "@/lib/campaign-media";
 import {
   causeReportCampaignId, causeReportDeployment, causeReportReason, isCauseReportId, isCauseReportStatus, isCauseV2ReportId, isReportEntityType,
-  isReportUuid, reportDetails, ownCauseReportsEnvelope, validCauseReportEvidencePath,
-  purgeCauseReportCandidates, type CauseReportStatus,
+  isReportScopeId, isReportUuid, isVaultNgoReport, reportDetails, ownCauseReportsEnvelope, validCauseReportEvidencePath,
+  purgeCauseReportCandidates, VAULT_REPORT_SCOPE, type CauseReportStatus,
 } from "@/lib/cause-reports";
 import { isLocalPreview } from "@/lib/local-preview";
 import { SUPABASE_URL, supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env";
@@ -117,6 +118,32 @@ function subjectFor(form: FormData, causeId: string, metadata: unknown): { type:
   return { type: typeValue, id: idValue };
 }
 
+/** A cause report's subject, checked against the published cause: the cause itself, its organizer or its beneficiary. */
+async function causeSubject(form: FormData, causeId: string): Promise<{ type: "cause" | "ngo" | "organizer"; id: string } | "cause_unavailable" | null> {
+  const campaignId = causeReportCampaignId(causeId);
+  if (!campaignId) return null;
+  let metadata: unknown;
+  if (isCauseV2ReportId(causeId)) {
+    // `v2-N` reports the XLM contract and `v3-N` the USDC one: the id's own deployment, never "current".
+    const published = await publicCauseV2ReportTarget(campaignId, causeDeployment(causeReportDeployment(causeId)));
+    if (!published.ok) return "cause_unavailable";
+    metadata = { organizer: { wallet: published.organizerWallet }, beneficiary: { wallet: published.beneficiaryWallet } };
+  } else {
+    const published = await publicCauseV1PublishedDetail(campaignId);
+    if (!published.ok) return "cause_unavailable";
+    metadata = published.metadata;
+  }
+  return subjectFor(form, causeId, metadata);
+}
+
+/** A Disaster Vault NGO report names its wallet: subject `ngo` and a valid Stellar account, never a cause's wallets. */
+function vaultNgoSubjectFor(form: FormData): { type: "ngo"; id: string } | null {
+  const types = form.getAll("subjectType"), ids = form.getAll("subjectId");
+  if (types.length !== 1 || ids.length !== 1 || types[0] !== "ngo" || typeof ids[0] !== "string"
+    || !StrKey.isValidEd25519PublicKey(ids[0]) || !isVaultNgoReport(VAULT_REPORT_SCOPE, types[0], ids[0])) return null;
+  return { type: "ngo", id: ids[0] };
+}
+
 async function normalizedEvidence(files: File[]): Promise<Buffer[] | null> {
   const output: Buffer[] = [];
   try {
@@ -157,23 +184,13 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
   const reason = causeReportReason(form.get("reason"));
   const details = reportDetails(form.get("text"));
   const files = filesFrom(form);
-  if (!isCauseReportId(causeId) || !reason || !details || !files)
+  if (!isReportScopeId(causeId) || !reason || !details || !files)
     return { ok: false as const, code: "invalid_input" as const, error: "Choose a reason, add 1–5 valid photos, and enter at least 10 characters." };
 
-  const campaignId = causeReportCampaignId(causeId);
-  if (!campaignId) return { ok: false as const, code: "invalid_input" as const, error: "Check the report details and try again." };
-  let metadata: unknown;
-  if (isCauseV2ReportId(causeId)) {
-    // `v2-N` reports the XLM contract and `v3-N` the USDC one: the id's own deployment, never "current".
-    const published = await publicCauseV2ReportTarget(campaignId, causeDeployment(causeReportDeployment(causeId)));
-    if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
-    metadata = { organizer: { wallet: published.organizerWallet }, beneficiary: { wallet: published.beneficiaryWallet } };
-  } else {
-    const published = await publicCauseV1PublishedDetail(campaignId);
-    if (!published.ok) return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
-    metadata = published.metadata;
-  }
-  const subject = subjectFor(form, causeId, metadata);
+  // A Vault NGO is a partner wallet with no cause: the scope "vault" and the wallet itself, checked as a Stellar account.
+  // ponytail: any valid account is accepted, as /ngo/<G> opens for any; a wallet posing as a partner is worth a report too.
+  const subject = causeId === VAULT_REPORT_SCOPE ? vaultNgoSubjectFor(form) : await causeSubject(form, causeId);
+  if (subject === "cause_unavailable") return { ok: false as const, code: "cause_unavailable" as const, error: "This cause could not be verified. Nothing was saved." };
   if (!subject) return { ok: false as const, code: "invalid_input" as const, error: "The reported cause, NGO, or organizer could not be verified." };
 
   const ready = await reportBucketReady();
@@ -209,7 +226,7 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
       return unavailable();
     }
     const reportId = result.reportId;
-    alertTeamAbout(reporterId, username => causeReportAlert({ reportId, causeId, subjectType: subject.type, reason, details, username, photos: paths.length, at: new Date() }));
+    alertTeamAbout(reporterId, username => causeReportAlert({ reportId, causeId, subjectType: subject.type, subjectId: subject.id, reason, details, username, photos: paths.length, at: new Date() }));
     return { ok: true as const, reportId, status: "received" as const };
   } catch {
     await removeEvidence(attempted);
@@ -222,7 +239,8 @@ function validTimestamp(value: unknown): value is string {
 }
 
 function reporterProjection(row: StoredReport) {
-  if (!isReportUuid(row.id) || !isCauseReportId(row.cause_id) || !isReportEntityType(row.subject_type)
+  if (!isReportUuid(row.id) || !(isCauseReportId(row.cause_id) || isVaultNgoReport(row.cause_id, row.subject_type, row.subject_id))
+    || !isReportEntityType(row.subject_type)
     || typeof row.subject_id !== "string" || row.subject_id.length > 128 || typeof row.reason !== "string"
     || !["fraud", "scam", "misleading_story", "money_not_used", "other"].includes(row.reason)
     || !isCauseReportStatus(row.status) || !validTimestamp(row.created_at) || !validTimestamp(row.status_updated_at)
@@ -319,7 +337,7 @@ export async function signedCauseReportEvidence(reportId: unknown) {
     if (error) return causeReportSetupMissing(error) ? notConfigured() : unavailable();
     if (!report) return { ok: false as const, code: "not_found" as const, error: "Report not found." };
     const paths = report.evidence_paths;
-    if (!isReportUuid(report.reporter_id) || !isCauseReportId(report.cause_id) || !Array.isArray(paths)
+    if (!isReportUuid(report.reporter_id) || !isReportScopeId(report.cause_id) || !Array.isArray(paths)
       || paths.length > MAX_PHOTOS || !paths.every(path => validCauseReportEvidencePath(path, report.reporter_id, report.cause_id))) return unavailable();
     if (report.evidence_purged_at !== null || paths.length === 0) return { ok: true as const, files: [] };
     const baseOrigin = new URL(SUPABASE_URL).origin;

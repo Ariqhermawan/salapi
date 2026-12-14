@@ -202,6 +202,9 @@ test("the partner (NGO) page for a USDC viewer: XLM payouts at their time, the t
     "./CauseOrganizerParts": { CauseScreenHeader: (props: { title: string }) => React.createElement("h1", null, props.title) },
     "@/lib/disaster-ngos": { DISASTER_NGO_CATEGORIES: [], findDisasterNgo: () => undefined },
     "@/components/ui/kit": { Ico: new Proxy({}, { get: () => () => null }), PoweredByStellar: () => null },
+    // Report this NGO: the sheet stays closed here, and nothing is read until the flag is tapped.
+    "@/lib/i18n/cause-v42": { causeCopy: () => (text: string) => text }, "@/app/cause-v1-actions": { causeV1SignedInState() {} },
+    "@/lib/cause-reports": { VAULT_REPORT_SCOPE: "vault" }, "./CauseV1DetailScreen": { CauseV1ReportSheet: () => null, submitCauseV1Report() {} },
   };
   // useState cell 0 is the feed.
   const seeds = { 0: { ok: true, payouts, complete: true, usdcLine: null } };
