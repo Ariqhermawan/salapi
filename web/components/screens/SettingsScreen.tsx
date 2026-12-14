@@ -298,7 +298,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   }, [configured, profileView]);
 
   // The page reloads after sign-out to drop private client state; the toast says it once it is back.
-  // Send feedback hands its thanks over the same way when it closes back to You.
+  // Delete account hands its farewell over the same way after its reload to You.
   useEffect(() => {
     try {
       const storage = window.sessionStorage;

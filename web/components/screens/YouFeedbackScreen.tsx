@@ -12,6 +12,8 @@ import SettingsScreen from "@/components/screens/SettingsScreen";
 import { feedbackIdentity, submitFeedback } from "@/app/feedback-actions";
 import { useT } from "@/components/I18nProvider";
 import { LOCALE_META } from "@/lib/i18n/config";
+import { showToast } from "@/lib/entry-toast";
+import { useGoBack } from "@/lib/ui/useGoBack";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { BottomSheet, NavRow, accountKitStyles as kit } from "./AccountKit";
 import styles from "./YouFeedbackScreen.module.css";
@@ -36,14 +38,14 @@ const ORDER: Choice[] = ["bug", "idea", "rate"];
 const LIMIT = 500;
 /** The feedback action keeps notes of at least 10 characters; a rating carries its own words. */
 const MIN_WORDS = 10;
-/** Read by You once the page is back, so the thanks shows as the prototype's toast does. */
-const YOU_NOTICE = "salapi.you-notice";
 
 export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: string } = {}) {
   const { locale } = useT();
   const copy = COPY[locale] ?? COPY.en;
   const p = accountParityCopy(locale);
   const router = useRouter();
+  // Back to the screen that opened it: Home or You (the settings panel), or a Vault NGO. You only for a direct link.
+  const close = useGoBack("/you");
   const [choice, setChoice] = useState<Choice | null>(null);
   const [rating, setRating] = useState(0);
   const [message, setMessage] = useState("");
@@ -62,7 +64,6 @@ export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: str
     return () => { active = false; };
   }, []);
 
-  function close() { router.replace("/you"); }
   const kinds: Record<Choice, { title: string; sub: string; ask: string; hint: string; thanks: string }> = {
     bug: { title: copy.bug, sub: copy.bugHint, ask: p.askBug, hint: p.hintBug, thanks: copy.saved },
     idea: { title: copy.idea, sub: copy.ideaHint, ask: p.askIdea, hint: p.hintIdea, thanks: copy.saved },
@@ -86,8 +87,8 @@ export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: str
       try {
         const result = await submitFeedback({ expectedOwnerId, kind: "app_feedback", category, message: finalMessage });
         if (!result.ok) { setNotice({ tone: "error", text: result.error }); return; }
-        try { window.sessionStorage?.setItem(YOU_NOTICE, kinds[choice].thanks); } catch { /* Only the toast depends on it. */ }
-        router.replace("/you");
+        showToast(kinds[choice].thanks);
+        close();
       } catch { setNotice({ tone: "error", text: copy.failed }); }
     });
   }
