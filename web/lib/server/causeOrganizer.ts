@@ -9,6 +9,7 @@ import { projectCauseV1CatalogCause, verifiedCauseV1Deployment } from "@/lib/ser
 import { projectCauseV2CatalogCause, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
+import { publicD4CreatorCampaigns } from "@/lib/server/d4CreatorCampaigns";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
 import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
 import { readOrganizerActivity } from "@/lib/server/organizerActivity";
@@ -41,6 +42,20 @@ let pendingPeek = 0;
 function organizerDeployments(): OrganizerDeployment[] {
   return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
     deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3");
+}
+
+/**
+ * Whether this wallet ever made a cause: a published one on any pinned deployment (unlisted or closed included) or an
+ * earlier D4 one. A donor who never made one gets the donor profile (owner, 14 Dec 2026: "the organizer page is only
+ * for accounts that have created a campaign"). null when a read fails, so the caller keeps the organizer page.
+ */
+export async function createdAnyCause(wallet: string): Promise<boolean | null> {
+  try {
+    const pages = await Promise.all(organizerDeployments().map(deployment => readPublishedOrganizerCauses(deployment.contractId!, wallet, 1)));
+    if (pages.some(page => page.count > 0)) return true;
+    const d4 = await publicD4CreatorCampaigns(wallet);
+    return d4.ok ? d4.campaigns.length > 0 : null;
+  } catch { return null; }
 }
 
 async function verifyCauses(wallet: string, deployment: OrganizerDeployment, publications: Publication[]): Promise<VerifiedCauses> {

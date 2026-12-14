@@ -12,7 +12,7 @@ const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKi
 
 function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle",
   options: { failVerify?: "v1" | "v2" | "v3" | "both"; pinned?: { v1?: string | null; v2?: string | null; v3?: string | null };
-    v3Token?: string } = {}) {
+    v3Token?: string; d4?: { id: string }[] | null } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const count = { username: 0, campaign: 0, publications: 0, verify: 0, v2Reviews: [] as [string | null, string[]][] };
@@ -39,6 +39,8 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     }, projectCauseV2CatalogCause: projectCatalog },
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
+    "@/lib/server/d4CreatorCampaigns": { publicD4CreatorCampaigns: async () => options.d4 === null ? { ok: false, error: "Campaigns unavailable" }
+      : { ok: true, contractId: "d4", now: "0", campaigns: options.d4 ?? [] } },
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
     "@/lib/server/organizerActivity": { readOrganizerActivity: async () => [] },
     // Social links (14 Dec 2026): read for the profile scope only, beside the reviews and activity.
@@ -53,7 +55,8 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/server/causeV1Drafts": {
       async readPublishedOrganizerCauses(_contract: string, _wallet: string, limit: number) {
         count.publications++;
-        assert.equal(limit, 33);
+        // 33 for the profile; 1 for createdAnyCause, which asks only whether any cause exists.
+        assert.ok(limit === 33 || limit === 1, `limit ${limit}`);
         if (count.publications === 1 && failFirstRead) throw new Error("Temporary catalog error.");
         return { count: rowCount, rows: Array.from({ length: rowCount }, (_, index) => ({ campaignId: String(index + 1), metadataHash: "match", publishedAt: 1_800_000_000 - index })) };
       },
@@ -238,4 +241,12 @@ test("every deployment failing on Stellar is an unavailable profile, as before, 
   release();
   assert.equal((await first).profile, null);
   assert.notEqual(api.publicCauseOrganizer("wallet-0"), first);
+});
+
+test("only a wallet that made a cause opens as an organizer; any failed read keeps the organizer page", async () => {
+  assert.equal(await harness(1).api.createdAnyCause("wallet-0"), true, "a published cause");
+  assert.equal(await harness(0).api.createdAnyCause("wallet-0"), false, "no cause anywhere: a donor");
+  assert.equal(await harness(0, false, "h", { d4: [{ id: "12" }] }).api.createdAnyCause("wallet-0"), true, "an earlier D4 cause");
+  assert.equal(await harness(0, false, "h", { d4: null }).api.createdAnyCause("wallet-0"), null, "D4 unread");
+  assert.equal(await harness(0, true).api.createdAnyCause("wallet-0"), null, "a published-causes read failed");
 });

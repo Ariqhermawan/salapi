@@ -98,12 +98,6 @@ export function CauseRows({ rows, openLabel, locale, head }: { rows: Array<{ cau
   </ul>;
 }
 
-function Skeleton({ card }: { card?: boolean }) {
-  return <div className={styles.skeleton} aria-hidden="true">
-    {[0, 1].map(index => <span key={index} className={`${card ? styles.skelCard : styles.skelRow} sl-skel`} />)}
-  </div>;
-}
-
 /** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs`: null while it is being read.
  *  `shown`: the supported causes its public profile names (board Y2); null while unread. */
 export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
@@ -135,7 +129,11 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   const supported = gifts ? supportedCauses(gifts) : null;
   const saved = read?.saved ?? null;
   const loading = tabs === null;
-  const failedNote = (text: YouPhrase) => <p className={styles.note} role="status">{c(text)}</p>;
+  // An empty, loading or unread tab is one short line under the tabs, without its title and lead, so You still fits one
+  // phone screen (owner, 14 Dec 2026: "no news yet, yet it still scrolls a little"; 74 px over at 390 x 788).
+  const brief = (text: YouPhrase | null) => text === null
+    ? <span className={`${styles.brief} sl-skel`} aria-hidden="true" />
+    : <p className={styles.brief} role="status">{c(text)}</p>;
 
   const tabButton = (id: Tab, label: string, top: ReactNode) => <button type="button" role="tab" id={`you-tab-${id}`} aria-controls={`you-panel-${id}`}
     aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={styles.tab} onClick={() => setTab(id)}
@@ -153,15 +151,13 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   let panel: ReactNode;
   if (tab === "news") {
     const items = read?.news?.filter(item => byRoute.has(`${item.cause.version}-${item.cause.id}`)) ?? null;
-    panel = <>
+    panel = loading ? brief(null) : !items ? brief("News couldn't be loaded right now.") : !items.length ? brief("No news yet. Updates from causes you support show here.") : <>
       <h2 className={styles.title}>{c("News from causes you support")}</h2>
       <p className={styles.lead}>{c("Updates, proofs and payouts, newest first. Only you see this list.")}</p>
-      {loading ? <Skeleton card /> : !items ? failedNote("News couldn't be loaded right now.")
-        : !items.length ? failedNote("No news yet. Updates from causes you support show here.")
-          : <div className={styles.feed}>{items.map(item => {
-            const cause = byRoute.get(`${item.cause.version}-${item.cause.id}`)!;
-            return <NewsCard key={item.id} item={item} cause={cause} photo={photos.get(cause.organizer.wallet) ?? null} now={ready ? now : null} locale={locale} c={c} />;
-          })}</div>}
+      <div className={styles.feed}>{items.map(item => {
+        const cause = byRoute.get(`${item.cause.version}-${item.cause.id}`)!;
+        return <NewsCard key={item.id} item={item} cause={cause} photo={photos.get(cause.organizer.wallet) ?? null} now={ready ? now : null} locale={locale} c={c} />;
+      })}</div>
     </>;
   } else if (tab === "supported") {
     const rows = (supported ?? []).slice(0, YOU_TAB_CAUSES).flatMap(row => {
@@ -185,12 +181,10 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
         aria-busy={savingRoute === "all" || undefined} disabled={!ownerId || !shown || Boolean(savingRoute)}
         onClick={event => void switchShown(routes, !allOn, "all", event.currentTarget)} data-testid="you-shown-all" />
     </> : null;
-    panel = <>
+    panel = loading ? brief(null) : !read || !supported ? brief("These causes couldn't be loaded right now.") : !supported.length ? brief("No causes yet. Causes you give to show here.") : <>
       <h2 className={styles.title}>{c("Causes you supported")}</h2>
       <p className={styles.lead}>{c("Switch on the ones you want on your profile. Others see the name and month, never the amount.")}</p>
-      {loading ? <Skeleton /> : !read || !supported ? failedNote("These causes couldn't be loaded right now.")
-        : !supported.length ? failedNote("No causes yet. Causes you give to show here.")
-          : <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} head={head} />}
+      <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} head={head} />
       {read && supported && supported.length > YOU_TAB_CAUSES ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: YOU_TAB_CAUSES })}</p> : null}
       {read && supported && Math.min(supported.length, YOU_TAB_CAUSES) > rows.length
         ? <p className={styles.note}>{c("{count} earlier causes can't be shown here.", { count: Math.min(supported.length, YOU_TAB_CAUSES) - rows.length })}</p> : null}
@@ -200,13 +194,11 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
       const cause = byRoute.get(route);
       return cause ? [{ cause, sub: cause.organizer.handle ? `@${cause.organizer.handle}` : c("Saved") }] : [];
     });
-    panel = <>
+    panel = loading ? brief(null) : !saved ? brief("These causes couldn't be loaded right now.") : !saved.length ? brief("Nothing saved yet. Tap the bookmark on a cause to keep it here.") : <>
       <h2 className={styles.title}>{c("Saved causes")}</h2>
       <p className={styles.lead}>{c("Only you see this list.")}</p>
-      {loading ? <Skeleton /> : !saved ? failedNote("These causes couldn't be loaded right now.")
-        : !saved.length ? failedNote("Nothing saved yet. Tap the bookmark on a cause to keep it here.")
-          : <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />}
-      {saved?.length ? <Link className={styles.seeAll} href="/saved">{c("See all saved")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
+      <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />
+      <Link className={styles.seeAll} href="/saved">{c("See all saved")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
     </>;
   }
 

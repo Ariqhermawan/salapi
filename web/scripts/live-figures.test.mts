@@ -49,7 +49,7 @@ test("the organizer page arrives in one step: its loading frame is the page itse
   assert.match(profile, /const loading = pending \|\| \(Boolean\(address\) && organizer === null\);/);
   assert.match(profile, /\{loading && !preview \? <span className=\{`\$\{styles\.avatarPending\} sl-skel`\} aria-hidden="true" \/>/, "no letter avatar before the photo");
   assert.match(profile, /\{loading && !preview \? <p aria-hidden="true" className=\{styles\.pendingLine\}><SkeletonLine width="70%" \/><\/p>/, "the place line is held");
-  assert.match(profile, /\{!\(reportId && address\) && loading && !preview && <button type="button" className=\{styles\.flag\} disabled aria-hidden="true" tabIndex=\{-1\}>/);
+  assert.match(profile, /\{!\(reportId && address\) && loading && !preview && !donor && <button type="button" className=\{styles\.flag\} disabled aria-hidden="true" tabIndex=\{-1\}>/);
   assert.match(profile, /const savedCauses = useSavedCauses\(!preview && !pending\);/, "the frame reads nothing of its own");
   // Each shimmer holds one line of what replaces it, and Total raised keeps its info button's place (22 px moved before).
   assert.equal(profile.match(/<dd className=\{arrive \?\? \(loading \? styles\.pendingLine : undefined\)\}>/g)?.length, 4);

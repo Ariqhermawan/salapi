@@ -45,6 +45,9 @@
 .lead span { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .lead strong { font-size: 30px; font-weight: 600; line-height: 36px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .lead small { max-width: 100%; overflow: hidden; color: var(--sl-primary); font-size: 12px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+/* A profile's public Giving is drawn with its figures already read, so it keeps no empty row for the XLM line. */
+.publicGiving .stats { grid-template-rows: auto; }
+.publicGiving .xlm { margin-top: 8px; }
 .xlm { grid-column: 1 / -1; align-self: end; overflow: hidden; color: var(--sl-sub); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .pair { display: flex; flex-direction: column; gap: 10px; align-self: center; margin-left: 12px; padding-left: 14px; border-left: 1px solid var(--sl-line); }
 .pair > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }

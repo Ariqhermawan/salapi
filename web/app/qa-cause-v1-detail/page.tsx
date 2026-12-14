@@ -51,6 +51,8 @@ export default async function CauseV1DetailQaPage({ searchParams }: {
     <Link href="/send">Send money</Link>
   </main>;
   if (query.surface === "organizer") return <OrganizerProfileScreen handle="readers_club" address={campaign.config.creator} />;
+  // An account that never made a cause (the server's createdAnyCause said false): the donor profile, board Y7.
+  if (query.surface === "donor") return <OrganizerProfileScreen handle="kind_reader" address={campaign.config.creator} donor />;
   // A fixed clock keeps the v2 fixture's countdown and status words deterministic in screenshots and E2E.
   const now = "1800000000";
   const v2Campaign = { ...campaign, title: "Verified public cause with a longer title to exercise the floating header",
