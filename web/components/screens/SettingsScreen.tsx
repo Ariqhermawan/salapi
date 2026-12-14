@@ -54,16 +54,20 @@ import styles from "./SettingsRevamp.module.css";
 const SIGNED_OUT_NOTICE = "salapi.signed-out";
 /** Local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1, never Production): a sample profile so the profile view can be seen. */
 const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: "sampleuser", x: "sampleuser" }, showGiving: false, shownCauses: ["v3-1"], followers: 12, following: 8,
-  gifts: [{ route: "v3-1", asset: "USDC", units: "745000000", at: "2026-09-20T03:00:00.000Z" }, { route: "v3-2", asset: "USDC", units: "120000000", at: new Date().toISOString() }],
+  gifts: [{ route: "v3-1", asset: "USDC", units: "745000000", at: "2026-09-20T03:00:00.000Z" }, { route: "v3-2", asset: "USDC", units: "120000000", at: new Date().toISOString() },
+    { route: "v3-3", asset: "USDC", units: "50000000", at: "2026-11-02T03:00:00.000Z" }],
   tips: [{ asset: "USDC", units: "30000000", at: "2026-12-01T03:00:00.000Z" }] };
 const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
 /** Local preview only, like PREVIEW_PROFILE: sample causes and News so the tabs can be seen. */
 const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
   causes: [
-    { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" } },
+    { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" }, done: true },
     { route: "v3-2", title: "Free clinic day for elders in Bohol", coverSrc: PREVIEW_IMG("bohol-clinic-day"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
+    { route: "v3-3", title: "Water tanks for a Cebu fishing village", coverSrc: PREVIEW_IMG("cebu-water-tanks"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
   ],
   news: [
+    { id: "update:preview-2", kind: "update", at: "2026-12-14T02:00:00.000Z", cause: { version: "v3", id: "2", title: "Free clinic day for elders in Bohol", asset: "USDC" },
+      title: "Clinic day is set for 20 December", body: "Two nurses and a doctor confirmed. We still need blood pressure cuffs." },
     { id: "update:preview-1", kind: "update", at: "2026-12-13T23:00:00.000Z", cause: { version: "v3", id: "1", title: "Reading shelves for a barangay library", asset: "USDC" },
       title: "All four shelves are up", body: "Thank you. 31 donors filled all four shelves. Photos of the opening are below.",
       media: [{ url: PREVIEW_IMG("barangay-library"), type: "image" }, { url: PREVIEW_IMG("bohol-reading-shelves"), type: "image" }, { url: PREVIEW_IMG("bohol-health-screening"), type: "image" }, { url: PREVIEW_IMG("bohol-clinic-day"), type: "image" }] },

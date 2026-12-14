@@ -13,9 +13,17 @@
   color: #fff; box-shadow: 0 8px 20px color-mix(in srgb, var(--sl-grad-top) 30%, transparent); }
 .tab[aria-selected="true"] .tabTop { color: #fff; }
 
-.panel { padding-top: 20px; }
-.title { margin: 0; font-size: 20px; font-weight: 600; line-height: 26px; letter-spacing: -.015em; }
-.lead { margin: 4px 0 14px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.panel { padding-top: 14px; }
+/* One small row above a tab's list: Ongoing and Done (the app's segmented control), then the tab's own control
+   (owner, 14 Dec 2026: one small row, so the causes show as soon as the tab opens). */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 12px; }
+.filter { flex: none; }
+.filter button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.filter button span { color: var(--sl-sub); font-variant-numeric: tabular-nums; }
+.private { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.private svg { flex: none; }
+.allOn { display: flex; flex: 1 1 0; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 16px; text-align: right; }
+.allOn > button { flex: none; }
 .note { margin: 0; padding: 16px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 /* An empty, loading or unread tab: one line under the tabs, so You keeps to one screen. */
 .brief { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
@@ -68,11 +76,6 @@ span.brief { display: block; width: 62%; height: 20px; border-radius: 8px; }
   .tab { transition: none; }
 }
 
-/* Supported's first row: "Show all on profile" and its switch (owner request 14 Dec 2026). */
-.head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
-.headCopy { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.headCopy strong { font-size: 15px; font-weight: 600; line-height: 20px; }
-.headCopy small { color: var(--sl-sub); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 
 /* A Supported row with its "On profile" switch beside the link (board Y2). */
 .withEnd { display: flex; align-items: center; gap: 12px; }
