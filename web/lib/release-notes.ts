@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 64,
+    date: "2026-12-14",
+    items: {
+      en: ["Fixed: a tab you tapped could light up while the old screen stayed. If its screen has not come within 2 seconds, it now opens fresh by itself, with no second tap."],
+      tl: ["Naayos: puwedeng umilaw ang tab na pinindot mo habang nananatili ang lumang screen. Kapag hindi pa lumalabas ang screen nito sa loob ng 2 segundo, kusa na itong bubukas nang bago, hindi na kailangang pindutin ulit."],
+      id: ["Diperbaiki: tab yang kamu ketuk bisa menyala sementara layar lama tetap tampil. Kalau layarnya belum muncul dalam 2 detik, sekarang layar itu terbuka ulang sendiri tanpa perlu diketuk lagi."],
+      vi: ["Đã sửa: thẻ bạn vừa chạm có thể sáng lên trong khi màn hình cũ vẫn còn. Nếu màn hình của thẻ chưa hiện trong 2 giây, giờ nó tự mở lại từ đầu, không cần chạm lần nữa."],
+    },
+  },
+  {
     id: 63,
     date: "2026-12-14",
     items: {
