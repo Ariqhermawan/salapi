@@ -1,57 +1,30 @@
 /* One fluid column: an implicit auto column would grow to the carousel card's min-content width and push the
    card, the Report flag and the Trust tab past a 393px phone (minmax(0, 1fr) keeps them inside it). */
 .screen { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; padding: 16px 16px 112px; color: var(--sl-ink); }
-.flag {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  place-items: center;
-  border: 1px solid var(--sl-glass-line);
-  border-radius: 50%;
-  background: var(--sl-glass-fill);
-}
-.identity, .reviewCard, .empty { min-width: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
-.identity { overflow: hidden; padding: 16px 16px 0; }
-.identityTop { display: flex; align-items: center; gap: 14px; }
-.identity > .notice { padding-bottom: 16px; }
-/* The donor profile (board Y7) has no figures under the card's buttons, so the card closes on its own padding. */
-.identity[data-donor] { padding-bottom: 16px; }
-.identityCopy { min-width: 0; flex: 1; }
-.identityCopy h2 { margin: 0; font-size: 24px; font-weight: 600; line-height: 30px; overflow-wrap: anywhere; }
-.identityCopy p { margin: 4px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.identityCopy .identityBadge { margin-top: 0; font-size: 12px; font-weight: 600; line-height: 16px; letter-spacing: .03em; text-transform: uppercase; }
-.identityCopy a { display: inline-block; margin-top: 2px; color: var(--sl-primary); font-size: 14px; font-weight: 500; }
-/* A 44px tall hit area without moving the lines around it. */
-.identityCopy .walletLink { padding: 12px 0; margin-block: -10px -12px; }
-.actions { display: flex; align-items: stretch; gap: 8px; margin-top: 16px; }
-/* Prototype .og-acts > .btn:not(.og-flag): Follow and Donate share the row; the flag keeps its 52px (also on your own
-   profile, where there is no Follow). */
+.reviewCard, .empty { min-width: 0; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+/* The profile card is You's blue card (SettingsRevamp .profile + YouProfile .compact, owner request 14 Dec 2026); the
+   figures, the follow offer and a report error sit under it as their own rows. */
+.identity { display: grid; gap: 12px; min-width: 0; }
+.cardName { margin: 0; }
+.cardPlace, .card .pendingLine { flex: 0 0 100%; min-width: 0; margin: 2px 0 0; color: color-mix(in srgb, #fff 85%, transparent); font-size: 14px; line-height: 20px; }
+/* You's Edit profile / Public view / Share row: Follow is the white button, Tip and Report are glass. */
+.actions { display: flex; gap: 8px; }
+.actions:empty { display: none; }
 .actions > :is(.follow, .donate) { min-width: 0; flex: 1; }
-/* Prototype .og-follow: the follower count under the name, 14/20 in the quiet colour. */
-.followers { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.followers > svg { flex: none; }
-/* The followers line also holds the social links (14 Dec 2026): 32px buttons pulled into the 20px line, so the card is
-   the same height with or without them and nothing moves when they arrive. */
-.followRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; margin: 10px 0 0; }
-.followRow > .followers { margin: 0; }
-.followRow:empty { display: none; }
-.socials { display: flex; gap: 6px; margin: -6px 0 -6px auto; padding: 0; list-style: none; }
-.socials a { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--sl-line); border-radius: 999px;
-  background: var(--sl-surface); color: var(--sl-sub); transition: scale 150ms ease-out, color 150ms ease-out; }
-.socials a:hover { color: var(--sl-primary); }
-.socials a:active { scale: .94; }
-.socialAdd { margin-left: auto; color: var(--sl-primary); font-size: 14px; font-weight: 500; line-height: 20px; }
-.followOffer { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 14px; background: var(--sl-surface-alt); }
+.follow, .donate { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
+  font-size: 15px; font-weight: 600; line-height: 20px; letter-spacing: -.011em; white-space: nowrap; }
+.follow { border: 0; background: #fff; color: var(--sl-grad-top); }
+.follow[aria-pressed="true"], .donate, .flag { border: 1px solid color-mix(in srgb, #fff 32%, transparent); background: color-mix(in srgb, #fff 16%, transparent); color: #fff; }
+.flag { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border-radius: 50%; }
+.follow:disabled { opacity: .7; }
+.card :is(.follow, .donate, .flag):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.followOffer { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--sl-line); border-radius: 14px; background: var(--sl-surface-alt); }
 .followOffer p { margin: 0; color: var(--sl-ink); font-size: 14px; line-height: 20px; }
 .followOffer div { display: flex; flex-wrap: wrap; gap: 8px; }
 .followOffer button { min-height: 40px; padding: 0 16px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-ink); font-size: 14px; font-weight: 500; }
 .followOffer button:first-child { border-color: transparent; background: var(--sl-primary); color: #fff; }
-/* Prototype .btn / .btn-secondary: 16/24 medium; the secondary buttons in the quiet text colour. */
-.donate, .flag { border: 1px solid var(--sl-line); background: var(--sl-surface); color: var(--sl-sub); }
-.follow, .donate { display: grid; min-height: 52px; place-items: center; border-radius: 999px; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
-.flag { width: 52px; height: 52px; }
-.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px -16px 0; border-top: 1px solid var(--sl-line); text-align: center; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px;
+  background: var(--sl-surface); box-shadow: var(--sl-card-shadow); text-align: center; }
 .figures > div { position: relative; min-width: 0; padding: 12px 6px; }
 /* Rating opens the reviews: the label is the button, its ::after covers the whole cell. */
 .figureLink { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
@@ -170,21 +143,17 @@
 .totalAmount { max-width: 34%; flex: none; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .totalSum { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid var(--sl-line); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.follow { background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; }
-.follow[aria-pressed="true"] { border: 1px solid var(--sl-line); background: var(--sl-surface); color: var(--sl-primary); }
-.follow:disabled { opacity: .7; }
-
 /* DESIGN.md motion: small controls 0.96, the carousel's cards 0.98, 150 ms ease-out; hover only on fine pointers. */
 .follow, .donate, .flag, .tabs button, .layout button, .dots button, .leadFigure dt button, .emptyAction, .slide > *, .totalRows a { transition: scale 150ms ease-out, background-color 150ms ease, color 150ms ease, opacity 150ms ease-out; }
 .follow:active, .donate:active, .flag:active:not(:disabled), .tabs button:active, .layout button:active, .dots button:active,
 .leadFigure dt button:active, .emptyAction:active { scale: .96; }
 .slide > *:active { scale: .98; }
 .totalRows a:active { opacity: .7; }
-@media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled), .emptyAction:hover { background: var(--sl-surface-alt); } }
+@media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled) { background: color-mix(in srgb, #fff 26%, transparent); }
+  .emptyAction:hover { background: var(--sl-surface-alt); } }
 
 /* The avatar's place while the profile loads (the route's loading frame and the page alike), and its slot once drawn. */
-.avatarPending { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
-.avatarSlot { display: block; flex: none; line-height: 0; }
+.avatarPending { display: block; width: 64px; height: 64px; flex: none; border-radius: 50%; }
 
 /* A shimmer that stands for one line of text holds exactly that line (its own line-height), so the page does not move
    when the place or a figure arrives (owner, 13 Dec 2026). */

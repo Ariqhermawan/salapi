@@ -110,13 +110,13 @@ test("Organizer shows verified public history in the prototype layout", async ({
   // 18 XLM across the four published causes plus 2 XLM of legacy D4 history, converted once from the summed
   // stroops and written as the prototype writes it ("$5.00"); the estimate is said to assistive technology.
   // Total raised rolls to a new sum (MoneyFlow, owner 13 Dec 2026): its shadow DOM holds 0-9 per digit, so it is read by its name.
-  await expect(identity.locator("dd").first().getByRole("img", { name: "$5.00", exact: true })).toBeVisible();
-  await expect(identity.locator("dd").first()).toContainText(", market estimate");
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first().getByRole("img", { name: "$5.00", exact: true })).toBeVisible();
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first()).toContainText(", market estimate");
   // A featured card's raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read by its name.
   await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  // The organizer's social links open the profile on that site in a new tab; the card keeps its height with them.
+  // The organizer's social links open the profile on that site in a new tab, on the blue card's own 28 px line (You's line).
   const socials = identity.getByRole("list", { name: "Social links" });
   await expect(socials.getByRole("link")).toHaveCount(2);
   const instagram = socials.getByRole("link", { name: "Instagram @readers.club", exact: true });
@@ -124,8 +124,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(instagram).toHaveAttribute("target", "_blank");
   await expect(instagram).toHaveAttribute("rel", "noopener noreferrer");
   await expect(socials.getByRole("link", { name: "X @readers_club", exact: true })).toHaveAttribute("href", "https://x.com/readers_club");
-  const followRow = socials.locator("..");
-  expect(await followRow.evaluate(node => node.getBoundingClientRect().height)).toBe(20);
+  const socialLine = socials.locator("..");
+  expect(await socialLine.evaluate(node => node.getBoundingClientRect().height)).toBe(28);
   // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest (back to the tip page),
   // never a cause's donate screen, whichever cause is in view.
   const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club%2Ftip$/;
@@ -250,8 +250,8 @@ test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews b
 
   const identity = page.getByRole("region", { name: "Organizer profile" });
   // 5 USDC exactly plus 3 XLM at $0.25: one dollar sum, still an estimate because part of it is XLM.
-  await expect(identity.locator("dd").first().getByRole("img", { name: "$5.75", exact: true })).toBeVisible();
-  await expect(identity.locator("dd").first()).toContainText(", market estimate");
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first().getByRole("img", { name: "$5.75", exact: true })).toBeVisible();
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first()).toContainText(", market estimate");
   await expect(page.getByRole("tabpanel").getByRole("link", { name: /Solar lamps for night classes/ })).toHaveAttribute("href", "/cause/v3-16");
 
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();

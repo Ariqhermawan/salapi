@@ -157,10 +157,9 @@ test("the profile shows the count where the prototype does, follows through the 
   assert.doesNotMatch(screen, /localStorage\.setItem|on this device", \{/, "follows are no longer kept in the browser");
   assert.match(screen, /readOrganizerFollow\(address\)/);
   assert.match(screen, /setOrganizerFollowing\(address, next\)/);
-  // Prototype Organizer30 og-follow: the group icon and "N followers" above Follow, Donate and Report.
-  assert.match(screen, /<RiGroupLine size=\{16\} aria-hidden="true" \/>\s*\{c\(followers === 1 \? "1 follower" : "\{count\} followers", \{ count: followers\.toLocaleString\("en-US"\) \}\)\}/);
-  assert.ok(screen.indexOf("organizer-followers") < screen.indexOf("className={styles.actions}"), "the count sits above the actions");
-  assert.match(css, /\.followers \{ display: flex; align-items: center; gap: 6px;[^}]*margin: 10px 0 0; color: var\(--sl-sub\)/);
+  // You's blue card (owner request 14 Dec 2026): Followers, Following and Causes supported above Follow, Tip and Report.
+  assert.match(screen, /<ProfileCounts followers=\{followers\} following=\{organizer\?\.following \?\? null\}/);
+  assert.ok(screen.indexOf("<ProfileCounts") < screen.indexOf("className={styles.actions}"), "the counts sit above the actions");
   assert.match(css, /\.actions > :is\(\.follow, \.donate\) \{ min-width: 0; flex: 1; \}/);
   // A guest is sent to sign-in; the organizer never sees Follow on their own profile.
   assert.match(screen, /if \(follow\?\.ok && follow\.viewer === "guest"\) return goSignIn\(\);/);
@@ -170,12 +169,11 @@ test("the profile shows the count where the prototype does, follows through the 
   assert.match(screen, /const step = legacyFollowOffer\(state, readLegacyOrganizerFollow\(localStore\(\), handle\)\);/);
   assert.match(screen, /onClick=\{\(\) => void toggleFollow\(true\)\}>\{c\("Follow"\)\}/);
   assert.match(screen, /onClick=\{answerLegacyOffer\}>\{c\("No thanks"\)\}/);
-  for (const key of ["1 follower", "{count} followers", "Following @{handle}", "No thanks", "Anonymous",
+  for (const key of ["Following @{handle}", "No thanks", "Anonymous",
     "You followed @{handle} on this device before. Follow with your Salapi account?",
     "Following could not be updated. Try again.", "Too many follow changes. Try again in a few minutes."] as const) {
     assert.equal(ORGANIZER_PROFILE_COPY[key].length, 3, key);
     assert.ok(ORGANIZER_PROFILE_COPY[key].every(text => text.length > 0), key);
   }
-  assert.equal(ORGANIZER_PROFILE_COPY["{count} followers"][1], "{count} pengikut");
   assert.equal(ORGANIZER_PROFILE_COPY["Following @{handle}"][0], "Sinusundan mo na si @{handle}", "the prototype's own Tagalog");
 });

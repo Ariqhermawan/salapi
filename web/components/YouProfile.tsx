@@ -41,19 +41,23 @@ export function YouSocials({ socials, c }: { socials: OrganizerSocials | null; c
   </span>;
 }
 
-/** Inside You's blue card, under the photo row: three counts and the three actions. Every count keeps its cell while
- *  it loads ("—"), so nothing moves when the reads land; a real change rolls (number-flow). */
-export function YouProfileExtras({ handle, followers, following, supported, c, onShare }: {
-  handle: string | null; followers: number | null; following: number | null; supported: number | null;
-  c: Copy; onShare: () => void;
-}) {
+type Counts = { followers: number | null; following: number | null; supported: number | null; c: Copy };
+
+/** The blue card's three counts, on You and on a public profile alike (owner request 14 Dec 2026). Every count keeps
+ *  its cell while it loads ("—"), so nothing moves when the reads land; a real change rolls (number-flow). */
+export function ProfileCounts({ followers, following, supported, c }: Counts) {
+  return <dl className={styles.counts} data-testid="you-counts">
+    <div><dt>{c("Followers")}</dt><dd><MoneyFlow value={count(followers)} /></dd></div>
+    <div><dt>{c("Following")}</dt><dd><MoneyFlow value={count(following)} /></dd></div>
+    <div><dt>{c("Causes supported")}</dt><dd><MoneyFlow value={count(supported)} /></dd></div>
+  </dl>;
+}
+
+/** Inside You's blue card, under the photo row: the three counts and the three actions. */
+export function YouProfileExtras({ handle, followers, following, supported, c, onShare }: Counts & { handle: string | null; onShare: () => void }) {
   const router = useRouter();
   return <>
-    <dl className={styles.counts} data-testid="you-counts">
-      <div><dt>{c("Followers")}</dt><dd><MoneyFlow value={count(followers)} /></dd></div>
-      <div><dt>{c("Following")}</dt><dd><MoneyFlow value={count(following)} /></dd></div>
-      <div><dt>{c("Causes supported")}</dt><dd><MoneyFlow value={count(supported)} /></dd></div>
-    </dl>
+    <ProfileCounts followers={followers} following={following} supported={supported} c={c} />
     <div className={styles.actions}>
       <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
       <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}?as=public`)}

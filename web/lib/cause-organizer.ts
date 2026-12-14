@@ -42,4 +42,6 @@ export type PublicCauseOrganizer = {
   supports?: Array<{ cause: YouCause; month: string }> | null;
   /** Profile scope only: how many organizers its owner follows, a count and never who; null when unread. */
   following?: number | null;
+  /** The month its owner signed up, `YYYY-MM` (never the day); null when unread. */
+  joined?: string | null;
 };

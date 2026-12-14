@@ -39,7 +39,7 @@ const intentId = "11111111-1111-4111-8111-111111111111";
 
 test("the organizer profile's button is Tip, opens the tip flow (not a cause), and is hidden on your own profile and without a wallet", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
-  assert.match(screen, /\{tipHref && !donor && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
+  assert.match(screen, /\{tipHref && !donor && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip"><RiHandHeartLine size=\{18\} aria-hidden="true" \/>\{c\("Tip"\)\}<\/Link>\}/);
   // Drawn until the tips read answers, so it never appears late and resizes Follow (owner, 13 Dec 2026); hidden once it
   // says tips cannot be told apart. The loading frame (`pending`, no wallet yet) draws it too.
   assert.match(screen, /const tipHref = preview \|\| \(!address && !pending\) \|\| ownProfile \|\| tipsReady === false \? null/);

@@ -257,7 +257,7 @@ test("the organizer page tips the organizer (not a cause) and keeps the Total ra
   // Owner request (5 Dec 2026): the button between Follow and the flag is Tip, to the organizer's own wallet; it no
   // longer opens the donate screen of one of the organizer's causes.
   assert.doesNotMatch(screen, /causeV2DonatePath|causeV1DonationPath|current\?\.donate/);
-  assert.match(screen, /\{tipHref && !donor && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip">\{c\("Tip"\)\}<\/Link>\}/);
+  assert.match(screen, /\{tipHref && !donor && <Link className=\{styles\.donate\} href=\{tipHref\} data-testid="organizer-tip"><RiHandHeartLine size=\{18\} aria-hidden="true" \/>\{c\("Tip"\)\}<\/Link>\}/);
   // usd(raised): "$3,872.53", no "≈" and no "USDC"; the estimate is said to assistive technology.
   assert.match(screen, /text: formatUsdCents\(Math\.round\(estimate \* 100\)\), estimate: stroops > 0n/);
   assert.doesNotMatch(screen, /`≈ \$\{formatUsdCents/);

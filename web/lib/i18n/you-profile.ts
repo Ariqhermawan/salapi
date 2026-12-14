@@ -16,6 +16,7 @@ export const YOU_COPY = {
   "Could not share. Try again.": ["Hindi ma-share. Subukan ulit.", "Gagal membagikan. Coba lagi.", "Chưa chia sẻ được. Thử lại nhé."],
   "Set a username to get a public profile.": ["Gumawa ng username para magkaroon ng public profile.", "Buat username dulu agar punya profil publik.", "Tạo tên người dùng để có hồ sơ công khai."],
   "Social links": ["Mga social link", "Tautan sosial", "Liên kết mạng xã hội"],
+  "Joined {date}": ["Sumali noong {date}", "Bergabung {date}", "Tham gia {date}"],
   "Add social links": ["Magdagdag ng social links", "Tambah tautan sosial", "Thêm liên kết mạng xã hội"],
   "Your giving": ["Ang iyong pagbibigay", "Donasimu", "Bạn đã ủng hộ"],
   "Only you": ["Ikaw lang", "Hanya kamu", "Chỉ bạn"],

@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
-import { RiEyeLine, RiFacebookCircleLine, RiGroupLine, RiInstagramLine, RiPulseLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
+import { RiCheckLine, RiExternalLinkLine, RiEyeLine, RiHandHeartLine, RiPulseLine, RiShieldCheckLine, RiUserAddLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -32,7 +32,7 @@ import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
-import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUrl, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
+import { SOCIAL_PLATFORMS } from "@/lib/organizer-socials";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
   type OrganizerFollowRead } from "@/lib/organizer-follows";
@@ -45,11 +45,13 @@ import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
-import { PublicGiving, monthOf, youCopyFor } from "@/components/YouProfile";
+import { ProfileCounts, PublicGiving, YouSocials, monthOf, youCopyFor } from "@/components/YouProfile";
 import { CauseRows } from "@/components/YouTabs";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouCause } from "@/lib/you-causes";
 import styles from "./OrganizerProfileScreen.module.css";
+import card from "./SettingsRevamp.module.css";
+import you from "@/components/YouProfile.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 
 type LegacyCampaign = Omit<Campaign, "contribution">;
@@ -155,23 +157,6 @@ function previewCards(handle: string): ProfileCause[] {
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
  *  sum, and Got it. The sheet itself takes focus, so no control shows a focus ring when it opens. Closed (`open` false),
  *  it stays 200 ms while it slides down, then the screen lets it go. */
-const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
-  instagram: <RiInstagramLine size={18} aria-hidden="true" />, tiktok: <RiTiktokLine size={18} aria-hidden="true" />,
-  facebook: <RiFacebookCircleLine size={18} aria-hidden="true" />, x: <RiTwitterXLine size={18} aria-hidden="true" />,
-};
-
-/** The organizer's social links (owner request, 14 Dec 2026), on the followers line so the card keeps its height. */
-function SocialLinks({ socials, own, className, c }: { socials: OrganizerSocials | null | undefined; own: boolean; className?: string;
-  c: OrganizerProfileCopy }) {
-  const shown = SOCIAL_PLATFORMS.filter(platform => socials?.[platform]);
-  if (!shown.length) return own && socials ? <Link className={`${styles.socialAdd} ${className ?? ""}`} href="/settings/account#social-links">{c("Add social links")}</Link> : null;
-  return <ul className={`${styles.socials} ${className ?? ""}`} aria-label={c("Social links")} data-testid="organizer-socials">
-    {shown.map(platform => { const name = socials![platform]!; return <li key={platform}>
-      <a href={socialUrl(platform, name)} target="_blank" rel="noopener noreferrer"
-        aria-label={`${SOCIAL_LABELS[platform]} ${platform === "facebook" ? name : `@${name}`}`}>{SOCIAL_ICONS[platform]}</a></li>; })}
-  </ul>;
-}
-
 function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
   causes: ProfileCause[]; total: ReactNode; format: (value: bigint, asset: ProfileCause["asset"]) => ReactNode; open: boolean; onClose: () => void; c: OrganizerProfileCopy;
 }) {
@@ -291,6 +276,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   // You's Public view (board Y6v2) opens this page with ?as=public; the note goes once the follow read says it is not
   // the visitor's own profile.
   const asPublic = params.get("as") === "public";
+  const yc = youCopyFor(locale);
   const totalOpen = params.get("total") === "open";
   const totalShown = useExitDelay(totalOpen);
 
@@ -543,41 +529,50 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     {/* Owner request 14 Dec 2026: the long blue paragraph read as clutter; now a title and one short line. */}
     {asPublic && !(follow?.ok && follow.viewer !== "self") && <div className={styles.publicNote} role="note">
       <span className={styles.publicIcon}><RiEyeLine size={18} aria-hidden="true" /></span>
-      <p><strong>{youCopyFor(locale)("Public view")}</strong>
-        <span>{youCopyFor(locale)("Only what you switched on shows. Gift amounts never do.")}</span></p>
+      <p><strong>{yc("Public view")}</strong>
+        <span>{yc("Only what you switched on shows. Gift amounts never do.")}</span></p>
     </div>}
     {pending && <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>}
 
+    {/* The card is You's blue card (owner request 14 Dec 2026: "di public profile buat menyerupai seperti di you"),
+        with Follow, Tip and Report where You has Edit profile, Public view and Share. */}
     <section className={styles.identity} aria-label={c(donor ? "Profile" : "Organizer profile")} data-donor={donor || undefined}>
-      <div className={styles.identityTop}>
-        {loading && !preview ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
-          : <span className={`${styles.avatarSlot} ${arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
-            ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : organizer?.photoUrl ?? null} size={72} alt="" /></span>}
-        <div className={styles.identityCopy}>
-          <p className={styles.identityBadge}>{preview ? c("Example organizer") : c("Stellar Testnet")}</p>
-          <h2>@{handle}</h2>
-          {loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
-            : (preview || address) && causes[0]?.card.place && <p className={arrive}>{causes[0].card.place}</p>}
-          {address ? <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c(donor ? "View wallet" : "View organizer wallet")}</a>
-            : pending && <span className={styles.walletLink} aria-hidden="true">{c("View organizer wallet")}</span>}
+      <div className={`${card.profile} ${you.compact} ${styles.card}`}>
+        <span className={card.profileTop}>
+          <span className={card.testnet}>{preview ? c("Example organizer") : "Testnet"}</span>
+          <span className={card.stellarMark} aria-hidden="true" />
+        </span>
+        <span className={`${card.profileMain} ${you.main}`}>
+          {loading && !preview ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
+            : <span className={`${card.avatarRing} ${arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
+              ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : organizer?.photoUrl ?? null} size={64} alt="" /></span>}
+          <span className={`${card.profileCopy} ${you.copy}`}>
+            <h2 className={`${card.profileName} ${styles.cardName}`}>@{handle}</h2>
+            {(address || pending) && <span className={you.meta}>
+              {address ? <a className={card.walletCopy} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer"
+                aria-label={`${c(donor ? "View wallet" : "View organizer wallet")} ${address.slice(0, 4)}…${address.slice(-4)}`}>
+                <span>{address.slice(0, 4)}…{address.slice(-4)}</span><RiExternalLinkLine size={14} aria-hidden="true" /></a>
+                : <span className={card.walletCopy} aria-hidden="true">{"\u00a0"}</span>}
+              {organizer?.joined && <span className={`${card.profileSub} ${you.joined}`}>{yc("Joined {date}", { date: monthOf(`${organizer.joined}-15T12:00:00Z`, locale) })}</span>}
+            </span>}
+            {loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
+              : (preview || address) && causes[0]?.card.place && <p className={`${styles.cardPlace} ${arrive ?? ""}`}>{causes[0].card.place}</p>}
+            {organizer && (ownProfile || SOCIAL_PLATFORMS.some(platform => organizer.socials?.[platform]))
+              && <YouSocials socials={organizer.socials ?? {}} c={yc} />}
+          </span>
+        </span>
+        {!preview && (address || pending) && <ProfileCounts followers={followers} following={organizer?.following ?? null}
+          supported={organizer?.giving?.causes ?? organizer?.supports?.length ?? null} c={yc} />}
+        <div className={styles.actions}>
+          {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
+            disabled={followBusy} onClick={() => void toggleFollow()}>{following ? <RiCheckLine size={18} aria-hidden="true" /> : <RiUserAddLine size={18} aria-hidden="true" />}
+            {following ? c("Following") : c("Follow")}</button>}
+          {tipHref && !donor && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip"><RiHandHeartLine size={18} aria-hidden="true" />{c("Tip")}</Link>}
+          {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
+            aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
+          {/* Its place is kept while the causes load, so Follow and Tip never resize when it arrives. */}
+          {!(reportId && address) && loading && !preview && !donor && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
         </div>
-      </div>
-      {!preview && (address || pending) && <div className={styles.followRow}>
-        {followers !== null
-          ? <p className={`${styles.followers} ${arrive ?? ""}`} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
-            {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}
-            {typeof organizer?.following === "number" && <> · {c("{count} following", { count: organizer.following.toLocaleString("en-US") })}</>}</p>
-          : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null}
-        {!loading && <SocialLinks socials={organizer?.socials} own={ownProfile} className={arrive} c={c} />}
-      </div>}
-      <div className={styles.actions}>
-        {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
-          disabled={followBusy} onClick={() => void toggleFollow()}>{following ? c("Following") : c("Follow")}</button>}
-        {tipHref && !donor && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip">{c("Tip")}</Link>}
-        {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
-          aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
-        {/* Its place is kept while the causes load, so Follow and Tip never resize when it arrives. */}
-        {!(reportId && address) && loading && !preview && !donor && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
       </div>
       {legacyOffer && !following && <div className={styles.followOffer} role="status">
         <p>{c("You followed @{handle} on this device before. Follow with your Salapi account?", { handle })}</p>
@@ -587,7 +582,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
       </div>}
       {reportError && <p role="alert" className={styles.notice}>{reportError}</p>}
-      {!donor && <dl className={styles.figures}>
+      {!donor && <dl className={styles.figures} data-testid="organizer-figures">
         <div className={styles.leadFigure}>
           <dt>{c("Total raised")} {hasData ? <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>
             : loading && <button type="button" disabled aria-hidden="true" tabIndex={-1}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
