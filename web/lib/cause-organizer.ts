@@ -40,4 +40,6 @@ export type PublicCauseOrganizer = {
   /** Profile scope only: the supported causes its owner chose to show (board Y6v2), with the UTC month ("2026-12") of
    *  the first gift and never an amount; [] when none, null when unread. */
   supports?: Array<{ cause: YouCause; month: string }> | null;
+  /** Profile scope only: how many organizers its owner follows, a count and never who; null when unread. */
+  following?: number | null;
 };

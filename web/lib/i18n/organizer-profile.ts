@@ -22,6 +22,7 @@ export const ORGANIZER_PROFILE_COPY = {
   // Followers are accounts (organizer_follows); the profile shows only how many (prototype Organizer30 `og-follow`).
   "1 follower": ["1 tagasunod", "1 pengikut", "1 người theo dõi"],
   "{count} followers": ["{count} tagasunod", "{count} pengikut", "{count} người theo dõi"],
+  "{count} following": ["{count} fina-follow", "{count} mengikuti", "{count} đang theo dõi"],
   "Following could not be updated. Try again.": ["Hindi ma-update ang pag-follow. Subukan ulit.", "Status mengikuti gagal diperbarui. Coba lagi.", "Không cập nhật được trạng thái theo dõi. Hãy thử lại."],
   "Too many follow changes. Try again in a few minutes.": ["Masyadong madalas ang pag-follow at unfollow. Subukan ulit pagkalipas ng ilang minuto.", "Kamu terlalu sering ikuti dan berhenti mengikuti. Coba lagi beberapa menit lagi.", "Bạn đã thay đổi theo dõi quá nhiều lần. Hãy thử lại sau vài phút."],
   "You can follow up to 500 organizers.": ["Hanggang 500 organizer lang ang puwede mong i-follow.", "Kamu bisa mengikuti hingga 500 penggalang dana.", "Bạn có thể theo dõi tối đa 500 người tổ chức."],
