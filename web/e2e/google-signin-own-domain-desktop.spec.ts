@@ -94,6 +94,28 @@ test("desktop Chrome: a sheet that fails is reported by name and the next tap op
   await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
 });
 
+test("a browser that passes as Chrome but refuses the sheet at once: the first tap opens Google's popup, logged once", async ({ page, context, baseURL }) => {
+  const sheet = await chromeSheet(context, ["refuse"]);
+  await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin");
+  const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /account list closed/ })).toHaveCount(0);
+  expect(sheet.calls).toHaveLength(1);
+  expect(sheet.reported).toEqual(["Google sign-in sheet failed: sheet:NetworkError"]);
+});
+
+test("a Chromium browser that is not Google Chrome (Edge, the Claude desktop pane) never gets the sheet: the first tap opens Google's popup", async ({ page, context, baseURL }) => {
+  // Playwright's Chromium: FedCM with active mode and Chrome/ in its user agent, but no "Google Chrome" brand.
+  await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin");
+  await expect(ownButton(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toHaveCount(0);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
+});
+
 test("desktop Chrome without the sheet (FedCM off): the own button's popup signs in, closes, and Sign in goes on", async ({ page, context, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await context.addInitScript(() => { delete (window as { IdentityCredential?: unknown }).IdentityCredential; });

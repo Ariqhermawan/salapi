@@ -120,9 +120,11 @@ export const SHEET_TOKEN = "mock-sheet.id-token.for-own-domain-e2e";
 export type SheetCall = { context: string; mode: string; mediation: string; providers: { configURL: string; clientId: string; nonce: string; params: Record<string, string> }[] };
 
 /**
- * Chrome's sheet as Sign in sees it: FedCM with active mode, answering each request in turn with a token or a close
- * (Chrome's NetworkError). Requests and errors sent to window.reportError (the page error log) are recorded here, so
- * they survive the page leaving for the destination. Each document gets the same answers from the start.
+ * Chrome's sheet as Sign in sees it: Google Chrome's brand (Playwright's Chromium has only "Chromium") and FedCM with
+ * active mode, answering each request in turn with a token, a close (Chrome's NetworkError, after a person's 1.2 s) or
+ * "refuse" (NetworkError at once, as a Chromium fork without Google's sheet answers). Requests and errors sent to
+ * window.reportError (the page error log) are recorded here, so they survive the page leaving for the destination.
+ * Each document gets the same answers from the start.
  */
 export async function chromeSheet(context: BrowserContext, answers: string[]) {
   const log = { calls: [] as SheetCall[], reported: [] as string[] };
@@ -132,13 +134,17 @@ export async function chromeSheet(context: BrowserContext, answers: string[]) {
   await context.addInitScript((queue: string[]) => {
     const send = (window as unknown as { __e2eSheet(kind: string, value: string): Promise<void> }).__e2eSheet;
     window.reportError = (error: unknown) => { void send("report", error instanceof Error ? error.message : String(error)); };
+    Object.defineProperty(navigator, "userAgentData", { configurable: true, value: { brands: [{ brand: "Google Chrome", version: "143" }, { brand: "Chromium", version: "143" }], mobile: false, platform: "Windows" } });
     Object.defineProperty(navigator.credentials, "get", { configurable: true, value(options: { mediation?: string; identity?: { mode?: string; providers?: unknown[] } }) {
       const identity = options?.identity;
       void identity?.mode; // Chrome reads it where it supports active mode.
       if (!identity?.providers) return Promise.reject(new TypeError("providers required"));
       void send("call", JSON.stringify({ ...identity, mediation: options.mediation }));
       const answer = queue.shift() ?? "close";
-      return answer === "close" ? Promise.reject(new DOMException("The user closed the sheet", "NetworkError")) : Promise.resolve({ token: answer });
+      const networkError = () => new DOMException("Error retrieving a token.", "NetworkError");
+      if (answer === "refuse") return Promise.reject(networkError());
+      if (answer === "close") return new Promise((_, reject) => setTimeout(() => reject(networkError()), 1_200));
+      return Promise.resolve({ token: answer });
     } });
   }, answers);
   return log;
