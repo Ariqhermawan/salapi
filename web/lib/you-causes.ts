@@ -12,7 +12,9 @@ const SUPPORTED_ROUTE = /^v[23]-[1-9]\d{0,19}$/;
 // Saved keeps a Cause v1 cause by its bare id (lib/saved-causes.ts), never as "v1-N".
 const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[23]-[1-9]\d{0,19})$/;
 
-export type SupportedCause = { route: string; firstAt: string };
+/** `units`: the account's confirmed gifts to it, added up in its asset's seven-decimal units; only its owner sees it
+ *  (owner, 14 Dec 2026: "so they are aware"). A public profile names the cause and month, never the amount. */
+export type SupportedCause = { route: string; firstAt: string; asset: YouGift["asset"]; units: string };
 /** `done`: the cause is finished (Released or Closed, the organizer page's Completed rule); You's Ongoing and Done
  *  filter reads it (owner, 14 Dec 2026). Absent in an older answer, read as ongoing. */
 export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null }; done?: boolean };
@@ -26,8 +28,10 @@ export function supportedCauses(gifts: readonly YouGift[]): SupportedCause[] {
   const byRoute = new Map<string, SupportedCause>();
   for (const gift of [...gifts].sort((a, b) => b.at.localeCompare(a.at))) {
     const seen = byRoute.get(gift.route);
-    if (!seen) byRoute.set(gift.route, { route: gift.route, firstAt: gift.at });
-    else if (gift.at < seen.firstAt) byRoute.set(gift.route, { ...seen, firstAt: gift.at });
+    if (!seen) byRoute.set(gift.route, { route: gift.route, firstAt: gift.at, asset: gift.asset, units: gift.units });
+    // A cause takes one asset (v2 XLM, v3 USDC), so units of another are never added to it.
+    else if (gift.asset === seen.asset) byRoute.set(gift.route, { ...seen, firstAt: gift.at < seen.firstAt ? gift.at : seen.firstAt,
+      units: String(BigInt(seen.units) + BigInt(gift.units)) });
   }
   return [...byRoute.values()];
 }
