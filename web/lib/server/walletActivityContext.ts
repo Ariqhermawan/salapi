@@ -138,6 +138,9 @@ export function attachActivityContexts(items: WalletActivityItem[], records: unk
 // source account does not change the answer), and a failed read is never kept: the next request asks again.
 const CONTEXT_SNAPSHOT_TTL_MS = 10 * 60_000;
 const CONTEXT_SNAPSHOT_MAX = 256;
+// Title reads in flight at once for one Activity page. Every campaign or room on the page is read (a page holds at most
+// WALLET_ACTIVITY_PAGE_SIZE rows); until 14 Dec 2026 only the newest eight were, so an older gift read "Cause #53".
+const CONTEXT_READS_AT_ONCE = 6;
 const contextSnapshots = new Map<string, { at: number; value: Promise<unknown> }>();
 function cachedContextSnapshot(key: string, read: () => Promise<unknown>): Promise<unknown> {
   const now = Date.now();
@@ -151,7 +154,7 @@ function cachedContextSnapshot(key: string, read: () => Promise<unknown>): Promi
   return entry.value;
 }
 
-/** Public titles only. Independent from registry/photos, capped and parallel,
+/** Public titles only. Independent from registry/photos, parallel (CONTEXT_READS_AT_ONCE at a time),
  * with one 2-second deadline. No extra getAccount call, signing or submission.
  * An unavailable title still displays the receipt-derived campaign/room ID.
  * Repeat reads of one campaign or room are answered from cachedContextSnapshot. */
@@ -175,7 +178,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
   const mappingsRead = [...candidates.values()].some(context => context.type.startsWith("campaign-") && context.contractId === configured.campaign)
     ? readCircleDiscoveryMappings().catch(() => []) : Promise.resolve([]);
   let next = 0;
-  const pending = [...candidates.entries()].slice(0, 8);
+  const pending = [...candidates.entries()];
   // A Cause v1/v2/v3 donation's cover: the published rows of these campaigns, read beside the campaigns themselves (one
   // batched read per deployment, kept like the campaign snapshots) and verified against them below.
   const coverScope = new Map<string, string[]>();
@@ -185,7 +188,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
     (cachedContextSnapshot(`covers:${contractId}:${[...new Set(ids)].sort().join(",")}`, () => readDonationCoverPublications(contractId, ids)) as Promise<DonationCoverPublication[]>)
       .then(rows => rows.map(row => [`${contractId}:${row.campaignId}`, row] as const), () => [])))
     .then(lists => new Map(lists.flat()));
-  await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(CONTEXT_READS_AT_ONCE, pending.length) }, async () => {
     while (next < pending.length && Date.now() < deadline) {
       const [key, context] = pending[next++];
       let timer: ReturnType<typeof setTimeout> | undefined;

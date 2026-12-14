@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 55,
+    date: "2026-12-14",
+    items: {
+      en: ["Activity now names the cause on every gift, not only your newest eight; older rows no longer show just a cause number."],
+      tl: ["Pinapangalanan na ng Activity ang cause sa bawat donasyon, hindi lang sa walong pinakabago; hindi na numero lang ng cause ang nasa mga lumang row."],
+      id: ["Aktivitas kini menampilkan nama galang dana di setiap donasi, bukan hanya delapan terbaru; baris lama tidak lagi hanya berisi nomor galang dana."],
+      vi: ["Hoạt động giờ ghi tên mục ở mọi khoản ủng hộ, không chỉ tám khoản mới nhất; các dòng cũ không còn chỉ hiện số của mục."],
+    },
+  },
+  {
     id: 54,
     date: "2026-12-14",
     items: {
