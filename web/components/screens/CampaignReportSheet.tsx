@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { cancelReportUploads, createReportUploadTickets, feedbackIdentity, submitFeedback } from "@/app/feedback-actions";
 import { publicCampaignForFeedback } from "@/app/campaign-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import styles from "./CampaignReportSheet.module.css";
 
 const reasons = [
@@ -15,8 +16,6 @@ const reasons = [
   ["money_not_used", "Money not used as promised"],
   ["other", "Something else"],
 ] as const;
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
 export default function CampaignReportSheet({ campaignId }: { campaignId: string }) {
   const router = useRouter();
@@ -26,6 +25,7 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
   const [reason, setReason] = useState<string>("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
@@ -44,18 +44,19 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
     return () => { active = false; };
   }, [campaignId]);
 
-  function addFiles(input: FileList | null) {
-    if (!input?.length) return;
-    const selected = Array.from(input);
-    const next = [...files, ...selected];
-    const total = next.reduce((sum, file) => sum + file.size, 0);
-    if (next.length > 5) { setError("You can attach up to 5 photos."); return; }
-    if (selected.some(file => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size <= 0 || file.size > MAX_PHOTO_BYTES)) {
-      setError("Choose JPG, PNG, or WebP photos. Each photo must be 2 MB or smaller."); return;
-    }
-    if (total > MAX_TOTAL_BYTES) { setError("Keep the total photo size under 5 MB."); return; }
-    setFiles(next); setError("");
+  /** Photos of any size: each is shrunk on this device to fit the server's 2 MB a photo and 5 MB a report. */
+  async function addFiles(input: FileList | null) {
+    const selected = Array.from(input ?? []);
     if (fileRef.current) fileRef.current.value = "";
+    if (!selected.length) return;
+    if (files.length + selected.length > 5) { setError("You can attach up to 5 photos."); return; }
+    setPreparing(true); setError("");
+    try {
+      const shrunk: File[] = [];
+      for (const file of selected) shrunk.push(await shrinkPhoto(file));
+      setFiles(current => [...current, ...shrunk].slice(0, 5));
+    } catch (failure) { setError(photoProblemText(failure)); }
+    finally { setPreparing(false); }
   }
 
   function removeFile(index: number) {
@@ -131,17 +132,17 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
               <img src={previews[index]} alt={`Selected report photo ${index + 1}`} />
               <button type="button" aria-label={`Remove photo ${index + 1}`} disabled={pending} onClick={() => removeFile(index)}>×</button>
             </div>)}
-            {files.length < 5 ? <button type="button" className={styles.addPhoto} disabled={pending || !identity.ownerId} onClick={() => fileRef.current?.click()}><span>＋</span>Photo</button> : null}
+            {files.length < 5 ? <button type="button" className={styles.addPhoto} disabled={pending || preparing || !identity.ownerId} onClick={() => fileRef.current?.click()}><span>＋</span>Photo</button> : null}
           </div>
           <input ref={fileRef} className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple
-            onChange={event => addFiles(event.target.files)} />
-          <small>JPG, PNG, or WebP · up to 2 MB each · private to the Salapi team</small>
+            onChange={event => void addFiles(event.target.files)} />
+          <small>JPG, PNG, or WebP · private to the Salapi team</small>
         </div>
         {uploadProgress ? <p className={styles.notice} role="status">{uploadProgress}</p> : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         <div className={styles.actions}>
           <button type="button" className={styles.cancel} disabled={pending} onClick={close}>Cancel</button>
-          <button type="button" className={styles.submit} disabled={pending || !identity.ownerId} onClick={send}>{pending ? "Sending…" : "Send report"}</button>
+          <button type="button" className={styles.submit} disabled={pending || preparing || !identity.ownerId} onClick={send}>{pending ? "Sending…" : "Send report"}</button>
         </div>
       </>}
     </section>

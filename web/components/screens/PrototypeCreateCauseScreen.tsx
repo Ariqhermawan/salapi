@@ -34,6 +34,7 @@ import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { trackOnce } from "@/lib/analytics";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
 import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
@@ -725,8 +726,17 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setLiveError(c("This saved cause already has photos. Add three new photos and upload them together to replace its gallery."));
       return false;
     }
-    const publicFiles = photos.map(photo => photo.file).filter((file): file is File => !!file);
-    const proofUploads = proofFiles.map(photo => photo.file).filter((file): file is File => !!file);
+    // Photos of any size are shrunk here, one at a time, before they are sent; videos go as they are.
+    const shrink = async (files: File[]) => {
+      const out: File[] = [];
+      for (const file of files) out.push(file.type.startsWith("image/") ? await shrinkPhoto(file) : file);
+      return out;
+    };
+    let publicFiles: File[], proofUploads: File[];
+    try {
+      publicFiles = await shrink(photos.map(photo => photo.file).filter((file): file is File => !!file));
+      proofUploads = await shrink(proofFiles.map(photo => photo.file).filter((file): file is File => !!file));
+    } catch (failure) { setLiveError(c(photoProblemText(failure))); return false; }
     const tickets = await createActions.createUploadTickets(ownerId, draftId,
       publicFiles.map(file => ({ type: file.type, size: file.size })),
       proofUploads.map(file => ({ type: file.type, size: file.size })), true);

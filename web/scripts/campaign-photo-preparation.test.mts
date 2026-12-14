@@ -110,3 +110,38 @@ test("compression/decode errors fail honestly without leaking decoded image reso
   const large = environment({ alwaysLarge: true }); await assert.rejects(utility.prepareCampaignPhotos(files(), large.boundary), code("preparation_failed")); assert.equal(large.calls.close, 1); assert.equal(large.calls.encode.length, 20);
   const failure = environment({ failDecode: true }); await assert.rejects(utility.prepareCampaignPhotos(files(), failure.boundary), code("invalid_image")); assert.equal(failure.calls.encode.length, 0);
 });
+
+// shrinkPhoto: every other photo upload (account photo, reports, covers, receipts, Create cause) takes any size.
+test("phone photos of 24 and 48 MP are accepted and shrunk to the upload size", async () => {
+  for (const [width, height] of [[5712, 4284], [8064, 6048]]) {
+    const h = environment({ decodedWidth: width, decodedHeight: height });
+    const photo = await utility.shrinkPhoto(new File([png(width, height)], "IMG_0001.PNG", { type: "image/png" }), utility.PHOTO_UPLOAD, h.boundary);
+    assert.equal(photo.type, "image/jpeg"); assert.equal(photo.name, "IMG_0001.jpg"); assert.ok(photo.size <= utility.PHOTO_UPLOAD.maxBytes);
+    assert.equal(Math.max(h.calls.encode[0].width, h.calls.encode[0].height), 2048); assert.equal(h.calls.close, 1);
+  }
+});
+test("shrinkPhoto keeps stepping down until the photo fits its size", async () => {
+  const h = environment({ decodedWidth: 4000, decodedHeight: 3000 });
+  const photo = await utility.shrinkPhoto(new File([jpeg(4000, 3000)], "receipt.jpeg", { type: "image/jpeg" }), { maxEdge: 2048, maxBytes: 5000 }, h.boundary)
+    .catch(error => error);
+  assert.ok(code("preparation_failed")(photo)); assert.equal(h.calls.encode.length, 20); assert.equal(h.calls.close, 1);
+  const fits = environment({ decodedWidth: 4000, decodedHeight: 3000 });
+  const small = await utility.shrinkPhoto(new File([jpeg(4000, 3000)], "receipt.jpeg", { type: "image/jpeg" }), { maxEdge: 1024, maxBytes: 9000 }, fits.boundary);
+  assert.equal(small.size, 9000); assert.deepEqual(fits.calls.encode[0], { width: 1024, height: 768, quality: .84 });
+});
+test("shrinkPhoto refuses 200 MP files, other types and unreadable photos with the shared copy", async () => {
+  const h = environment();
+  const huge = await utility.shrinkPhoto(new File([jpeg(16320, 12240)], "200mp.jpg", { type: "image/jpeg" }), undefined, h.boundary).catch(error => error);
+  assert.ok(code("too_large")(huge)); assert.equal(h.calls.decode, 0);
+  assert.equal(utility.photoProblemText(huge), "This photo is too large to open. Choose another one.");
+  const heic = await utility.shrinkPhoto(new File(["x"], "a.heic", { type: "image/heic" }), undefined, h.boundary).catch(error => error);
+  assert.equal(utility.photoProblemText(heic), "Choose a JPG, PNG or WebP photo.");
+  const broken = await utility.shrinkPhoto(new File([png()], "a.png", { type: "image/png" }), undefined, environment({ failDecode: true }).boundary).catch(error => error);
+  assert.equal(utility.photoProblemText(broken), "This photo could not be used. Try another one.");
+});
+test("a browser that cannot re-encode keeps a photo that already fits, and refuses one that does not", async () => {
+  const unsupported = { ...environment().boundary, async decode(): Promise<never> { throw new utility.CampaignPhotoPreparationError("unsupported"); } };
+  const small = new File([png()], "small.png", { type: "image/png" });
+  assert.equal(await utility.shrinkPhoto(small, utility.PHOTO_UPLOAD, unsupported), small);
+  await assert.rejects(utility.shrinkPhoto(small, { maxEdge: 2048, maxBytes: 10 }, unsupported), code("unsupported"));
+});
