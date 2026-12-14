@@ -200,6 +200,33 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=reviews");
 });
 
+test("an account that never made a cause opens as a donor profile: card, giving and supported causes, no organizer parts", async ({ page }) => {
+  let legacyReads = 0;
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => { legacyReads++; return route.fulfill({ json: { ok: true, now: "1800000000", campaigns: [] } }); });
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
+    handle: "kind_reader", rating: null, photoUrl: null, socials: { instagram: "kind.reader" },
+    profile: { partial: false, now: "1800000000", causes: [], reviews: [], activity: [] },
+    giving: { usdcUnits: "865000000", xlmStroops: "0", causes: 2, since: "2026-11-02T00:00:00.000Z", monthUsdcUnits: "120000000", tipsUsdcUnits: "30000000" },
+    supports: [{ month: "2026-12", cause: { route: "v3-7", title: "Morning porridge for toddlers", coverSrc: null, organizer: { wallet: "GORGANIZER", handle: "yoga" } } }],
+  } }));
+  await harness(page, "?surface=donor");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Profile", exact: true })).toBeVisible();
+  const identity = page.getByRole("region", { name: "Profile", exact: true });
+  await expect(identity.getByRole("heading", { name: "@kind_reader" })).toBeVisible();
+  await expect(identity.getByRole("link", { name: "View wallet" })).toBeVisible();
+  await expect(identity.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+  await expect(page.getByTestId("public-giving")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Causes @kind_reader supports" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Morning porridge for toddlers/ })).toHaveAttribute("href", /\/cause\/v3-7/);
+  // None of the organizer page: no Total raised, no tabs, no Reviews, no Tip, and no D4 history read.
+  await expect(page.getByText("Total raised")).toHaveCount(0);
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Reviews" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Tip", exact: true })).toHaveCount(0);
+  expect(legacyReads).toBe(0);
+});
+
 test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews beside an XLM cause [C11]", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000", paused: false,
     goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, state: "Funding" };

@@ -791,9 +791,9 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
     const text = d4CampaignStatus(campaign, now);
     assert.equal(d4CardStatus(campaign, now), text === "Ended" || text === "Ready to close" ? "Closed" : text, "the card mapping it replaces");
   }
-  const page = async (settings: Record<string, string>, harness: "default" | null = null) => {
+  const page = async (settings: Record<string, string>, harness: "default" | null = null, made: boolean | null | "slow" = true, prop = "donationsClosed") => {
     const exports = {} as { default(props: unknown): Promise<Element> };
-    runInNewContext(transpile("../app/organizer/[username]/page.tsx", true), { exports, Error, require(name: string) {
+    runInNewContext(transpile("../app/organizer/[username]/page.tsx", true), { exports, Error, setTimeout, clearTimeout, require(name: string) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "next/navigation") return { notFound: forbidden("notFound") };
       if (name === "@stellar/stellar-sdk") return { StrKey };
@@ -803,15 +803,21 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
       if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { str: (value: string) => value },
         readContract: async () => creator };
       if (name === "@/lib/server/e2eHarness") return { harnessRolloutPhase: async () => harness };
+      if (name === "@/lib/server/causeOrganizer") return { createdAnyCause: () => made === "slow" ? new Promise(() => undefined) : Promise.resolve(made) };
       if (name === "@/lib/server/usdcRollout") return usdcRolloutModule(settings);
       if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule(settings);
       throw new Error(`Unexpected organizer page dependency ${name}`);
     } });
     const tree = await exports.default({ params: Promise.resolve({ username: "readers_club" }) });
-    return nodes(tree).find(node => node.type === "OrganizerProfileScreen")?.props.donationsClosed;
+    return nodes(tree).find(node => node.type === "OrganizerProfileScreen")?.props[prop];
   };
   assert.equal(await page(env("off")), false);
   assert.equal(await page(env("preview")), false);
   assert.equal(await page(env("default")), true);
   assert.equal(await page(env("off"), "default"), true, "the dev/CI harness cookie [C21]");
+  // Owner, 14 Dec 2026: only an account that made a cause opens as an organizer; unknown or slow keeps the organizer page.
+  assert.equal(await page(env("off"), null, false, "donor"), true);
+  assert.equal(await page(env("off"), null, true, "donor"), false);
+  assert.equal(await page(env("off"), null, null, "donor"), false);
+  assert.equal(await page(env("off"), null, "slow", "donor"), false);
 });

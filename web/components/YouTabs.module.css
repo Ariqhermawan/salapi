@@ -17,6 +17,9 @@
 .title { margin: 0; font-size: 20px; font-weight: 600; line-height: 26px; letter-spacing: -.015em; }
 .lead { margin: 4px 0 14px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .note { margin: 0; padding: 16px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+/* An empty, loading or unread tab: one line under the tabs, so You keeps to one screen. */
+.brief { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+span.brief { display: block; width: 62%; height: 20px; border-radius: 8px; }
 
 .feed { display: flex; flex-direction: column; gap: 14px; }
 .card { overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
@@ -56,9 +59,6 @@
 .row .thumb { width: 52px; height: 52px; border-radius: 12px; }
 .seeAll { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-top: 4px; color: var(--sl-grad-top); font-size: 15px; font-weight: 600; text-decoration: none; }
 
-.skeleton { display: flex; flex-direction: column; gap: 14px; }
-.skelCard { display: block; height: 220px; border-radius: 20px; }
-.skelRow { display: block; height: 72px; border-radius: 16px; }
 
 @media (hover: hover) {
   .banner:hover, .row:hover { background: color-mix(in srgb, var(--sl-fill) 60%, transparent); }

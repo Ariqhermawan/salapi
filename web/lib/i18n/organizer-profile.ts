@@ -9,6 +9,9 @@ export const ORGANIZER_PROFILE_COPY = {
   "Example organizer": ["Sample na organizer", "Contoh penggalang dana", "Người tổ chức mẫu"],
   "Stellar Testnet": ["Stellar Testnet", "Stellar Testnet", "Stellar Testnet"],
   "View organizer wallet": ["Tingnan ang wallet ng organizer", "Lihat dompet penggalang dana", "Xem ví của người tổ chức"],
+  // The donor profile (board Y7, owner 14 Dec 2026): an account that never made a cause.
+  "Profile": ["Profile", "Profil", "Hồ sơ"],
+  "View wallet": ["Tingnan ang wallet", "Lihat dompet", "Xem ví"],
   // The organizer's Instagram, TikTok, Facebook and X (owner request, 14 Dec 2026), set in Account details.
   "Social links": ["Mga social link", "Tautan sosial", "Liên kết mạng xã hội"],
   "Add social links": ["Magdagdag ng social link", "Tambah tautan sosial", "Thêm liên kết mạng xã hội"],

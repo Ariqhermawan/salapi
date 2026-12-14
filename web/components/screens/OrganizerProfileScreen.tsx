@@ -245,8 +245,10 @@ function PublicSupports({ handle, supports, supporterOnly, locale }: { handle: s
   </section>;
 }
 
-export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false }: {
-  handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean;
+/** `donor`: the server found no cause this account ever made (owner, 14 Dec 2026), so the page is its donor profile
+ *  (board Y7): the card, the giving and supported causes it switched on in You, and no organizer figures, tabs or reviews. */
+export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false, donor = false }: {
+  handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean; donor?: boolean;
 }) {
   const back = useGoBack("/causes");
   const { t, locale } = useT();
@@ -293,7 +295,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const totalShown = useExitDelay(totalOpen);
 
   const loadLegacy = useCallback(async (signal?: AbortSignal) => {
-    if (!address || preview) return;
+    if (!address || preview || donor) return;
     setLegacyLoading(true);
     setLegacyError(false);
     try {
@@ -311,7 +313,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     } finally {
       if (!signal?.aborted) setLegacyLoading(false);
     }
-  }, [address, preview]);
+  }, [address, preview, donor]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -537,12 +539,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   </div>;
 
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined}>
-    <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
+    <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />
     {asPublic && !(follow?.ok && follow.viewer !== "self") && <p className={styles.publicNote} role="note">
       <RiEyeLine size={16} aria-hidden="true" />{youCopyFor(locale)("This is how others see your profile. Only what you switched on in You shows here, never the amount of a gift.")}</p>}
     {pending && <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>}
 
-    <section className={styles.identity} aria-label={c("Organizer profile")}>
+    <section className={styles.identity} aria-label={c(donor ? "Profile" : "Organizer profile")} data-donor={donor || undefined}>
       <div className={styles.identityTop}>
         {loading && !preview ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
           : <span className={`${styles.avatarSlot} ${arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
@@ -552,7 +554,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <h2>@{handle}</h2>
           {loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
             : (preview || address) && causes[0]?.card.place && <p className={arrive}>{causes[0].card.place}</p>}
-          {address ? <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c("View organizer wallet")}</a>
+          {address ? <a className={styles.walletLink} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">{c(donor ? "View wallet" : "View organizer wallet")}</a>
             : pending && <span className={styles.walletLink} aria-hidden="true">{c("View organizer wallet")}</span>}
         </div>
       </div>
@@ -566,11 +568,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <div className={styles.actions}>
         {!ownProfile && <button type="button" className={styles.follow} aria-pressed={following} aria-busy={followBusy || undefined}
           disabled={followBusy} onClick={() => void toggleFollow()}>{following ? c("Following") : c("Follow")}</button>}
-        {tipHref && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip">{c("Tip")}</Link>}
+        {tipHref && !donor && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip">{c("Tip")}</Link>}
         {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
           aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
         {/* Its place is kept while the causes load, so Follow and Tip never resize when it arrives. */}
-        {!(reportId && address) && loading && !preview && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
+        {!(reportId && address) && loading && !preview && !donor && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
       </div>
       {legacyOffer && !following && <div className={styles.followOffer} role="status">
         <p>{c("You followed @{handle} on this device before. Follow with your Salapi account?", { handle })}</p>
@@ -580,7 +582,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
       </div>}
       {reportError && <p role="alert" className={styles.notice}>{reportError}</p>}
-      <dl className={styles.figures}>
+      {!donor && <dl className={styles.figures}>
         <div className={styles.leadFigure}>
           <dt>{c("Total raised")} {hasData ? <button type="button" aria-label={c("How Total raised adds up")} aria-haspopup="dialog" onClick={() => setOption("total", "open")}><Info size={17} weight="fill" aria-hidden="true" /></button>
             : loading && <button type="button" disabled aria-hidden="true" tabIndex={-1}><Info size={17} weight="fill" aria-hidden="true" /></button>}</dt>
@@ -592,12 +594,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
-      </dl>
+      </dl>}
     </section>
     {/* The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. */}
     {!preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null}
 
-    <>
+    {!donor && <>
       <div className={styles.tabs} role="tablist" aria-label={c("Organizer")} onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
@@ -699,11 +701,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}
         </div>
       </section>
-      <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
-        supporterOnly={hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError} locale={locale} />
-    </>
+    </>}
+    <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
+      supporterOnly={donor || (hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError)} locale={locale} />
 
-    {totalShown && hasData && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
+    {totalShown && hasData && !donor && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
     {report && address && <CauseV1ReportSheet layer={report.layer} open causeId={report.causeId} name={`@${handle}`} organizerWallet={address}
       onClose={() => setReport(null)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />}
     <footer className={styles.powered}><PoweredByStellar /></footer>

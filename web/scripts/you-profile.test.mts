@@ -167,6 +167,15 @@ test("Supported has a Show all switch: on when every listed row is, one tap for 
   assert.match(readFileSync(new URL("../components/ui/react-bits/LICENSE.md", import.meta.url), "utf8"), /MIT \+ Commons Clause/);
 });
 
+test("an empty, loading or unread You tab is one line under the tabs, so You keeps to one screen (owner, 14 Dec 2026)", () => {
+  // News empty scrolled You 74 px at 390 x 788 (the landing handset): the title, lead and padded note sat below the fold.
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /panel = loading \? brief\(null\) : !items \? brief\("News couldn't be loaded right now\."\) : !items\.length \? brief\("No news yet\./);
+  assert.match(tabs, /panel = loading \? brief\(null\) : !read \|\| !supported \? brief\("These causes couldn't be loaded right now\."\) : !supported\.length \? brief\("No causes yet\./);
+  assert.match(tabs, /panel = loading \? brief\(null\) : !saved \? brief\("These causes couldn't be loaded right now\."\) : !saved\.length \? brief\("Nothing saved yet\./);
+  assert.match(readFileSync(new URL("../components/YouTabs.module.css", import.meta.url), "utf8"), /\.brief \{ margin: 0;/);
+});
+
 test("Supported says 'most recent' only at the cap, and counts causes it could not read apart (legacy v2 rows)", () => {
   const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
   assert.match(tabs, /supported\.length > YOU_TAB_CAUSES \? <p className=\{styles\.note\}>\{c\("Showing your \{count\} most recent\.", \{ count: YOU_TAB_CAUSES \}\)/);

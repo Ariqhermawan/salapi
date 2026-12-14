@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 58,
+    date: "2026-12-14",
+    items: {
+      en: ["A donor's profile now shows only their card, the giving they chose to show and the causes they support. The organizer page is for accounts that made a cause.", "You no longer scrolls when a tab like News is still empty."],
+      tl: ["Ang profile ng donor ay nagpapakita na lang ng kanyang card, ang pagbibigay na pinili niyang ipakita at ang mga cause na sinusuportahan niya. Ang organizer page ay para sa mga account na gumawa ng cause.", "Hindi na nag-i-scroll ang Ikaw kapag wala pang laman ang tab gaya ng Balita."],
+      id: ["Profil donatur kini hanya menampilkan kartunya, donasi yang dia pilih untuk ditampilkan, dan galang dana yang dia dukung. Halaman penggalang dana hanya untuk akun yang pernah membuat galang dana.", "Halaman Kamu tidak lagi bisa digulir saat tab seperti Kabar masih kosong."],
+      vi: ["Hồ sơ của người ủng hộ giờ chỉ hiện thẻ của họ, khoản ủng hộ họ chọn hiển thị và các mục họ ủng hộ. Trang người tổ chức dành cho tài khoản đã tạo mục gây quỹ.", "Trang Bạn không còn cuộn khi một thẻ như Tin mới vẫn trống."],
+    },
+  },
+  {
     id: 57,
     date: "2026-12-14",
     items: {
