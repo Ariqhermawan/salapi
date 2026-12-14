@@ -74,6 +74,13 @@ export const YOU_COPY = {
   "On profile": ["Nasa profile", "Di profil", "Trên hồ sơ"],
   "Show all on profile": ["Ipakita lahat sa profile", "Tampilkan semua di profil", "Hiện tất cả trên hồ sơ"],
   "{count} of {total} on profile": ["{count} sa {total} ang nasa profile", "{count} dari {total} di profil", "{count}/{total} trên hồ sơ"],
+  // One small row above News and Supported: Ongoing and Done, then the tab's own control (owner, 14 Dec 2026).
+  "Cause status": ["Status ng cause", "Status galang dana", "Trạng thái mục"],
+  "Ongoing": ["Patuloy", "Berjalan", "Đang diễn ra"],
+  "Done": ["Tapos na", "Selesai", "Đã xong"],
+  "All on profile": ["Lahat sa profile", "Semua di profil", "Hiện tất cả"],
+  "No ongoing causes right now.": ["Walang kasalukuyang cause ngayon.", "Belum ada galang dana yang berjalan sekarang.", "Hiện không có mục nào đang diễn ra."],
+  "No finished causes yet.": ["Wala pang natapos na cause.", "Belum ada galang dana yang selesai.", "Chưa có mục nào đã xong."],
   "Show {title} on your profile": ["Ipakita ang {title} sa profile mo", "Tampilkan {title} di profilmu", "Hiện {title} trên hồ sơ của bạn"],
   "Causes @{handle} supports": ["Mga cause na sinusuportahan ni @{handle}", "Galang dana yang didukung @{handle}", "Các mục @{handle} ủng hộ"],
   "{count} shown": ["{count} ang ipinapakita", "{count} ditampilkan", "Đang hiện {count}"],

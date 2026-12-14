@@ -13,7 +13,11 @@ const SUPPORTED_ROUTE = /^v[23]-[1-9]\d{0,19}$/;
 const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[23]-[1-9]\d{0,19})$/;
 
 export type SupportedCause = { route: string; firstAt: string };
-export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null } };
+/** `done`: the cause is finished (Released or Closed, the organizer page's Completed rule); You's Ongoing and Done
+ *  filter reads it (owner, 14 Dec 2026). Absent in an older answer, read as ongoing. */
+export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null }; done?: boolean };
+/** A finished cause by the catalog's on-chain state. */
+export const causeDone = (state: string) => state === "Released" || state === "Closed";
 /** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread. */
 export type YouTabsResult = { ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null } | { ok: false };
 

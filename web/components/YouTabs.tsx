@@ -5,7 +5,7 @@
 // it belongs to, with its exact local time. A green check only where Stellar confirms something.
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiFileTextLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
+import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiFileTextLine, RiLockLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
 import { setShownCauses } from "@/app/account-details-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useClientReady } from "@/components/cause/CauseParts";
@@ -24,6 +24,7 @@ import { newsTime, supportedCauses, YOU_TAB_CAUSES, type YouCause, type YouTabsR
 import type { YouGift } from "@/lib/you-profile";
 import profileStyles from "./YouProfile.module.css";
 import styles from "./YouTabs.module.css";
+import source from "@/components/cause/CauseSource.module.css";
 
 type Copy = (phrase: YouPhrase, vars?: Record<string, string | number>) => string;
 type Tab = "news" | "supported" | "saved";
@@ -83,10 +84,9 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
 }
 
 /** Cause rows that open the cause; also the public profile's "Causes @x supports" (board Y6v2). `end`: a control
- *  beside the row (the Supported switch), drawn outside the link. `head`: a first row of the card (Supported's "Show all"). */
-export function CauseRows({ rows, openLabel, locale, head }: { rows: Array<{ cause: YouCause; sub: string; end?: ReactNode }>; openLabel: string; locale: Locale; head?: ReactNode }) {
+ *  beside the row (the Supported switch), drawn outside the link. */
+export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: YouCause; sub: string; end?: ReactNode }>; openLabel: string; locale: Locale }) {
   return <ul className={styles.rows}>
-    {head ? <li className={styles.head}>{head}</li> : null}
     {rows.map(({ cause, sub, end }) => <li key={cause.route} className={end ? styles.withEnd : undefined}>
       <Link className={styles.row} href={causeHref(cause.route)} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${openLabel}`}>
         <Thumb cause={cause} />
@@ -103,6 +103,7 @@ export function CauseRows({ rows, openLabel, locale, head }: { rows: Array<{ cau
 export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
   ownerId: string | null; shown: string[] | null; onShown: (next: string[]) => void; toast: (text: string) => void; locale: Locale; c: Copy }) {
   const [tab, setTab] = useState<Tab>("news");
+  const [view, setView] = useState<"ongoing" | "done" | null>(null);
   const [savingRoute, setSavingRoute] = useState<string | null>(null);
 
   /** On or off for one cause (`key` its route) or for every listed row ("all"); drawn at once, with a spark when it
@@ -134,6 +135,19 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   const brief = (text: YouPhrase | null) => text === null
     ? <span className={`${styles.brief} sl-skel`} aria-hidden="true" />
     : <p className={styles.brief} role="status">{c(text)}</p>;
+  // Ongoing and Done (owner, 14 Dec 2026), in one small row with the tab's own control, so the causes show at once.
+  // The pick holds across News and Supported; before one, Ongoing, unless every listed cause is finished.
+  const isDone = (route: string) => byRoute.get(route)?.done === true;
+  const pick = (done: number, total: number) => view ?? (done > 0 && done === total ? "done" : "ongoing");
+  const bar = (done: number, total: number, end: ReactNode) => <div className={styles.bar}>
+    <div className={`${source.segmented} ${styles.filter}`} role="group" aria-label={c("Cause status")}>
+      {(["ongoing", "done"] as const).map(id => <button key={id} type="button" aria-pressed={pick(done, total) === id} onClick={() => setView(id)}>
+        {c(id === "ongoing" ? "Ongoing" : "Done")}<span>{id === "ongoing" ? total - done : done}</span></button>)}
+    </div>
+    {end}
+  </div>;
+  const none = (done: number, total: number) => brief(pick(done, total) === "done" ? "No finished causes yet." : "No ongoing causes right now.");
+  const onlyYou = (text: YouPhrase) => <span className={styles.private}><RiLockLine size={14} aria-hidden="true" />{c(text)}</span>;
 
   const tabButton = (id: Tab, label: string, top: ReactNode) => <button type="button" role="tab" id={`you-tab-${id}`} aria-controls={`you-panel-${id}`}
     aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={styles.tab} onClick={() => setTab(id)}
@@ -151,16 +165,17 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   let panel: ReactNode;
   if (tab === "news") {
     const items = read?.news?.filter(item => byRoute.has(`${item.cause.version}-${item.cause.id}`)) ?? null;
+    const done = items?.filter(item => isDone(`${item.cause.version}-${item.cause.id}`)).length ?? 0;
+    const listed = items?.filter(item => isDone(`${item.cause.version}-${item.cause.id}`) === (pick(done, items.length) === "done")) ?? [];
     panel = loading ? brief(null) : !items ? brief("News couldn't be loaded right now.") : !items.length ? brief("No news yet. Updates from causes you support show here.") : <>
-      <h2 className={styles.title}>{c("News from causes you support")}</h2>
-      <p className={styles.lead}>{c("Updates, proofs and payouts, newest first. Only you see this list.")}</p>
-      <div className={styles.feed}>{items.map(item => {
+      {bar(done, items.length, onlyYou("Only you"))}
+      {listed.length ? <div className={styles.feed}>{listed.map(item => {
         const cause = byRoute.get(`${item.cause.version}-${item.cause.id}`)!;
         return <NewsCard key={item.id} item={item} cause={cause} photo={photos.get(cause.organizer.wallet) ?? null} now={ready ? now : null} locale={locale} c={c} />;
-      })}</div>
+      })}</div> : none(done, items.length)}
     </>;
   } else if (tab === "supported") {
-    const rows = (supported ?? []).slice(0, YOU_TAB_CAUSES).flatMap(row => {
+    const all = (supported ?? []).slice(0, YOU_TAB_CAUSES).flatMap(row => {
       const cause = byRoute.get(row.route);
       if (!cause) return [];
       const on = shown?.includes(row.route) ?? false;
@@ -170,24 +185,25 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
           aria-busy={savingRoute === row.route || undefined} disabled={!ownerId || !shown || Boolean(savingRoute)}
           onClick={event => void switchShown([row.route], !on, row.route, event.currentTarget)} /> }];
     });
-    // "Show all" (owner request 14 Dec 2026): on when every listed row is; one tap switches them all, on or off.
+    const done = all.filter(row => isDone(row.cause.route)).length;
+    const rows = all.filter(row => isDone(row.cause.route) === (pick(done, all.length) === "done"));
+    // "Show all" (owner request 14 Dec 2026): on when every row in view is; one tap switches them all, on or off.
     const routes = rows.map(row => row.cause.route);
     const onCount = routes.filter(route => shown?.includes(route)).length;
     const allOn = routes.length > 0 && onCount === routes.length;
-    const head = rows.length > 1 ? <>
-      <span className={styles.headCopy}><strong>{c("Show all on profile")}</strong>
-        <small>{c("{count} of {total} on profile", { count: onCount, total: routes.length })}</small></span>
-      <button type="button" className={profileStyles.switch} role="switch" aria-checked={allOn} aria-label={c("Show all on profile")}
+    const head = rows.length > 1 ? <span className={styles.allOn}>
+      <span aria-hidden="true">{c("All on profile")}</span>
+      <button type="button" className={profileStyles.switch} role="switch" aria-checked={allOn}
+        aria-label={`${c("Show all on profile")} · ${c("{count} of {total} on profile", { count: onCount, total: routes.length })}`}
         aria-busy={savingRoute === "all" || undefined} disabled={!ownerId || !shown || Boolean(savingRoute)}
         onClick={event => void switchShown(routes, !allOn, "all", event.currentTarget)} data-testid="you-shown-all" />
-    </> : null;
+    </span> : null;
     panel = loading ? brief(null) : !read || !supported ? brief("These causes couldn't be loaded right now.") : !supported.length ? brief("No causes yet. Causes you give to show here.") : <>
-      <h2 className={styles.title}>{c("Causes you supported")}</h2>
-      <p className={styles.lead}>{c("Switch on the ones you want on your profile. Others see the name and month, never the amount.")}</p>
-      <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} head={head} />
+      {bar(done, all.length, head)}
+      {rows.length ? <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} /> : none(done, all.length)}
       {read && supported && supported.length > YOU_TAB_CAUSES ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: YOU_TAB_CAUSES })}</p> : null}
-      {read && supported && Math.min(supported.length, YOU_TAB_CAUSES) > rows.length
-        ? <p className={styles.note}>{c("{count} earlier causes can't be shown here.", { count: Math.min(supported.length, YOU_TAB_CAUSES) - rows.length })}</p> : null}
+      {read && supported && Math.min(supported.length, YOU_TAB_CAUSES) > all.length
+        ? <p className={styles.note}>{c("{count} earlier causes can't be shown here.", { count: Math.min(supported.length, YOU_TAB_CAUSES) - all.length })}</p> : null}
     </>;
   } else {
     const rows = (saved ?? []).flatMap(route => {
@@ -195,8 +211,7 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
       return cause ? [{ cause, sub: cause.organizer.handle ? `@${cause.organizer.handle}` : c("Saved") }] : [];
     });
     panel = loading ? brief(null) : !saved ? brief("These causes couldn't be loaded right now.") : !saved.length ? brief("Nothing saved yet. Tap the bookmark on a cause to keep it here.") : <>
-      <h2 className={styles.title}>{c("Saved causes")}</h2>
-      <p className={styles.lead}>{c("Only you see this list.")}</p>
+      <div className={styles.bar}>{onlyYou("Only you see this list.")}</div>
       <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} />
       <Link className={styles.seeAll} href="/saved">{c("See all saved")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
     </>;

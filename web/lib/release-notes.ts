@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 59,
+    date: "2026-12-14",
+    items: {
+      en: ["News and Supported in You open straight to your causes, split into Ongoing and Done."],
+      tl: ["Ang Balita at Sinuportahan sa Ikaw ay diretsong nagbubukas sa mga cause mo, hati sa Patuloy at Tapos na."],
+      id: ["Kabar dan Didukung di Kamu langsung menampilkan galang danamu, dibagi menjadi Berjalan dan Selesai."],
+      vi: ["Tin mới và Đã ủng hộ trong Bạn mở thẳng tới các mục của bạn, chia thành Đang diễn ra và Đã xong."],
+    },
+  },
+  {
     id: 58,
     date: "2026-12-14",
     items: {

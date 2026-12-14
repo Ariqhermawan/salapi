@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
-import { newsTime, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
+import { causeDone, newsTime, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
 
 const USDC = "CUSDC", XLM = "CXLM";
 const routeOf = (contract: string) => contract === USDC ? { asset: "USDC" as const, key: "v3" as const }
@@ -189,4 +189,22 @@ test("the organizer route sends the giving totals and shown causes the profile s
   assert.match(route, /scope === "profile" \? \{ handle, rating, profile, photoUrl, socials, giving, supports \} : \{ handle, rating, photoUrl \}/);
   const server = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
   assert.match(server, /giving: account\?\.giving \?\? null, supports,/);
+});
+
+test("News and Supported split into Ongoing and Done in one small row (owner, 14 Dec 2026)", () => {
+  // Finished = Released or Closed, the organizer page's Completed rule; an older answer without `done` reads as ongoing.
+  assert.equal(causeDone("Released"), true);
+  assert.equal(causeDone("Closed"), true);
+  for (const state of ["Funding", "AwaitingProof", "InReview", "Approved", "Refundable"]) assert.equal(causeDone(state), false, state);
+  const server = readFileSync(new URL("../lib/server/youCauses.ts", import.meta.url), "utf8");
+  assert.equal(server.match(/done: causeDone\((?:projected|cause)\.state\)/g)?.length, 2, "both the v2/v3 and the Cause v1 rows carry it");
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /const pick = \(done: number, total: number\) => view \?\? \(done > 0 && done === total \? "done" : "ongoing"\);/);
+  assert.match(tabs, /\{bar\(done, items\.length, onlyYou\("Only you"\)\)\}/);
+  assert.match(tabs, /\{bar\(done, all\.length, head\)\}/);
+  // Show all switches only the rows in view, and the title and lead rows are gone so the causes show at once.
+  assert.match(tabs, /const rows = all\.filter\(row => isDone\(row\.cause\.route\) === \(pick\(done, all\.length\) === "done"\)\);\n.*\n    const routes = rows\.map/);
+  assert.doesNotMatch(tabs, /styles\.title|styles\.lead/);
+  for (const key of ["Cause status", "Ongoing", "Done", "All on profile", "No ongoing causes right now.", "No finished causes yet."])
+    assert.ok((YOU_COPY as Record<string, unknown>)[key], key);
 });

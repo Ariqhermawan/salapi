@@ -8,7 +8,7 @@ import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { publicEarlierCauseRows } from "@/lib/server/earlierCauseRows";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import type { YouCause, YouTabsResult } from "@/lib/you-causes";
+import { causeDone, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 
 /*
@@ -38,7 +38,8 @@ async function causeSet(key: "v2" | "v3", ids: string[]): Promise<Read[]> {
     if (!projected) return [];
     return [{
       contractId,
-      cause: { route: `${key}-${projected.id}`, title: projected.title, coverSrc: projected.coverSrc ?? null, organizer: { wallet: projected.creatorWallet, handle: null } },
+      cause: { route: `${key}-${projected.id}`, title: projected.title, coverSrc: projected.coverSrc ?? null, organizer: { wallet: projected.creatorWallet, handle: null },
+        done: causeDone(projected.state) },
       activity: { version: key, asset: deployment.asset, id: projected.id, title: projected.title, createdAt: projected.createdAt,
         stageFunded: detail.campaign.stages.map(stage => stage.funded) },
     }];
@@ -51,7 +52,7 @@ async function causeV1Set(ids: string[]): Promise<YouCause[]> {
   const result = await publicEarlierCauseRows({ v1: ids, v2: [] });
   if (!result.ok) throw new Error("Earlier causes are unavailable.");
   return result.sets.flatMap(set => set.causes.map(cause => ({ route: cause.id, title: cause.title, coverSrc: cause.coverSrc ?? null,
-    organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername ?? null } })));
+    organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername ?? null }, done: causeDone(cause.state) })));
 }
 
 async function handles(wallets: string[]): Promise<Map<string, string>> {
