@@ -285,7 +285,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await expect(page.getByLabel("Amount · USD")).toHaveValue("");
       await expect(page.getByRole("group", { name: "Contribution destination" })).toContainText("Disaster Vault");
       await expect(page.getByRole("link", { name: "Sign in to contribute", exact: true })).toHaveAttribute("href", "/signin?next=%2Fvault%2Fcontribute");
-      await expect(page.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Review contribution", exact: true })).toBeDisabled();
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Disaster Vault", exact: true })).toBeVisible();
       expect(writes).toHaveLength(0);

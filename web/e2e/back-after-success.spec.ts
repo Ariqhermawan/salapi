@@ -170,7 +170,20 @@ for (const how of ["in-app Back", "browser Back"] as const) {
     await page.getByRole("button", { name: "Contribute", exact: true }).first().click();
     await expect(page).toHaveURL(/\/vault\/contribute$/);
     await page.getByLabel("Amount · USD", { exact: true }).fill("5");
-    await page.getByRole("button", { name: "Contribute", exact: true }).click();
+    await page.getByRole("button", { name: "Review contribution", exact: true }).click();
+    // Owner decision (14 Dec 2026): Review contribution (the Review donation screen, the vault taking all of it) sends
+    // nothing, and its Back keeps the amount; only its Confirm sends.
+    const review = page.getByTestId("vault-contribute-review");
+    await expect(review.getByRole("heading", { name: "Review contribution", exact: true })).toBeVisible();
+    await expect(review).toContainText("$5.00");
+    await expect(review).toContainText("Vault receives");
+    await expect(review).toContainText("100%");
+    await review.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page.getByLabel("Amount · USD", { exact: true })).toHaveValue("5");
+    await page.getByRole("button", { name: "Review contribution", exact: true }).click();
+    expect(writes).toEqual([]);
+    await page.getByRole("button", { name: "Confirm contribution", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
     expect(writes).toEqual(["disasterV4Contribute"]);
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page).toHaveURL(/\/vault\?tab=activity$/);

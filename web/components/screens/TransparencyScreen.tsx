@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowRightSLine, RiCameraLine, RiHandHeartLine, RiLoader4Line, RiMoneyDollarCircleLine, RiTimeLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCameraLine, RiHandHeartLine, RiLoader4Line, RiMoneyDollarCircleLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
@@ -26,7 +26,7 @@ import type { AvailableBalance } from "@/lib/available-balance";
 import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
-import { formatUsdcAvailable, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
+import { formatUsdcAvailable, formatUsdcExact, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
 import { rememberVaultContribution } from "@/lib/vault-confirmed-contributions";
@@ -41,6 +41,7 @@ import { disasterShowcase, showcaseLocale, type DisasterShowcase } from "@/lib/d
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
+import donate from "./PrototypeDonationScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import { knownOwner, readCached, vaultPoolKey, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner } from "@/lib/ui/private-read";
@@ -267,7 +268,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // The news this page last read is drawn at once and stays still; a first read comes into focus in place (.sl-arrive).
   const [featuredResponse, setFeaturedResponse] = useState<FeaturedResponse | null>(() => lastFeaturedDisaster(causeKey));
   const [newsArrive] = useState(() => lastFeaturedDisaster(causeKey) ? "" : " sl-arrive");
-  const [phase, setPhase] = useState<"view" | "amount" | "done">(initialPhase);
+  // Owner decision (14 Dec 2026, mockup "usulan 2"), a deviation from source VaultContribute45: Contribute opens a Review
+  // step copied from Review donation, and only its Confirm sends.
+  const [phase, setPhase] = useState<"view" | "amount" | "review" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
   const [amount, setAmount] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute")?.amount ?? "" : "");
@@ -423,6 +426,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           // The server's check includes the exact network fee and rereads both lines: its answer goes under the amount.
           setServerUsdcShortfall({ amount, reason: result.reason, availableUnits: result.availableUnits,
             xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
+          setPhase("amount");
           spending.refresh();
           return;
         }
@@ -442,6 +446,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
           // The server's check includes the network fee: its answer, with its limit, goes under the amount.
           setServerShortfall({ amount, reason: result.reason, spendableStroops: result.spendableStroops, limitStroops: result.limitStroops,
             reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
+          setPhase("amount");
           spending.refresh();
           return;
         }
@@ -488,6 +493,48 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
         <VaultContributionReceipt hash={done.hash} link={done.link} amountStroops={done.amountStroops} amountUsd={done.amountUsd}
           vaultBalanceStroops={receiptBalance} onDone={finish} asset={done.asset} fresh />
+      </div>
+    );
+  }
+  if (phase === "review") {
+    // The live Review donation (CauseV2DonationScreen) with the vault as the one destination: the vault takes the whole
+    // amount, so there are no fee rows and no "Donate anonymously" box.
+    const total = `$${((cents ?? 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const balanceText = usdc ? (usdcLine ? formatUsdcAvailable(usdcLine.availableUnits) : "")
+      : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : "";
+    const note = usdc ? amountUnits !== null ? copy(feeSponsored ? "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."
+      : "You send {usdc} USDC on Stellar Testnet.").replace("{usdc}", formatUsdcExact(amountUnits).slice(1)) : null
+      : amountStroops !== null ? `≈ ${formatXlmDisplay(amountStroops.toString(), 2)} XLM` : null;
+    return (
+      <div className={`${donate.screen} ${donate.review}`} data-one-page="" data-testid="vault-contribute-review">
+        <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
+        <header className={donate.header}>
+          <button type="button" aria-label={copy("Back")} disabled={pending} onClick={() => { if (!pending) setPhase("amount"); }}>
+            <RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+          <div className={donate.headerText}><h1>{copy("Review contribution")}</h1><p>{copy("Disaster Vault")}</p></div>
+        </header>
+        <div className={donate.total}><strong>{total}</strong><span>{copy("You pay")}</span></div>
+        <h2 className={donate.groupLabel}>{copy("From")}</h2>
+        <section className={donate.breakdown}><div className={donate.row}>
+          <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
+          <span className={donate.rowMain}><strong>{copy("Salapi balance")}</strong>
+            {balanceText ? <small>{copy("{balance} available").replace("{balance}", balanceText)}</small> : null}</span>
+        </div></section>
+        <h2 className={donate.groupLabel}>{copy("To")}</h2>
+        <section className={`${donate.breakdown} ${donate.causeReceives}`}><div className={donate.row}>
+          <span className={`${donate.rowIcon} ${donate.vaultIcon}`} aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing */}
+            <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
+          <span className={donate.rowMain}><strong>{copy("Vault receives")}</strong><small>{copy("Arrives instantly.")}</small></span>
+          <strong className={donate.value}>{total}<small>100%</small></strong>
+        </div></section>
+        {note ? <p className={donate.escrowNote}>{note}</p> : null}
+        {err ? <p className={donate.error} role="alert">{err}</p> : null}
+        <PinnedBar>
+          <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} aria-busy={pending || undefined} onClick={contribute}>
+            {pending ? copy("Contributing…") : copy("Confirm contribution")}{pending && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}
+          </button>
+        </PinnedBar>
       </div>
     );
   }
@@ -558,8 +605,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <PinnedBar>
           {isShort
             ? <button type="button" className={`${parts.button} ${parts.primary}`} onClick={addMoney}>{copy("Add money")}<RiArrowRightSLine size={18} aria-hidden="true" /></button>
-            : <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} aria-busy={pending || undefined} onClick={contribute}>
-              {pending ? copy("Contributing…") : copy("Contribute")}{pending && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}
+            : <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} onClick={() => { setErr(""); setPhase("review"); }}>
+              {copy("Review contribution")}<RiArrowRightSLine size={20} aria-hidden="true" />
             </button>}
         </PinnedBar>
       </div>
