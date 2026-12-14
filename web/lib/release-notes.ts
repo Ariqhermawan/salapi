@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 62,
+    date: "2026-12-14",
+    items: {
+      en: ["A public profile now looks like your You card: followers, following, causes supported and the month the account joined, with Follow, Tip and Report on the card."],
+      tl: ["Kamukha na ng public profile ang card mo sa You: mga tagasunod, fina-follow, mga sinuportahang cause at buwan ng pagsali, kasama ang Follow, Tip at Report sa card."],
+      id: ["Profil publik kini mirip kartu di You: pengikut, mengikuti, galang dana yang didukung, dan bulan bergabung, dengan Ikuti, Tip, dan Laporkan di kartunya."],
+      vi: ["Hồ sơ công khai giờ giống thẻ của bạn trong You: người theo dõi, đang theo dõi, chiến dịch đã ủng hộ và tháng tham gia, cùng Theo dõi, Tip và Báo cáo ngay trên thẻ."],
+    },
+  },
+  {
     id: 61,
     date: "2026-12-14",
     items: {

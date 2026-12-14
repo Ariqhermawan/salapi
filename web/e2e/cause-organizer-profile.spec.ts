@@ -110,8 +110,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   // 18 XLM across the four published causes plus 2 XLM of legacy D4 history, converted once from the summed
   // stroops and written as the prototype writes it ("$5.00"); the estimate is said to assistive technology.
   // Total raised rolls to a new sum (MoneyFlow, owner 13 Dec 2026): its shadow DOM holds 0-9 per digit, so it is read by its name.
-  await expect(identity.locator("dd").first().getByRole("img", { name: "$5.00", exact: true })).toBeVisible();
-  await expect(identity.locator("dd").first()).toContainText(", market estimate");
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first().getByRole("img", { name: "$5.00", exact: true })).toBeVisible();
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first()).toContainText(", market estimate");
   // A featured card's raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read by its name.
   await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
@@ -250,8 +250,8 @@ test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews b
 
   const identity = page.getByRole("region", { name: "Organizer profile" });
   // 5 USDC exactly plus 3 XLM at $0.25: one dollar sum, still an estimate because part of it is XLM.
-  await expect(identity.locator("dd").first().getByRole("img", { name: "$5.75", exact: true })).toBeVisible();
-  await expect(identity.locator("dd").first()).toContainText(", market estimate");
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first().getByRole("img", { name: "$5.75", exact: true })).toBeVisible();
+  await expect(identity.getByTestId("organizer-figures").locator("dd").first()).toContainText(", market estimate");
   await expect(page.getByRole("tabpanel").getByRole("link", { name: /Solar lamps for night classes/ })).toHaveAttribute("href", "/cause/v3-16");
 
   await identity.getByRole("button", { name: "How Total raised adds up" }).click();

@@ -189,7 +189,7 @@ export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" |
     const cards = account?.supports?.length ? await readCauseCards(account.supports.map(item => item.route)) : null;
     const supports = !account?.supports ? null : !account.supports.length ? [] : !cards ? null
       : account.supports.flatMap(item => { const cause = cards.find(card => card.route === item.route); return cause ? [{ cause, month: item.month }] : []; });
-    return { ...result, socials: account?.socials ?? null, giving: account?.giving ?? null, supports, following: account?.following ?? null, profile: { ...result.profile, ...reviews, activity } };
+    return { ...result, socials: account?.socials ?? null, giving: account?.giving ?? null, supports, following: account?.following ?? null, joined: account?.joined ?? null, profile: { ...result.profile, ...reviews, activity } };
   });
 }
 
