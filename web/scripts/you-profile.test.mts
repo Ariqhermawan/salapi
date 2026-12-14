@@ -51,7 +51,7 @@ test("every You profile phrase is translated (only proper names stay English)", 
   }
 });
 
-test("You is a profile: header, centered card, counts and Your giving; the rows stay at /settings and in the panel", () => {
+test("You is a profile: header, compact card, counts and Your giving; the rows stay at /settings and in the panel", () => {
   const page = readFileSync(new URL("../app/you/page.tsx", import.meta.url), "utf8");
   const settings = readFileSync(new URL("../app/settings/page.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
@@ -61,6 +61,7 @@ test("You is a profile: header, centered card, counts and Your giving; the rows 
   assert.match(panel, /<SettingsScreen inPanel \/>/, "the panel keeps every row");
   assert.match(screen, /\{profileView \? null : <>\n\s+\{\/\* Salapi app first/, "the profile view draws no settings rows");
   assert.match(screen, /profileView && accountRows \? <YouProfileExtras/);
+  assert.match(screen, /profileView && accountRows \? <YouSocials/, "socials sit beside the photo (compact card)");
   assert.match(screen, /profileView && accountRows \? <YourGiving/);
   // The screen never imports the panel (the panel shows the screen): the header that opens it is its own module.
   assert.doesNotMatch(screen, /SettingsPanel/);
@@ -130,13 +131,40 @@ test("shown causes: only checked v2/v3 routes, unique, at most 12; the public si
 test("a cause goes on the profile only when the signed-in owner gave to it, and only the owner can switch it", () => {
   const server = readFileSync(new URL("../lib/server/youProfile.ts", import.meta.url), "utf8");
   assert.match(server, /if \(!user \|\| user\.id !== expectedOwner \|\| !supabaseAdminConfigured\(\)\) return \{ ok: false \};\n    const admin/);
-  assert.match(server, /if \(!gifts \|\| !supportedCauses\(gifts\)\.some\(cause => cause\.route === route\)\) return \{ ok: false \};/);
+  assert.match(server, /checked\.length !== routes\.length\) return \{ ok: false \};/, "every route checked, none dropped quietly");
+  assert.match(server, /const next = nextShownCauses\(current, checked, on, on \? await ownerGifts\(admin, user\.id\) : null\);\n    if \(!next\) return \{ ok: false \};/);
   assert.match(server, /app_metadata: \{ salapi_shown_causes: next \}/);
   // The public page lists only what its owner switched on, intersected with the confirmed gifts.
   assert.match(server, /return gifts \? publicSupports\(gifts, shown\) : null;/);
   const page = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
   assert.match(page, /<PublicSupports handle=\{handle\} supports=\{preview \? \[\] : organizer\?\.supports\}/);
   assert.match(page, /asPublic && !\(follow\?\.ok && follow\.viewer !== "self"\)/);
+});
+
+test("switching causes: on only for causes it gave to, kept among the 12 the tab lists, newest gift first; off needs no read", async () => {
+  const { nextShownCauses } = await import("../lib/you-causes.ts");
+  const gift = (route: string, at: string) => ({ route, asset: "USDC" as const, units: "10000000", at });
+  const gifts = Array.from({ length: 14 }, (_, i) => gift(`v3-${i + 1}`, new Date(Date.UTC(2026, 11, 14 - i)).toISOString()));
+  assert.deepEqual(nextShownCauses(["v3-2"], ["v3-1", "v3-3"], true, gifts), ["v3-1", "v3-2", "v3-3"], "Show all keeps the newest-first order");
+  assert.equal(nextShownCauses([], ["v3-1", "v3-99"], true, gifts), null, "never a cause it did not give to");
+  assert.equal(nextShownCauses([], ["v3-1"], true, null), null, "on needs the gifts");
+  assert.deepEqual(nextShownCauses(["v3-1", "v3-2", "v3-3"], ["v3-1", "v3-3"], false, null), ["v3-2"]);
+  assert.deepEqual(nextShownCauses(["v3-14"], ["v3-1"], true, gifts), ["v3-1"], "a cause past the 12 listed drops out instead of stranding a switch");
+  const all = gifts.map(item => item.route);
+  assert.equal(nextShownCauses([], all.slice(0, 12), true, gifts)?.length, 12);
+});
+
+test("Supported has a Show all switch: on when every listed row is, one tap for all, put back if the server says no", () => {
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /const head = rows\.length > 1 \?/);
+  assert.match(tabs, /onClick=\{event => void switchShown\(routes, !allOn, "all", event\.currentTarget\)\} data-testid="you-shown-all"/);
+  assert.match(tabs, /else \{ onShown\(shown\); toast\(c\("Could not save\. Try again\."\)\); \}/);
+  assert.match(tabs, /\(supported \?\? \[\]\)\.slice\(0, YOU_TAB_CAUSES\)/, "Show all never sends more than the 12 the tab lists");
+  // React Bits ClickSpark, ported: a burst only when a switch turns on, never on reduced motion.
+  assert.match(tabs, /if \(on\) sparkAt\(control\);/);
+  const spark = readFileSync(new URL("../components/ui/react-bits/spark.ts", import.meta.url), "utf8");
+  assert.match(spark, /prefers-reduced-motion: reduce/);
+  assert.match(readFileSync(new URL("../components/ui/react-bits/LICENSE.md", import.meta.url), "utf8"), /MIT \+ Commons Clause/);
 });
 
 test("Supported says 'most recent' only at the cap, and counts causes it could not read apart (legacy v2 rows)", () => {

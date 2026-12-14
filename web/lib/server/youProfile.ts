@@ -7,7 +7,7 @@ import { supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env"
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { parseOrganizerSocials } from "@/lib/organizer-socials";
 import { givingSummary, storedGift, storedTip, type GivingSummary, type YouGift, type YouProfile, type YouTip } from "@/lib/you-profile";
-import { YOU_TAB_CAUSES, publicSupports, shownCauseRoutes, supportedCauses } from "@/lib/you-causes";
+import { nextShownCauses, publicSupports, shownCauseRoutes } from "@/lib/you-causes";
 
 /*
  * You as a profile (board Y1v2): socials, follow counts and the account's own confirmed gifts and tips, all for the
@@ -95,27 +95,21 @@ export async function readPublicSupports(admin: SupabaseClient, user: User): Pro
   return gifts ? publicSupports(gifts, shown) : null;
 }
 
-export type ShownCauseResult = { ok: true; shown: string[] } | { ok: false; code?: "full" };
+export type ShownCauseResult = { ok: true; shown: string[] } | { ok: false };
 
-/** Name one supported cause on the signed-in account's public profile, or stop naming it (board Y2). Only a cause the
- *  account gave to (a confirmed gift), at most YOU_TAB_CAUSES of them. */
-export async function saveShownCause(expectedOwner: unknown, route: unknown, on: unknown): Promise<ShownCauseResult> {
-  if (typeof on !== "boolean" || typeof route !== "string" || shownCauseRoutes([route]).length !== 1) return { ok: false };
+/** Name supported causes on the signed-in account's public profile, or stop naming them (board Y2): one switch sends
+ *  one route, "Show all" every row the tab lists. Only causes the account gave to (a confirmed gift), at most
+ *  YOU_TAB_CAUSES of them (lib/you-causes.ts nextShownCauses). */
+export async function saveShownCauses(expectedOwner: unknown, routes: unknown, on: unknown): Promise<ShownCauseResult> {
+  const checked = Array.isArray(routes) ? shownCauseRoutes(routes) : [];
+  if (typeof on !== "boolean" || !Array.isArray(routes) || !checked.length || checked.length !== routes.length) return { ok: false };
   try {
     const user = await signedInUser();
     if (!user || user.id !== expectedOwner || !supabaseAdminConfigured()) return { ok: false };
     const admin = createSupabaseAdmin();
     const current = shownCauseRoutes(user.app_metadata?.salapi_shown_causes);
-    let next = current.filter(item => item !== route);
-    if (on) {
-      const gifts = await ownerGifts(admin, user.id);
-      if (!gifts || !supportedCauses(gifts).some(cause => cause.route === route)) return { ok: false };
-      // Causes it no longer gave to recently enough to list are dropped first, so the cap never strands a switch.
-      const listed = new Set(supportedCauses(gifts).slice(0, YOU_TAB_CAUSES).map(cause => cause.route));
-      next = next.filter(item => listed.has(item));
-      if (next.length >= YOU_TAB_CAUSES) return { ok: false, code: "full" };
-      next = [route, ...next];
-    }
+    const next = nextShownCauses(current, checked, on, on ? await ownerGifts(admin, user.id) : null);
+    if (!next) return { ok: false };
     // GoTrue merges app_metadata by key: socials, the giving switch and the provider stay.
     const { error } = await admin.auth.admin.updateUserById(user.id, { app_metadata: { salapi_shown_causes: next } });
     return error ? { ok: false } : { ok: true, shown: next };

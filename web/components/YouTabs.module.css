@@ -1,5 +1,5 @@
 /* You's News, Supported and Saved tabs (board Y1v3, Y2). */
-.tabs { margin-top: 20px; color: var(--sl-ink); }
+.tabs { margin-top: 16px; color: var(--sl-ink); }
 .tabList { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 68px; padding: 0 6px;
   border: 1px solid var(--sl-line); border-radius: 18px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-sub);
@@ -67,6 +67,12 @@
 @media (prefers-reduced-motion: reduce) {
   .tab { transition: none; }
 }
+
+/* Supported's first row: "Show all on profile" and its switch (owner request 14 Dec 2026). */
+.head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.headCopy { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.headCopy strong { font-size: 15px; font-weight: 600; line-height: 20px; }
+.headCopy small { color: var(--sl-sub); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 
 /* A Supported row with its "On profile" switch beside the link (board Y2). */
 .withEnd { display: flex; align-items: center; gap: 12px; }

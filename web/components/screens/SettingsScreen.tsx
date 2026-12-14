@@ -44,7 +44,7 @@ import { WhatsNewSheet } from "@/components/WhatsNewSheet";
 import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
-import { YourGiving, YouProfileExtras, shareProfile, youCopyFor } from "@/components/YouProfile";
+import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
@@ -144,7 +144,8 @@ function keptYou(): YouKept | null {
 }
 
 /** `inPanel`: inside Home's settings panel, whose own title names it, so the page heading stays out. `view="profile"`: You as
- *  a profile (owner decision 14 Dec 2026, board Y1v2): the centered card, its counts and actions, and Your giving; the rows
+ *  a profile (owner decision 14 Dec 2026, board Y1v2; compact so it shows down to its tabs on one phone screen): the card,
+ *  its counts and actions, Your giving and the tabs; the rows
  *  stay in the settings panel and at /settings. `header` is drawn first there (YouHeader, kept out of this module). */
 export default function SettingsScreen({ version, inPanel = false, view = "settings", header }: {
   version?: string; inPanel?: boolean; view?: "settings" | "profile"; header?: ReactNode } = {}) {
@@ -375,7 +376,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const joined = joinedMonth(joinedAt, locale);
   const yc = youCopyFor(locale);
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
-  const avatarSize = profileView ? 88 : 64;
   // The row names the release only, so its line fits one line in every language; the footer keeps the build.
   const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
   async function copyAddress() {
@@ -389,6 +389,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       showToast(p.copyAddressFailed);
     }
   }
+  // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
+  const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
   const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
@@ -404,25 +406,25 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
-      <section className={profileView ? `${styles.profile} ${you.centered}` : styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
+      <section className={profileView ? `${styles.profile} ${you.compact}` : styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
         <span className={styles.profileTop}>
           <span className={styles.testnet}>Testnet</span>
           <span className={styles.stellarMark} aria-hidden="true" />
         </span>
-        <span className={profileView ? `${styles.profileMain} ${you.centerMain}` : styles.profileMain}>
+        <span className={profileView ? `${styles.profileMain} ${you.main}` : styles.profileMain}>
         {/* Tapping the photo changes it (the edit badge says so). Only a verified account photo can be edited, and that
             does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
-        {photoEditable ? <button type="button" className={profileView ? `${styles.avatarButton} ${you.bigRing}` : styles.avatarButton} aria-haspopup="dialog"
+        {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
             aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
-            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={avatarSize} alt={accountPhotoCopy(locale).alt} />
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} />
             <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={12} /></span>
           </button>
           : profileStatus === "loading" || profileStatus === "error"
-          ? <span className={profileView ? `${styles.profileAvatarPlaceholder} ${you.big}` : styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : signedIn ? <span className={profileView ? `${styles.avatarRing} ${you.bigRing}` : styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={avatarSize} alt={accountPhotoCopy(locale).alt} /></span>
+          ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
+          : signedIn ? <span className={styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} /></span>
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
-            : <span className={profileView ? `${styles.guestMark} ${you.big}` : styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
-        <span className={profileView ? `${styles.profileCopy} ${you.centerCopy}` : styles.profileCopy}>
+            : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
+        <span className={profileView ? `${styles.profileCopy} ${you.copy}` : styles.profileCopy}>
           {/* Loading draws a shimmer the width of a name, on the name's own 24 px line; "Loading your profile" is for
               screen readers only, never a placeholder anyone reads (handoff 10 Dec 2026, You item 3). */}
           {/* Two elements (keys), not one restyled: the name replaces the shimmer on the same 28 px line, so its text is not
@@ -431,22 +433,23 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
           </span> : <span key="name" className={styles.profileName}>{display}</span>}
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
-          {profileStatus !== "ready" ? <>
+          {profileStatus !== "ready" ? metaLine(<>
             {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}
             <span className={styles.walletCopy} aria-hidden="true">{"\u00a0"}</span>
             <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
-          </> : signedIn ? <>
+          </>) : signedIn ? metaLine(<>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
               <span>{copiedAddress ? c.copied : shortAddr}</span>
               {copiedAddress ? Ico.check({ size: 14, c: "#fff" }) : <CopySimple size={14} aria-hidden="true" />}
             </button>
             {/* The sign-up month from the verified Auth record; its line is kept while that record is still on its way. */}
             <span className={profileView && joined ? `${styles.profileSub} ${you.joined}` : styles.profileSub}>{joined ? c.joined.replace("{date}", joined) : "\u00a0"}</span>
-          </> : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
+          </>) : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
+          {profileView && accountRows ? <YouSocials socials={youProfile?.socials ?? null} c={yc} /> : null}
         </span>
         {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
         </span>
-        {profileView && accountRows ? <YouProfileExtras handle={name} socials={youProfile?.socials ?? null} followers={youProfile?.followers ?? null}
+        {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
           following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
           onShare={() => { if (name) void shareProfile(name, yc, showToast); }} /> : null}
       </section>
