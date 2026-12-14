@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GOOGLE_SHEET_CONFIG_URL, createGoogleSheet, detectGoogleSheet, googleSheetRequest, readSheetToken } from "../lib/auth/google-sheet.ts";
+import { GOOGLE_SHEET_CONFIG_URL, GOOGLE_SHEET_INSTANT_MS, createGoogleSheet, detectGoogleSheet, googleSheetRequest, readSheetToken } from "../lib/auth/google-sheet.ts";
 import type { GooglePhase } from "../lib/auth/google-own-domain.ts";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 const JWT = "test-header.test-payload.test-signature"; // JWT-shaped, not a token.
 
-// A browser: `readsMode` is whether its FedCM reads identity.mode (active mode support).
-function browser(userAgent: string, { identityCredential = true, readsMode = true, throws = false } = {}) {
+// A browser: `readsMode` is whether its FedCM reads identity.mode (active mode support); `brands` its UA-CH brands.
+const CHROME_BRANDS = ["Not:A-Brand", "Google Chrome", "Chromium"];
+function browser(userAgent: string, { identityCredential = true, readsMode = true, throws = false, brands = CHROME_BRANDS as string[] | null } = {}) {
   const calls: unknown[] = [];
   const credentials = {
     get(options: { identity?: { mode?: unknown } }) {
@@ -18,16 +19,30 @@ function browser(userAgent: string, { identityCredential = true, readsMode = tru
       return Promise.reject(new TypeError("providers required"));
     },
   };
-  const win = { navigator: { userAgent, credentials } as unknown as Navigator, ...(identityCredential ? { IdentityCredential: class {} } : {}) };
+  const userAgentData = brands ? { brands: brands.map((brand) => ({ brand, version: "143" })) } : undefined;
+  const win = { navigator: { userAgent, credentials, userAgentData } as unknown as Navigator, ...(identityCredential ? { IdentityCredential: class {} } : {}) };
   return { win, calls };
 }
 
-test("the sheet is offered only in Chrome with FedCM's active mode, as Google's own script decides", () => {
+test("the sheet is offered only in Google Chrome (by its brand) with FedCM's active mode", () => {
   assert.equal(detectGoogleSheet(browser(CHROME).win), true, "Chrome desktop");
   assert.equal(detectGoogleSheet(browser(ANDROID_CHROME).win), true, "Chrome on Android");
   assert.equal(detectGoogleSheet(browser(CHROME, { readsMode: false }).win), false, "a Chrome without active mode");
   assert.equal(detectGoogleSheet(browser(CHROME, { identityCredential: false }).win), false, "no FedCM at all");
   assert.equal(detectGoogleSheet(browser(CHROME, { throws: true }).win), false, "a throwing FedCM");
+  // Chromium browsers whose user agent says Chrome/ but that are not Google Chrome: no "Google Chrome" brand.
+  for (const [name, ua, brands] of [
+    ["the Claude desktop browser pane (Electron)", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Claude/19.9903.1 Chrome/156.0.8078.129 Safari/537.36 MSIX", ["Not:A-Brand", "Chromium"]],
+    ["Playwright's Chromium", CHROME, ["Chromium", "Not:A-Brand"]],
+    ["Edge with Chrome's user agent", CHROME, ["Microsoft Edge", "Chromium", "Not:A-Brand"]],
+    ["Brave", CHROME, ["Brave", "Chromium", "Not:A-Brand"]],
+    ["Opera", CHROME, ["Opera", "Chromium", "Not:A-Brand"]],
+    ["no client hints at all", CHROME, null],
+  ] as [string, string, string[] | null][]) {
+    const { win, calls } = browser(ua, { brands });
+    assert.equal(detectGoogleSheet(win), false, name);
+    assert.equal(calls.length, 0, `${name}: no probe outside Chrome`);
+  }
   for (const ua of [
     `${CHROME} Edg/143.0.0.0`, `${ANDROID_CHROME} EdgA/143.0.0.0`, `${CHROME} OPR/120.0.0.0`,
     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36",
@@ -35,7 +50,7 @@ test("the sheet is offered only in Chrome with FedCM's active mode, as Google's 
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0 Mobile/15E148 Safari/604.1",
   ]) {
-    const { win, calls } = browser(ua);
+    const { win, calls } = browser(ua, { brands: /Edg/.test(ua) ? ["Microsoft Edge", "Chromium"] : /OPR/.test(ua) ? ["Opera", "Chromium"] : /SamsungBrowser/.test(ua) ? ["Samsung Internet", "Chromium"] : null });
     assert.equal(detectGoogleSheet(win), false, ua);
     assert.equal(calls.length, 0, "no probe outside Chrome");
   }
@@ -70,23 +85,27 @@ test("the ID token is read from a bare JWT or Google's JSON, and nothing else pa
 });
 
 // The sheet behind the button, with a FedCM whose answer each test decides.
-function sheet({ answers = [] as (() => Promise<unknown>)[], exchange = async () => {}, ceilingMs = 90_000 } = {}) {
+// `answerMs`: how long each answer takes on the sheet's clock (a person reading the sheet, unless set lower).
+function sheet({ answers = [] as (() => Promise<unknown>)[], exchange = async () => {}, ceilingMs = 90_000, answerMs = 2_000 } = {}) {
   const requests: { hashed: string; signal: AbortSignal }[] = [];
   const phases: GooglePhase[] = [];
   const logs: string[] = [];
   const exchanged: [string, string][] = [];
   let n = 0;
+  let clock = 0;
   const control = createGoogleSheet({ clientId: "123-abc.apps.googleusercontent.com", origin: "https://salapi.app" }, {
     credentials: {
       get(options) {
         const { identity, signal } = options as unknown as { identity: { providers: { nonce: string }[] }; signal: AbortSignal };
         requests.push({ hashed: identity.providers[0].nonce, signal });
+        clock += answerMs;
         const answer = answers.shift();
         return answer ? answer() : new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
       },
     },
     makeNonce: async () => { n++; return { raw: `raw-${n}`, hashed: `hashed-${n}` }; },
     ceilingMs,
+    now: () => clock,
   }, {
     async exchange(token, raw) { exchanged.push([token, raw]); await exchange(); },
     onPhase: (phase) => phases.push(phase),
@@ -158,6 +177,27 @@ test("a failure after the sheet, or a refused sheet, is logged by name and sends
     assert.equal(s.control.ready(), false, `${name}: the next tap opens Google's page`);
     assert.equal(s.phases.at(-1), "idle", name);
   }
+});
+
+test("a sheet refused before anyone could see it sends this same tap to Google's page, logged by name", async () => {
+  for (const [name, answer] of [
+    ["the Claude pane's instant NetworkError", closed],
+    ["an instant NotAllowedError", () => Promise.reject(new DOMException("blocked", "NotAllowedError"))],
+  ] as [string, () => Promise<unknown>][]) {
+    const s = sheet({ answers: [answer], answerMs: 5 });
+    await s.control.prepare();
+    assert.equal(await s.control.run(), "page-now", name);
+    await tick();
+    assert.equal(s.control.ready(), false, `${name}: never offered again on this page`);
+    assert.equal(await s.control.run(), null);
+    assert.equal(s.requests.length, 1, name);
+    assert.match(s.logs[0] ?? "", /^Google sign-in sheet failed: sheet:(NetworkError|NotAllowedError)$/, name);
+    assert.deepEqual(s.phases, ["opening", "idle"], name);
+  }
+  const slow = sheet({ answers: [closed], answerMs: GOOGLE_SHEET_INSTANT_MS });
+  await slow.control.prepare();
+  assert.equal(await slow.control.run(), "again", "a close after the instant window is a person closing it");
+  assert.deepEqual(slow.logs, []);
 });
 
 test("leaving Sign in closes an open sheet and its outcome says nothing", async () => {

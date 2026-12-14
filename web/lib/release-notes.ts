@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 53,
+    id: 54,
     date: "2026-12-14",
     items: {
       en: ["You is more compact: your profile, giving and tabs fit on one screen. In Supported, one switch now shows all your causes on your profile or hides them all."],
       tl: ["Mas siksik na ang You: kasya sa isang screen ang profile mo, ang ibinigay mo at ang mga tab. Sa Sinuportahan, isang switch na lang para ipakita o itago sa profile mo ang lahat ng cause mo."],
       id: ["Tab Kamu kini lebih ringkas: profil, donasi, dan tab muat dalam satu layar. Di Didukung, satu tombol kini menampilkan semua galang dana di profilmu atau menyembunyikan semuanya."],
       vi: ["Mục Bạn gọn hơn: hồ sơ, phần ủng hộ và các thẻ vừa trong một màn hình. Trong Đã ủng hộ, một công tắc giờ hiện tất cả các mục trên hồ sơ hoặc ẩn tất cả."],
+    },
+  },
+  {
+    id: 53,
+    date: "2026-12-14",
+    items: {
+      en: ["Continue with Google now opens Google on the first tap in Edge and other browsers that are not Chrome, instead of saying Google's account list closed."],
+      tl: ["Binubuksan na ng Continue with Google ang Google sa unang tap sa Edge at iba pang browser na hindi Chrome, sa halip na sabihing nagsara ang listahan ng account ng Google."],
+      id: ["Continue with Google kini langsung membuka Google pada ketukan pertama di Edge dan browser lain selain Chrome, bukan lagi menampilkan pesan daftar akun Google tertutup."],
+      vi: ["Continue with Google giờ mở Google ngay lần chạm đầu tiên trên Edge và các trình duyệt khác không phải Chrome, thay vì báo danh sách tài khoản Google đã đóng."],
     },
   },
   {
