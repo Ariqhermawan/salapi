@@ -134,7 +134,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       <p className={styles.previewNgoAbout}>{previewNgo.about}</p>
       <div className={styles.previewNgoActions}>
         <button type="button" className={styles.donateButton} onClick={() => router.push("/vault/contribute")}>Contribute to the vault</button>
-        <button type="button" className={styles.reportButton} aria-label="Send feedback about this NGO" onClick={() => router.push("/you/feedback")}><Flag size={17} aria-hidden="true" /></button>
+        <button type="button" className={styles.reportButton} aria-label="Send feedback about this NGO" onClick={() => router.push("/you/feedback?about=ngo")}><Flag size={17} aria-hidden="true" /></button>
       </div>
       <p className={styles.sharedVaultNote}>This sample is not a real or verified organization. Testnet contributions go to the shared Disaster Vault, not directly to this profile.</p>
       <div className={styles.vaultTotal}><span>On-chain payouts linked</span><strong>None</strong></div>

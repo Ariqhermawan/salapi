@@ -39,7 +39,9 @@ const LIMIT = 500;
 /** The feedback action keeps notes of at least 10 characters; a rating carries its own words. */
 const MIN_WORDS = 10;
 
-export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: string } = {}) {
+export default function YouFeedbackScreen({ version = "4.2.0", about }: { version?: string;
+  /** Checked by the page: "ngo" or "ngo:<G address>" from a Vault NGO page's flag, or nothing. */
+  about?: string } = {}) {
   const { locale } = useT();
   const copy = COPY[locale] ?? COPY.en;
   const p = accountParityCopy(locale);
@@ -70,7 +72,11 @@ export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: str
     rate: { title: copy.rate, sub: copy.rateHint, ask: p.askRate, hint: p.hintRate, thanks: copy.thanks },
   };
   const words = [p.rateFirst, p.ratePoor, p.rateNeedsWork, p.rateFine, p.rateGood, p.rateLove];
-  const technical: [string, string][] = [[p.techVersion, version], [p.techScreen, "/you"], [p.techLanguage, LOCALE_META[locale].english], [p.techDisplay, display]];
+  // Source FeedbackSheet shows the path it opened over: the NGO page for its flag, this page otherwise.
+  const ngo = about?.startsWith("ngo:") ? about.slice(4) : null;
+  const technical: [string, string][] = [[p.techVersion, version], [p.techScreen, ngo ? `/ngo/${ngo}` : "/you/feedback"], [p.techLanguage, LOCALE_META[locale].english], [p.techDisplay, display]];
+  // ponytail: sent along but not drawn, since the source sheet lists four facts and the Screen line already shows the address.
+  const aboutLine = about ? `About: NGO${ngo ? ` ${ngo}` : ""}` : null;
   const trimmed = message.trim();
   const ready = choice === "rate" ? rating > 0 : trimmed.length >= MIN_WORDS;
 
@@ -78,8 +84,9 @@ export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: str
     if (!choice || !identity.ownerId || pending || !ready) return;
     const category = choice === "bug" ? "bug" : "suggestion";
     const note = choice === "rate" ? `Rating: ${rating}/5. ${trimmed}`.trim() : trimmed;
-    // "Technical info is sent along": the same four facts the sheet shows travel with the note.
-    const finalMessage = `${note}\n\n${technical.map(([label, value]) => `${label}: ${value}`).join(" · ")}`;
+    // "Technical info is sent along": the same four facts the sheet shows travel with the note, then what it is about.
+    const facts = technical.map(([label, value]) => `${label}: ${value}`);
+    const finalMessage = `${note}\n\n${(aboutLine ? [...facts, aboutLine] : facts).join(" · ")}`;
     if (PREVIEW) { setNotice({ tone: "error", text: copy.previewUnavailable }); return; }
     const expectedOwnerId = identity.ownerId;
     start(async () => {
@@ -113,7 +120,7 @@ export default function YouFeedbackScreen({ version = "4.2.0" }: { version?: str
         {!identity.ready ? <p role="status" className={styles.status}>{copy.loading}</p>
           : identity.failed ? <p role="alert" className={styles.status}>{copy.unavailable}</p>
             : !identity.ownerId ? <div className={styles.guest}><p>{copy.guest}</p>
-              <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => router.push(`/signin?next=${encodeURIComponent("/you/feedback")}`)}>{copy.signIn}</button></div>
+              <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => router.push(`/signin?next=${encodeURIComponent(about ? `/you/feedback?${new URLSearchParams({ about })}` : "/you/feedback")}`)}>{copy.signIn}</button></div>
               : <>
                 {choice === "rate" ? <>
                   <div className={styles.stars} role="radiogroup" aria-label={copy.rating}>

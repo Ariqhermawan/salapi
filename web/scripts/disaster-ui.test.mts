@@ -380,3 +380,21 @@ test("the vault is live and switches without a server wait (owner, 13 Dec 2026)"
   const exit = readFileSync(new URL("../lib/ui/useExitFlow.ts", import.meta.url), "utf8");
   assert.match(exit, /if \(exit\.viewQuery\) window\.history\.replaceState\(null, "", dest\); else router\.replace\(dest\);/);
 });
+
+test("Report this NGO sends the NGO it is about; Send feedback keeps only a checked about", async () => {
+  const { feedbackAbout } = await import("../lib/feedback-about.ts");
+  const { StrKey } = await import("@stellar/stellar-sdk");
+  const g = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
+  assert.equal(feedbackAbout("ngo"), "ngo");
+  assert.equal(feedbackAbout(`ngo:${g}`), `ngo:${g}`);
+  for (const bad of [undefined, "", "ngo:", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
+    assert.equal(feedbackAbout(bad as string | string[] | undefined), undefined, String(bad));
+  const ngo = readFileSync(new URL("../components/screens/DisasterRecipientScreen.tsx", import.meta.url), "utf8");
+  assert.match(ngo, /router\.push\(`\/you\/feedback\?\$\{new URLSearchParams\(\{ about: address \? `ngo:\$\{address\}` : "ngo" \}\)\}`\)/);
+  const page = readFileSync(new URL("../app/you/feedback/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /about=\{feedbackAbout\(about\)\}/);
+  const sheet = readFileSync(new URL("../components/screens/YouFeedbackScreen.tsx", import.meta.url), "utf8");
+  assert.match(sheet, /\[p\.techScreen, ngo \? `\/ngo\/\$\{ngo\}` : "\/you\/feedback"\]/);
+  assert.match(sheet, /About: NGO/);
+  assert.match(sheet, /aboutLine \? \[\.\.\.facts, aboutLine\] : facts/);
+});
