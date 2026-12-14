@@ -116,7 +116,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
-  // The organizer's social links open the profile on that site in a new tab; the card keeps its height with them.
+  // The organizer's social links open the profile on that site in a new tab, on the blue card's own 28 px line (You's line).
   const socials = identity.getByRole("list", { name: "Social links" });
   await expect(socials.getByRole("link")).toHaveCount(2);
   const instagram = socials.getByRole("link", { name: "Instagram @readers.club", exact: true });
@@ -124,8 +124,8 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(instagram).toHaveAttribute("target", "_blank");
   await expect(instagram).toHaveAttribute("rel", "noopener noreferrer");
   await expect(socials.getByRole("link", { name: "X @readers_club", exact: true })).toHaveAttribute("href", "https://x.com/readers_club");
-  const followRow = socials.locator("..");
-  expect(await followRow.evaluate(node => node.getBoundingClientRect().height)).toBe(20);
+  const socialLine = socials.locator("..");
+  expect(await socialLine.evaluate(node => node.getBoundingClientRect().height)).toBe(28);
   // Tip (owner request, 5 Dec 2026) sends to the organizer's own wallet: the tip flow, or sign-in first for a guest (back to the tip page),
   // never a cause's donate screen, whichever cause is in view.
   const tipLink = /^\/organizer\/readers_club\/tip$|^\/signin\?next=%2Forganizer%2Freaders_club%2Ftip$/;
