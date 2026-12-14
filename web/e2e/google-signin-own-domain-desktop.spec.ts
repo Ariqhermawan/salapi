@@ -68,6 +68,7 @@ test("desktop Chrome: a closed sheet is offered once more, a second close sends 
 
   // The third tap opens Google's page (Option B) in the same tap.
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible(); // Edge reports the popup before its URL.
   expectGoogleRequest(popup.url(), origin);
   await expect(page.getByRole("status").filter({ hasText: SHEET_PAGE })).toHaveCount(0);
   const closed = popup.waitForEvent("close");
@@ -92,6 +93,29 @@ test("desktop Chrome: a sheet that fails is reported by name and the next tap op
   expect(mocks.actions).toEqual([]);
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
   await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+});
+
+test("a browser that passes as Chrome but refuses the sheet at once: the first tap opens Google's popup, logged once", async ({ page, context, baseURL }) => {
+  const sheet = await chromeSheet(context, ["refuse"]);
+  await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin");
+  const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
+  await expect(page.getByRole("status").filter({ hasText: /account list closed/ })).toHaveCount(0);
+  expect(sheet.calls).toHaveLength(1);
+  expect(sheet.reported).toEqual(["Google sign-in sheet failed: sheet:NetworkError"]);
+});
+
+test("a Chromium browser that is not Google Chrome (Edge, the Claude desktop pane) never gets the sheet: the first tap opens Google's popup", async ({ page, context, baseURL }) => {
+  // Playwright's Chromium: FedCM with active mode and Chrome/ in its user agent, but no "Google Chrome" brand.
+  await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin");
+  await expect(ownButton(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toHaveCount(0);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), ownButton(page).click()]);
+  await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
 });
 
 test("desktop Chrome without the sheet (FedCM off): the own button's popup signs in, closes, and Sign in goes on", async ({ page, context, baseURL }) => {

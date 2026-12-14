@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 53,
+    date: "2026-12-14",
+    items: {
+      en: ["Continue with Google now opens Google on the first tap in Edge and other browsers that are not Chrome, instead of saying Google's account list closed."],
+      tl: ["Binubuksan na ng Continue with Google ang Google sa unang tap sa Edge at iba pang browser na hindi Chrome, sa halip na sabihing nagsara ang listahan ng account ng Google."],
+      id: ["Continue with Google kini langsung membuka Google pada ketukan pertama di Edge dan browser lain selain Chrome, bukan lagi menampilkan pesan daftar akun Google tertutup."],
+      vi: ["Continue with Google giờ mở Google ngay lần chạm đầu tiên trên Edge và các trình duyệt khác không phải Chrome, thay vì báo danh sách tài khoản Google đã đóng."],
+    },
+  },
+  {
     id: 52,
     date: "2026-12-14",
     items: {

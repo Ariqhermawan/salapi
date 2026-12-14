@@ -177,11 +177,16 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
   };
   // Chrome's sheet while it is ready, else Option B in the same tap. Inside the click, with no await before either:
   // both need the user's activation. Leaving for the destination after the sheet happens only once it signed in.
+  // A sheet refused at once goes on to Option B in this tap: the activation is still live, and a blocked popup goes
+  // full page anyway.
   const tapOwn = () => {
     const sheet = sheetControl.current;
     if (!sheet?.ready()) { startOwn(); return; }
     setSheetNote(null);
-    void sheet.run().then((outcome) => { if (outcome === "again" || outcome === "page") setSheetNote(outcome); });
+    void sheet.run().then((outcome) => {
+      if (outcome === "page-now") startOwn();
+      else if (outcome === "again" || outcome === "page") setSheetNote(outcome);
+    });
   };
 
   useEffect(() => {
