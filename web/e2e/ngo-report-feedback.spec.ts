@@ -77,7 +77,8 @@ test("Report this NGO sends a report with a photo against the NGO wallet, then o
   expect(field(bodies[0], "subjectId")).toBe(ngo);
   expect(field(bodies[0], "reason")).toBe("Money not used as promised");
   expect(field(bodies[0], "text")).toBe("The wallet keeps the aid instead of passing it on.");
-  expect(bodies[0]).toMatch(/name="evidence"; filename="proof\.png"\r\nContent-Type: image\/png/);
+  // The photo is shrunk on the device before it is sent: any size goes, as a still JPEG.
+  expect(bodies[0]).toMatch(/name="evidence"; filename="proof\.jpg"\r\nContent-Type: image\/jpeg/);
   await sent.getByRole("button", { name: "Go to Notifications" }).click();
   await expect(page).toHaveURL(/\/notifications$/);
 });
