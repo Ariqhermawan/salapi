@@ -47,6 +47,21 @@ export function causeReportCampaignId(value: unknown): string | null {
   return CAUSE_ID.test(campaignId) && BigInt(campaignId) <= (1n << 64n) - 1n ? campaignId : null;
 }
 
+/** A Disaster Vault NGO report (source `Ngo.tsx` ReportSheet): a partner wallet, not a cause. It is stored with this scope
+ *  in place of a cause id, subject `ngo` and the wallet as the subject (migration 20261214120000). */
+export const VAULT_REPORT_SCOPE = "vault";
+const STELLAR_ACCOUNT = /^G[A-Z2-7]{55}$/;
+
+/** A report's scope: a cause id, or the vault scope of an NGO wallet report. */
+export function isReportScopeId(value: unknown): value is string {
+  return value === VAULT_REPORT_SCOPE || isCauseReportId(value);
+}
+
+/** The vault scope holds only an NGO wallet: subject `ngo` and a Stellar account address (the server checks its checksum). */
+export function isVaultNgoReport(scope: unknown, subjectType: unknown, subjectId: unknown): boolean {
+  return scope === VAULT_REPORT_SCOPE && subjectType === "ngo" && typeof subjectId === "string" && STELLAR_ACCOUNT.test(subjectId);
+}
+
 export function isReportEntityType(value: unknown): value is typeof REPORT_ENTITY_TYPES[number] {
   return typeof value === "string" && REPORT_ENTITY_TYPES.includes(value as typeof REPORT_ENTITY_TYPES[number]);
 }
@@ -97,7 +112,7 @@ export async function purgeCauseReportCandidates(
   let purged = 0, failed = 0;
   for (const row of candidates) {
     const paths = row.evidence_paths;
-    if (!isReportUuid(row.id) || !isReportUuid(row.reporter_id) || !isCauseReportId(row.cause_id)
+    if (!isReportUuid(row.id) || !isReportUuid(row.reporter_id) || !isReportScopeId(row.cause_id)
       || !Array.isArray(paths) || !causeReportEvidencePurgeDue({ status: row.status, purgeAfter: row.evidence_purge_after,
         purgedAt: null, evidenceCount: paths.length, now })
       || !paths.every(path => validCauseReportEvidencePath(path, row.reporter_id, row.cause_id))) {
@@ -113,7 +128,7 @@ export async function purgeCauseReportCandidates(
 }
 
 export function validCauseReportEvidencePath(path: unknown, reporterId: unknown, causeId: unknown): path is string {
-  if (!isReportUuid(reporterId) || !isCauseReportId(causeId) || typeof path !== "string") return false;
+  if (!isReportUuid(reporterId) || !isReportScopeId(causeId) || typeof path !== "string") return false;
   const prefix = `${reporterId}/${causeId}/`;
   return path.startsWith(prefix) && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/i.test(path.slice(prefix.length));
 }

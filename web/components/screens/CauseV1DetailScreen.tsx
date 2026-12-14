@@ -35,7 +35,8 @@ type Metadata = {
 
 type Viewer = NonNullable<Extract<Awaited<ReturnType<typeof causeV1ViewerState>>, { ok: true }>["viewer"]>;
 type RatingPreview = Extract<Awaited<ReturnType<typeof causeV1PrepareRating>>, { ok: true }>;
-export type CauseV1ReportInput = { causeId: string; reason: string; text: string; files: File[]; organizerWallet?: string };
+/** `ngoWallet` reports a Disaster Vault NGO (source `Ngo.tsx` ReportSheet subject "NGO"): the cause id is then the vault scope. */
+export type CauseV1ReportInput = { causeId: string; reason: string; text: string; files: File[]; organizerWallet?: string; ngoWallet?: string };
 export type CauseV1ReportResult = { ok: true; reportId: string; status: "received" } | { ok: false; error: string };
 export type CauseV1ReportSubmit = (input: CauseV1ReportInput) => Promise<CauseV1ReportResult>;
 
@@ -78,7 +79,10 @@ export async function submitCauseV1Report(input: CauseV1ReportInput): Promise<Ca
   form.set("causeId", input.causeId);
   form.set("reason", input.reason);
   form.set("text", input.text);
-  if (input.organizerWallet) {
+  if (input.ngoWallet) {
+    form.set("subjectType", "ngo");
+    form.set("subjectId", input.ngoWallet);
+  } else if (input.organizerWallet) {
     form.set("subjectType", "organizer");
     form.set("subjectId", input.organizerWallet);
   }
@@ -168,9 +172,9 @@ function CauseV1Gallery({ layer, photos, initialIndex, onClose }: {
   </div>, layer);
 }
 
-export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet, onClose, onNotifications, onSubmit }: {
+export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet, ngoWallet, onClose, onNotifications, onSubmit }: {
   layer: HTMLElement | null; open: boolean; causeId: string; name: string; onClose: () => void;
-  onNotifications: () => void; onSubmit?: CauseV1ReportSubmit; organizerWallet?: string;
+  onNotifications: () => void; onSubmit?: CauseV1ReportSubmit; organizerWallet?: string; ngoWallet?: string;
 }) {
   const [reason, setReason] = useState("");
   const [text, setText] = useState("");
@@ -192,7 +196,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
     if (!onSubmit) { setError("Cause reporting isn't available yet. This report wasn't submitted."); return; }
     setBusy(true); setError("");
     try {
-      const result = await onSubmit({ causeId, reason, text: text.trim(), files, ...(organizerWallet ? { organizerWallet } : {}) });
+      const result = await onSubmit({ causeId, reason, text: text.trim(), files, ...(ngoWallet ? { ngoWallet } : organizerWallet ? { organizerWallet } : {}) });
       if (result.ok && result.status === "received" && result.reportId) setSent(true);
       else setError(result.ok ? "The report could not be confirmed as received." : result.error);
     } catch (submitError) {
@@ -204,7 +208,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
   }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="cause-v1-report-title">
       <div className={styles.sheetHandle} aria-hidden="true" />
-      <header className={styles.sheetHeader}><h2 id="cause-v1-report-title">{sent ? "Report sent" : organizerWallet ? "Report this organizer" : "Report this cause"}</h2>
+      <header className={styles.sheetHeader}><h2 id="cause-v1-report-title">{sent ? "Report sent" : ngoWallet ? "Report this NGO" : organizerWallet ? "Report this organizer" : "Report this cause"}</h2>
         <button type="button" className={styles.sheetClose} aria-label="Close" onClick={close}><X size={18} /></button></header>
       {sent ? <>
         <p>We review every report. You can follow what happens to it in Notifications.</p>

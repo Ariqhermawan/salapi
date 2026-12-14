@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 57,
+    date: "2026-12-14",
+    items: {
+      en: ["Report this NGO now opens a report form: pick a reason, say what happened and add photos. You can follow it in Notifications."],
+      tl: ["Nagbubukas na ng report form ang I-report ang NGO na ito: pumili ng dahilan, ikuwento ang nangyari at mag-add ng mga photo. Masusubaybayan mo ito sa Notifications."],
+      id: ["Laporkan LSM ini kini membuka formulir laporan: pilih alasan, ceritakan yang terjadi, dan tambahkan foto. Kamu bisa memantaunya di Notifikasi."],
+      vi: ["Báo cáo NGO này giờ mở biểu mẫu báo cáo: chọn lý do, kể điều đã xảy ra và thêm ảnh. Bạn có thể theo dõi trong Thông báo."],
+    },
+  },
+  {
     id: 56,
     date: "2026-12-14",
     items: {
