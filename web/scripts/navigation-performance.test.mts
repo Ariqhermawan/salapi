@@ -161,23 +161,35 @@ test("the tab bar never prefetches a tab on hover, focus or press; a tap pushes 
   assert.doesNotMatch(source("../components/BottomNav.tsx"), /kind: "auto"/);
 });
 
-test("a second tap on a tab whose screen has not come within 2 s loads it as a new page, as a refresh would", () => {
-  const ui = mountNavigation("/causes");
+// Owner report, 14 Dec 2026: the landing's phone opened on You, Home was tapped and stayed lit over You. With no copy
+// of Home kept yet, Next held the tap until the idle warm-up's prefetch of Home landed, however long that took.
+test("a tab whose screen has not come 2 s after the tap loads as a new page, with no second tap", () => {
+  const ui = mountNavigation("/you");
   (ui.render()!.props.onNav as (id: string) => void)("/app");
   assert.deepEqual(ui.pushes, ["/app"]);
-  ui.setPath("/causes"); // the router has not moved: Donate is still on screen under a lit Home
-  ui.page.now += 500;
-  (ui.render()!.props.onNav as (id: string) => void)("/app");
-  assert.deepEqual(ui.assigns, [], "A quick double tap stays a client move");
-  ui.setPath("/causes"); // still not moved
-  ui.page.now += 1_500;
-  (ui.render()!.props.onNav as (id: string) => void)("/app");
-  assert.deepEqual(ui.assigns, ["/app"], "Counted from the first tap, not reset by the taps between");
+  ui.setPath("/you"); // the router has not moved: You is still on screen under a lit Home
   assert.equal(ui.render()!.props.active, "/app");
-  // Once the path has moved, a tap on another tab is a client move again.
-  ui.setPath("/app"); ui.render();
-  (ui.render()!.props.onNav as (id: string) => void)("/you");
+  (ui.render()!.props.onNav as (id: string) => void)("/app");
+  ui.setPath("/you"); // tapped again, still held
+  assert.deepEqual(ui.assigns, [], "Never a new page before the wait is over");
+  ui.runEffects(); ui.runTimers();
   assert.deepEqual(ui.assigns, ["/app"]);
+  assert.match(source("../components/BottomNav.tsx"), /const STALLED_TAP_MS = 2_000;/);
+});
+
+test("a tap whose screen has come, or that only closed its own tab's query, never loads a new page", () => {
+  const ui = mountNavigation("/causes");
+  (ui.render()!.props.onNav as (id: string) => void)("/app");
+  ui.render(); ui.runEffects(); ui.runTimers();
+  assert.deepEqual(ui.assigns, [], "Home came: the wait ends with nothing to do");
+  const peek = mountNavigation("/app?pick=new&cause=v3-7");
+  (peek.render()!.props.onNav as (id: string) => void)("/app");
+  assert.deepEqual(peek.pushes, ["/app"]);
+  peek.render(); peek.runEffects(); peek.runTimers();
+  assert.deepEqual(peek.assigns, [], "Home's peek closed in place");
+  peek.setPath("/app?pick=almost&cause=v3-8"); peek.render();
+  (peek.render()!.props.onNav as (id: string) => void)("/app");
+  assert.deepEqual(peek.pushes, ["/app", "/app"], "A later peek closes with a Home tap again");
 });
 
 test("a tapped tab lights at once and stays lit until the path moves, then the path decides again", () => {

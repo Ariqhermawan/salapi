@@ -22,7 +22,7 @@ import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
 type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>["kind"];
 
-/** A second tap on a tab whose screen has still not come this long after the first loads it as a new page. */
+/** A tapped tab whose screen has still not come this long after the tap loads as a new page. */
 const STALLED_TAP_MS = 2_000;
 
 /** Where the bar's word differs from the language table's word for the same English (source `TabBar.tsx`,
@@ -43,9 +43,23 @@ export default function BottomNav() {
   const warmed = useRef(new Set<string>());
   const hidden = tabBarHidden(path, params);
   // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
-  // dropped as soon as the path moves, so activeTab() lights the bar again (Back to the old path included).
-  const [tapped, setTapped] = useState<{ tab: string; on: string; at: number } | null>(null);
-  if (tapped && tapped.on !== path) setTapped(null);
+  // dropped as soon as the path or query moves, so activeTab() lights the bar again (Back to the old path included).
+  const here = `${path}?${params}`;
+  const [tapped, setTapped] = useState<{ tab: string; on: string } | null>(null);
+  if (tapped && tapped.on !== here) setTapped(null);
+
+  // A tap whose screen has still not come after STALLED_TAP_MS loads it as a new page, as a refresh would. Next holds a
+  // tap until a prefetch of its screen that is still on the way has landed, however long that takes: the idle warm-up
+  // below, when no copy of the screen is kept yet (owner report, 14 Dec 2026: the landing's phone opened on You, Home
+  // lit, You stayed on screen).
+  useEffect(() => {
+    if (!tapped) return;
+    const timer = window.setTimeout(() => {
+      const { pathname, search, hash } = window.location;
+      if (pathname + search + hash !== tapped.tab) window.location.assign(tapped.tab);
+    }, STALLED_TAP_MS);
+    return () => window.clearTimeout(timer);
+  }, [tapped]);
 
   // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
   // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
@@ -86,7 +100,7 @@ export default function BottomNav() {
 
   // A pushed screen keeps its parent tab lit (source `App.tsx`, `active`): Learn and Notifications light Home,
   // the legal pages and the organizer's side light You, a receipt lights Activity.
-  const active = tapped?.on === path ? tapped.tab : activeTab(path);
+  const active = tapped?.on === here ? tapped.tab : activeTab(path);
 
   return (
     <TabBar
@@ -97,10 +111,8 @@ export default function BottomNav() {
         // Read browser location only in the click handler, not during SSR.
         const currentTabPath = path === "/" ? "/app" : path;
         if (id !== currentTabPath || window.location.search || window.location.hash) {
-          // Tapped again and its screen has still not come: load it as a new page, as a refresh would.
-          const waiting = tapped?.tab === id && tapped.on === path;
-          if (waiting && performance.now() - tapped.at >= STALLED_TAP_MS) { window.location.assign(id); return; }
-          if (!waiting) setTapped({ tab: id, on: path, at: performance.now() });
+          // Tapped again while its screen is on the way: the first tap's wait still counts.
+          if (tapped?.tab !== id || tapped.on !== here) setTapped({ tab: id, on: here });
           // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
           if (navigateFreshIfReady(id)) return;
           router.push(id);
