@@ -533,6 +533,17 @@ export const DISASTER_VAULT_COPY = {
   "Children help unload relief supplies near Banda Aceh, Jan 2005": ["Tumutulong ang mga bata sa pagbaba ng relief goods malapit sa Banda Aceh, Ene 2005", "Anak-anak membantu menurunkan bantuan dekat Banda Aceh, Jan 2005", "Trẻ em giúp dỡ hàng cứu trợ gần Banda Aceh, 1/2005"],
   "Video and photos from Wikimedia Commons. CC0: Mie Kuah Kaldu (video), Zahwa Huwaidah, Katekuchan, Wayne riiney, Lulalull, Mx.Vain and one unnamed author. CC BY 4.0: Yayasan ASRI.": ["Video at mga larawan mula sa Wikimedia Commons. CC0: Mie Kuah Kaldu (video), Zahwa Huwaidah, Katekuchan, Wayne riiney, Lulalull, Mx.Vain at isang hindi pinangalanang may-akda. CC BY 4.0: Yayasan ASRI.", "Video dan foto dari Wikimedia Commons. CC0: Mie Kuah Kaldu (video), Zahwa Huwaidah, Katekuchan, Wayne riiney, Lulalull, Mx.Vain, dan satu pembuat tanpa nama. CC BY 4.0: Yayasan ASRI.", "Video và ảnh từ Wikimedia Commons. CC0: Mie Kuah Kaldu (video), Zahwa Huwaidah, Katekuchan, Wayne riiney, Lulalull, Mx.Vain và một tác giả không ghi tên. CC BY 4.0: Yayasan ASRI."],
   "Video and photos from Wikimedia Commons, all public domain: USGS (tsunami simulation and mosque photo) and the U.S. Navy (Banda Aceh, Jan 2005).": ["Video at mga larawan mula sa Wikimedia Commons, lahat ay public domain: USGS (simulasyon ng tsunami at larawan ng mosque) at U.S. Navy (Banda Aceh, Ene 2005).", "Video dan foto dari Wikimedia Commons, semuanya domain publik: USGS (simulasi tsunami dan foto masjid) dan U.S. Navy (Banda Aceh, Jan 2005).", "Video và ảnh từ Wikimedia Commons, tất cả thuộc phạm vi công cộng: USGS (mô phỏng sóng thần và ảnh nhà thờ Hồi giáo) và Hải quân Hoa Kỳ (Banda Aceh, 1/2005)."],
+  // Review contribution (owner, 14 Dec 2026): the Review donation words, with the vault as the one destination.
+  "Review contribution": ["I-review ang ambag", "Cek kontribusi", "Xem lại khoản đóng góp"],
+  "Confirm contribution": ["I-confirm ang ambag", "Konfirmasi kontribusi", "Xác nhận đóng góp"],
+  "Vault receives": ["Matatanggap ng Vault", "Diterima Vault", "Quỹ nhận được"],
+  "You pay": ["Babayaran mo", "Kamu bayar", "Bạn trả"],
+  "From": ["Mula sa", "Dari", "Từ"],
+  "Salapi balance": ["Salapi balance", "Saldo Salapi", "Số dư Salapi"],
+  "{balance} available": ["{balance} available", "{balance} tersedia", "Khả dụng {balance}"],
+  "Arrives instantly.": ["Darating agad.", "Tiba seketika.", "Đến ngay lập tức."],
+  "You send {usdc} USDC on Stellar Testnet.": ["Magse-send ka ng {usdc} USDC sa Stellar Testnet.", "Kamu mengirim {usdc} USDC di Stellar Testnet.", "Bạn gửi {usdc} USDC trên Stellar Testnet."],
+  "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.": ["Magse-send ka ng {usdc} USDC sa Stellar Testnet. Network fee · Sagot ng Salapi.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan · Ditanggung Salapi.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng · Salapi chi trả."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 // Category names arrive as plain strings from the NGO catalog, so an unlisted

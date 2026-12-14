@@ -99,7 +99,10 @@ test("the contribute step follows the source amount screen", () => {
   // typed amount is handed back once (useKept).
   assert.match(screen, /const addMoney = useAddMoney\(\(\) => \(\{ amount \}\)\);/);
   assert.match(screen, /takeKept\("\/vault\/contribute"\)\?\.amount/);
-  assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Contribute"\)/);
+  // Owner decision (14 Dec 2026): the amount step opens Review contribution, and only its Confirm sends.
+  assert.match(screen, /onClick=\{\(\) => \{ setErr\(""\); setPhase\("review"\); \}\}>\s*\{copy\("Review contribution"\)\}/);
+  assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Confirm contribution"\)/);
+  assert.equal(screen.match(/onClick=\{contribute\}/g)?.length, 1, "only the Review step's Confirm sends");
   // The spendable balance comes from the shared read, or the dev/CI harness balance (null in production).
   assert.match(screen, /useSpendingBalance\(initialPhase === "amount" \? "\/api\/account\/spending" : null, harnessBalance\)/);
   // Over the spendable balance: the reserve, the fee or the balance is named, with the limit; quick amounts above it are off.

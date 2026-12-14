@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 65,
+    date: "2026-12-14",
+    items: {
+      en: ["Contributing to the Disaster Vault now has a Review step, like a donation. Check the amount and where it goes, then tap Confirm contribution. Nothing is sent before that."],
+      tl: ["May Review step na ang pag-ambag sa Disaster Vault, gaya ng donasyon. Tingnan ang halaga at kung saan ito mapupunta, saka pindutin ang I-confirm ang ambag. Walang naipapadala bago iyon."],
+      id: ["Kontribusi ke Disaster Vault kini punya langkah Cek, seperti donasi. Periksa nominal dan tujuannya, lalu ketuk Konfirmasi kontribusi. Belum ada yang terkirim sebelum itu."],
+      vi: ["Đóng góp vào Disaster Vault giờ có bước Xem lại, giống như quyên góp. Kiểm tra số tiền và nơi nhận, rồi chạm Xác nhận đóng góp. Chưa có gì được gửi trước bước đó."],
+    },
+  },
+  {
     id: 64,
     date: "2026-12-14",
     items: {
