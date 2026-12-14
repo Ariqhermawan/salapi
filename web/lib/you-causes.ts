@@ -73,6 +73,18 @@ export function shownCauseRoutes(value: unknown): string[] {
   return routes;
 }
 
+/** The shown list once `routes` are switched on or off (board Y2; "Show all" sends every row the tab lists): off needs
+ *  no read, on only for causes the account gave to (`gifts` its confirmed gifts), kept among the YOU_TAB_CAUSES the tab
+ *  lists so the cap never strands a switch, newest gift first. null when a route to switch on is not one it gave to. */
+export function nextShownCauses(current: readonly string[], routes: readonly string[], on: boolean, gifts: readonly YouGift[] | null): string[] | null {
+  if (!on) return current.filter(route => !routes.includes(route));
+  if (!gifts) return null;
+  const supported = supportedCauses(gifts).map(cause => cause.route);
+  if (routes.some(route => !supported.includes(route))) return null;
+  const wanted = new Set([...current, ...routes]);
+  return supported.slice(0, YOU_TAB_CAUSES).filter(route => wanted.has(route));
+}
+
 /** What a public profile names of the shown causes: those the account really gave to, newest gift first, with the
  *  UTC month of the first gift ("2026-12"). Never an amount or an exact time. */
 export function publicSupports(gifts: YouGift[], shown: string[]): Array<{ route: string; month: string }> {

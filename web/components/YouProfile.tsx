@@ -3,12 +3,13 @@
 // You as a profile (owner decision 14 Dec 2026, boards Y1v2 and Y3; not in source v4.2): what the blue card adds on You
 // (social links, follow counts, Edit profile / Public view / Share), the "Your giving" card with its privacy switch,
 // and the giving figures an organizer page shows when its owner turned that switch on.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiEyeLine, RiFacebookCircleLine, RiGlobalLine, RiInstagramLine, RiLockLine, RiPencilLine, RiShareForwardLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
 import { Btn } from "@/components/ui/kit";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import { sparkAt } from "@/components/ui/react-bits/spark";
 import { BottomSheet } from "@/components/screens/AccountKit";
 import { setShowGiving } from "@/app/account-details-actions";
 import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUrl, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
@@ -27,25 +28,31 @@ const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
 
 const count = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");
 
-/** Inside You's blue card, under the wallet line: socials, three counts and the three actions. Every count keeps its
- *  cell while it loads ("—"), so nothing moves when the reads land. */
-export function YouProfileExtras({ handle, socials, followers, following, supported, c, onShare }: {
-  handle: string | null; socials: OrganizerSocials | null; followers: number | null; following: number | null; supported: number | null;
-  c: Copy; onShare: () => void;
-}) {
-  const router = useRouter();
+/** The social links line, under the wallet line beside the photo (compact card, owner request 14 Dec 2026). While the
+ *  profile loads (`socials` null) it keeps its line, so nothing moves when it lands. */
+export function YouSocials({ socials, c }: { socials: OrganizerSocials | null; c: Copy }) {
   const shown = SOCIAL_PLATFORMS.filter(platform => socials?.[platform]);
-  return <>
+  return <span className={styles.socialLine}>
     {shown.length ? <ul className={styles.socials} aria-label={c("Social links")} data-testid="you-socials">
       {shown.map(platform => { const name = socials![platform]!; return <li key={platform}>
         <a href={socialUrl(platform, name)} target="_blank" rel="noopener noreferrer"
           aria-label={`${SOCIAL_LABELS[platform]} ${platform === "facebook" ? name : `@${name}`}`}>{SOCIAL_ICONS[platform]}</a></li>; })}
-    </ul> : socials ? <Link className={styles.socialAdd} href="/settings/account#social-links">{c("Add social links")}</Link>
-      : <span className={styles.socialsPlaceholder} aria-hidden="true" />}
+    </ul> : socials ? <Link className={styles.socialAdd} href="/settings/account#social-links">{c("Add social links")}</Link> : null}
+  </span>;
+}
+
+/** Inside You's blue card, under the photo row: three counts and the three actions. Every count keeps its cell while
+ *  it loads ("—"), so nothing moves when the reads land; a real change rolls (number-flow). */
+export function YouProfileExtras({ handle, followers, following, supported, c, onShare }: {
+  handle: string | null; followers: number | null; following: number | null; supported: number | null;
+  c: Copy; onShare: () => void;
+}) {
+  const router = useRouter();
+  return <>
     <dl className={styles.counts} data-testid="you-counts">
-      <div><dt>{c("Followers")}</dt><dd>{count(followers)}</dd></div>
-      <div><dt>{c("Following")}</dt><dd>{count(following)}</dd></div>
-      <div><dt>{c("Causes supported")}</dt><dd>{count(supported)}</dd></div>
+      <div><dt>{c("Followers")}</dt><dd><MoneyFlow value={count(followers)} /></dd></div>
+      <div><dt>{c("Following")}</dt><dd><MoneyFlow value={count(following)} /></dd></div>
+      <div><dt>{c("Causes supported")}</dt><dd><MoneyFlow value={count(supported)} /></dd></div>
     </dl>
     <div className={styles.actions}>
       <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
@@ -82,23 +89,26 @@ export function GivingStats({ summary, locale, c }: { summary: GivingSummary; lo
       {/* Always one line, so an account with no gifts yet is as tall as one with some. */}
       <small>{summary.since ? c(summary.causes === 1 ? "Across 1 cause · since {month}" : "Across {count} causes · since {month}",
         { count: summary.causes, month: monthOf(summary.since, locale) }) : c("No gifts yet")}</small>
-      {xlm > 0n ? <small className={styles.xlm}>{c("Plus {amount} from earlier causes", { amount: formatXlmList(xlm) })}</small> : null}
     </div>
     <div className={styles.pair}>
       <div><strong><MoneyFlow value={formatUsdcList(summary.monthUsdcUnits)} /></strong><span>{c("This month")}</span></div>
       <div><strong><MoneyFlow value={formatUsdcList(summary.tipsUsdcUnits)} /></strong><span>{c("Tips given")}</span></div>
     </div>
+    {/* The card's full width (it is the longest line in tl, id and vi), on a line kept for it either way. */}
+    {xlm > 0n ? <small className={styles.xlm}>{c("Plus {amount} from earlier causes", { amount: formatXlmList(xlm) })}</small> : null}
   </div>;
 }
 
-/** "Your giving" on You. `summary` null with `failed` false is still loading: the card keeps its height. The switch
- *  asks first (board Y3) before the totals go public; turning it off needs no question. */
+/** "Your giving" on You. `summary` null with `failed` false is still loading: the card keeps its height. The switch sits
+ *  in the header beside who sees the totals (compact card, owner request 14 Dec 2026); it asks first (board Y3) before
+ *  the totals go public, and turning it off needs no question. */
 export function YourGiving({ ownerId, summary, failed, showGiving, onShowGiving, locale, c, toast }: {
   ownerId: string | null; summary: GivingSummary | null; failed: boolean; showGiving: boolean;
   onShowGiving: (on: boolean) => void; locale: string; c: Copy; toast: (text: string) => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const switchRef = useRef<HTMLButtonElement>(null);
   const save = async (on: boolean) => {
     if (!ownerId || saving) return;
     setSaving(true);
@@ -107,24 +117,23 @@ export function YourGiving({ ownerId, summary, failed, showGiving, onShowGiving,
     setAsking(false);
     if (!result.ok) return toast(c("Could not save. Try again."));
     onShowGiving(result.showGiving);
+    if (result.showGiving) sparkAt(switchRef.current);
     toast(c(result.showGiving ? "Your giving is on your profile" : "Your giving is hidden from your profile"));
   };
   return <section className={styles.giving} aria-labelledby="you-giving-title" data-testid="you-giving">
     <header>
       <h2 id="you-giving-title">{c("Your giving")}</h2>
-      <span className={styles.pill}>{showGiving ? <RiGlobalLine size={14} aria-hidden="true" /> : <RiLockLine size={14} aria-hidden="true" />}
-        {c(showGiving ? "On your profile" : "Only you")}</span>
+      <span className={styles.privacy}>{showGiving ? <RiGlobalLine size={14} aria-hidden="true" /> : <RiLockLine size={14} aria-hidden="true" />}
+        <span>{c(showGiving ? "On your profile" : "Only you")}</span>
+        <button ref={switchRef} type="button" className={styles.switch} role="switch" aria-checked={showGiving} aria-label={c("Show on my profile")}
+          aria-busy={saving || undefined} disabled={!ownerId || saving} onClick={() => showGiving ? void save(false) : setAsking(true)} data-testid="you-giving-switch" />
+      </span>
     </header>
     {failed ? <p className={styles.note} role="status">{c("Your giving can't be loaded right now.")}</p>
       : summary ? <GivingStats summary={summary} locale={locale} c={c} />
         // Line for line what GivingStats draws, so nothing moves when the figures land.
         : <div className={styles.stats} aria-busy="true"><div className={styles.lead}><span className="sl-skel" /><strong className="sl-skel" /><small className="sl-skel" /></div>
           <div className={styles.pair}><div><strong className="sl-skel" /><span className="sl-skel" /></div><div><strong className="sl-skel" /><span className="sl-skel" /></div></div></div>}
-    <div className={styles.switchRow}>
-      <span><strong>{c("Show on my profile")}</strong><small>{c("Off by default. Turn on to let anyone who opens your profile see these totals.")}</small></span>
-      <button type="button" className={styles.switch} role="switch" aria-checked={showGiving} aria-label={c("Show on my profile")}
-        aria-busy={saving || undefined} disabled={!ownerId || saving} onClick={() => showGiving ? void save(false) : setAsking(true)} data-testid="you-giving-switch" />
-    </div>
     <BottomSheet open={asking} onClose={() => !saving && setAsking(false)} title={c("Show your giving on your profile?")} closeLabel={c("Not now")}>
       <div className={styles.consent}>
         <p>{c("Anyone who opens your profile will see these totals. You can turn this off any time.")}</p>

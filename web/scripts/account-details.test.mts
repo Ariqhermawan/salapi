@@ -192,10 +192,10 @@ test("known username NotFound is not an identity outage, other RPC errors do not
 test("the public server-action wrapper exposes only the guarded read, the social links save and the two profile switches", async () => {
   const h = setup(); const api = {} as Record<string, (owner: unknown) => Promise<AccountDetailsResult>>;
   runInNewContext(compile("../app/account-details-actions.ts"), { exports: api, require(name: string) {
-    if (name === "@/lib/server/youProfile") return { saveShowGiving: async () => ({ ok: false }), saveShownCause: async () => ({ ok: false }) };
+    if (name === "@/lib/server/youProfile") return { saveShowGiving: async () => ({ ok: false }), saveShownCauses: async () => ({ ok: false }) };
     assert.equal(name, "@/lib/server/accountDetails"); return h.api;
   } });
-  assert.deepEqual(Object.keys(api), ["accountDetails", "saveSocials", "setShowGiving", "setShownCause"]);
+  assert.deepEqual(Object.keys(api), ["accountDetails", "saveSocials", "setShowGiving", "setShownCauses"]);
   assert.equal((await api.accountDetails(ownerId)).ok, true);
   assert.deepEqual(clone(await api.accountDetails(otherId)), { ok: false, code: "account_changed" });
   assert.equal(h.calls.updates.length, 0);

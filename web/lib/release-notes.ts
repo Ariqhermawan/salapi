@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 53,
+    date: "2026-12-14",
+    items: {
+      en: ["You is more compact: your profile, giving and tabs fit on one screen. In Supported, one switch now shows all your causes on your profile or hides them all."],
+      tl: ["Mas siksik na ang You: kasya sa isang screen ang profile mo, ang ibinigay mo at ang mga tab. Sa Sinuportahan, isang switch na lang para ipakita o itago sa profile mo ang lahat ng cause mo."],
+      id: ["Tab Kamu kini lebih ringkas: profil, donasi, dan tab muat dalam satu layar. Di Didukung, satu tombol kini menampilkan semua galang dana di profilmu atau menyembunyikan semuanya."],
+      vi: ["Mục Bạn gọn hơn: hồ sơ, phần ủng hộ và các thẻ vừa trong một màn hình. Trong Đã ủng hộ, một công tắc giờ hiện tất cả các mục trên hồ sơ hoặc ẩn tất cả."],
+    },
+  },
+  {
     id: 51,
     date: "2026-12-14",
     items: {
