@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 52,
+    date: "2026-12-14",
+    items: {
+      en: ["Send feedback now goes back to the screen you opened it from, such as Home, instead of always taking you to You."],
+      tl: ["Bumabalik na ang Magpadala ng feedback sa screen kung saan mo ito binuksan, gaya ng Home, sa halip na laging sa You."],
+      id: ["Kirim masukan kini kembali ke layar tempat kamu membukanya, misalnya Beranda, tidak lagi selalu ke Akun."],
+      vi: ["Gửi phản hồi giờ quay về màn hình bạn đã mở nó, như Trang chủ, thay vì luôn đưa bạn đến Bạn."],
+    },
+  },
+  {
     id: 51,
     date: "2026-12-14",
     items: {
