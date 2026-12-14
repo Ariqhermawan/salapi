@@ -540,8 +540,12 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
 
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined}>
     <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />
-    {asPublic && !(follow?.ok && follow.viewer !== "self") && <p className={styles.publicNote} role="note">
-      <RiEyeLine size={16} aria-hidden="true" />{youCopyFor(locale)("This is how others see your profile. Only what you switched on in You shows here, never the amount of a gift.")}</p>}
+    {/* Owner request 14 Dec 2026: the long blue paragraph read as clutter; now a title and one short line. */}
+    {asPublic && !(follow?.ok && follow.viewer !== "self") && <div className={styles.publicNote} role="note">
+      <span className={styles.publicIcon}><RiEyeLine size={18} aria-hidden="true" /></span>
+      <p><strong>{youCopyFor(locale)("Public view")}</strong>
+        <span>{youCopyFor(locale)("Only what you switched on shows. Gift amounts never do.")}</span></p>
+    </div>}
     {pending && <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>}
 
     <section className={styles.identity} aria-label={c(donor ? "Profile" : "Organizer profile")} data-donor={donor || undefined}>
@@ -561,7 +565,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {!preview && (address || pending) && <div className={styles.followRow}>
         {followers !== null
           ? <p className={`${styles.followers} ${arrive ?? ""}`} data-testid="organizer-followers"><RiGroupLine size={16} aria-hidden="true" />
-            {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}</p>
+            {c(followers === 1 ? "1 follower" : "{count} followers", { count: followers.toLocaleString("en-US") })}
+            {typeof organizer?.following === "number" && <> · {c("{count} following", { count: organizer.following.toLocaleString("en-US") })}</>}</p>
           : follow === null ? <p className={styles.followers}><SkeletonLine width={96} height={20} /></p> : null}
         {!loading && <SocialLinks socials={organizer?.socials} own={ownProfile} className={arrive} c={c} />}
       </div>}

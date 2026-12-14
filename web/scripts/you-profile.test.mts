@@ -196,10 +196,10 @@ test("Supported says 'most recent' only at the cap, and counts causes it could n
 
 test("the organizer route sends the giving totals and shown causes the profile scope reads (they never reached the page)", () => {
   const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
-  assert.match(route, /giving = null, supports = null \}/);
-  assert.match(route, /scope === "profile" \? \{ handle, rating, profile, photoUrl, socials, giving, supports \} : \{ handle, rating, photoUrl \}/);
+  assert.match(route, /giving = null, supports = null, following = null \}/);
+  assert.match(route, /scope === "profile" \? \{ handle, rating, profile, photoUrl, socials, giving, supports, following \} : \{ handle, rating, photoUrl \}/);
   const server = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
-  assert.match(server, /giving: account\?\.giving \?\? null, supports,/);
+  assert.match(server, /giving: account\?\.giving \?\? null, supports, following: account\?\.following \?\? null,/);
 });
 
 test("News and Supported split into Ongoing and Done in one small row (owner, 14 Dec 2026)", () => {
@@ -218,4 +218,13 @@ test("News and Supported split into Ongoing and Done in one small row (owner, 14
   assert.doesNotMatch(tabs, /styles\.title|styles\.lead/);
   for (const key of ["Cause status", "Ongoing", "Done", "All on profile", "No ongoing causes right now.", "No finished causes yet."])
     assert.ok((YOU_COPY as Record<string, unknown>)[key], key);
+});
+
+test("the public profile shows how many organizers the owner follows, a count only, and a short Public view note", () => {
+  const account = readFileSync(new URL("../lib/server/organizerSocials.ts", import.meta.url), "utf8");
+  assert.match(account, /select\("organizer_wallet", \{ count: "exact", head: true \}\)\n\s+\.eq\("follower_id", owner\)/, "head-only count: no row says who");
+  const screen = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /typeof organizer\?\.following === "number" && <> · \{c\("\{count\} following"/);
+  assert.match(screen, /<strong>\{youCopyFor\(locale\)\("Public view"\)\}<\/strong>/);
+  assert.ok(YOU_COPY["Only what you switched on shows. Gift amounts never do."]);
 });

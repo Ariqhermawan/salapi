@@ -86,7 +86,7 @@ export const YOU_COPY = {
   "{count} shown": ["{count} ang ipinapakita", "{count} ditampilkan", "Đang hiện {count}"],
   "Nothing shown yet": ["Wala pang ipinapakita", "Belum ada yang ditampilkan", "Chưa hiện mục nào"],
   "@{handle} has not chosen to show the causes they support.": ["Hindi pa pinipili ni @{handle} na ipakita ang mga cause na sinusuportahan niya.", "@{handle} belum memilih untuk menampilkan galang dana yang didukungnya.", "@{handle} chưa chọn hiện các mục họ ủng hộ."],
-  "This is how others see your profile. Only what you switched on in You shows here, never the amount of a gift.": ["Ganito ang nakikita ng iba sa profile mo. Ang mga in-on mo lang sa You ang lalabas dito, hindi kailanman ang halaga ng donasyon.", "Begini orang lain melihat profilmu. Hanya yang kamu nyalakan di Kamu yang tampil di sini, tidak pernah nominal donasinya.", "Đây là cách người khác thấy hồ sơ của bạn. Chỉ những gì bạn bật trong mục Bạn mới hiện ở đây, không bao giờ có số tiền ủng hộ."],
+  "Only what you switched on shows. Gift amounts never do.": ["Ang mga in-on mo lang ang lumalabas. Hindi kailanman ang halaga ng regalo.", "Hanya yang kamu nyalakan yang tampil. Nominal donasi tidak pernah tampil.", "Chỉ những gì bạn bật mới hiện. Số tiền ủng hộ không bao giờ hiện."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type YouPhrase = keyof typeof YOU_COPY;

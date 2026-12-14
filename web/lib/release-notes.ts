@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 61,
+    date: "2026-12-14",
+    items: {
+      en: ["A public profile now shows how many people it follows, next to its followers.", "The Public view note on your profile is shorter and easier to read."],
+      tl: ["Ipinapakita na ng public profile kung ilan ang fina-follow nito, katabi ng mga tagasunod.", "Mas maikli at mas madaling basahin ang paalala ng Public view sa profile mo."],
+      id: ["Profil publik kini menampilkan berapa akun yang diikutinya, di samping jumlah pengikut.", "Catatan Tampilan publik di profilmu kini lebih singkat dan mudah dibaca."],
+      vi: ["Hồ sơ công khai giờ hiện số người đang theo dõi, cạnh số người theo dõi.", "Ghi chú Xem công khai trên hồ sơ của bạn giờ ngắn và dễ đọc hơn."],
+    },
+  },
+  {
     id: 60,
     date: "2026-12-14",
     items: {
