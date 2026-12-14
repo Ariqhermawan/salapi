@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 55,
+    date: "2026-12-14",
+    items: {
+      en: ["Report this NGO now tells the Salapi team which NGO your feedback is about."],
+      tl: ["Sinasabi na ng I-report ang NGO na ito sa Salapi team kung aling NGO ang tinutukoy ng feedback mo."],
+      id: ["Laporkan LSM ini kini memberi tahu tim Salapi LSM mana yang dimaksud masukanmu."],
+      vi: ["Báo cáo NGO này giờ cho nhóm Salapi biết phản hồi của bạn nói về NGO nào."],
+    },
+  },
+  {
     id: 54,
     date: "2026-12-14",
     items: {
