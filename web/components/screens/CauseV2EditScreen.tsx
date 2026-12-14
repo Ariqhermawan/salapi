@@ -17,6 +17,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
@@ -175,13 +176,14 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   }
 
   async function pickCover(event: ChangeEvent<HTMLInputElement>) {
-    const photo = event.target.files?.[0];
+    const picked = event.target.files?.[0];
     event.target.value = "";
-    if (!photo || busy || pendingHash || locked) return;
-    if (photo.type !== "image/jpeg" && photo.type !== "image/png" || photo.size > 10 * 1024 * 1024) { setError(c("Choose a JPG or PNG photo up to 10 MB.")); return; }
+    if (!picked || busy || pendingHash || locked) return;
     setBusy(true); setError("");
     let uploaded = "";
     try {
+      // Any size: the cover is shrunk on this device first.
+      const photo = await shrinkPhoto(picked).catch(failure => { throw new Error(photoProblemText(failure)); });
       const ticket = await causeV2CreateCoverEditTicket(routeId, photo.type, photo.size);
       if (!ticket.ok) throw new Error(ticket.error);
       uploaded = ticket.path;

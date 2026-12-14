@@ -14,7 +14,7 @@ import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_PHOTOS_MAX, CAUSE_V2_UPDATE_TITLE_MAX, causeV2UpdatePhotoPathOf,
   causeV2UpdatePhotoSha } from "@/lib/cause-v2-updates";
 import { CAMPAIGN_MEDIA_BUCKET } from "@/lib/campaign-media";
-import { CampaignPhotoPreparationError, campaignPhotoSha256, prepareCampaignPhotos } from "@/lib/ui/campaign-photo-preparation";
+import { campaignPhotoSha256, photoProblemText, prepareCampaignPhotos } from "@/lib/ui/campaign-photo-preparation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import MediaImg from "@/components/ui/MediaImg";
 import { causeV2DiscardUpdatePhotos, causeV2PrepareUpdatePhotos, causeV2RemoveUpdate, causeV2SaveUpdate } from "@/app/cause-v2-updates-actions";
@@ -138,11 +138,6 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
 
   function flash(text: string) { try { sessionStorage.setItem(flashKey(storageId), text); } catch { /* optional */ } }
 
-  const photoProblem = (failure: unknown) => {
-    const code = failure instanceof CampaignPhotoPreparationError ? failure.code : null;
-    return code === "invalid_type" ? c("Choose a JPG, PNG or WebP photo.") : code === "too_large" ? c("Choose a smaller photo, up to 12 MB.")
-      : code === "duplicate_photos" ? c("This photo is already added.") : c("This photo could not be used. Try another one.");
-  };
 
   /** Shrinks the picked photos to JPEGs of at most 150 KB on this device; nothing is uploaded until the update is saved. */
   async function addPhotos(list: FileList | null) {
@@ -164,7 +159,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
       setPhotos(current => [...current, ...added]);
       if (picked.length > room) setError(c("You can add up to {max} photos.", { max: CAUSE_V2_UPDATE_PHOTOS_MAX }));
       else if (repeated) setError(c("This photo is already added."));
-    } catch (failure) { setError(photoProblem(failure)); }
+    } catch (failure) { setError(c(photoProblemText(failure))); }
     finally { setPreparing(false); }
   }
 

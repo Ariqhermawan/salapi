@@ -381,6 +381,7 @@ test("published route renders the actual detail screen with the selected proof t
     "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
     "@/components/ui/CauseOrganizerRow": { default: () => null },
     "@/app/cause-v1-actions": {}, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/lib/ui/campaign-photo-preparation": { shrinkPhoto: async (file: File) => file, photoProblemText: () => "" },
     // Bookmarks belong to the account; a server render starts with none saved.
     "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "loading", ids: [], pending: null, toggle: async () => "busy", retry: () => {} }) },
     "@/lib/cause-v1-detail": causeDetail,

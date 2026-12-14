@@ -19,6 +19,7 @@ import { causeV1IsFinished, causeV1ProgressPercent, causeV1RatingAverage, causeV
 import { causeV1CancelRating, causeV1CheckRating, causeV1ConfirmRating, causeV1PendingDonation,
   causeV1PendingRating, causeV1PrepareRating, causeV1SignedInState, causeV1ViewerState } from "@/app/cause-v1-actions";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import styles from "./CauseV1DetailSource.module.css";
@@ -179,6 +180,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
   const [reason, setReason] = useState("");
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -190,7 +192,18 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
   }, [open, busy, onClose]);
   if (!open || !layer) return null;
   const close = () => { setReason(""); setText(""); setFiles([]); setError(""); setSent(false); onClose(); };
-  const canSend = !!reason && !!text.trim() && files.length > 0 && !busy;
+  // Photos of any size: each is shrunk on this device, one at a time, so five fit the report's single request.
+  const pickPhotos = async (picked: File[]) => {
+    if (!picked.length) return;
+    setPreparing(true); setError("");
+    try {
+      const shrunk: File[] = [];
+      for (const file of picked.slice(0, 5)) shrunk.push(await shrinkPhoto(file));
+      setFiles(shrunk);
+    } catch (failure) { setFiles([]); setError(photoProblemText(failure)); }
+    finally { setPreparing(false); }
+  };
+  const canSend = !!reason && !!text.trim() && files.length > 0 && !busy && !preparing;
   const send = async () => {
     if (!canSend) return;
     if (!onSubmit) { setError("Cause reporting isn't available yet. This report wasn't submitted."); return; }
@@ -227,7 +240,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
           onChange={event => setText(event.target.value)} />
         <label className={styles.fileLabel} htmlFor="cause-v1-report-files">{`Photos · ${files.length} of 5`}</label>
         <input id="cause-v1-report-files" className={styles.filePicker} type="file" accept="image/*" multiple
-          onChange={event => setFiles(Array.from(event.target.files ?? []).slice(0, 5))} />
+          disabled={preparing || busy} onChange={event => void pickPhotos(Array.from(event.target.files ?? []))} />
         {!!files.length && <ul className={styles.fileList}>{files.map((file, index) => <li key={`${file.name}-${index}`}>{file.name}</li>)}</ul>}
         {error && <p role="alert">{error}</p>}
         <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={!canSend}
