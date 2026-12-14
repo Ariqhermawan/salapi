@@ -568,7 +568,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Uploading photos…": ["Ina-upload ang mga photo…", "Mengunggah foto…", "Đang tải ảnh lên…"],
   "You can add up to {max} photos.": ["Hanggang {max} photo lang ang puwede mong idagdag.", "Kamu bisa menambah maksimal {max} foto.", "Bạn có thể thêm tối đa {max} ảnh."],
   "Choose a JPG, PNG or WebP photo.": ["Pumili ng JPG, PNG o WebP na photo.", "Pilih foto JPG, PNG, atau WebP.", "Chọn ảnh JPG, PNG hoặc WebP."],
-  "Choose a smaller photo, up to 12 MB.": ["Pumili ng mas maliit na photo, hanggang 12 MB.", "Pilih foto yang lebih kecil, maksimal 12 MB.", "Chọn ảnh nhỏ hơn, tối đa 12 MB."],
+  "This photo is too large to open. Choose another one.": ["Masyadong malaki ang photo na ito para mabuksan. Pumili ng iba.", "Foto ini terlalu besar untuk dibuka. Pilih foto lain.", "Ảnh này quá lớn để mở. Hãy chọn ảnh khác."],
   "This photo is already added.": ["Naidagdag na ang photo na ito.", "Foto ini sudah ditambahkan.", "Ảnh này đã được thêm."],
   "This photo could not be used. Try another one.": ["Hindi magamit ang photo na ito. Sumubok ng iba.", "Foto ini tidak bisa dipakai. Coba foto lain.", "Không dùng được ảnh này. Hãy thử ảnh khác."],
   "The photos could not be uploaded. Nothing was posted. Try again.": ["Hindi ma-upload ang mga photo. Walang na-post. Subukan ulit.", "Foto gagal diunggah. Belum ada yang terkirim. Coba lagi.", "Không tải ảnh lên được. Chưa có gì được đăng. Hãy thử lại."],

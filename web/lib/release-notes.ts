@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 63,
+    date: "2026-12-14",
+    items: {
+      en: ["Photos of any size can be uploaded now. Salapi shrinks them on your phone first, so your profile photo, report photos, receipts and cause photos no longer stop at a size limit."],
+      tl: ["Puwede nang mag-upload ng photo kahit anong laki. Pinaliliit muna ito ng Salapi sa phone mo, kaya hindi na humihinto sa size limit ang profile photo, mga photo ng report, resibo at photo ng cause."],
+      id: ["Foto berukuran berapa pun kini bisa diunggah. Salapi memperkecilnya dulu di ponselmu, jadi foto profil, foto laporan, struk, dan foto galang dana tidak lagi tertahan batas ukuran."],
+      vi: ["Giờ có thể tải lên ảnh với kích thước bất kỳ. Salapi thu nhỏ ảnh ngay trên điện thoại của bạn, nên ảnh hồ sơ, ảnh báo cáo, hóa đơn và ảnh chiến dịch không còn bị giới hạn kích thước."],
+    },
+  },
+  {
     id: 62,
     date: "2026-12-14",
     items: {

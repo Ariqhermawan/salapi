@@ -6,7 +6,8 @@ import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
+import { ACCOUNT_AVATAR_MAX_BYTES, accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
+import { shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { knownOwner, PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 
@@ -165,7 +166,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
   async function mutate(kind: "saved" | "restored" | "removed", file?: File) {
     const expectedOwner = owner.current;
     if (!enabled || !expectedOwner || inFlight.current) return;
-    if (kind === "saved" && (!file || !accountPhotoFileAllowed(file))) { setMessage("invalid_file"); return; }
+    if (kind === "saved" && !file) { setMessage("invalid_file"); return; }
     inFlight.current = true;
     mutationOwner.current = expectedOwner;
     const request = ++version.current;
@@ -173,7 +174,13 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
     try {
       let result: AccountPhotoResult;
       if (kind === "saved") {
-        const data = new FormData(); data.set("photo", file!);
+        // Any size is fine: the photo is shrunk here (the server crops it to 512 × 512 anyway) to fit its 512 KB limit.
+        const photo = await shrinkPhoto(file!, { maxEdge: 1024, maxBytes: ACCOUNT_AVATAR_MAX_BYTES }).catch(() => null);
+        if (!photo || !accountPhotoFileAllowed(photo)) {
+          if (active.current && request === version.current) setMessage("invalid_file");
+          return;
+        }
+        const data = new FormData(); data.set("photo", photo);
         result = await saveAccountPhoto(expectedOwner, data);
       } else result = await (kind === "restored" ? restoreGooglePhoto : removePhoto)(expectedOwner);
       if (!active.current || request !== version.current || owner.current !== expectedOwner || authOwner.current !== expectedOwner) return;

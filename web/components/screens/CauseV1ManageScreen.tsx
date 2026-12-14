@@ -7,6 +7,7 @@ import { ArrowRight } from "@phosphor-icons/react";
 import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
@@ -412,11 +413,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     setEditBusy(true); setError(""); setPendingError("");
     let ticketPath = "";
     try {
-      const ticket = await causeV1CreateCoverEditTicket(cause.ownerId, id, file.type, file.size);
+      // Any size: the cover is shrunk on this device first.
+      const photo = await shrinkPhoto(file).catch(failure => { throw new Error(photoProblemText(failure)); });
+      const ticket = await causeV1CreateCoverEditTicket(cause.ownerId, id, photo.type, photo.size);
       if (!ticket.ok) throw new Error(ticket.error);
       ticketPath = ticket.path;
       const uploaded = await createSupabaseBrowser().storage.from("cause-campaign-v1-media")
-        .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: file.type, upsert: false });
+        .uploadToSignedUrl(ticket.path, ticket.token, photo, { contentType: photo.type, upsert: false });
       if (uploaded.error) throw new Error(c("The cause cover could not be uploaded. Try again."));
       const prepared = await causeV1PrepareMetadataEdit(id, cause.campaign.title,
         metadataText(cause.metadata, "story", cause.campaign.summary),

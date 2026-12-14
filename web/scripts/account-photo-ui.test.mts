@@ -78,6 +78,8 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
         queueMicrotask(() => callback("INITIAL_SESSION", initialOwner ? { user: { id: initialOwner } } : null));
         return { data: { subscription: { unsubscribe() { calls.unsubscribed++; } } } };
       } } }) };
+      // Shrinking is browser canvas work (scripts/campaign-photo-preparation.test.mts); here the photo passes through.
+      if (dependency === "@/lib/ui/campaign-photo-preparation") return { shrinkPhoto: async (file: File) => file };
       if (dependency === "@/lib/ui/account-photo-read") return {
         readAccountPhotoClient() { const request = deferred<photoHelpers.AccountPhotoResult>(); reads.push(request); return request.promise; },
       };
@@ -106,6 +108,7 @@ test("hook starts neutral, reads the verified owner, and uploads once even with 
   const controller = h.render(); assert.equal(controller.profile?.ownerId, ownerId);
   const file = new File([new Uint8Array([1, 2, 3])], "fixture.png", { type: "image/png" });
   const first = controller.upload(file); const duplicate = controller.upload(file);
+  assert.equal(h.render().pending, true, "the lock is taken before the photo is shrunk"); await flush();
   assert.equal(h.calls.uploads.length, 1); assert.equal(h.calls.uploads[0].owner, ownerId); assert.equal(h.calls.uploads[0].data.get("photo"), file);
   assert.equal(h.render().pending, true); assert.equal(h.render().message, null);
   h.upload.resolve({ ok: true, profile: { ...profile(), source: "custom", photoUrl: "https://project.supabase.co/owned.jpg" } }); await Promise.all([first, duplicate]);

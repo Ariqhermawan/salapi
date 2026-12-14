@@ -3,8 +3,10 @@ import {
   CAMPAIGN_MEDIA_MAX_TOTAL_BYTES, CAMPAIGN_MEDIA_MAX_DIMENSION,
 } from "../campaign-media";
 
-export const CAMPAIGN_PHOTO_MAX_INPUT_BYTES = 12 * 1024 * 1024;
-const MAX_INPUT_PIXELS = 24_000_000;
+// Any photo a phone takes is accepted and shrunk on the device: up to 64 MB and 52 MP (the 48 and 50 MP camera modes).
+// 108 and 200 MP files stay refused, since decoding one needs close to 1 GB of memory.
+export const CAMPAIGN_PHOTO_MAX_INPUT_BYTES = 64 * 1024 * 1024;
+const MAX_INPUT_PIXELS = 52_000_000;
 const MAX_INPUT_EDGE = 12_000;
 export type CampaignPhotoPreparationCode = "invalid_count" | "invalid_type" | "too_large" | "duplicate_photos" | "invalid_image" | "unsupported" | "preparation_failed";
 export class CampaignPhotoPreparationError extends Error {
@@ -98,6 +100,57 @@ const browserEnvironment: CampaignPhotoPreparationEnvironment = {
   },
 };
 
+/** What every photo upload shrinks to on this device (the account photo takes its own, smaller size). Each server keeps its
+ *  own limit as the guard: 1 MB for a Server Action body, 4.5 MB for five report photos in one request on Vercel. */
+export const PHOTO_UPLOAD = { maxEdge: 2048, maxBytes: 700 * 1024 } as const;
+export type PhotoUploadSize = { maxEdge: number; maxBytes: number };
+
+const PHOTO_PROBLEM = {
+  invalid_type: "Choose a JPG, PNG or WebP photo.", too_large: "This photo is too large to open. Choose another one.",
+  duplicate_photos: "This photo is already added.", other: "This photo could not be used. Try another one.",
+} as const;
+/** The English line (a lib/i18n/cause-organizer.ts key) for a photo that could not be prepared. */
+export function photoProblemText(failure: unknown) {
+  const code = failure instanceof CampaignPhotoPreparationError ? failure.code : null;
+  return code === "invalid_type" || code === "too_large" || code === "duplicate_photos" ? PHOTO_PROBLEM[code] : PHOTO_PROBLEM.other;
+}
+
+function checkInput(file: File) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new CampaignPhotoPreparationError("invalid_type");
+  if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > CAMPAIGN_PHOTO_MAX_INPUT_BYTES) throw new CampaignPhotoPreparationError("too_large");
+}
+
+/** A JPEG of at most `maxBytes`: the longest side `maxEdge` first, then 25 % smaller up to four times, each at falling quality. */
+async function encodeWithin(image: DecodedPhoto, size: PhotoUploadSize, environment: CampaignPhotoPreparationEnvironment) {
+  for (let resize = 0, maxEdge = size.maxEdge; resize < 5; resize++, maxEdge = Math.floor(maxEdge * .75)) {
+    const ratio = Math.min(1, maxEdge / Math.max(image.width, image.height));
+    const width = Math.max(1, Math.round(image.width * ratio)), height = Math.max(1, Math.round(image.height * ratio));
+    for (const quality of [.84, .7, .55, .4]) {
+      const candidate = await environment.encode(image, width, height, quality);
+      if (candidate.type === "image/jpeg" && candidate.size > 0 && candidate.size <= size.maxBytes) return candidate;
+    }
+  }
+  throw new CampaignPhotoPreparationError("preparation_failed");
+}
+
+/** One photo of any size the device can open, re-encoded here as a still JPEG within `size`: EXIF orientation applied,
+ *  location and other metadata dropped. A browser that cannot re-encode keeps a photo that already fits. */
+export async function shrinkPhoto(file: File, size: PhotoUploadSize = PHOTO_UPLOAD, environment = browserEnvironment): Promise<File> {
+  checkInput(file);
+  let image: DecodedPhoto | undefined;
+  try {
+    campaignPhotoDimensions(new Uint8Array(await file.arrayBuffer()), file.type);
+    image = await environment.decode(file);
+    validDimensions(image.width, image.height);
+    const output = await encodeWithin(image, size, environment);
+    return new File([output], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
+  } catch (error) {
+    if (error instanceof CampaignPhotoPreparationError && error.code === "unsupported" && file.size <= size.maxBytes) return file;
+    if (error instanceof CampaignPhotoPreparationError) throw error;
+    throw invalidImage();
+  } finally { image?.close(); }
+}
+
 /** SHA-256 hex of a prepared photo, the same digest the preparation uses (Cause update photos name their files by it). */
 export const campaignPhotoSha256 = (bytes: Uint8Array) => browserEnvironment.digest(bytes);
 
@@ -106,10 +159,7 @@ export const campaignPhotoSha256 = (bytes: Uint8Array) => browserEnvironment.dig
 export async function prepareCampaignPhotos(files: readonly File[], environment = browserEnvironment,
   count = { min: CAMPAIGN_MEDIA_MIN_PHOTOS, max: CAMPAIGN_MEDIA_MAX_PHOTOS }): Promise<File[]> {
   if (files.length < count.min || files.length > count.max) throw new CampaignPhotoPreparationError("invalid_count");
-  for (const file of files) {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new CampaignPhotoPreparationError("invalid_type");
-    if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > CAMPAIGN_PHOTO_MAX_INPUT_BYTES) throw new CampaignPhotoPreparationError("too_large");
-  }
+  for (const file of files) checkInput(file);
   const inputHashes = new Set<string>(), outputHashes = new Set<string>(), prepared: File[] = [];
   for (const file of files) {
     let image: DecodedPhoto | undefined;
@@ -121,16 +171,7 @@ export async function prepareCampaignPhotos(files: readonly File[], environment 
       inputHashes.add(originalHash);
       image = await environment.decode(file);
       validDimensions(image.width, image.height);
-      let maxEdge = CAMPAIGN_MEDIA_MAX_DIMENSION, output: Blob | undefined;
-      for (let resize = 0; resize < 5 && !output; resize++, maxEdge = Math.floor(maxEdge * .75)) {
-        const ratio = Math.min(1, maxEdge / Math.max(image.width, image.height));
-        const width = Math.max(1, Math.round(image.width * ratio)), height = Math.max(1, Math.round(image.height * ratio));
-        for (const quality of [.84, .7, .55, .4]) {
-          const candidate = await environment.encode(image, width, height, quality);
-          if (candidate.type === "image/jpeg" && candidate.size > 0 && candidate.size <= CAMPAIGN_MEDIA_MAX_FILE_BYTES) { output = candidate; break; }
-        }
-      }
-      if (!output) throw new CampaignPhotoPreparationError("preparation_failed");
+      const output = await encodeWithin(image, { maxEdge: CAMPAIGN_MEDIA_MAX_DIMENSION, maxBytes: CAMPAIGN_MEDIA_MAX_FILE_BYTES }, environment);
       const outputHash = await environment.digest(new Uint8Array(await output.arrayBuffer()));
       if (outputHashes.has(outputHash)) throw new CampaignPhotoPreparationError("duplicate_photos");
       outputHashes.add(outputHash);

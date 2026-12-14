@@ -16,6 +16,7 @@ import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
@@ -299,11 +300,13 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     + (campaign.config.beneficiary === campaign.config.creator ? BigInt(currentStage.organizerFee) : 0n)).toString() : "0";
   const serviceStroops = currentStage ? (BigInt(currentStage.vaultFee) + BigInt(currentStage.salapiFee)).toString() : "0";
 
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const chosen = event.target.files?.[0] ?? null;
+  async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0] ?? null;
     event.target.value = "";
+    if (!picked) return;
+    // Any size: shrunk here, so the receipt fits the 1 MB Server Action request that sends it.
+    const chosen = await shrinkPhoto(picked).catch((failure: unknown) => { setError(c(photoProblemText(failure))); return null; });
     if (!chosen) return;
-    if (chosen.size > 10 * 1024 * 1024) { setError(c("Proof photos must be 10 MB or smaller.")); return; }
     if (localPhoto) URL.revokeObjectURL(localPhoto);
     setFile(chosen);
     setLocalPhoto(URL.createObjectURL(chosen));
@@ -581,7 +584,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <p className={styles.stageForSub}>{due(turn) ? c("{amount} · Due {date}", { amount: amount(currentStage.grossFunded).primary, date: due(turn)! }) : amount(currentStage.grossFunded).primary}</p>
           </div>}
           <p className={styles.fieldLabel}>{c("Receipt photo")}</p>
-          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
+          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void choosePhoto(event)} />
           {localPhoto ? <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={localPhoto} alt={c("Receipt preview")} className={styles.coverPick} />
