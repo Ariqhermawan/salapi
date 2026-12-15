@@ -23,6 +23,7 @@
   },
   "appVersionName": "1",
   "appVersionCode": 1,
+  "appVersion": "1",
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://salapi.app/manifest.webmanifest",
