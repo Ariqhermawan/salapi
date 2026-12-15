@@ -236,11 +236,18 @@ Dibaca dari [turnkey.com/pricing](https://www.turnkey.com/pricing) pada 16 Desem
 
 - Pro lebih murah mulai sekitar 2.030 tanda tangan per bulan.
 - **Batas wallet lebih menentukan daripada jumlah tanda tangan:** setiap pengguna = satu wallet. Lebih dari 2.000 pengguna berarti Enterprise.
-- Belum jelas dari halaman harga (tanyakan ke Turnkey):
-  - Apakah `signRawPayload` dihitung satu tanda tangan. Halaman hanya menulis "A signature is a secure authorization that executes an onchain action" [Kemungkinan Besar ya].
-  - Apakah login dan pembuatan sub-org gratis.
-  - Apakah pemakaian Testnet ditagih sama.
+- **Penagihan yang sudah dicek (16 Desember 2026, diverifikasi ulang secara terpisah):**
+  - Daftar gratis tanpa kartu. Kartu dan paket baru diperlukan untuk melewati 25 tanda tangan per bulan, dan jatah 25 itu berulang tiap bulan kalender ([pricing](https://www.turnkey.com/pricing)) [Pasti].
+  - Organisasi tanpa kartu yang melewati jatah **diblokir, bukan ditagih**: error `SIGNING_QUOTA_EXCEEDED`, dan sub-org ikut terblokir bila parent-nya melewati jatah ([errors](https://docs.turnkey.com/api-reference/overview/errors)) [Pasti].
+  - Dengan kartu, pemakaian ditagih otomatis di akhir bulan kalender ([terms](https://www.turnkey.com/legal/terms) §7) [Pasti].
+  - Batas wallet menghitung wallet account dan private key di parent dan semua sub-org, bukan jumlah sub-org ([resource limits](https://docs.turnkey.com/reference/resource-limits)) [Pasti].
+  - Tidak ada sandbox gratis. Docs menyarankan organisasi uji terpisah, tanpa harga khusus ([organizations](https://docs.turnkey.com/features/organizations)) [Pasti].
+- Masih belum jelas (tanyakan ke Turnkey, atau lihat meter pemakaian di dashboard setelah tanda tangan pertama):
+  - Apakah `signRawPayload` dihitung satu tanda tangan. Terms mendefinisikan "Signature Request" sebagai permintaan menandatangani data [Kemungkinan Besar ya].
+  - Apakah login, sesi, dan pembuatan sub-org ikut memakai jatah.
+  - Apakah Testnet ditagih sama. Tidak ada halaman yang membedakan jaringan; Turnkey hanya menandatangani hash, jadi anggap sama [Kemungkinan Besar].
   - Apakah 25 tanda tangan gratis ikut berlaku di Pro.
+- **Spike (§10):** sekitar 4 sampai 20 tanda tangan masuk jatah gratis, jadi biayanya $0 tanpa kartu. Kalau login dan sub-org ternyata ikut dihitung dan jatah habis, organisasi tanpa kartu hanya terblokir sampai bulan berikutnya.
 - Fee-bump, grant, dan menerima uang tidak memakai tanda tangan Turnkey (§3.5). Biaya broadcast Turnkey ($0,20 per transaksi) tidak berlaku, karena Salapi mengirim sendiri.
 
 ## 9. Feature flag dan urutan rilis
