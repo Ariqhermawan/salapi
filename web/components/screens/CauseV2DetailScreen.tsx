@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiPlayFill, RiSettings3Line,
+  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiPauseFill, RiPlayFill, RiSettings3Line,
   RiShareLine, RiStarFill, RiStarLine,
 } from "@remixicon/react";
 import { createPortal } from "react-dom";
@@ -143,6 +143,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
 
   const [photo, setPhoto] = useState<number | null>(null);
+  // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
+  // button and the open gallery hold it; reduced motion keeps it still. `far` mounts each photo one step before it shows.
+  const [slide, setSlide] = useState({ at: 0, far: 0 });
+  const [storyPaused, setStoryPaused] = useState(false);
+  const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const [proofPhoto, setProofPhoto] = useState<number | null>(null);
   // Bookmarks belong to the signed-in account; a guest's tap goes to sign-in and comes back (useSavedCauses).
   const savedCauses = useSavedCauses(true);
@@ -192,6 +198,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const proofPhotos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
   const proofVideos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("video/"));
   const first = media.cover ? 1 : 0;
+  const storyCount = media.photos.length;
+  const storyOn = !showcase && Boolean(media.cover) && storyCount > 1;
+  const storyAt = slide.at < storyCount ? slide.at : 0;
+  const storyGo = (step: number) => setSlide(current => {
+    const at = (current.at + step + storyCount) % storyCount;
+    return { at, far: Math.max(current.far, at) };
+  });
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
   // bytes, not a line of its own, so it is not repeated above it.
   const story = causeV2StoryText(display?.story, campaign.summary);
@@ -461,13 +474,39 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {showcase ? <ShowcaseHero showcase={showcase} copy={vaultCopy} badges={categories.map(name =>
         <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)} />
-        : <div className={styles.hero}>
+        : <div className={styles.hero} data-story={storyOn || undefined}
+          onPointerDown={event => { swiped.current = false; swipeFrom.current = storyOn ? { x: event.clientX, y: event.clientY } : null; }}
+          onPointerCancel={() => { swipeFrom.current = null; }}
+          onPointerUp={event => {
+            const from = swipeFrom.current; swipeFrom.current = null;
+            if (!from) return;
+            const dx = event.clientX - from.x;
+            if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; storyGo(dx < 0 ? 1 : -1); }
+          }}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
           <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
             : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
+          {storyOn && media.photos.map((src, index) => index > 0 && index <= slide.far + 1
+            ? <MediaImg key={`${src}-${index}`} className={styles.storySlide} data-on={index === storyAt || undefined} src={src} alt=""
+              fetchPriority="low" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
+            : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
+            : null)}
           <button type="button" className={styles.heroOpen} aria-label={media.video
-            ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })} onClick={() => setPhoto(0)} />
+            ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })}
+            onClick={() => { if (swiped.current) { swiped.current = false; return; } setPhoto(storyOn ? storyAt : 0); }} />
+          {storyOn && <>
+            <div className={styles.storyBars} data-paused={storyPaused || photo !== null || undefined} aria-hidden="true">
+              {media.photos.map((src, index) => <span key={`${src}-${index}`}>
+                <i className={index < storyAt ? styles.storyDone : index === storyAt ? styles.storyNow : undefined}
+                  onAnimationEnd={event => { if (event.target === event.currentTarget) storyGo(1); }} />
+              </span>)}
+            </div>
+            <button type="button" className={styles.storyPause} aria-label={t(storyPaused ? "Play photos" : "Pause photos")}
+              onClick={() => setStoryPaused(paused => !paused)}>
+              {storyPaused ? <RiPlayFill size={16} aria-hidden="true" /> : <RiPauseFill size={16} aria-hidden="true" />}
+            </button>
+          </>}
         </> : <div className={styles.coverEmpty} />}
         <div className={styles.heroBadges}>
           {categories.map(name => <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)}
@@ -476,7 +515,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {showcase ? <ShowcasePhotos showcase={showcase} copy={vaultCopy} onOpen={setPhoto} />
         : (thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
-        {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button"
+        {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button" data-on={(storyOn && index + first === storyAt) || undefined}
           aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>
           {/* Verified public thumbnail, resized (lib/ui/optimized-media.ts). */}
           <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />

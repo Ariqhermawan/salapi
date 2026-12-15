@@ -171,3 +171,22 @@ test("a first visit installs the service worker only after the screen settles; a
   assert.match(pwa, /window\.setTimeout\(register, 30_000\)/, "never later than 30 s");
   assert.match(pwa, /if \(done\) return;/, "registers once");
 });
+
+test("a cause's cover photos play as a story, each photo resized and fetched one step before it shows (owner, 16 Dec 2026)", () => {
+  const screen = source("../components/screens/CauseV2DetailScreen.tsx");
+  // Only a cause with a cover and more than one photo; a showcase disaster keeps its clip.
+  assert.match(screen, /const storyOn = !showcase && Boolean\(media\.cover\) && storyCount > 1;/);
+  // It loops both ways, and the next photo is mounted one step ahead, through MediaImg at a low priority.
+  assert.match(screen, /const at = \(current\.at \+ step \+ storyCount\) % storyCount;/);
+  assert.match(screen, /index > 0 && index <= slide\.far \+ 1\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
+  // The bar's own 5 s animation moves it on; the pause button and the open gallery hold it.
+  assert.match(screen, /onAnimationEnd=\{event => \{ if \(event\.target === event\.currentTarget\) storyGo\(1\); \}\}/);
+  assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| undefined\}/);
+  // A tap opens the gallery on the photo shown, never right after a swipe.
+  assert.match(screen, /if \(swiped\.current\) \{ swiped\.current = false; return; \} setPhoto\(storyOn \? storyAt : 0\);/);
+  const css = source("../components/cause/CauseSource.module.css");
+  assert.match(css, /\.storyBars i\.storyNow \{ animation: causeStoryFill 5s linear forwards; \}/);
+  assert.match(css, /\.storyBars\[data-paused\] i\.storyNow \{ animation-play-state: paused; \}/);
+  // Reduced motion: no auto-advance and no pause button; a swipe still moves it.
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.storySlide \{ transition: none; \}\s*\.storyBars i\.storyNow \{ animation: none; transform: none; \}\s*\.storyPause \{ display: none; \}/);
+});

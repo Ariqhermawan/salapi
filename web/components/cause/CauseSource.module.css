@@ -36,6 +36,26 @@
 .chip[data-tone="success"] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
 .chip[data-tone="warning"] { background: var(--sl-warning-tint); color: var(--sl-warning); }
 .chip[data-tone="faded"] { background: var(--sl-faded-tint); color: var(--sl-sub); }
+/* The cover's photos as a story (CauseV2DetailScreen, owner 16 Dec 2026): bars on top, the next photo fades in after 5 s. */
+.hero[data-story] { touch-action: pan-y; }
+.storySlide { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease-out; }
+.storySlide[data-on] { opacity: 1; }
+.hero:has(> .heroOpen:active) > .storySlide[data-on] { opacity: 0.7; }
+.storyBars { position: absolute; top: 4px; right: 12px; left: 12px; display: flex; gap: 4px; pointer-events: none; filter: drop-shadow(0 1px 2px rgb(14 18 27 / 0.5)); }
+.storyBars > span { flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / 0.35); }
+.storyBars i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
+.storyBars i.storyDone { transform: none; }
+.storyBars i.storyNow { animation: causeStoryFill 5s linear forwards; }
+.storyBars[data-paused] i.storyNow { animation-play-state: paused; }
+@keyframes causeStoryFill { to { transform: none; } }
+.storyPause { position: absolute; right: 12px; bottom: 12px; display: grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 0; border-radius: 999px; background: rgb(14 18 27 / 0.5); color: #fff; transition: scale 150ms ease-out; }
+.storyPause:active { scale: 0.96; }
+.thumbs button[data-on] img { outline: 2px solid var(--sl-primary); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .storySlide { transition: none; }
+  .storyBars i.storyNow { animation: none; transform: none; }
+  .storyPause { display: none; }
+}
 .thumbs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
 .thumbs::-webkit-scrollbar { display: none; }
 .thumbs button { flex: none; padding: 0; border: 0; border-radius: 8px; background: none; transition: scale 150ms ease-out; }
@@ -277,5 +297,6 @@ a.organizer:active { scale: 0.98; }
   :global(html[data-view="web"]) .screen[data-web-cause] .hero { margin: 0; overflow: hidden; border-radius: 28px; }
   :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .coverEmpty) { height: clamp(320px, 58vh, 560px); }
   :global(html[data-view="web"]) .screen[data-web-cause] .title { font-size: 34px; line-height: 42px; }
+  :global(html[data-view="web"]) .screen[data-web-cause] .storyBars { top: 14px; right: 28px; left: 28px; }
   :global(html[data-view="web"]) .ctaBar[data-cause] { right: max(32px, calc((100% - 1240px) / 2)); left: auto; width: 380px; }
 }
