@@ -73,7 +73,7 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 
 test("the web version's Causes lists every cause by chapter on a computer, and Saved and a category keep the phone screen", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);

@@ -495,5 +495,5 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={retry} />;
   // The web version's Causes (components/web/WebCauses) on the main list; Saved and a category keep the phone screen.
   return web && !initialSavedOnly && !categorySlugParam
-    ? <><WebCauses causes={causes} loading={loading} error={error} onRetry={retry} />{screen}</> : screen;
+    ? <><WebCauses causes={causes} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} />{screen}</> : screen;
 }

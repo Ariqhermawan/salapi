@@ -6,7 +6,7 @@
 .head h1 { margin: 0; font-size: 48px; font-weight: 600; line-height: 1.05; letter-spacing: -.02em; }
 .search { display: flex; align-items: center; gap: 8px; width: min(380px, 40%); height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
-.search input::placeholder { color: var(--sl-primary); opacity: .8; }
+.search input::placeholder { color: var(--sl-sub); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--sl-primary); }
 .columns { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
 .chapters { position: sticky; top: 16px; }
@@ -24,5 +24,6 @@
 .chapter h2 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
 .chapter small { color: var(--sl-sub); font-size: 14px; }
 .chapter ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.archive { justify-self: start; color: var(--sl-primary); font-size: 14px; font-weight: 600; }
 .state { margin: 48px 0; color: var(--sl-sub); font-size: 15px; text-align: center; }
 .state button { border: 0; background: none; color: var(--sl-primary); font: inherit; font-weight: 600; cursor: pointer; }

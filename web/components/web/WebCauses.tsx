@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { RiSearchLine } from "@remixicon/react";
 import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
@@ -16,8 +17,8 @@ import styles from "./WebCauses.module.css";
  * the categories as chapters on the left, a search across titles and organizers. The phone screen stays underneath for
  * its own state; CSS shows this one on a computer only. A cause's row opens Quick donate (components/web/WebCauseLinks).
  */
-export default function WebCauses({ causes, loading, error, onRetry }: {
-  causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void;
+export default function WebCauses({ causes, loading, error, onRetry, archiveLinks }: {
+  causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
 }) {
   const { locale } = useT();
   const [query, setQuery] = useState("");
@@ -42,7 +43,7 @@ export default function WebCauses({ causes, loading, error, onRetry }: {
   return <div className={styles.page} data-web-only data-web-wide data-web-causes>
     <header className={styles.head}>
       <div>
-        <p className={styles.kicker}>{count(causes.length)}</p>
+        {causes.length > 0 && <p className={styles.kicker}>{count(causes.length)}</p>}
         <h1>{causesCopy(locale, "Causes")}</h1>
       </div>
       <label className={styles.search}>
@@ -61,7 +62,10 @@ export default function WebCauses({ causes, loading, error, onRetry }: {
           </a>
         </li>)}</ol>
       </nav>}
-      <div className={styles.list}>{body}</div>
+      <div className={styles.list}>{body}
+        {/* As on the phone list: while XLM is the main list, the earlier Testnet campaigns (and their refunds). */}
+        {archiveLinks && <Link href="/campaigns?mode=testnet" className={styles.archive} data-archive-link>{causesCopy(locale, "View earlier Testnet campaigns")}</Link>}
+      </div>
     </div>
   </div>;
 }
