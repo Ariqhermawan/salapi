@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 69,
+    date: "2026-12-16",
+    items: {
+      en: ["A cause's photos now play by themselves like a story, a new one every few seconds and round again. Swipe to move them, or pause them.", "In the web version, a cause's page now reads in two columns: the photos and story on the left, and how much it has raised beside them as you scroll."],
+      tl: ["Kusa nang umiikot ang mga larawan ng isang cause na parang story, bago bawat ilang segundo at umuulit. Mag-swipe para ilipat, o i-pause.", "Sa web na bersyon, dalawang hanay na ang pahina ng isang cause: ang mga larawan at kuwento sa kaliwa, at kung magkano na ang nalikom sa tabi nito habang nag-i-scroll ka."],
+      id: ["Foto galang dana kini berganti sendiri seperti story, setiap beberapa detik dan berulang. Geser untuk memindahkan, atau jeda.", "Di versi web, halaman galang dana kini tampil dua kolom: foto dan cerita di kiri, dan dana yang sudah terkumpul tetap terlihat di sampingnya saat kamu menggulir."],
+      vi: ["Ảnh của một chiến dịch giờ tự chuyển như story, vài giây một ảnh và lặp lại. Vuốt để chuyển, hoặc tạm dừng.", "Trong phiên bản web, trang của một chiến dịch giờ có hai cột: ảnh và câu chuyện ở bên trái, và số tiền đã quyên góp luôn hiện bên cạnh khi bạn cuộn."],
+    },
+  },
+  {
     id: 68,
     date: "2026-12-16",
     items: {
