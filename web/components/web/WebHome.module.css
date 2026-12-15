@@ -86,3 +86,8 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
 .frameBox:not([data-loaded]) .frame { visibility:hidden; }
 .frameLoading { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--sl-sub); font-size:14px; }
+
+/* Quick donate for a guest: the cause stays readable, and one button opens sign-in (WebQuickDonate). */
+.guest { display:grid; align-content:center; justify-items:start; gap:12px; flex:1 1 auto; padding:24px 8px; }
+.guest h3 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.01em; }
+.guest p { max-width:36ch; margin:0 0 8px; color:var(--sl-sub); font-size:15px; line-height:22px; }
