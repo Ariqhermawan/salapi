@@ -129,7 +129,12 @@ function listen() {
       // read after it stay.
       let kind: unknown = null;
       try { kind = (JSON.parse(newValue ?? "null") as { kind?: unknown } | null)?.kind; } catch { /* All. */ }
-      if (kind === "money") { prune(isMoneyKey); dropHere(isMoneyKey); } else { prune(() => true); forget(); }
+      // Screens mounted here hear a money drop as they hear one of their own, so they read again: Home under the web
+      // version's Quick donate frame (a page of its own), or a tab left open while another one sends.
+      if (kind === "money") {
+        prune(isMoneyKey);
+        window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...dropHere(isMoneyKey)] }));
+      } else { prune(() => true); forget(); }
       return;
     }
     // Another page kept a newer answer (or dropped one): read it from storage next time.
