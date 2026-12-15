@@ -628,7 +628,18 @@ test("external signer: a new wallet's sponsored account is prepared unsigned, th
     .addOperation(sdk.Operation.beginSponsoringFutureReserves({ sponsoredId: user.publicKey() }))
     .addOperation(sdk.Operation.createAccount({ destination: user.publicKey(), startingBalance: "5" }))
     .addOperation(sdk.Operation.endSponsoringFutureReserves({ source: user.publicKey() })).build().toXDR();
+  // The sponsor is the source: a v2 minimum sequence or a sequence other than its next would move the sponsor's own.
+  const jumped = TransactionBuilder.cloneFrom(unsigned, { minAccountSequence: "0" }).build().toXDR();
+  const farAhead = (() => {
+    const copy = TransactionBuilder.cloneFrom(unsigned).build();
+    return new TransactionBuilder(new sdk.Account(sponsor.publicKey(), "9223372036854775806"), { fee: copy.fee, networkPassphrase: Networks.TESTNET })
+      .addOperation(sdk.Operation.beginSponsoringFutureReserves({ sponsoredId: user.publicKey() }))
+      .addOperation(sdk.Operation.createAccount({ destination: user.publicKey(), startingBalance: "0" }))
+      .addOperation(sdk.Operation.endSponsoringFutureReserves({ source: user.publicKey() })).setTimeout(60).build().toXDR();
+  })();
   for (const [xdrIn, signing] of [
+    [jumped, turnkeyLike(user, jumped)],
+    [farAhead, turnkeyLike(user, farAhead)],
     [ready.transactionXdr, { ...turnkeyLike(other, ready.transactionXdr), publicKey: user.publicKey() }],
     [ready.transactionXdr, turnkeyLike(other, ready.transactionXdr)],
     [signedXdr, turnkeyLike(user, ready.transactionXdr)],
@@ -659,9 +670,14 @@ test("external signer: Enable USDC is prepared unsigned in the sponsored shape a
   assert.deepEqual(verifiedBy(bump.innerTransaction, [user, sponsor]), [0, 1], "wallet, then sponsor, as custodial");
   assert.deepEqual(run.envelopes.map(envelope => [envelope.kind, envelope.newReserves, envelope.walletAddress]), [["trustline", 1, user.publicKey()]]);
 
-  for (const signing of [{ ...turnkeyLike(other, ready.transactionXdr), publicKey: user.publicKey() }, turnkeyLike(other, ready.transactionXdr)]) {
+  const withPrecondition = TransactionBuilder.cloneFrom(unsigned, { minAccountSequence: "0", extraSigners: [] }).build().toXDR();
+  for (const [xdrIn, signing] of [
+    [ready.transactionXdr, { ...turnkeyLike(other, ready.transactionXdr), publicKey: user.publicKey() }],
+    [ready.transactionXdr, turnkeyLike(other, ready.transactionXdr)],
+    [withPrecondition, turnkeyLike(user, withPrecondition)],
+  ] as const) {
     const refused = setup(ON);
-    const answer = await refused.api.submitSponsoredTrustline(ready.transactionXdr, signing);
+    const answer = await refused.api.submitSponsoredTrustline(xdrIn, signing);
     assert.equal(answer.ok, false); assert.equal(refused.sent.length, 0); assert.equal(refused.envelopes.length, 0);
   }
   const off = setup();

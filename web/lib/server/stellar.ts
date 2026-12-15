@@ -299,16 +299,16 @@ export type UserSigning = string | { publicKey: string; signature: string };
 /** Adds `account`'s signature to `transaction`: false when the signer is another account. A wallet signature that does
  *  not verify against this transaction's hash throws (addSignature checks it), so nothing is ever sent with it. */
 function signedAs(transaction: Transaction, signing: UserSigning, account: string): boolean {
-  if (typeof signing === "string") {
-    const keypair = Keypair.fromSecret(signing);
-    if (keypair.publicKey() !== account) return false;
-    transaction.sign(keypair);
-    return true;
-  }
-  if (signing?.publicKey !== account) return false;
+  if (signerOf(signing) !== account) return false;
+  if (typeof signing === "string") { transaction.sign(Keypair.fromSecret(signing)); return true; }
   try { transaction.addSignature(account, signing.signature); }
   catch { throw new Error("The wallet signature does not match this transaction. Nothing was sent."); }
   return true;
+}
+
+/** The account a UserSigning signs for (a secret's public key). Throws on an invalid secret, as Keypair does. */
+function signerOf(signing: UserSigning): string | undefined {
+  return typeof signing === "string" ? Keypair.fromSecret(signing).publicKey() : signing?.publicKey;
 }
 
 /** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. While network
@@ -319,8 +319,9 @@ export function preparedContractCallHashAs(
   expected: PreparedContractCallExpectation,
 ): string {
   if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
+  if (signerOf(signing) !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
-  if (!signedAs(transaction, signing, expected.source)) throw new Error("The signed-in wallet changed. Review the action again.");
+  signedAs(transaction, signing, expected.source);
   return networkHashOf(transaction);
 }
 
@@ -524,7 +525,8 @@ async function submitSponsoredTrustlineTransaction(srv: rpc.Server, sponsored: T
 }
 
 /** A sponsored-envelope XDR sent back by a wallet that signs elsewhere: Testnet, unexpired, no further ahead than a
- *  prepare gives, no memo, not yet signed. Null otherwise. Its operations are checked by the caller's shape. */
+ *  prepare gives, no memo, not yet signed, and no precondition but plain time bounds from 0 (a v2 minimum sequence
+ *  would let a source's sequence jump). Null otherwise. Its operations and sequence are checked by the caller. */
 function returnedSponsoredEnvelope(transactionXdr: unknown): Transaction | null {
   if (typeof transactionXdr !== "string" || transactionXdr.length > 8_000) return null;
   let transaction: Transaction;
@@ -535,7 +537,8 @@ function returnedSponsoredEnvelope(transactionXdr: unknown): Transaction | null 
   } catch { return null; }
   const now = Math.floor(Date.now() / 1000);
   const maxTime = Number(transaction.timeBounds?.maxTime ?? 0);
-  return maxTime > now && maxTime <= now + CONFIRMATION_TTL_SECONDS + 5 && transaction.memo.type === "none"
+  return maxTime > now && maxTime <= now + CONFIRMATION_TTL_SECONDS + 5 && Number(transaction.timeBounds?.minTime) === 0
+    && transaction.minAccountSequenceAge === undefined && transaction.memo.type === "none"
     && transaction.signatures.length === 0 ? transaction : null;
 }
 
@@ -578,9 +581,10 @@ export async function submitPreparedContractCallAs(
     const srv = server();
     if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const transaction = parsedPreparedContractCall(transactionXdr, expected);
-    if (!signedAs(transaction, signing, expected.source))
+    if (signerOf(signing) !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
+    const transaction = parsedPreparedContractCall(transactionXdr, expected);
+    signedAs(transaction, signing, expected.source);
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
@@ -1204,8 +1208,14 @@ export async function submitSponsoredAccount(transactionXdr: string, signing: Ex
   if (!transaction || !sponsoredAccountShape(transaction, signing.publicKey, sponsor)) return "refused";
   try { if (!Keypair.fromPublicKey(signing.publicKey).verify(transaction.hash(), Buffer.from(signing.signature, "base64"))) return "refused"; }
   catch { return "refused"; }
+  let srv: rpc.Server;
+  try {
+    srv = server();
+    // The sponsor is the source: its very next sequence only, never one the wallet chose (or a stale prepare).
+    if (BigInt(transaction.sequence) !== BigInt((await srv.getAccount(sponsor.publicKey)).sequenceNumber()) + 1n) return "refused";
+  } catch { return "refused"; }
   // Past this point the policy may have recorded it or the network may have it: never call that refused.
-  try { return await submitSponsoredAccountTransaction(server(), transaction, signing, sponsor); }
+  try { return await submitSponsoredAccountTransaction(srv, transaction, signing, sponsor); }
   catch { return "unknown"; }
 }
 
