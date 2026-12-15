@@ -273,3 +273,19 @@
 :global([data-theme="dark"]) .update button:last-child { color: var(--sl-sub); }
 :global([data-theme="dark"]) .xlmIcon { color: var(--sl-sub); }
 :global([data-theme="dark"]) .priceSource b { color: var(--sl-sub); }
+/* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
+   (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
+   and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks and tiles give way
+   to the web parts. Nothing here applies on a phone, a tablet or without the web version. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) {
+    zoom:1; display:grid; width:min(1240px, calc(100% - 64px)); height:auto; min-height:0; margin:0 auto; padding:20px 0 112px;
+    grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "ticker ticker" "week week";
+    grid-template-rows:auto auto auto 1fr auto auto; column-gap:24px; row-gap:12px; align-content:start;
+  }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { grid-area:head; margin:0 0 4px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
+}

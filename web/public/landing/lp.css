@@ -96,6 +96,8 @@ html[data-site='lp'] { --lp-bar: 48px; }
 .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page']::after { opacity: 0; transform: scaleX(0.5); }
 .lp-tab:not([aria-current='page']):active, .lp-tab[data-pressed] { scale: 0.96; }
 .lp-tab:focus-visible { outline: 2px solid #fff; outline-offset: -6px; border-radius: 12px; }
+/* The web version needs a computer window (app/globals.css asks for 1024 px and a fine pointer): no tab elsewhere. */
+@media (max-width: 1023px), (pointer: coarse) { .lp-tab-web { display: none; } }
 @media (hover: hover) and (pointer: fine) { .lp-tab:not([aria-current='page']):hover { color: #fff; } }
 /* The hero's tabs: the mockup's 18 px from 640 wide, the quiet ink for the other page, the full ink for this one. */
 [data-lp='hero'] .lp-tab, [data-lp='hero'] .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: var(--lp-ink-3); }

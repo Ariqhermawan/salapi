@@ -1,0 +1,33 @@
+import type { Locale } from "./config";
+
+/** The web version on a computer (components/web): English is the key; each row is [Tagalog, Indonesian, Vietnamese].
+ *  `{n}`, `{name}` and `{amount}` are filled by `webCopy`. Words already in another dictionary are read from there. */
+export const WEB_COPY = {
+  "This week on Salapi": ["Ngayong linggo sa Salapi", "Minggu ini di Salapi", "Tuần này trên Salapi"],
+  "Read story": ["Basahin ang kuwento", "Baca cerita", "Đọc câu chuyện"],
+  "Read full story": ["Basahin ang buong kuwento", "Baca cerita lengkap", "Đọc toàn bộ câu chuyện"],
+  "Quick donate": ["Mabilis na donasyon", "Donasi cepat", "Quyên góp nhanh"],
+  "Quick donate: {name}": ["Mabilis na donasyon: {name}", "Donasi cepat: {name}", "Quyên góp nhanh: {name}"],
+  "Steps": ["Mga hakbang", "Langkah", "Các bước"],
+  "Amount": ["Halaga", "Nominal", "Số tiền"],
+  "Review": ["Suriin", "Cek", "Xem lại"],
+  "Done": ["Tapos", "Selesai", "Xong"],
+  "Organizer": ["Organizer", "Penggalang", "Người gây quỹ"],
+  "No ratings yet": ["Wala pang rating", "Belum ada rating", "Chưa có đánh giá"],
+  "View profile": ["Tingnan ang profile", "Lihat profil", "Xem hồ sơ"],
+  "Loading donation…": ["Nilo-load ang donasyon…", "Memuat donasi…", "Đang tải quyên góp…"],
+  "Donate to {name}": ["Mag-donate sa {name}", "Donasi ke {name}", "Quyên góp cho {name}"],
+  "Shared pool · Testnet USDC": ["Pinagsamang pondo · Testnet USDC", "Dana bersama · USDC Testnet", "Quỹ chung · USDC Testnet"],
+  "Phone version": ["Bersyon sa phone", "Versi ponsel", "Phiên bản điện thoại"],
+  "{n}% of goal": ["{n}% ng target", "{n}% dari target", "{n}% mục tiêu"],
+  "{n} days left": ["{n} araw na lang", "{n} hari lagi", "Còn {n} ngày"],
+  "Ends today": ["Matatapos ngayon", "Berakhir hari ini", "Kết thúc hôm nay"],
+} as const satisfies Record<string, readonly [string, string, string]>;
+
+export type WebPhrase = keyof typeof WEB_COPY;
+
+export function webCopy(locale: Locale | undefined, phrase: WebPhrase, vars: Record<string, string | number> = {}): string {
+  const row = WEB_COPY[phrase];
+  const text = locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase;
+  return text.replace(/\{(\w+)\}/g, (hole, key: string) => (key in vars ? String(vars[key]) : hole));
+}

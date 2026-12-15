@@ -120,7 +120,9 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
 test("Docs is the bar's third tab, beside Try the App, in short words that fit a 320 px phone", () => {
   // Owner, 10 Dec 2026: Docs moves from the logo row to the tab bar at every size, so Indonesian and Filipino take
   // shorter tab words. On the phone page the Docs tab only changes the phone's screen (no veil, no page load).
-  assert.match(landing, /data-copy="tabApp">Try the App<\/a>\s*<a class="lp-tab" href="\/landing\?view=app#\/docs" data-leave data-copy="docs">Docs<\/a>\s*<\/nav>/);
+  assert.match(landing, /data-copy="tabApp">Try the App<\/a>[\s\S]*?<a class="lp-tab lp-tab-web" href="\/web" data-leave data-copy="tabWeb">Web version<\/a>\s*<a class="lp-tab" href="\/landing\?view=app#\/docs" data-leave data-copy="docs">Docs<\/a>\s*<\/nav>/);
+  // The web version tab (owner, 16 Dec 2026) shows on a computer only, so a phone keeps three tabs on one row.
+  assert.match(css, /@media \(max-width: 1023px\), \(pointer: coarse\) \{ \.lp-tab-web \{ display: none; \} \}/);
   assert.doesNotMatch(landing, /lp-docs-sm/);
   assert.match(js.split("    id:")[1], /tabApp: "Coba App"[\s\S]*?docs: "Docs"|docs: "Docs"[\s\S]*?tabApp: "Coba App"/);
   assert.match(js.split("    tl:")[1], /tabApp: "Subukan"/);

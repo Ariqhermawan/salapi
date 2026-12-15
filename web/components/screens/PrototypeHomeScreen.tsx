@@ -188,7 +188,11 @@ export type PrototypeHomeLiveData = {
   onRetryCatalog: () => void;
 };
 
-export default function PrototypeHomeScreen({ liveData }: { liveData?: PrototypeHomeLiveData }) {
+/** The web version's own parts of Home (components/web/WebHome.tsx), drawn inside Home's box so the wallet card, actions
+ *  and LIVE strip are this screen's own, laid out across a computer's window (PrototypeHomeScreen.module.css). */
+export type HomeWebParts = (parts: { causes: HomeCause[]; vault: ReactNode }) => ReactNode;
+
+export default function PrototypeHomeScreen({ liveData, web }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts }) {
   const { locale } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(prices);
@@ -309,6 +313,7 @@ export default function PrototypeHomeScreen({ liveData }: { liveData?: Prototype
       </Link>
       <HomeAccountButton guest={liveData?.guest ?? false} handle={liveData?.handle ?? null} photoUrl={liveData?.photoUrl ?? null} photoLoading={liveData?.photoLoading ?? false} />
     </header>
+    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>

@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { isWebView, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+// Owner, 16 Dec 2026: the landing's "Web version" opens /web, which remembers the choice and opens Home.
+test("/web always opens Home and keeps only the link's ad and campaign keys", () => {
+  assert.equal(webViewTarget(""), "/app");
+  assert.equal(webViewTarget("?utm_source=x&utm_campaign=launch&next=/send&version=web"), "/app?utm_source=x&utm_campaign=launch");
+  assert.equal(webViewTarget("?gclid=abc&utm_source=https://evil.example"), "/app?gclid=abc");
+  assert.equal(isWebView("web"), true);
+  for (const value of ["", "phone", "WEB", undefined, null]) assert.equal(isWebView(value), false);
+});
+
+// Quick donate follows the app's own donation flow in its frame: a gift is sent only by that flow, the popup only reads
+// where it is. Leaving the flow (Back, Done, Sign in) closes the popup.
+test("Quick donate reads the donation step from the frame's path and closes once the flow is left", () => {
+  const donate = "/donate/v3-11";
+  assert.equal(quickDonateStep("/donate/v3-11", donate), "amount");
+  assert.equal(quickDonateStep("/donate/v3-11/review", donate), "review");
+  assert.equal(quickDonateStep("/donate/v3-11/success", donate), "success");
+  assert.equal(quickDonateStep("/donate/v3-11/review", "/donate/v3-11?amount=5"), "review");
+  for (const path of ["/cause/v3-11", "/signin", "/donate/v3-1", "/donate/v3-11/reviewx", "/app"]) assert.equal(quickDonateStep(path, donate), null, path);
+});
+
+test("the web version is opt-in: every rule waits for the cookie and a computer, and the default CSP keeps frame-src 'none'", () => {
+  const globals = read("../app/globals.css");
+  const block = globals.slice(globals.indexOf("@media (min-width:1024px) and (pointer:fine) {\n  html[data-view=\"web\"]"));
+  assert.ok(block.length > 0);
+  for (const line of block.slice(0, block.indexOf("\n}\n")).split("\n").slice(1)) {
+    if (/^ {2}[^ }/]/.test(line)) assert.match(line, /^ {2}html\[data-view="web"\] /, line);
+  }
+  assert.match(globals, /@media not all and \(min-width:1024px\) and \(pointer:fine\) \{ \[data-web-only\] \{ display:none!important; \} \}/);
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  const web = home.slice(home.indexOf("@media (min-width:1024px) and (pointer:fine) {\n  :global(html[data-view=\"web\"])"));
+  for (const line of web.slice(0, web.indexOf("\n}\n")).split("\n").slice(1)) {
+    if (/^ {2}[^ }]/.test(line)) assert.match(line, /^ {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\)/, line);
+  }
+  assert.match(read("../app/layout.tsx"), /data-view=\{webView \? "web" : undefined\}/);
+  assert.match(read("../proxy.ts"), /request\.cookies\?\.get\("salapi_view"\)\?\.value === "web"/);
+});
+
+test("Quick donate sends nothing itself: it frames the app's own donate route and never changes the flow", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /src=\{donatePath\}/);
+  assert.match(quick, /const donatePath = causeV2DonatePath\(cause\.id\);/);
+  assert.doesNotMatch(quick, /\bfetch\(|from "@\/lib\/server|from "@\/app\/.*actions/);
+  // A guest signs in on the page itself, then comes back to the same donation.
+  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\)/);
+  // Esc, the backdrop and Close wait while a gift is being reviewed or sent; a close that slips through opens it again.
+  assert.match(quick, /onCancel=\{event => \{ if \(stepRef\.current === "review"\) event\.preventDefault\(\); \}\}/);
+  assert.match(quick, /if \(stepRef\.current === "review" && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
+  assert.match(quick, /disabled=\{step === "review"\}/);
+});

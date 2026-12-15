@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { RiCloseLine, RiStarLine } from "@remixicon/react";
+import { useT } from "@/components/I18nProvider";
+import AccountAvatar from "@/components/AccountAvatar";
+import OrganizerRating from "@/components/ui/OrganizerRating";
+import MediaImg from "@/components/ui/MediaImg";
+import { homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
+import { causeV2DonatePath } from "@/lib/cause-v2-route";
+import { homeCopy } from "@/lib/i18n/revamp-home";
+import { webCopy } from "@/lib/i18n/web-version";
+import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
+import styles from "./WebHome.module.css";
+
+const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
+/** How often the popup reads where its donation frame is (same origin): Amount, Review, Thank you, or out of the flow. */
+const FOLLOW_MS = 250;
+
+/**
+ * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
+ * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
+ * frame of the same origin, so every gift goes through exactly the Prepare → Confirm → Reconcile path the phone uses.
+ * The popup only follows where that flow is: its steps light, Back or Done closes it, and Sign in opens in the page.
+ */
+export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; onClose: () => void }) {
+  const { locale } = useT();
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const donatePath = causeV2DonatePath(cause.id);
+  const [step, setStep] = useState<QuickDonateStep>("amount");
+  const [loaded, setLoaded] = useState(false);
+  const wallet = cause.organizer?.wallet;
+  const photos = usePublicAccountPhotos([wallet]);
+  const ratings = usePublicOrganizerRatings([wallet], wallet);
+  const rating = wallet ? ratings.get(wallet) ?? null : null;
+  const progress = homeCauseProgress(cause);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  // On Review (and while it sends) nothing closes the popup: closing then would drop the frame in the middle of a gift.
+  const stepRef = useRef<QuickDonateStep>("amount");
+  useEffect(() => { stepRef.current = step; }, [step]);
+  // Set when the donation itself left the popup (Done, Back, Sign in, Add money): then the close always goes through.
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+  }, []);
+
+  // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home.
+  const shut = () => dialog.current?.close();
+  const onClosed = () => {
+    // Chrome may close a modal on a second Esc without a cancel event: on Review it opens again at once.
+    if (stepRef.current === "review" && !leaving.current) { dialog.current?.showModal(); return; }
+    closeRef.current();
+  };
+
+  // Where the donation frame is (same origin). Back on Amount and Done go to the cause page: the popup closes on Home.
+  // Any other page the flow opens (Sign in for a guest, Add money, Enable USDC) opens in the window itself, Sign in
+  // with this donation as where to come back to. Home's figures follow a confirmed gift live (landing stats Realtime).
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      let at: Location | undefined;
+      try { at = frame.current?.contentWindow?.location; } catch { return; }
+      const path = at?.pathname ?? "";
+      if (!path || path === "blank") return;
+      const now = quickDonateStep(path, donatePath);
+      if (now) { setStep(now); return; }
+      window.clearInterval(timer);
+      leaving.current = true;
+      shut();
+      if (path.startsWith("/signin")) router.push(`/signin?next=${encodeURIComponent(donatePath)}`);
+      else if (path !== homeCauseHref(cause.id)) router.push(`${path}${at?.search ?? ""}`);
+    }, FOLLOW_MS);
+    return () => window.clearInterval(timer);
+  }, [cause.id, donatePath, router]);
+
+  const handle = cause.organizer?.handle ?? null;
+  const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
+  const at = STEPS.findIndex(([id]) => id === step);
+
+  return <dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+    onCancel={event => { if (stepRef.current === "review") event.preventDefault(); }} onClose={onClosed}
+    onClick={event => { if (event.target === dialog.current && step !== "review") shut(); }} data-testid="web-quick-donate">
+    <div className={styles.quickBox}>
+      <section className={styles.quickCause}>
+        {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="560px" minWidth={640} className={styles.quickPhoto} /> : null}
+        <span className={styles.quickShade} aria-hidden="true" />
+        <div className={styles.quickChips}><span>{homeCopy(locale, cause.category)}</span></div>
+        <div className={styles.quickCopy}>
+          <h2>{cause.title}</h2>
+          {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
+          <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: progress })}><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
+          <Link href={homeCauseHref(cause.id)} className={styles.ghost}>{webCopy(locale, "Read full story")}</Link>
+        </div>
+      </section>
+      <section className={styles.quickFlow}>
+        <div className={styles.quickHead}>
+          <ol className={styles.steps} aria-label={webCopy(locale, "Steps")}>
+            {STEPS.map(([id, label], index) => <li key={id} aria-current={id === step ? "step" : undefined} data-done={index < at || undefined}>
+              <span aria-hidden="true">{index + 1}</span>{webCopy(locale, label)}
+            </li>)}
+          </ol>
+          <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={step === "review"}>
+            <RiCloseLine size={20} aria-hidden="true" />
+          </button>
+        </div>
+        {name && step !== "success" ? (() => {
+          const body = <>
+            <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet ?? ""} photoUrl={wallet ? photos.get(wallet) ?? null : null} size={40} alt="" />
+            <span className={styles.orgCopy}>
+              <small>{webCopy(locale, "Organizer")}</small>
+              <strong>{name}</strong>
+              {rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
+                : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
+            </span>
+          </>;
+          return handle ? <Link href={`/organizer/${handle}`} className={styles.org} data-testid="web-quick-organizer">
+            {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
+          </Link> : <div className={styles.org}>{body}</div>;
+        })() : null}
+        <div className={styles.frameBox} data-loaded={loaded || undefined}>
+          {!loaded && <p className={styles.frameLoading} role="status">{webCopy(locale, "Loading donation…")}</p>}
+          <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
+            onLoad={() => setLoaded(true)} />
+        </div>
+      </section>
+    </div>
+  </dialog>;
+}

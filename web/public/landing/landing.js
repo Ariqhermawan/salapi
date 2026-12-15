@@ -24,7 +24,7 @@
       linkSend: "Send by @username", linkSendNote: "USDC to a name, not an address",
       phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
       statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statSignups: "Sign-ups", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statVolume: "Donation & send volume", statDonors: "Donors",
-      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App",
+      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App", tabWeb: "Web version",
     },
     id: {
       heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
@@ -37,7 +37,7 @@
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
       statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statSignups: "Pendaftar", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Volume donasi & kirim uang", statDonors: "Donatur",
-      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App",
+      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App", tabWeb: "Versi web",
     },
     tl: {
       heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
@@ -50,7 +50,7 @@
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
       statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statSignups: "Nag-sign up", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume: ambag, padala", statDonors: "Donor",
-      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan",
+      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan", tabWeb: "Web na bersyon",
     },
   };
 
@@ -117,6 +117,8 @@
   const appHref = (screen = "") => handheld ? withCampaign(screen && screen !== "/app" ? screen : "/app") : `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
   document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
   document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
+  // The web version (app/web/route.ts) keeps the campaign too.
+  document.querySelector(".lp-tab-web")?.setAttribute("href", withCampaign("/web"));
   document.querySelectorAll("[data-leave]").forEach((link) => {
     const target = new URL(link.getAttribute("href") || "", location.href);
     if (target.searchParams.get("view") === "app") link.setAttribute("href", appHref(target.hash.slice(1)));

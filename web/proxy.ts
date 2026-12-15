@@ -68,7 +68,7 @@ function analyticsSources(directive: "script" | "connect" | "img"): string {
   return sources.length ? " " + sources.join(" ") : "";
 }
 
-function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
+function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = false): string {
   const isDev = process.env.NODE_ENV === "development";
   const isKycRoute = pathname === "/you/kyc-tier";
   const gis = (source: string) => googleSignIn ? ` https://accounts.google.com/gsi/${source}` : "";
@@ -90,7 +90,9 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     "object-src 'none'",
     // Allow the live app handset on our same-origin landing page only.
     "frame-ancestors 'self'",
-    isKycRoute ? `frame-src https://api.sumsub.com${gis("")}` : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
+    // The web version (cookie salapi_view=web, lib/web-view.ts) shows the app's own donation flow in a same-origin frame
+    // (Quick donate); everyone else keeps today's policy.
+    `frame-src ${[webView && "'self'", isKycRoute ? `https://api.sumsub.com${gis("")}` : googleSignIn && "https://accounts.google.com/gsi/"].filter(Boolean).join(" ") || "'none'"}`,
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
@@ -155,7 +157,7 @@ export async function proxy(request: NextRequest) {
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
-  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname, googleSignIn) : "";
+  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname, googleSignIn, request.cookies?.get("salapi_view")?.value === "web") : "";
 
   // Headers forwarded to the renderer. Carry the nonce + CSP so Next can stamp
   // the nonce onto its <script> tags during SSR.

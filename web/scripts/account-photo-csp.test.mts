@@ -202,3 +202,13 @@ test("without a Google Web client id every page keeps today's policy and no COOP
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), null);
   }
 });
+
+test("the web version alone may frame the app's own pages (Quick donate); everyone else keeps frame-src 'none'", async () => {
+  const proxy = loadProxy("https://project-id.supabase.co");
+  const web = { salapi_view: "web" };
+  assert.equal(directive((await proxy(request("/app", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self'");
+  assert.equal(directive((await proxy(request("/app", undefined, { salapi_view: "phone" }))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'none'");
+  assert.match((await proxy(request("/you/kyc-tier", undefined, web))).headers.get("Content-Security-Policy")!, /frame-src 'self' https:\/\/api\.sumsub\.com;/);
+  const google = loadProxy("https://project-id.supabase.co", "production", "123.apps.googleusercontent.com");
+  assert.equal(directive((await google(request("/signin", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self' https://accounts.google.com/gsi/");
+});
