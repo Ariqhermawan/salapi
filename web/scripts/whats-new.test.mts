@@ -102,3 +102,22 @@ test("wiring: one reader of justUpdated sets the mark, Home hosts the sheet, You
   assert.match(you, /notes=\{RELEASE_NOTES\.slice\(0, HISTORY_AT_MOST\)\}/);
   assert.match(read("../../docs/product/plan-v42.md"), /\| What's new sesudah update \|[^\n]*Keputusan owner 11 Des 2026/);
 });
+
+test("in the web version the shared sheet (What's new among them) opens as a card in the window's middle, only there", () => {
+  const css = readFileSync(new URL("../components/screens/AccountKit.module.css", import.meta.url), "utf8");
+  const blocks = css.split("@media (min-width: 1024px) and (pointer: fine) {").slice(1);
+  assert.equal(blocks.length, 2, "one block for the sheet, one for the toast");
+  for (const block of blocks) {
+    const rules = block.slice(0, block.indexOf("\n}\n")).split("\n").filter(line => /^\s+:global|^\s+\./.test(line));
+    assert.ok(rules.length > 0);
+    for (const line of rules) assert.match(line, /^\s+:global\(html\[data-view="web"\]\) /, line);
+  }
+  assert.match(css, /:global\(html\[data-view="web"\]\) \.sheet \{ width: min\(520px, 100% - 48px\);[^}]*margin: auto;/);
+  assert.match(css, /:global\(html\[data-view="web"\]\) \.toast \{[^}]*max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
+  // Home's own sheets follow, in a block of their own (they are portaled out of .liveHome).
+  assert.match(readFileSync(new URL("../components/screens/PrototypeHomeScreen.module.css", import.meta.url), "utf8"),
+    /@media \(min-width:1024px\) and \(pointer:fine\) \{\n  :global\(html\[data-view="web"\]\) \.backdrop \{ align-items:center; \}\n  :global\(html\[data-view="web"\]\) \.sheet \{ width:min\(480px, 100% - 48px\); margin:0 auto;/);
+  // The phone sheet itself is unchanged: a bar from the bottom edge.
+  assert.match(css, /^\.sheet \{ position: relative; width: 100%;[^}]*border-radius: 24px 24px 0 0;/m);
+  assert.match(readFileSync(new URL("../components/WhatsNewSheet.tsx", import.meta.url), "utf8"), /import \{ BottomSheet \} from "@\/components\/screens\/AccountKit";/);
+});

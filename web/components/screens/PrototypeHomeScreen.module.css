@@ -289,3 +289,10 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
 }
+/* The web version: Home's own sheets (Show balance in, Prices) open as a card in the window's middle, as the shared sheet
+   does (AccountKit.module.css). They are portaled out of .liveHome into the phone layer, so the web view alone scopes them. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .backdrop { align-items:center; }
+  :global(html[data-view="web"]) .sheet { width:min(480px, 100% - 48px); margin:0 auto; padding-bottom:23px; border:1px solid var(--sl-line); border-radius:24px; }
+  :global(html[data-view="web"]) .sheetHandle { display:none; }
+}
