@@ -52,6 +52,9 @@ function render(causes: HomeCause[], { locale = "en", search = "", loading = fal
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/lib/home-campaigns") return homeCampaigns;
       if (name === "@/components/CausePeek") return { default: () => null };
+      // The photo frame (Opsi 3 Kolase) is measured in the browser; drawn here, it is its cover, with the photos it was given.
+      if (name === "@/components/ui/CauseCollage") return { default: ({ photos, draw }: { photos: string[]; draw: (src: string, sizes: string | null) => React.ReactNode }) =>
+        React.createElement("span", { "data-collage": photos.join(" ") }, draw(photos[0], null)) };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy };
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CATEGORY_ASSETS };
       if (name === "./HomeCausePicks.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
@@ -175,4 +178,21 @@ test("a pick's figure reads one number format in every language, as the amounts 
 test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
   assert.match(css, /@container \(max-width: 113\.98px\) \{ \.categoryButton\[data-all\]:lang\(vi\) > span \{ display: none; \} \}/);
   assert.match(read("../components/HomeCausePicks.tsx"), /className=\{styles\.categoryButton\} data-all=\{value === "All" \|\| undefined\}/);
+});
+
+// Opsi 3 Kolase (owner, 16 Dec 2026): "don't forget Home has Trending, New and Almost there". Every pick hands its
+// photos to the frame, the cover first; a cause with only a cover hands that one.
+test("every pick, Trending, New and Almost there, hands its cover and the cause's next photos to the photo frame", () => {
+  const photos = (id: string) => ({ coverSrc: `https://media.example/${id}-0.jpg`, morePhotos: [`https://media.example/${id}-1.jpg`, `https://media.example/${id}-2.jpg`] });
+  const html = render(live.map(item => item.id === "3" ? { ...item, coverSrc: "https://media.example/3-0.jpg" } : { ...item, ...photos(item.id) }));
+  const cards = [...html.matchAll(/<button type="button" class="tile" data-pick="(\w+)"[^>]*>(.*?)<\/button>/g)]
+    .map(([, pick, inner]) => ({ pick, inner, id: /media\.example\/(\d+)-0\.jpg/.exec(inner)?.[1] ?? "" }));
+  assert.deepEqual(cards.map(card => card.pick), ["trending", "new", "almost"]);
+  const single = cards.find(card => card.id === "3");
+  if (single) assert.match(single.inner, /<span data-collage="https:\/\/media\.example\/3-0\.jpg"><img src="https:\/\/media\.example\/3-0\.jpg" alt="" class="cover"/);
+  for (const { id, inner } of cards.filter(card => card.id !== "3")) {
+    assert.match(inner, new RegExp(`<span data-collage="https://media\\.example/${id}-0\\.jpg https://media\\.example/${id}-1\\.jpg https://media\\.example/${id}-2\\.jpg"><img src="https://media\\.example/${id}-0\\.jpg" alt="" class="cover"`));
+  }
+  assert.match(read("../components/HomeCausePicks.tsx"), /<CauseCollage className=\{styles\.collage\} photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\}/);
+  assert.match(css, /^\.collage \{ z-index: -2; \}/m);
 });

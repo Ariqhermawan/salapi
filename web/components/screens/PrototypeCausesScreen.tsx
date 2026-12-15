@@ -13,6 +13,8 @@ import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import CauseCollage from "@/components/ui/CauseCollage";
+import { COLLAGE_MAX } from "@/lib/cause-collage";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -100,15 +102,21 @@ function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean
 }
 
 function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
-  // A live cause's photo is resized only when it is in the public media bucket (lib/ui/optimized-media.ts); if the
-  // resized file fails, the original is drawn.
-  const [failed, setFailed] = useState<string | null>(null);
-  const optimize = !live || (isOptimizableMedia(cause.image) && failed !== cause.image);
+  // The cover, joined side by side by the cause's next photos when the card fits more than one (Opsi 3 Kolase).
+  const photos = cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)].slice(0, COLLAGE_MAX) : [];
   return <span className={styles.photo}>
-    {cause.image ? <Image src={cause.image} fill sizes={large ? "(max-width: 500px) 100vw, 480px" : "180px"} alt="" unoptimized={!optimize}
-      onError={live && optimize ? () => setFailed(cause.image ?? null) : undefined} />
+    {photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
+      <CardImage src={src} sizes={sizes ?? (large ? "(max-width: 500px) 100vw, 480px" : "180px")} live={live} />} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
+}
+
+function CardImage({ src, sizes, live }: { src: string; sizes: string; live: boolean }) {
+  // A live cause's photo is resized only when it is in the public media bucket (lib/ui/optimized-media.ts); if the
+  // resized file fails, the original is drawn.
+  const [failed, setFailed] = useState(false);
+  const optimize = !live || (isOptimizableMedia(src) && !failed);
+  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} onError={live && optimize ? () => setFailed(true) : undefined} />;
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {
