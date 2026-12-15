@@ -13,7 +13,7 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
-import { clearPrivateCache, knownOwner, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
@@ -216,6 +216,17 @@ function LiveHome() {
       catalogRequest.current?.abort();
     };
   }, [loadWallet, loadCatalog, loadVault]);
+
+  // A money write while Home stays mounted (the web version's Quick donate frame, another tab or app window) drops the
+  // kept card: read it again, as a remount does on the phone (lib/ui/private-cache.ts).
+  useEffect(() => {
+    const invalidated = (event: Event) => {
+      const keys = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(keys) && keys.includes(PRIVATE_KEYS.homeWallet)) void loadWallet();
+    };
+    window.addEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+    return () => window.removeEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
+  }, [loadWallet]);
 
   // The LIVE strip reads as soon as the picks are known (from this device's copy, that is beside the catalog's own
   // re-read): a public GET, so it runs beside the wallet card's Server Action instead of after it. A failed read leaves
