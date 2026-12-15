@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 69,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, a cause's page now reads in two columns: the photos and story on the left, and how much it has raised beside them as you scroll."],
+      tl: ["Sa web na bersyon, dalawang hanay na ang pahina ng isang cause: ang mga larawan at kuwento sa kaliwa, at kung magkano na ang nalikom sa tabi nito habang nag-i-scroll ka."],
+      id: ["Di versi web, halaman galang dana kini tampil dua kolom: foto dan cerita di kiri, dan dana yang sudah terkumpul tetap terlihat di sampingnya saat kamu menggulir."],
+      vi: ["Trong phiên bản web, trang của một chiến dịch giờ có hai cột: ảnh và câu chuyện ở bên trái, và số tiền đã quyên góp luôn hiện bên cạnh khi bạn cuộn."],
+    },
+  },
+  {
     id: 68,
     date: "2026-12-16",
     items: {

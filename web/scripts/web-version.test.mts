@@ -85,3 +85,15 @@ test("the web version's Causes lists every cause by chapter on a computer, and S
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /export function WebCauseRow[\s\S]*?<Link href=\{causeHref\(cause\.id, live\)\} className=\{styles\.webRow\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
 });
+
+test("a cause's page in the web version reads in two columns, and only there", () => {
+  const screen = read("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(screen, /data-testid="cause-v2-detail" data-web-wide=\{web \|\| undefined\} data-web-cause=\{web \|\| undefined\}/);
+  // A bigger cover only for the web version; everyone else keeps the 390 px phone cover.
+  assert.match(screen, /sizes=\{web \? "\(min-width: 1024px\) and \(pointer: fine\) 820px, [^"]*" *\n? *: "\(max-width: 639px\) 100vw, \(pointer: coarse\) 100vw, 390px"\}/);
+  const css = read("../components/cause/CauseSource.module.css");
+  const block = css.slice(css.indexOf("/* ---- Web version"));
+  assert.match(block, /^[^]*?@media \(min-width: 1024px\) and \(pointer: fine\) \{/);
+  for (const line of block.split("\n").filter(line => /^\s+:global|^\s+\./.test(line))) assert.match(line, /^\s+:global\(html\[data-view="web"\]\) /, line);
+  assert.match(block, /\.screen\[data-web-cause\] > \.funding \{ position: sticky; top: 24px; grid-column: 2; grid-row: 1 \/ span 40;/);
+});

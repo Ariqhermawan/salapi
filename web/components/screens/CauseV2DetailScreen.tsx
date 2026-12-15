@@ -49,6 +49,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
+import { useWebView } from "@/components/WebView";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 const REVIEW_PROBLEM = {
@@ -103,6 +104,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   dollarsOnly?: boolean;
 }) {
   const router = useRouter();
+  // The web version (owner, 16 Dec 2026): on a computer the page reads in two columns (CauseSource.module.css).
+  const web = useWebView();
   const [refreshing, startRefresh] = useTransition();
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -451,7 +454,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     next: t("Next"), video: t("Cause video") } : photoLabels;
 
   return <>
-    <main className={styles.screen} data-testid="cause-v2-detail">
+    <main className={styles.screen} data-testid="cause-v2-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
       <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
         trailing={<button type="button" className={styles.iconBtn} aria-label={t("Cause options")} aria-haspopup="dialog"
           aria-busy={reportChecking} onClick={() => { openedOptions.current = true; setOptions(true); }}><RiMoreFill size={20} aria-hidden="true" /></button>} />
@@ -461,7 +464,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         : <div className={styles.hero}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
-          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} />
+          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
+            : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
           <button type="button" className={styles.heroOpen} aria-label={media.video
             ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })} onClick={() => setPhoto(0)} />
         </> : <div className={styles.coverEmpty} />}
