@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
+import { causeMorePhotos } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
@@ -334,6 +335,8 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     title: text.title,
     category: cause.category,
     image: text.coverSrc,
+    // The cover, then the cause's other still photos, for a card that fits more than one (Opsi 3 Kolase).
+    photos: text.coverSrc ? [text.coverSrc, ...causeMorePhotos(cause.coverSrc, cause.media)] : [],
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
     // The organizer's public profile photo once it is read (initials until then, or for none).
     avatar,
