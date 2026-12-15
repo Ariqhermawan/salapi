@@ -177,13 +177,13 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   // Only a cause with a cover and more than one photo; a showcase disaster keeps its clip.
   assert.match(screen, /const storyOn = !showcase && Boolean\(media\.cover\) && storyCount > 1;/);
   // It loops both ways, and the next photo is mounted one step ahead, through MediaImg at a low priority.
-  assert.match(screen, /const at = \(current\.at \+ step \+ storyCount\) % storyCount;/);
-  assert.match(screen, /index > 0 && index <= slide\.far \+ 1\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
+  assert.match(screen, /const at = \(\(current\.at < storyCount \? current\.at : 0\) \+ step \+ storyCount\) % storyCount;/);
+  assert.match(screen, /index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
   // The bar's own 5 s animation moves it on; the pause button and the open gallery hold it.
   assert.match(screen, /onAnimationEnd=\{event => \{ if \(event\.target === event\.currentTarget\) storyGo\(1\); \}\}/);
   assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| undefined\}/);
   // A tap opens the gallery on the photo shown, never right after a swipe.
-  assert.match(screen, /if \(swiped\.current\) \{ swiped\.current = false; return; \} setPhoto\(storyOn \? storyAt : 0\);/);
+  assert.match(screen, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\s*setPhoto\(storyOn \? storyAt : 0\);/);
   const css = source("../components/cause/CauseSource.module.css");
   assert.match(css, /\.storyBars i\.storyNow \{ animation: causeStoryFill 5s linear forwards; \}/);
   assert.match(css, /\.storyBars\[data-paused\] i\.storyNow \{ animation-play-state: paused; \}/);

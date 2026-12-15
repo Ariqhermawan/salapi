@@ -144,7 +144,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   const [photo, setPhoto] = useState<number | null>(null);
   // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
-  // button and the open gallery hold it; reduced motion keeps it still. `far` mounts each photo one step before it shows.
+  // button and the open gallery hold it; reduced motion keeps it still. `far` mounts each photo one step before it shows
+  // (the last one too, for a swipe back from the first).
   const [slide, setSlide] = useState({ at: 0, far: 0 });
   const [storyPaused, setStoryPaused] = useState(false);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
@@ -202,7 +203,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const storyOn = !showcase && Boolean(media.cover) && storyCount > 1;
   const storyAt = slide.at < storyCount ? slide.at : 0;
   const storyGo = (step: number) => setSlide(current => {
-    const at = (current.at + step + storyCount) % storyCount;
+    const at = ((current.at < storyCount ? current.at : 0) + step + storyCount) % storyCount;
     return { at, far: Math.max(current.far, at) };
   });
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
@@ -487,14 +488,18 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
           <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
             : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
-          {storyOn && media.photos.map((src, index) => index > 0 && index <= slide.far + 1
+          {storyOn && media.photos.map((src, index) => index > 0 && (index <= slide.far + 1 || index === storyCount - 1)
             ? <MediaImg key={`${src}-${index}`} className={styles.storySlide} data-on={index === storyAt || undefined} src={src} alt=""
               fetchPriority="low" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
             : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
             : null)}
           <button type="button" className={styles.heroOpen} aria-label={media.video
             ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })}
-            onClick={() => { if (swiped.current) { swiped.current = false; return; } setPhoto(storyOn ? storyAt : 0); }} />
+            onClick={event => {
+              // A swipe that ended on the button is not a tap; a keyboard press (detail 0) always opens.
+              if (swiped.current) { swiped.current = false; if (event.detail !== 0) return; }
+              setPhoto(storyOn ? storyAt : 0);
+            }} />
           {storyOn && <>
             <div className={styles.storyBars} data-paused={storyPaused || photo !== null || undefined} aria-hidden="true">
               {media.photos.map((src, index) => <span key={`${src}-${index}`}>
