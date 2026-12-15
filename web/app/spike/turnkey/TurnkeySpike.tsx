@@ -67,7 +67,10 @@ function Spike() {
   }
 
   async function run(step: SpikeStep) {
-    if (!address || !httpClient) return;
+    if (!address || !httpClient) {
+      add({ step: step.kind, lines: [], result: `not ready: ${address ? "Turnkey client not loaded, log out and log in again" : "no wallet address"}` });
+      return;
+    }
     setBusy(true);
     try {
       const prepared = await prepareSpikeStep(address, step);
