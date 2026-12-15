@@ -96,4 +96,6 @@ test("a cause's page in the web version reads in two columns, and only there", (
   assert.match(block, /^[^]*?@media \(min-width: 1024px\) and \(pointer: fine\) \{/);
   for (const line of block.split("\n").filter(line => /^\s+:global|^\s+\./.test(line))) assert.match(line, /^\s+:global\(html\[data-view="web"\]\) /, line);
   assert.match(block, /\.screen\[data-web-cause\] > \.funding \{ position: sticky; top: 24px; grid-column: 2; grid-row: 1 \/ span 40;/);
+  // A showcase disaster's clip fits the left column, only on that page in the web version.
+  assert.match(read("../components/vault/DisasterShowcase.module.css"), /@media \(min-width: 1024px\) and \(pointer: fine\) \{\n  :global\(html\[data-view="web"\] main\[data-web-cause\]\) > \.hero \{/);
 });
