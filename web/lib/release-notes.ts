@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 67,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "New: a web version for computers. On salapi.app choose Web version, and Home spreads across the window with a featured cause, the Disaster Vault and this week's causes. Phone version takes you back.",
+        "In the web version, tap a cause to donate in a popup, step by step, without leaving Home.",
+      ],
+      tl: [
+        "Bago: web na bersyon para sa computer. Sa salapi.app piliin ang Web na bersyon, at lalapad ang Home sa buong window kasama ang tampok na cause, ang Disaster Vault at ang mga cause ngayong linggo. Ibinabalik ka ng Bersyon sa phone.",
+        "Sa web na bersyon, pindutin ang isang cause para mag-donate sa popup, hakbang-hakbang, nang hindi umaalis sa Home.",
+      ],
+      id: [
+        "Baru: versi web untuk komputer. Di salapi.app pilih Versi web, dan Home melebar ke seluruh jendela dengan galang dana pilihan, Disaster Vault, dan galang dana minggu ini. Versi ponsel membawamu kembali.",
+        "Di versi web, ketuk galang dana untuk berdonasi lewat popup, langkah demi langkah, tanpa meninggalkan Home.",
+      ],
+      vi: [
+        "Mới: phiên bản web cho máy tính. Trên salapi.app chọn Web version, và Home trải rộng khắp cửa sổ với một chiến dịch nổi bật, Disaster Vault và các chiến dịch tuần này. Phiên bản điện thoại đưa bạn trở lại.",
+        "Trong phiên bản web, chạm vào một chiến dịch để quyên góp trong cửa sổ bật lên, từng bước, mà không rời Home.",
+      ],
+    },
+  },
+  {
     id: 66,
     date: "2026-12-16",
     items: {

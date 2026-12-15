@@ -22,7 +22,9 @@ import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
-import PrototypeHomeScreen, { type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
+import PrototypeHomeScreen, { type HomeWebParts, type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
+import WebHome from "@/components/web/WebHome";
+import { useWebView } from "@/components/WebView";
 
 export default function Home() {
   if (isLocalPreview) return <PrototypeHomeScreen />;
@@ -55,6 +57,8 @@ function keptHandle(owner: string | null): string | null | undefined {
 
 function LiveHome() {
   const photo = useAccountPhoto();
+  // The web version (lib/web-view.ts): Home also draws its computer layout, which CSS shows on a computer only.
+  const webView = useWebView();
   // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
   // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
   const noSessionCookie = useNoSessionCookie();
@@ -272,7 +276,8 @@ function LiveHome() {
     return whenScreenSettled(() => { void warmPrivateReads().catch(() => {}); });
   }, [guest, photo.status, photo.profile]);
 
-  return <PrototypeHomeScreen liveData={{
+  const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault} /> : undefined;
+  return <PrototypeHomeScreen web={web} liveData={{
     guest,
     handle: handle ?? null,
     handlePending: handle === undefined,

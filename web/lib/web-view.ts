@@ -1,0 +1,29 @@
+import { campaignQuery } from "./analytics.ts";
+
+/** The web version on a computer (owner decision 16 Dec 2026, plan-v42 "Versi web di komputer"): the landing's
+ *  "Web version" link opens /web, which keeps this cookie and opens Home. A computer (from 1024 px, mouse or
+ *  trackpad) then draws the app across the window instead of the phone picture; a phone or tablet keeps the app as
+ *  it is. "Phone version" (/web?version=phone) forgets it. Only the look depends on it, never a read or a write. */
+export const WEB_VIEW_COOKIE = "salapi_view";
+export const WEB_VIEW_MAX_AGE = 60 * 60 * 24 * 365;
+
+export function isWebView(value: string | undefined | null): boolean {
+  return value === "web";
+}
+
+/** Where /web goes on: always Home (/app), with only the link's ad and campaign keys (lib/analytics.ts). Never a path from
+ *  the address. */
+export function webViewTarget(search: string): string {
+  return `/app${campaignQuery(search).query}`;
+}
+
+export type QuickDonateStep = "amount" | "review" | "success";
+
+/** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in). */
+export function quickDonateStep(path: string, donatePath: string): QuickDonateStep | null {
+  const base = donatePath.split("?")[0];
+  if (path === base) return "amount";
+  if (path === `${base}/review`) return "review";
+  if (path === `${base}/success`) return "success";
+  return null;
+}

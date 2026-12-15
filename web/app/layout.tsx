@@ -41,6 +41,8 @@ import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
 import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
 import ThirdPartyAnalytics from "@/components/ThirdPartyAnalytics";
 import { ANALYTICS } from "@/lib/analytics";
+import { WebViewProvider } from "@/components/WebView";
+import { isWebView, WEB_VIEW_COOKIE } from "@/lib/web-view";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -104,6 +106,8 @@ export default async function RootLayout({
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
   const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  // The web version (lib/web-view.ts): drawn across a computer's window instead of the phone picture (globals.css).
+  const webView = isWebView(jar.get(WEB_VIEW_COOKIE)?.value);
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
   // dev/CI harness cookies only, no request; decided here so the first render already has it (USDC migration PR-12).
   const usdcSignInOffer = await guestUsdcGrantOffer();
@@ -122,6 +126,7 @@ export default async function RootLayout({
       lang="en"
       data-theme={theme}
       data-local-preview={isLocalPreview ? "true" : undefined}
+      data-view={webView ? "web" : undefined}
       className="h-full antialiased"
       // The boot script may change data-theme before React hydrates (Device on a dark phone).
       suppressHydrationWarning
@@ -153,6 +158,7 @@ export default async function RootLayout({
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
+          <WebViewProvider web={webView}>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">
@@ -185,6 +191,7 @@ export default async function RootLayout({
             </div>
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
+          </WebViewProvider>
           </MarketPricesProvider>
           </XlmDisplayProvider>
           </UsdcSignInOfferProvider>
