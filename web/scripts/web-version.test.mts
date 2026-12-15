@@ -85,3 +85,12 @@ test("the web version's Causes lists every cause by chapter on a computer, and S
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /export function WebCauseRow[\s\S]*?<Link href=\{causeHref\(cause\.id, live\)\} className=\{styles\.webRow\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
 });
+
+test("a guest gets no donation frame: the cause stays readable and Sign in to donate comes back to this donation", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);
+  // No frame and no follower for a guest; the frame only for someone signed in.
+  assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
+  assert.match(quick, /\{guest \? <div className=\{styles\.guest\} data-testid="web-quick-guest">[\s\S]*?<\/div> : <div className=\{styles\.frameBox\}/);
+  assert.match(quick, /const signIn = \(\) => \{ leaving\.current = true; shut\(\); router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\); \};/);
+});
