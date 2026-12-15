@@ -6,3 +6,5 @@
 *.pdf binary
 *.wasm binary
 .githooks/** text eol=lf
+*.bat text eol=crlf
+*.jar binary
