@@ -64,7 +64,8 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   assert.match(media, /setFailed\(src\)/, "a failed optimized load falls back to the original file");
   assert.match(media, /sizes=\{sources\.sizes\} srcSet=\{sources\.srcSet\} src=\{sources\.src\}/, "srcset before src");
   for (const [file, pattern] of [
-    ["../components/HomeCausePicks.tsx", /<MediaImg className=\{styles\.cover\} src=\{cause\.coverSrc\}/],
+    // Each pick's photo frame (Opsi 3 Kolase) draws every photo in it, the cover first, through MediaImg.
+    ["../components/HomeCausePicks.tsx", /photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\} draw=\{\(src, sizes\) =>\s*<MediaImg className=\{styles\.cover\} src=\{src\}/],
     ["../components/CausePeek.tsx", /<MediaImg src=\{cause\.coverSrc\}/],
     ["../components/HomeDonationTicker.tsx", /<MediaImg src=\{cause\.coverSrc\}[^>]*sizes="46px" maxWidth=\{256\}/],
     ["../components/screens/CauseV2DetailScreen.tsx", /<MediaImg className=\{styles\.heroImage\} src=\{media\.cover\}/],
@@ -74,7 +75,7 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
     assert.doesNotMatch(text, /<img[^>]*src=\{(?:cause\.coverSrc|media\.cover)\}/, `${file} draws the original upload`);
   }
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(cause\.image\) && failed !== cause\.image\)/);
+  assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(src\) && !failed\)/);
   assert.match(cards, /unoptimized=\{!optimize\}/);
 });
 

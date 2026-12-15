@@ -29,6 +29,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import CausePeek from "@/components/CausePeek";
+import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -130,8 +131,11 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             {/* Catalog covers are validated public media on the configured origin. */}
             {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
             {/* The first tile spans the row, the others half of it (the frame is the phone's width below 640 px, else 390 px). */}
-            <MediaImg className={styles.cover} src={cause.coverSrc} alt="" fetchPriority={index === 0 ? "high" : undefined}
-              sizes={index === 0 ? "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" : "(max-width: 639px) 50vw, (pointer: coarse) 50vw, 195px"} minWidth={256} />
+            {/* A portrait or square cover is joined by the cause's next photos side by side (Opsi 3 Kolase, owner
+                16 Dec 2026), on every pick: Trending, New and Almost there. */}
+            <CauseCollage className={styles.collage} photos={[cause.coverSrc, ...cause.morePhotos ?? []]} draw={(src, sizes) =>
+              <MediaImg className={styles.cover} src={src} alt="" fetchPriority={index === 0 && !sizes ? "high" : undefined}
+                sizes={sizes ?? (index === 0 ? "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" : "(max-width: 639px) 50vw, (pointer: coarse) 50vw, 195px")} minWidth={256} />} />
             <span className={styles.shade} aria-hidden="true" />
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
           <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>

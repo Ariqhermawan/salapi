@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as causeCollage from "../lib/cause-collage.ts";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -539,7 +540,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     "@/lib/cause-trending": causeTrending, "@/lib/organizer-rating": organizerRating, "@/lib/ui/usePublicAccountPhotos": {},
     "@/components/XlmDisplayProvider": {}, "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": causeSeedContent,
     "@/lib/saved-causes": savedCauses, "@/lib/catalog-fresh": catalogFresh, "@/lib/ui/useLiveGiftAt": { useLiveGiftAt: () => "" },
-    "@/lib/for-you": {}, "@/lib/ui/useForYouSignals": {},
+    "@/lib/for-you": {}, "@/lib/ui/useForYouSignals": {}, "@/lib/cause-collage": causeCollage,
   };
   runInNewContext(compile("../components/screens/CauseV1CausesScreen.tsx"), { exports, Error, BigInt, Number, Set, Map,
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },

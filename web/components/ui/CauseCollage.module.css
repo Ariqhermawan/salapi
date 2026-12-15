@@ -1,0 +1,7 @@
+/* A cause card's photo frame (Opsi 3 Kolase, owner 16 Dec 2026): one photo, or two or three side by side with a 2 px
+   light seam. Its place in the card (layer, corners) is the card's own CSS. */
+.row { position: absolute; inset: 0; display: flex; gap: 2px; overflow: hidden; }
+.row[data-count] { background: #ffffffd9; }
+.panel { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.panel img { object-position: 50% 40%; }
+.row[data-count] img { object-position: 50% 35%; }

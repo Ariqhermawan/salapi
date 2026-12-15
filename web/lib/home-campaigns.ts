@@ -1,3 +1,4 @@
+import { causeMorePhotos } from "./cause-collage.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
@@ -19,6 +20,8 @@ export type HomeCause = {
   title: string;
   category: string;
   coverSrc: string | null;
+  /** The cause's other still photos after the cover, for a pick that fits more than one (lib/cause-collage.ts). */
+  morePhotos?: string[];
   createdAt: string;
   fundingDeadline: string;
   goal: string;
@@ -133,7 +136,8 @@ function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | und
 function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string): HomeCause {
   const shown = publicDonations(cause.recentDonors, now);
   const organizer = homeOrganizer(cause);
-  return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, createdAt: cause.createdAt,
+  const morePhotos = causeMorePhotos(cause.coverSrc, cause.media);
+  return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, ...(morePhotos.length ? { morePhotos } : {}), createdAt: cause.createdAt,
     fundingDeadline: cause.fundingDeadline, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
     ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
 }

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 66,
+    date: "2026-12-16",
+    items: {
+      en: ["Cause cards on Home and Donate show more of a phone photo. When the photo is tall or square, the cause's next photos stand beside it, so less of each photo is cut off."],
+      tl: ["Mas buo na ang photo mula sa phone sa mga card ng cause sa Home at Mag-donate. Kapag patayo o parisukat ang photo, katabi na nito ang mga susunod na photo ng cause, kaya mas kaunti ang naputol sa bawat photo."],
+      id: ["Kartu galang dana di Home dan Donasi kini menampilkan foto dari ponsel lebih utuh. Kalau fotonya tegak atau persegi, foto galang dana berikutnya tampil berdampingan, jadi bagian foto yang terpotong lebih sedikit."],
+      vi: ["Thẻ chiến dịch ở Home và Quyên góp giờ hiện ảnh chụp từ điện thoại trọn vẹn hơn. Khi ảnh dọc hoặc vuông, các ảnh tiếp theo của chiến dịch đứng cạnh nhau, nên mỗi ảnh bị cắt ít hơn."],
+    },
+  },
+  {
     id: 65,
     date: "2026-12-14",
     items: {
