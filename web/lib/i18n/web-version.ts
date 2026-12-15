@@ -28,6 +28,9 @@ export const WEB_COPY = {
   "{n}% of goal": ["{n}% ng target", "{n}% dari target", "{n}% mục tiêu"],
   "{n} days left": ["{n} araw na lang", "{n} hari lagi", "Còn {n} ngày"],
   "Ends today": ["Matatapos ngayon", "Berakhir hari ini", "Kết thúc hôm nay"],
+  "{n} cause": ["{n} cause", "{n} galang dana", "{n} chiến dịch"],
+  "{n} causes": ["{n} cause", "{n} galang dana", "{n} chiến dịch"],
+  "Chapters": ["Mga kabanata", "Bab", "Chương"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;

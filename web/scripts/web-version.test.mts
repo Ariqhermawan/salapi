@@ -71,6 +71,21 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
 });
 
+test("the web version's Causes lists every cause by chapter on a computer, and Saved and a category keep the phone screen", () => {
+  const screen = read("../components/screens/CauseV1CausesScreen.tsx");
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} \/>\{screen\}<\/> : screen/);
+  const page = read("../components/web/WebCauses.tsx");
+  // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
+  assert.match(page, /data-web-only data-web-wide data-web-causes/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \[data-web-causes\] ~ \* \{ display:none; \}/);
+  // The same chapters and order as the phone, and the same search over titles and organizers.
+  assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
+  assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
+  // A row is a plain link to the cause, which Quick donate takes over on a computer.
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /export function WebCauseRow[\s\S]*?<Link href=\{causeHref\(cause\.id, live\)\} className=\{styles\.webRow\}>/);
+  assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
+});
+
 test("a guest gets no donation frame: the cause stays readable and Sign in to donate comes back to this donation", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);

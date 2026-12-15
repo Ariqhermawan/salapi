@@ -1,0 +1,29 @@
+/* The web version's Causes (canvas board C-Causes, owner decision 16 Dec 2026). Shown on a computer only
+   (globals.css [data-web-only]); Light and Dark read the app's tokens. */
+.page { width: min(1240px, calc(100% - 64px)); margin: 0 auto; padding: 28px 0 120px; color: var(--sl-ink); }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.kicker { margin: 0 0 4px; color: var(--sl-sub); font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.head h1 { margin: 0; font-size: 48px; font-weight: 600; line-height: 1.05; letter-spacing: -.02em; }
+.search { display: flex; align-items: center; gap: 8px; width: min(380px, 40%); height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
+.search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
+.search input::placeholder { color: var(--sl-sub); }
+.search:focus-within { box-shadow: 0 0 0 2px var(--sl-primary); }
+.columns { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+.chapters { position: sticky; top: 16px; }
+.chapters > p { margin: 0 0 8px; color: var(--sl-sub); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.chapters ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.chapters a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 12px; color: var(--sl-ink); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms; }
+.chapters a:hover { background: var(--sl-primary-10); color: var(--sl-primary); }
+.chapters a b { color: var(--sl-sub); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.art { display: grid; place-items: center; }
+.chapters .art svg, .chapters .art img { width: 24px; height: 24px; }
+.list { display: grid; gap: 28px; min-width: 0; }
+.chapter { scroll-margin-top: 16px; }
+.chapter > header { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--sl-line); }
+.chapter > header .art svg, .chapter > header .art img { width: 44px; height: 44px; }
+.chapter h2 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+.chapter small { color: var(--sl-sub); font-size: 14px; }
+.chapter ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.archive { justify-self: start; color: var(--sl-primary); font-size: 14px; font-weight: 600; }
+.state { margin: 48px 0; color: var(--sl-sub); font-size: 15px; text-align: center; }
+.state button { border: 0; background: none; color: var(--sl-primary); font: inherit; font-weight: 600; cursor: pointer; }

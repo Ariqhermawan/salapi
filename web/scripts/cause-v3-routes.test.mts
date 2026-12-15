@@ -541,6 +541,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     "@/components/XlmDisplayProvider": {}, "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": causeSeedContent,
     "@/lib/saved-causes": savedCauses, "@/lib/catalog-fresh": catalogFresh, "@/lib/ui/useLiveGiftAt": { useLiveGiftAt: () => "" },
     "@/lib/for-you": {}, "@/lib/ui/useForYouSignals": {}, "@/lib/cause-collage": causeCollage,
+    "@/components/WebView": { useWebView: () => false }, "@/components/web/WebCauses": { default: () => null },
   };
   runInNewContext(compile("../components/screens/CauseV1CausesScreen.tsx"), { exports, Error, BigInt, Number, Set, Map,
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },

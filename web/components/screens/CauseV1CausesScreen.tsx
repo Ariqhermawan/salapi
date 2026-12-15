@@ -19,6 +19,8 @@ import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebCauses from "@/components/web/WebCauses";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import { forYouPicks, type ForYouPick } from "@/lib/for-you";
 import { useForYouSignals } from "@/lib/ui/useForYouSignals";
@@ -381,6 +383,7 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
 }
 
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
+  const web = useWebView();
   const [kept] = useState(() => keptBrowseCopy(initialSavedOnly));
   const [catalog, setCatalog] = useState<Catalog | null>(kept?.catalog ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -487,6 +490,10 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [giftAt, refresh]);
 
-  return <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
-    archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={() => { setCatalog(null); setError(null); setAttempt(value => value + 1); }} />;
+  const retry = () => { setCatalog(null); setError(null); setAttempt(value => value + 1); };
+  const screen = <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
+    archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={retry} />;
+  // The web version's Causes (components/web/WebCauses) on the main list; Saved and a category keep the phone screen.
+  return web && !initialSavedOnly && !categorySlugParam
+    ? <><WebCauses causes={causes} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} />{screen}</> : screen;
 }
