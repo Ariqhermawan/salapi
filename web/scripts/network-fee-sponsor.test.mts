@@ -7,6 +7,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { Address, Asset, FeeBumpTransaction, Keypair, Networks, Transaction, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as money from "../lib/money.ts";
+import { turnkeySignatureBase64 } from "../lib/wallet/turnkeySignature.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
 // process, no key below is real, and nothing is ever submitted to a network.
@@ -37,13 +38,19 @@ const plain = <T,>(value: T): T => structuredClone(value);
 type Envelope = { walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string; feeStroops: bigint; newReserves: number; kind: string };
 type Policy = { ok: true } | { ok: false; reason: "daily_limit" | "sponsor_low" | "unavailable" };
 type Result = { ok: boolean; pending?: boolean; hash?: string; innerHash?: string; error?: string };
+type Signing = string | { publicKey: string; signature: string };
+type Prepared = { ok: true; transactionXdr: string } | { ok: false; error: string };
 type Expected = { source: string; contractId: string; method: string; args: xdr.ScVal[]; feeStroops: string };
 type Api = {
   networkFeeSponsor(env?: Record<string, string | undefined>): { state: string; publicKey?: string; maxFeeStroops?: bigint };
   networkFeeSponsored(env?: Record<string, string | undefined>): boolean;
   prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<{ transactionXdr: string; feeStroops: string }>;
-  preparedContractCallHashAs(secret: string, transactionXdr: string, expected: Expected): string;
-  submitPreparedContractCallAs(secret: string, transactionXdr: string, expected: Expected): Promise<Result>;
+  preparedContractCallHashAs(signing: Signing, transactionXdr: string, expected: Expected): string;
+  submitPreparedContractCallAs(signing: Signing, transactionXdr: string, expected: Expected): Promise<Result>;
+  prepareSponsoredAccount(wallet: string): Promise<Prepared>;
+  submitSponsoredAccount(transactionXdr: string, signing: Exclude<Signing, string>): Promise<string>;
+  prepareSponsoredTrustline(source: string): Promise<Prepared>;
+  submitSponsoredTrustline(transactionXdr: string, signing: Exclude<Signing, string>): Promise<Result>;
   setupUsdcTrustlineAs(secret: string, source: string): Promise<Result>;
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
@@ -552,4 +559,111 @@ test("wallet readiness: a missing account is created by the given creator instea
   assert.ok(requests.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")));
   await sandboxModule.exports.ensureTestnetAccountRead(user.publicKey(), async () => { created++; return "accepted"; });
   assert.equal(created, 1, "an existing account is never created again");
+});
+
+// A wallet that signs elsewhere (docs/noncustodial-wallet/DESIGN.md §3): the server never holds its key. Turnkey signs
+// the transaction hash with ed25519 and answers r and s in hex; these fixtures make the same signature with the key.
+const turnkeyLike = (keypair: Keypair, transactionXdr: string) => {
+  const raw = Buffer.from(keypair.sign((TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET) as Transaction).hash())).toString("hex");
+  return { publicKey: keypair.publicKey(), signature: turnkeySignatureBase64("0x" + raw.slice(0, 64), raw.slice(64))! };
+};
+const verifiedBy = (transaction: Transaction | FeeBumpTransaction, keypairs: Keypair[]) =>
+  transaction.signatures.map(signature => keypairs.findIndex(keypair => keypair.verify(transaction.hash(), signature.signature)));
+
+test("turnkey signature: r and s hex halves (0x or not, short halves left-padded) become 64 raw bytes; anything else is null", () => {
+  const bytes = Buffer.alloc(64, 7); bytes[0] = 0; bytes[32] = 0;
+  const [r, s] = [bytes.subarray(0, 32).toString("hex"), bytes.subarray(32).toString("hex")];
+  assert.equal(turnkeySignatureBase64(r, s), bytes.toString("base64"));
+  assert.equal(turnkeySignatureBase64("0x" + r.slice(2), "0X" + s), bytes.toString("base64"));
+  for (const [badR, badS] of [[r + "00", s], [r, s.slice(0, -1) + "g"], ["z", "z"], [r, undefined], [1, s]])
+    assert.equal(turnkeySignatureBase64(badR, badS), null, String([badR, badS]));
+});
+
+test("external signer: the wallet's own signature sends the byte-identical fee-bump a custodial key would; any other sends nothing", async () => {
+  const custodial = setup(ON);
+  const { intent, expected, innerHash } = await prepared(custodial.api);
+  const kept = await custodial.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+  const external = setup(ON);
+  const signing = turnkeyLike(user, intent.transactionXdr);
+  assert.equal(external.api.preparedContractCallHashAs(signing, intent.transactionXdr, expected), kept.hash);
+  const result = await external.api.submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+  assert.equal(result.ok, true); assert.equal(result.hash, kept.hash); assert.equal(result.innerHash, innerHash);
+  assert.equal(external.sent[0].toXDR(), custodial.sent[0].toXDR(), "same envelope, same signatures, same fee-bump");
+  assert.deepEqual(plain(external.envelopes), plain(custodial.envelopes));
+
+  const otherTransfer = await custodial.api.prepareContractCallAs(user.publicKey(), tokenId, "transfer", [new Address(user.publicKey()).toScVal(),
+    new Address(other.publicKey()).toScVal(), nativeToScVal(2_000_000n, { type: "i128" })]);
+  for (const signature of [
+    turnkeyLike(other, intent.transactionXdr).signature, // another key over the same hash
+    turnkeyLike(user, otherTransfer.transactionXdr).signature, // the user's key over another transaction
+    "not base64 at all",
+  ]) {
+    const bad = { publicKey: user.publicKey(), signature };
+    const refused = setup(ON);
+    assert.throws(() => refused.api.preparedContractCallHashAs(bad, intent.transactionXdr, expected), /does not match this transaction/);
+    const answer = await refused.api.submitPreparedContractCallAs(bad, intent.transactionXdr, expected);
+    assert.equal(answer.ok, false); assert.match(answer.error!, /does not match this transaction\. Nothing was sent\.$/);
+    assert.equal(refused.sent.length, 0); assert.equal(refused.envelopes.length, 0, "a bad signature never counts against the sponsor limit");
+  }
+  const wrongWallet = setup(ON);
+  const moved = await wrongWallet.api.submitPreparedContractCallAs(turnkeyLike(other, intent.transactionXdr), intent.transactionXdr, expected);
+  assert.equal(moved.ok, false); assert.match(moved.error!, /signed-in wallet changed/); assert.equal(wrongWallet.sent.length, 0);
+});
+
+test("external signer: a new wallet's sponsored account is prepared unsigned, then sent with the wallet's signature after the sponsor's", async () => {
+  const run = setup(ON);
+  const ready = await run.api.prepareSponsoredAccount(user.publicKey());
+  assert.equal(ready.ok, true); if (!ready.ok) return;
+  const unsigned = TransactionBuilder.fromXDR(ready.transactionXdr, Networks.TESTNET) as Transaction;
+  assert.equal(unsigned.signatures.length, 0); assert.equal(unsigned.source, sponsor.publicKey());
+  assert.deepEqual(unsigned.operations.map(operation => operation.type), ["beginSponsoringFutureReserves", "createAccount", "endSponsoringFutureReserves"]);
+  assert.equal(await run.api.submitSponsoredAccount(ready.transactionXdr, turnkeyLike(user, ready.transactionXdr)), "accepted");
+  const sent = run.sent[0] as Transaction;
+  assert.equal(hex(sent), hex(unsigned)); assert.deepEqual(verifiedBy(sent, [sponsor, user]), [0, 1], "sponsor, then wallet, as custodial");
+  assert.deepEqual(run.envelopes.map(envelope => [envelope.kind, envelope.newReserves, envelope.walletAddress]), [["account", 2, user.publicKey()]]);
+
+  // Refused before the policy records anything, nothing sent: another key, another wallet, a tampered or signed envelope.
+  const signedXdr = (() => { const copy = TransactionBuilder.fromXDR(ready.transactionXdr, Networks.TESTNET) as Transaction; copy.sign(user); return copy.toXDR(); })();
+  const tampered = TransactionBuilder.cloneFrom(unsigned, { fee: "101" }).clearOperations()
+    .addOperation(sdk.Operation.beginSponsoringFutureReserves({ sponsoredId: user.publicKey() }))
+    .addOperation(sdk.Operation.createAccount({ destination: user.publicKey(), startingBalance: "5" }))
+    .addOperation(sdk.Operation.endSponsoringFutureReserves({ source: user.publicKey() })).build().toXDR();
+  for (const [xdrIn, signing] of [
+    [ready.transactionXdr, { ...turnkeyLike(other, ready.transactionXdr), publicKey: user.publicKey() }],
+    [ready.transactionXdr, turnkeyLike(other, ready.transactionXdr)],
+    [signedXdr, turnkeyLike(user, ready.transactionXdr)],
+    [tampered, turnkeyLike(user, tampered)],
+    ["AAAA", turnkeyLike(user, ready.transactionXdr)],
+  ] as const) {
+    const refused = setup(ON);
+    assert.equal(await refused.api.submitSponsoredAccount(xdrIn, signing), "refused");
+    assert.equal(refused.sent.length, 0); assert.equal(refused.envelopes.length, 0);
+  }
+  const self = await setup(ON).api.prepareSponsoredAccount(sponsor.publicKey());
+  assert.equal(self.ok, false, "the sponsor never sponsors itself");
+  const off = setup();
+  assert.equal((await off.api.prepareSponsoredAccount(user.publicKey())).ok, false); assert.equal(off.sent.length, 0);
+});
+
+test("external signer: Enable USDC is prepared unsigned in the sponsored shape and sent with the wallet's signature", async () => {
+  const run = setup(ON);
+  const ready = await run.api.prepareSponsoredTrustline(user.publicKey());
+  assert.equal(ready.ok, true); if (!ready.ok) return;
+  const unsigned = TransactionBuilder.fromXDR(ready.transactionXdr, Networks.TESTNET) as Transaction;
+  assert.equal(unsigned.signatures.length, 0); assert.equal(unsigned.source, user.publicKey());
+  const result = await run.api.submitSponsoredTrustline(ready.transactionXdr, turnkeyLike(user, ready.transactionXdr));
+  assert.equal(result.ok, true);
+  const bump = run.sent[0] as FeeBumpTransaction;
+  assert.ok(bump instanceof FeeBumpTransaction); assert.equal(bump.feeSource, sponsor.publicKey());
+  assert.equal(hex(bump.innerTransaction), hex(unsigned)); assert.equal(result.innerHash, hex(unsigned));
+  assert.deepEqual(verifiedBy(bump.innerTransaction, [user, sponsor]), [0, 1], "wallet, then sponsor, as custodial");
+  assert.deepEqual(run.envelopes.map(envelope => [envelope.kind, envelope.newReserves, envelope.walletAddress]), [["trustline", 1, user.publicKey()]]);
+
+  for (const signing of [{ ...turnkeyLike(other, ready.transactionXdr), publicKey: user.publicKey() }, turnkeyLike(other, ready.transactionXdr)]) {
+    const refused = setup(ON);
+    const answer = await refused.api.submitSponsoredTrustline(ready.transactionXdr, signing);
+    assert.equal(answer.ok, false); assert.equal(refused.sent.length, 0); assert.equal(refused.envelopes.length, 0);
+  }
+  const off = setup();
+  assert.equal((await off.api.prepareSponsoredTrustline(user.publicKey())).ok, false);
 });
