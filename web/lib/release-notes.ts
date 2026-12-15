@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 68,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Causes now lists every cause by category, with the categories on the left and a search for a cause or organizer. Click a cause to donate in a popup."],
+      tl: ["Sa web na bersyon, nakalista na sa Causes ang bawat cause ayon sa kategorya, na may mga kategorya sa kaliwa at paghahanap ng cause o organizer. I-click ang isang cause para mag-donate sa popup."],
+      id: ["Di versi web, Causes kini menampilkan semua galang dana per kategori, dengan daftar kategori di kiri dan pencarian galang dana atau penggalang. Klik galang dana untuk berdonasi lewat popup."],
+      vi: ["Trong phiên bản web, Causes giờ liệt kê mọi chiến dịch theo danh mục, với các danh mục ở bên trái và ô tìm chiến dịch hoặc người tổ chức. Nhấn vào một chiến dịch để quyên góp trong cửa sổ bật lên."],
+    },
+  },
+  {
     id: 67,
     date: "2026-12-16",
     items: {
