@@ -87,9 +87,25 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 .sheetActions { display: grid; gap: 8px; }
 .sheetPair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+/* The web version (owner, 16 Dec 2026): on a computer the app frame is the whole window, so the sheet opens as a card in
+   its middle, rising a little and fading, instead of a bar across the window. Phones, tablets and the phone frame never
+   match. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .sheet { width: min(520px, 100% - 48px); max-height: min(720px, 100% - 96px); margin: auto; padding-bottom: 24px; border: 1px solid var(--sl-line); border-radius: 28px; box-shadow: var(--sl-card-shadow); transition: transform 300ms cubic-bezier(.32, .72, 0, 1), opacity 300ms cubic-bezier(.32, .72, 0, 1); }
+  :global(html[data-view="web"]) .sheetLayer[data-open='false'] .sheet { transform: translateY(24px); opacity: 0; }
+  :global(html[data-view="web"]) .sheetHandle { display: none; }
+  @starting-style {
+    :global(html[data-view="web"]) .sheetLayer[data-open='true'] .sheet { transform: translateY(24px); opacity: 0; }
+  }
+}
+
 /* Toast: up from its edge, out faster. */
 .toast { pointer-events: none; position: absolute; left: 16px; right: 16px; bottom: 120px; z-index: 30; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; text-align: center; opacity: 1; transform: translateY(0); transition: opacity 220ms cubic-bezier(.32, .72, 0, 1), transform 220ms cubic-bezier(.32, .72, 0, 1); }
 .toast[data-open='false'] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
+/* The web version: a phone-wide toast in the middle of the window, not one across it. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .toast { right: 0; left: 0; width: max-content; max-width: min(420px, 100% - 32px); margin-inline: auto; }
+}
 @starting-style { .toast[data-open='true'] { opacity: 0; transform: translateY(8px); } }
 
 /* Legal and Learn prose. */
