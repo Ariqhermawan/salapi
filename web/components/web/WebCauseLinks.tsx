@@ -1,0 +1,52 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import WebQuickDonate from "@/components/web/WebQuickDonate";
+import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
+import { quickDonateCauseId } from "@/lib/web-view";
+
+/** A computer, as the web version's CSS asks (app/globals.css). */
+const COMPUTER = "(min-width:1024px) and (pointer:fine)";
+
+let openCauses: Promise<HomeCause[]> | null = null;
+/** The open causes, read once per page load and again after a failed read (ponytail: no refresh; a cause that closed
+ *  since then still opens Quick donate, whose own flow then says it no longer takes gifts). */
+function readOpenCauses(): Promise<HomeCause[]> {
+  openCauses ??= readPublicHomeCauses(new AbortController().signal).then(openHomeCauses).catch(() => { openCauses = null; return []; });
+  return openCauses;
+}
+
+/**
+ * Quick donate everywhere in the web version (owner, 16 Dec 2026: a cause opens in a popup, not on its page, for people
+ * who just want to give). On a computer, a plain click on a link to a Cause v2/v3 page (Causes cards, profiles,
+ * Activity) opens Quick donate over the screen instead. Read full story (marked `data-full-story`), the popup's own
+ * links, a click with a modifier key and a cause no longer open still go to the page.
+ */
+export default function WebCauseLinks() {
+  const router = useRouter();
+  const [open, setOpen] = useState<HomeCause | null>(null);
+
+  useEffect(() => {
+    const computer = window.matchMedia(COMPUTER);
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !computer.matches) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || (link.target && link.target !== "_self") || link.closest("[data-full-story], [data-testid=\"web-quick-donate\"]")) return;
+      const id = quickDonateCauseId(link.href, window.location.href);
+      if (!id) return;
+      // Before Next's Link (a capture listener on the document runs first): the page does not open.
+      event.preventDefault();
+      event.stopPropagation();
+      void readOpenCauses().then(causes => {
+        const cause = causes.find(item => item.id === id);
+        if (cause) setOpen(cause);
+        else router.push(new URL(link.href).pathname);
+      });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [router]);
+
+  return open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null;
+}

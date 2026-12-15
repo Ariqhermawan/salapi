@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isWebView, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -53,4 +53,20 @@ test("Quick donate sends nothing itself: it frames the app's own donate route an
   assert.match(quick, /onCancel=\{event => \{ if \(stepRef\.current === "review"\) event\.preventDefault\(\); \}\}/);
   assert.match(quick, /if \(stepRef\.current === "review" && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
   assert.match(quick, /disabled=\{step === "review"\}/);
+});
+
+// Owner, 16 Dec 2026: in the web version every cause link opens Quick donate, not only Home's.
+test("a link to another Cause v2/v3 page of this site opens Quick donate; anything else goes to its page", () => {
+  const here = "https://salapi.app/causes";
+  assert.equal(quickDonateCauseId("/cause/v3-11", here), "v3-11");
+  assert.equal(quickDonateCauseId("https://salapi.app/cause/v2-4?from=home", here), "v2-4");
+  for (const href of ["/cause/v3-11/donate", "/cause-v1/7", "/cause/abc", "https://evil.example/cause/v3-11", "/donate/v3-11", "/organizer/lara", "javascript:alert(1)"])
+    assert.equal(quickDonateCauseId(href, here), null, href);
+  assert.equal(quickDonateCauseId("/cause/v3-11", "https://salapi.app/cause/v3-11"), null);
+  const links = read("../components/web/WebCauseLinks.tsx");
+  assert.match(links, /document\.addEventListener\("click", onClick, true\)/);
+  assert.match(links, /event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey/);
+  assert.match(links, /link\.closest\("\[data-full-story\], \[data-testid=\\"web-quick-donate\\"\]"\)/);
+  // Loaded only for the web version.
+  assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
 });
