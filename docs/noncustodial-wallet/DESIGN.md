@@ -194,6 +194,7 @@ Dasar: `@turnkey/core@2.16.0` menerima `stampWith` di `signRawPayload` [Pasti]. 
   - Isinya hanya setup wallet, layar tanda tangan (decode XDR, ringkasan, tombol Setujui), tambah passkey, dan ekspor.
   - CSP: `default-src 'none'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self'; connect-src 'self' https://api.turnkey.com https://authproxy.turnkey.com https://salapi.app; frame-src https://export.turnkey.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'`.
 - **Passkey per transaksi** (bukan sesi), karena origin tanda tangan hanya dibuka saat ada transaksi.
+- **Sesi login tetap ada walau tanda tangan memakai passkey.** Spike (§10) membuktikan login Auth Proxy membuat kunci sesi 900 detik di browser [Pasti, Check custody 16 Desember 2026]. Selama sesi itu, skrip di origin yang sama bisa menandatangani tanpa sentuhan passkey. Origin tanda tangan perlu policy sub-org yang menolak `SIGN_RAW_PAYLOAD` dari kunci sesi, atau login tanpa membuat sesi. Mana yang didukung Turnkey belum dicek.
 - **Navigasi top-level, bukan iframe**: `salapi.app` membuat intent (Prepare), lalu membuka `wallet.salapi.app/sign#<intentId>`. Halaman itu mengambil intent lewat API `salapi.app`, menampilkan ringkasan dari XDR, menandatangani, mengirim tanda tangan, lalu kembali ke tanda terima di `salapi.app`.
   - Passkey di iframe lintas origin butuh `allow="publickey-credentials-get"`, dan dukungan browser berbeda-beda (belum terverifikasi di Safari iOS dan Android WebView).
   - Iframe juga membuka risiko clickjacking.
@@ -242,12 +243,11 @@ Dibaca dari [turnkey.com/pricing](https://www.turnkey.com/pricing) pada 16 Desem
   - Dengan kartu, pemakaian ditagih otomatis di akhir bulan kalender ([terms](https://www.turnkey.com/legal/terms) §7) [Pasti].
   - Batas wallet menghitung wallet account dan private key di parent dan semua sub-org, bukan jumlah sub-org ([resource limits](https://docs.turnkey.com/reference/resource-limits)) [Pasti].
   - Tidak ada sandbox gratis. Docs menyarankan organisasi uji terpisah, tanpa harga khusus ([organizations](https://docs.turnkey.com/features/organizations)) [Pasti].
-- Masih belum jelas (tanyakan ke Turnkey, atau lihat meter pemakaian di dashboard setelah tanda tangan pertama):
-  - Apakah `signRawPayload` dihitung satu tanda tangan. Terms mendefinisikan "Signature Request" sebagai permintaan menandatangani data [Kemungkinan Besar ya].
-  - Apakah login, sesi, dan pembuatan sub-org ikut memakai jatah.
-  - Apakah Testnet ditagih sama. Tidak ada halaman yang membedakan jaringan; Turnkey hanya menandatangani hash, jadi anggap sama [Kemungkinan Besar].
-  - Apakah 25 tanda tangan gratis ikut berlaku di Pro.
-- **Spike (§10):** sekitar 4 sampai 20 tanda tangan masuk jatah gratis, jadi biayanya $0 tanpa kartu. Kalau login dan sub-org ternyata ikut dihitung dan jatah habis, organisasi tanpa kartu hanya terblokir sampai bulan berikutnya.
+- **Terukur di spike (§10), dashboard Billing → Usage, 16 Desember 2026:** Signatures **5**, persis lima `signRawPayload` yang terkirim, dan Activities 12 [Pasti].
+  - Satu `signRawPayload` = satu tanda tangan, dan tanda tangan Testnet ikut dihitung.
+  - Sign-up, pembuatan sub-org dan wallet, sesi login, cek custody, dan perubahan setelan dashboard tercatat sebagai Activities, bukan Signatures, jadi tidak memakai jatah 25.
+  - Biaya periode tertulis "—" (masih di dalam jatah gratis, tanpa kartu).
+- Masih belum jelas: apakah 25 tanda tangan gratis ikut berlaku di Pro.
 - Fee-bump, grant, dan menerima uang tidak memakai tanda tangan Turnkey (§3.5). Biaya broadcast Turnkey ($0,20 per transaksi) tidak berlaku, karena Salapi mengirim sendiri.
 
 ## 9. Feature flag dan urutan rilis
@@ -275,7 +275,20 @@ PR draf: #451 (`spike/turnkey-noncustodial`, jangan di-merge).
 
 - **Selesai tanpa ID Turnkey:** perubahan `stellar.ts` (§3.7) beserta pasangan prepare/submit untuk akun dan trustline yang disponsori, aksi server dan halaman `/spike/turnkey` yang hanya aktif dengan `TURNKEY_SPIKE=1` di luar Vercel, CSP khusus rute itu, dan tes offline. Tes membuktikan bahwa tanda tangan `r || s` atas hash (seperti Turnkey) menghasilkan fee-bump yang byte-nya identik dengan tanda tangan kustodial, dan bahwa tanda tangan atau XDR yang salah ditolak sebelum kebijakan sponsor mencatat apa pun. Amplop dengan bentuk itu sudah diterima Testnet setiap hari di Production sejak 8 Desember 2026.
 - **Batas spike:** spike tidak memakai `confirmation_intents`, jadi fee panggilan kontrak hanya dibatasi cap sponsor (2,5 XLM). Ini hanya aman karena spike lokal. Implementasi sungguhan wajib mengikat XDR di server (§9).
-- **Terblokir:** bukti hash Testnet dengan Turnkey butuh `NEXT_PUBLIC_ORGANIZATION_ID` dan `NEXT_PUBLIC_AUTH_PROXY_ID` (Auth Proxy dengan passkey aktif dan origin `http://localhost:<port>` diizinkan), ditambah env sponsor dan Supabase di `.env.local` milik Ariq. Langkahnya ada di deskripsi #451.
+- **Hasil Testnet (16 Desember 2026, 02.25 sampai 02.40 WIB):** organisasi Turnkey uji, Auth Proxy passkey saja, dijalankan di `localhost:3119` dengan passkey Windows Hello Ariq dan sponsor Production `GB7IAQ…RJDU`. Semua transaksi sukses:
+
+| Langkah | Transaksi | Isi |
+|---|---|---|
+| Buat akun (disponsori) | [`40add1ed66…`](https://stellar.expert/explorer/testnet/tx/40add1ed66e19f450f97423cf7e44cb86c29dd5f73b6d9aa63c95f40a90ebcfa) | Sumber sponsor; akun mulai 0 XLM, signer satu-satunya kunci wallet |
+| Aktifkan USDC | [`da7ee2c07c…`](https://stellar.expert/explorer/testnet/tx/da7ee2c07c6dca2fc22d8188f9a66e43a466ffd2cd718bc1908b6c3f98182a12) | Fee-bump sponsor; reserve trustline disponsori |
+| Send 2 USDC ke @ariqhermawan | [`0ae954910c…`](https://stellar.expert/explorer/testnet/tx/0ae954910ccbc269303cf4a02403a347316545bfe28d051a5080fa77850e533b) | Fee-bump; `transfer` USDC |
+| Send 5 USDC ke @ariqhermawan | [`ca740ab733…`](https://stellar.expert/explorer/testnet/tx/ca740ab7339d7b62b4e0874689cc51f079e3a59465a4f6b8fec526a85c562d14) | Fee-bump; `transfer` USDC |
+| Donasi 1 USDC ke Cause v3 #14 | [`a3cbede7aa…`](https://stellar.expert/explorer/testnet/tx/a3cbede7aa4697cdf2c5f6ef3e163bbf60b122bea3ea938993ad38f5c750fa3f) | Fee-bump; `donate(14, wallet, 10000000)` |
+
+  - Alamat wallet [`GAAARSPU…XZ3S`](https://stellar.expert/explorer/testnet/account/GAAARSPULHTAV3NGVZWY7EZNW34QQZMJMKKZADISPKV6AMIXCBD3XZ3S) dibuat Turnkey saat sign-up. Wallet berakhir dengan 12 USDC dan 0 XLM: semua fee dan reserve dibayar sponsor.
+  - Check custody: root quorum sub-org 1 dari 1, yaitu pengguna dengan satu passkey; organisasi induk tidak ada di quorum [Pasti]. Pengguna juga memegang dua API key sementara di browser (60 detik dan sesi 900 detik), lihat §6.3.
+  - USDC masuk dari faucet Testnet Circle (20 USDC), karena Send Salapi hanya membayar @username akun Salapi.
+  - Rinciannya ada di deskripsi #451.
 
 ## 11. Keputusan untuk Ariq
 
@@ -293,12 +306,11 @@ PR draf: #451 (`spike/turnkey-noncustodial`, jangan di-merge).
 ## 12. Belum terverifikasi
 
 - Parent org benar-benar tidak bisa menandatangani untuk sub-org passkey saja (cek §2.3).
-- Sign-up lewat Auth Proxy dengan passkey benar-benar menghasilkan root quorum satu pengguna tanpa API key lain.
-- `signRawPayload` dengan `StamperType.Passkey` berjalan tanpa sesi login Turnkey sebelumnya.
+- Apakah kunci sesi yang dibuat login (§6.3) bisa dicegah menandatangani lewat policy sub-org.
+- `signRawPayload` dengan `StamperType.Passkey` berjalan tanpa sesi login Turnkey sebelumnya (spike selalu login dulu).
 - Turnkey memeriksa origin di assertion passkey (relevan untuk §6.2).
 - Passkey di TWA dan di Safari iOS untuk origin tanda tangan.
-- Cara Turnkey menghitung tanda tangan untuk penagihan, dan penagihan Testnet.
-- Seluruh bukti hash Testnet dengan Turnkey (§10). Halaman spike baru dicek dalam keadaan terblokir (tanpa ID).
+- Spike hanya dicek di Chrome Windows milik Ariq; Firefox, Safari, ponsel, dan passkey dari perangkat lain belum.
 
 ## 13. Sumber
 
