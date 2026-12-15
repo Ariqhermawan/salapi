@@ -4,7 +4,7 @@ import Image from "next/image";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
-import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
+import { RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
@@ -241,6 +241,31 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       <b className={styles.smallRaised}><Raised cause={cause} /></b>
       <span className={styles.smallSub}>
         {raisedLine(locale, cause, target)}</span>
+    </span>
+  </Link>;
+}
+
+/** A cause as one row of the web version's Causes (canvas board C-Causes): the photo with its status, the title,
+ *  organizer and summary, then raised, the bar, donors and days, and Donate (a link Quick donate opens on a computer). */
+export function WebCauseRow({ cause, live }: { cause: PrototypeCause; live: boolean }) {
+  const { locale } = useT();
+  const rating = ratingFor(cause, live);
+  const target = goalDisplay(cause);
+  return <Link href={causeHref(cause.id, live)} className={styles.webRow}>
+    <span className={styles.webRowPhoto}><CausePhoto cause={cause} live={live} />
+      <span className={styles.smallBottom}><Status cause={cause} /></span></span>
+    <span className={styles.webRowCopy}>
+      <strong>{cause.title}</strong>
+      <span className={styles.webRowBy}><OrganizerPic cause={cause} /><span className={styles.organizer}>{cause.organizer}</span>
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}</span>
+      {cause.summary ? <span className={styles.webRowSummary}>{cause.summary}</span> : null}
+    </span>
+    <span className={styles.webRowMoney}>
+      <b><Raised cause={cause} /></b>
+      <span className={styles.smallSub}>{raisedLine(locale, cause, target)}</span>
+      <span className={styles.webRowBar}><Progress cause={cause} />{target ? <em>{percent(cause)}%</em> : null}</span>
+      <span className={styles.smallSub}>{reachLine(locale, cause)}</span>
+      <span className={styles.webRowCta}>{causesCopy(locale, cause.status === "Funding" ? "Donate" : "View cause")}<RiArrowRightSLine size={16} aria-hidden="true" /></span>
     </span>
   </Link>;
 }

@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import { RiSearchLine } from "@remixicon/react";
+import { CategoryArt } from "@/components/HomeCausePicks";
+import { useT } from "@/components/I18nProvider";
+import { WebCauseRow } from "@/components/screens/PrototypeCausesScreen";
+import { ALL, browseCategories, browseCauseRows, categorySlug, filterBrowseCauses } from "@/lib/donate-catalog";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { webCopy } from "@/lib/i18n/web-version";
+import type { PrototypeCause } from "@/lib/prototype-causes";
+import styles from "./WebCauses.module.css";
+
+/**
+ * Causes in the web version (owner decision 16 Dec 2026, canvas board C-Causes): every cause listed under its category,
+ * the categories as chapters on the left, a search across titles and organizers. The phone screen stays underneath for
+ * its own state; CSS shows this one on a computer only. A cause's row opens Quick donate (components/web/WebCauseLinks).
+ */
+export default function WebCauses({ causes, loading, error, onRetry }: {
+  causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void;
+}) {
+  const { locale } = useT();
+  const [query, setQuery] = useState("");
+  const shown = query.trim() ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
+  const rows = browseCauseRows(shown, browseCategories(shown));
+  const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
+  const body = error && !causes.length
+    ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
+      <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
+    : loading && !causes.length ? <p className={styles.state} role="status">{causesCopy(locale, "Loading Testnet causes…")}</p>
+    : !rows.length ? <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>
+    : rows.map(({ category, causes: list }) => <section key={category} id={`chapter-${categorySlug(category)}`} className={styles.chapter}
+      aria-labelledby={`chapter-${categorySlug(category)}-title`}>
+      <header>
+        <span className={styles.art}><CategoryArt name={category} /></span>
+        <h2 id={`chapter-${categorySlug(category)}-title`}>{causesCopy(locale, category)}</h2>
+        <small>{count(list.length)}</small>
+      </header>
+      <ul>{list.map(cause => <li key={cause.id}><WebCauseRow cause={cause} live /></li>)}</ul>
+    </section>);
+
+  return <div className={styles.page} data-web-only data-web-wide data-web-causes>
+    <header className={styles.head}>
+      <div>
+        <p className={styles.kicker}>{count(causes.length)}</p>
+        <h1>{causesCopy(locale, "Causes")}</h1>
+      </div>
+      <label className={styles.search}>
+        <RiSearchLine size={18} aria-hidden="true" />
+        <span className="sr-only">{causesCopy(locale, "Search causes")}</span>
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={causesCopy(locale, "Search causes")} />
+      </label>
+    </header>
+    <div className={styles.columns}>
+      {rows.length > 0 && <nav className={styles.chapters} aria-label={webCopy(locale, "Chapters")}>
+        <p>{webCopy(locale, "Chapters")}</p>
+        <ol>{rows.map(({ category, causes: list }) => <li key={category}>
+          <a href={`#chapter-${categorySlug(category)}`}>
+            <span className={styles.art}><CategoryArt name={category} /></span>
+            <span>{causesCopy(locale, category)}</span><b>{list.length}</b>
+          </a>
+        </li>)}</ol>
+      </nav>}
+      <div className={styles.list}>{body}</div>
+    </div>
+  </div>;
+}
