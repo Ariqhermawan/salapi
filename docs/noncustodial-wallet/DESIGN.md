@@ -89,6 +89,7 @@ Transaksi ini butuh tanda tangan sponsor dan pengguna. Dampaknya:
 Dua hal yang harus diubah:
 - `validEnvelope` di `networkFeeSponsor.ts` membatasi `newReserves <= 2`, sedangkan akun plus trustline butuh 3. Perlu dinaikkan untuk jenis `account`. Ini tidak butuh migrasi karena tabel `network_fee_sponsorships` tidak menyimpan jumlah reserve.
 - **Sequence sponsor:** transaksi dengan sponsor sebagai sumber menahan nomor urut sponsor selama pengguna menyentuh passkey. Kalau dua orang mendaftar bersamaan, salah satunya gagal dengan `tx_bad_seq`. Fee-bump tidak memakai nomor urut sponsor, jadi Send dan donasi aman. Untuk daftar, pakai beberapa channel account, atau bangun ulang transaksinya dan minta tanda tangan lagi bila gagal. Pada jumlah pendaftar sekarang, cukup coba ulang [Kemungkinan Besar].
+- **XDR yang kembali dari origin tanda tangan:** karena sumbernya sponsor, server harus menolak precondition v2 (minimum sequence, ledger bounds, extra signer) dan nomor urut selain urutan berikutnya milik sponsor. Tanpa cek itu, tanda tangan sponsor bisa melompatkan nomor urut sponsor dan memblokir semua pendaftaran berikutnya. Celah ini ditemukan saat review spike dan sudah ditutup di #451 [Pasti, tes].
 
 Spike sengaja memakai **dua transaksi** (akun dulu, lalu trustline) dengan bentuk yang sama persis dengan kode sekarang, supaya kebijakan sponsor tidak perlu diubah.
 
@@ -197,7 +198,7 @@ Dasar: `@turnkey/core@2.16.0` menerima `stampWith` di `signRawPayload` [Pasti]. 
   - Passkey di iframe lintas origin butuh `allow="publickey-credentials-get"`, dan dukungan browser berbeda-beda (belum terverifikasi di Safari iOS dan Android WebView).
   - Iframe juga membuka risiko clickjacking.
   - Di TWA, origin tanda tangan perlu masuk Digital Asset Links atau terbuka di Custom Tab (belum terverifikasi).
-- **`salapi.app` tidak memuat SDK Turnkey sama sekali**, jadi CSP-nya tidak perlu domain Turnkey dan bundle-nya tidak membesar. `@turnkey/react-wallet-kit@2.10.0` menarik viem, `@solana/kit`, fontawesome, dan lottie [Pasti, `npm view`].
+- **`salapi.app` tidak memuat SDK Turnkey sama sekali**, jadi CSP-nya tidak perlu domain Turnkey dan bundle-nya tidak membesar. `@turnkey/react-wallet-kit@2.10.0` menarik viem, `@solana/kit`, fontawesome, dan lottie [Pasti, `npm view`]. Setelah dipasang di spike, `npm audit` juga menandai advisory pada viem, ethers, ws, dan `@turnkey/core` bawaannya [Pasti, 16 Desember 2026]. Origin tanda tangan sebaiknya memakai klien yang lebih ramping, misalnya `@turnkey/core` dengan stamper passkey, bukan kit UI lengkap.
 
 ## 7. Migrasi pengguna lama (alamat G yang sama)
 
@@ -263,8 +264,11 @@ Dibaca dari [turnkey.com/pricing](https://www.turnkey.com/pricing) pada 16 Desem
 
 Target: satu akun uji di Testnet bisa daftar, membuat akun dan trustline USDC yang disponsori, menerima USDC, Send ke @username, dan donasi ke cause v3, dengan semua fee di-fee-bump sponsor.
 
-- **Sudah bisa dikerjakan tanpa ID Turnkey:** perubahan `stellar.ts` (§3.7), aksi server khusus spike yang hanya aktif di mesin lokal, halaman `/spike/turnkey` berdasarkan contoh `with-stellar`, dan tes offline. Tes offline membuktikan bahwa transaksi yang ditandatangani lewat hash di luar server (bentuk `r || s` seperti Turnkey) menghasilkan amplop yang byte-nya identik dengan yang ditandatangani `.sign()` sekarang, termasuk fee-bump. Amplop dengan bentuk itu sudah diterima Testnet setiap hari di Production sejak 8 Desember 2026.
-- **Terblokir:** bukti hash Testnet dengan Turnkey butuh `NEXT_PUBLIC_ORGANIZATION_ID` dan `NEXT_PUBLIC_AUTH_PROXY_ID` (Auth Proxy dengan passkey aktif dan origin `http://localhost:3000` diizinkan), ditambah env sponsor dan Supabase di `.env.local` milik Ariq. Rinciannya ada di deskripsi PR spike.
+PR draf: #451 (`spike/turnkey-noncustodial`, jangan di-merge).
+
+- **Selesai tanpa ID Turnkey:** perubahan `stellar.ts` (§3.7) beserta pasangan prepare/submit untuk akun dan trustline yang disponsori, aksi server dan halaman `/spike/turnkey` yang hanya aktif dengan `TURNKEY_SPIKE=1` di luar Vercel, CSP khusus rute itu, dan tes offline. Tes membuktikan bahwa tanda tangan `r || s` atas hash (seperti Turnkey) menghasilkan fee-bump yang byte-nya identik dengan tanda tangan kustodial, dan bahwa tanda tangan atau XDR yang salah ditolak sebelum kebijakan sponsor mencatat apa pun. Amplop dengan bentuk itu sudah diterima Testnet setiap hari di Production sejak 8 Desember 2026.
+- **Batas spike:** spike tidak memakai `confirmation_intents`, jadi fee panggilan kontrak hanya dibatasi cap sponsor (2,5 XLM). Ini hanya aman karena spike lokal. Implementasi sungguhan wajib mengikat XDR di server (§9).
+- **Terblokir:** bukti hash Testnet dengan Turnkey butuh `NEXT_PUBLIC_ORGANIZATION_ID` dan `NEXT_PUBLIC_AUTH_PROXY_ID` (Auth Proxy dengan passkey aktif dan origin `http://localhost:<port>` diizinkan), ditambah env sponsor dan Supabase di `.env.local` milik Ariq. Langkahnya ada di deskripsi #451.
 
 ## 11. Keputusan untuk Ariq
 
@@ -287,7 +291,7 @@ Target: satu akun uji di Testnet bisa daftar, membuat akun dan trustline USDC ya
 - Turnkey memeriksa origin di assertion passkey (relevan untuk §6.2).
 - Passkey di TWA dan di Safari iOS untuk origin tanda tangan.
 - Cara Turnkey menghitung tanda tangan untuk penagihan, dan penagihan Testnet.
-- Seluruh bukti hash Testnet dengan Turnkey (§10).
+- Seluruh bukti hash Testnet dengan Turnkey (§10). Halaman spike baru dicek dalam keadaan terblokir (tanpa ID).
 
 ## 13. Sumber
 
