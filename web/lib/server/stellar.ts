@@ -289,18 +289,39 @@ function parsedPreparedContractCalls(
   return transaction;
 }
 
+/**
+ * Who signs a user's inner transaction: the custodial key (its secret, as before), or the signature the user's own
+ * wallet already made over this exact transaction's hash, such as a Turnkey passkey wallet
+ * (docs/noncustodial-wallet/DESIGN.md §3). For the second kind the server holds no key; it only checks the signature.
+ */
+export type UserSigning = string | { publicKey: string; signature: string };
+
+/** Adds `account`'s signature to `transaction`: false when the signer is another account. A wallet signature that does
+ *  not verify against this transaction's hash throws (addSignature checks it), so nothing is ever sent with it. */
+function signedAs(transaction: Transaction, signing: UserSigning, account: string): boolean {
+  if (signerOf(signing) !== account) return false;
+  if (typeof signing === "string") { transaction.sign(Keypair.fromSecret(signing)); return true; }
+  try { transaction.addSignature(account, signing.signature); }
+  catch { throw new Error("The wallet signature does not match this transaction. Nothing was sent."); }
+  return true;
+}
+
+/** The account a UserSigning signs for (a secret's public key). Throws on an invalid secret, as Keypair does. */
+function signerOf(signing: UserSigning): string | undefined {
+  return typeof signing === "string" ? Keypair.fromSecret(signing).publicKey() : signing?.publicKey;
+}
+
 /** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. While network
  *  fees are sponsored it is the fee-bump's hash, the one the network and the submission answer know the write by. */
 export function preparedContractCallHashAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): string {
   if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
-  const keypair = Keypair.fromSecret(secret);
-  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  if (signerOf(signing) !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
-  transaction.sign(keypair);
+  signedAs(transaction, signing, expected.source);
   return networkHashOf(transaction);
 }
 
@@ -461,18 +482,9 @@ export async function setupUsdcTrustlineAs(secret: string, source: string): Prom
     if (sponsor.state === "unavailable") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
     const account = await srv.getAccount(source);
     if (sponsor.state === "on") {
-      // CAP-33: the sponsor takes on the line's base reserve and, through the fee-bump, its fee. The user signs the
-      // inner transaction (its sequence, its changeTrust); the sponsor signs only the exact three-operation shape.
-      const sponsored = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: source, source: sponsor.publicKey }))
-        .addOperation(Operation.changeTrust({ asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer) }))
-        .addOperation(Operation.endSponsoringFutureReserves({}))
-        .setTimeout(CONFIRMATION_TTL_SECONDS).build();
-      if (!sponsoredTrustlineShape(sponsored, source, sponsor.publicKey))
-        return { ok: false, error: "The Testnet USDC trustline could not be prepared safely." };
-      sponsored.sign(keypair);
-      sponsored.sign(sponsor.keypair);
-      return await submitUserSigned(srv, sponsored, { kind: "trustline", newReserves: 1, sponsor });
+      const sponsored = sponsoredTrustlineTransaction(account, source, sponsor);
+      if (!sponsored) return { ok: false, error: "The Testnet USDC trustline could not be prepared safely." };
+      return await submitSponsoredTrustlineTransaction(srv, sponsored, secret, sponsor);
     }
     const transaction = new TransactionBuilder(account, {
       fee: BASE_FEE,
@@ -492,9 +504,75 @@ export async function setupUsdcTrustlineAs(secret: string, source: string): Prom
   }
 }
 
-/** Sign and submit the exact prepared envelope after its owner confirms it. */
+/** CAP-33: the sponsor takes on the line's base reserve and, through the fee-bump, its fee. The wallet is the source
+ *  (its sequence, its changeTrust); the sponsor signs only this exact three-operation shape. Null when it is not that. */
+function sponsoredTrustlineTransaction(account: Account, source: string, sponsor: ActiveSponsor): Transaction | null {
+  const sponsored = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: source, source: sponsor.publicKey }))
+    .addOperation(Operation.changeTrust({ asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer) }))
+    .addOperation(Operation.endSponsoringFutureReserves({}))
+    .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+  return sponsoredTrustlineShape(sponsored, source, sponsor.publicKey) ? sponsored : null;
+}
+
+/** The wallet signs first, then the sponsor, then the fee-bump goes out under the sponsor policy. */
+async function submitSponsoredTrustlineTransaction(srv: rpc.Server, sponsored: Transaction, signing: UserSigning,
+  sponsor: ActiveSponsor): Promise<TxResult> {
+  if (!signedAs(sponsored, signing, sponsored.source))
+    return { ok: false, error: "The signed-in wallet changed. Try again." };
+  sponsored.sign(sponsor.keypair);
+  return submitUserSigned(srv, sponsored, { kind: "trustline", newReserves: 1, sponsor });
+}
+
+/** A sponsored-envelope XDR sent back by a wallet that signs elsewhere: Testnet, unexpired, no further ahead than a
+ *  prepare gives, no memo, not yet signed, and no precondition but plain time bounds from 0 (a v2 minimum sequence
+ *  would let a source's sequence jump). Null otherwise. Its operations and sequence are checked by the caller. */
+function returnedSponsoredEnvelope(transactionXdr: unknown): Transaction | null {
+  if (typeof transactionXdr !== "string" || transactionXdr.length > 8_000) return null;
+  let transaction: Transaction;
+  try {
+    const parsed = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
+    if (!(parsed instanceof Transaction)) return null;
+    transaction = parsed;
+  } catch { return null; }
+  const now = Math.floor(Date.now() / 1000);
+  const maxTime = Number(transaction.timeBounds?.maxTime ?? 0);
+  return maxTime > now && maxTime <= now + CONFIRMATION_TTL_SECONDS + 5 && Number(transaction.timeBounds?.minTime) === 0
+    && transaction.minAccountSequenceAge === undefined && transaction.memo.type === "none"
+    && transaction.signatures.length === 0 ? transaction : null;
+}
+
+/** The sponsored Enable USDC transaction for a wallet that signs elsewhere (a Turnkey passkey wallet): built and
+ *  checked exactly as setupUsdcTrustlineAs does, returned unsigned for the wallet to sign its hash. */
+export async function prepareSponsoredTrustline(source: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot set up Testnet trustlines." };
+  if (!StrKey.isValidEd25519PublicKey(source)) return { ok: false, error: "The wallet address is invalid." };
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state !== "on") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  try {
+    const srv = server();
+    const sponsored = sponsoredTrustlineTransaction(await testnetSourceAccount(srv, source), source, sponsor);
+    return sponsored ? { ok: true, transactionXdr: sponsored.toXDR() }
+      : { ok: false, error: "The Testnet USDC trustline could not be prepared safely." };
+  } catch { return { ok: false, error: "The Testnet USDC trustline could not be prepared." }; }
+}
+
+/** Submits a prepared sponsored Enable USDC transaction with the wallet's own signature over its hash. */
+export async function submitSponsoredTrustline(transactionXdr: string, signing: Exclude<UserSigning, string>): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot set up Testnet trustlines." };
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state !== "on") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  const sponsored = returnedSponsoredEnvelope(transactionXdr);
+  if (!sponsored || !sponsoredTrustlineShape(sponsored, signing.publicKey, sponsor.publicKey)
+    || BigInt(sponsored.fee) > sponsor.maxFeeStroops)
+    return { ok: false, error: "The Testnet USDC trustline does not match what was prepared. Nothing was sent." };
+  try { return await submitSponsoredTrustlineTransaction(server(), sponsored, signing, sponsor); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : "USDC setup could not be confirmed." }; }
+}
+
+/** Sign (or take the wallet's signature for) and submit the exact prepared envelope after its owner confirms it. */
 export async function submitPreparedContractCallAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): Promise<TxResult> {
@@ -503,11 +581,10 @@ export async function submitPreparedContractCallAs(
     const srv = server();
     if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const kp = Keypair.fromSecret(secret);
-    if (kp.publicKey() !== expected.source)
+    if (signerOf(signing) !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCall(transactionXdr, expected);
-    transaction.sign(kp);
+    signedAs(transaction, signing, expected.source);
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
@@ -1059,34 +1136,87 @@ export async function createSponsoredAccountAs(secret: string): Promise<"accepte
   if (isLocalPreview) return "refused";
   const sponsor = networkFeeSponsor();
   if (sponsor.state !== "on") return "refused";
-  let transaction: Transaction;
+  let transaction: Transaction | null;
   let srv: rpc.Server;
-  let wallet: Keypair;
   try {
-    wallet = Keypair.fromSecret(secret);
-    if (wallet.publicKey() === sponsor.publicKey) return "refused";
     srv = server();
-    if ((await srv.getNetwork()).passphrase !== Networks.TESTNET) return "refused";
-    transaction = new TransactionBuilder(await srv.getAccount(sponsor.publicKey), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: wallet.publicKey() }))
-      .addOperation(Operation.createAccount({ destination: wallet.publicKey(), startingBalance: "0" }))
-      .addOperation(Operation.endSponsoringFutureReserves({ source: wallet.publicKey() }))
-      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
-    const [begin, create, end] = transaction.operations;
-    if (transaction.source !== sponsor.publicKey || transaction.operations.length !== 3
-      || begin?.type !== "beginSponsoringFutureReserves" || begin.source !== undefined || begin.sponsoredId !== wallet.publicKey()
-      || create?.type !== "createAccount" || create.source !== undefined || create.destination !== wallet.publicKey() || create.startingBalance !== "0.0000000"
-      || end?.type !== "endSponsoringFutureReserves" || end.source !== wallet.publicKey()
-      || !/^[1-9]\d{0,15}$/.test(transaction.fee) || BigInt(transaction.fee) > sponsor.maxFeeStroops) return "refused";
+    transaction = await sponsoredAccountTransaction(srv, Keypair.fromSecret(secret).publicKey(), sponsor);
   } catch { return "unknown"; }
+  return transaction ? submitSponsoredAccountTransaction(srv, transaction, secret, sponsor) : "refused";
+}
+
+/** The account creation above, built for `wallet` and checked; null when it may not be offered (the wallet is the
+ *  sponsor, the RPC is not on Testnet, the shape or the fee is not the exact one). Throws when a read fails. */
+async function sponsoredAccountTransaction(srv: rpc.Server, wallet: string, sponsor: ActiveSponsor): Promise<Transaction | null> {
+  if (wallet === sponsor.publicKey) return null;
+  if ((await srv.getNetwork()).passphrase !== Networks.TESTNET) return null;
+  const transaction = new TransactionBuilder(await srv.getAccount(sponsor.publicKey), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: wallet }))
+    .addOperation(Operation.createAccount({ destination: wallet, startingBalance: "0" }))
+    .addOperation(Operation.endSponsoringFutureReserves({ source: wallet }))
+    .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+  return sponsoredAccountShape(transaction, wallet, sponsor) ? transaction : null;
+}
+
+/** The only account creation the sponsor signs: begin (sponsor → wallet), createAccount with 0 XLM, end by the wallet;
+ *  the sponsor is the source and the fee is within its cap. */
+function sponsoredAccountShape(transaction: Transaction, wallet: string, sponsor: ActiveSponsor): boolean {
+  const [begin, create, end] = transaction.operations;
+  return transaction.source === sponsor.publicKey && transaction.operations.length === 3 && wallet !== sponsor.publicKey
+    && begin?.type === "beginSponsoringFutureReserves" && begin.source === undefined && begin.sponsoredId === wallet
+    && create?.type === "createAccount" && create.source === undefined && create.destination === wallet && create.startingBalance === "0.0000000"
+    && end?.type === "endSponsoringFutureReserves" && end.source === wallet
+    && /^[1-9]\d{0,15}$/.test(transaction.fee) && BigInt(transaction.fee) <= sponsor.maxFeeStroops;
+}
+
+/** Recorded under the sponsor policy, signed by the sponsor (the source) and then the wallet, submitted once. */
+async function submitSponsoredAccountTransaction(srv: rpc.Server, transaction: Transaction, signing: UserSigning,
+  sponsor: ActiveSponsor): Promise<"accepted" | "refused" | "unknown"> {
+  const [, create] = transaction.operations;
+  const wallet = create?.type === "createAccount" ? create.destination : "";
   const hash = envelopeHash(transaction);
-  const authorized = await authorizeSponsorship({ walletAddress: wallet.publicKey(), sponsorPublic: sponsor.publicKey,
+  const authorized = await authorizeSponsorship({ walletAddress: wallet, sponsorPublic: sponsor.publicKey,
     outerHash: hash, innerHash: hash, feeStroops: BigInt(transaction.fee), newReserves: 2, kind: "account" });
   if (!authorized.ok) return "refused";
   transaction.sign(sponsor.keypair);
-  transaction.sign(wallet);
+  if (!signedAs(transaction, signing, wallet)) return "refused";
   const result = await submitAndConfirm(srv, transaction);
   return result.ok ? "accepted" : result.pending ? "unknown" : "refused";
+}
+
+/** The sponsored account creation for a wallet that signs elsewhere (a Turnkey passkey wallet), unsigned, for the
+ *  wallet to sign its hash. Its End operation is the wallet's; the sponsor signs only after the wallet has. */
+export async function prepareSponsoredAccount(wallet: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot create Testnet accounts." };
+  if (!StrKey.isValidEd25519PublicKey(wallet)) return { ok: false, error: "The wallet address is invalid." };
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state !== "on") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  try {
+    const transaction = await sponsoredAccountTransaction(server(), wallet, sponsor);
+    return transaction ? { ok: true, transactionXdr: transaction.toXDR() }
+      : { ok: false, error: "The sponsored account could not be prepared safely." };
+  } catch { return { ok: false, error: "The sponsored account could not be prepared." }; }
+}
+
+/** Submits a prepared sponsored account creation with the wallet's own signature over its hash. */
+export async function submitSponsoredAccount(transactionXdr: string, signing: Exclude<UserSigning, string>): Promise<"accepted" | "refused" | "unknown"> {
+  if (isLocalPreview) return "refused";
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state !== "on") return "refused";
+  const transaction = returnedSponsoredEnvelope(transactionXdr);
+  // The wallet's signature is checked before the policy records anything, so a bad one never counts against the limit.
+  if (!transaction || !sponsoredAccountShape(transaction, signing.publicKey, sponsor)) return "refused";
+  try { if (!Keypair.fromPublicKey(signing.publicKey).verify(transaction.hash(), Buffer.from(signing.signature, "base64"))) return "refused"; }
+  catch { return "refused"; }
+  let srv: rpc.Server;
+  try {
+    srv = server();
+    // The sponsor is the source: its very next sequence only, never one the wallet chose (or a stale prepare).
+    if (BigInt(transaction.sequence) !== BigInt((await srv.getAccount(sponsor.publicKey)).sequenceNumber()) + 1n) return "refused";
+  } catch { return "refused"; }
+  // Past this point the policy may have recorded it or the network may have it: never call that refused.
+  try { return await submitSponsoredAccountTransaction(srv, transaction, signing, sponsor); }
+  catch { return "unknown"; }
 }
 
 /** @deprecated The earlier opt-in fee-bump (SALAPI_SPONSOR_SECRET) fell back to the user's own fee silently. It is now

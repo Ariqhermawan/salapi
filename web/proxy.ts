@@ -71,6 +71,8 @@ function analyticsSources(directive: "script" | "connect" | "img"): string {
 function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
   const isDev = process.env.NODE_ENV === "development";
   const isKycRoute = pathname === "/you/kyc-tier";
+  // The local-only Turnkey spike (docs/noncustodial-wallet/DESIGN.md §10): its API, Auth Proxy and Turnstile check.
+  const isTurnkeySpike = pathname === "/spike/turnkey" && process.env.TURNKEY_SPIKE === "1" && !process.env.VERCEL;
   const gis = (source: string) => googleSignIn ? ` https://accounts.google.com/gsi/${source}` : "";
   // Permit only the configured storage origin, not every Supabase tenant.
   // URL parsing keeps credentials/paths/query text out of the CSP source list.
@@ -90,7 +92,7 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     "object-src 'none'",
     // Allow the live app handset on our same-origin landing page only.
     "frame-ancestors 'self'",
-    isKycRoute ? `frame-src https://api.sumsub.com${gis("")}` : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
+    isKycRoute ? `frame-src https://api.sumsub.com${gis("")}` : isTurnkeySpike ? "frame-src https://challenges.cloudflare.com" : googleSignIn ? "frame-src https://accounts.google.com/gsi/" : "frame-src 'none'",
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
@@ -102,7 +104,7 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false): string {
     // Cause and proof videos play from Supabase Storage, and Create previews a chosen video from a blob: URL.
     `media-src 'self' blob:${storageOrigin ? " " + storageOrigin : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${isTurnkeySpike ? " https://api.turnkey.com https://authproxy.turnkey.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");
