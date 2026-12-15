@@ -16,6 +16,12 @@ export const WEB_COPY = {
   "No ratings yet": ["Wala pang rating", "Belum ada rating", "Chưa có đánh giá"],
   "View profile": ["Tingnan ang profile", "Lihat profil", "Xem hồ sơ"],
   "Loading donation…": ["Nilo-load ang donasyon…", "Memuat donasi…", "Đang tải quyên góp…"],
+  "Sign in to donate": ["Mag-sign in para mag-donate", "Masuk untuk berdonasi", "Đăng nhập để quyên góp"],
+  "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.": [
+    "Gagawin ang iyong wallet pagka-sign in mo, walang seed phrase na kailangang isulat. Pagkatapos, piliin ang halaga.",
+    "Dompetmu dibuat saat kamu masuk, tanpa seed phrase yang perlu dicatat. Setelah itu, pilih nominalnya.",
+    "Ví của bạn được tạo khi bạn đăng nhập, không cần ghi lại cụm từ khôi phục. Sau đó chọn số tiền.",
+  ],
   "Donate to {name}": ["Mag-donate sa {name}", "Donasi ke {name}", "Quyên góp cho {name}"],
   "Shared pool · Testnet USDC": ["Pinagsamang pondo · Testnet USDC", "Dana bersama · USDC Testnet", "Quỹ chung · USDC Testnet"],
   "Phone version": ["Bersyon sa phone", "Versi ponsel", "Phiên bản điện thoại"],

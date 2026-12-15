@@ -13,6 +13,7 @@ import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
+import { hasAuthCookie } from "@/lib/supabase/client";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import styles from "./WebHome.module.css";
@@ -26,6 +27,8 @@ const FOLLOW_MS = 250;
  * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
  * frame of the same origin, so every gift goes through exactly the Prepare → Confirm → Reconcile path the phone uses.
  * The popup only follows where that flow is: its steps light, Back or Done closes it, and Sign in opens in the page.
+ * A guest (no auth cookie) gets no frame: the cause stays readable and Sign in to donate opens sign-in in the page, with
+ * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
  */
 export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; onClose: () => void }) {
   const { locale } = useT();
@@ -35,6 +38,8 @@ export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; o
   const donatePath = causeV2DonatePath(cause.id);
   const [step, setStep] = useState<QuickDonateStep>("amount");
   const [loaded, setLoaded] = useState(false);
+  // Mounted on a click only, so the cookie is read in the browser (lib/supabase/client.ts hasAuthCookie).
+  const [guest] = useState(() => !hasAuthCookie());
   const wallet = cause.organizer?.wallet;
   const photos = usePublicAccountPhotos([wallet]);
   const ratings = usePublicOrganizerRatings([wallet], wallet);
@@ -65,6 +70,7 @@ export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; o
   // Any other page the flow opens (Sign in for a guest, Add money, Enable USDC) opens in the window itself, Sign in
   // with this donation as where to come back to. Home's figures follow a confirmed gift live (landing stats Realtime).
   useEffect(() => {
+    if (guest) return;
     const timer = window.setInterval(() => {
       let at: Location | undefined;
       try { at = frame.current?.contentWindow?.location; } catch { return; }
@@ -79,7 +85,8 @@ export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; o
       else if (path !== homeCauseHref(cause.id)) router.push(`${path}${at?.search ?? ""}`);
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
-  }, [cause.id, donatePath, router]);
+  }, [cause.id, donatePath, guest, router]);
+  const signIn = () => { leaving.current = true; shut(); router.push(`/signin?next=${encodeURIComponent(donatePath)}`); };
 
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
@@ -125,11 +132,15 @@ export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; o
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        <div className={styles.frameBox} data-loaded={loaded || undefined}>
+        {guest ? <div className={styles.guest} data-testid="web-quick-guest">
+          <h3>{webCopy(locale, "Sign in to donate")}</h3>
+          <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>
+          <button type="button" className={styles.primary} onClick={signIn}>{webCopy(locale, "Sign in to donate")}</button>
+        </div> : <div className={styles.frameBox} data-loaded={loaded || undefined}>
           {!loaded && <p className={styles.frameLoading} role="status">{webCopy(locale, "Loading donation…")}</p>}
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
             onLoad={() => setLoaded(true)} />
-        </div>
+        </div>}
       </section>
     </div>
   </dialog>;
