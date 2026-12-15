@@ -95,3 +95,8 @@
 .groupNote { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; color: var(--sl-sub); font-size: 12.5px; line-height: 17px; }
 .groupNote > svg { flex: none; margin-top: 1px; }
 .headChip { margin-left: auto; }
+
+/* A showcase cause's page in the web version (two columns, CauseSource.module.css): the clip fits its column, rounded. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"] main[data-web-cause]) > .hero { height: clamp(320px, 58vh, 560px); margin: 0; overflow: hidden; border-radius: 28px; }
+}
