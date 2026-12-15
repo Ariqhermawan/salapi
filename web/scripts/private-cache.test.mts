@@ -718,3 +718,29 @@ test("Send, Donate and the shared submission guard read Activity again after a c
   };
   for (const [path, pattern] of Object.entries(files)) assert.match(readFileSync(new URL(path, import.meta.url), "utf8"), pattern, path);
 });
+
+test("a money write in another window or frame reaches this window's mounted screens, and Home reads its card again", async () => {
+  // The web version's Quick donate frames /donate/<id>: a page of its own, so Home beside it only hears the storage event.
+  const phone = device(), home = phone.tab(), frame = phone.tab();
+  const homeCache = home.load(), frameCache = frame.load();
+  for (const cache of [homeCache, frameCache]) cache.rememberOwner(ownerA);
+  homeCache.writeCached(ownerA, "home-wallet", { ownerId: ownerA, wallet: { balance: "25" } });
+  const heard: unknown[] = [];
+  let reread: Promise<unknown> | null = null;
+  home.window.addEventListener("salapi:private-read-invalidated", event => {
+    heard.push((event as { detail: unknown }).detail);
+    reread = homeCache.revalidateCached(ownerA, "home-wallet", async () => ({ ownerId: ownerA, wallet: { balance: "23" } }), () => true);
+  });
+  frameCache.invalidateMoneyReads();
+  assert.equal(heard.length, 1, "the other page's drop is heard here once");
+  assert.ok((heard[0] as string[]).includes("home-wallet"));
+  await reread;
+  assert.equal((homeCache.readCached(ownerA, "home-wallet")?.value as { wallet: { balance: string } }).wallet.balance, "23",
+    "the read it starts at once is kept");
+  // A sign-out elsewhere is not a money drop: it clears this page without telling screens to read the account again.
+  heard.length = 0; frameCache.clearPrivateCache();
+  assert.equal(heard.length, 0);
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /if \(Array\.isArray\(keys\) && keys\.includes\(PRIVATE_KEYS\.homeWallet\)\) void loadWallet\(\);/);
+  assert.match(page, /window\.addEventListener\(PRIVATE_CACHE_INVALIDATED, invalidated\);\s*return \(\) => window\.removeEventListener\(PRIVATE_CACHE_INVALIDATED, invalidated\);\s*\}, \[loadWallet\]\);/);
+});
