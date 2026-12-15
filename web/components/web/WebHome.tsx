@@ -74,7 +74,7 @@ export default function WebHome({ causes, now, vault }: { causes: HomeCause[]; n
           <span>{raisedLine(lead)} · {daysLine(lead)}</span>
         </div>
         <div className={styles.leadActions}>
-          <Link href={homeCauseHref(lead.id)} className={styles.ghost}>{webCopy(locale, "Read story")}</Link>
+          <Link href={homeCauseHref(lead.id)} className={styles.ghost} data-full-story>{webCopy(locale, "Read story")}</Link>
           {quick(lead) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(lead)} data-testid="web-lead-donate">
             {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
           </button> : <Link href={homeCauseHref(lead.id)} className={styles.primary}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}

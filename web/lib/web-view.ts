@@ -27,3 +27,12 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
   if (path === `${base}/success`) return "success";
   return null;
 }
+
+/** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. */
+export function quickDonateCauseId(href: string, here: string): string | null {
+  let url: URL;
+  try { url = new URL(href, here); } catch { return null; }
+  const at = new URL(here);
+  if (url.origin !== at.origin || url.pathname === at.pathname) return null;
+  return /^\/cause\/(v[23]-[^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
+}
