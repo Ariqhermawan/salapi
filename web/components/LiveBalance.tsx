@@ -49,6 +49,10 @@ export default function LiveBalance() {
       stop = address ? watchWalletActivity(address, async () => refreshMoneyReads()) : () => {};
     };
     const start = () => { if (!alive || started) return; started = true; void follow(); };
+    // No wallet followed yet (its read failed, or the wallet came later): a return to the window looks again.
+    const retry = () => { if (started && watched === null && document.visibilityState === "visible") void follow(); };
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
     const settled = whenScreenSettled(start);
     const late = setTimeout(start, LATEST_START_MS);
     let unsubscribe = () => {};
@@ -57,7 +61,11 @@ export default function LiveBalance() {
       const { data } = createSupabaseBrowser().auth.onAuthStateChange(() => { if (started) setTimeout(() => { if (alive) void follow(); }, 0); });
       unsubscribe = () => data.subscription.unsubscribe();
     } catch { /* No session to follow. */ }
-    return () => { alive = false; settled(); clearTimeout(late); unsubscribe(); stop(); };
+    return () => {
+      alive = false; settled(); clearTimeout(late); unsubscribe(); stop();
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
   }, []);
   return null;
 }

@@ -1,5 +1,11 @@
 /** How soon after Horizon's routine close a reopen counts as the same stream. */
 const ROUTINE_RECONNECT_MS = 5_000;
+/** Horizon closes and reopens a healthy stream about every 55 s: one silent for longer may have died unnoticed (a
+ *  computer that slept), so a return to the window reads; one heard from since gives a focus nothing to catch up on. */
+const STREAM_ALIVE_MS = 70_000;
+/** While the stream is down the check runs every 15 s: it reads on the first two, then every 2 minutes, so a stream a
+ *  network blocks for good never becomes a read every 15 s for as long as the tab is open. */
+const CHECK_MS = 15_000, CHECKS_BETWEEN_SLOW_READS = 8;
 
 /** The public ledger stream is only an invalidation signal. Amounts, identity
  * and photos always come from a fresh, server-authenticated private read.
@@ -8,7 +14,8 @@ const ROUTINE_RECONNECT_MS = 5_000;
  * the newest movement that read returned (its Horizon paging token): the stream starts there, so a movement that
  * landed between that read and the stream opening still arrives as an event, and the first open needs no read either.
  * Without a cursor (no movement yet) the stream starts at `now` and its first open reads once to close that gap. A
- * reconnect, a page coming back to the foreground or online, and the periodic check while the stream is down all read. */
+ * reconnect after a real drop, a page coming back to the foreground or online, a focus once the stream has gone quiet,
+ * and the periodic check while the stream is down all read. */
 export function watchWalletActivity(address: string, onChange: () => Promise<void>, options: { cursor?: () => string | null } = {}) {
   if (!/^G[A-Z2-7]{55}$/.test(address)) return () => {};
   let disposed = false, source: EventSource | null = null;
@@ -19,6 +26,8 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
   let initial = true;
   // Whether the current stream is open; the periodic check reads only while it is not.
   let streaming = false;
+  // When the stream last showed it was alive (opened, carried a movement, or said it would close).
+  let aliveAt = Number.NEGATIVE_INFINITY;
   const visible = () => !disposed && document.visibilityState === "visible" && navigator.onLine !== false;
   const changed = () => {
     if (!visible()) return;
@@ -42,7 +51,7 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
   };
   const resume = () => {
     if (!visible()) { stop(); return; }
-    if (timer !== undefined) { changed(); return; }
+    if (timer !== undefined) { if (!streaming || Date.now() - aliveAt > STREAM_ALIVE_MS) changed(); return; }
     const fresh = initial;
     initial = false;
     if (typeof EventSource !== "undefined") {
@@ -52,7 +61,7 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
       try {
         const stream = new EventSource(`https://horizon-testnet.stellar.org/accounts/${address}/payments?cursor=${from}&order=asc&include_failed=false`);
         source = stream;
-        stream.onmessage = changed;
+        stream.onmessage = () => { aliveAt = Date.now(); changed(); };
         // Horizon ends every stream after about a minute (its "close" event, "byebye") and the browser reconnects at
         // once from the last movement it received, so that reopen reads nothing: it was a read of every balance on
         // screen each minute. A reconnect after a real drop, or one that took a while, still reads.
@@ -60,13 +69,14 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
         // fraction of a second shows at the next movement, focus or return to the tab; open from a ledger cursor if
         // that ever matters.
         let closedAt = Number.NEGATIVE_INFINITY;
-        stream.addEventListener("close", () => { closedAt = Date.now(); });
+        stream.addEventListener("close", () => { closedAt = aliveAt = Date.now(); });
         // Close the gap between the last read and starting/reconnecting the stream, unless the stream itself starts
         // at the last read's newest movement. A failed stream still has the bounded periodic fallback.
         stream.onopen = event => {
           // Horizon names its first message "open" ("hello"), which the browser also hands to onopen: not a reconnect.
           if ((event as MessageEvent | undefined)?.data !== undefined) return;
           streaming = source === stream;
+          aliveAt = Date.now();
           const first = !opened;
           opened = true;
           const routine = Date.now() - closedAt < ROUTINE_RECONNECT_MS;
@@ -76,7 +86,12 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
         stream.onerror = () => { if (source === stream) streaming = false; };
       } catch { source = null; }
     }
-    timer = setInterval(() => { if (!streaming) changed(); }, 15_000);
+    let down = 0;
+    timer = setInterval(() => {
+      if (streaming) { down = 0; return; }
+      down += 1;
+      if (down <= 2 || down % CHECKS_BETWEEN_SLOW_READS === 0) changed();
+    }, CHECK_MS);
     if (!fresh) changed();
   };
   document.addEventListener("visibilitychange", resume);

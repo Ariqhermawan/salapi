@@ -142,3 +142,20 @@ test("Horizon's hello and its routine close each minute read nothing; a real dro
   h.streams[0].onerror?.(); h.streams[0].onopen?.(); await h.flush(); assert.equal(h.reads, 4); await h.finish();
   h.stop();
 });
+
+test("a focus while the stream is alive reads nothing; after the stream has gone quiet (a computer that slept) it reads", async () => {
+  const h = watcher(false, "123456789012"); await h.flush();
+  h.streams[0].onopen?.(); await h.flush(); assert.equal(h.reads, 0);
+  h.clock.now += 30_000; h.emit("focus"); await h.flush(); assert.equal(h.reads, 0, "nothing to catch up on");
+  h.clock.now += 40_001; h.emit("focus"); await h.flush(); assert.equal(h.reads, 1, "silent past Horizon's minute"); await h.finish();
+  h.streams[0].onmessage?.(); await h.flush(); assert.equal(h.reads, 2); await h.finish();
+  h.clock.now += 1_000; h.emit("focus"); await h.flush(); assert.equal(h.reads, 2);
+  // With the stream down, a focus reads at once.
+  h.streams[0].onerror?.(); h.emit("focus"); await h.flush(); assert.equal(h.reads, 3); h.stop();
+});
+test("a stream that stays down reads on the first two checks, then every two minutes, never every 15 s", async () => {
+  const h = watcher(true); await h.flush();
+  for (let check = 1; check <= 16; check++) { await h.flush(15_000); await h.flush(); await h.finish(); }
+  assert.equal(h.reads, 4, "15 s, 30 s, 2 min and 4 min");
+  h.stop();
+});

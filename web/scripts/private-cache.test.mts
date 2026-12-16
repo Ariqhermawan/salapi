@@ -765,9 +765,10 @@ test("money moved elsewhere reads every balance here again fresh, keeping what i
     assert.ok(heard[0].includes(key), `${key} reads again`);
   for (const key of ["you-overview", "home-handle", "account-photo", "wallet-address"]) assert.ok(!heard[0].includes(key), `${key} does not`);
   assert.equal(heardElsewhere.length, 0, "each tab and frame follows the wallet itself");
-  // A read that started before the payment answers late with the old balance: never kept.
-  before.resolve({ ok: true, ownerId: ownerA, balance: "0" });
+  // A read that started before the payment answers late (whatever it says): never kept.
+  before.resolve({ ok: true, ownerId: ownerA, balance: "read-before" });
   await pending;
+  assert.equal((cache.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "0");
   const fresh: boolean[] = [];
   const read = (balance: string) => cache.revalidateCached(ownerA, "/api/account/spending",
     async isFresh => { fresh.push(isFresh); return { ok: true, ownerId: ownerA, balance }; }, value => value.ok);
@@ -801,7 +802,9 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
   let settle = () => {}, auth: (() => void) | null = null, effect: (() => () => void) | undefined;
   const exports = {} as { default(): null };
   runInNewContext(compile("../components/LiveBalance.tsx"), {
-    exports, AbortSignal, Promise,
+    exports, AbortSignal, Promise, window: browser.window,
+    document: { visibilityState: "visible", addEventListener: (type: string, listener: () => void) => browser.window.addEventListener(type, listener),
+      removeEventListener: (type: string, listener: () => void) => browser.window.removeEventListener(type, listener) },
     setTimeout: (run: () => void, ms: number) => timers.push({ run, ms, done: false }),
     clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].done = true; },
     fetch: (path: string) => new Promise(resolve => { fetches.push({ path, reply: value => resolve({ ok: true, json: async () => value }) }); }),
@@ -825,6 +828,7 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
   const cleanup = effect!();
   const runTimers = async (ms: number) => { for (const timer of timers) if (!timer.done && timer.ms <= ms) { timer.done = true; timer.run(); } await flush(); };
   return { fetches, watches, cleanup, runTimers, settle: async () => { settle(); await flush(); },
+    focus: async () => { browser.window.dispatchEvent({ type: "focus" }); await flush(); },
     authChanged: async () => { auth?.(); await runTimers(0); } };
 }
 
@@ -889,4 +893,21 @@ test("every page mounts the live balance, its address read is private and create
   const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
   assert.match(withdraw, /keys\.includes\(PRIVATE_KEYS\.spending\)\) void refresh\(true\);/);
   assert.match(withdraw, /if \(quiet && !result\.ok\) return;/);
+});
+
+test("a wallet the live balance could not read is looked up again when the window comes back, and only then", async () => {
+  const browser = tab(), cache = browser.load();
+  const page = liveBalance(cache, browser, { owner: ownerA });
+  await page.settle();
+  page.fetches[0].reply({ ok: false, code: "unavailable" }); await flush();
+  assert.equal(page.watches.length, 0);
+  await page.focus();
+  assert.equal(page.fetches.length, 2, "a focus looks again while nothing is followed");
+  page.fetches[1].reply({ ok: true, ownerId: ownerA, address: wallet("A") }); await flush();
+  assert.deepEqual(page.watches.map(watch => watch.address), [wallet("A")]);
+  await page.focus(); await page.focus();
+  assert.equal(page.fetches.length, 2, "once followed, a focus is the stream's business");
+  page.cleanup();
+  await page.focus();
+  assert.equal(page.fetches.length, 2, "a page left behind listens to nothing");
 });
