@@ -20,7 +20,7 @@ import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { BrandMarks, CARDS } from "@/components/wallet/BrandMarks";
 import styles from "./PrototypeWithdrawScreen.module.css";
-import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { invalidateMoneyReads, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS } from "@/lib/ui/private-cache";
 
 type Currency = "IDR" | "PHP" | "USDC" | "Global";
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
@@ -70,18 +70,30 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   const [shareStatus, setShareStatus] = useState("");
 
   const initialRead = useRef(initialWallet ?? null);
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     // The first read is the one the server started with the page (no Server Action round trip after hydration); a
     // missing answer, and every later refresh, reads through the Server Action as before.
     const early = initialRead.current; initialRead.current = null;
     // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
     const result = (early ? await Promise.resolve(early).catch(() => null) : null)
       ?? await walletUsdcState().catch(() => ({ ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable." }));
+    // A quiet read that fails keeps the balance on screen: it is still this account's real one.
+    if (quiet && !result.ok) return;
     setWallet(result);
     setLoading(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  // Money moved (a payment in, lib/ui/LiveBalance.tsx, or a write in another tab): the balance reads again behind the
+  // form, which stays as it is.
+  useEffect(() => {
+    const moved = (event: Event) => {
+      const keys = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(keys) && keys.includes(PRIVATE_KEYS.spending)) void refresh(true);
+    };
+    window.addEventListener(PRIVATE_CACHE_INVALIDATED, moved);
+    return () => window.removeEventListener(PRIVATE_CACHE_INVALIDATED, moved);
+  }, [refresh]);
   useEffect(() => {
     if (!shareStatus) return;
     const timer = setTimeout(() => setShareStatus(""), 2400);
