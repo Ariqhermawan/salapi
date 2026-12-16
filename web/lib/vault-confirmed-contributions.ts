@@ -1,4 +1,5 @@
 import type { VaultContributor } from "./vault-contributors.ts";
+import type { VaultMonth } from "./vault-ledger.ts";
 
 /*
  * Contributions this tab saw confirmed on chain, by vault. The vault feed is a public GET that Vercel's edge may answer
@@ -37,4 +38,21 @@ export function withConfirmedVaultContributions<F extends Feed>(vaultKey: string
   }));
   return { ...feed, events: [...rows, ...feed.events] as F["events"],
     counts: { ...feed.counts, contributions: feed.counts.contributions + rows.length } };
+}
+
+type Months = { ok: true; months: VaultMonth[]; partial: boolean };
+
+/**
+ * The months answer to show after `next` arrives. A partial answer (the stored history or the live window could not be
+ * read, lib/server/vaultLedger.ts) may be low, so it never lowers a month this tab already showed: on 16 Dec 2026 one
+ * read without the live window turned "$853.95 collected in December" into $835.95, the stored rows alone. A month's
+ * total only grows (money that arrived; payouts are not taken off), so the higher figure is the true one.
+ */
+export function steadyVaultMonths<F extends Months>(shown: F | null | undefined, next: F): F {
+  if (!next.partial || !shown) return next;
+  const before = new Map(shown.months.map(month => [month.month, month]));
+  return { ...next, months: next.months.map(month => {
+    const kept = before.get(month.month);
+    return kept && BigInt(kept.collectedUnits) > BigInt(month.collectedUnits) ? kept : month;
+  }) };
 }
