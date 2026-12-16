@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 88,
+    date: "2026-12-16",
+    items: {
+      en: ["Money sent to you now shows within seconds on the screen you have open, with no need to reload: Home, Donate, Send, Withdraw, Tip, the Vault and Activity."],
+      tl: ["Lumalabas na sa loob ng ilang segundo ang perang ipinadala sa iyo sa screen na bukas mo, hindi na kailangang i-reload: Home, Mag-donate, Magpadala, Mag-withdraw, Tip, ang Vault at Aktibidad."],
+      id: ["Uang yang dikirim ke kamu kini muncul dalam hitungan detik di layar yang sedang terbuka, tanpa perlu memuat ulang: Beranda, Donasi, Kirim, Tarik dana, Tip, Vault, dan Aktivitas."],
+      vi: ["Tiền người khác gửi cho bạn giờ hiện ra trong vài giây trên màn hình bạn đang mở, không cần tải lại: Trang chủ, Quyên góp, Gửi, Rút tiền, Tip, Vault và Hoạt động."],
+    },
+  },
+  {
     id: 87,
     date: "2026-12-16",
     items: {

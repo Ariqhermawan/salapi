@@ -41,6 +41,8 @@ export const PRIVATE_KEYS = {
   you: "you-overview",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
+  /** The account's wallet address (app/api/account/wallet), which lib/ui/LiveBalance.tsx follows: never a balance. */
+  wallet: "wallet-address",
 } as const;
 
 /** The Disaster Vault pool last read for this account (its balance, and the viewer's guardian role), per vault. */
@@ -311,6 +313,25 @@ export function invalidateMoneyReads() {
   // Told first: a screen that hears the drop reads again at once, so that read starts after it and is kept.
   tell("money");
   invalidateCached(isMoneyKey);
+}
+
+/**
+ * Money moved without a write from this device (a payment in, seen by lib/ui/LiveBalance.tsx): every balance and
+ * movement on screen reads again, past the server's few-second copy. Unlike a write, nothing is dropped: the kept
+ * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A read already in
+ * flight is never kept (it may predate the payment). This page only: each tab and frame follows the wallet itself.
+ */
+export function refreshMoneyReads() {
+  const keys = new Set<string>(Object.values(PRIVATE_KEYS).filter(isMoneyKey));
+  for (const map of [memory, inflight] as Map<string, unknown>[]) for (const id of map.keys()) {
+    const key = id.slice(id.indexOf("|") + 1);
+    if (isMoneyKey(key)) keys.add(key);
+  }
+  for (const key of keys) {
+    generations.set(key, (generations.get(key) ?? 0) + 1);
+    freshKeys.add(key);
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...keys] }));
 }
 
 /** This page's memory, reads in flight and account. */

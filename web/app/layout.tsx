@@ -8,6 +8,7 @@ import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
 import { INSTALL_BOOT_SCRIPT } from "@/lib/install-boot";
 import InboxBell from "@/components/InboxBell";
+import LiveBalance from "@/components/LiveBalance";
 import { I18nProvider } from "@/components/I18nProvider";
 import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
@@ -152,6 +153,7 @@ export default async function RootLayout({
         <PwaRegister />
         <ErrorReporter build={appBuild()} />
         <InboxBell />
+        <LiveBalance />
         <I18nProvider>
           <SkipLink />
           <SessionCookieHint none={noSessionCookie}>

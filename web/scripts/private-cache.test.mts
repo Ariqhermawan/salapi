@@ -26,6 +26,7 @@ type Cache = {
   writeCached(owner: string | null, key: string, value: unknown, options?: { persist?: boolean; now?: number; since?: number }): void;
   revalidateCached<T>(owner: string, key: string, read: (fresh: boolean) => Promise<T>, keep: (value: T) => boolean): Promise<T>;
   invalidateMoneyReads(): void;
+  refreshMoneyReads(): void;
   clearPrivateCache(): void;
 };
 
@@ -743,4 +744,170 @@ test("a money write in another window or frame reaches this window's mounted scr
   const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.match(page, /if \(Array\.isArray\(keys\) && keys\.includes\(PRIVATE_KEYS\.homeWallet\)\) void loadWallet\(\);/);
   assert.match(page, /window\.addEventListener\(PRIVATE_CACHE_INVALIDATED, invalidated\);\s*return \(\) => window\.removeEventListener\(PRIVATE_CACHE_INVALIDATED, invalidated\);\s*\}, \[loadWallet\]\);/);
+});
+
+// A payment from elsewhere (owner, 16 Dec 2026: @kingponzi69's Donate page stayed at $0.00 after a $39 Send until a
+// reload). lib/ui/LiveBalance.tsx follows the wallet on the public ledger and calls refreshMoneyReads.
+test("money moved elsewhere reads every balance here again fresh, keeping what is shown until the new answer lands", async () => {
+  const phone = device(), browser = phone.tab(), other = phone.tab();
+  const cache = browser.load(), otherCache = other.load();
+  const heard: string[][] = [], heardElsewhere: unknown[] = [];
+  browser.window.addEventListener("salapi:private-read-invalidated", event => heard.push((event as { detail: string[] }).detail));
+  other.window.addEventListener("salapi:private-read-invalidated", event => heardElsewhere.push(event));
+  for (const page of [cache, otherCache]) page.rememberOwner(ownerA);
+  const keys = ["home-wallet", "/api/account/spending", "/api/account/activity", "vault-pool:usdc-v4", "you-overview", "home-handle", "account-photo", "wallet-address"];
+  for (const key of keys) cache.writeCached(ownerA, key, { ok: true, ownerId: ownerA, balance: "0" });
+  const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
+  const pending = cache.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
+  cache.refreshMoneyReads();
+  for (const key of keys) assert.notEqual(cache.readCached(ownerA, key), null, `${key} stays on screen`);
+  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:usdc-v4"])
+    assert.ok(heard[0].includes(key), `${key} reads again`);
+  for (const key of ["you-overview", "home-handle", "account-photo", "wallet-address"]) assert.ok(!heard[0].includes(key), `${key} does not`);
+  assert.equal(heardElsewhere.length, 0, "each tab and frame follows the wallet itself");
+  // A read that started before the payment answers late (whatever it says): never kept.
+  before.resolve({ ok: true, ownerId: ownerA, balance: "read-before" });
+  await pending;
+  assert.equal((cache.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "0");
+  const fresh: boolean[] = [];
+  const read = (balance: string) => cache.revalidateCached(ownerA, "/api/account/spending",
+    async isFresh => { fresh.push(isFresh); return { ok: true, ownerId: ownerA, balance }; }, value => value.ok);
+  await read("390000000");
+  await read("390000000");
+  assert.deepEqual(fresh, [true, false], "the read after it skips the server's few-second copy, once");
+  assert.equal((cache.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "390000000");
+});
+
+test("a mounted balance keeps its figure while a payment from elsewhere is read, then shows the new one", async () => {
+  const browser = tab(), cache = browser.load();
+  const screen = ownedRead(cache, browser);
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "0" }); await flush();
+  cache.refreshMoneyReads(); await flush();
+  assert.equal(screen.render().status, "ready", "Donate's form is never blanked by a payment arriving");
+  assert.equal((screen.render().value as { balance: string }).balance, "0");
+  assert.equal(screen.fetches.length, 2);
+  assert.equal(screen.fetches[1].headers["x-salapi-fresh"], "1");
+  screen.fetches[1].reply({ ok: true, ownerId: ownerA, balance: "390000000" }); await flush();
+  assert.equal((screen.render().value as { balance: string }).balance, "390000000");
+  screen.cleanup();
+});
+
+const wallet = (letter: string) => `G${letter.repeat(55)}`;
+/** lib/ui/LiveBalance.tsx in a page of `browser`: the session's account is `session.owner`; the screen settles on `settle()`. */
+function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { owner: string | null }) {
+  const fetches: { path: string; reply: (value: unknown) => void }[] = [];
+  const watches: { address: string; onChange: () => Promise<void>; stopped: boolean }[] = [];
+  const timers: { run: () => void; ms: number; done: boolean }[] = [];
+  let settle = () => {}, auth: (() => void) | null = null, effect: (() => () => void) | undefined;
+  const exports = {} as { default(): null };
+  runInNewContext(compile("../components/LiveBalance.tsx"), {
+    exports, AbortSignal, Promise, window: browser.window,
+    document: { visibilityState: "visible", addEventListener: (type: string, listener: () => void) => browser.window.addEventListener(type, listener),
+      removeEventListener: (type: string, listener: () => void) => browser.window.removeEventListener(type, listener) },
+    setTimeout: (run: () => void, ms: number) => timers.push({ run, ms, done: false }),
+    clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].done = true; },
+    fetch: (path: string) => new Promise(resolve => { fetches.push({ path, reply: value => resolve({ ok: true, json: async () => value }) }); }),
+    require(name: string) {
+      if (name === "react") return { useEffect(callback: () => () => void) { effect = callback; } };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
+      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: () => void) {
+        auth = callback; return { data: { subscription: { unsubscribe() { auth = null; } } } };
+      } } }) };
+      if (name === "@/lib/ui/private-cache") return cache;
+      if (name === "@/lib/ui/private-read") return { privateCacheOwner: async () => { cache.rememberOwner(session.owner); return session.owner; } };
+      if (name === "@/lib/ui/screen-settled") return { whenScreenSettled: (run: () => void) => { settle = run; return () => { settle = () => {}; }; } };
+      if (name === "@/lib/ui/watchWalletActivity") return { watchWalletActivity(address: string, onChange: () => Promise<void>) {
+        const watch = { address, onChange, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
+      } };
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
+  assert.equal(exports.default(), null);
+  const cleanup = effect!();
+  const runTimers = async (ms: number) => { for (const timer of timers) if (!timer.done && timer.ms <= ms) { timer.done = true; timer.run(); } await flush(); };
+  return { fetches, watches, cleanup, runTimers, settle: async () => { settle(); await flush(); },
+    focus: async () => { browser.window.dispatchEvent({ type: "focus" }); await flush(); },
+    authChanged: async () => { auth?.(); await runTimers(0); } };
+}
+
+test("the live balance follows the signed-in wallet once the screen settles, and a movement reads every balance again", async () => {
+  const browser = tab(), cache = browser.load();
+  const session = { owner: ownerA as string | null };
+  const page = liveBalance(cache, browser, session);
+  await flush();
+  assert.equal(page.fetches.length, 0, "nothing competes with the screen's own reads");
+  await page.settle();
+  assert.equal(page.fetches[0].path, "/api/account/wallet");
+  page.fetches[0].reply({ ok: true, ownerId: ownerA, address: wallet("A") }); await flush();
+  assert.deepEqual(page.watches.map(watch => watch.address), [wallet("A")]);
+  const heard: string[][] = [];
+  browser.window.addEventListener("salapi:private-read-invalidated", event => heard.push((event as { detail: string[] }).detail));
+  await page.watches[0].onChange();
+  assert.ok(heard[0].includes("/api/account/spending") && heard[0].includes("home-wallet"));
+  // The same session reported again (a token refresh): the stream already open stays.
+  await page.authChanged();
+  assert.equal(page.watches.length, 1);
+  assert.equal(page.watches[0].stopped, false);
+  // A sign-out stops following; another account follows its own wallet, never one answered for someone else.
+  session.owner = null; await page.authChanged();
+  assert.equal(page.watches[0].stopped, true);
+  session.owner = ownerB; await page.authChanged();
+  page.fetches.at(-1)!.reply({ ok: true, ownerId: ownerA, address: wallet("A") }); await flush();
+  assert.equal(page.watches.length, 1, "an answer for another account is not followed");
+  await page.authChanged();
+  page.fetches.at(-1)!.reply({ ok: true, ownerId: ownerB, address: wallet("B") }); await flush();
+  assert.deepEqual(page.watches.map(watch => watch.address), [wallet("A"), wallet("B")]);
+  page.cleanup();
+  assert.equal(page.watches[1].stopped, true, "leaving the page closes the stream");
+});
+
+test("the live balance reuses the address this device kept, and starts even on a screen that never settles", async () => {
+  const browser = tab(), cache = browser.load();
+  const session = { owner: ownerA as string | null };
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, "wallet-address", { ok: true, ownerId: ownerA, address: wallet("A") });
+  cache.invalidateMoneyReads();
+  assert.notEqual(cache.readCached(ownerA, "wallet-address"), null, "a money write never drops the address");
+  const page = liveBalance(cache, browser, session);
+  await page.runTimers(9_999);
+  assert.equal(page.watches.length, 0);
+  await page.runTimers(10_000);
+  assert.equal(page.fetches.length, 0, "the kept address needs no read");
+  assert.deepEqual(page.watches.map(watch => watch.address), [wallet("A")]);
+  page.cleanup();
+  // A guest follows nothing and reads nothing.
+  const guest = liveBalance(cache, browser, { owner: null });
+  await guest.settle();
+  assert.equal(guest.fetches.length + guest.watches.length, 0);
+  guest.cleanup();
+});
+
+test("every page mounts the live balance, its address read is private and creates nothing, and Withdraw hears it", () => {
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<InboxBell \/>\s*<LiveBalance \/>/);
+  const route = readFileSync(new URL("../app/api/account/wallet/route.ts", import.meta.url), "utf8");
+  assert.match(route, /"Cache-Control": "private, no-store", Vary: "Cookie"/);
+  assert.match(route, /return Response\.json\(await readAccountWallet\(\), \{ headers \}\);/);
+  const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
+  assert.match(withdraw, /keys\.includes\(PRIVATE_KEYS\.spending\)\) void refresh\(true\);/);
+  assert.match(withdraw, /if \(quiet && !result\.ok\) return;/);
+});
+
+test("a wallet the live balance could not read is looked up again when the window comes back, and only then", async () => {
+  const browser = tab(), cache = browser.load();
+  const page = liveBalance(cache, browser, { owner: ownerA });
+  await page.settle();
+  page.fetches[0].reply({ ok: false, code: "unavailable" }); await flush();
+  assert.equal(page.watches.length, 0);
+  await page.focus();
+  assert.equal(page.fetches.length, 2, "a focus looks again while nothing is followed");
+  page.fetches[1].reply({ ok: true, ownerId: ownerA, address: wallet("A") }); await flush();
+  assert.deepEqual(page.watches.map(watch => watch.address), [wallet("A")]);
+  await page.focus(); await page.focus();
+  assert.equal(page.fetches.length, 2, "once followed, a focus is the stream's business");
+  page.cleanup();
+  await page.focus();
+  assert.equal(page.fetches.length, 2, "a page left behind listens to nothing");
 });
