@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 113,
+    id: 114,
     date: "2026-12-17",
     items: {
       en: ["When an update is ready, Home shows an update card: the version you have, the new one, and What's new, which opens what the update brings before you tap Update."],
       tl: ["Kapag may update, may update card sa Home: ang version mo, ang bago, at Ano'ng bago, na nagbubukas ng dala ng update bago mo pindutin ang I-update."],
       id: ["Saat ada update, Beranda menampilkan kartu update: versi yang terpasang, versi barunya, dan Yang baru, yang membuka isi update sebelum kamu menekan Update."],
       vi: ["Khi có bản cập nhật, Trang chủ hiện thẻ cập nhật: phiên bản đang dùng, phiên bản mới và Có gì mới, mở ra những gì bản cập nhật mang lại trước khi bạn nhấn Cập nhật."],
+    },
+  },
+  {
+    id: 113,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home now has a Back button beside the Salapi logo that takes you to Salapi's home page, and a sun and moon button beside the bell that switches between Light and Dark in one click. You › Appearance shows the same choice."],
+      tl: ["Sa computer, may Back button na ngayon ang Home sa tabi ng logo ng Salapi na magdadala sa iyo sa home page ng Salapi, at may araw at buwan na button sa tabi ng kampanilya na nagpapalit ng Light at Dark sa isang click. Pareho ang piling ipinapakita ng Ikaw › Itsura."],
+      id: ["Di komputer, Beranda kini punya tombol Kembali di samping logo Salapi yang membawamu ke halaman utama Salapi, dan tombol matahari dan bulan di samping lonceng untuk berganti Terang dan Gelap dengan sekali klik. Kamu › Tampilan menunjukkan pilihan yang sama."],
+      vi: ["Trên máy tính, Trang chủ giờ có nút Quay lại cạnh logo Salapi để về trang chủ Salapi, và nút mặt trời và mặt trăng cạnh chuông để chuyển giữa Sáng và Tối chỉ với một cú nhấp. Bạn › Giao diện hiển thị cùng lựa chọn đó."],
     },
   },
   {
