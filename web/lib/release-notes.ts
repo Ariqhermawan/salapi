@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 104,
+    id: 105,
     date: "2026-12-16",
     items: {
       en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
       tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
       id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
       vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
+    },
+  },
+  {
+    id: 104,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the donate and Contribute popups now close from Review with X, Esc or a click outside, since nothing is sent yet. They stay open only while your gift is being sent."],
+      tl: ["Sa computer, maisasara na ang donate at Mag-ambag popup mula sa Review gamit ang X, Esc o pag-click sa labas, dahil wala pang naipapadala. Bukas lang ito habang ipinapadala ang regalo mo."],
+      id: ["Di komputer, popup donasi dan Kontribusi kini bisa ditutup dari Review lewat X, Esc, atau klik di luar, karena belum ada yang terkirim. Popup hanya tetap terbuka selama donasimu sedang dikirim."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp giờ đóng được từ bước Xem lại bằng X, Esc hoặc nhấp ra ngoài, vì chưa có gì được gửi. Cửa sổ chỉ giữ mở trong lúc khoản quyên góp của bạn đang được gửi."],
     },
   },
   {

@@ -30,6 +30,16 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
   return null;
 }
 
+/** A gift is on its way from a popup's donation frame: Confirm was pressed on Cause Review (busy until Thank you, or until
+ *  it fails or re-prepares) or on the Vault's Review. Until then nothing has been sent, so the popup closes from Review
+ *  like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik back tapi gabisa saya klik X"). */
+export const FRAME_SENDING = '[data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-review"] [aria-busy="true"]';
+
+/** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
+export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {
+  try { return Boolean(frame?.contentDocument?.querySelector(FRAME_SENDING)); } catch { return false; }
+}
+
 /** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`
  *  (a link marked data-quick-donate: the cause page's own Donate) its Donate route (`/donate/v3-11`) counts too. */
 export function quickDonateCauseId(href: string, here: string, donate = false): string | null {
