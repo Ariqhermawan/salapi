@@ -115,7 +115,7 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   // (an XLM tip: a free platform fee), and Donate's send line; Confirm sits in the pinned bar.
   assert.doesNotMatch(screen, /WalletSheet/);
   assert.match(screen, /import donate from "\.\/PrototypeDonationScreen\.module\.css";/);
-  assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="">/);
+  assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\} \$\{styles\.webTip\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="" \{\.\.\.webAttrs\(web\)\}>/);
   for (const phrase of ['cc("You pay")', 'c("From")', 'cc("Salapi balance")', 'c("To")', "photoUrl={organizerPhoto}", "donate.causeReceives", 'cc("Arrives instantly.")',
     'routedSplit ? "98%" : "100%"', 'c("Disaster Vault")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
     '<CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])

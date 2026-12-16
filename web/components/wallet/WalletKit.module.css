@@ -275,8 +275,8 @@ button.method:active, a.method:active { scale: 0.98; }
   :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > .chooseTitle + .options ~ .shortDoodle { grid-row: 1 / span 2; align-self: center; }
   :global(html[data-view="web"]) .screen[data-web-money] .shortDoodle { flex: none; max-height: none; margin-top: 24px; }
   :global(html[data-view="web"]) .screen[data-web-money] .shortDoodle > div { position: static; -webkit-mask-image: none; mask-image: none; }
-  .webChoice .options { margin-top: 16px; }
-  .webChoice .option { min-height: 72px; padding: 12px 16px; }
+  .webChoice .options, :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > .options { margin-top: 16px; }
+  .webChoice .option, :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > .options > .option { min-height: 72px; padding: 12px 16px; }
   .webChoice .option[aria-checked='true'] { border-color: var(--sl-primary); background: var(--sl-tint); box-shadow: 0 0 0 1px var(--sl-primary), var(--sl-shadow-sm); }
   .webChoice .option[aria-checked='true'] .optionDot { border: 6px solid var(--sl-primary); background: var(--sl-base); }
   .webChoice .option:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }

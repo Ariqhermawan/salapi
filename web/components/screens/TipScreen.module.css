@@ -15,3 +15,10 @@
 .sendingTop { display: flex; justify-content: center; padding-top: 16px; }
 .sending { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; }
 
+
+/* The web version on a computer (owner, 16 Dec 2026): Tip and its Review sit beside the share card a tip makes, as Send
+   does (SendRevamp.module.css, components/web/WebSendPreview). The pinned bar follows the column (WalletKit.module.css). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .webTip[data-web-send] { --send-side: clamp(480px, 42%, 640px); position: relative; padding: 0 48px 112px calc(100% - var(--send-side) + 48px); }
+  :global(html[data-view="web"]) .webTip[data-web-send] :global([data-top-bar]) { margin: 8px 0 16px; padding: 8px 0 0; }
+}
