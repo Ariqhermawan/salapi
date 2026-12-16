@@ -348,7 +348,7 @@ test("Quick donate's story slides on one track, wraps forward, and its bars are 
   const css = read("../components/web/WebStory.module.css");
   assert.match(css, /\.track \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
   assert.match(css, /\.track\[data-snap\] \{ transition:none; \}/);
-  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; isolation:isolate; [^}]*\}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.track \{ transition:none; \}/);
   // The popup keeps none of its own: one story for the popup and the hero.
   assert.doesNotMatch(read("../components/web/WebHome.module.css"), /\.quickTrack|\.quickBars|quickStoryFill/);
@@ -608,4 +608,25 @@ test("web Contribute: the Vault behind reads its gifts and month total again, pa
   assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey, live\]\);/);
   for (const route of ["events", "months"])
     assert.match(read(`../app/api/public/disaster-vault/${route}/route.ts`), /at\.length > 1 \|\| \(at\.length === 1 && !\/\^\\d\{1,13\}\$\/\.test\(at\[0\]\)\)/);
+});
+
+// Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
+// Home hero, Quick donate, Causes cards; the cause page; the Vault hero) share one firmer look over a dark scrim.
+test("the web story bars are firm and alike: 4 px, a 60% white track, a dark hairline, a scrim behind them", () => {
+  const look = /height: ?4px; [^}]*background: ?rgb\(255 255 255 \/ \.6\); box-shadow: ?0 0 0 1px rgb\(14 18 27 \/ \.18\), 0 1px 3px rgb\(14 18 27 \/ \.4\);/;
+  const scrim = /::before \{ content: ?""; position: ?absolute; z-index: ?-1; inset: ?-\d+px -\d+px auto; height: ?\d+px; background: ?linear-gradient\(rgb\(14 18 27 \/ \.34\), rgb\(14 18 27 \/ 0\)\); \}/;
+  const story = read("../components/web/WebStory.module.css");
+  assert.match(story, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(story, new RegExp("\\.bars" + scrim.source));
+  assert.doesNotMatch(story, /rgb\(255 255 255 \/ \.35\)/);
+  const cause = read("../components/cause/CauseSource.module.css");
+  const web = ":global\\(html\\[data-view=\"web\"\\]\\) \\.screen\\[data-web-cause\\] \\.storyBars";
+  assert.match(cause, new RegExp(web + " > span \\{ " + look.source));
+  assert.match(cause, new RegExp(web + scrim.source));
+  // The phone keeps the source's bars.
+  assert.match(cause, /^\.storyBars > span \{ flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgb\(255 255 255 \/ 0\.35\); \}$/m);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(vault, /\.shade \{ position: absolute; inset: 0; background: linear-gradient\(180deg, #00000080 0%/, "the Vault photo's own top scrim");
+  for (const css of [story, cause, vault]) assert.match(css, /prefers-reduced-motion: reduce/);
 });
