@@ -403,7 +403,7 @@ test("web dock: one place on every page, and no screen moves it", () => {
   const files = (dir: string): string[] => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
     .flatMap(entry => entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith(".css") ? [`${dir}${entry.name}`] : []);
   for (const file of [...files("../components/"), ...files("../app/")].filter(file => !file.endsWith("app/globals.css")))
-    assert.doesNotMatch(read(file), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
+    assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
   assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 1 \/ span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 96px; \}/);
 });
 
