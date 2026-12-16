@@ -990,7 +990,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>;
   // The photos beside the web form: the main banner first, then the other photos (a video is not in the card's story).
   const mainPhoto = photos[effectiveMainPhotoIndex];
-  const previewPhotos = !web ? [] : [mainPhoto, ...photos.filter(photo => photo !== mainPhoto)]
+  const previewPhotos = !actionsInCard ? [] : [mainPhoto, ...photos.filter(photo => photo !== mainPhoto)]
     .filter(photo => photo?.kind === "image").map(photo => photo.url);
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
@@ -1235,7 +1235,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     </>
 
     {frame && !actionsInCard && createPortal(<div className={styles.cta}>{action}</div>, frame)}
-    {web && <WebCreatePreview eyebrow={c("Preview · how donors will see it")} title={title.trim() || c("Your cause title")}
+    {actionsInCard && <WebCreatePreview eyebrow={c("Preview · how donors will see it")} title={title.trim() || c("Your cause title")}
       category={categoryLabel(category)} categoryArt={<CategoryArt name={category} size={24} />} photos={previewPhotos}
       goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")}
       place={location.trim()} />}

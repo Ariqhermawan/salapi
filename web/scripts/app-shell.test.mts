@@ -76,7 +76,7 @@ test("Create's web version is one window: the form card with its buttons in it, 
   assert.match(css, /\.screen\[data-web-create\] \.stepBody \{[^}]*overflow-y:auto;/);
   // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens.
   assert.match(screen, /dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\), \{ ssr: false \}\)/);
-  assert.match(screen, /\{web && <WebCreatePreview /);
+  assert.match(screen, /\{actionsInCard && <WebCreatePreview /);
   const preview = read("../components/web/WebCreatePreview.tsx");
   assert.match(preview, /import \{ WebCauseCard \} from "@\/components\/web\/WebCauseParts";/);
   assert.match(preview, /data-web-only=""/);
