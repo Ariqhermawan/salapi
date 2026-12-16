@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 114,
+    date: "2026-12-17",
+    items: {
+      en: [
+        "On a computer, Causes fits its Highlights on one screen: Trending, New and Closest to goal are tabs on one card, with Read story and Donate in view, under a shorter numbers banner.",
+        "Browse on Causes lists Trending, New and Closest to goal too, each with all of its causes.",
+      ],
+      tl: [
+        "Sa computer, kasya na sa isang screen ang Mga tampok sa Causes: tab sa iisang card ang Patok, Bago at Pinakamalapit sa target, kita ang Basahin ang kuwento at Mag-donate, sa ilalim ng mas maikling banner ng mga bilang.",
+        "Nasa Mag-browse na rin ng Causes ang Patok, Bago at Pinakamalapit sa target, bawat isa kasama ang lahat ng cause nito.",
+      ],
+      id: [
+        "Di komputer, Sorotan di halaman Galang dana muat dalam satu layar: Lagi ramai, Baru dan Paling dekat target jadi tab di satu kartu, dengan Baca cerita dan Donasi terlihat, di bawah banner angka yang lebih ringkas.",
+        "Jelajahi di halaman Galang dana kini juga memuat Lagi ramai, Baru dan Paling dekat target, masing-masing dengan semua galang dananya.",
+      ],
+      vi: [
+        "Trên máy tính, mục Nổi bật ở trang Chiến dịch vừa một màn hình: Đang thịnh hành, Mới và Gần mục tiêu nhất là các tab trên một thẻ, thấy rõ Đọc câu chuyện và Quyên góp, dưới dải số liệu gọn hơn.",
+        "Mục Duyệt ở trang Chiến dịch cũng có Đang thịnh hành, Mới và Gần mục tiêu nhất, mỗi mục với tất cả chiến dịch của nó.",
+      ],
+    },
+  },
+  {
     id: 113,
     date: "2026-12-17",
     items: {
