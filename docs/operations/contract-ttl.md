@@ -1,7 +1,8 @@
 # Contract TTL keeper
 
-Status: **proposed** (16 Dec 2026). The code ships in `report` mode: it reads and alerts, and moves nothing on-chain
-until the owner chooses the payer and sets `CONTRACT_TTL_KEEPER_MODE=extend`. Stellar Testnet only.
+Status (16 Dec 2026): payer **A** chosen (a fresh Friendbot account per run; Ariq left the choice to the Orchestrator,
+about 13:50 WIB). The code defaults to `report`: it reads and alerts, and moves nothing on-chain until
+`CONTRACT_TTL_KEEPER_MODE=extend` is set in Vercel Production. Stellar Testnet only.
 
 ## Why
 
@@ -97,11 +98,11 @@ Files: `web/lib/contract-ttl-plan.ts` (policy, pure), `web/lib/server/contractTt
   ledgers, archived or missing, when a restore or extend fails, or when the ledger cannot be read. The GitHub run
   also fails (exit 1), and GitHub notifies whoever last changed the workflow's schedule. The public log shows counts only.
 
-### Payer: owner decision
+### Payer (A chosen, 16 Dec 2026)
 
 | Option | Secret | Notes |
 |---|---|---|
-| **A. A fresh Friendbot account per run (recommended for Testnet; implemented)** | none | Same method as the extensions of 7 and 16 Dec. 10,000 XLM per account against at most a few hundred per run. Depends on Friendbot; the 2,000,000-ledger line leaves months to retry, and a failure alerts. Testnet only. |
+| **A. A fresh Friendbot account per run (chosen; implemented)** | none | Same method as the extensions of 7 and 16 Dec. 10,000 XLM per account against at most a few hundred per run. Its key lives only in memory for the run and is never logged. If Friendbot fails, the run fails with a Telegram alert and never falls back to another account; from the 2,000,000-ledger line there are about 58 days of daily retries before the 1,000,000 alert line and about 110 before the contracts' own 100,000. Testnet only. |
 | B. A dedicated keeper account | new `CONTRACT_TTL_KEEPER_SECRET` in Vercel Production | Funded once by Friendbot (about 4 years of rent). The Mainnet shape. About 5 lines in `friendbotPayer()`. |
 | C. The fee sponsor `GB7IAQ…RJDU` | existing | No new secret, but rent competes with user fees for the sponsor's balance and its key gets a new use. |
 

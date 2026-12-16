@@ -51,6 +51,15 @@ test("only Production with CONTRACT_TTL_KEEPER_MODE=extend pays rent", () => {
   assert.equal(contractTtlKeeperMode({ CONTRACT_TTL_KEEPER_MODE: "extend" }), "report");
 });
 
+test("extend pays from a fresh Friendbot keypair per run: no stored secret, no sponsor fallback, nothing logged", () => {
+  const source = readFileSync(new URL("../lib/server/contractTtl.ts", import.meta.url), "utf8");
+  assert.match(source, /async function friendbotPayer\(server: rpc\.Server\): Promise<Keypair> \{\n  const payer = Keypair\.random\(\);/);
+  assert.equal(source.match(/friendbotPayer\(server\)/g)?.length, 1, "one payer per run");
+  assert.doesNotMatch(source, /process\.env|SPONSOR|networkFeeSponsor|SALAPI_DEMO|fromSecret|\.secret\(\)|console\./);
+  // A Friendbot failure is caught into the run's alert, which goes to Telegram; nothing retries with another account.
+  assert.match(source, /failure = `The keeper could not finish: /);
+});
+
 test("the daily workflow calls the cron route, which checks the bearer and returns counts only", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/contract-ttl.yml", import.meta.url), "utf8");
   assert.match(workflow, /cron: '20 2 \* \* \*'/);
