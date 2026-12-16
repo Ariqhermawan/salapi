@@ -136,7 +136,7 @@
 .phoneSwitch:hover { color:var(--sl-primary); }
 
 /* Quick donate: the cause on the left, the app's own donation flow on the right (a same-origin frame). */
-.quick { position:fixed; inset:0; margin:auto; width:min(1040px, calc(100vw - 64px)); max-width:none; height:min(760px, calc(100dvh - 48px)); max-height:none; padding:0; border:0; border-radius:28px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 32px 80px rgb(14 18 27 / .35); overflow:hidden; }
+.quick { position:fixed; inset:0; margin:auto; width:min(1040px, calc(100vw - 64px)); max-width:none; height:min(760px, calc(100dvh - 32px)); max-height:none; padding:0; border:0; border-radius:28px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 32px 80px rgb(14 18 27 / .35); overflow:hidden; }
 .quick::backdrop { background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
 .quick[open] { animation:quick-in 220ms cubic-bezier(.32,.72,0,1); }
 @keyframes quick-in { from { opacity:0; transform:translateY(12px) scale(.98); } }
@@ -155,6 +155,8 @@
 .quickCopy h2 { margin:0; font-size:30px; font-weight:650; line-height:1.15; letter-spacing:-.015em; text-wrap:balance; }
 .quickCopy p { margin:0; color:rgb(255 255 255 / .86); font-size:15px; }
 .quickCopy .ghost { justify-self:start; height:40px; padding:0 16px; font-size:15px; }
+.quickCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.quickCopy .feed p { color:var(--sl-sub); font-size:14px; }
 .quickFlow { display:flex; min-height:0; flex-direction:column; gap:12px; padding:16px 16px 0; background:var(--sl-canvas); }
 .quickHead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .steps { display:flex; gap:4px; margin:0; padding:0; list-style:none; }
@@ -166,8 +168,8 @@
 .close:disabled { opacity:.4; cursor:not-allowed; }
 .org { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); transition:box-shadow .15s; }
 a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
-.orgCopy { display:grid; min-width:0; }
-.orgCopy small { color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.orgCopy { display:grid; grid-template-columns:minmax(0, max-content) minmax(0, 1fr); align-items:center; column-gap:10px; min-width:0; }
+.orgCopy small { grid-column:1 / -1; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
 .orgCopy strong { overflow:hidden; font-size:16px; font-weight:600; line-height:22px; text-overflow:ellipsis; white-space:nowrap; }
 .orgCopy em { display:inline-flex; align-items:center; gap:4px; color:var(--sl-sub); font-size:13px; font-style:normal; }
 .orgCopy em svg { color:#f6b51e; }

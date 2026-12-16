@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { quickDonateCauseId } from "@/lib/web-view";
 
 /** A computer, as the web version's CSS asks (app/globals.css). */
@@ -55,8 +56,21 @@ export default function WebCauseLinks() {
         else router.push(new URL(link.href).pathname);
       });
     };
+    // The causes are read ahead, so a click opens Quick donate at once (owner, 17 Dec 2026: the popup came about 1 s after
+    // the click, the read only starting then): once the screen has settled, or as soon as the pointer rests on a cause.
+    // A plain read of public JSON, never a prefetch of a page, so no tap ever waits on it (#385).
+    const onHover = (event: PointerEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (link && quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"))) void readOpenCauses();
+    };
+    const stopWarm = computer.matches ? whenScreenSettled(() => { void readOpenCauses(); }) : () => {};
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    document.addEventListener("pointerover", onHover, { passive: true });
+    return () => {
+      stopWarm();
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointerover", onHover);
+    };
   }, [router]);
 
   useEffect(() => {

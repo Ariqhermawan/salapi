@@ -8,13 +8,65 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 112,
+    id: 116,
     date: "2026-12-17",
     items: {
       en: ["On a computer, Home's Disaster Vault is now a short strip with the piggy and the amount in its middle.", "The disaster under it is a photo card: Happening now, the news outlet's logo, name and date, donors, the closing day and Donate. A disaster from years ago says Appeal open.", "News sources across the Disaster Vault now show the outlet's own logo."],
       tl: ["Sa computer, isang maikling strip na ang Disaster Vault sa Home, nasa gitna ang alkansya at ang halaga.", "Photo card na ang sakuna sa ilalim nito: Nangyayari ngayon, ang logo, pangalan at petsa ng news outlet, mga donor, araw ng pagsasara at Mag-donate. Bukas ang donasyon ang nakasulat sa sakuna mula ilang taon na ang nakalipas.", "May sariling logo na ng news outlet ang mga pinagmulang balita sa buong Disaster Vault."],
       id: ["Di komputer, Disaster Vault di Beranda kini berupa strip pendek dengan celengan dan nominalnya di tengah.", "Bencana di bawahnya kini kartu foto: Sedang terjadi, logo, nama, dan tanggal media beritanya, jumlah donatur, tanggal ditutup, dan Donasi. Bencana dari bertahun-tahun lalu tertulis Donasi dibuka.", "Sumber berita di seluruh Disaster Vault kini menampilkan logo media itu sendiri."],
       vi: ["Trên máy tính, Disaster Vault ở Trang chủ giờ là một dải ngắn với chú heo đất và số tiền ở giữa.", "Thiên tai bên dưới giờ là thẻ ảnh: Đang diễn ra, logo, tên và ngày đăng của tờ báo, số người quyên góp, ngày đóng và Quyên góp. Thiên tai từ nhiều năm trước ghi Đang nhận quyên góp.", "Nguồn tin trên toàn bộ Disaster Vault giờ hiện logo của chính tờ báo."],
+    },
+  },
+  {
+    id: 115,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, moving between Home, Donate, Activity, You and the Disaster Vault is smoother: the screen you leave fades as the next one comes in, the dock stays still, and the Vault no longer jumps while it loads.", "The donate popup on a cause opens as soon as you click, and the dock's tabs light up under the pointer."],
+      tl: ["Sa computer, mas maayos na ang paglipat sa Home, Donate, Aktibidad, Ikaw at Disaster Vault: kumukupas ang screen na iniiwan mo habang pumapasok ang susunod, hindi gumagalaw ang dock, at hindi na tumatalon ang Vault habang naglo-load.", "Bumubukas na agad ang donate popup ng isang cause pagka-click mo, at umiilaw ang mga tab ng dock kapag tinapatan ng pointer."],
+      id: ["Di komputer, pindah antara Beranda, Donasi, Aktivitas, Akun, dan Disaster Vault kini lebih halus: layar yang kamu tinggalkan memudar saat layar berikutnya masuk, dock tetap diam, dan Vault tidak lagi melompat saat dimuat.", "Popup donasi di galang dana langsung terbuka begitu kamu klik, dan tab di dock menyala saat ditunjuk kursor."],
+      vi: ["Trên máy tính, chuyển giữa Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault giờ mượt hơn: màn hình bạn rời đi mờ dần khi màn hình tiếp theo hiện ra, thanh dock đứng yên, và Vault không còn nhảy khi đang tải.", "Cửa sổ quyên góp của một chiến dịch mở ngay khi bạn bấm, và các tab trên dock sáng lên khi trỏ chuột vào."],
+    },
+  },
+  {
+    id: 114,
+    date: "2026-12-17",
+    items: {
+      en: [
+        "On a computer, Causes fits its Highlights on one screen: Trending, New and Closest to goal are tabs on one card, with Read story and Donate in view, under a shorter numbers banner.",
+        "Browse on Causes lists Trending, New and Closest to goal too, each with all of its causes.",
+      ],
+      tl: [
+        "Sa computer, kasya na sa isang screen ang Mga tampok sa Causes: tab sa iisang card ang Patok, Bago at Pinakamalapit sa target, kita ang Basahin ang kuwento at Mag-donate, sa ilalim ng mas maikling banner ng mga bilang.",
+        "Nasa Mag-browse na rin ng Causes ang Patok, Bago at Pinakamalapit sa target, bawat isa kasama ang lahat ng cause nito.",
+      ],
+      id: [
+        "Di komputer, Sorotan di halaman Galang dana muat dalam satu layar: Lagi ramai, Baru dan Paling dekat target jadi tab di satu kartu, dengan Baca cerita dan Donasi terlihat, di bawah banner angka yang lebih ringkas.",
+        "Jelajahi di halaman Galang dana kini juga memuat Lagi ramai, Baru dan Paling dekat target, masing-masing dengan semua galang dananya.",
+      ],
+      vi: [
+        "Trên máy tính, mục Nổi bật ở trang Chiến dịch vừa một màn hình: Đang thịnh hành, Mới và Gần mục tiêu nhất là các tab trên một thẻ, thấy rõ Đọc câu chuyện và Quyên góp, dưới dải số liệu gọn hơn.",
+        "Mục Duyệt ở trang Chiến dịch cũng có Đang thịnh hành, Mới và Gần mục tiêu nhất, mỗi mục với tất cả chiến dịch của nó.",
+      ],
+    },
+  },
+  {
+    id: 113,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home now has a Back button beside the Salapi logo that takes you to Salapi's home page, and a sun and moon button beside the bell that switches between Light and Dark in one click. You › Appearance shows the same choice."],
+      tl: ["Sa computer, may Back button na ngayon ang Home sa tabi ng logo ng Salapi na magdadala sa iyo sa home page ng Salapi, at may araw at buwan na button sa tabi ng kampanilya na nagpapalit ng Light at Dark sa isang click. Pareho ang piling ipinapakita ng Ikaw › Itsura."],
+      id: ["Di komputer, Beranda kini punya tombol Kembali di samping logo Salapi yang membawamu ke halaman utama Salapi, dan tombol matahari dan bulan di samping lonceng untuk berganti Terang dan Gelap dengan sekali klik. Kamu › Tampilan menunjukkan pilihan yang sama."],
+      vi: ["Trên máy tính, Trang chủ giờ có nút Quay lại cạnh logo Salapi để về trang chủ Salapi, và nút mặt trời và mặt trăng cạnh chuông để chuyển giữa Sáng và Tối chỉ với một cú nhấp. Bạn › Giao diện hiển thị cùng lựa chọn đó."],
+    },
+  },
+  {
+    id: 112,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, a contribution that Check Activity confirmed now closes with Done. On a computer, that notice sits above the pool card, so Latest gifts gets shorter and scrolls instead of being covered."],
+      tl: ["Sa Disaster Vault, nagsasara na sa Done ang ambag na kinumpirma ng Check Activity. Sa computer, nasa itaas ng pool card ang abisong iyon, kaya umiikli at naso-scroll ang Pinakabagong regalo sa halip na matakpan."],
+      id: ["Di Disaster Vault, kontribusi yang dikonfirmasi Check Activity kini bisa ditutup dengan Done. Di komputer, pemberitahuan itu ada di atas kartu pool, jadi Hadiah terbaru memendek dan bisa digulir, bukan tertutup."],
+      vi: ["Ở Disaster Vault, khoản đóng góp mà Check Activity đã xác nhận giờ đóng lại bằng Done. Trên máy tính, thông báo đó nằm trên thẻ quỹ, nên Quà mới nhất ngắn lại và cuộn được thay vì bị che."],
     },
   },
   {

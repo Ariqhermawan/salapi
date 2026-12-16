@@ -1,6 +1,8 @@
+/// <reference types="react/canary" />
 "use client";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, ViewTransition, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useWebView } from "@/components/WebView";
 import { routeEnter } from "@/lib/ui/app-tabs";
 
 type Motion = { last: string; key: string; enter?: "forward" | "back" | "fade" };
@@ -89,6 +91,16 @@ export default function RouteMotion({ children }: { children: ReactNode }) {
     join.observe(root, { childList: true, subtree: true });
     setTimeout(() => join.disconnect(), RISE_MS);
   });
+  // The web version (owner, 17 Dec 2026: "jeda yg terlihat seperti website murahan"): the screen that leaves fades out
+  // while the next one fades in over it, as one view transition of the browser (React's <ViewTransition>, which Next
+  // starts for each navigation), instead of the old screen vanishing and the new one fading in from nothing. The cookie
+  // decides, as on the server, so the tree has one shape from the first render; the phone app never mounts it (React
+  // starts a view transition for every mounted boundary, even one set to "none"). Off a computer, and with reduced
+  // motion, CSS turns it off (app/globals.css).
+  const web = useWebView();
   // eslint-disable-next-line react-hooks/refs
-  return <div key={motion.current.key} ref={screen} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;
+  const route = <div key={motion.current.key} ref={screen} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;
+  if (!web) return route;
+  // eslint-disable-next-line react-hooks/refs
+  return <ViewTransition key={motion.current.key} enter={`sl-page-${motion.current.enter ?? "fade"}`} exit="sl-page-out" default="none">{route}</ViewTransition>;
 }
