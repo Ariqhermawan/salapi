@@ -22,7 +22,8 @@ export async function GET(request: Request) {
     return Response.json({ ok: false, error: "Choose which Disaster Vault to use, then try again." }, { status: 400, headers });
   try {
     const result = await readVaultMonthsFeed(vault[0]);
-    return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge : headers });
+    // A partial answer (a side unread, figures may be low) is never kept at the edge for the next visitor.
+    return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok && !result.partial ? edge : headers });
   } catch {
     return Response.json({ ok: false, error: "Monthly totals are unavailable. Contract state remains authoritative." }, { status: 503, headers });
   }
