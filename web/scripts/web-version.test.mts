@@ -101,7 +101,11 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && tab && <section className=\{styles\.highlights\}/);
+  // One card, its kinds as tabs (owner, 17 Dec 2026), and the same kinds in Browse with what each tab walks.
+  assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
+  assert.match(page, /role="tab" id=\{`web-causes-tab-\$\{kind\}`\} aria-selected=\{kind === tab\.kind\}/);
+  assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
