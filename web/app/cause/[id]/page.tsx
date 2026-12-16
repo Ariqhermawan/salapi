@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
@@ -17,7 +18,9 @@ import { causeDeployment, causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2DonationsClosed } from "@/lib/server/legacyCauseV2";
 import { usdcForUser, usdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { currentUserId } from "@/lib/server/userWallet";
-import { causeV2RouteId } from "@/lib/cause-deployment";
+import { causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { seedCauseText } from "@/lib/i18n/cause-seed-content";
+import { LOCALE_COOKIE } from "@/lib/i18n/config";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
@@ -35,12 +38,25 @@ const readCauseV2 = cache(async (routeId: string) => {
     : { ok: false as const, error: "Cause v2 is not available." };
 });
 
-/** The tab and share preview name the cause (`Title · Salapi`). */
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+/**
+ * The tab and share preview name the cause as its page does (`Title · Salapi`): a seeded or illustrated cause in the
+ * viewer's language (lib/i18n/cause-seed-content.ts, the overlay CauseV2DetailScreen draws), any other as on chain.
+ * openGraph and twitter replace the layout's whole objects, so their site fields are restated and the share images
+ * (app/opengraph-image.png, app/twitter-image.png) are carried over from the parent.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }, parent?: ResolvingMetadata): Promise<Metadata> {
   const { id } = await params;
-  if (!causeV2RouteId(id)) return {};
-  const result = await readCauseV2(id).catch(() => null);
-  return result?.ok ? { title: `${result.campaign.title} · Salapi` } : {};
+  const route = causeV2RouteId(id);
+  if (!route) return {};
+  const result = await readCauseV2(route.routeId).catch(() => null);
+  if (!result?.ok) return {};
+  const locale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const text = seedCauseText({ routeId: causeV2LinkId(route.routeId) }, result.campaign.title, locale);
+  const title = `${text?.title ?? result.campaign.title} · Salapi`;
+  const description = (text?.summary ?? result.campaign.summary) || undefined;
+  const shared = await parent;
+  return { title, description, openGraph: { type: "website", siteName: "Salapi", title, description, images: shared?.openGraph?.images },
+    twitter: { card: "summary_large_image", title, description, images: shared?.twitter?.images } };
 }
 
 /** The server's clock in ledger seconds, so the first client frame of a countdown matches the markup. */

@@ -30,11 +30,12 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
   return null;
 }
 
-/** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. */
-export function quickDonateCauseId(href: string, here: string): string | null {
+/** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`
+ *  (a link marked data-quick-donate: the cause page's own Donate) its Donate route (`/donate/v3-11`) counts too. */
+export function quickDonateCauseId(href: string, here: string, donate = false): string | null {
   let url: URL;
   try { url = new URL(href, here); } catch { return null; }
   const at = new URL(here);
   if (url.origin !== at.origin || url.pathname === at.pathname) return null;
-  return /^\/cause\/(v[23]-[^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
+  return (donate ? /^\/(?:cause|donate)\/(v[23]-[^/]+)\/?$/ : /^\/cause\/(v[23]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
 }

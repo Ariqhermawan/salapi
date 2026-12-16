@@ -66,6 +66,12 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   for (const href of ["/cause/v3-11/donate", "/cause-v1/7", "/cause/abc", "https://evil.example/cause/v3-11", "/donate/v3-11", "/organizer/lara", "javascript:alert(1)"])
     assert.equal(quickDonateCauseId(href, here), null, href);
   assert.equal(quickDonateCauseId("/cause/v3-11", "https://salapi.app/cause/v3-11"), null);
+  // A cause page's own Donate (data-quick-donate) opens Quick donate too, as from Causes and Home; other Donate links do not.
+  assert.equal(quickDonateCauseId("/donate/v3-6", "https://salapi.app/cause/v3-6", true), "v3-6");
+  assert.equal(quickDonateCauseId("/donate/v3-6/review?amount=5", "https://salapi.app/cause/v3-6", true), null);
+  assert.equal(quickDonateCauseId("/donate/v3-6", "https://salapi.app/cause/v3-6"), null);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /href=\{`\/donate\/\$\{savedId\}`\} data-testid="cause-v2-donate" data-quick-donate="">/);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /quickDonateCauseId\(link\.href, window\.location\.href, link\.hasAttribute\("data-quick-donate"\)\)/);
   const links = read("../components/web/WebCauseLinks.tsx");
   assert.match(links, /document\.addEventListener\("click", onClick, true\)/);
   assert.match(links, /event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey/);
@@ -358,7 +364,14 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(screen, /<ShowcaseHero showcase=\{showcase\} copy=\{vaultCopy\} onOpen=\{web \? setPhoto : undefined\}/);
   assert.match(screen, /\{showcase \? !web && <ShowcasePhotos /);
   const hero = read("../components/vault/DisasterShowcase.tsx");
-  assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{\(\) => onOpen\?\.\(at - 1\)\}>/);
+  assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{event => \{/);
+  // Owner, 16 Dec 2026 ("swipe swipe sama kaya tampilan app"): a drag or swipe steps the banner, and a swipe that ends
+  // on the photo does not open the gallery.
+  assert.match(hero, /onPointerDown=\{onOpen \? onPress : undefined\} onPointerMove=\{onOpen \? onMove : undefined\} onPointerUp=\{onOpen \? onRelease : undefined\}/);
+  assert.match(hero, /if \(Math\.abs\(dx\) > SWIPE_PX && Math\.abs\(dx\) > Math\.abs\(event\.clientY - from\.y\)\) \{ swiped\.current = true; step\(dx < 0 \? 1 : -1\); \}/);
+  assert.match(hero, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
+  assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
+  assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
 });
 

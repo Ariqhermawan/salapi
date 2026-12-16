@@ -726,7 +726,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
       {donationOpen && (paused
         ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-        : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate">
+        // The web version opens Quick donate over the page from here (components/web/WebCauseLinks); a phone opens the route.
+        : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate" data-quick-donate="">
           {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
       {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
         {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
