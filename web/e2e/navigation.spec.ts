@@ -49,7 +49,8 @@ test("Browser Back from the Donate tab restores the category and query on the ac
 
 test("Home shows published Cause v2 campaigns and links to their detail page", async ({ page }) => {
   await mockHomeCauses(page, []);
-  await page.route("**/api/public/cause-campaign-v2/catalog?offset=0&scope=browse", route => route.fulfill({ json: {
+  // `*`: the fixture is older than the warm windows, so Home reads it once more with `&fresh=` (lib/catalog-fresh.ts).
+  await page.route("**/api/public/cause-campaign-v2/catalog?offset=0&scope=browse*", route => route.fulfill({ json: {
     ok: true, page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
       now: String(HOME_CATALOG_NOW), nextOffset: null,
       causes: [homeCause("12", "V2 community kitchen", { createdAt: String(HOME_CATALOG_NOW - 10),

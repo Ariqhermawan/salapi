@@ -10,7 +10,7 @@ import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } f
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
-import { catalogFreshQuery, noteLiveGift } from "@/lib/catalog-fresh";
+import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
@@ -466,13 +466,19 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     setCatalog(result);
     setError(null);
     if (!initialSavedOnly) keptBrowse = { at: Date.now(), catalog: result, usdcMain };
+    return result.now;
   }, [initialSavedOnly, dollarsOnly, waitSavedIds]);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
     const timer = window.setTimeout(() => {
-      void refresh(signal).catch(cause => {
+      // A stale warm copy is drawn at once, then read once more past the warm copies; its totals roll (lib/catalog-fresh.ts).
+      void refresh(signal).then(now => {
+        if (!now || !catalogStale(now) || signal.aborted) return;
+        readPastWarmCopies();
+        void refresh(signal).catch(() => {}); // A failed re-read keeps the copy drawn.
+      }).catch(cause => {
         if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "The Causes catalog is unavailable. Refresh and try again.");
       });

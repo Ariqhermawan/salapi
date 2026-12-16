@@ -317,7 +317,8 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.equal(page.match(/keepLiveMark\(/g)?.length, 3, "no other place keeps the mark");
   assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
-  assert.match(page, /setTimeout\(\(\) => \{ void loadWallet\(\); void loadCatalog\(\); void loadVault\(\); \}, 0\)/);
+  // The three reads start together; a stale first catalog read is read once more past the warm copies (lib/catalog-fresh.ts).
+  assert.match(page, /setTimeout\(\(\) => \{\n\s*void loadWallet\(\); void loadVault\(\);\n\s*void loadCatalog\(\)\.then\(now => \{ if \(now && catalogStale\(now\)\) \{ readPastWarmCopies\(\); void loadCatalog\(\); \} \}\);\n\s*\}, 0\)/);
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} hold=\{catalog\.status === "loading" \|\| !!liveData\?\.liveHold\} \/>/);
 });
 
