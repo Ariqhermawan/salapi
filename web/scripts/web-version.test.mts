@@ -427,7 +427,12 @@ test("web Activity: kind filters, the other side a History gathers, and the mont
 test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week rows with USDC, photo and rating", () => {
   const home = read("../components/web/WebHome.tsx");
   assert.match(home, /const HERO_TABS: HomePickKind\[\] = \["trending", "almost", "new"\];/);
-  assert.match(home, /tabs: HERO_TABS\.filter\(kind => ranked\[kind\]\.length > 0\)\.map\(kind => \(\{ kind, causes: ranked\[kind\] \}\)\)/);
+  // The arrows flank the dots at the foot (never over the tabs or the buttons in any language); a long tab counts instead.
+  assert.match(home, /\{count > MAX_DOTS \? <span className=\{styles\.heroCount\}>\{entryCopy\(locale, "\{n\} of \{count\}", \{ n: at \+ 1, count \}\)\}<\/span>/);
+  assert.match(read("../components/web/WebHome.module.css"), /\.heroNav \{ position:absolute; bottom:6px; left:50%;/);
+  // Almost there in the hero holds every open cause, closest to its goal first (owner, 16 Dec 2026).
+  assert.match(home, /const hero = \{ \.\.\.ranked, almost: homeCausesClosestFirst\(causes\) \};/);
+  assert.match(home, /tabs: HERO_TABS\.filter\(kind => hero\[kind\]\.length > 0\)\.map\(kind => \(\{ kind, causes: hero\[kind\] \}\)\)/);
   assert.match(home, /const ranked = homeCausePickLists\(causes, now\);/);
   assert.match(home, /\{homeCopy\(locale, PICK_LABEL\[kind\]\)\}/);
   assert.match(home, /<HeroCarousel key=\{tab\?\.kind \?\? "lead"\}/);

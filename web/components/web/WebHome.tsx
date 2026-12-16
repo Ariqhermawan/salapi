@@ -12,7 +12,7 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
-import { homeCausePickLists, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
+import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { validateMarketPrices } from "@/lib/market-prices";
@@ -31,7 +31,8 @@ import styles from "./WebHome.module.css";
 /** How many causes "This week on Salapi" lists under the lead (canvas board C-Home: two columns of three). */
 const WEEK_ROWS = 6;
 /** The hero's tabs (owner, 16 Dec 2026: "trending, almost there sama new"), each holding every cause the phone Home's
- *  own rule gives that tag (lib/home-campaigns.ts rankHomeCauses, Trending as #421 set it), best first. */
+ *  own rule gives that tag (lib/home-campaigns.ts rankHomeCauses, Trending as #421 set it), best first. Almost there is
+ *  the exception: every open cause, closest to its goal first, so the tab always shows (owner, 16 Dec 2026). */
 const HERO_TABS: HomePickKind[] = ["trending", "almost", "new"];
 const TAB_ICON = { trending: RiFireFill, almost: RiFlag2Fill, new: RiSparkling2Fill };
 /** How far a mouse moves before a press on the hero is a drag rather than a click. */
@@ -40,16 +41,20 @@ const DRAG_PX = 6;
 const SWIPE_SHARE = 0.15;
 /** The longest a drag's glide may take before the hero sets the cause in place. */
 const SETTLE_MS = 900;
+/** Past this many causes the hero counts ("3 of 20") instead of a dot each, so the row fits a 1024 px hero; Almost
+ *  there holds every open cause. */
+const MAX_DOTS = 12;
 
 /** The lead cause, then the week's list: Trending first, then the rest of the open causes in Home's own order. The
- *  hero's tabs: each tag that holds a cause, with all of its causes. */
+ *  hero's tabs: each tag that holds a cause, with all of its causes; Almost there holds every open cause. */
 export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; trending: ReadonlySet<string>;
   tabs: { kind: HomePickKind; causes: HomeCause[] }[] } {
   const ranked = homeCausePickLists(causes, now);
   const order = [...ranked.trending, ...ranked.almost, ...ranked.new, ...causes];
   const unique = order.filter((cause, index) => order.findIndex(other => other.id === cause.id) === index);
+  const hero = { ...ranked, almost: homeCausesClosestFirst(causes) };
   return { lead: unique[0] ?? null, week: unique.slice(1, 1 + WEEK_ROWS), trending: new Set(ranked.trending.map(cause => cause.id)),
-    tabs: HERO_TABS.filter(kind => ranked[kind].length > 0).map(kind => ({ kind, causes: ranked[kind] })) };
+    tabs: HERO_TABS.filter(kind => hero[kind].length > 0).map(kind => ({ kind, causes: hero[kind] })) };
 }
 
 /** The first running disaster that has news (lib/disaster-showcase.ts), for the card under the Vault (board C-Home):
@@ -323,15 +328,14 @@ function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: Hom
       {causes.map((cause, slide) => <div key={cause.id} className={styles.heroSlide} role="group" aria-roledescription="slide" aria-label={cause.title}
         inert={slide !== at} data-hero-slide>{children(cause, Math.abs(slide - at) <= 1, slide === 0)}</div>)}
     </div>
-    {count > 1 ? <>
-      <div className={styles.heroNav}>
-        <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
-        <button type="button" aria-label={webCopy(locale, "Next cause")} disabled={at === count - 1} onClick={() => go(at + 1)}><RiArrowRightSLine size={22} aria-hidden="true" /></button>
-      </div>
-      <div className={styles.heroDots}>
-        {causes.map((cause, slide) => <button key={cause.id} type="button" aria-label={entryCopy(locale, "{n} of {count}", { n: slide + 1, count })}
-          aria-current={slide === at || undefined} onClick={() => go(slide)} />)}
-      </div>
-    </> : null}
+    {count > 1 ? <div className={styles.heroNav}>
+      <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
+      {count > MAX_DOTS ? <span className={styles.heroCount}>{entryCopy(locale, "{n} of {count}", { n: at + 1, count })}</span>
+        : <div className={styles.heroDots}>
+          {causes.map((cause, slide) => <button key={cause.id} type="button" aria-label={entryCopy(locale, "{n} of {count}", { n: slide + 1, count })}
+            aria-current={slide === at || undefined} onClick={() => go(slide)} />)}
+        </div>}
+      <button type="button" aria-label={webCopy(locale, "Next cause")} disabled={at === count - 1} onClick={() => go(at + 1)}><RiArrowRightSLine size={22} aria-hidden="true" /></button>
+    </div> : null}
   </div>;
 }
