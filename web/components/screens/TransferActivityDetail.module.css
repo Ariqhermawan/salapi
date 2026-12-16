@@ -129,7 +129,7 @@ a.row:active { opacity: .7; }
    on its own if it must, its title centres between the round buttons (Done closes it, so it has no back), and its
    pinned bar sits at its foot. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-receipt-panel] { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px 14px; overflow-y: auto; zoom: 1; border: 1px solid var(--sl-line); border-radius: 28px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); scrollbar-width: thin; animation: panelIn 320ms cubic-bezier(.32, .72, 0, 1) both; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel] { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px 14px; overflow-y: auto; zoom: 1; border: 1px solid var(--sl-line); border-radius: 28px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); animation: panelIn 320ms cubic-bezier(.32, .72, 0, 1) both; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header { position: static; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; min-height: 40px; margin: 0 0 8px; padding: 0; background: none; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header > .back:not(.help) { visibility: hidden; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header h1 { grid-column: 2; font-size: 17px; font-weight: 600; line-height: 22px; text-align: center; }

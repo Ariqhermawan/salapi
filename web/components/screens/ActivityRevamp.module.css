@@ -938,7 +938,7 @@
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 280px; margin: 0 0 12px; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
-  :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px; padding: 4px 6px 112px; overflow-y: auto; scrollbar-width: thin; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px; padding: 4px 6px 112px; overflow-y: auto; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { max-width: 640px; overflow-y: auto; }
   :global(html[data-view="web"]) .screen[data-web-activity] .activityFilters { flex: none; margin: 0 0 8px; padding: 0; overflow: visible; }
   :global(html[data-view="web"]) .screen[data-web-activity] .activityCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; }
