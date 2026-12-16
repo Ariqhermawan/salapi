@@ -118,7 +118,7 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\} \$\{styles\.webTip\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="" \{\.\.\.webAttrs\(web\)\}>/);
   for (const phrase of ['cc("You pay")', 'c("From")', 'cc("Salapi balance")', 'c("To")', "photoUrl={organizerPhoto}", "donate.causeReceives", 'cc("Arrives instantly.")',
     'routedSplit ? "98%" : "100%"', 'c("Disaster Vault")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
-    '<CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
+    '<CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
     assert.ok(screen.includes(phrase), phrase);
   // The vault's i opens Donate's Disaster Vault sheet with this tip's part, without the cause escrow's line.
   assert.match(screen, /vaultLabel=\{c\("From this tip"\)\} escrow=\{false\} \/>/);

@@ -368,7 +368,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const amountStroops = usdPerXlm && cents !== null && cents > 0 ? marketUsdToStroops(amount, usdPerXlm) : null;
   const oneDollarStroops = usdPerXlm ? marketUsdToStroops("1", usdPerXlm) : null;
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
-  const spendable = spending.status === "ready" && spending.value ? spending.value.balance : null;
+  // While a money write is read again (`checking`, lib/ui/useOwnedAccountRead.ts) the figures show the balance from before
+  // it, dimmed, so they stay and then roll; Review contribution and Contribute stay off until it is confirmed.
+  const checking = spending.status === "loading" && !!spending.checking;
+  const spendingShown = spending.status === "ready" ? spending.value : spending.checking;
+  const spendable = spendingShown ? spendingShown.balance : null;
   const available = spendable ? BigInt(spendable.availableStroops) : null;
   const balanceUsd = available !== null ? formatMarketValue(available.toString(), prices, "en") : null;
   const short = available !== null && oneDollarStroops !== null && available < oneDollarStroops;
@@ -391,11 +395,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // The USDC vault (PR-10): the dollars typed are exact USDC units, with no quote and no XLM estimate. The amount draws
   // on the USDC line and the network fee on XLM, each checked on its own (usdcSpendCheck); the fee never lowers the
   // USDC limit, and a missing or frozen line is named before anything is sent.
-  const usdcLine = usdc && spending.status === "ready" && spending.value ? spendingUsdc(spending.value) : null;
+  const usdcLine = usdc && spendingShown ? spendingUsdc(spendingShown) : null;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const amountUnits = usdc && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
   // Salapi pays the network fee (FEE-SPONSORSHIP.md): the contributor's XLM is not checked for it, and the fee row says so.
-  const feeSponsored = usdc && spending.status === "ready" && spending.value?.networkFeeSponsored === true;
+  const feeSponsored = usdc && spendingShown?.networkFeeSponsored === true;
   const usdcFee = feeSponsored ? 0n : serverUsdcShortfall?.feeStroops ? BigInt(serverUsdcShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
   const usdcCheck = (() => {
     if (amountUnits === null || !usdcLine || !spendable) return null;
@@ -411,7 +415,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     { balanceLine: limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit) }) : null;
   // A quick amount above the USDC available is off; the XLM fee is its own line, so it never takes a preset away.
   const presetOff = (value: string) => usdc ? usdcAvailable !== null && BigInt(value) * USDC_UNITS_PER_DOLLAR > usdcAvailable : presetOffXlm(value);
-  const canContribute = contributeOffered && (usdc
+  const canContribute = contributeOffered && !checking && (usdc
     ? !pending && pool?.ok === true && cents !== null && cents >= 100 && usdcAmountError === null && amountUnits !== null && !!usdcLine && !!spendable
     : canContributeXlm);
 
@@ -537,7 +541,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <section className={donate.breakdown}><div className={donate.row}>
           <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
           <span className={donate.rowMain}><strong>{copy("Salapi balance")}</strong>
-            {balanceText ? <small><MoneyLine line={copy("{balance} available").replace("{balance}", MONEY_SLOT)} value={balanceText} /></small> : null}</span>
+            {balanceText ? <small><MoneyLine line={copy("{balance} available").replace("{balance}", MONEY_SLOT)} value={balanceText} checking={checking} /></small> : null}</span>
         </div></section>
         <h2 className={donate.groupLabel}>{copy("To")}</h2>
         <section className={`${donate.breakdown} ${donate.causeReceives}`}><div className={donate.row}>
@@ -558,9 +562,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     );
   }
   if (phase === "amount") {
-    const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
-      : usdc ? (usdcLine ? <MoneyFlow value={formatUsdcAvailable(usdcLine.availableUnits)} /> : copy("Unavailable"))
-        : balanceUsd ? <MoneyFlow value={`≈ ${balanceUsd}`} /> : available !== null ? <MoneyFlow value={`${formatXlmDisplay(available.toString())} XLM`} /> : copy("Unavailable");
+    const balanceValue = spending.status === "loading" && !checking ? <span role="status">{copy("Checking…")}</span>
+      : usdc ? (usdcLine ? <MoneyFlow value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : copy("Unavailable"))
+        : balanceUsd ? <MoneyFlow value={`≈ ${balanceUsd}`} checking={checking} /> : available !== null ? <MoneyFlow value={`${formatXlmDisplay(available.toString())} XLM`} checking={checking} /> : copy("Unavailable");
     // One set of figures per vault: the USDC vault's line, or the XLM spendable rule as before.
     const isShort = usdc ? usdcShort : short;
     const empty = usdc ? usdcAvailable === 0n : available === 0n;

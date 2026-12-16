@@ -36,6 +36,6 @@ export function spendingUsdc(response: SpendingResponse | null | undefined): Usd
 export function useSpendingBalance(path: string | null = "/api/account/spending", harness: AvailableBalance | null = null,
   initial: Promise<unknown> | null = null) {
   const live = useOwnedAccountRead(harness ? null : path, validSpendingResponse, initial);
-  if (harness && path) return { status: "ready" as const, value: { ok: true as const, ownerId: "e2e-harness", balance: harness }, refresh: live.refresh };
+  if (harness && path) return { status: "ready" as const, value: { ok: true as const, ownerId: "e2e-harness", balance: harness } as SpendingResponse, checking: null, refresh: live.refresh };
   return live;
 }

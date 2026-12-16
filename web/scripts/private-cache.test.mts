@@ -416,14 +416,15 @@ test("the Vault keeps the pool it read after its own Contribute, never one read 
 
 /** useOwnedAccountRead with React, Supabase Auth and fetch replaced, sharing one tab's cache module. */
 function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
-  const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void }[] = [];
+  const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void; fail: () => void }[] = [];
   let auth: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   let state: unknown; let effect: (() => () => void) | undefined; const refs: { current: unknown }[] = []; let refAt = 0;
-  const exports = {} as { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown } };
+  const exports = {} as { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown; checking: unknown } };
   runInNewContext(compile("../lib/ui/useOwnedAccountRead.ts"), {
     exports, queueMicrotask, AbortController, AbortSignal, window: browser.window,
     fetch: (path: string, options: { headers: Record<string, string> }) => new Promise(resolve => {
-      fetches.push({ path, headers: options.headers, reply: value => resolve({ ok: true, json: async () => value }) });
+      fetches.push({ path, headers: options.headers, reply: value => resolve({ ok: true, json: async () => value }),
+        fail: () => resolve({ ok: false, json: async () => null }) });
     }),
     require(name: string) {
       if (name === "react") return {
@@ -473,18 +474,104 @@ test("a return visit renders the kept balance at once, then the background read 
   again.cleanup();
 });
 
-test("after a money write the mounted balance is dropped and read again fresh, never shown from before the write", async () => {
+// Owner decision, 16 Dec 2026 ("Ya, bergulir juga"): after a write from this device the figure stays and then rolls to
+// the new balance, as a payment in does, but only as `checking`: never the confirmed balance, and never acted on.
+test("after a money write the mounted balance is read again fresh: its figure stays only as checking, never as confirmed", async () => {
   const browser = tab(), cache = browser.load();
   const screen = ownedRead(cache, browser);
   screen.emit("INITIAL_SESSION", ownerA); await flush();
   screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "10" }); await flush();
   assert.equal(screen.render().status, "ready");
   cache.invalidateMoneyReads(); await flush();
-  assert.equal(screen.render().status, "loading", "the pre-write balance is not shown as confirmed");
+  const checking = screen.render();
+  assert.equal(checking.status, "loading", "the pre-write balance is not shown as confirmed");
+  assert.equal(checking.value, null, "no screen can take it for the balance it spends from");
+  assert.equal((checking.checking as { balance: string }).balance, "10", "the figure from before the write stays, to roll");
   assert.equal(screen.fetches.length, 2);
   assert.equal(screen.fetches[1].headers["x-salapi-fresh"], "1", "the server's few-second copy is skipped");
   screen.fetches[1].reply({ ok: true, ownerId: ownerA, balance: "7" }); await flush();
-  assert.equal((screen.render().value as { balance: string }).balance, "7");
+  const confirmed = screen.render();
+  assert.equal(confirmed.status, "ready");
+  assert.equal((confirmed.value as { balance: string }).balance, "7");
+  assert.equal(confirmed.checking, null);
+  screen.cleanup();
+});
+
+test("while a balance is checked every money screen draws it dimmed and keeps each money action off", () => {
+  const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  // The figure: the same number-flow element, marked as being checked (dimmed and busy), so it rolls once confirmed.
+  const flow = source("components/ui/MoneyFlow.tsx");
+  assert.match(flow, /const mark = checking \? \{ "data-checking": "", "aria-busy": true \} : \{\};/);
+  assert.match(flow, /animated=\{animated\} \{\.\.\.mark\} \/>/);
+  assert.match(source("components/ui/MoneyFlow.module.css"), /\.money\[data-checking\] \{ opacity: \.5;/);
+  // A headless balance hands the old figure on only to a screen that hears that it is being checked.
+  const balance = source("components/AvailableWalletBalance.tsx");
+  assert.match(balance, /const reported = state\.value \?\? \(onChecking \? state\.checking : null\);/);
+  assert.match(balance, /useEffect\(\(\) => \(\) => onChecking\?\.\(false\), \[onChecking\]\);/);
+  // Donate and Quick donate: Review waits for a confirmed balance; Confirm and its handler wait while it is checked.
+  const donate = source("components/screens/CauseV2DonationScreen.tsx");
+  assert.match(donate, /const checking = !spending\.value && !!spending\.checking;/);
+  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\)\}/);
+  assert.match(donate, /handlePending \|\| checking\} aria-busy/);
+  assert.match(donate, /handlePending \|\| checking\) return;/);
+  assert.equal(count(donate, /checking=\{checking\}/g), 5, "Pay from (3) and the review's From line (2)");
+  // Contribute: one gate for Review contribution and Contribute.
+  const contribute = source("components/screens/TransparencyScreen.tsx");
+  assert.match(contribute, /const canContribute = contributeOffered && !checking && \(usdc/);
+  assert.equal(count(contribute, /disabled=\{!canContribute\}/g), 2);
+  assert.match(contribute, /function contribute\(\) \{\s*if \(!canContribute\) return;/);
+  // Send: Review transfer and Send, buttons and handlers.
+  const send = source("components/screens/SendScreen.tsx");
+  assert.equal(count(send, /onChecking=\{setBalanceChecking\}/g), 2, "USDC and XLM");
+  assert.match(send, /disabled=\{pending \|\| !valid \|\| balanceChecking\}/);
+  assert.match(send, /<Btn kind="primary" disabled=\{pending \|\| balanceChecking\}/);
+  assert.match(send, /if \(!valid \|\| units === null \|\| pending \|\| balanceChecking \|\|/);
+  assert.match(send, /if \(!recipient \|\| submitting\.current \|\| unresolvedRef\.current \|\| balanceChecking\) return;/);
+  // Tip: Review tip and Confirm tip, buttons and handlers.
+  const tip = source("components/screens/TipScreen.tsx");
+  assert.equal(count(tip, /onChecking=\{setBalanceChecking\}/g), 2, "USDC and XLM");
+  assert.match(tip, /disabled=\{pending \|\| !valid \|\| !mineChecked \|\| !ownerChecked \|\| balanceChecking\}/);
+  assert.match(tip, /disabled=\{pending \|\| !mineChecked \|\| balanceChecking\} onClick=\{confirmTip\}/);
+  assert.match(tip, /tipsUnavailable \|\| balanceChecking\) return;/);
+  assert.match(tip, /if \(!reviewed \|\| busy\.current \|\| balanceChecking\) return;/);
+  // Withdraw: Continue and Withdraw, buttons and handlers.
+  const withdraw = source("components/screens/UsdcWithdrawScreen.tsx");
+  assert.match(withdraw, /disabled=\{!recipientOk \|\| !amountOk \|\| !memoOk \|\| !ready \|\| checking\}/);
+  assert.match(withdraw, /disabled=\{busy === "cancel" \|\| checking\} onClick=\{confirm\}/);
+  assert.match(withdraw, /if \(!amountOk \|\| !recipientOk \|\| !memoOk \|\| checking\) return;/);
+  assert.match(withdraw, /if \(!prepared \|\| checking\) return;/);
+});
+
+test("a balance being checked that cannot be read again is not left on screen: it says the balance is unavailable", async () => {
+  const browser = tab(), cache = browser.load();
+  const screen = ownedRead(cache, browser);
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "10" }); await flush();
+  cache.invalidateMoneyReads(); await flush();
+  assert.equal((screen.render().checking as { balance: string }).balance, "10");
+  screen.fetches[1].fail(); await flush();
+  const failed = screen.render();
+  assert.equal(failed.status, "unavailable", "the screen's own error state, never the old figure as if it were right");
+  assert.equal(failed.value, null);
+  assert.equal(failed.checking, null);
+  screen.cleanup();
+});
+
+test("a write in another tab checks this tab's balance the same way, and a check never carries to another account", async () => {
+  const phone = device(), other = phone.tab(), here = phone.tab();
+  const otherCache = other.load(), cache = here.load();
+  const screen = ownedRead(cache, here);
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "10" }); await flush();
+  otherCache.invalidateMoneyReads(); await flush();
+  assert.equal(screen.render().status, "loading");
+  assert.equal((screen.render().checking as { balance: string }).balance, "10");
+  screen.emit("SIGNED_IN", ownerB); await flush();
+  assert.equal(screen.render().checking, null, "another account never sees the first one's figure");
+  screen.fetches.at(-1)!.reply({ ok: true, ownerId: ownerB, balance: "3" }); await flush();
+  assert.equal((screen.render().value as { balance: string }).balance, "3");
+  screen.cleanup();
 });
 
 test("a sign-out event drops the account's kept reads: the next visit waits for its own read", async () => {
@@ -892,7 +979,11 @@ test("every page mounts the live balance, its address read is private and create
   assert.match(route, /return Response\.json\(await readAccountWallet\(\), \{ headers \}\);/);
   const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
   assert.match(withdraw, /keys\.includes\(PRIVATE_KEYS\.spending\)\) void refresh\(true\);/);
-  assert.match(withdraw, /if \(quiet && !result\.ok\) return;/);
+  // Owner, 16 Dec 2026: the figure stays as checking (dimmed, Continue and Withdraw off) and a failed read shows the error
+  // card, never the old balance as if it were right.
+  assert.match(withdraw, /if \(quiet\) setChecking\(true\); else setLoading\(true\);/);
+  assert.doesNotMatch(withdraw, /if \(quiet && !result\.ok\) return;/);
+  assert.match(withdraw, /setWallet\(result\);\s*setLoading\(false\);\s*setChecking\(false\);/);
 });
 
 test("a wallet the live balance could not read is looked up again when the window comes back, and only then", async () => {

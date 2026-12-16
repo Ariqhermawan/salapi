@@ -100,6 +100,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [amount, setAmount] = useState("");
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
   const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
+  // The balance is being read again after a money write (AvailableWalletBalance onChecking): its figure stays, dimmed, and
+  // Review tip and Confirm tip wait for the new one (owner, 16 Dec 2026).
+  const [balanceChecking, setBalanceChecking] = useState(false);
   const [mine, setMine] = useState<string | null>(null);
   const [mineChecked, setMineChecked] = useState(false);
   const [myPhoto, setMyPhoto] = useState<string | null>(null);
@@ -204,7 +207,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   /** Prepare the tip. `show` re-prepares an open review with the other display choice: the choice is part of the saved
    *  review (and its digest), so the old review is cancelled and a new one replaces it. */
   function reviewTip(show: boolean = named, replacing: Review | null = null) {
-    if (!valid || units === null || (pending && !replacing) || unresolved || !mineChecked || !ownerChecked || tipsUnavailable) return;
+    if (!valid || units === null || (pending && !replacing) || unresolved || !mineChecked || !ownerChecked || tipsUnavailable || balanceChecking) return;
     if (replacing) void cancelUsernameSend(replacing.intentId);
     const checked = validateMarketPrices(prices);
     if (!usdcMode && checked.status !== "fresh") { void refresh(true); return; }
@@ -268,7 +271,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 
   function confirmTip() {
     const reviewed = review;
-    if (!reviewed || busy.current) return;
+    if (!reviewed || busy.current || balanceChecking) return;
     if (reviewed.quote && validateMarketPrices(reviewed.quote).status !== "fresh") {
       closeReview();
       setError(c("The CoinGecko quote expired. Review the tip again."));
@@ -351,8 +354,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   if (review) {
-    const balanceLine = usdcMode ? usableUsdc !== null ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} /> : cc("Stellar Testnet wallet")
-      : usableStroops !== null && usdPerXlm ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : cc("Stellar Testnet wallet");
+    const balanceLine = usdcMode ? usableUsdc !== null ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : cc("Stellar Testnet wallet")
+      : usableStroops !== null && usdPerXlm ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : cc("Stellar Testnet wallet");
     const usdc = review.asset === "USDC" ? formatUsdcExact(review.units).slice(1) : "";
     return <>
       <div className={`${donate.screen} ${donate.review} ${styles.webTip}`} data-testid="tip-review" data-tip-screen="review" data-one-page="" {...webAttrs(web)}>
@@ -406,7 +409,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           : cc("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", { xlm: exactXlm(review.units), fee: exactXlm(review.feeStroops) })}</p>
         {error ? <p role="alert" className={donate.error}>{error}</p> : null}
       </div>
-      <CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
+      <CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
       {/* The tip leaves the vault's part at once, so the sheet leaves out the donation escrow's line. */}
       <DonorFeeInfo open={vaultInfo ? "vault" : null} onClose={() => setVaultInfo(false)} vaultAmount={routedSplit ? formatUsdcExact(routedSplit.vault) : "—"}
         vaultLabel={c("From this tip")} escrow={false} />
@@ -436,14 +439,14 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         </div>
       </Card> : tipsUnavailable ? <Card><p role="status" className={styles.note}>{c("Tips are unavailable right now. Try again later.")}</p></Card>
         : self ? <Card><p role="alert" className={styles.note}>{c("You can't tip yourself.")}</p></Card> : <>
-        {usdcMode ? harnessUsdc === null && harnessBalance === null ? <AvailableWalletBalance headless asset="USDC" onBalance={captureBalance} onUsdc={captureUsdc} /> : null
-          : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} /> : null}
+        {usdcMode ? harnessUsdc === null && harnessBalance === null ? <AvailableWalletBalance headless asset="USDC" onBalance={captureBalance} onUsdc={captureUsdc} onChecking={setBalanceChecking} /> : null
+          : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} onChecking={setBalanceChecking} /> : null}
         {walletEmpty ? <Card><EmptyState art="wallet" small title={c("Your wallet is empty")} line={c("Add money to tip.")} /></Card>
           : <AmountCard id="tip-amount" label={c("Amount · USD")} regionLabel={c("Amount")} text={amount} onChange={editAmount}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
-              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} /> : null
-                : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : null}</span>
+              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
+                : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : null}</span>
               {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
               {!usdcMode && !freshQuote ? <span className={styles.quote} role="status">
                 {priceLoading ? c("Loading the CoinGecko quote…") : c("A fresh CoinGecko quote is unavailable.")}
@@ -459,7 +462,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     </div>
     {!unresolved && !self && !tipsUnavailable ? <CtaBar>
       {walletEmpty ? <WalletButton chevron onClick={() => router.push("/topup")}>{c("Add money")}</WalletButton>
-        : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
+        : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked || balanceChecking} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
     </CtaBar> : null}
   </div>;
 }

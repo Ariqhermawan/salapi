@@ -54,6 +54,9 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   const currency = initialCurrency ?? null;
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
+  // Money moved (a write here or in another tab, or a payment in): the balance reads again behind the form. Until it
+  // answers, the figure from before stays, dimmed, and Continue and Withdraw are off (owner, 16 Dec 2026).
+  const [checking, setChecking] = useState(false);
   const [loadingTrustline, setLoadingTrustline] = useState(false);
   const [recipientInput, setRecipientInput] = useState("");
   const [memo, setMemo] = useState("");
@@ -71,18 +74,22 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   const [shareStatus, setShareStatus] = useState("");
 
   const initialRead = useRef(initialWallet ?? null);
+  const reads = useRef(0);
   const refresh = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
+    const read = ++reads.current;
+    if (quiet) setChecking(true); else setLoading(true);
     // The first read is the one the server started with the page (no Server Action round trip after hydration); a
     // missing answer, and every later refresh, reads through the Server Action as before.
     const early = initialRead.current; initialRead.current = null;
     // A promise a Server Component passes as a prop arrives as React's own thenable, whose then() returns nothing: Promise.resolve adopts it into a real Promise before it is chained.
     const result = (early ? await Promise.resolve(early).catch(() => null) : null)
       ?? await walletUsdcState().catch(() => ({ ok: false as const, code: "unavailable" as const, error: "The Testnet USDC balance is unavailable." }));
-    // A quiet read that fails keeps the balance on screen: it is still this account's real one.
-    if (quiet && !result.ok) return;
+    // Only the latest read answers. One that fails shows the error card: the figure from before it is never left as if
+    // it were right.
+    if (read !== reads.current) return;
     setWallet(result);
     setLoading(false);
+    setChecking(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   // Money moved (a payment in, lib/ui/LiveBalance.tsx, or a write in another tab): the balance reads again behind the
@@ -134,7 +141,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   });
 
   const prepare = async () => {
-    if (!amountOk || !recipientOk || !memoOk) return;
+    if (!amountOk || !recipientOk || !memoOk || checking) return;
     setBusy("prepare"); setError("");
     try {
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
@@ -145,7 +152,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     finally { setBusy(null); }
   };
   const confirm = async () => {
-    if (!prepared) return;
+    if (!prepared || checking) return;
     setBusy("confirm"); setError("");
     setSentTo(prepared.recipient);
     setSentMemo(memoValue);
@@ -278,7 +285,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
         <div className={styles.wdAmount}>
           {/* While the balance loads, the line above the card says so once; the card keeps its plain label. */}
           <AmountCard id="usdc-withdraw-amount" regionLabel={amountLabel}
-            label={!loading && usdcReady ? <MoneyLine line={w("Amount · USD · {amount} available", { amount: MONEY_SLOT })} value={dollars(balanceUnits)} /> : amountLabel}
+            label={!loading && usdcReady ? <MoneyLine line={w("Amount · USD · {amount} available", { amount: MONEY_SLOT })} value={dollars(balanceUnits)} checking={checking} /> : amountLabel}
             text={amountText} onChange={setAmountText} presets={presets} presetsLabel={w("Withdrawal amounts")} off={!recipientOk || !usdcReady}
             invalid={tooSmall || overBalance || undefined} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)}
             sub={tooSmall ? <span className={kit.hintError} role="status">{w("Enter $1 or more.")}</span>
@@ -287,7 +294,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
         {!recipientOk ? <p className={styles.status}>{w("Enter the wallet address to set an amount.")}</p> : null}
         {error ? <FieldHint tone="error">{walletMessage(locale, error)}</FieldHint> : null}
         <CtaBar>
-          <WalletButton chevron disabled={!recipientOk || !amountOk || !memoOk || !ready} busy={busy === "prepare"} onClick={prepare}>{w("Continue")}</WalletButton>
+          <WalletButton chevron disabled={!recipientOk || !amountOk || !memoOk || !ready || checking} busy={busy === "prepare"} onClick={prepare}>{w("Continue")}</WalletButton>
         </CtaBar>
       </>}
     </>}
@@ -304,7 +311,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
           <ListRow label={w("Arrives")} value={w("Within minutes")} />
         </Rows>
         <p className={styles.sheetNote}>{w("The Salapi withdrawal fee goes to the fee destination above. This sends a real USDC Testnet payment; a confirmed transfer can’t be reversed.")}</p>
-        <WalletButton busy={busy === "confirm"} disabled={busy === "cancel"} onClick={confirm}>{busy === "confirm" ? w("Withdrawing…") : w("Withdraw")}</WalletButton>
+        <WalletButton busy={busy === "confirm"} disabled={busy === "cancel" || checking} onClick={confirm}>{busy === "confirm" ? w("Withdrawing…") : w("Withdraw")}</WalletButton>
       </> : null}
     </WalletSheet>
   </div>;
