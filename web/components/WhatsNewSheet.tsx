@@ -16,7 +16,7 @@ import styles from "./WhatsNewSheet.module.css";
 const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
 
 /** The release notes as dated lists in the reader's language, as text, never as HTML. The What's new sheet and the
- *  update card (UpdateStrip) both draw them; the card sets `--sl-notes-*` for its own colours and size. */
+ *  update card (UpdateStrip) both draw them; the card sets `--sl-notes-size` and `--sl-notes-line` for its smaller text. */
 export function ReleaseNoteList({ notes }: { notes: readonly ReleaseNote[] }) {
   const { locale } = useT();
   const date = new Intl.DateTimeFormat(INTL[locale] ?? "en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
