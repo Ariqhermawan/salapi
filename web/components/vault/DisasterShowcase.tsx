@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, RiPlayFill, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
@@ -127,11 +127,16 @@ export function DisasterPager({ labels, label, children }: { labels: readonly st
   </>;
 }
 
+/** How far a press moves before it is a drag (captured), and before its release is a swipe rather than a tap. */
+const DRAG_PX = 8;
+const SWIPE_PX = 40;
+
 /**
  * Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. Given
  * `onOpen` (the web version, owner 16 Dec 2026: the photo grid under it pushed the news, organizer and aid groups off
  * the first screen) the banner holds all the media: small thumbs over it pick the clip or a photo, as board C's cause
- * banner does, the arrow keys step, and a click on a photo opens the cause's gallery there.
+ * banner does, the arrow keys step, and a click on a photo opens the cause's gallery there. A drag or swipe steps too
+ * (owner, 16 Dec 2026: "swipe swipe sama kaya tampilan app"), as the phone's cause story does.
  */
 export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
   showcase: DisasterShowcase; copy: Copy; badges: ReactNode; onOpen?: (index: number) => void;
@@ -139,19 +144,47 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
   // 0 is the clip, n is photo n - 1.
   const [at, setAt] = useState(0);
   const total = showcase.photos.length;
+  const step = (by: number) => setAt(current => (current + by + total + 1) % (total + 1));
+  // A press on the banner or its photo (not a thumb or the sound button); once it moves it is captured, so a release
+  // outside the banner still ends it, and the photo does not open.
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const onPress = (event: PointerEvent<HTMLDivElement>) => {
+    const button = (event.target as Element).closest("button");
+    swiped.current = false;
+    press.current = event.button === 0 && (!button || button.classList.contains(styles.heroPhoto)) ? { x: event.clientX, y: event.clientY } : null;
+  };
+  const onMove = (event: PointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    if (from && Math.abs(event.clientX - from.x) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onRelease = (event: PointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    press.current = null;
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; step(dx < 0 ? 1 : -1); }
+  };
   const photo = onOpen && at > 0 ? showcase.photos[at - 1] : null;
   const chips = <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>;
   const photoLabel = (index: number) => copy("Open photo {n} of {total}").replace("{n}", String(index + 1)).replace("{total}", String(total));
   return <div className={styles.hero} data-media={onOpen ? "" : undefined} tabIndex={onOpen ? 0 : undefined}
     aria-roledescription={onOpen ? "carousel" : undefined} aria-label={onOpen ? copy("Photos · {n}").replace("{n}", String(total)) : undefined}
+    onPointerDown={onOpen ? onPress : undefined} onPointerMove={onOpen ? onMove : undefined} onPointerUp={onOpen ? onRelease : undefined}
+    onPointerCancel={onOpen ? () => { press.current = null; } : undefined}
     onKeyDown={onOpen ? event => {
       if (event.target !== event.currentTarget || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
       event.preventDefault();
-      setAt(current => (current + (event.key === "ArrowRight" ? 1 : total)) % (total + 1));
+      step(event.key === "ArrowRight" ? 1 : -1);
     } : undefined}>
-    {photo ? <button type="button" className={styles.heroPhoto} aria-label={photoLabel(at - 1)} onClick={() => onOpen?.(at - 1)}>
+    {photo ? <button type="button" className={styles.heroPhoto} aria-label={photoLabel(at - 1)} onClick={event => {
+      // A swipe that ended on the photo is not a tap; a keyboard press (detail 0) always opens.
+      if (swiped.current) { swiped.current = false; if (event.detail !== 0) return; }
+      onOpen?.(at - 1);
+    }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
-      <img src={photo.src} alt={copy(photo.alt)} />
+      <img src={photo.src} alt={copy(photo.alt)} draggable={false} />
     </button> : <ShowcaseVideo showcase={showcase} copy={copy} />}
     {onOpen ? <div className={styles.heroBar}>{chips}<div className={styles.heroThumbs} role="group" aria-label={copy("Photos · {n}").replace("{n}", String(total))}>
       <button type="button" aria-current={at === 0 || undefined} aria-label={copy("Video")} onClick={() => setAt(0)}>

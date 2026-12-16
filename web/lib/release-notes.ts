@@ -8,6 +8,32 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 91,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, an illustrated disaster's banner now swipes like the app: drag its video and photos sideways, or pick one below.",
+        "On a computer, Donate on a cause's page opens Quick donate, as it does from Causes and Home.",
+        "The browser tab and shared links for an illustrated disaster now show its own title and summary.",
+      ],
+      tl: [
+        "Sa computer, puwede nang i-swipe ang banner ng isang inilarawang sakuna gaya sa app: i-drag pakaliwa o pakanan ang video at mga larawan, o pumili sa ibaba.",
+        "Sa computer, binubuksan ng Mag-donate sa page ng fundraiser ang Mabilis na donasyon, gaya ng mula sa Causes at Home.",
+        "Ipinapakita na ng browser tab at ng mga ibinahaging link ng isang inilarawang sakuna ang sarili nitong pamagat at buod.",
+      ],
+      id: [
+        "Di komputer, banner bencana ilustrasi kini bisa digeser seperti di aplikasi: seret video dan fotonya ke samping, atau pilih di bawahnya.",
+        "Di komputer, Donasi di halaman galang dana membuka Donasi cepat, sama seperti dari Causes dan Home.",
+        "Tab browser dan tautan yang dibagikan untuk bencana ilustrasi kini menampilkan judul dan ringkasannya sendiri.",
+      ],
+      vi: [
+        "Trên máy tính, banner của thiên tai minh họa giờ vuốt được như trong ứng dụng: kéo video và ảnh sang ngang, hoặc chọn bên dưới.",
+        "Trên máy tính, Quyên góp trên trang mục đích mở Quyên góp nhanh, giống như từ Causes và Home.",
+        "Tab trình duyệt và liên kết được chia sẻ của thiên tai minh họa giờ hiện tiêu đề và tóm tắt riêng của nó.",
+      ],
+    },
+  },
+  {
     id: 90,
     date: "2026-12-16",
     items: {

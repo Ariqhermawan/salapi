@@ -72,6 +72,8 @@
 /* The web version's banner with all the media (ShowcaseHero onOpen): the chips, then the thumbs to the right of them up
    to the sound switch; the thumbs scroll sideways when the column is too narrow for all of them. */
 .hero[data-media]:focus-visible { outline: 3px solid var(--sl-focus); outline-offset: 2px; }
+/* The banner swipes sideways (ShowcaseHero onRelease) while the page still scrolls up and down. */
+.hero[data-media] { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .heroBar { position: absolute; z-index: 1; right: 56px; bottom: 11px; left: 16px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
 .heroBar > .heroChips { position: static; flex: none; }
 .heroPhoto { position: absolute; inset: 0; padding: 0; border: 0; background: #000; cursor: zoom-in; }
