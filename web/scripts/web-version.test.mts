@@ -324,6 +324,27 @@ test("Quick donate's photos play as a story, and Read full story closes the popu
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
+// Owner, 16 Dec 2026 (15:10 WIB): a fade read as nothing moving. Each photo slides in like an Instagram story, on its
+// own every 5 s or by hand, on one track; the last photo slides on to the first, and the bars sit inside the corner.
+test("Quick donate's story slides on one track, wraps forward, and its bars are inset and shadowed", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /const track = count > 1 \? \[count - 1, \.\.\.slides\.map\(\(_, index\) => index\), 0\]/);
+  assert.match(quick, /style=\{count > 1 \? \{ transform: `translateX\(\$\{-story\.pos \* 100\}%\)` \} : undefined\}/);
+  assert.match(quick, /const timer = window\.setTimeout\(\(\) => setStory\(storyStep\(count, 1\)\), STORY_MS\);/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.quickTrack \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
+  assert.match(css, /\.quickTrack\[data-snap\] \{ transition:none; \}/);
+  assert.match(css, /\.quickBars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.quickTrack \{ transition:none; \}/);
+  assert.doesNotMatch(css, /\.quickPhoto\[data-on\]|transition:opacity 400ms/);
+
+  // On from the last photo lands on the first photo's copy (still forward), and nothing steps while on a copy until
+  // the track snaps back without a slide.
+  assert.match(quick, /if \(current\.pos === 0 \|\| current\.pos > count\) return current;/);
+  assert.match(quick, /setStory\(current => \(\{ \.\.\.current, pos: current\.pos === 0 \? count : 1, snap: true \}\)\)/);
+  assert.match(quick, /<div className=\{styles\.quickTrack\} data-snap=\{story\.snap \|\| undefined\} aria-hidden="true"/);
+});
+
 test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
   const web = read("../components/web/WebVault.tsx");
   const foot = web.slice(web.indexOf("<div className={styles.foot}>"), web.indexOf("{count > 1 ? <div className={styles.pills}"));
