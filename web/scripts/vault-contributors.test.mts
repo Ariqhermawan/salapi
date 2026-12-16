@@ -107,4 +107,12 @@ test("a partial months answer never lowers a month already shown; a complete one
   const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const nextMonths = read\?\.ok \? steadyVaultMonths\(shown\?\.ok \? shown : null, read\) : null;/);
   assert.match(controls, /if \(nextMonths\) \{ keptMonths\.set\(vaultKey, nextMonths\); setMonths\(nextMonths\); \}/);
+  // Until this tab has one complete answer, a partial one is not the month's total (the 7-day count shows instead).
+  assert.match(controls, /if \(read\?\.ok && !read\.partial\) completeMonths\.add\(vaultKey\);/);
+  assert.match(controls, /const monthRows = !months\?\.ok \|\| \(months\.partial && !completeMonths\.has\(vaultKey\)\) \? \[\] :/);
+  // A first read that fails or comes back partial is read once more after RETRY_MS, never in a loop.
+  assert.match(controls, /const RETRY_MS = 4_000;/);
+  assert.match(controls, /const initialLoad = setTimeout\(\(\) => void refresh\(\)\.then\(whole => \{\n\s+if \(!whole\) retry = setTimeout\(\(\) => void refresh\(\), RETRY_MS\);\n\s+\}\), 0\);/);
+  assert.match(controls, /clearTimeout\(retry\);/);
+  assert.equal(controls.split("RETRY_MS").length, 3);
 });
