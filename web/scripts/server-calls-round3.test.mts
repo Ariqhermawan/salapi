@@ -151,11 +151,14 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
     "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown) { asked.push(key); return answer; } },
     "@/lib/vault-key": { isVaultKey: (value: unknown) => value === "legacy-v4" || value === "usdc-v4" },
   });
-  for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me"])
+  for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me",
+    "?vault=legacy-v4&at=soon", "?vault=legacy-v4&at=12345678901234", "?vault=legacy-v4&at=1&at=2"])
     assert.equal((await route.GET(new Request(`https://salapi.invalid/api/public/disaster-vault/events${query}`))).status, 400, query);
   assert.deepEqual(asked, []);
   const ok = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=legacy-v4"));
   assert.equal(ok.status, 200); assert.deepEqual(asked, ["legacy-v4"]);
+  // The read after a confirmed gift: its own edge entry (`at=<ms>`), the same answer.
+  assert.equal((await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=legacy-v4&at=1765890000000"))).status, 200);
   assert.equal(ok.headers.get("Cache-Control"), "no-store");
   assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
   answer = { ok: false, error: "Recent event feed is unavailable." };
