@@ -538,6 +538,21 @@ test("web popups: the page behind reads again once the gift goes through", () =>
   assert.match(quick, /if \(now === "success" && !gave\.current\) \{ gave\.current = true; refreshMoneyReads\(\); router\.refresh\(\); \}/);
   assert.match(quick, /if \(gave\.current\) \{ refreshMoneyReads\(\); router\.refresh\(\); \}\n {4}closeRef\.current\(\);/);
   const contribute = read("../components/web/WebContribute.tsx");
-  assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{ gave\.current = true; refreshMoneyReads\(\); \}/);
+  assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{\n {10}gave\.current = true;\n {10}refreshMoneyReads\(\);/);
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flowHost\} data-testid="vault-contribute-done">/);
+});
+
+// Orchestrator's signed-in QA, 16 Dec 2026: after a $1 Contribute in the popup the pool behind moved, but Latest gifts and
+// "collected in December" waited for a reload: their GETs answered from an edge copy up to 30 s old.
+test("web Contribute: the Vault behind reads its gifts and month total again, past the edge copy", () => {
+  const popup = read("../components/web/WebContribute.tsx");
+  assert.match(popup, /refreshMoneyReads\(\);\n {10}window\.dispatchEvent\(new Event\(VAULT_GIFT_EVENT\)\);/);
+  const screen = read("../components/screens/TransparencyScreen.tsx");
+  assert.match(screen, /const gift = \(\) => \{ setLiveAt\(new Date\(\)\.toISOString\(\)\); void refresh\(\); \};\n {4}window\.addEventListener\(VAULT_GIFT_EVENT, gift\);/);
+  const controls = read("../components/DisasterControls.tsx");
+  assert.match(controls, /readVaultEvents\(vaultKey, liveQuery\(live\)\)/);
+  assert.match(controls, /readVaultMonths\(vaultKey, liveQuery\(live\)\)/);
+  assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey, live\]\);/);
+  for (const route of ["events", "months"])
+    assert.match(read(`../app/api/public/disaster-vault/${route}/route.ts`), /at\.length > 1 \|\| \(at\.length === 1 && !\/\^\\d\{1,13\}\$\/\.test\(at\[0\]\)\)/);
 });

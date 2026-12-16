@@ -59,8 +59,8 @@ const REPORT =
 const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
 
 /** The vault's public event feed (app/api/public/disaster-vault/events), the same answer the Server Action gave. */
-async function readVaultEvents(vaultKey: VaultKey): Promise<EventFeed> {
-  const response = await fetch(`/api/public/disaster-vault/events?vault=${encodeURIComponent(vaultKey)}`, {
+async function readVaultEvents(vaultKey: VaultKey, at: string): Promise<EventFeed> {
+  const response = await fetch(`/api/public/disaster-vault/events?vault=${encodeURIComponent(vaultKey)}${at}`, {
     method: "GET", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
     headers: { Accept: "application/json" },
   });
@@ -73,14 +73,21 @@ type MonthsFeed = { ok: true; months: VaultMonth[]; partial: boolean; causeFees:
 const keptMonths = new Map<string, MonthsFeed>();
 
 /** "Collected in <month>" per WIB month and the 1% Cause fees on their way (app/api/public/disaster-vault/months). */
-async function readVaultMonths(vaultKey: VaultKey): Promise<MonthsFeed> {
-  const response = await fetch(`/api/public/disaster-vault/months?vault=${encodeURIComponent(vaultKey)}`, {
+async function readVaultMonths(vaultKey: VaultKey, at: string): Promise<MonthsFeed> {
+  const response = await fetch(`/api/public/disaster-vault/months?vault=${encodeURIComponent(vaultKey)}${at}`, {
     method: "GET", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
     headers: { Accept: "application/json" },
   });
   const result: unknown = await response.json();
   if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("Monthly totals are unavailable.");
   return result as MonthsFeed;
+}
+
+/** `&at=<ms>` once a gift was confirmed (`live`, TransparencyScreen's mark), so the feed and the month total skip the
+ *  edge copy (up to 30 s old) that the read just after a gift would otherwise get; "" before any gift. */
+function liveQuery(live: string) {
+  const ms = Date.parse(live);
+  return Number.isFinite(ms) && ms > 0 ? `&at=${ms}` : "";
 }
 
 function shortAddress(address: string | null) {
@@ -158,8 +165,8 @@ export default function DisasterControls({
       // Action instead of queueing behind it.
       const results = await Promise.allSettled([
         tab === "vault" ? disasterV4Proposals(before, vaultKey) : Promise.resolve(null),
-        tab !== "vault" ? readVaultEvents(vaultKey) : Promise.resolve(null),
-        tab === "activity" ? readVaultMonths(vaultKey) : Promise.resolve(null),
+        tab !== "vault" ? readVaultEvents(vaultKey, liveQuery(live)) : Promise.resolve(null),
+        tab === "activity" ? readVaultMonths(vaultKey, liveQuery(live)) : Promise.resolve(null),
       ]);
       // A failed read keeps the months already shown; with none, Activity falls back to its 7-day count.
       const nextMonths = results[2].status === "fulfilled" ? results[2].value : null;
@@ -178,7 +185,7 @@ export default function DisasterControls({
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
     }
-  }, [proposalsGate, before, tab, vaultKey]);
+  }, [proposalsGate, before, tab, vaultKey, live]);
   useEffect(() => {
     const initialLoad = setTimeout(() => void refresh(), 0);
     const interval = setInterval(() => {

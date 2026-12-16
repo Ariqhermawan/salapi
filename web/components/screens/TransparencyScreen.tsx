@@ -29,7 +29,7 @@ import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFig
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
-import { rememberVaultContribution } from "@/lib/vault-confirmed-contributions";
+import { rememberVaultContribution, VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
@@ -359,6 +359,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
+  }, [refresh]);
+  // The same for a gift made in the web version's Contribute popup over this page, without waiting for Realtime.
+  useEffect(() => {
+    const gift = () => { setLiveAt(new Date().toISOString()); void refresh(); };
+    window.addEventListener(VAULT_GIFT_EVENT, gift);
+    return () => window.removeEventListener(VAULT_GIFT_EVENT, gift);
   }, [refresh]);
 
   // Amount step: USD typed by the person, its live XLM estimate, and their balance.

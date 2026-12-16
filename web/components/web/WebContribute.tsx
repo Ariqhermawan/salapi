@@ -6,6 +6,7 @@ import { RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
+import { VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./WebContribute.module.css";
@@ -73,8 +74,13 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
         // Amount, Review and Thank you share the URL; TransparencyScreen marks its Review step.
         const now = Boolean(doc?.querySelector('[data-testid="vault-contribute-review"]'));
         if (now !== reviewRef.current) { reviewRef.current = now; setReview(now); }
-        // Thank you: the balance on the page behind reads again; the Vault's pool and activity follow the gift over Realtime.
-        if (!gave.current && doc?.querySelector('[data-testid="vault-contribute-done"]')) { gave.current = true; refreshMoneyReads(); }
+        // Thank you: the page behind reads its balance, pool, gifts and month total again (owner's QA, 16 Dec 2026: the
+        // pool moved but Latest gifts and "collected in December" waited for a reload).
+        if (!gave.current && doc?.querySelector('[data-testid="vault-contribute-done"]')) {
+          gave.current = true;
+          refreshMoneyReads();
+          window.dispatchEvent(new Event(VAULT_GIFT_EVENT));
+        }
         return;
       }
       window.clearInterval(timer);
