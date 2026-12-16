@@ -19,13 +19,22 @@ export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
   const back = useGoBack("/vault?tab=disasters");
+  return <main className={styles.screen} data-one-page="">
+    <ScreenHeaderBar title={copy("Aid group")} backLabel={copy("Back")} onBack={back} />
+    <AidGroupDetails slug={slug} />
+  </main>;
+}
+
+/** The group's facts, under the page's header here and in the web Vault's side sheet (components/web/WebVault.tsx). */
+export function AidGroupDetails({ slug }: { slug: AidGroupSlug }) {
+  const { locale } = useT();
+  const copy = disasterVaultCopy(locale);
   const group = AID_GROUPS[slug];
   const language = showcaseLocale(locale);
   const shownFor = aidGroupShowcase(slug);
   const disaster = shownFor ? shownFor.showcase.text[language] : null;
   const maps = googleMapsUrl(group.mapsQuery);
-  return <main className={styles.screen} data-one-page="">
-    <ScreenHeaderBar title={copy("Aid group")} backLabel={copy("Back")} onBack={back} />
+  return <>
     <section className={styles.head}>
       <AidGroupLogo slug={slug} size={64} />
       <span>
@@ -62,5 +71,5 @@ export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
       <small>Testnet</small>
     </section>
     <p className={styles.foot}>{copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
-  </main>;
+  </>;
 }
