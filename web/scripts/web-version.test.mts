@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { forwardFrameEscape, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -749,12 +749,25 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
 
   // The selector names the two Confirm buttons as the screens draw them: busy only from the press until it settles.
   assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
-  assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-review"\] \[aria-busy="true"\]/);
+  assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-confirm"\]\[aria-busy="true"\]/);
+  // Owner's QA, 16 Dec 2026 (22:42 WIB): the Vault's Confirm sits in PinnedBar's portal, outside its Review screen, so
+  // the first rule ("[data-testid=vault-contribute-review] [aria-busy]") never matched and a contribution closed mid-send.
+  // Each part names the button itself: no descendant step, so where a screen draws its Confirm never matters.
+  for (const part of FRAME_SENDING.split(",")) assert.doesNotMatch(part.trim(), /\]\s+\[|\S\s+\S/, part);
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
   assert.match(cause, /data-testid="cause-v2-confirm-donation"\n\s+disabled=\{busy [^\n]*aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => void confirm\(\)\}/);
   assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\); setSending\("sending"\);/);
   const vault = read("../components/screens/TransparencyScreen.tsx");
-  assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}/);
+  assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}<PinnedBar>\s*<button [^>]*data-testid="vault-contribute-confirm" disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}>/);
+  assert.match(read("../components/VaultParts.tsx"), /createPortal\(<div className=\{styles\.cta\} data-dock>\{children\}<\/div>, layer\)/, "PinnedBar draws in a portal");
+  assert.match(vault, /const pending = transitionPending \|\| submission\.locked;/);
+  // X, Esc (also from inside the frame) and a click outside go through the same rule in both popups.
+  for (const file of ["../components/web/WebQuickDonate.tsx", "../components/web/WebContribute.tsx"]) {
+    const popup = read(file);
+    assert.match(popup, /const shutIfIdle = \(\) => \{ if \(!locked\(\)\) shut\(\); \};/, file);
+    assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
+    assert.match(popup, /onLoad=\{\(\) => \{ setLoaded\(true\); forwardFrameEscape\(frame\.current, shutIfIdle\); \}\}/, file);
+  }
 });
 
 // Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
@@ -776,4 +789,27 @@ test("the web story bars are firm and alike: 4 px, a 60% white track, a dark hai
   assert.match(vault, new RegExp("\\.bars > span \\{[^}]*" + look.source));
   assert.match(vault, /\.shade \{ position: absolute; inset: 0; background: linear-gradient\(180deg, #00000080 0%/, "the Vault photo's own top scrim");
   for (const css of [story, cause, vault]) assert.match(css, /prefers-reduced-motion: reduce/);
+});
+
+// Owner's QA, 16 Dec 2026: Esc did nothing once focus was inside the frame (after typing an amount): the keydown stays in
+// the frame's document. It is passed up, after any sheet open inside the frame has taken its own Esc.
+test("Esc inside a popup's frame closes the popup, unless a sheet in the frame is open", () => {
+  const frame = (sheetOpen = false) => {
+    let onKey: ((event: { key: string; defaultPrevented: boolean }) => void) | null = null;
+    const doc = { addEventListener: (type: string, fn: typeof onKey) => { assert.equal(type, "keydown"); onKey = fn; },
+      querySelector: (selector: string) => { assert.equal(selector, 'dialog[open], [aria-modal="true"]'); return sheetOpen ? {} : null; } };
+    return { frame: { contentDocument: doc as never }, press: (key: string, defaultPrevented = false) => onKey?.({ key, defaultPrevented }) };
+  };
+  let closes = 0;
+  const idle = frame();
+  forwardFrameEscape(idle.frame, () => { closes += 1; });
+  idle.press("Enter"); assert.equal(closes, 0);
+  idle.press("Escape"); assert.equal(closes, 1);
+  idle.press("Escape", true); assert.equal(closes, 1, "an Esc the frame used itself");
+  const sheet = frame(true);
+  forwardFrameEscape(sheet.frame, () => { closes += 1; });
+  sheet.press("Escape"); assert.equal(closes, 1, "the frame's own sheet takes it");
+  forwardFrameEscape(null, () => { closes += 1; });
+  forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
+  assert.equal(closes, 1);
 });
