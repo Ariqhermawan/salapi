@@ -1,0 +1,15 @@
+/* A cause's photos as a story (WebStory.tsx), in Quick donate's popup and Home's hero alike (owner, 16 Dec 2026): one
+   track slides sideways, the bars sit inside the corner with a shadow so they read on any photo, and fill over 5 s. */
+.frame { cursor:pointer; touch-action:pan-y; user-select:none; }
+.track { position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms cubic-bezier(.25,.8,.25,1); }
+.track[data-snap] { transition:none; }
+.track > span { position:relative; flex:0 0 100%; }
+.photo { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.bars { position:absolute; top:12px; right:12px; left:12px; display:flex; gap:4px; pointer-events:none; filter:drop-shadow(0 1px 3px rgb(0 0 0 / .55)); }
+.bars > span { flex:1; height:3px; overflow:hidden; border-radius:2px; background:rgb(255 255 255 / .35); }
+.bars i { display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left; }
+.bars i.done { transform:none; }
+.bars i.now { animation:storyFill 5s linear forwards; }
+.bars[data-paused] i.now { animation-play-state:paused; }
+@keyframes storyFill { to { transform:scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .track { transition:none; } .bars i.now { animation:none; transform:none; } }

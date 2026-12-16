@@ -2,24 +2,23 @@
    wallet card, actions and LIVE strip (PrototypeHomeScreen.module.css); outside a computer they are hidden
    (globals.css [data-web-only]). Light and Dark read the app's own tokens. */
 .lead { grid-area:lead; position:relative; isolation:isolate; display:flex; min-height:520px; overflow:hidden; border-radius:28px; background:#0e121b; color:#fff; box-shadow:0 24px 48px rgb(14 18 27 / .18); }
-.leadPhoto { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
 .leadShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / 0) 30%, rgb(14 18 27 / .55) 58%, rgb(14 18 27 / .9) 100%); }
 .leadCopy { display:flex; flex-direction:column; justify-content:flex-end; gap:12px; width:100%; padding:84px 32px 52px; }
 /* The hero's tabs and causes (owner, 16 Dec 2026): Trending, Almost there and New over the photo, in the /causes chapter
-   rail's manner (icon and word, 12 px corners, the current one in the primary colour); one cause in view, a trackpad
-   swipes (snap), a mouse drags (data-drag turns snap off until the glide ends), arrows either side of the dots at the foot. */
-.heroTabs { position:absolute; top:20px; left:20px; z-index:2; display:flex; max-width:calc(100% - 40px); overflow-x:auto; scrollbar-width:none; gap:4px; padding:4px; border-radius:16px; background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+   rail's manner (icon and word, 12 px corners, the current one in the primary colour); one cause in view playing its
+   photos as a story (WebStory.tsx: its bars over the tabs, its swipes step photos and then causes), the track slid only
+   by the hero itself, arrows either side of the dots at the foot. */
+.heroTabs { position:absolute; top:24px; left:20px; z-index:2; display:flex; max-width:calc(100% - 40px); overflow-x:auto; scrollbar-width:none; gap:4px; padding:4px; border-radius:16px; background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
 .heroTabs button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:0; border-radius:12px; background:transparent; color:#fff; font:inherit; font-size:15px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color 150ms, color 150ms; }
 .heroTabs button:hover { background:rgb(255 255 255 / .16); }
 .heroTabs button[aria-selected="true"] { background:#fff; color:var(--sl-primary, #3155dc); }
 .heroTabs button:focus-visible, .heroNav button:focus-visible, .heroDots button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .heroCarousel { display:flex; flex:1; min-width:0; outline:none; }
 .heroCarousel:focus-visible::after { content:""; position:absolute; inset:4px; z-index:3; border:2px solid #fff; border-radius:24px; pointer-events:none; }
-.heroTrack { display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none; }
-.heroTrack::-webkit-scrollbar { display:none; }
-.heroTrack[data-many] { cursor:grab; }
-.heroTrack[data-drag] { scroll-snap-type:none; cursor:grabbing; user-select:none; }
-.heroSlide { position:relative; isolation:isolate; display:flex; flex:0 0 100%; scroll-snap-align:start; }
+.heroTrack { display:flex; flex:1; min-width:0; transition:transform 500ms cubic-bezier(.25,.8,.25,1); }
+@media (prefers-reduced-motion: reduce) { .heroTrack { transition:none; } }
+.heroSlide { position:relative; isolation:isolate; display:flex; flex:0 0 100%; overflow:hidden; }
+.heroBars { top:10px; right:20px; left:20px; }
 /* At the foot, under Read story and Donate: the tabs keep the whole top row and the buttons their own in every language
    (vi tabs reached a top-right corner at 1024 px, tl Donate a bottom-right one). */
 .heroNav { position:absolute; bottom:6px; left:50%; z-index:2; display:flex; align-items:center; gap:8px; translate:-50% 0; }
@@ -37,7 +36,14 @@
 .chips span { display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px; border-radius:999px; font-size:13px; font-weight:600; }
 .chipTrend { background:rgb(14 18 27 / .72); color:#ffd57b; }
 .chipCat { background:#35c08b; color:#0e121b; }
-.leadBy { margin:0; color:rgb(255 255 255 / .86); font-size:15px; }
+/* The organizer as the week rows show them, over the photo: photo, @handle, rating, then the place. */
+.leadBy { display:flex; align-items:center; gap:8px; min-width:0; margin:0; color:rgb(255 255 255 / .86); font-size:15px; line-height:24px; white-space:nowrap; }
+.leadBy > * { flex:none; }
+.leadBy .rowHandle { flex:0 1 auto; min-width:0; overflow:hidden; color:#fff; font-weight:600; text-overflow:ellipsis; }
+.leadBy em { display:inline-flex; align-items:center; gap:4px; font-style:normal; }
+.leadBy em svg { color:#f6b51e; }
+.leadPlace { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.leadPlace::before { content:"· "; }
 .leadMoney { display:grid; gap:8px; max-width:640px; font-size:15px; font-weight:500; }
 .bar { position:relative; display:block; height:6px; overflow:hidden; border-radius:999px; background:rgb(255 255 255 / .28); }
 .bar i { position:absolute; inset:0 auto 0 0; border-radius:inherit; background:var(--sl-primary, #3155dc); }
@@ -105,22 +111,9 @@
 @keyframes quick-in { from { opacity:0; transform:translateY(12px) scale(.98); } }
 .quickBox { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:100%; }
 .quickCause { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; background:#0e121b; color:#fff; }
-.quickTrack { position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms cubic-bezier(.25,.8,.25,1); }
-.quickTrack[data-snap] { transition:none; }
-.quickTrack > span { position:relative; flex:0 0 100%; }
-.quickPhoto { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .quickShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 24%, rgb(14 18 27 / 0) 40%, rgb(14 18 27 / .85) 100%); }
-/* The cause's photos as a story, as on the cause page (CauseSource .storyBars): bars on top, the next photo slides in. */
-.quickCause[data-story] { cursor:pointer; touch-action:pan-y; user-select:none; }
+/* The cause's photos as a story (WebStory.tsx, shared with Home's hero): focus ring and room under the bars. */
 .quickCause[data-story]:focus-visible { outline:2px solid var(--sl-primary, #3155dc); outline-offset:-4px; }
-.quickBars { position:absolute; top:12px; right:12px; left:12px; display:flex; gap:4px; pointer-events:none; filter:drop-shadow(0 1px 3px rgb(0 0 0 / .55)); }
-.quickBars > span { flex:1; height:3px; overflow:hidden; border-radius:2px; background:rgb(255 255 255 / .35); }
-.quickBars i { display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left; }
-.quickBars i.quickBarDone { transform:none; }
-.quickBars i.quickBarNow { animation:quickStoryFill 5s linear forwards; }
-.quickBars[data-paused] i.quickBarNow { animation-play-state:paused; }
-@keyframes quickStoryFill { to { transform:scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .quickTrack { transition:none; } .quickBars i.quickBarNow { animation:none; transform:none; } }
 .quickCause[data-story] .quickChips { padding-top:28px; }
 .quickFund { display:flex; align-items:center; gap:10px; }
 .quickFund .bar { flex:1; }

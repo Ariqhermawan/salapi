@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import MediaImg from "@/components/ui/MediaImg";
+import type { MediaWidth } from "@/lib/ui/optimized-media";
+import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "@/lib/ui/web-story";
+import styles from "./WebStory.module.css";
+
+/** A photo's turn, as on the cause page (CauseV2DetailScreen); the bars fill over the same 5 s (WebStory.module.css). */
+const STORY_MS = 5000;
+/** How far a drag (or a trackpad swipe) goes before it counts as a swipe rather than a tap. */
+const SWIPE_PX = 40;
+/** A press held this long only paused the story: letting go does not step. */
+const HOLD_MS = 300;
+/** How long a photo takes to slide in (WebStory.module.css .track). */
+const SLIDE_MS = 450;
+/** A trackpad swipe steps once: its wheel events count as one gesture until they pause this long. */
+const WHEEL_REST_MS = 220;
+
+/** A cause's photos: the cover, then the rest. */
+export function causeStoryPhotos(cause: { coverSrc: string | null; morePhotos?: string[] }): string[] {
+  return [cause.coverSrc, ...(cause.morePhotos ?? [])].filter((src): src is string => Boolean(src));
+}
+
+type StoryOptions = {
+  /** Plays only while true (the hero's cause in view, with no popup over it). */
+  active?: boolean;
+  /** A story in a row of causes: told 1 past the last photo and -1 before the first. Without it the story loops. */
+  onEdge?: (by: 1 | -1) => void;
+  /** A story in a row starts here on each arrival (`visit` changes): the first photo, or the last coming back. */
+  entry?: { visit: number; last: boolean } | null;
+};
+
+/**
+ * A cause's photos as an Instagram-like story, the same in Quick donate's popup and Home's hero (owner, 16 Dec 2026):
+ * a new photo every 5 s sliding in on one track, bars that fill as each plays, a tap on the left third back and
+ * elsewhere on, a drag or a trackpad swipe steps, and a press holds it. Reduced motion keeps it still, by hand only.
+ * One photo plays nothing in the popup. `frame` and `frameClass` go on the element the story fills; its links and buttons stay theirs.
+ */
+export function useWebStory(count: number, { active = true, onEdge, entry = null }: StoryOptions = {}) {
+  const loop = !onEdge;
+  const [story, setStory] = useState<Story>(() => storyStart(count, loop, entry?.last));
+  // Brought into view again: in place at once (off screen, so with no slide), where the visit says.
+  const [visit, setVisit] = useState(entry?.visit ?? 0);
+  if (entry && entry.visit !== visit) {
+    setVisit(entry.visit);
+    setStory({ ...storyStart(count, loop, entry.last), snap: true });
+  }
+  const at = storyAt(story, count, loop);
+  const [held, setHeld] = useState(false);
+  const [still] = useState(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // In a row even one photo moves on, to the next cause; looping, one photo has nowhere to go.
+  const movable = loop ? count > 1 : true;
+  const playing = movable && active && !held && !still;
+  const step = (by: 1 | -1) => {
+    const next = storyMove(story, count, loop, by);
+    if (typeof next === "number") onEdge?.(next);
+    else setStory(next);
+  };
+  const stepRef = useRef(step);
+  useEffect(() => { stepRef.current = step; });
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => stepRef.current(1), STORY_MS);
+    return () => window.clearTimeout(timer);
+  }, [playing, at, visit]);
+  // Off a copy once it has slid in: the same photo, so the snap does not show.
+  const onCopy = storyOnCopy(story, count, loop);
+  useEffect(() => {
+    if (!onCopy) return;
+    const timer = window.setTimeout(() => setStory(current => storySnap(current, count)), still ? 0 : SLIDE_MS + 60);
+    return () => window.clearTimeout(timer);
+  }, [onCopy, still, count]);
+
+  // A trackpad's sideways swipe steps once per gesture, and is the story's, never the browser's Back: a listener of its
+  // own, since React's wheel handler cannot hold the default.
+  const [node, ref] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!node || !movable) return;
+    let sum = 0;
+    let done = false;
+    let rest = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => { sum = 0; done = false; }, WHEEL_REST_MS);
+      if (done) return;
+      sum += event.deltaX;
+      if (Math.abs(sum) < SWIPE_PX) return;
+      done = true;
+      stepRef.current(sum > 0 ? 1 : -1);
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => { node.removeEventListener("wheel", onWheel); window.clearTimeout(rest); };
+  }, [node, movable]);
+
+  const press = useRef<{ x: number; y: number; at: number } | null>(null);
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as Element).closest("a, button")) return;
+    press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    // A release outside the frame still ends the press (and the hold).
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setHeld(true);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    press.current = null;
+    setHeld(false);
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) return step(dx < 0 ? 1 : -1);
+    if (event.timeStamp - from.at > HOLD_MS) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    step(event.clientX - box.left < box.width / 3 ? -1 : 1);
+  };
+  const onPointerCancel = () => { press.current = null; setHeld(false); };
+
+  return { story, at, count, loop, playing, round: visit, step, frameClass: movable ? styles.frame : "",
+    frame: movable ? { ref, onPointerDown, onPointerUp, onPointerCancel } : null };
+}
+
+/** The story's photos on their track, and its bars when there is more than one. */
+export function WebStoryPhotos({ story: { story, at, count, loop, playing, round }, photos, sizes, minWidth, loading, priority, ahead = true, barsClassName }: {
+  story: ReturnType<typeof useWebStory>; photos: readonly string[]; sizes: string; minWidth: MediaWidth;
+  loading?: "eager" | "lazy"; priority?: boolean;
+  /** Mount the next photo before it shows (the story in view); otherwise only the photos shown so far. */
+  ahead?: boolean; barsClassName?: string;
+}) {
+  return <>
+    <div className={styles.track} data-snap={story.snap || undefined} aria-hidden="true"
+      style={count > 1 ? { transform: `translateX(${-story.pos * 100}%)` } : undefined}>
+      {storyTrack(count, loop).map((index, slot) => <span key={slot}>{storyMounted(story, count, loop, index, ahead)
+        ? <MediaImg src={photos[index]} alt="" sizes={sizes} minWidth={minWidth} className={styles.photo} draggable={false}
+          loading={loading} fetchPriority={priority && index === 0 ? "high" : undefined} />
+        : null}</span>)}
+    </div>
+    {/* An arrival starts its bars afresh. */}
+    {count > 1 ? <div key={round} className={barsClassName ? `${styles.bars} ${barsClassName}` : styles.bars} data-paused={!playing || undefined} aria-hidden="true">
+      {photos.map((src, index) => <span key={`${src}-${index}`}><i className={index < at ? styles.done : index === at ? styles.now : undefined} /></span>)}
+    </div> : null}
+  </>;
+}

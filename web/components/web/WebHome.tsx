@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -12,6 +12,7 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
+import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -35,12 +36,6 @@ const WEEK_ROWS = 6;
  *  the exception: every open cause, closest to its goal first, so the tab always shows (owner, 16 Dec 2026). */
 const HERO_TABS: HomePickKind[] = ["trending", "almost", "new"];
 const TAB_ICON = { trending: RiFireFill, almost: RiFlag2Fill, new: RiSparkling2Fill };
-/** How far a mouse moves before a press on the hero is a drag rather than a click. */
-const DRAG_PX = 6;
-/** Past this share of the hero's width a drag moves on to the next cause. */
-const SWIPE_SHARE = 0.15;
-/** The longest a drag's glide may take before the hero sets the cause in place. */
-const SETTLE_MS = 900;
 /** Past this many causes the hero counts ("3 of 20") instead of a dot each, so the row fits a 1024 px hero; Almost
  *  there holds every open cause. */
 const MAX_DOTS = 12;
@@ -105,10 +100,23 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
   const tab = tabs.find(item => item.kind === picked) ?? tabs[0] ?? null;
   // With no cause in any tag, the hero shows the lead alone, as before, with no tabs.
   const heroCauses = tab ? tab.causes : lead ? [lead] : [];
-  // The week's organizers, as Quick donate's organizer card shows them: public photo and profile rating (owner, 16 Dec 2026).
-  const weekWallets = week.map(cause => cause.organizer?.wallet);
-  const photos = usePublicAccountPhotos(weekWallets);
-  const ratings = usePublicOrganizerRatings(weekWallets);
+  // Every organizer on show, in the hero and the week, as Quick donate's organizer card shows them: public photo and
+  // profile rating (owner, 16 Dec 2026). Read once for all the tabs, the first tab's first, so a tab switch reads nothing.
+  const wallets = [...tabs.flatMap(item => item.causes), ...(lead ? [lead] : []), ...week].map(cause => cause.organizer?.wallet);
+  const photos = usePublicAccountPhotos(wallets);
+  const ratings = usePublicOrganizerRatings(wallets);
+  // The rating once it is read, never a guess first.
+  const organizer = (cause: HomeCause, size: number) => {
+    const wallet = cause.organizer?.wallet;
+    const handle = cause.organizer?.handle ?? null;
+    const rating = wallet ? ratings.get(wallet) : undefined;
+    return <>
+      {wallet ? <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={size} alt="" /> : null}
+      {handle ? <span className={styles.rowHandle}>@{handle}</span> : null}
+      {rating === undefined ? null : rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
+        : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
+    </>;
+  };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
@@ -147,9 +155,7 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
         })}
       </div> : null}
       {/* A new tab starts at its first cause. */}
-      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null}>{(cause, near, first) => <>
-        {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="760px" minWidth={828} className={styles.leadPhoto} draggable={false}
-          loading={near ? "eager" : "lazy"} fetchPriority={first && !picked ? "high" : undefined} /> : null}
+      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked}>{cause => <>
         <span className={styles.leadShade} aria-hidden="true" />
         <div className={styles.leadCopy}>
           <p className={styles.chips}>
@@ -157,7 +163,10 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
             <span className={styles.chipCat}>{homeCopy(locale, cause.category)}</span>
           </p>
           <h2>{cause.title}</h2>
-          <p className={styles.leadBy}>{[cause.organizer?.handle ? `@${cause.organizer.handle}` : null, cause.organizer?.place || null].filter(Boolean).join(" · ")}</p>
+          {/* A div: the avatar draws a div, which a p may not hold. */}
+          <div className={styles.leadBy} data-testid="web-hero-organizer">
+            {organizer(cause, 24)}{cause.organizer?.place ? <span className={styles.leadPlace}>{cause.organizer.place}</span> : null}
+          </div>
           <div className={styles.leadMoney}>
             <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: homeCauseProgress(cause) })}><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
             <span>{raisedLine(cause)} · {daysLine(cause)}</span>
@@ -199,22 +208,14 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
       <ol className={styles.weekList}>
         {week.map((cause, index) => {
           const progress = homeCauseProgress(cause);
-          const wallet = cause.organizer?.wallet;
-          const handle = cause.organizer?.handle ?? null;
-          const rating = wallet ? ratings.get(wallet) : undefined;
           const money = weekMoney(cause);
           const body = <>
             <span className={styles.rank} aria-hidden="true">{String(index + 2).padStart(2, "0")}</span>
             <span className={styles.thumb}>{cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="112px" minWidth={128} /> : null}</span>
             <span className={styles.rowCopy}>
               <strong>{cause.title}</strong>
-              {/* The organizer as Quick donate's card shows them; the rating once it is read, never a guess first. */}
               <span className={styles.rowBy} data-testid="web-week-organizer">
-                {wallet ? <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={20} alt="" /> : null}
-                {handle ? <span className={styles.rowHandle}>@{handle}</span> : null}
-                {rating === undefined ? null : rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
-                  : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
-                <span className={styles.rowCat}>{homeCopy(locale, cause.category)}</span>
+                {organizer(cause, 20)}<span className={styles.rowCat}>{homeCopy(locale, cause.category)}</span>
               </span>
               <span className={styles.rowMoney} data-testid="web-week-money">{money.raised === null ? VALUE_UNAVAILABLE[locale] : <>
                 <b>{money.raised}</b> {money.goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", money.goal) : causesCopy(locale, "raised")}
@@ -239,94 +240,41 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
   </>;
 }
 
-/**
- * The hero's causes side by side, one in view (owner, 16 Dec 2026: "bisa swipe campaign campaign yg ada di kategori
- * tersebut"): a trackpad swipes them natively (scroll snap), a mouse drags them, the arrows and the arrow keys step,
- * and the dots say where it is and jump. Nothing plays on its own (board C-Home has no autoplay). Only the cause in
- * view takes focus and clicks; a drag never ends in a click.
- */
-function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: HomePickKind | null;
-  children: (cause: HomeCause, near: boolean, first: boolean) => ReactNode }) {
+/** One cause on show at a time, gliding sideways between them. Each plays its photos as a story (WebStory.tsx, as
+ *  Quick donate's popup does, owner 16 Dec 2026): a tap, a drag or a trackpad swipe steps a photo, and past its last
+ *  photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one at its last.
+ *  The arrows, dots and arrow keys jump a whole cause. Only the cause in view plays, and none while a popup is open. */
+function HeroCarousel({ causes, tab, paused, priority, children }: { causes: HomeCause[]; tab: HomePickKind | null; paused: boolean;
+  /** The first cause's cover is the page's main picture (no tab picked yet). */
+  priority: boolean; children: (cause: HomeCause) => ReactNode }) {
   const { locale } = useT();
-  const track = useRef<HTMLDivElement>(null);
-  const press = useRef<{ x: number; left: number; id: number; moved: boolean } | null>(null);
-  const dragged = useRef(false);
   const [index, setIndex] = useState(0);
+  // The cause the last move went to starts its story afresh: at its first photo, or at its last coming back.
+  const [arrival, setArrival] = useState({ to: 0, visit: 0, last: false });
   const count = causes.length;
   // A re-read that shortens the list never leaves the dots past its end.
   const at = Math.min(index, count - 1);
-  const go = (to: number) => {
-    const node = track.current;
-    if (!node) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    node.scrollTo({ left: Math.max(0, Math.min(count - 1, to)) * node.clientWidth, behavior: calm ? "auto" : "smooth" });
-  };
-  const onScroll = () => {
-    const node = track.current;
-    if (!node?.clientWidth) return;
-    setIndex(Math.round(node.scrollLeft / node.clientWidth));
-    // A drag's glide has arrived: snap comes back on.
-    if (node.dataset.drag && Math.abs(node.scrollLeft - Number(node.dataset.drag)) < 2) node.removeAttribute("data-drag");
-  };
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || event.button !== 0 || count < 2) return;
-    press.current = { x: event.clientX, left: event.currentTarget.scrollLeft, id: event.pointerId, moved: false };
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    const node = event.currentTarget;
-    if (!from || from.id !== event.pointerId) return;
-    const dx = event.clientX - from.x;
-    if (!from.moved) {
-      if (Math.abs(dx) < DRAG_PX) return;
-      // Captured only once it is a drag, so a plain click still reaches Read story or Donate.
-      from.moved = true;
-      node.setPointerCapture(event.pointerId);
-      node.dataset.drag = "";
-    }
-    node.scrollLeft = from.left - dx;
-  };
-  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    press.current = null;
-    if (!from?.moved) return;
-    const node = event.currentTarget;
-    dragged.current = true;
-    window.setTimeout(() => { dragged.current = false; });
-    const dx = event.clientX - from.x;
-    const start = Math.round(from.left / node.clientWidth);
-    const to = Math.max(0, Math.min(count - 1, Math.abs(dx) > node.clientWidth * SWIPE_SHARE ? start + (dx < 0 ? 1 : -1) : start));
-    // Snap stays off until the glide reaches the cause (onScroll), so the track never jumps to the nearest one first;
-    // a glide that never arrives is set in place.
-    node.dataset.drag = String(to * node.clientWidth);
-    go(to);
-    window.setTimeout(() => {
-      if (!node.dataset.drag) return;
-      node.scrollLeft = to * node.clientWidth;
-      node.removeAttribute("data-drag");
-    }, SETTLE_MS);
-  };
-  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
-    if (!dragged.current) return;
-    dragged.current = false;
-    event.preventDefault();
-    event.stopPropagation();
+  const go = (to: number, last = false) => {
+    const target = Math.max(0, Math.min(count - 1, to));
+    // Past either end there is nowhere to go: the story stays on its photo.
+    if (target === at) return;
+    setIndex(target);
+    setArrival(current => ({ to: target, visit: current.visit + 1, last }));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    // The cause that had focus goes inert: focus waits on the carousel, and Tab enters the cause in view. It moves
-    // before the glide starts: a focus ring drawn mid-glide makes the browser snap back and drop the glide.
+    // The cause that had focus goes inert: focus waits on the carousel, and Tab enters the cause in view.
     if (event.target !== event.currentTarget && (event.target as Element).closest("[data-hero-slide]")) event.currentTarget.focus({ preventScroll: true });
     go(at + (event.key === "ArrowRight" ? 1 : -1));
   };
   const panel = tab ? { role: "tabpanel", id: "web-hero-panel", "aria-labelledby": `web-hero-tab-${tab}` } : { role: "group" };
 
   return <div className={styles.heroCarousel} {...panel} aria-roledescription="carousel" tabIndex={-1} onKeyDown={onKeyDown} data-testid="web-hero">
-    <div ref={track} className={styles.heroTrack} data-many={count > 1 || undefined} onScroll={onScroll} onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClickCapture={onClickCapture}>
-      {causes.map((cause, slide) => <div key={cause.id} className={styles.heroSlide} role="group" aria-roledescription="slide" aria-label={cause.title}
-        inert={slide !== at} data-hero-slide>{children(cause, Math.abs(slide - at) <= 1, slide === 0)}</div>)}
+    {/* A transform, not a scroll: it lines up again at any width, and only the stories and the buttons move it. */}
+    <div className={styles.heroTrack} style={{ transform: `translateX(${-at * 100}%)` }}>
+      {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} paused={paused} near={Math.abs(slide - at) <= 1}
+        priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={by => go(slide + by, by < 0)}>{children(cause)}</HeroSlide>)}
     </div>
     {count > 1 ? <div className={styles.heroNav}>
       <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
@@ -337,5 +285,19 @@ function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: Hom
         </div>}
       <button type="button" aria-label={webCopy(locale, "Next cause")} disabled={at === count - 1} onClick={() => go(at + 1)}><RiArrowRightSLine size={22} aria-hidden="true" /></button>
     </div> : null}
+  </div>;
+}
+
+/** One cause in the hero: its photos as a story, playing while it is the one in view. The cause in view mounts its
+ *  next photo ahead, and its neighbours their first, so neither a step nor a glide waits on a picture. */
+function HeroSlide({ cause, current, paused, near, priority, entry, onEdge, children }: { cause: HomeCause; current: boolean; paused: boolean;
+  near: boolean; priority: boolean; entry: { visit: number; last: boolean } | null; onEdge: (by: 1 | -1) => void; children: ReactNode }) {
+  const photos = causeStoryPhotos(cause);
+  const story = useWebStory(photos.length, { active: current && !paused, onEdge, entry });
+  return <div className={`${styles.heroSlide} ${story.frameClass}`} role="group" aria-roledescription="slide" aria-label={cause.title}
+    inert={!current} data-hero-slide {...story.frame}>
+    <WebStoryPhotos story={story} photos={photos} sizes="760px" minWidth={828} loading={near ? "eager" : "lazy"} priority={priority}
+      ahead={current} barsClassName={styles.heroBars} />
+    {children}
   </div>;
 }

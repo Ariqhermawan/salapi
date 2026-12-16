@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 95,
+    id: 96,
     date: "2026-12-16",
     items: {
       en: [
@@ -27,6 +27,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Trên máy tính, Lưu, Chia sẻ và Quyên góp giờ nằm trong thẻ số tiền đã gây quỹ trên trang mục đích, và Quyên góp mở Quyên góp nhanh ngay tại đó. Ảnh bìa thấp hơn nên câu chuyện vừa màn hình mà không cần cuộn.",
         "Trên máy tính, Đóng góp cho Disaster Vault mở ngay trên trang Vault, với các bước Số tiền, Xem lại và Cảm ơn như cũ.",
       ],
+    },
+  },
+  {
+    id: 95,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the causes at the top of Home now play their photos like a story: they slide on by themselves, and a swipe or tap goes through them and on to the next cause. The organizer's photo and rating show there too."],
+      tl: ["Sa computer, parang story nang ipinapakita ng mga fundraiser sa itaas ng Home ang kanilang mga larawan: kusa silang dumudulas, at sa swipe o tap ay lilipat ka sa susunod na larawan at fundraiser. Makikita rin doon ang larawan at rating ng organizer."],
+      id: ["Di komputer, galang dana di bagian atas Beranda kini memutar fotonya seperti story: foto bergeser sendiri, dan geser atau ketuk untuk lanjut ke foto berikutnya hingga galang dana selanjutnya. Foto dan rating penggalangnya juga tampil."],
+      vi: ["Trên máy tính, các mục đích ở đầu Trang chủ giờ phát ảnh như story: ảnh tự trượt sang, vuốt hoặc chạm để xem tiếp và sang mục đích kế tiếp. Ảnh và đánh giá của người tổ chức cũng hiển thị ở đó."],
     },
   },
   {
