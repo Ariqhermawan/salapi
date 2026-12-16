@@ -37,6 +37,10 @@ const sources = {
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
   "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
   "@/lib/activity-receipt": compile("lib/activity-receipt.ts"),
+  // The web version's kind filters and wording; this phone-width page never draws the web table (useWebLayoutShown false).
+  "@/lib/web-activity": compile("lib/web-activity.ts"),
+  "./activity-receipt.ts": compile("lib/activity-receipt.ts"),
+  "@/lib/i18n/web-version": compile("lib/i18n/web-version.ts"),
   "@/lib/i18n/circles-content": compile("lib/i18n/circles-content.ts"),
   "@/lib/i18n/cause-seed-content": compile("lib/i18n/cause-seed-content.ts"),
   "@/lib/disaster-showcase": compile("lib/disaster-showcase.ts"),
@@ -86,7 +90,8 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       '@/components/ui/VaultGift':{VaultGiftShareSheet:()=>null},
       // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
       './TransferActivityDetail':{__esModule:true,default:()=>null},
-      '@/components/WebView':{useWebView:()=>false},
+      '@/components/WebView':{useWebView:()=>false,useWebLayoutShown:()=>false},
+      '@/components/web/WebActivity':{WebActivityRail:()=>null,WebActivityHistory:()=>null},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
       '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
       '@/components/XlmDisplayProvider':{useXlmDollarsOnly:()=>false},

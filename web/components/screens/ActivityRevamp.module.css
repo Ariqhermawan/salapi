@@ -925,14 +925,15 @@
 :global([data-theme="dark"]) .personalTimeline .equivalent { color: var(--sl-sub); }
 :global([data-theme="dark"]) .personalTimeline .receiptToggle { color: var(--sl-primary-ink); }
 
-/* The web version on a computer (owner, 16 Dec 2026; design board C): the page fills the window and never scrolls. The
-   title and its tabs head the left column, the filters stay over the cards, the cards fill a wide grid that scrolls on
-   its own, and the picked card's receipt is a panel on the right (TransferActivityDetail, onDone). Done closes the
-   panel and the cards take its room. The tab bar centres under the cards. */
+/* The web version on a computer (owner, 16 Dec 2026; design board C): the page fills the window and never scrolls.
+   My activity (owner pick, board "Activity web · Opsi 2 + History"): the month and the kind filters on a rail
+   (components/web/WebActivity.tsx, [data-web-rail]), the movements as a table by day that scrolls on its own, and on
+   the right the History of the picked row's other side, or a receipt opened from it (TransferActivityDetail, onDone).
+   The tab bar centres under the table. Public proof keeps one column. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-side: 0px; --act-gap: 0px; }
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 440px; --act-gap: 32px; }
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview.sl-app-frame-preview):has([data-web-activity="receipt"]) :global(.sl-tabbar) { inset: auto calc(50% + (var(--act-side) + var(--act-gap)) / 2 - 220px) 16px calc(50% - (var(--act-side) + var(--act-gap)) / 2 - 220px); }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-rail: 0px; --act-side: 0px; --act-gap: 0px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 420px; --act-gap: 24px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview.sl-app-frame-preview):has([data-web-activity="table"]) :global(.sl-tabbar) { inset: auto calc(50% + (var(--act-side) - var(--act-rail)) / 2 - 220px) 16px calc(50% - (var(--act-side) - var(--act-rail)) / 2 - 220px); }
   :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); width: min(1600px, 100%); height: 100dvh; margin: 0 auto; padding: 20px 40px; overflow: hidden; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; padding: 0 0 12px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
@@ -940,17 +941,52 @@
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px 92px; padding: 4px 6px 12px; overflow-y: auto; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { max-width: 640px; margin-bottom: 92px; overflow-y: auto; }
-  :global(html[data-view="web"]) .screen[data-web-activity] .activityFilters { flex: none; margin: 0 0 8px; padding: 0; overflow: visible; }
-  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards .activityCard[aria-current="true"] { border-color: var(--sl-primary) !important; box-shadow: 0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
   :global(html[data-view="web"]) .screen[data-web-activity] > .webReceipt { grid-column: 2; grid-row: 1 / span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 4px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] { grid-template-columns: var(--act-rail) minmax(0, 1fr) var(--act-side); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .header { grid-column: 1 / 3; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .tabs { grid-column: 2; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > [data-web-rail] { grid-column: 1; grid-row: 2; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .creamPanel { grid-column: 2; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .webReceipt { grid-column: 3; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .creamPanel > [data-personal-history-state] { margin: 0 0 96px; padding: 0; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); scrollbar-width: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] > .creamPanel > [data-personal-history-state]::-webkit-scrollbar { display: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { display: grid; grid-template-columns: 48px 128px minmax(0, 1fr) 104px; align-items: center; gap: 0 12px; padding: 0 16px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead { position: sticky; top: 0; z-index: 2; height: 44px; border-bottom: 1px solid var(--sl-line); background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 13px; font-weight: 500; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead span { overflow: hidden; white-space: nowrap; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead span:last-child { text-align: right; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webTable { margin: 0; padding: 0; list-style: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay { position: sticky; top: 44px; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 6px; border-top: 1px solid var(--sl-line); background: color-mix(in srgb, var(--sl-surface) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay:first-child { border-top: 0; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay b { font-size: 15px; font-weight: 600; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay small { color: var(--sl-sub); font-size: 13px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { width: 100%; min-height: 54px; border: 0; background: none; box-shadow: inset 0 1px 0 var(--sl-line); color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay + li > .webRow { box-shadow: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover { background: var(--sl-surface-alt); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[aria-current="true"] { background: var(--sl-tint); box-shadow: inset 3px 0 0 var(--sl-primary); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow time { color: var(--sl-sub); font-size: 15px; font-variant-numeric: tabular-nums; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { overflow: hidden; text-overflow: ellipsis; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind[data-kind="give"] { background: var(--sl-tint); color: var(--sl-primary-ink); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind[data-kind="out"] { background: var(--sl-fill); color: var(--sl-sub); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind[data-kind="in"] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind[data-kind="tip"] { background: color-mix(in srgb, #f6b51e 26%, transparent); color: var(--sl-warning); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webWho { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; font-weight: 500; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webWho > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow strong { font-size: 16px; font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow strong[data-in] { color: var(--sl-success-ink); }
 }
 @media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 392px; --act-gap: 24px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 360px; --act-gap: 16px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
+}
+/* Under 1200 px the table keeps the names: the kind shows as its icon only, and the rail and History narrow. */
+@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 216px; --act-side: 300px; --act-gap: 14px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 28px minmax(0, 1fr) 88px; gap: 0 10px; padding: 0 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { justify-self: center; justify-content: center; width: 28px; padding: 0; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { display: none; }
 }
 @media (min-width: 1800px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 480px; }
-}
-@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
-  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards .activityCard:hover:not([aria-current="true"]) { border-color: color-mix(in srgb, var(--sl-primary) 40%, var(--sl-line)) !important; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 320px; --act-side: 460px; }
 }

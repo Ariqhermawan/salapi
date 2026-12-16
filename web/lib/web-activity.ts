@@ -1,0 +1,76 @@
+import { receiptKind } from "./activity-receipt.ts";
+import type { WalletActivityItem } from "./wallet-activity";
+
+// Activity in the web version on a computer (owner pick, 16 Dec 2026: board "Activity web · Opsi 2 + History"): the
+// month on a rail with kind filters and their counts, the movements as a table by day, and a History of the picked
+// row's other side. Pure, so tests run it directly.
+
+export type WebActivityFilter = "all" | "donated" | "vault" | "sent" | "tip" | "received" | "topup" | "withdraw";
+
+/** One kind per filter; a tip, sent or received, is under Tips only. A room or savings movement is under All only. */
+export const WEB_ACTIVITY_FILTERS: Record<WebActivityFilter, (item: WalletActivityItem) => boolean> = {
+  all: () => true,
+  donated: item => receiptKind(item) === "donation",
+  vault: item => receiptKind(item) === "vault",
+  sent: item => receiptKind(item) === "transfer" && item.direction === "sent" && !item.tip,
+  tip: item => Boolean(item.tip),
+  received: item => item.direction === "received" && receiptKind(item) !== "topup" && !item.tip,
+  topup: item => receiptKind(item) === "topup",
+  withdraw: item => receiptKind(item) === "withdrawal",
+};
+
+/** The other side a History gathers: one cause (its gifts, refunds and payouts), the Disaster Vault, Salapi for the
+ *  sign-up grant, or one wallet. A movement with none of these is its own. */
+export function activityParty(item: WalletActivityItem): string {
+  const context = item.context;
+  if (item.grant && !context) return "salapi";
+  if (context && context.type !== "wallet-withdrawal") {
+    if (context.type.startsWith("disaster-")) return "vault";
+    if (context.referenceId) return `${context.type.split("-")[0]}:${context.contractId}:${context.referenceId}`;
+  }
+  return item.counterparty ? `wallet:${item.counterparty}` : `item:${item.id}`;
+}
+
+/** Where money out went, in the rail's bar and legend order. */
+export type WebActivityOutGroup = "donated" | "vault" | "sent" | "tip" | "withdraw" | "other";
+
+export type WebActivityMonth = {
+  /** The newest movement's month in this viewer's time zone, as its first day ("2026-12-01T00:00:00"). */
+  start: Date;
+  /** USDC units in and out that month. XLM movements are left out (their dollars are a value at the time, not money). */
+  inUnits: bigint;
+  outUnits: bigint;
+  out: Record<WebActivityOutGroup, bigint>;
+  /** XLM movements that month, which the totals leave out. */
+  xlm: number;
+  /** The read stops inside this month (an earlier page exists and its oldest movement is still this month). */
+  partial: boolean;
+};
+
+const monthOf = (iso: string) => { const at = new Date(iso); return new Date(at.getFullYear(), at.getMonth(), 1); };
+
+/** The newest movement's month in USDC, from `items` (newest first, as the read returns them). */
+export function activityMonth(items: WalletActivityItem[], morePages: boolean): WebActivityMonth | null {
+  if (!items.length) return null;
+  const start = monthOf(items[0].createdAt);
+  const inMonth = items.filter(item => monthOf(item.createdAt).getTime() === start.getTime());
+  const out: Record<WebActivityOutGroup, bigint> = { donated: 0n, vault: 0n, sent: 0n, tip: 0n, withdraw: 0n, other: 0n };
+  let inUnits = 0n;
+  for (const item of inMonth) {
+    if (item.asset.code !== "USDC") continue;
+    const units = BigInt(item.amountStroops);
+    if (item.direction === "received") { inUnits += units; continue; }
+    const group = (["donated", "vault", "tip", "sent", "withdraw"] as const).find(key => WEB_ACTIVITY_FILTERS[key](item)) ?? "other";
+    out[group] += units;
+  }
+  const outUnits = Object.values(out).reduce((sum, units) => sum + units, 0n);
+  return { start, inUnits, outUnits, out, xlm: inMonth.filter(item => item.asset.code === "XLM").length,
+    partial: morePages && inMonth.length === items.length };
+}
+
+/** A History's USDC total, received minus sent (null when every movement is XLM). */
+export function partyTotal(items: WalletActivityItem[]): bigint | null {
+  const usdc = items.filter(item => item.asset.code === "USDC");
+  if (!usdc.length) return null;
+  return usdc.reduce((sum, item) => sum + (item.direction === "received" ? 1n : -1n) * BigInt(item.amountStroops), 0n);
+}
