@@ -17,6 +17,9 @@ export const DISASTER_VAULT_COPY = {
   "Give to the vault with Contribute, or donate straight to a disaster cause.": ["Magbigay sa vault gamit ang Mag-ambag, o direktang mag-donate sa isang cause para sa sakuna.", "Kasih ke vault lewat Kontribusi, atau donasi langsung ke galang dana bencana.", "Góp vào quỹ bằng nút Đóng góp, hoặc quyên góp thẳng cho một mục đích cứu trợ thiên tai."],
   "When a disaster hits, 20% of the vault goes to two aid groups working on it, half each.": ["Kapag may sakuna, 20% ng vault ang mapupunta sa dalawang aid group na tumutulong doon, tig-kalahati sila.", "Saat bencana terjadi, 20% vault disalurkan ke dua kelompok bantuan yang menanganinya, masing-masing separuh.", "Khi thiên tai xảy ra, 20% quỹ sẽ đến tay hai nhóm cứu trợ đang ứng phó, mỗi nhóm một nửa."],
   "Happening now · {n}": ["Nangyayari ngayon · {n}", "Sedang terjadi · {n}", "Đang diễn ra · {n}"],
+  // The web Home's disaster card (owner pick, 17 Dec 2026): a disaster of today, or a past one whose appeal is open.
+  "Happening now": ["Nangyayari ngayon", "Sedang terjadi", "Đang diễn ra"],
+  "Appeal open": ["Bukas ang donasyon", "Donasi dibuka", "Đang nhận quyên góp"],
   "By {name}": ["Ni {name}", "Oleh {name}", "Bởi {name}"],
   "Closes {date}": ["Magsasara sa {date}", "Ditutup {date}", "Đóng ngày {date}"],
   "{amount} raised": ["{amount} na ang nalikom", "{amount} terkumpul", "Đã quyên góp {amount}"],

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 116,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home's Disaster Vault is now a short strip with the piggy and the amount in its middle.", "The disaster under it is a photo card: Happening now, the news outlet's logo, name and date, donors, the closing day and Donate. A disaster from years ago says Appeal open.", "News sources across the Disaster Vault now show the outlet's own logo."],
+      tl: ["Sa computer, isang maikling strip na ang Disaster Vault sa Home, nasa gitna ang alkansya at ang halaga.", "Photo card na ang sakuna sa ilalim nito: Nangyayari ngayon, ang logo, pangalan at petsa ng news outlet, mga donor, araw ng pagsasara at Mag-donate. Bukas ang donasyon ang nakasulat sa sakuna mula ilang taon na ang nakalipas.", "May sariling logo na ng news outlet ang mga pinagmulang balita sa buong Disaster Vault."],
+      id: ["Di komputer, Disaster Vault di Beranda kini berupa strip pendek dengan celengan dan nominalnya di tengah.", "Bencana di bawahnya kini kartu foto: Sedang terjadi, logo, nama, dan tanggal media beritanya, jumlah donatur, tanggal ditutup, dan Donasi. Bencana dari bertahun-tahun lalu tertulis Donasi dibuka.", "Sumber berita di seluruh Disaster Vault kini menampilkan logo media itu sendiri."],
+      vi: ["Trên máy tính, Disaster Vault ở Trang chủ giờ là một dải ngắn với chú heo đất và số tiền ở giữa.", "Thiên tai bên dưới giờ là thẻ ảnh: Đang diễn ra, logo, tên và ngày đăng của tờ báo, số người quyên góp, ngày đóng và Quyên góp. Thiên tai từ nhiều năm trước ghi Đang nhận quyên góp.", "Nguồn tin trên toàn bộ Disaster Vault giờ hiện logo của chính tờ báo."],
+    },
+  },
+  {
     id: 115,
     date: "2026-12-17",
     items: {
