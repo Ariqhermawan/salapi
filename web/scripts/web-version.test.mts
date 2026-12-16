@@ -925,7 +925,8 @@ test("web Home: Back to the landing and a Light/Dark switch, web layout only", (
 test("web Donate keeps its shape while the causes load: numbers, rail and Highlights shimmer in place", () => {
   const causes = read("../components/web/WebCauses.tsx");
   const causesCss = read("../components/web/WebCauses.module.css");
-  assert.match(causes, /const waiting = loading && !causes\.length && !error;/);
+  // The catalog, and a signed-in donor's For you picks (scripts/donate-catalog.test.mts webCausesWaiting).
+  assert.match(causes, /const waiting = webCausesWaiting\(\{ loading, causes: causes\.length, error, forYou, waitedOut: forYouWaitedOut \}\);/);
   assert.match(causes, /waiting \? <div className=\{styles\.waiting\} role="status" data-testid="web-causes-loading">\s*<span className="sr-only">\{causesCopy\(locale, "Loading Testnet causes…"\)\}<\/span>/);
   assert.match(causes, /\{waiting \? <section className=\{styles\.stats\} aria-hidden="true">/);
   assert.match(causes, /\{waiting \? <div className=\{styles\.rail\} aria-hidden="true">.*Array\.from\(\{ length: 11 \}/s);

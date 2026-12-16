@@ -113,3 +113,18 @@ export function donatePicks(causes: PrototypeCause[]) {
   return DONATE_PICK_ORDER.map(kind => ({ kind, causes: ranked[kind].map(item => item.cause) }))
     .filter(pick => pick.causes.length);
 }
+
+/** How long the web Donate page holds its loading shape for a signed-in donor's For you picks once the causes are in,
+ *  so a slow read never holds the page (the picks then come in late, as before). */
+export const FOR_YOU_WAIT_MS = 1500;
+
+/** The web Donate page keeps its loading shape until the causes are in and, for a signed-in donor, their For you picks
+ *  are known (`forYou` null while they load; undefined for a guest): drawn later, the rail's For you row and its
+ *  chapter pushed what stood under them 46 px down (signed in on Production, 17 Dec 2026). A failed catalog read
+ *  shows its error at once; past FOR_YOU_WAIT_MS (`waitedOut`) the page shows without the picks. */
+export function webCausesWaiting({ loading, causes, error, forYou, waitedOut }: {
+  loading: boolean; causes: number; error: string | null; forYou: unknown; waitedOut: boolean;
+}): boolean {
+  if (error) return false;
+  return (loading && causes === 0) || (forYou === null && !waitedOut);
+}

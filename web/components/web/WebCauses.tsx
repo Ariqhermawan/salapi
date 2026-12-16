@@ -8,8 +8,8 @@ import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
-import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, webCauseHighlights,
-  type WebHighlightKind } from "@/lib/donate-catalog";
+import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
+  webCauseHighlights, type WebHighlightKind } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
@@ -200,8 +200,16 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
 
   // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
   // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
-  // the columns 135 px down).
-  const waiting = loading && !causes.length && !error;
+  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
+  // causes are in (lib/donate-catalog.ts webCausesWaiting).
+  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
+  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
+  useEffect(() => {
+    if (!picksLoading) return;
+    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [picksLoading]);
+  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
@@ -243,7 +251,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
           <dt>{label}</dt><dd><i className={`${styles.statSkel} sl-skel`} data-hero={index ? undefined : ""} /></dd>
         </div>)}</dl>
     </section> : null}
-    {causes.length > 0 && <section className={styles.stats} aria-label={webCausesCopy(locale, "Causes in numbers")}>
+    {!waiting && causes.length > 0 && <section className={styles.stats} aria-label={webCausesCopy(locale, "Causes in numbers")}>
       <p className={styles.live}><span aria-hidden="true" /><b>{webCausesCopy(locale, "Live on Stellar Testnet")}</b></p>
       <dl>
         {total ? <div className={styles.statHero}><dt>{webCausesCopy(locale, "Raised for causes")}</dt>
@@ -260,7 +268,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
         <div className={styles.railList}><ol>{Array.from({ length: 11 }, (_, index) => <li key={index} data-gap={index === 1 || index === 4 || undefined}>
           <i className={`${styles.railSkel} sl-skel`} /></li>)}</ol></div>
       </div> : null}
-      {causes.length > 0 && <nav className={styles.rail} aria-label={webCausesCopy(locale, "Browse")}>
+      {!waiting && causes.length > 0 && <nav className={styles.rail} aria-label={webCausesCopy(locale, "Browse")}>
         <p>{webCausesCopy(locale, "Browse")}</p>
         <div className={styles.railList} ref={railRef}>
           <span className={styles.knob} style={knob} aria-hidden="true" />
