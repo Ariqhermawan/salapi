@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 91,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Home's Almost there tab now always shows: it lists every cause still taking gifts, the one closest to its goal first."],
+      tl: ["Sa computer, laging makikita na ang tab na Malapit na sa goal sa Home: nakalista ang bawat fundraiser na tumatanggap pa ng donasyon, una ang pinakamalapit sa goal nito."],
+      id: ["Di komputer, tab Hampir tercapai di Beranda kini selalu tampil: berisi semua galang dana yang masih menerima donasi, yang paling dekat ke targetnya di depan."],
+      vi: ["Trên máy tính, tab Sắp đạt mục tiêu ở Trang chủ giờ luôn hiển thị: gồm mọi mục đích còn nhận quyên góp, mục đích gần mục tiêu nhất đứng đầu."],
+    },
+  },
+  {
     id: 88,
     date: "2026-12-16",
     items: {
