@@ -50,3 +50,15 @@
 .secondary { border-color:var(--sl-line); background:var(--sl-surface); color:var(--sl-sub); }
 .primary:active,.secondary:active { scale:.96; }
 @media (hover:hover) and (pointer:fine) { .secondary:hover { background:var(--sl-surface-alt); } }
+
+/* The web version on a computer (owner, 16 Dec 2026): the launched cause as one card in the middle of the window, the
+   cause card on its right and Share / Done at the foot of its left side, in place of the phone pinned bar. The coins give
+   their room, so it fits one window; a shorter window scrolls it, its top never cut off. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .screen[data-web-live] { display:flex; height:100dvh; padding:24px; overflow-y:auto; }
+  :global(html[data-view="web"]) .screen[data-web-live] .success { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-content:center; column-gap:40px; width:min(920px,100%); min-height:0; margin:auto; padding:32px 40px 40px; border:1px solid var(--sl-line); border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .screen[data-web-live] .success > * { grid-column:1; }
+  :global(html[data-view="web"]) .screen[data-web-live] .liveCard { grid-column:2; grid-row:1 / span 5; align-self:center; margin:0; }
+  :global(html[data-view="web"]) .screen[data-web-live] .doodle { display:none; }
+  :global(html[data-view="web"]) .screen[data-web-live] .webActions { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:24px; }
+}

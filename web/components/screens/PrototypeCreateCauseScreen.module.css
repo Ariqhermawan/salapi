@@ -533,3 +533,31 @@
 .top > .header { position:static; }
 :global(.sl-app-frame):has(.top) { --sl-top-bar-h:108px; }
 :global(.sl-main):has(.top) { scroll-padding-top:108px; }
+
+/* The web version on a computer (owner, 16 Dec 2026: Create was still the phone column on a wide page, its Continue a
+   phone-wide bar at the bottom). One window tall: the title and step bars, then one card with the step's fields and Back /
+   Continue at its foot, on the left; a long step scrolls inside the card, so the page never does. The right of the window
+   is the cause's Galeri card as it is typed (components/web/WebCreatePreview, its width --create-side). Preview's own phone
+   card gives way to it, and Launch's confirm and the fee story open as cards in the middle. A phone keeps the screen above. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .screen[data-web-create] { --create-side:clamp(440px,40%,620px); position:relative; display:flex; flex-direction:column; height:100dvh; padding:24px calc(var(--create-side) + 48px) 24px 48px; overflow:hidden; }
+  :global(html[data-view="web"]) .screen[data-web-create] > :not([data-web-only]) { width:100%; max-width:640px; margin-inline:auto; }
+  :global(html[data-view="web"]) .screen[data-web-create] > .top { flex:none; position:static; }
+  :global(html[data-view="web"]) .screen[data-web-create] .header { margin:0 0 16px; padding:0; }
+  :global(html[data-view="web"]) .screen[data-web-create] .header h1 { font-size:40px; line-height:48px; letter-spacing:-.02em; }
+  :global(html[data-view="web"]) .screen[data-web-create] .webCard { display:flex; flex:0 1 auto; flex-direction:column; min-height:0; overflow:hidden; border:1px solid var(--sl-line); border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .screen[data-web-create] .stepBody { flex:0 1 auto; min-height:0; padding:24px 28px; overflow-y:auto; overscroll-behavior:contain; }
+  :global(html[data-view="web"]) .screen[data-web-create] .stepBody .card { margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+  :global(html[data-view="web"]) .screen[data-web-create] .stepBody .card ~ .card { margin-top:24px; padding-top:24px; border-top:1px solid var(--sl-line); border-radius:0; }
+  :global(html[data-view="web"]) .screen[data-web-create] :is(.reviewEyebrow,.reviewCard) { display:none; }
+  :global(html[data-view="web"]) .screen[data-web-create] .webActions { display:flex; flex:none; gap:12px; padding:16px 28px 24px; border-top:1px solid var(--sl-line); }
+  :global(html[data-view="web"]) .screen[data-web-create] .webActions > :last-child { flex:1; }
+  :global(html[data-view="web"]) .screen[data-web-create] .powered { flex:none; }
+  :global(html[data-view="web"]) .backdrop { align-items:center; }
+  :global(html[data-view="web"]) .sheet { width:min(520px,100% - 48px); padding-bottom:24px; border-radius:28px; }
+  :global(html[data-view="web"]) .handle { display:none; }
+}
+/* The wider card fits four photos a row, so seven and the add tile take two rows. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .screen[data-web-create] .photoGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
