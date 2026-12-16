@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 78,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, For you is back on Causes: once you have given, your own picks come first, each with why it is there."],
+      tl: ["Sa web na bersyon, bumalik ang Para sa'yo sa Mga fundraiser: kapag nakapagbigay ka na, nauuna ang sarili mong mga pili, bawat isa may dahilan kung bakit naroon."],
+      id: ["Di versi web, Untukmu kembali ada di Galang dana: setelah kamu berdonasi, pilihan khusus untukmu tampil paling atas, masing-masing dengan alasannya."],
+      vi: ["Trong phiên bản web, Dành cho bạn đã trở lại ở Các mục đích: khi bạn đã ủng hộ, các gợi ý riêng của bạn hiện trước, kèm lý do cho từng mục."],
+    },
+  },
+  {
     id: 77,
     date: "2026-12-16",
     items: {

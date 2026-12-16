@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { RiSearchLine } from "@remixicon/react";
+import { RiHeart3Line, RiSearchLine } from "@remixicon/react";
 import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import { WebCauseRow } from "@/components/screens/PrototypeCausesScreen";
 import { ALL, browseCategories, browseCauseRows, categorySlug, filterBrowseCauses } from "@/lib/donate-catalog";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { webCopy } from "@/lib/i18n/web-version";
+import type { ForYouPick } from "@/lib/for-you";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import styles from "./WebCauses.module.css";
 
@@ -17,18 +18,25 @@ import styles from "./WebCauses.module.css";
  * the categories as chapters on the left, a search across titles and organizers. The phone screen stays underneath for
  * its own state; CSS shows this one on a computer only. A cause's row opens Quick donate (components/web/WebCauseLinks).
  */
-export default function WebCauses({ causes, loading, error, onRetry, archiveLinks }: {
+export default function WebCauses({ causes, loading, error, onRetry, archiveLinks, forYou }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
+  /** A signed-in donor's For you picks (lib/for-you.ts), the first chapter as on the phone's first picks tab. */
+  forYou?: readonly ForYouPick[] | null;
 }) {
   const { locale } = useT();
   const [query, setQuery] = useState("");
   const shown = query.trim() ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
   const rows = browseCauseRows(shown, browseCategories(shown));
+  // For you (#427) comes first for a signed-in donor, each row with why it is there; a search shows matches only.
+  const forYouRows = query.trim() ? [] : (forYou ?? []).flatMap(pick => {
+    const cause = causes.find(item => item.id === pick.id);
+    return cause ? [{ cause, reason: pick.reason }] : [];
+  });
   // The chapter in view, marked in the rail as the page scrolls (board C-Causes): the last one inside the top 40% of
   // the screen, so a chapter is marked once its heading passes that line, and the last chapter at the page end.
   const listRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState<string | null>(null);
-  const chapterIds = rows.map(({ category }) => `chapter-${categorySlug(category)}`).join(" ");
+  const chapterIds = [...(forYouRows.length ? ["chapter-for-you"] : []), ...rows.map(({ category }) => `chapter-${categorySlug(category)}`)].join(" ");
   useEffect(() => {
     const sections = [...(listRef.current?.querySelectorAll<HTMLElement>("section[id^='chapter-']") ?? [])];
     if (!sections.length) return;
@@ -51,7 +59,14 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
     : loading && !causes.length ? <p className={styles.state} role="status">{causesCopy(locale, "Loading Testnet causes…")}</p>
     : !rows.length ? <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>
-    : rows.map(({ category, causes: list }) => <section key={category} id={`chapter-${categorySlug(category)}`} className={styles.chapter}
+    : <>{forYouRows.length > 0 && <section id="chapter-for-you" className={styles.chapter} aria-labelledby="chapter-for-you-title" data-web-for-you>
+      <header>
+        <span className={`${styles.art} ${styles.forYouArt}`}><RiHeart3Line aria-hidden="true" /></span>
+        <h2 id="chapter-for-you-title">{causesCopy(locale, "For you")}</h2>
+        <small>{count(forYouRows.length)}</small>
+      </header>
+      <ul>{forYouRows.map(({ cause, reason }) => <li key={cause.id}><WebCauseRow cause={cause} live reason={reason} /></li>)}</ul>
+    </section>}{rows.map(({ category, causes: list }) => <section key={category} id={`chapter-${categorySlug(category)}`} className={styles.chapter}
       aria-labelledby={`chapter-${categorySlug(category)}-title`}>
       <header>
         <span className={styles.art}><CategoryArt name={category} /></span>
@@ -59,7 +74,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
         <small>{count(list.length)}</small>
       </header>
       <ul>{list.map(cause => <li key={cause.id}><WebCauseRow cause={cause} live /></li>)}</ul>
-    </section>);
+    </section>)}</>;
 
   return <div className={styles.page} data-web-only data-web-wide data-web-causes>
     <header className={styles.head}>
@@ -76,7 +91,12 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     <div className={styles.columns}>
       {rows.length > 0 && <nav className={styles.chapters} aria-label={webCopy(locale, "Chapters")}>
         <p>{webCopy(locale, "Chapters")}</p>
-        <ol>{rows.map(({ category, causes: list }) => <li key={category}>
+        <ol>{forYouRows.length > 0 && <li>
+          <a href="#chapter-for-you" aria-current={current === "chapter-for-you" ? "true" : undefined}>
+            <span className={`${styles.art} ${styles.forYouArt}`}><RiHeart3Line aria-hidden="true" /></span>
+            <span>{causesCopy(locale, "For you")}</span><b>{forYouRows.length}</b>
+          </a>
+        </li>}{rows.map(({ category, causes: list }) => <li key={category}>
           <a href={`#chapter-${categorySlug(category)}`} aria-current={current === `chapter-${categorySlug(category)}` ? "true" : undefined}>
             <span className={styles.art}><CategoryArt name={category} /></span>
             <span>{causesCopy(locale, category)}</span><b>{list.length}</b>

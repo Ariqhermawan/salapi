@@ -23,6 +23,9 @@
 .chapter { scroll-margin-top: 24px; }
 .chapter > header { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--sl-line); }
 .chapter > header .art svg, .chapter > header .art img { width: 64px; height: 64px; }
+/* For you's mark is a line icon, not a category drawing: brand blue, and smaller in the chapter header. */
+.forYouArt { color: var(--sl-primary); }
+.chapter > header .forYouArt svg { width: 40px; height: 40px; }
 .chapter h2 { margin: 0; font-size: 32px; font-weight: 500; line-height: 40px; letter-spacing: -.01em; }
 .chapter small { color: var(--sl-sub); font-size: 16px; }
 .chapter ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
