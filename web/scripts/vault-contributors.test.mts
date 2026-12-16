@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { vaultContributorWallets, withVaultContributors } from "../lib/vault-contributors.ts";
 import { publicAccountPhotoPath } from "../lib/public-account-photo.ts";
-import { rememberVaultContribution, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
+import { rememberVaultContribution, steadyVaultMonths, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
 
 const NAMED = "GDWVRT5HPEDYTMXHMWZITNIINH7I6IHD2MBP34O6LD5USML5HOQSIQOA";
 const NO_PHOTO = "GB6XLEXOABYM65LSYLSNJAXXLCGE7FMQ3PZYGGJBCYS673DWNKHCCVDC";
@@ -86,4 +86,25 @@ test("the receipt shows at confirm and Activity lists the contribution without w
   assert.match(screen, /vaultBalanceStroops=\{receiptBalance\}/);
   assert.match(controls, /setFeed\(current => withConfirmed\(vaultKey, next\)/);
   assert.match(actions, /wallet: signer\.publicKey, contributor: await contributor/);
+});
+
+test("a partial months answer never lowers a month already shown; a complete one is taken as it is", () => {
+  const month = (name: string, collected: string) => ({ month: name, collectedUnits: collected, giftUnits: collected,
+    causeFeeUnits: "0", tipFeeUnits: "0", openingUnits: "0", gifts: 1, paidOutUnits: "0" });
+  // 16 Dec 2026: $853.95 shown, then a read without the live window answered the stored rows alone, $835.95.
+  const shown = { ok: true as const, partial: false, causeFees: null, months: [month("2026-12", "8539500000"), month("2026-11", "100")] };
+  const partial = { ok: true as const, partial: true, causeFees: null, months: [month("2026-12", "8359500000"), month("2026-11", "100")] };
+  const steady = steadyVaultMonths(shown, partial);
+  assert.equal(steady.months[0].collectedUnits, "8539500000");
+  assert.equal(steady.partial, true, "the answer still says it may be low");
+  // A partial answer that is higher (a new gift) is shown; a month the shown answer lacked is shown as read.
+  const higher = { ...partial, months: [month("2027-01", "5"), month("2026-12", "8549500000")] };
+  assert.deepEqual(steadyVaultMonths(shown, higher).months.map(row => row.collectedUnits), ["5", "8549500000"]);
+  // A complete answer is the truth, even lower; nothing shown yet takes the partial answer as it is.
+  const complete = { ...partial, partial: false };
+  assert.equal(steadyVaultMonths(shown, complete), complete);
+  assert.equal(steadyVaultMonths(null, partial), partial);
+  const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const nextMonths = read\?\.ok \? steadyVaultMonths\(shown\?\.ok \? shown : null, read\) : null;/);
+  assert.match(controls, /if \(nextMonths\) \{ keptMonths\.set\(vaultKey, nextMonths\); setMonths\(nextMonths\); \}/);
 });
