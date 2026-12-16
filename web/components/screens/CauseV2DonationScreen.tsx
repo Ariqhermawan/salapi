@@ -213,7 +213,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const cents = amountCents(amount);
   const price = quoteFresh && xlmPriceUsd && xlmPriceUsd > 0 ? xlmPriceUsd : null;
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
-  const spendable = spending.value?.balance ?? null;
+  // While a money write is read again (`checking`, lib/ui/useOwnedAccountRead.ts) the figures show the balance from before
+  // it, dimmed, so they stay and then roll; Review and Confirm read `spending.status` and stay off until it is confirmed.
+  const checking = !spending.value && !!spending.checking;
+  const spendingShown = spending.value ?? spending.checking ?? null;
+  const spendable = spendingShown?.balance ?? null;
   const availableStroops = spendable?.availableStroops ?? null;
   // Dollars for display from bigint stroops (floored to whole cents, lib/spend-check usdCentsFloor).
   const balanceCents = availableStroops !== null && price ? Number(usdCentsFloor(BigInt(availableStroops), price) ?? 0n) : null;
@@ -227,12 +231,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const usableStroops = spendable ? spendLimit(spendable, feeAllowance) : null;
   // USDC (PR-09): exact. The USDC line is the limit for the amount, XLM pays the fee, and no quote is read.
   const usdcCause = asset === "USDC";
-  const usdcLine = usdcCause ? (harnessBalance ? harnessUsdc : spendingUsdc(spending.value)) : null;
+  const usdcLine = usdcCause ? (harnessBalance ? harnessUsdc : spendingUsdc(spendingShown)) : null;
   const usdcReady = !!usdcLine && usdcLine.trustline && usdcLine.authorized;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const usdcAmount = usdcCause && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
   // Salapi pays the network fee (FEE-SPONSORSHIP.md): the donor's XLM is not checked for it, and the fee row says so.
-  const feeSponsored = usdcCause && spending.value?.networkFeeSponsored === true;
+  const feeSponsored = usdcCause && spendingShown?.networkFeeSponsored === true;
   const usdcGap: UsdcShortfallFigures | null = (() => {
     if (!usdcCause || !usdcLine || !spendable || usdcAmount === null) return null;
     try { const check = usdcSpendCheck({ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance }); return check.ok ? null : check; }
@@ -537,7 +541,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const closeClaim = () => { if (!claimBusy.current) endClaim(null, false); };
 
   const confirm = async () => {
-    if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending) return;
+    if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending || checking) return;
     actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     try {
@@ -667,11 +671,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <div className={styles.presets}>{PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
             disabled={presetOff(value)} onClick={() => update(String(value / 100))}>{usdShort(value)}</button>)}</div>
         </section>}
-        <section className={styles.payFrom}><span>{t("Pay from")}</span><strong>{auth === "signedIn" && spending.status === "loading" ? t("Checking your wallet…")
+        <section className={styles.payFrom}><span>{t("Pay from")}</span><strong>{auth === "signedIn" && spending.status === "loading" && !checking ? t("Checking your wallet…")
           : spending.status === "unavailable" ? t("Balance unavailable")
-            : usdcCause ? usdcLine ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} /> : t("Balance unavailable")
-            : balanceCents !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={usd(balanceCents)} />
-              : availableStroops !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={`${formatXlmDisplay(availableStroops)} XLM`} /> : t("Salapi balance")}</strong></section>
+            : usdcCause ? usdcLine ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
+            : balanceCents !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={usd(balanceCents)} checking={checking} />
+              : availableStroops !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={`${formatXlmDisplay(availableStroops)} XLM`} checking={checking} /> : t("Salapi balance")}</strong></section>
         {/* USDC pays the gift. A USDC donor sees no XLM (owner decision, 7 Dec 2026): no XLM fee hint, only "Paid by Salapi"
             while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md). */}
         {feeSponsored && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-sponsored">{t("Network fee · Paid by Salapi")}</p>}
@@ -687,8 +691,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <section className={styles.breakdown}><div className={styles.row}>
             <span className={styles.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
             <span className={styles.rowMain}><strong>{t("Salapi balance")}</strong>
-              <small>{usdcCause ? usdcLine ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} /> : t("Stellar Testnet wallet")
-                : usableStroops !== null && price ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, price)} /> : t("Stellar Testnet wallet")}</small></span>
+              <small>{usdcCause ? usdcLine ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Stellar Testnet wallet")
+                : usableStroops !== null && price ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, price)} checking={checking} /> : t("Stellar Testnet wallet")}</small></span>
           </div></section>
           <h2 className={styles.groupLabel}>{t("To")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>
@@ -808,7 +812,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           aria-busy={busy || undefined} onClick={() => void startReview()}>{busy ? t("Preparing…") : t("Review donation")}{busy ? <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" /> : <RiArrowRightSLine size={20} aria-hidden="true" />}</button>
         : step === "review" ? preview ? <>
           <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
-            disabled={busy || recovery !== "ready" || auth !== "signedIn" || handlePending} aria-busy={busy || undefined} onClick={() => void confirm()}>{busy ? t("Confirming…") : t("Confirm donation")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
+            disabled={busy || recovery !== "ready" || auth !== "signedIn" || handlePending || checking} aria-busy={busy || undefined} onClick={() => void confirm()}>{busy ? t("Confirming…") : t("Confirm donation")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
         </> : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={!reviewLoaded} onClick={() => void backToAmount()}>{t("Back to amount")}</button>
           : receiptState === "confirmed" && receipt ? <>
             <button type="button" className={`${source.btn} ${source.btnSecondary}`} onClick={() => setSharing(true)}>

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 97,
+    date: "2026-12-16",
+    items: {
+      en: ["After you send, donate, tip, contribute or withdraw, your balance on the open screen now rolls to the new amount instead of disappearing. While it is being checked it looks dimmed, and the money buttons wait until the new balance is in."],
+      tl: ["Pagkatapos magpadala, mag-donate, mag-tip, mag-ambag o mag-withdraw, umiikot na ang balance sa bukas na screen papunta sa bagong halaga at hindi na nawawala. Malabo ito habang chine-check, at naghihintay ang mga button ng pera sa bagong balance."],
+      id: ["Sesudah kamu kirim, donasi, tip, kontribusi, atau tarik dana, saldo di layar yang terbuka kini bergulir ke angka barunya, tidak lagi menghilang. Selama dicek, angkanya tampak redup, dan tombol uang menunggu sampai saldo baru masuk."],
+      vi: ["Sau khi bạn gửi, quyên góp, tip, đóng góp hoặc rút tiền, số dư trên màn hình đang mở giờ cuộn sang số mới thay vì biến mất. Trong lúc được kiểm tra, số dư trông mờ đi, và các nút tiền sẽ chờ đến khi có số dư mới."],
+    },
+  },
+  {
     id: 96,
     date: "2026-12-16",
     items: {
