@@ -174,6 +174,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <div className={styles.quickChips} inert={reading}><span>{homeCopy(locale, cause.category)}</span></div>
         <div className={styles.quickCopy} inert={reading}>
+          {/* Over the photo, not above the frame (owner's QA, 17 Dec 2026, 00:30 WIB): in the right column it left the frame
+              457 px at 1707 × 932, under Amount's chips and Pay from. Shown on every step, so the photo side never jumps. */}
+          <QuickRecent causeId={cause.id} at={giftAt} />
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
@@ -219,7 +222,6 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        {step === "amount" ? <QuickRecent causeId={cause.id} at={giftAt} /> : null}
         {guest ? <div className={styles.guest} data-testid="web-quick-guest">
           <h3>{webCopy(locale, "Sign in to donate")}</h3>
           <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>

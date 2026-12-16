@@ -8,13 +8,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 111,
+    id: 113,
     date: "2026-12-17",
     items: {
       en: ["On a computer, Home now has a Back button beside the Salapi logo that takes you to Salapi's home page, and a sun and moon button beside the bell that switches between Light and Dark in one click. You › Appearance shows the same choice."],
       tl: ["Sa computer, may Back button na ngayon ang Home sa tabi ng logo ng Salapi na magdadala sa iyo sa home page ng Salapi, at may araw at buwan na button sa tabi ng kampanilya na nagpapalit ng Light at Dark sa isang click. Pareho ang piling ipinapakita ng Ikaw › Itsura."],
       id: ["Di komputer, Beranda kini punya tombol Kembali di samping logo Salapi yang membawamu ke halaman utama Salapi, dan tombol matahari dan bulan di samping lonceng untuk berganti Terang dan Gelap dengan sekali klik. Kamu › Tampilan menunjukkan pilihan yang sama."],
       vi: ["Trên máy tính, Trang chủ giờ có nút Quay lại cạnh logo Salapi để về trang chủ Salapi, và nút mặt trời và mặt trăng cạnh chuông để chuyển giữa Sáng và Tối chỉ với một cú nhấp. Bạn › Giao diện hiển thị cùng lựa chọn đó."],
+    },
+  },
+  {
+    id: 112,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, a contribution that Check Activity confirmed now closes with Done. On a computer, that notice sits above the pool card, so Latest gifts gets shorter and scrolls instead of being covered."],
+      tl: ["Sa Disaster Vault, nagsasara na sa Done ang ambag na kinumpirma ng Check Activity. Sa computer, nasa itaas ng pool card ang abisong iyon, kaya umiikli at naso-scroll ang Pinakabagong regalo sa halip na matakpan."],
+      id: ["Di Disaster Vault, kontribusi yang dikonfirmasi Check Activity kini bisa ditutup dengan Done. Di komputer, pemberitahuan itu ada di atas kartu pool, jadi Hadiah terbaru memendek dan bisa digulir, bukan tertutup."],
+      vi: ["Ở Disaster Vault, khoản đóng góp mà Check Activity đã xác nhận giờ đóng lại bằng Done. Trên máy tính, thông báo đó nằm trên thẻ quỹ, nên Quà mới nhất ngắn lại và cuộn được thay vì bị che."],
+    },
+  },
+  {
+    id: 111,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Create cause now shows one Back button: from step 2 it sits in the card next to Continue."],
+      tl: ["Sa computer, iisang Bumalik na button na lang ang nasa Gumawa ng fundraiser: mula sa hakbang 2, nasa card ito katabi ng Tuloy."],
+      id: ["Di komputer, Buat galang dana kini hanya punya satu tombol Kembali: mulai langkah 2, tombolnya ada di kartu di samping Lanjut."],
+      vi: ["Trên máy tính, Tạo mục đích giờ chỉ có một nút Quay lại: từ bước 2, nút nằm trong thẻ, cạnh Tiếp tục."],
     },
   },
   {

@@ -742,7 +742,11 @@ test("the cron route: 503 without CRON_SECRET, 401 on a wrong bearer or a query,
 
 test("the workflow is safe without its secret, accepts only 200 or 204, and the module is in the money-path inventory [C31]", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/usdc-grants.yml", import.meta.url), "utf8");
-  assert.match(workflow, /cron: '\*\/10 \* \* \* \*'/);
+  // Vercel Cron runs the sweep (GitHub's schedule ran it about twice a day); the workflow is the manual fallback.
+  const { crons } = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { crons: { path: string; schedule: string }[] };
+  assert.equal(crons.find(cron => cron.path === "/api/cron/usdc-grants")?.schedule, "*/10 * * * *");
+  assert.doesNotMatch(workflow, /schedule:/);
+  assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /permissions: \{\}/);
   assert.match(workflow, /if \[ -z "\$CRON_SECRET" \]; then/);
   assert.match(workflow, /::notice::/);
