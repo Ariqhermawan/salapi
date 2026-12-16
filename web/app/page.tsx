@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
-import { noteLiveGift } from "@/lib/catalog-fresh";
+import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { requireWalletState } from "@/lib/wallet-state";
@@ -186,6 +186,7 @@ function LiveHome() {
         setCatalog(current => same && current === drawn ? current : next);
         keepPublicCopy("catalog", next);
         keepLiveMark(dollarsOnlyNow.current);
+        return result.now;
       }
     } catch {
       if (!request.signal.aborted) setCatalog(current => current.status === "ready" ? current : { status: "unavailable", causes: [], now: "0" });
@@ -208,7 +209,11 @@ function LiveHome() {
   }, []);
 
   useEffect(() => {
-    const task = setTimeout(() => { void loadWallet(); void loadCatalog(); void loadVault(); }, 0);
+    // A stale warm copy is drawn at once, then read once more past the warm copies (lib/catalog-fresh.ts).
+    const task = setTimeout(() => {
+      void loadWallet(); void loadVault();
+      void loadCatalog().then(now => { if (now && catalogStale(now)) { readPastWarmCopies(); void loadCatalog(); } });
+    }, 0);
     return () => {
       clearTimeout(task);
       walletRequest.current++;
