@@ -21,6 +21,7 @@ import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, L
 import { BrandMarks, CARDS } from "@/components/wallet/BrandMarks";
 import styles from "./PrototypeWithdrawScreen.module.css";
 import { invalidateMoneyReads, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS } from "@/lib/ui/private-cache";
+import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 
 type Currency = "IDR" | "PHP" | "USDC" | "Global";
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
@@ -102,6 +103,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
 
   const usdcReady = wallet?.ok === true && wallet.trustlineEnabled;
   const balanceUnits = usdcReady ? BigInt(wallet.balanceUnits) : 0n;
+  const amountLabel = loading ? w("Amount · USD") : usdcReady ? w("Amount · USD · {amount} available", { amount: dollars(balanceUnits) }) : w("USDC balance unavailable");
   const recipient = recipientInput.trim().toUpperCase();
   const ownAddress = wallet?.ok === true && recipient === wallet.address;
   const recipientOk = STELLAR_ADDRESS.test(recipient) && !ownAddress;
@@ -275,7 +277,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
         {/* The amount stays off until the address is in. */}
         <div className={styles.wdAmount}>
           {/* While the balance loads, the line above the card says so once; the card keeps its plain label. */}
-          <AmountCard id="usdc-withdraw-amount" label={loading ? w("Amount · USD") : usdcReady ? w("Amount · USD · {amount} available", { amount: dollars(balanceUnits) }) : w("USDC balance unavailable")}
+          <AmountCard id="usdc-withdraw-amount" regionLabel={amountLabel}
+            label={!loading && usdcReady ? <MoneyLine line={w("Amount · USD · {amount} available", { amount: MONEY_SLOT })} value={dollars(balanceUnits)} /> : amountLabel}
             text={amountText} onChange={setAmountText} presets={presets} presetsLabel={w("Withdrawal amounts")} off={!recipientOk || !usdcReady}
             invalid={tooSmall || overBalance || undefined} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)}
             sub={tooSmall ? <span className={kit.hintError} role="status">{w("Enter $1 or more.")}</span>

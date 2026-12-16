@@ -47,6 +47,7 @@ import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcSpe
 import styles from "./TipScreen.module.css";
 import donate from "./PrototypeDonationScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 
 const PRESETS = ["2", "5", "10", "20"];
 const MAX_XLM_STROOPS = 10_000_000_000_000_000n; // ₱1,000,000,000 at 10,000,000 stroops per XLM: Send's anti-abuse bound.
@@ -350,8 +351,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   if (review) {
-    const balanceLine = usdcMode ? usableUsdc !== null ? cc("{balance} available", { balance: formatUsdcAvailable(usableUsdc) }) : cc("Stellar Testnet wallet")
-      : usableStroops !== null && usdPerXlm ? cc("{balance} available", { balance: limitAmount(usableStroops, usdPerXlm) }) : cc("Stellar Testnet wallet");
+    const balanceLine = usdcMode ? usableUsdc !== null ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} /> : cc("Stellar Testnet wallet")
+      : usableStroops !== null && usdPerXlm ? <MoneyLine line={cc("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : cc("Stellar Testnet wallet");
     const usdc = review.asset === "USDC" ? formatUsdcExact(review.units).slice(1) : "";
     return <>
       <div className={`${donate.screen} ${donate.review} ${styles.webTip}`} data-testid="tip-review" data-tip-screen="review" data-one-page="" {...webAttrs(web)}>
@@ -441,8 +442,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           : <AmountCard id="tip-amount" label={c("Amount · USD")} regionLabel={c("Amount")} text={amount} onChange={editAmount}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
-              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? c("Available {amount}", { amount: formatUsdcAvailable(usableUsdc) }) : null
-                : usableStroops !== null ? c("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
+              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} /> : null
+                : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : null}</span>
               {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
               {!usdcMode && !freshQuote ? <span className={styles.quote} role="status">
                 {priceLoading ? c("Loading the CoinGecko quote…") : c("A fresh CoinGecko quote is unavailable.")}

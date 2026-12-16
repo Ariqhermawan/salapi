@@ -52,6 +52,7 @@ import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import { PoweredBy } from "@/components/wallet/WalletKit";
+import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
@@ -668,9 +669,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         </section>}
         <section className={styles.payFrom}><span>{t("Pay from")}</span><strong>{auth === "signedIn" && spending.status === "loading" ? t("Checking your wallet…")
           : spending.status === "unavailable" ? t("Balance unavailable")
-            : usdcCause ? usdcLine ? t("Salapi balance · {balance}", { balance: formatUsdcAvailable(usdcLine.availableUnits) }) : t("Balance unavailable")
-            : balanceCents !== null ? t("Salapi balance · {balance}", { balance: usd(balanceCents) })
-              : availableStroops !== null ? t("Salapi balance · {balance}", { balance: `${formatXlmDisplay(availableStroops)} XLM` }) : t("Salapi balance")}</strong></section>
+            : usdcCause ? usdcLine ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} /> : t("Balance unavailable")
+            : balanceCents !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={usd(balanceCents)} />
+              : availableStroops !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={`${formatXlmDisplay(availableStroops)} XLM`} /> : t("Salapi balance")}</strong></section>
         {/* USDC pays the gift. A USDC donor sees no XLM (owner decision, 7 Dec 2026): no XLM fee hint, only "Paid by Salapi"
             while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md). */}
         {feeSponsored && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-sponsored">{t("Network fee · Paid by Salapi")}</p>}
@@ -686,8 +687,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <section className={styles.breakdown}><div className={styles.row}>
             <span className={styles.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
             <span className={styles.rowMain}><strong>{t("Salapi balance")}</strong>
-              <small>{usdcCause ? usdcLine ? t("{balance} available", { balance: formatUsdcAvailable(usdcLine.availableUnits) }) : t("Stellar Testnet wallet")
-                : usableStroops !== null && price ? t("{balance} available", { balance: limitAmount(usableStroops, price) }) : t("Stellar Testnet wallet")}</small></span>
+              <small>{usdcCause ? usdcLine ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} /> : t("Stellar Testnet wallet")
+                : usableStroops !== null && price ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, price)} /> : t("Stellar Testnet wallet")}</small></span>
           </div></section>
           <h2 className={styles.groupLabel}>{t("To")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>

@@ -22,3 +22,14 @@ export default function MoneyFlow({ value, animated = true }: { value: string; a
   return <NumberFlow className={`${styles.money} ${styles.flow}`} role="img" aria-label={value} value={parts.value}
     locales={parts.locale} format={parts.format} prefix={parts.prefix} suffix={parts.suffix} animated={animated} />;
 }
+
+/** Stands in for the figure when a line is translated: `t("Salapi balance · {balance}", { balance: MONEY_SLOT })`. */
+export const MONEY_SLOT = "⁣";
+
+/** A translated line with one money figure in it: the words stay text and only the figure rolls, as Home's balance card
+ *  does, so a balance that changes while the screen is open moves the same way everywhere (owner, 16 Dec 2026). */
+export function MoneyLine({ line, value }: { line: string; value: string }) {
+  const at = line.indexOf(MONEY_SLOT);
+  if (at < 0) return <>{line}</>;
+  return <>{line.slice(0, at)}<MoneyFlow value={value} />{line.slice(at + MONEY_SLOT.length)}</>;
+}

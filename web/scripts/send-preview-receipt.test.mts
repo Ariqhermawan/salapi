@@ -222,6 +222,9 @@ function allNodes(value: unknown): Element[] {
 function text(value: unknown): string {
   if (typeof value === "string" || typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map(text).join("");
+  // A MoneyLine (components/ui/MoneyFlow.tsx) is not rendered here: it reads as its line with the figure in place.
+  const line = value && typeof value === "object" && "props" in value ? (value as Element).props as { line?: unknown; value?: unknown } : null;
+  if (typeof line?.line === "string" && typeof line.value === "string") return line.line.replace("⁣", line.value);
   if (value && typeof value === "object" && "props" in value) return text((value as Element).props.children);
   return "";
 }
