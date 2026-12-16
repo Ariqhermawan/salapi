@@ -977,9 +977,14 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow strong[data-in] { color: var(--sl-success-ink); }
 }
 @media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 260px; --act-side: 380px; --act-gap: 20px; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 36px minmax(0, 1fr) 96px; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { justify-self: center; padding: 0; width: 28px; justify-content: center; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 360px; --act-gap: 16px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
+}
+/* Under 1200 px the table keeps the names: the kind shows as its icon only, and the rail and History narrow. */
+@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 216px; --act-side: 300px; --act-gap: 14px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 28px minmax(0, 1fr) 88px; gap: 0 10px; padding: 0 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { justify-self: center; justify-content: center; width: 28px; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { display: none; }
 }
 @media (min-width: 1800px) and (pointer: fine) {

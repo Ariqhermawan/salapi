@@ -1,5 +1,5 @@
 /* Activity in the web version on a computer (board "Activity web · Opsi 2 + History", owner pick 16 Dec 2026). These
-   parts render only while the web layout is shown (useWebLayoutShown), so no rule here needs a media query. */
+   parts render only while the web layout is shown (useWebLayoutShown); the media queries below are for a narrow window. */
 
 .rail { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 0 0 24px; overflow-y: auto; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
@@ -45,7 +45,9 @@
 .partyPicture { flex: none; display: grid; place-items: center; width: 56px; height: 56px; }
 .partyPicture > :is(img, span) { width: 56px !important; height: 56px !important; border-radius: 14px; }
 .partyPicture > [data-account-avatar], .partyPicture > [data-account-avatar] img { border-radius: 50%; }
-.partyPicture > [data-account-avatar] img { width: 56px !important; height: 56px !important; }
+/* A photo, or the initial on its colour when there is none (inline 30 px, so !important). */
+.partyPicture > [data-account-avatar] { display: grid; place-items: center; }
+.partyPicture > [data-account-avatar] > * { width: 56px !important; height: 56px !important; font-size: 22px !important; }
 .partyLink { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; border: 1px solid var(--sl-line); border-radius: 18px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); font-size: 16px; font-weight: 500; text-decoration: none; }
 .partyLink svg { color: var(--sl-soft); }
 .partyLink:hover { border-color: color-mix(in srgb, var(--sl-primary) 40%, var(--sl-line)); }
@@ -63,3 +65,14 @@
 .moves strong[data-in] { color: var(--sl-success-ink); }
 .moves svg { color: var(--sl-soft); }
 .moves button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+
+/* Up to 1360 px the rail narrows (ActivityRevamp sets its width), so money in and out stack; under 1200 px it also
+   scrolls clear of the tab bar. */
+@media (max-width: 1360px) {
+  .inOut { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .inOut p { grid-auto-flow: column; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; }
+  .inOut b { font-size: 18px; line-height: 24px; }
+}
+@media (max-width: 1199px) {
+  .rail { padding-bottom: 96px; }
+}
