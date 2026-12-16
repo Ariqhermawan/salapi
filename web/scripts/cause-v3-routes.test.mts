@@ -271,19 +271,24 @@ test("[C21] the phase cookie lists the harness causes from the server's own rule
   assert.equal((await quiet.api.causeCatalogGET(get("/x"), "v3")).status, 404);
 });
 
-function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null) {
+const GUIUAN = "Tarps, rice and water for 60 storm-hit families in Guiuan";
+const showcaseModule = load("../lib/disaster-showcase.ts", {});
+const seedContent = load("../lib/i18n/cause-seed-content.ts", { "../disaster-showcase.ts": showcaseModule });
+function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string) {
   const reads: Array<{ key: string; id: string }> = [];
   const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
   const Detail = () => null;
   const page = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", {
     react: React, "next/navigation": navigation, "@/lib/local-preview": { isLocalPreview: false },
+    "next/headers": { async cookies() { return { get: (name: string) => name === "salapi_locale" && locale ? { value: locale } : undefined }; } },
+    "@/lib/i18n/cause-seed-content": seedContent, "@/lib/i18n/config": { LOCALE_COOKIE: "salapi_locale" },
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [] },
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-deployment": routeIds,
     "@/lib/server/causeCampaignV1": strict("v1", {}),
     "@/lib/server/causeCampaignV2": {
       async publicCauseV2Detail(id: string, options: { deployment: { key: string; contractId: string; tokenSac: string } }) {
         reads.push({ key: options.deployment.key, id });
-        return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
+        return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: id === "6" ? GUIUAN : `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
       },
       async publicCauseV2Display() { return undefined; },
     },
@@ -298,7 +303,9 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
   }, env);
   const open = (id: string, query: Record<string, string> = {}) =>
     page.default({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }) as Promise<{ type: unknown; props: Record<string, unknown> }>;
-  return { open, reads, Detail, metadata: (id: string) => page.generateMetadata({ params: Promise.resolve({ id }) }) };
+  // The parent's resolved share images (app/opengraph-image.png, app/twitter-image.png) stay on the cause's preview.
+  const parent = Promise.resolve({ openGraph: { images: [{ url: "/opengraph-image.png" }] }, twitter: { images: [{ url: "/twitter-image.png" }] } });
+  return { open, reads, Detail, metadata: (id: string) => page.generateMetadata({ params: Promise.resolve({ id }) }, parent as never) };
 }
 
 test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and `v3-N` the USDC deployment", async () => {
@@ -317,7 +324,18 @@ test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and
   await assert.rejects(app.open("v2-5", { donate: "1" }), /redirect \/donate\/v2-5$/);
   await assert.rejects(app.open("v3-5", { donate: "1" }), /redirect \/donate\/v3-5$/);
   for (const bad of ["v3-0", "v3-05", "v4-5"]) await assert.rejects(app.open(bad), /not found/, bad);
-  assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi" });
+  const plain = { type: "website", siteName: "Salapi", title: "Cause 5 · Salapi", images: [{ url: "/opengraph-image.png" }] };
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi", openGraph: plain,
+    twitter: { card: "summary_large_image", title: "Cause 5 · Salapi", images: [{ url: "/twitter-image.png" }] } });
+  // An illustrated disaster (lib/disaster-showcase.ts) names its illustration in the tab and share preview, as its page
+  // does, in the viewer's language; the chain title never shows.
+  const haze = await app.metadata("v3-6") as { title: string; description: string; openGraph: { title: string } };
+  assert.equal(haze.title, "Masks and clean water for families in the West Kalimantan haze · Salapi");
+  assert.equal(haze.openGraph.title, haze.title);
+  assert.match(haze.description, /West Kalimantan/);
+  const id = await causePage(pinnedRegistry(), {}, undefined, null, "id").metadata("v3-6") as { title: string };
+  assert.equal(id.title, "Masker dan air bersih untuk keluarga di tengah kabut asap Kalimantan Barat · Salapi");
+  assert.equal((await app.metadata("v2-6") as { title: string }).title, `${GUIUAN} · Salapi`, "another deployment's #6 is not the showcase");
 });
 
 test("[C21] an unpinned v3 route is not found, except the harness twin on dev and CI servers", async () => {

@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 83,
+    id: 92,
     date: "2026-12-16",
     items: {
       en: [
@@ -23,6 +23,84 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       vi: [
         "Trên máy tính, Hoạt động giờ hiển thị tháng này bằng USDC với bộ lọc theo loại, các giao dịch của bạn thành bảng theo ngày, và bên cạnh là lịch sử với người bạn chọn. Mở bất kỳ giao dịch nào ở đó để xem biên lai.",
       ],
+    },
+  },
+  {
+    id: 91,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, an illustrated disaster's banner now swipes like the app: drag its video and photos sideways, or pick one below.",
+        "On a computer, Donate on a cause's page opens Quick donate, as it does from Causes and Home.",
+        "The browser tab and shared links for an illustrated disaster now show its own title and summary.",
+      ],
+      tl: [
+        "Sa computer, puwede nang i-swipe ang banner ng isang inilarawang sakuna gaya sa app: i-drag pakaliwa o pakanan ang video at mga larawan, o pumili sa ibaba.",
+        "Sa computer, binubuksan ng Mag-donate sa page ng fundraiser ang Mabilis na donasyon, gaya ng mula sa Causes at Home.",
+        "Ipinapakita na ng browser tab at ng mga ibinahaging link ng isang inilarawang sakuna ang sarili nitong pamagat at buod.",
+      ],
+      id: [
+        "Di komputer, banner bencana ilustrasi kini bisa digeser seperti di aplikasi: seret video dan fotonya ke samping, atau pilih di bawahnya.",
+        "Di komputer, Donasi di halaman galang dana membuka Donasi cepat, sama seperti dari Causes dan Home.",
+        "Tab browser dan tautan yang dibagikan untuk bencana ilustrasi kini menampilkan judul dan ringkasannya sendiri.",
+      ],
+      vi: [
+        "Trên máy tính, banner của thiên tai minh họa giờ vuốt được như trong ứng dụng: kéo video và ảnh sang ngang, hoặc chọn bên dưới.",
+        "Trên máy tính, Quyên góp trên trang mục đích mở Quyên góp nhanh, giống như từ Causes và Home.",
+        "Tab trình duyệt và liên kết được chia sẻ của thiên tai minh họa giờ hiện tiêu đề và tóm tắt riêng của nó.",
+      ],
+    },
+  },
+  {
+    id: 90,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, an organizer's page has an Updates tab with what they posted on their causes, newest first, and a page that fits the window no longer scrolls."],
+      tl: ["Sa computer, may tab na Mga update ang page ng organizer na may mga pinost nila sa mga fundraiser nila, pinakabago muna, at hindi na nag-i-scroll ang page na kasya sa window."],
+      id: ["Di komputer, halaman penggalang dana kini punya tab Kabar terbaru berisi yang mereka bagikan di galang dananya, terbaru di atas, dan halaman yang muat di layar tidak bisa di-scroll lagi."],
+      vi: ["Trên máy tính, trang người tổ chức giờ có thẻ Cập nhật với những gì họ đã đăng về các mục đích của mình, mới nhất trước, và trang vừa màn hình không còn cuộn nữa."],
+    },
+  },
+  {
+    id: 88,
+    date: "2026-12-16",
+    items: {
+      en: ["Money sent to you now shows within seconds on the screen you have open, with no need to reload: Home, Donate, Send, Withdraw, Tip, the Vault and Activity."],
+      tl: ["Lumalabas na sa loob ng ilang segundo ang perang ipinadala sa iyo sa screen na bukas mo, hindi na kailangang i-reload: Home, Mag-donate, Magpadala, Mag-withdraw, Tip, ang Vault at Aktibidad."],
+      id: ["Uang yang dikirim ke kamu kini muncul dalam hitungan detik di layar yang sedang terbuka, tanpa perlu memuat ulang: Beranda, Donasi, Kirim, Tarik dana, Tip, Vault, dan Aktivitas."],
+      vi: ["Tiền người khác gửi cho bạn giờ hiện ra trong vài giây trên màn hình bạn đang mở, không cần tải lại: Trang chủ, Quyên góp, Gửi, Rút tiền, Tip, Vault và Hoạt động."],
+    },
+  },
+  {
+    id: 87,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Home's big cause now has Trending, Almost there and New tabs. Swipe, drag or use the arrows to see every cause in a tab.",
+        "On a computer, each cause in This week on Salapi now shows what it has raised of its USDC goal, and its organizer's photo, username and rating.",
+      ],
+      tl: [
+        "Sa computer, may tab na Patok, Malapit na sa goal at Bago ang malaking fundraiser sa Home. Mag-swipe, mag-drag o gamitin ang arrows para makita ang bawat fundraiser sa tab.",
+        "Sa computer, ipinapakita na ng bawat fundraiser sa Ngayong linggo sa Salapi kung magkano na ang nalikom sa USDC goal nito, at ang larawan, username at rating ng organizer.",
+      ],
+      id: [
+        "Di komputer, galang dana besar di Home kini punya tab Lagi ramai, Hampir tercapai, dan Baru. Geser, seret, atau pakai tombol panah untuk melihat semua galang dana di tab itu.",
+        "Di komputer, tiap galang dana di Minggu ini di Salapi kini menampilkan dana terkumpul dari target USDC-nya, serta foto, username, dan rating penggalangnya.",
+      ],
+      vi: [
+        "Trên máy tính, mục đích lớn ở Trang chủ giờ có các tab Đang thịnh hành, Sắp đạt mục tiêu và Mới. Vuốt, kéo hoặc dùng phím mũi tên để xem mọi mục đích trong tab.",
+        "Trên máy tính, mỗi mục đích trong Tuần này trên Salapi giờ hiển thị số đã quyên góp trên mục tiêu USDC, cùng ảnh, tên người dùng và đánh giá của người tổ chức.",
+      ],
+    },
+  },
+  {
+    id: 85,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Quick donate's photos now slide on by themselves every 5 seconds, like a story, with clearer bars on top that fill as each photo plays."],
+      tl: ["Sa computer, kusang dumudulas na ang mga larawan sa Mabilis na donasyon bawat 5 segundo, parang story, at mas malinaw na ang mga bar sa itaas na napupuno habang ipinapakita ang bawat larawan."],
+      id: ["Di komputer, foto di Donasi cepat kini bergeser sendiri tiap 5 detik seperti story, dengan bar di atas yang lebih jelas dan terisi selama tiap foto tampil."],
+      vi: ["Trên máy tính, ảnh trong Quyên góp nhanh giờ tự trượt sang mỗi 5 giây như story, với các thanh phía trên rõ hơn, đầy dần khi từng ảnh hiển thị."],
     },
   },
   {

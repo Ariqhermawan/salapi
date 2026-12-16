@@ -58,6 +58,8 @@ export const WEB_COPY = {
     "Các tổng chỉ gồm giao dịch đã tải. Tải các giao dịch trước đó để xem cả tháng.",
   ],
   "Values at the time from": ["Halaga noong panahong iyon mula sa", "Nilai saat itu dari", "Giá trị tại thời điểm đó từ"],
+  "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
+  "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;

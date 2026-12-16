@@ -68,6 +68,12 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   for (const href of ["/cause/v3-11/donate", "/cause-v1/7", "/cause/abc", "https://evil.example/cause/v3-11", "/donate/v3-11", "/organizer/lara", "javascript:alert(1)"])
     assert.equal(quickDonateCauseId(href, here), null, href);
   assert.equal(quickDonateCauseId("/cause/v3-11", "https://salapi.app/cause/v3-11"), null);
+  // A cause page's own Donate (data-quick-donate) opens Quick donate too, as from Causes and Home; other Donate links do not.
+  assert.equal(quickDonateCauseId("/donate/v3-6", "https://salapi.app/cause/v3-6", true), "v3-6");
+  assert.equal(quickDonateCauseId("/donate/v3-6/review?amount=5", "https://salapi.app/cause/v3-6", true), null);
+  assert.equal(quickDonateCauseId("/donate/v3-6", "https://salapi.app/cause/v3-6"), null);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /href=\{`\/donate\/\$\{savedId\}`\} data-testid="cause-v2-donate" data-quick-donate="">/);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /quickDonateCauseId\(link\.href, window\.location\.href, link\.hasAttribute\("data-quick-donate"\)\)/);
   const links = read("../components/web/WebCauseLinks.tsx");
   assert.match(links, /document\.addEventListener\("click", onClick, true\)/);
   assert.match(links, /event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey/);
@@ -331,6 +337,27 @@ test("Quick donate's photos play as a story, and Read full story closes the popu
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
+// Owner, 16 Dec 2026 (15:10 WIB): a fade read as nothing moving. Each photo slides in like an Instagram story, on its
+// own every 5 s or by hand, on one track; the last photo slides on to the first, and the bars sit inside the corner.
+test("Quick donate's story slides on one track, wraps forward, and its bars are inset and shadowed", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /const track = count > 1 \? \[count - 1, \.\.\.slides\.map\(\(_, index\) => index\), 0\]/);
+  assert.match(quick, /style=\{count > 1 \? \{ transform: `translateX\(\$\{-story\.pos \* 100\}%\)` \} : undefined\}/);
+  assert.match(quick, /const timer = window\.setTimeout\(\(\) => setStory\(storyStep\(count, 1\)\), STORY_MS\);/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.quickTrack \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
+  assert.match(css, /\.quickTrack\[data-snap\] \{ transition:none; \}/);
+  assert.match(css, /\.quickBars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.quickTrack \{ transition:none; \}/);
+  assert.doesNotMatch(css, /\.quickPhoto\[data-on\]|transition:opacity 400ms/);
+
+  // On from the last photo lands on the first photo's copy (still forward), and nothing steps while on a copy until
+  // the track snaps back without a slide.
+  assert.match(quick, /if \(current\.pos === 0 \|\| current\.pos > count\) return current;/);
+  assert.match(quick, /setStory\(current => \(\{ \.\.\.current, pos: current\.pos === 0 \? count : 1, snap: true \}\)\)/);
+  assert.match(quick, /<div className=\{styles\.quickTrack\} data-snap=\{story\.snap \|\| undefined\} aria-hidden="true"/);
+});
+
 test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
   const web = read("../components/web/WebVault.tsx");
   const foot = web.slice(web.indexOf("<div className={styles.foot}>"), web.indexOf("{count > 1 ? <div className={styles.pills}"));
@@ -344,7 +371,14 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(screen, /<ShowcaseHero showcase=\{showcase\} copy=\{vaultCopy\} onOpen=\{web \? setPhoto : undefined\}/);
   assert.match(screen, /\{showcase \? !web && <ShowcasePhotos /);
   const hero = read("../components/vault/DisasterShowcase.tsx");
-  assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{\(\) => onOpen\?\.\(at - 1\)\}>/);
+  assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{event => \{/);
+  // Owner, 16 Dec 2026 ("swipe swipe sama kaya tampilan app"): a drag or swipe steps the banner, and a swipe that ends
+  // on the photo does not open the gallery.
+  assert.match(hero, /onPointerDown=\{onOpen \? onPress : undefined\} onPointerMove=\{onOpen \? onMove : undefined\} onPointerUp=\{onOpen \? onRelease : undefined\}/);
+  assert.match(hero, /if \(Math\.abs\(dx\) > SWIPE_PX && Math\.abs\(dx\) > Math\.abs\(event\.clientY - from\.y\)\) \{ swiped\.current = true; step\(dx < 0 \? 1 : -1\); \}/);
+  assert.match(hero, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
+  assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
+  assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
 });
 
@@ -385,4 +419,26 @@ test("web Activity: kind filters, the other side a History gathers, and the mont
   assert.equal(activityMonth([], false), null);
   assert.equal(partyTotal([sent, tip]), -30000000n);
   assert.equal(partyTotal([old]), null);
+});
+
+// Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
+// foto … rating"): the web hero holds each Home tag's own causes (no rule of its own) in a carousel with no autoplay, and
+// each week row reads its money as web Causes rows do and its organizer as Quick donate's card does.
+test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week rows with USDC, photo and rating", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /const HERO_TABS: HomePickKind\[\] = \["trending", "almost", "new"\];/);
+  assert.match(home, /tabs: HERO_TABS\.filter\(kind => ranked\[kind\]\.length > 0\)\.map\(kind => \(\{ kind, causes: ranked\[kind\] \}\)\)/);
+  assert.match(home, /const ranked = homeCausePickLists\(causes, now\);/);
+  assert.match(home, /\{homeCopy\(locale, PICK_LABEL\[kind\]\)\}/);
+  assert.match(home, /<HeroCarousel key=\{tab\?\.kind \?\? "lead"\}/);
+  assert.doesNotMatch(home, /setInterval\(/);
+  assert.match(home, /node\.setPointerCapture\(event\.pointerId\);/);
+  assert.match(home, /inert=\{slide !== at\}/);
+  assert.match(home, /const photos = usePublicAccountPhotos\(weekWallets\);\n {2}const ratings = usePublicOrganizerRatings\(weekWallets\);/);
+  assert.match(home, /causesCopy\(locale, "raised of \{goal\}"\)/);
+  assert.match(home, /`\$\{figures\.goal\.replace\("\$", ""\)\} USDC`/);
+  assert.match(home, /webCopy\(locale, "No ratings yet"\)/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.heroTrack \{ display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory;/);
+  assert.match(css, /\.heroTrack\[data-drag\] \{ scroll-snap-type:none;/);
 });
