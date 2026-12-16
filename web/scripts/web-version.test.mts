@@ -480,11 +480,15 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   // One story for both (no copy of the popup's in the hero).
   assert.match(home, /const story = useWebStory\(photos\.length, \{ active: current && !paused, onEdge, entry \}\);/);
   assert.match(home, /<WebStoryPhotos story=\{story\} photos=\{photos\} sizes="760px" minWidth=\{828\}/);
-  assert.match(home, /onEdge=\{by => go\(slide \+ by, by < 0\)\}/);
+  assert.match(home, /onEdge=\{by => edge\(slide, by\)\}/);
   assert.match(home, /paused=\{open !== null\}/);
   assert.doesNotMatch(home, /STORY_MS|setPointerCapture|data-drag|scrollTo\(/);
-  // Past either end there is nowhere to go, so the last cause's story stays on its last photo.
-  assert.match(home, /if \(target === at\) return;/);
+  // A story never stands still (owner check 16 Dec 2026: a one-cause tab stopped on its last photo): past the row's
+  // last photo it goes round to the first cause, before the first to the last cause's last photo, a lone cause to itself.
+  // The arrows, dots and keys still stop at the ends.
+  assert.match(home, /const edge = \(slide: number, by: 1 \| -1\) => show\(\(slide \+ by \+ count\) % count, by < 0\);/);
+  assert.match(home, /const target = Math\.max\(0, Math\.min\(count - 1, to\)\);\n\s*if \(target !== at\) show\(target, false\);/);
+  assert.match(home, /disabled=\{at === 0\}/);
   // The organizer line: photo, @handle, rating (or No ratings yet once read), then the place.
   assert.match(home, /<div className=\{styles\.leadBy\} data-testid="web-hero-organizer">\n\s*\{organizer\(cause, 24\)\}/);
   assert.equal(home.split("{organizer(cause, ").length, 3);
