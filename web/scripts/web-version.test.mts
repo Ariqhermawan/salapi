@@ -374,3 +374,25 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
 });
+
+// Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
+// foto … rating"): the web hero holds each Home tag's own causes (no rule of its own) in a carousel with no autoplay, and
+// each week row reads its money as web Causes rows do and its organizer as Quick donate's card does.
+test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week rows with USDC, photo and rating", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /const HERO_TABS: HomePickKind\[\] = \["trending", "almost", "new"\];/);
+  assert.match(home, /tabs: HERO_TABS\.filter\(kind => ranked\[kind\]\.length > 0\)\.map\(kind => \(\{ kind, causes: ranked\[kind\] \}\)\)/);
+  assert.match(home, /const ranked = homeCausePickLists\(causes, now\);/);
+  assert.match(home, /\{homeCopy\(locale, PICK_LABEL\[kind\]\)\}/);
+  assert.match(home, /<HeroCarousel key=\{tab\?\.kind \?\? "lead"\}/);
+  assert.doesNotMatch(home, /setInterval\(/);
+  assert.match(home, /node\.setPointerCapture\(event\.pointerId\);/);
+  assert.match(home, /inert=\{slide !== at\}/);
+  assert.match(home, /const photos = usePublicAccountPhotos\(weekWallets\);\n {2}const ratings = usePublicOrganizerRatings\(weekWallets\);/);
+  assert.match(home, /causesCopy\(locale, "raised of \{goal\}"\)/);
+  assert.match(home, /`\$\{figures\.goal\.replace\("\$", ""\)\} USDC`/);
+  assert.match(home, /webCopy\(locale, "No ratings yet"\)/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.heroTrack \{ display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory;/);
+  assert.match(css, /\.heroTrack\[data-drag\] \{ scroll-snap-type:none;/);
+});

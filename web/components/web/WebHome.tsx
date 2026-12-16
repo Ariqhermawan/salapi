@@ -1,35 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { RiArrowRightSLine, RiFireFill, RiSmartphoneLine } from "@remixicon/react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import MediaImg from "@/components/ui/MediaImg";
+import AccountAvatar from "@/components/AccountAvatar";
+import OrganizerRating from "@/components/ui/OrganizerRating";
+import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
-import { homeCausePickLists, homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
+import { homeCausePickLists, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { validateMarketPrices } from "@/lib/market-prices";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { lastFeaturedDisaster, readFeaturedDisaster } from "@/lib/featured-disaster";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./WebHome.module.css";
 
 /** How many causes "This week on Salapi" lists under the lead (canvas board C-Home: two columns of three). */
 const WEEK_ROWS = 6;
+/** The hero's tabs (owner, 16 Dec 2026: "trending, almost there sama new"), each holding every cause the phone Home's
+ *  own rule gives that tag (lib/home-campaigns.ts rankHomeCauses, Trending as #421 set it), best first. */
+const HERO_TABS: HomePickKind[] = ["trending", "almost", "new"];
+const TAB_ICON = { trending: RiFireFill, almost: RiFlag2Fill, new: RiSparkling2Fill };
+/** How far a mouse moves before a press on the hero is a drag rather than a click. */
+const DRAG_PX = 6;
+/** Past this share of the hero's width a drag moves on to the next cause. */
+const SWIPE_SHARE = 0.15;
+/** The longest a drag's glide may take before the hero sets the cause in place. */
+const SETTLE_MS = 900;
 
-/** The lead cause, then the week's list: Trending first, then the rest of the open causes in Home's own order. */
-export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; trending: ReadonlySet<string> } {
+/** The lead cause, then the week's list: Trending first, then the rest of the open causes in Home's own order. The
+ *  hero's tabs: each tag that holds a cause, with all of its causes. */
+export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; trending: ReadonlySet<string>;
+  tabs: { kind: HomePickKind; causes: HomeCause[] }[] } {
   const ranked = homeCausePickLists(causes, now);
   const order = [...ranked.trending, ...ranked.almost, ...ranked.new, ...causes];
   const unique = order.filter((cause, index) => order.findIndex(other => other.id === cause.id) === index);
-  return { lead: unique[0] ?? null, week: unique.slice(1, 1 + WEEK_ROWS), trending: new Set(ranked.trending.map(cause => cause.id)) };
+  return { lead: unique[0] ?? null, week: unique.slice(1, 1 + WEEK_ROWS), trending: new Set(ranked.trending.map(cause => cause.id)),
+    tabs: HERO_TABS.filter(kind => ranked[kind].length > 0).map(kind => ({ kind, causes: ranked[kind] })) };
 }
 
 /** The first running disaster that has news (lib/disaster-showcase.ts), for the card under the Vault (board C-Home):
@@ -59,8 +79,9 @@ function useDisasterNews(causeKey: "v2" | "v3" | null) {
 const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
 
 /**
- * Home's own parts in the web version (owner decision 16 Dec 2026, canvas board C-Home): the lead cause, the Disaster
- * Vault with its moving piggy, the week's causes and the way back to the phone version. Home draws them inside its own
+ * Home's own parts in the web version (owner decision 16 Dec 2026, canvas board C-Home): the hero's causes under the
+ * Trending, Almost there and New tabs, the Disaster Vault with its moving piggy, the week's causes with their money and
+ * organizers, and the way back to the phone version. Home draws them inside its own
  * box (PrototypeHomeScreen `web`), beside its wallet card, actions and LIVE strip; CSS shows them on a computer only.
  * A cause opens Quick donate, a popup over Home, never the cause's page.
  */
@@ -74,8 +95,30 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
   const [open, setOpen] = useState<HomeCause | null>(null);
-  const { lead, week, trending } = webHomeCauses(causes, now);
+  const { lead, week, trending, tabs } = webHomeCauses(causes, now);
+  const [picked, setPicked] = useState<HomePickKind | null>(null);
+  const tab = tabs.find(item => item.kind === picked) ?? tabs[0] ?? null;
+  // With no cause in any tag, the hero shows the lead alone, as before, with no tabs.
+  const heroCauses = tab ? tab.causes : lead ? [lead] : [];
+  // The week's organizers, as Quick donate's organizer card shows them: public photo and profile rating (owner, 16 Dec 2026).
+  const weekWallets = week.map(cause => cause.organizer?.wallet);
+  const photos = usePublicAccountPhotos(weekWallets);
+  const ratings = usePublicOrganizerRatings(weekWallets);
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const index = tabs.findIndex(item => item.kind === tab?.kind);
+    const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+    setPicked(next.kind);
+    event.currentTarget.querySelector<HTMLElement>(`#web-hero-tab-${next.kind}`)?.focus();
+  };
   const amounts = (cause: HomeCause) => causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, dollarsOnly);
+  // A USDC cause reads as the web Causes rows and organizer cards do: "$232.04 raised of 1,440.00 USDC".
+  const weekMoney = (cause: HomeCause) => {
+    const figures = amounts(cause);
+    if (figures.unit === "XLM") return { raised: `${figures.raised} XLM`, goal: `${figures.goal} XLM` };
+    return { raised: figures.raised, goal: figures.goal && cause.id.startsWith("v3-") ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
+  };
   const raisedLine = (cause: HomeCause) => {
     const figures = amounts(cause);
     const raised = figures.unit === "XLM" ? `${figures.raised} XLM` : figures.raised;
@@ -89,27 +132,39 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
   const opener = (cause: HomeCause) => quick(cause) ? { onClick: () => setOpen(cause) } : null;
 
   return <>
-    {lead ? <section className={styles.lead} data-web-only aria-label={lead.title}>
-      {lead.coverSrc ? <MediaImg src={lead.coverSrc} alt="" sizes="760px" minWidth={828} className={styles.leadPhoto} /> : null}
-      <span className={styles.leadShade} aria-hidden="true" />
-      <div className={styles.leadCopy}>
-        <p className={styles.chips}>
-          {trending.has(lead.id) ? <span className={styles.chipTrend}><RiFireFill size={14} aria-hidden="true" />{homeCopy(locale, "Trending")}</span> : null}
-          <span className={styles.chipCat}>{homeCopy(locale, lead.category)}</span>
-        </p>
-        <h2>{lead.title}</h2>
-        <p className={styles.leadBy}>{[lead.organizer?.handle ? `@${lead.organizer.handle}` : null, lead.organizer?.place || null].filter(Boolean).join(" · ")}</p>
-        <div className={styles.leadMoney}>
-          <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: homeCauseProgress(lead) })}><i style={{ width: `${Math.min(100, homeCauseProgress(lead))}%` }} /></span>
-          <span>{raisedLine(lead)} · {daysLine(lead)}</span>
+    {heroCauses.length ? <section className={styles.lead} data-web-only aria-label={tab ? homeCopy(locale, "Causes") : heroCauses[0].title}>
+      {tab ? <div className={styles.heroTabs} role="tablist" aria-label={homeCopy(locale, "Causes")} onKeyDown={onTabKey}>
+        {tabs.map(({ kind }) => {
+          const Icon = TAB_ICON[kind];
+          const on = kind === tab.kind;
+          return <button key={kind} type="button" role="tab" id={`web-hero-tab-${kind}`} aria-selected={on} aria-controls="web-hero-panel"
+            tabIndex={on ? 0 : -1} onClick={() => setPicked(kind)} data-testid="web-hero-tab"><Icon size={16} aria-hidden="true" />{homeCopy(locale, PICK_LABEL[kind])}</button>;
+        })}
+      </div> : null}
+      {/* A new tab starts at its first cause. */}
+      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null}>{(cause, near, first) => <>
+        {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="760px" minWidth={828} className={styles.leadPhoto} draggable={false}
+          loading={near ? "eager" : "lazy"} fetchPriority={first && !picked ? "high" : undefined} /> : null}
+        <span className={styles.leadShade} aria-hidden="true" />
+        <div className={styles.leadCopy}>
+          <p className={styles.chips}>
+            {trending.has(cause.id) ? <span className={styles.chipTrend}><RiFireFill size={14} aria-hidden="true" />{homeCopy(locale, "Trending")}</span> : null}
+            <span className={styles.chipCat}>{homeCopy(locale, cause.category)}</span>
+          </p>
+          <h2>{cause.title}</h2>
+          <p className={styles.leadBy}>{[cause.organizer?.handle ? `@${cause.organizer.handle}` : null, cause.organizer?.place || null].filter(Boolean).join(" · ")}</p>
+          <div className={styles.leadMoney}>
+            <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: homeCauseProgress(cause) })}><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
+            <span>{raisedLine(cause)} · {daysLine(cause)}</span>
+          </div>
+          <div className={styles.leadActions}>
+            <Link href={homeCauseHref(cause.id)} className={styles.ghost} draggable={false} data-full-story>{webCopy(locale, "Read story")}</Link>
+            {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid="web-lead-donate">
+              {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
+            </button> : <Link href={homeCauseHref(cause.id)} className={styles.primary} draggable={false}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
+          </div>
         </div>
-        <div className={styles.leadActions}>
-          <Link href={homeCauseHref(lead.id)} className={styles.ghost} data-full-story>{webCopy(locale, "Read story")}</Link>
-          {quick(lead) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(lead)} data-testid="web-lead-donate">
-            {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
-          </button> : <Link href={homeCauseHref(lead.id)} className={styles.primary}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
-        </div>
-      </div>
+      </>}</HeroCarousel>
     </section> : null}
 
     {/* With no news to show, the Vault takes the news card's place too, so the column under the wallet is not left empty. */}
@@ -139,12 +194,26 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
       <ol className={styles.weekList}>
         {week.map((cause, index) => {
           const progress = homeCauseProgress(cause);
+          const wallet = cause.organizer?.wallet;
+          const handle = cause.organizer?.handle ?? null;
+          const rating = wallet ? ratings.get(wallet) : undefined;
+          const money = weekMoney(cause);
           const body = <>
             <span className={styles.rank} aria-hidden="true">{String(index + 2).padStart(2, "0")}</span>
             <span className={styles.thumb}>{cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="112px" minWidth={128} /> : null}</span>
             <span className={styles.rowCopy}>
               <strong>{cause.title}</strong>
-              <small>{[cause.organizer?.handle ? `@${cause.organizer.handle}` : null, homeCopy(locale, cause.category)].filter(Boolean).join(" · ")}</small>
+              {/* The organizer as Quick donate's card shows them; the rating once it is read, never a guess first. */}
+              <span className={styles.rowBy} data-testid="web-week-organizer">
+                {wallet ? <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={20} alt="" /> : null}
+                {handle ? <span className={styles.rowHandle}>@{handle}</span> : null}
+                {rating === undefined ? null : rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
+                  : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
+                <span className={styles.rowCat}>{homeCopy(locale, cause.category)}</span>
+              </span>
+              <span className={styles.rowMoney} data-testid="web-week-money">{money.raised === null ? VALUE_UNAVAILABLE[locale] : <>
+                <b>{money.raised}</b> {money.goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", money.goal) : causesCopy(locale, "raised")}
+              </>}</span>
               <span className={styles.rowBar}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span><b>{progress}%</b></span>
             </span>
           </>;
@@ -163,4 +232,106 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
 
     {open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null}
   </>;
+}
+
+/**
+ * The hero's causes side by side, one in view (owner, 16 Dec 2026: "bisa swipe campaign campaign yg ada di kategori
+ * tersebut"): a trackpad swipes them natively (scroll snap), a mouse drags them, the arrows and the arrow keys step,
+ * and the dots say where it is and jump. Nothing plays on its own (board C-Home has no autoplay). Only the cause in
+ * view takes focus and clicks; a drag never ends in a click.
+ */
+function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: HomePickKind | null;
+  children: (cause: HomeCause, near: boolean, first: boolean) => ReactNode }) {
+  const { locale } = useT();
+  const track = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; left: number; id: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const [index, setIndex] = useState(0);
+  const count = causes.length;
+  // A re-read that shortens the list never leaves the dots past its end.
+  const at = Math.min(index, count - 1);
+  const go = (to: number) => {
+    const node = track.current;
+    if (!node) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    node.scrollTo({ left: Math.max(0, Math.min(count - 1, to)) * node.clientWidth, behavior: calm ? "auto" : "smooth" });
+  };
+  const onScroll = () => {
+    const node = track.current;
+    if (!node?.clientWidth) return;
+    setIndex(Math.round(node.scrollLeft / node.clientWidth));
+    // A drag's glide has arrived: snap comes back on.
+    if (node.dataset.drag && Math.abs(node.scrollLeft - Number(node.dataset.drag)) < 2) node.removeAttribute("data-drag");
+  };
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || count < 2) return;
+    press.current = { x: event.clientX, left: event.currentTarget.scrollLeft, id: event.pointerId, moved: false };
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    const node = event.currentTarget;
+    if (!from || from.id !== event.pointerId) return;
+    const dx = event.clientX - from.x;
+    if (!from.moved) {
+      if (Math.abs(dx) < DRAG_PX) return;
+      // Captured only once it is a drag, so a plain click still reaches Read story or Donate.
+      from.moved = true;
+      node.setPointerCapture(event.pointerId);
+      node.dataset.drag = "";
+    }
+    node.scrollLeft = from.left - dx;
+  };
+  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    press.current = null;
+    if (!from?.moved) return;
+    const node = event.currentTarget;
+    dragged.current = true;
+    window.setTimeout(() => { dragged.current = false; });
+    const dx = event.clientX - from.x;
+    const start = Math.round(from.left / node.clientWidth);
+    const to = Math.max(0, Math.min(count - 1, Math.abs(dx) > node.clientWidth * SWIPE_SHARE ? start + (dx < 0 ? 1 : -1) : start));
+    // Snap stays off until the glide reaches the cause (onScroll), so the track never jumps to the nearest one first;
+    // a glide that never arrives is set in place.
+    node.dataset.drag = String(to * node.clientWidth);
+    go(to);
+    window.setTimeout(() => {
+      if (!node.dataset.drag) return;
+      node.scrollLeft = to * node.clientWidth;
+      node.removeAttribute("data-drag");
+    }, SETTLE_MS);
+  };
+  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (!dragged.current) return;
+    dragged.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    // The cause that had focus goes inert: focus waits on the carousel, and Tab enters the cause in view. It moves
+    // before the glide starts: a focus ring drawn mid-glide makes the browser snap back and drop the glide.
+    if (event.target !== event.currentTarget && (event.target as Element).closest("[data-hero-slide]")) event.currentTarget.focus({ preventScroll: true });
+    go(at + (event.key === "ArrowRight" ? 1 : -1));
+  };
+  const panel = tab ? { role: "tabpanel", id: "web-hero-panel", "aria-labelledby": `web-hero-tab-${tab}` } : { role: "group" };
+
+  return <div className={styles.heroCarousel} {...panel} aria-roledescription="carousel" tabIndex={-1} onKeyDown={onKeyDown} data-testid="web-hero">
+    <div ref={track} className={styles.heroTrack} data-many={count > 1 || undefined} onScroll={onScroll} onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClickCapture={onClickCapture}>
+      {causes.map((cause, slide) => <div key={cause.id} className={styles.heroSlide} role="group" aria-roledescription="slide" aria-label={cause.title}
+        inert={slide !== at} data-hero-slide>{children(cause, Math.abs(slide - at) <= 1, slide === 0)}</div>)}
+    </div>
+    {count > 1 ? <>
+      <div className={styles.heroNav}>
+        <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
+        <button type="button" aria-label={webCopy(locale, "Next cause")} disabled={at === count - 1} onClick={() => go(at + 1)}><RiArrowRightSLine size={22} aria-hidden="true" /></button>
+      </div>
+      <div className={styles.heroDots}>
+        {causes.map((cause, slide) => <button key={cause.id} type="button" aria-label={entryCopy(locale, "{n} of {count}", { n: slide + 1, count })}
+          aria-current={slide === at || undefined} onClick={() => go(slide)} />)}
+      </div>
+    </> : null}
+  </div>;
 }
