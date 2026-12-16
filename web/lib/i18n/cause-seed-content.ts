@@ -514,6 +514,19 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
 }
 
 /**
+ * A Home cause row (Home picks, Quick donate) with its title, cover and organizer place in `locale`, the same text the
+ * cause and donate pages show (an illustrated disaster's own title in English too); the same row when not seeded.
+ * Localizing twice is harmless: a translated title no longer matches the English or chain title.
+ */
+export function localizeHomeCause<T extends { id: string; title: string; coverSrc: string | null; organizer?: { place: string } }>(
+  cause: T, locale: Locale | string | undefined): T {
+  const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
+  if (!text) return cause;
+  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover } : {}),
+    ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
+}
+
+/**
  * A cause page's record (title, summary, stage titles) and its verified publication (place, story) in `locale`, for
  * the cause detail and donate screens. The same objects when the cause is not a seeded one. An illustrated disaster
  * (lib/disaster-showcase.ts) also shows its own photos and clip in place of the cause's.
