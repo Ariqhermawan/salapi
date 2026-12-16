@@ -87,7 +87,7 @@ const DOCK_ROOM = 88;
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
 // a gift to a cause, a Vault contribution, a room deposit or refund, a payout and a withdrawal.
-export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone }: {
+export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone, onDone }: {
   receipt: WalletActivityItem | null;
   address: string | null;
   identities: WalletActivityIdentity[];
@@ -96,12 +96,17 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   fromRow?: boolean;
   /** The viewer's zone from the server (lib/time-zone.ts), so the day and time drawn there are the phone's. */
   timeZone?: string;
+  /** The web version's Activity (owner, 16 Dec 2026): the receipt sits in a panel beside the list. Done closes the
+   *  panel, the list stays where it is, and the pinned bar is the panel's own. */
+  onDone?: () => void;
 }) {
   const { locale } = useT();
   const { prices } = useMarketPrices();
   const m = moneyCopy(locale);
   const t = receiptCopy(locale);
-  const goBack = useGoBack("/activity");
+  const leave = useGoBack("/activity");
+  const goBack = onDone ?? leave;
+  const panel = Boolean(onDone);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const drawnKey = receipt ? `${receipt.hash}.${receipt.id}` : "";
   // How long ago the row's draw of this receipt began (ms), or null: then the check plays from its start.
@@ -134,7 +139,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // still (a phone browser's toolbars), the receipt is drawn a little smaller (--fit, never under 80%) until it fits.
   // The 88 px under it (the pinned bar's room, .screen in the stylesheet) keeps its full size.
   const screenRef = useRef<HTMLDivElement>(null);
-  const shown = Boolean(receipt);
+  const shown = Boolean(receipt) && !panel;
   // The pinned bar is in the first paint (a draw that replaces the row's must not lose it for a frame).
   useLayoutEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
   useLayoutEffect(() => {
@@ -334,7 +339,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   // (mockups R3 and A, on Home's balance-card waves): Testnet, the check and the Stellar mark on one row, the check
   // popping in, drawing itself and sending out two rings (the draw and rings again every 2.8 s, 13 Dec 2026); then the amount, with a USDC chip when it moved USDC
   // ("$" is one USDC), and one "Confirmed · date" pill. The other side is named once, in its From or To card.
-  return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind}
+  const dock = <div className={styles.dock}>
+      {/* Share then Done, Done in blue: the order every Thank you and success screen uses (owner, 14 Dec 2026). */}
+      <button type="button" onClick={() => void share()}><RiShareLine size={18} aria-hidden />{t("share")}</button>
+      <button type="button" onClick={goBack} className={styles.primary}>{t("done")}</button>
+    </div>;
+  return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind} data-receipt-panel={panel ? "" : undefined}
     {...playedMs !== null ? { "data-drawn": "", style: { "--drawn": `${-playedMs}ms` } as CSSProperties } : {}}>
     {header}
     <section className={styles.hero} aria-label={m("Amount")}>
@@ -382,10 +392,6 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       at={receipt.createdAt} tip={!incoming && Boolean(receipt.tip)} /> : null}
     {sharing === "vault" ? <VaultGiftShareSheet amount={atTime ? marketAmount ? approximateFigure(marketAmount) : noValue : native} url={stellar} onClose={() => setSharing(null)} /> : null}
     {toast}
-    {layer && createPortal(<div className={styles.dock}>
-      {/* Share then Done, Done in blue: the order every Thank you and success screen uses (owner, 14 Dec 2026). */}
-      <button type="button" onClick={() => void share()}><RiShareLine size={18} aria-hidden />{t("share")}</button>
-      <button type="button" onClick={goBack} className={styles.primary}>{t("done")}</button>
-    </div>, layer)}
+    {panel ? dock : layer && createPortal(dock, layer)}
   </div>;
 }

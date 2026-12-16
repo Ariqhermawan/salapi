@@ -33,6 +33,8 @@ import {
 } from "@/lib/local-preview-history";
 import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
+import TransferActivityDetail from "./TransferActivityDetail";
+import { useWebView } from "@/components/WebView";
 import styles from "./ActivityRevamp.module.css";
 
 type Tab = "personal" | "proof";
@@ -355,6 +357,14 @@ export default function ActivityScreen() {
   const personal = owner && history.owner === owner ? history : emptyHistory;
   const filteredItems = filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
+  // The web version on a computer (owner, 16 Dec 2026; design board C): the cards in a wide grid and, beside them, the
+  // receipt of the one picked (the newest at first), drawn from the row as the receipt page draws it while it loads.
+  // Done closes the panel; a card opens it again. A phone keeps the list and its receipt page.
+  const web = useWebView();
+  const [webPick, setWebPick] = useState<string | false | null>(null);
+  const webReceipt = web && tab === "personal" && webPick !== false
+    ? filteredItems.find(item => item.id === webPick && walletActivityDetailHref(item)) ?? filteredItems.find(item => walletActivityDetailHref(item))
+    : undefined;
   // The newest movement of the read on screen (its Horizon paging token, the operation id before the ":"), where the
   // live stream starts: the stream then needs no read of its own when it opens (lib/ui/watchWalletActivity.ts).
   const newestCursor = useRef<string | null>(null);
@@ -394,7 +404,7 @@ export default function ActivityScreen() {
     setExpanded(null);
   }
   return (
-    <div className={styles.screen}>
+    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webReceipt ? "receipt" : "" : undefined}>
       <header className={styles.header}>
         <h1>{m("Activity")}</h1>
       </header>
@@ -597,7 +607,9 @@ export default function ActivityScreen() {
                                   still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection
                                   (the list's photos loading) the receipt waited behind them (as the tab bar did, PR #385). The tap's own
                                   request brings the receipt's frame (app/activity/[id]/loading.tsx, drawn from this row) first. */}
-                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
+                              {/* The web version opens the receipt beside the list; a new tab or window still opens its page. */}
+                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps} aria-current={webReceipt?.id === receipt.id ? "true" : undefined}
+                                onClick={web ? event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setWebPick(receipt.id); } : undefined}>{card}</Link> :
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
@@ -723,6 +735,10 @@ export default function ActivityScreen() {
           </Link>
         </section>
       )}
+      {webReceipt ? <aside className={styles.webReceipt} data-web-only="" aria-label={r("receipt")}>
+        <TransferActivityDetail key={`${webReceipt.hash}.${webReceipt.id}`} receipt={webReceipt} address={address} identities={personal.identities}
+          unavailable={false} fromRow onDone={() => setWebPick(false)} />
+      </aside> : null}
     </div>
   );
 }
