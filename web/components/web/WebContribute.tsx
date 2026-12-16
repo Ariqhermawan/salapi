@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
+import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./WebContribute.module.css";
@@ -52,6 +53,7 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   const reviewRef = useRef(false);
   // Set when the flow itself left the popup: then the close always goes through.
   const leaving = useRef(false);
+  const gave = useRef(false);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
@@ -71,6 +73,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
         // Amount, Review and Thank you share the URL; TransparencyScreen marks its Review step.
         const now = Boolean(doc?.querySelector('[data-testid="vault-contribute-review"]'));
         if (now !== reviewRef.current) { reviewRef.current = now; setReview(now); }
+        // Thank you: the balance on the page behind reads again; the Vault's pool and activity follow the gift over Realtime.
+        if (!gave.current && doc?.querySelector('[data-testid="vault-contribute-done"]')) { gave.current = true; refreshMoneyReads(); }
         return;
       }
       window.clearInterval(timer);

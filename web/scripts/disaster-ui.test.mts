@@ -18,7 +18,7 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
   assert.equal((screen.match(/styles\.disasterScreen/g) ?? []).length, 1);
   assert.match(css, /\.disasterScreen\s*\{\s*padding: 16px 20px;/);
   assert.match(screen, /<div className=\{parts\.flow\}>/);
-  assert.match(screen, /<div className=\{parts\.flowHost\}>/);
+  assert.match(screen, /<div className=\{parts\.flowHost\}[^>]*>/);
   assert.match(partsCss, /:global\(\.sl-main\):has\(\.flow\) > :global\(\.sl-state-enter\)/);
 });
 
