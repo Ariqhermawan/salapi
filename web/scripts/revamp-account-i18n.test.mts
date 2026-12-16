@@ -59,7 +59,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
   walletUi["@/components/wallet/AmountCard"] = { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("section", null, props.label as string, React.createElement("input", { disabled: !!props.off, readOnly: true, value: String(props.text ?? "") }), props.sub as React.ReactNode), Equivalent: walletBox };
   walletUi["@/components/wallet/WalletReceipt"] = { __esModule: true, default: walletBox, ReceiptRoute: walletBox };
   runInNewContext(codes[name], {
-    exports: screen, fetch: forbidden, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden } },
+    exports: screen, fetch: forbidden, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden }, addEventListener() {}, removeEventListener() {} },
     require(dependency: string) {
       if (dependency === "react") return mounted?.hooks ?? React;
       if (dependency in walletUi) return walletUi[dependency];

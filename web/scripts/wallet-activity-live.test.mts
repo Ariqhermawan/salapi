@@ -18,9 +18,12 @@ function watcher(noStream = false, cursor?: string | null) {
   const streams: Stream[] = []; let id = 0, reads = 0, activeReads = 0, maxActive = 0, finish: (() => void) | null = null;
   function add(event: string, fn: () => void) { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); }
   function remove(event: string, fn: () => void) { listeners.get(event)?.delete(fn); }
-  class Stream { onmessage: (() => void) | null = null; onopen: (() => void) | null = null; onerror: (() => void) | null = null; closed = false; url: string;
-    constructor(url: string) { this.url = url; streams.push(this); } close() { this.closed = true; } }
-  runInNewContext(compile("../lib/ui/watchWalletActivity.ts"), { exports, document: doc, navigator: nav, Promise,
+  class Stream { onmessage: (() => void) | null = null; onopen: ((event?: { data?: string }) => void) | null = null; onerror: (() => void) | null = null; closed = false; url: string;
+    named = new Map<string, () => void>();
+    constructor(url: string) { this.url = url; streams.push(this); } close() { this.closed = true; }
+    addEventListener(type: string, listener: () => void) { this.named.set(type, listener); } }
+  const clock = { now: 1_000_000 };
+  runInNewContext(compile("../lib/ui/watchWalletActivity.ts"), { exports, document: doc, navigator: nav, Promise, Number, Date: { now: () => clock.now },
     window: { addEventListener: add, removeEventListener: remove }, EventSource: noStream ? undefined : Stream,
     setTimeout(callback: () => void, ms: number) { timers.set(++id, { callback, ms, interval: false }); return id; },
     setInterval(callback: () => void, ms: number) { timers.set(++id, { callback, ms, interval: true }); return id; },
@@ -33,7 +36,7 @@ function watcher(noStream = false, cursor?: string | null) {
   const stop = exports.watchWalletActivity(address, () => { reads++; activeReads++; maxActive = Math.max(maxActive, activeReads);
     return new Promise<void>(resolve => { finish = () => { activeReads--; resolve(); }; }); },
     cursor === undefined ? undefined : { cursor: () => cursor });
-  return { doc, nav, streams, timers, listeners, flush, stop, get reads() { return reads; }, get maxActive() { return maxActive; },
+  return { doc, nav, streams, timers, listeners, flush, stop, clock, get reads() { return reads; }, get maxActive() { return maxActive; },
     emit(event: string) { for (const fn of listeners.get(event) ?? []) fn(); },
     async finish() { finish?.(); for (let i = 0; i < 8; i++) await Promise.resolve(); },
   };
@@ -115,4 +118,27 @@ test("history API accepts only one bounded cursor and delegates ownership to ver
     assert.equal(r.headers.get("Cache-Control"), "private, no-store"); assert.equal(r.headers.get("Vary"), "Cookie");
   }
   assert.deepEqual(calls, [null, "123"]);
+});
+
+// Measured 16 Dec 2026 on horizon-testnet: every stream sends `event: open` / "hello" first, then after about 55 s
+// `retry: 10` and `event: close` / "byebye", and the browser reconnects. Each reopen read every balance on screen:
+// a read a minute for every open tab (lib/ui/LiveBalance.tsx follows the wallet on every page).
+test("Horizon's hello and its routine close each minute read nothing; a real drop still reads", async () => {
+  const h = watcher(false, null); await h.flush();
+  h.streams[0].onopen?.(); h.streams[0].onopen?.({ data: '"hello"' }); await h.flush();
+  assert.equal(h.reads, 1, "the first open closes the gap once; the hello is not a reconnect"); await h.finish();
+  for (let minute = 0; minute < 3; minute++) {
+    h.clock.now += 55_000;
+    h.streams[0].named.get("close")?.(); h.streams[0].onerror?.();
+    h.clock.now += 10;
+    h.streams[0].onopen?.(); h.streams[0].onopen?.({ data: '"hello"' }); await h.flush();
+  }
+  assert.equal(h.reads, 1, "three routine reconnects, no read");
+  // A movement still reads at once.
+  h.streams[0].onmessage?.(); await h.flush(); assert.equal(h.reads, 2); await h.finish();
+  // A reopen long after the close (the network dropped too) reads, as does one with no close before it.
+  h.streams[0].named.get("close")?.(); h.streams[0].onerror?.(); h.clock.now += 6_000;
+  h.streams[0].onopen?.(); await h.flush(); assert.equal(h.reads, 3); await h.finish();
+  h.streams[0].onerror?.(); h.streams[0].onopen?.(); await h.flush(); assert.equal(h.reads, 4); await h.finish();
+  h.stop();
 });

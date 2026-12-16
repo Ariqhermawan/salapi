@@ -1,3 +1,6 @@
+/** How soon after Horizon's routine close a reopen counts as the same stream. */
+const ROUTINE_RECONNECT_MS = 5_000;
+
 /** The public ledger stream is only an invalidation signal. Amounts, identity
  * and photos always come from a fresh, server-authenticated private read.
  *
@@ -50,13 +53,25 @@ export function watchWalletActivity(address: string, onChange: () => Promise<voi
         const stream = new EventSource(`https://horizon-testnet.stellar.org/accounts/${address}/payments?cursor=${from}&order=asc&include_failed=false`);
         source = stream;
         stream.onmessage = changed;
+        // Horizon ends every stream after about a minute (its "close" event, "byebye") and the browser reconnects at
+        // once from the last movement it received, so that reopen reads nothing: it was a read of every balance on
+        // screen each minute. A reconnect after a real drop, or one that took a while, still reads.
+        // ponytail: a stream from `now` that has carried no movement reopens from a new now, so a payment in that
+        // fraction of a second shows at the next movement, focus or return to the tab; open from a ledger cursor if
+        // that ever matters.
+        let closedAt = Number.NEGATIVE_INFINITY;
+        stream.addEventListener("close", () => { closedAt = Date.now(); });
         // Close the gap between the last read and starting/reconnecting the stream, unless the stream itself starts
         // at the last read's newest movement. A failed stream still has the bounded periodic fallback.
-        stream.onopen = () => {
+        stream.onopen = event => {
+          // Horizon names its first message "open" ("hello"), which the browser also hands to onopen: not a reconnect.
+          if ((event as MessageEvent | undefined)?.data !== undefined) return;
           streaming = source === stream;
           const first = !opened;
           opened = true;
-          if (!first || !fresh || from === "now") changed();
+          const routine = Date.now() - closedAt < ROUTINE_RECONNECT_MS;
+          closedAt = Number.NEGATIVE_INFINITY;
+          if (!routine && (!first || !fresh || from === "now")) changed();
         };
         stream.onerror = () => { if (source === stream) streaming = false; };
       } catch { source = null; }
