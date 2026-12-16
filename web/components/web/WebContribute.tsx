@@ -12,16 +12,27 @@ import styles from "./WebContribute.module.css";
 const CONTRIBUTE_PATH = "/vault/contribute";
 /** How often the popup reads where its Contribute frame is (same origin), as Quick donate does. */
 const FOLLOW_MS = 250;
+/** The Vault card asks the host (WebContributeHost) to open Contribute, with the popup's title as the detail. */
+const OPEN_EVENT = "salapi:web-contribute";
 
 /** The Vault card's Contribute: on a computer in the web version it opens Contribute over the Vault (owner, 16 Dec 2026);
  *  elsewhere it runs `onContribute`, which opens the route. Without `onContribute` (no contribution offered) it is disabled. */
 export function ContributeButton({ className, label, onContribute }: { className: string; label: string; onContribute?: () => void }) {
   const web = useWebLayoutShown();
-  const [open, setOpen] = useState(false);
-  return <>
-    <button type="button" className={className} disabled={!onContribute} onClick={web ? () => setOpen(true) : onContribute}>{label}</button>
-    {open && onContribute ? <WebContribute title={label} onClose={() => setOpen(false)} /> : null}
-  </>;
+  const openOver = () => window.dispatchEvent(new CustomEvent<string>(OPEN_EVENT, { detail: label }));
+  return <button type="button" className={className} disabled={!onContribute} onClick={web ? openOver : onContribute}>{label}</button>;
+}
+
+/** Mounted once by the web version (components/WebView.tsx), above every screen, so a Vault card that redraws while
+ *  Contribute is on Review (a refresh, a live read) never drops the frame in the middle of a contribution. */
+export function WebContributeHost() {
+  const [title, setTitle] = useState<string | null>(null);
+  useEffect(() => {
+    const open = (event: Event) => setTitle((event as CustomEvent<string>).detail);
+    window.addEventListener(OPEN_EVENT, open);
+    return () => window.removeEventListener(OPEN_EVENT, open);
+  }, []);
+  return title ? <WebContribute title={title} onClose={() => setTitle(null)} /> : null;
 }
 
 /**

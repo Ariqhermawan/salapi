@@ -464,7 +464,10 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   const controls = read("../components/DisasterControls.tsx");
   assert.match(controls, /<ContributeButton className=\{[^\n]+\} label=\{copy\("Contribute"\)\} onContribute=\{onContribute\} \/>/);
   const popup = read("../components/web/WebContribute.tsx");
-  assert.match(popup, /onClick=\{web \? \(\) => setOpen\(true\) : onContribute\}/);
+  assert.match(popup, /onClick=\{web \? openOver : onContribute\}/);
+  assert.match(popup, /window\.addEventListener\(OPEN_EVENT, open\);/);
+  assert.match(read("../components/WebView.tsx"), /\{web \? <WebContributeHost \/> : null\}/);
+  assert.match(css, /\.screen\[data-web-cause\] \{[^\n]*padding: 24px 0 32px;/);
   assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
   assert.match(popup, /doc\?\.querySelector\('\[data-testid="vault-contribute-review"\]'\)/);
   assert.match(popup, /onCancel=\{event => \{ if \(reviewRef\.current\) event\.preventDefault\(\); \}\}/);

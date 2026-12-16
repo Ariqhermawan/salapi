@@ -296,7 +296,7 @@ a.organizer:active { scale: 0.98; }
    Share / Donate under that column. The back and
    options buttons sit on the cover. Phones, tablets and the phone frame never match (CauseV2DetailScreen sets the mark). */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-cause] { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; column-gap: 32px; width: min(1240px, 100% - 64px); margin: 0 auto; padding: 24px 0 120px; --cause-gutter: 0px; }
+  :global(html[data-view="web"]) .screen[data-web-cause] { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; column-gap: 32px; width: min(1240px, 100% - 64px); margin: 0 auto; padding: 24px 0 32px; --cause-gutter: 0px; }
   :global(html[data-view="web"]) .screen[data-web-cause] > * { grid-column: 1; min-width: 0; }
   :global(html[data-view="web"]) .screen[data-web-cause] > .webAside { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 40; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 128px); }
   :global(html[data-view="web"]) .screen[data-web-cause] .webAside > .funding { flex: none; margin-top: 0; padding: 24px; }
