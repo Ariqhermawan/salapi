@@ -55,7 +55,7 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
       topUpHref: (next: string) => `/topup?next=${encodeURIComponent(next)}`,
     },
     "@/components/wallet/WalletKit": kit,
-    "@/components/WebView": { useWebView: () => false, WebColumn: ({ children }: { children?: unknown }) => children ?? null },
+    "@/components/WebView": { useWebView: () => false, useWebLayoutShown: () => false, WebColumn: ({ children }: { children?: unknown }) => children ?? null },
     "@/components/web/WebSendPreview": { __esModule: true, default: "WebSendPreview", WebSendSteps: "WebSendSteps", previewAmount: (text: string) => text },
     "@/components/wallet/AmountCard": { __esModule: true, default: "AmountCard", Equivalent: "Equivalent", isAmountDraft: (text: string) => /^\d{0,6}(\.\d{0,2})?$/.test(text) },
     "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", sendingStyles: {} },
