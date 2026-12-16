@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 84,
+    id: 88,
     date: "2026-12-16",
     items: {
       en: [
@@ -31,6 +31,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Trên máy tính, Quyên góp trên trang mục đích mở Quyên góp nhanh, giống như từ Causes và Home.",
         "Tab trình duyệt và liên kết được chia sẻ của thiên tai minh họa giờ hiện tiêu đề và tóm tắt riêng của nó.",
       ],
+    },
+  },
+  {
+    id: 85,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Quick donate's photos now slide on by themselves every 5 seconds, like a story, with clearer bars on top that fill as each photo plays."],
+      tl: ["Sa computer, kusang dumudulas na ang mga larawan sa Mabilis na donasyon bawat 5 segundo, parang story, at mas malinaw na ang mga bar sa itaas na napupuno habang ipinapakita ang bawat larawan."],
+      id: ["Di komputer, foto di Donasi cepat kini bergeser sendiri tiap 5 detik seperti story, dengan bar di atas yang lebih jelas dan terisi selama tiap foto tampil."],
+      vi: ["Trên máy tính, ảnh trong Quyên góp nhanh giờ tự trượt sang mỗi 5 giây như story, với các thanh phía trên rõ hơn, đầy dần khi từng ảnh hiển thị."],
     },
   },
   {
