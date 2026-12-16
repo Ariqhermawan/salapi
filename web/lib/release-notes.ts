@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 71,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Activity shows your movements as cards across the window, with the receipt of the one you pick open beside them."],
+      tl: ["Sa web na bersyon, ipinapakita ng Aktibidad ang iyong mga galaw bilang mga card sa buong window, at bukas sa tabi nito ang resibo ng pinili mo."],
+      id: ["Di versi web, Aktivitas menampilkan transaksimu sebagai kartu di seluruh jendela, dengan bukti transaksi yang kamu pilih terbuka di sampingnya."],
+      vi: ["Trong phiên bản web, Hoạt động hiện các giao dịch của bạn dưới dạng thẻ trên cả cửa sổ, với biên lai của giao dịch bạn chọn mở ngay bên cạnh."],
+    },
+  },
+  {
     id: 70,
     date: "2026-12-16",
     items: {
