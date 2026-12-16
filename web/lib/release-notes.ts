@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 98,
+    id: 99,
     date: "2026-12-16",
     items: {
       en: [
@@ -27,6 +27,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Trên máy tính, Causes có giao diện mới: tổng số trực tiếp ở trên cùng, Nổi bật cho Đang thịnh hành, Mới và Sắp đạt mục tiêu, cùng một trang riêng cho từng danh mục.",
         "Mỗi chiến dịch phát ảnh như story, và tổng số cuộn lên khi có quà tặng mới.",
       ],
+    },
+  },
+  {
+    id: 98,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the cause page behind Quick donate now updates once your gift goes through: the raised amount rolls up and the donor count and activity follow, with no reload. Your balance updates behind Quick donate and the Vault's Contribute too."],
+      tl: ["Sa computer, nag-a-update na ang pahina ng fundraiser sa likod ng Quick donate pagpasok ng regalo mo: umaakyat ang nalikom, sumusunod ang bilang ng donor at ang aktibidad, nang walang reload. Nag-a-update din ang balance mo sa likod ng Quick donate at ng Mag-ambag sa Vault."],
+      id: ["Di komputer, halaman galang dana di belakang Donasi cepat kini ikut berubah begitu donasimu masuk: dana terkumpul bergulir naik, jumlah donatur dan aktivitas ikut menyusul, tanpa memuat ulang. Saldomu juga ikut berubah di belakang Donasi cepat dan Kontribusi Vault."],
+      vi: ["Trên máy tính, trang mục đích phía sau Quyên góp nhanh giờ cập nhật ngay khi quyên góp hoàn tất: số tiền đã gây quỹ cuộn lên, số người quyên góp và hoạt động cập nhật theo, không cần tải lại. Số dư của bạn cũng cập nhật phía sau Quyên góp nhanh và Đóng góp cho Vault."],
     },
   },
   {
