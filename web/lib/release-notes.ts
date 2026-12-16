@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 91,
+    id: 92,
     date: "2026-12-16",
     items: {
       en: ["On a computer, Home's Almost there tab now always shows: it lists every cause still taking gifts, the one closest to its goal first."],
