@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 79,
+    date: "2026-12-16",
+    items: {
+      en: ["Send shows the person's photo on Review, the receipt and the share poster too, not only on the card while you type."],
+      tl: ["Ipinapakita na ng Magpadala ang larawan ng tao sa I-review, sa resibo at sa share poster, hindi lang sa card habang nagta-type ka."],
+      id: ["Kirim kini menampilkan foto orangnya juga di Cek ulang, struk, dan poster share, tidak hanya di kartu saat kamu mengetik."],
+      vi: ["Gửi giờ hiện ảnh của người nhận cả ở bước Xem lại, biên nhận và poster chia sẻ, không chỉ trên thẻ khi bạn gõ."],
+    },
+  },
+  {
     id: 78,
     date: "2026-12-16",
     items: {

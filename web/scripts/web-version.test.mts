@@ -253,7 +253,11 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
   assert.match(tip, /\{webPanel\(2, reviewedAmount\)\}/);
   assert.match(read("../components/screens/TipScreen.module.css"),
     /:global\(html\[data-view="web"\]\) \.webTip\[data-web-send\] \{ --send-side: clamp\(480px, 42%, 640px\); position: relative;/);
-  assert.match(read("../components/screens/SendScreen.tsx"), /photoUrl=\{shownIdentity\?\.photoUrl \?\? \(validUsername \? photos\[clean\] : undefined\) \?\? null\}/);
+  const send = read("../components/screens/SendScreen.tsx");
+  // One photo for the recipient wherever Send shows them (owner's QA of #466: Review's "To" showed "A" beside the photo).
+  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? null;/);
+  assert.equal(send.match(/shownIdentity\?\.photoUrl/g)?.length, 1, "no screen part reads the lookup's photo on its own");
+  assert.equal(send.match(/photoUrl: recipientPhoto|photoUrl=\{recipientPhoto\}/g)?.length, 4, "Details card, Review, receipt and poster");
   assert.match(read("../components/screens/SendRevamp.module.css"),
     /\.screen\[data-web-send="done"\] :global\(\[data-wallet-receipt="success"\]\) \{ justify-content: safe center; padding-top: 24px; \}/);
   const kit = read("../components/wallet/WalletKit.module.css");

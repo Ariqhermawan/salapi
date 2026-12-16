@@ -200,7 +200,7 @@ test("Send success, its receipt link and Activity transfer receipts open the pos
   const send = source("../components/screens/SendScreen.tsx");
   assert.match(send, /<TransferShareSheet open=\{sharing\}[\s\S]{0,80}direction="sent"/);
   assert.match(send, /posterAmount: reviewAmount\(recipient\.input\)/);
-  assert.match(send, /photoUrl=\{shownIdentity\?\.photoUrl \?\? null\}/);
+  assert.match(send, /name=\{`@\$\{recipientHandle\}`\} photoUrl=\{recipientPhoto\} at=\{done\.confirmedAt\}/);
   const success = source("../components/screens/WalletSuccessScreen.tsx");
   assert.match(success, /if \(kind === "send"\) \{ setSharing\(true\); return; \}/);
   assert.match(success, /<TransferShareSheet open=\{sharing\}/);
