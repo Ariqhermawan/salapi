@@ -22,13 +22,25 @@
 .primary:hover { transform:translateY(-1px); box-shadow:0 12px 24px rgb(49 85 220 / .45); }
 .ghost:active, .primary:active { transform:scale(.98); }
 
-.vault { grid-area:vault; position:relative; display:flex; align-items:center; min-height:132px; overflow:hidden; border-radius:24px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+.vault { grid-area:vault; position:relative; display:flex; min-height:132px; overflow:hidden; border-radius:24px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
 .vault:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
-.vaultCopy { position:relative; z-index:2; display:grid; gap:4px; padding:18px 20px; }
+.vaultCopy { position:relative; z-index:2; display:flex; flex:1; flex-direction:column; justify-content:space-between; gap:12px; padding:16px 20px; }
 .vaultCopy strong { font-size:17px; font-weight:600; }
+.vaultCopy > span { display:grid; gap:2px; }
 .vaultValue { color:#ffd57b; font-size:26px; font-weight:650; line-height:1.2; }
 .vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; }
-.vaultPig { position:absolute; right:-6px; bottom:-10px; width:200px; }
+/* The whole piggy, feet included, at any tile height (owner, 16 Dec 2026: its feet were cut off at the foot). */
+.vaultPig { position:absolute; right:8px; bottom:4px; height:min(calc(100% - 8px), 176px); width:auto; }
+
+.news { grid-area:news; display:grid; grid-template-columns:128px minmax(0,1fr); align-items:center; gap:14px; align-self:start; padding:10px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface, #fff); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+.vaultFill { grid-row:vault-start / news-end; }
+.newsWait { height:118px; border:0; box-shadow:none; }
+.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .12); }
+.news img { width:128px; height:96px; border-radius:12px; object-fit:cover; }
+.news > span { display:grid; gap:4px; min-width:0; }
+.news small { color:var(--sl-sub); font-size:13px; line-height:18px; }
+.news b { display:-webkit-box; overflow:hidden; font-size:16px; font-weight:500; line-height:22px; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.news > span > span { display:flex; align-items:center; color:var(--sl-primary); font-size:14px; font-weight:500; }
 
 .week { grid-area:week; margin-top:20px; }
 .weekHead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:12px; }

@@ -12,6 +12,7 @@ import { useClientReady } from "@/components/cause/CauseParts";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { sparkAt } from "@/components/ui/react-bits/spark";
+import { useWebLayoutShown } from "@/components/WebView";
 import { monthOf } from "@/components/YouProfile";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
@@ -102,7 +103,8 @@ export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: Yo
  *  `shown`: the supported causes its public profile names (board Y2); null while unread. */
 export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
   ownerId: string | null; shown: string[] | null; onShown: (next: string[]) => void; toast: (text: string) => void; locale: Locale; c: Copy }) {
-  const [tab, setTab] = useState<Tab>("news");
+  const [picked, setTab] = useState<Tab | null>(null);
+  const web = useWebLayoutShown();
   const [view, setView] = useState<"ongoing" | "done" | null>(null);
   const [savingRoute, setSavingRoute] = useState<string | null>(null);
 
@@ -147,6 +149,10 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
     {end}
   </div>;
   const none = (done: number, total: number) => brief(pick(done, total) === "done" ? "No finished causes yet." : "No ongoing causes right now.");
+  // The web version (board C-You) opens Supported while there is no news, so its wide column is not left empty
+  // (owner, 16 Dec 2026); a tab the person picks stays, and the phone keeps News first.
+  const newsItems = read?.news?.filter(item => byRoute.has(`${item.cause.version}-${item.cause.id}`)) ?? null;
+  const tab: Tab = picked ?? (web && newsItems && !newsItems.length && supported?.length ? "supported" : "news");
   const onlyYou = (text: YouPhrase) => <span className={styles.private}><RiLockLine size={14} aria-hidden="true" />{c(text)}</span>;
 
   const tabButton = (id: Tab, label: string, top: ReactNode) => <button type="button" role="tab" id={`you-tab-${id}`} aria-controls={`you-panel-${id}`}
@@ -164,7 +170,7 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
 
   let panel: ReactNode;
   if (tab === "news") {
-    const items = read?.news?.filter(item => byRoute.has(`${item.cause.version}-${item.cause.id}`)) ?? null;
+    const items = newsItems;
     const done = items?.filter(item => isDone(`${item.cause.version}-${item.cause.id}`)).length ?? 0;
     const listed = items?.filter(item => isDone(`${item.cause.version}-${item.cause.id}`) === (pick(done, items.length) === "done")) ?? [];
     panel = loading ? brief(null) : !items ? brief("News couldn't be loaded right now.") : !items.length ? brief("No news yet. Updates from causes you support show here.") : <>

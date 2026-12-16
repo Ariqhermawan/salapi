@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RiArrowRightSLine, RiFireFill, RiSmartphoneLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -13,6 +13,9 @@ import { homeCausePickLists, homeCauseHref, homeCauseProgress, type HomeCause } 
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { validateMarketPrices } from "@/lib/market-prices";
+import { lastFeaturedDisaster, readFeaturedDisaster } from "@/lib/featured-disaster";
+import { disasterShowcase } from "@/lib/disaster-showcase";
+import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { webCopy } from "@/lib/i18n/web-version";
@@ -29,6 +32,29 @@ export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCau
   return { lead: unique[0] ?? null, week: unique.slice(1, 1 + WEEK_ROWS), trending: new Set(ranked.trending.map(cause => cause.id)) };
 }
 
+/** The first running disaster that has news (lib/disaster-showcase.ts), for the card under the Vault (board C-Home):
+ *  undefined while the vault's cause line or the disasters are read, null when none is illustrated or the read failed. */
+function useDisasterNews(causeKey: "v2" | "v3" | null) {
+  const [answer, setAnswer] = useState(() => causeKey ? lastFeaturedDisaster(causeKey) : null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!causeKey) return;
+    const request = new AbortController();
+    void readFeaturedDisaster(causeKey, request.signal).then(result => {
+      if (request.signal.aborted) return;
+      if (result.ok) setAnswer(result);
+      else setFailed(true);
+    });
+    return () => request.abort();
+  }, [causeKey]);
+  if (!causeKey || (!answer && !failed)) return undefined;
+  for (const disaster of answer?.disasters ?? []) {
+    const showcase = disasterShowcase({ routeId: `${causeKey}-${disaster.id}` }, disaster.title);
+    if (showcase) return { showcase, href: `/cause/${causeKey}-${disaster.id}` };
+  }
+  return null;
+}
+
 /** Only a Cause v2/v3 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
 const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
 
@@ -38,8 +64,12 @@ const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
  * box (PrototypeHomeScreen `web`), beside its wallet card, actions and LIVE strip; CSS shows them on a computer only.
  * A cause opens Quick donate, a popup over Home, never the cause's page.
  */
-export default function WebHome({ causes, now, vault }: { causes: HomeCause[]; now: string; vault: ReactNode }) {
+export default function WebHome({ causes, now, vault, causeKey }: { causes: HomeCause[]; now: string; vault: ReactNode;
+  /** The Vault's cause line, from its asset (USDC: Cause v3); null while the Vault is read. */
+  causeKey: "v2" | "v3" | null }) {
   const { locale } = useT();
+  const news = useDisasterNews(causeKey);
+  const vaultCopy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
@@ -82,14 +112,24 @@ export default function WebHome({ causes, now, vault }: { causes: HomeCause[]; n
       </div>
     </section> : null}
 
-    <Link href="/vault" className={styles.vault} data-web-only data-web-wide>
+    {/* With no news to show, the Vault takes the news card's place too, so the column under the wallet is not left empty. */}
+    <Link href="/vault" className={`${styles.vault}${news === null ? ` ${styles.vaultFill}` : ""}`} data-web-only data-web-wide>
       <span className={styles.vaultCopy}>
         <strong>{homeCopy(locale, "Disaster Vault")}</strong>
-        <span className={styles.vaultValue}>{vault}</span>
-        <small>{webCopy(locale, "Shared pool · Testnet USDC")}</small>
+        <span><span className={styles.vaultValue}>{vault}</span><small>{webCopy(locale, "Shared pool · Testnet USDC")}</small></span>
       </span>
       <VaultPiggyScene funded className={` ${styles.vaultPig}`} />
     </Link>
+
+    {news ? <Link href={news.href} className={styles.news} data-web-only data-testid="web-home-news">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={news.showcase.photos[0]?.src ?? news.showcase.video.poster} alt="" width={128} height={96} loading="lazy" />
+      <span>
+        <small>{vaultCopy("In the news")} · {news.showcase.news[0].outlet} · {news.showcase.news[0].date}</small>
+        <b>{news.showcase.news[0].headline}</b>
+        <span>{vaultCopy("Donate straight to this disaster")}<RiArrowRightSLine size={16} aria-hidden="true" /></span>
+      </span>
+    </Link> : news === undefined ? <span className={`${styles.news} ${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
       <div className={styles.weekHead}>

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 74,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, the Home Vault card shows the whole piggy bank with a disaster in the news under it, the tab bar no longer covers the last row, Activity cards stay wide enough to read, and You opens Supported while there is no news."],
+      tl: ["Sa web na bersyon, buo na ang alkansya sa Vault card ng Home at may sakuna mula sa balita sa ilalim nito, hindi na tinatakpan ng tab bar ang huling hilera, sapat na ang lapad ng mga card sa Aktibidad para mabasa, at bumubukas ang Ikaw sa Sinuportahan habang wala pang Balita."],
+      id: ["Di versi web, kartu Vault di Beranda menampilkan celengan utuh dengan bencana dari berita di bawahnya, tab bar tidak lagi menutupi baris terakhir, kartu Aktivitas tetap cukup lebar untuk dibaca, dan Akun membuka Didukung selama belum ada Kabar."],
+      vi: ["Trong phiên bản web, thẻ Quỹ ở Trang chủ hiện đủ chú heo đất với một thiên tai trên báo bên dưới, thanh tab không còn che hàng cuối, các thẻ Hoạt động đủ rộng để đọc, và mục Bạn mở Đã ủng hộ khi chưa có Tin mới."],
+    },
+  },
+  {
     id: 73,
     date: "2026-12-16",
     items: {

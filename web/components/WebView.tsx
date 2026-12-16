@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 
 /** Whether this browser asked for the web version (lib/web-view.ts), from the request's cookie in the root layout.
  *  Screens that have a web layout draw it beside their phone one; CSS shows it only on a computer (globals.css). */
@@ -15,6 +15,19 @@ export function WebViewProvider({ web, children }: { web: boolean; children: Rea
 
 export function useWebView(): boolean {
   return useContext(WebViewContext);
+}
+
+const COMPUTER = "(min-width:1024px) and (pointer:fine)";
+function watchComputer(onChange: () => void) {
+  const query = matchMedia(COMPUTER);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the web layout is the one on screen: the web version on a computer (false on the server and on a phone). */
+export function useWebLayoutShown(): boolean {
+  const computer = useSyncExternalStore(watchComputer, () => matchMedia(COMPUTER).matches, () => false);
+  return useWebView() && computer;
 }
 
 /** A column of a screen's web layout: its own box in the web version on a computer, and no box anywhere else (`display:
