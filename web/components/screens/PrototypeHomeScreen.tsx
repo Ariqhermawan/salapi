@@ -16,6 +16,8 @@ import {
   RiRefreshLine,
   RiSendPlaneLine,
   RiGoogleFill,
+  RiMoonLine,
+  RiSunLine,
 } from "@remixicon/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
@@ -33,6 +35,8 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
+import { Ico } from "@/components/ui/icons";
+import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
 import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
@@ -192,6 +196,18 @@ export type PrototypeHomeLiveData = {
  *  and LIVE strip are this screen's own, laid out across a computer's window (PrototypeHomeScreen.module.css). */
 export type HomeWebParts = (parts: { causes: HomeCause[]; vault: ReactNode }) => ReactNode;
 
+/** The web version's Light/Dark switch beside the bell (owner, 17 Dec 2026). It keeps the choice You › Appearance keeps
+ *  (lib/ui/theme-store.ts), so both stay in step and a reload opens on it. From Device it goes to the other look from
+ *  the one on screen. */
+function WebThemeToggle({ label }: { label: string }) {
+  const { theme } = useThemeChoice();
+  const dark = theme === "dark";
+  return <button type="button" className={`${styles.round} ${styles.webOnly}`} aria-label={label} aria-pressed={dark}
+    onClick={() => setThemeChoice(dark ? "light" : "dark")}>
+    {dark ? <RiSunLine size={22} aria-hidden="true" /> : <RiMoonLine size={22} aria-hidden="true" />}
+  </button>;
+}
+
 export default function PrototypeHomeScreen({ liveData, web }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts }) {
   const { locale } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
@@ -303,11 +319,15 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
 
   return <div ref={homeRef} className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
+      {/* The web version only (owner, 17 Dec 2026): the way back to the landing page, as the landing's own App view has.
+          A plain link: the landing is a static page outside the app. */}
+      {web && <a href="/landing" className={`${styles.webBack} ${styles.webOnly}`} aria-label={copy("Back to Salapi’s home page")}>{Ico.back({ size: 20, c: "var(--sl-ink)" })}</a>}
       {/* The mark is a picture, not a control (source `Home08`). */}
       <span className={styles.mark}><Image src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} priority /></span>
       {/* The wordmark (owner pick H-D, 14 Dec 2026): the greeting stays as the page heading for screen readers only. */}
       <span className={styles.wordmark} aria-hidden="true" data-testid="home-wordmark">Salapi</span>
       <h1 className="sr-only">{greeting}</h1>
+      {web && <WebThemeToggle label={copy("Dark theme")} />}
       <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>

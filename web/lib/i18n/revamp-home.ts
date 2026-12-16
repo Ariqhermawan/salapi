@@ -57,6 +57,7 @@ export const HOME_COPY = {
   "Send": ["Magpadala", "Kirim", "Gửi"],
   "Receive": ["Tumanggap", "Terima", "Nhận"],
   "Dark theme": ["Dark mode", "Tema gelap", "Giao diện tối"],
+  "Back to Salapi’s home page": ["Bumalik sa home page ng Salapi", "Kembali ke halaman utama Salapi", "Quay lại trang chủ Salapi"],
   "Light theme": ["Light mode", "Tema terang", "Giao diện sáng"],
   "Your Testnet wallet": ["Ang Testnet wallet mo", "Wallet Testnet kamu", "Ví Testnet của bạn"],
   "Total balance": ["Kabuuang balanse", "Total saldo", "Tổng số dư"],
