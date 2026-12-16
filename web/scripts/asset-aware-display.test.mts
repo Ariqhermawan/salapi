@@ -276,3 +276,10 @@ test("[C8] public lists take the dollars-only choice from the phase alone, and a
     "../components/HomeDonationTicker.tsx", "../components/CampaignDiscoveryNav.tsx"])
     assert.doesNotMatch(read(path), /useXlmDollarsOnly|usdcForUser/, `${path} never depends on the viewer`);
 });
+
+// Board C-Causes (web version, 16 Dec 2026): a card's USDC figure reads in dollars; anything else, XLM above all, is untouched.
+test("the web version's dollar figure relabels only a USDC card figure, never XLM", () => {
+  const cases: [string, string | null][] = [["312.62 USDC", "$312.62"], ["1,284.20 USDC", "$1,284.20"], ["0 USDC", "$0.00"],
+    ["< 0.01 USDC", "< $0.01"], ["≈ 318.50 USDC", "≈ $318.50"], ["2,143.79 XLM", null], ["0 XLM", null], ["", null], ["USDC", null]];
+  for (const [text, dollars] of cases) assert.equal(amounts.usdcAsDollars(text), dollars, text);
+});

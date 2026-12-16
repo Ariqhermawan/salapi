@@ -219,3 +219,25 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });
+
+// Owner, 16 Dec 2026 (board C-Causes and the login test of #462): web Causes reads at board size, marks the chapter in view
+// in the sticky rail, and a card's USDC figure is in dollars wherever the web layout is on screen, as on Home and organizers.
+test("web Causes: board sizes, the chapter in view marked, dollar figures in the web layout", () => {
+  const css = read("../components/web/WebCauses.module.css");
+  assert.match(css, /\.head h1 \{ margin: 0; font-size: 56px; font-weight: 500; line-height: 64px;/);
+  assert.match(css, /\.chapters \{ position: sticky; top: 24px; \}/);
+  assert.match(css, /\.chapters a:hover, \.chapters a\[aria-current="true"\] \{ background: var\(--sl-primary-10\); color: var\(--sl-primary\); \}/);
+  assert.match(css, /\.chapter h2 \{ margin: 0; font-size: 32px; font-weight: 500; line-height: 40px;/);
+  const web = read("../components/web/WebCauses.tsx");
+  assert.match(web, /new IntersectionObserver\(entries => \{/);
+  assert.match(web, /const last = \[\.\.\.sections\]\.reverse\(\)\.find\(section => showing\.has\(section\.id\)\);/);
+  assert.match(web, /aria-current=\{current === `chapter-\$\{categorySlug\(category\)\}` \? "true" : undefined\}/);
+  assert.match(web, /return \(\) => observer\.disconnect\(\);/);
+  const rows = read("../components/screens/PrototypeCausesScreen.module.css");
+  assert.match(rows, /\.webRow \{ display: grid; grid-template-columns: 240px minmax\(0, 1fr\) 220px;/);
+  assert.match(rows, /\.webRowMoney > b \{ font-size: 24px; font-weight: 600; line-height: 30px;/);
+  const screen = read("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
+  assert.match(screen, /<Raised cause=\{cause\} dollars \/>/);
+  assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
+});

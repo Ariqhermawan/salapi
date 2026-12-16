@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { usdcAsDollars } from "@/lib/ui/cause-amounts";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
+import { useWebLayoutShown } from "@/components/WebView";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
@@ -84,17 +86,24 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
 
 /** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
  *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
-function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null) {
+function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, dollars = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
-  return target ? causesCopy(locale, "raised of {goal}").replace("{goal}", target) : causesCopy(locale, "raised");
+  // Under a dollar figure (the web version) the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
+  const goal = target && dollars && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
+  return goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised");
 }
 
-/** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. */
-function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean }) {
+/** The raised figure as the phone prints it: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
+const raisedText = (cause: PrototypeCause) => cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
+
+/** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. `dollars`: the web
+ *  version prints a USDC figure in dollars, as its Home and Vault do (owner, 16 Dec 2026); the phone keeps "USDC". */
+function Raised({ cause, flow = false, dollars = false }: { cause: PrototypeCause; flow?: boolean; dollars?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
-  const figure = cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
+  const text = raisedText(cause);
+  const figure = (dollars && usdcAsDollars(text)) || text;
   // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
   // since one NumberFlow box cannot be cut short with "…".
   return <>{flow ? <MoneyFlow value={figure} /> : figure}
@@ -182,6 +191,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
   const prefetch = useConnectionAllowsExtras();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
+  const dollars = useWebLayoutShown();
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
     <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
@@ -198,8 +208,8 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b><Raised cause={cause} flow /></b>{" "}
-          {raisedLine(locale, cause, target)}</span>
+        <span><b><Raised cause={cause} flow dollars={dollars} /></b>{" "}
+          {raisedLine(locale, cause, target, dollars)}</span>
         {target && <strong aria-hidden="true"><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
@@ -220,6 +230,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
+  const dollars = useWebLayoutShown();
   // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
   // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
   return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
@@ -238,9 +249,9 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
         {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
       </span>}
       <Progress cause={cause} />
-      <b className={styles.smallRaised}><Raised cause={cause} /></b>
+      <b className={styles.smallRaised}><Raised cause={cause} dollars={dollars} /></b>
       <span className={styles.smallSub}>
-        {raisedLine(locale, cause, target)}</span>
+        {raisedLine(locale, cause, target, dollars)}</span>
     </span>
   </Link>;
 }
@@ -261,8 +272,8 @@ export function WebCauseRow({ cause, live }: { cause: PrototypeCause; live: bool
       {cause.summary ? <span className={styles.webRowSummary}>{cause.summary}</span> : null}
     </span>
     <span className={styles.webRowMoney}>
-      <b><Raised cause={cause} /></b>
-      <span className={styles.smallSub}>{raisedLine(locale, cause, target)}</span>
+      <b><Raised cause={cause} dollars /></b>
+      <span className={styles.smallSub}>{raisedLine(locale, cause, target, true)}</span>
       <span className={styles.webRowBar}><Progress cause={cause} />{target ? <em>{percent(cause)}%</em> : null}</span>
       <span className={styles.smallSub}>{reachLine(locale, cause)}</span>
       <span className={styles.webRowCta}>{causesCopy(locale, cause.status === "Funding" ? "Donate" : "View cause")}<RiArrowRightSLine size={16} aria-hidden="true" /></span>
