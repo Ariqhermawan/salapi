@@ -20,7 +20,8 @@ function readOpenCauses(): Promise<HomeCause[]> {
 /**
  * Quick donate everywhere in the web version (owner, 16 Dec 2026: a cause opens in a popup, not on its page, for people
  * who just want to give). On a computer, a plain click on a link to a Cause v2/v3 page (Causes cards, profiles,
- * Activity) opens Quick donate over the screen instead. Read full story (marked `data-full-story`), the popup's own
+ * Activity) opens Quick donate over the screen instead, and so does a cause page's own Donate (marked
+ * `data-quick-donate`; owner, 16 Dec 2026: as from Causes and Home). Read full story (marked `data-full-story`), the popup's own
  * links, a click with a modifier key and a cause no longer open still go to the page.
  */
 export default function WebCauseLinks() {
@@ -33,7 +34,7 @@ export default function WebCauseLinks() {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !computer.matches) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!link || (link.target && link.target !== "_self") || link.closest("[data-full-story], [data-testid=\"web-quick-donate\"]")) return;
-      const id = quickDonateCauseId(link.href, window.location.href);
+      const id = quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"));
       if (!id) return;
       // Before Next's Link (a capture listener on the document runs first): the page does not open.
       event.preventDefault();
