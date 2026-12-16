@@ -311,7 +311,11 @@ a.organizer:active { scale: 0.98; }
      story and Powered by Stellar without scrolling on 1440 × 860 and 1280 × 800 screens; 624px is what the column holds besides it. */
   :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .coverEmpty) { height: clamp(180px, calc(100vh - 624px), 520px); }
   :global(html[data-view="web"]) .screen[data-web-cause] .title { font-size: 34px; line-height: 42px; }
-  :global(html[data-view="web"]) .screen[data-web-cause] .storyBars { top: 14px; right: 28px; left: 28px; }
+  /* The web version's bars read on a bright cover (owner, 16 Dec 2026: "terlalu samar"): the same bars as WebStory.module.css,
+     a scrim at the cover's top behind them. The phone keeps the source's bars. */
+  :global(html[data-view="web"]) .screen[data-web-cause] .storyBars { top: 14px; right: 28px; left: 28px; isolation: isolate; filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-cause] .storyBars::before { content: ""; position: absolute; z-index: -1; inset: -14px -28px auto; height: 58px; background: linear-gradient(rgb(14 18 27 / .34), rgb(14 18 27 / 0)); }
+  :global(html[data-view="web"]) .screen[data-web-cause] .storyBars > span { height: 4px; background: rgb(255 255 255 / .6); box-shadow: 0 0 0 1px rgb(14 18 27 / .18), 0 1px 3px rgb(14 18 27 / .4); }
   /* Save, Share and Donate inside the raised card (CauseV2DetailScreen barInCard), no longer a bar floating over the page. */
   :global(html[data-view="web"]) .screen[data-web-cause] .funding > .ctaBar { position: static; z-index: auto; height: auto; min-height: 54px; margin-top: 20px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   :global(html[data-view="web"]) .screen[data-web-cause] .funding > .ctaBar > p { position: static; grid-column: 1 / -1; width: auto; padding: 0; translate: none; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

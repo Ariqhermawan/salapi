@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 103,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the bars above a cause's photos that show how many there are are easier to see, even on a bright sky or leaves."],
+      tl: ["Sa computer, mas madali nang makita ang mga bar sa itaas ng mga larawan ng cause na nagpapakita kung ilan ang mga ito, kahit sa maliwanag na langit o dahon."],
+      id: ["Di komputer, garis di atas foto galang dana yang menunjukkan jumlah fotonya kini lebih mudah terlihat, juga di atas langit cerah atau dedaunan."],
+      vi: ["Trên máy tính, các thanh phía trên ảnh của chiến dịch cho biết có bao nhiêu ảnh giờ dễ thấy hơn, kể cả trên nền trời sáng hay lá cây."],
+    },
+  },
+  {
     id: 102,
     date: "2026-12-16",
     items: {
