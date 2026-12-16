@@ -26,6 +26,8 @@ const sources = {
   "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
   "./market-prices.ts": compile("lib/market-prices.ts"),
   "@/lib/ui/wallet-activity-read": compile("lib/ui/wallet-activity-read.ts"),
+  // Its Check Activity lookup (findOwnVaultContribution) matches with this pure helper.
+  "@/lib/vault-confirmed-contributions": compile("lib/vault-confirmed-contributions.ts"),
   // The real stale-while-revalidate cache Activity keeps its first page in (lib/ui/private-cache.ts).
   "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
   "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),

@@ -24,6 +24,7 @@ import styles from "./screens/VaultsRevamp.module.css";
 import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
+import { findOwnVaultContribution } from "@/lib/ui/wallet-activity-read";
 import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, VAULT_USDC_PAYOUT_FAILED, vaultUsdcLineText } from "@/lib/vault-usdc";
@@ -161,6 +162,9 @@ export default function DisasterControls({
   // (.sl-arrive) instead of popping in. A kept pool is there from the first paint and stays still.
   const [arrive] = useState(() => pool ? "" : " sl-arrive");
   const contractId = pool?.ok ? pool.contractId : null;
+  // The Vault's Contribute, when its answer was lost: looked up in this wallet's own Activity (TransparencyScreen's rule).
+  const findContribution = contractId ? (record: { action: string; startedAt: number }) =>
+    record.action === "contribute" ? findOwnVaultContribution(contractId, record.startedAt) : Promise.resolve(null) : undefined;
   // Proposals wait for the pool (guardian controls need it); the feed does not, so on a feed view the pool's arrival
   // never restarts this read.
   const proposalsGate = tab === "vault" ? contractId : "activity";
@@ -409,7 +413,7 @@ export default function DisasterControls({
   if (tab !== "vault") return (
     <div className={`${styles.panel} ${styles.activityPanel}`}>
       {tab === "balance" && <>
-        <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} />
+        <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} findTransaction={findContribution} />
         <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance">
           <div className={vault.bankTop}>
             <VaultPiggyScene funded={funded} className={arrive} />
@@ -534,7 +538,7 @@ export default function DisasterControls({
 
   return (
     <section aria-label="Disaster Vault controls">
-      <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} />
+      <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} findTransaction={findContribution} />
       <div className={styles.panel}>
           <section className={styles.rulesSection}>
             <h2>{copy("How this vault works")}</h2>

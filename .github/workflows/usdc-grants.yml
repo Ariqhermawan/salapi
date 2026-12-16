@@ -1,6 +1,7 @@
 name: USDC grant sweep
 
-# The 100 Testnet USDC grant sweep (web/app/api/cron/usdc-grants/route.ts, DESIGN §1.6). Every 10 minutes it asks
+# The 100 Testnet USDC grant sweep (web/app/api/cron/usdc-grants/route.ts, DESIGN §1.6). Vercel Cron runs it every 10
+# minutes (web/vercel.json; GitHub's schedule ran it about twice a day). This workflow is the manual fallback. It asks
 # Production to settle grants already submitted and, only while USDC_GRANT_MODE=signup, to grant up to 5 new
 # wallets. With grants off the route builds nothing and answers 204 when no grant is in flight.
 #
@@ -8,8 +9,6 @@ name: USDC grant sweep
 # sends nothing.
 
 on:
-  schedule:
-    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions: {}

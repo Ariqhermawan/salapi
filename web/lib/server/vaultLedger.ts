@@ -21,7 +21,7 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
 
 /*
  * The Disaster Vault's monthly ledger (table disaster_vault_ledger, 20261213090000_disaster_vault_ledger.sql) and the
- * 1% Cause fees on their way to it. Rules: lib/vault-ledger.ts. The cron (app/api/cron/vault-ledger, every 6 hours,
+ * 1% Cause fees on their way to it. Rules: lib/vault-ledger.ts. The cron (app/api/cron/vault-ledger, every hour,
  * well inside the 7-day RPC window) writes; the public months GET reads, merging the live window so the current
  * month never waits for the cron.
  */
