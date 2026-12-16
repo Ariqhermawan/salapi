@@ -843,7 +843,12 @@ test("web Home: centred Vault strip, Happening now photo card with the publisher
   assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
   assert.match(home, /\{vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)\}/);
   assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
-  assert.match(home, /<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b><span>· \{news\.showcase\.news\[0\]\.date\}<\/span>/);
+  // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
+  assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);
+  // No link inside a link: an article under one stretched link to the cause, the chip raised over it.
+  assert.match(home, /<article className=\{styles\.news\} data-web-only data-testid="web-home-news">/);
+  assert.match(home, /<Link className=\{styles\.newsGo\} href=\{news\.href\} aria-label=/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /<a className=\{styles\.newsLine\} href=\{news\.url\} target="_blank" rel="noopener noreferrer">/);
   assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
   const css = read("../components/web/WebHome.module.css");
   assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);

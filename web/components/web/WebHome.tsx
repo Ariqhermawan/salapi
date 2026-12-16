@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -79,6 +79,11 @@ function useDisasterNews(causeKey: "v2" | "v3" | null) {
 }
 
 /** "10 donors · Closes 21 Dec" under the disaster card's title; nothing from an answer without either. */
+function newsTitle(showcase: NonNullable<ReturnType<typeof disasterShowcase>>, locale: Locale) {
+  const text = showcase.text[showcaseLocale(locale)];
+  return `${text.short} · ${text.location.split(",")[0]}`;
+}
+
 function newsMeta(disaster: FeaturedDisaster, locale: Locale | undefined, copy: (phrase: string) => string) {
   const closes = closingDay(disaster, showcaseLocale(locale));
   const parts = [disaster.donors === null ? null : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", disaster.donors.toLocaleString("en-US")),
@@ -208,8 +213,10 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
 
     {/* The disaster as a photo card. Its urgency is the disaster's own status in the Vault (a 2004 disaster's appeal is
         open, never "Happening now"); the news is its dated source, with the publisher's logo and name (owner: the
-        source should look credible). The article keeps the date it was published, never sold as new. */}
-    {news ? <Link href={news.href} className={styles.news} data-web-only data-testid="web-home-news">
+        source should look credible). The article keeps the date it was published, never sold as new. The logo is only ever
+        the source's attribution: beside the outlet's name, and a link to the article itself (Orchestrator, 17 Dec 2026), so
+        the card is an article under one stretched link to the cause, not a link holding a link. */}
+    {news ? <article className={styles.news} data-web-only data-testid="web-home-news">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={news.showcase.banner.src} alt="" width={440} height={158} loading="lazy" style={{ objectPosition: news.showcase.banner.position }} />
       <span className={styles.newsTop}>
@@ -219,14 +226,17 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
       </span>
       <span className={styles.newsFoot}>
         <span className={styles.newsCopy}>
-          <span className={styles.newsSource}><NewsMark news={news.showcase.news[0]} size={18} />
-            <b>{news.showcase.news[0].outlet}</b><span>· {news.showcase.news[0].date}</span></span>
-          <b className={styles.newsTitle}>{news.showcase.text[showcaseLocale(locale)].short} · {news.showcase.text[showcaseLocale(locale)].location.split(",")[0]}</b>
+          <a className={styles.newsSource} href={news.showcase.news[0].url} target="_blank" rel="noopener noreferrer">
+            <NewsMark news={news.showcase.news[0]} size={18} />
+            <b>{news.showcase.news[0].outlet}</b><span>· {news.showcase.news[0].date}</span>
+            <RiArrowRightUpLine size={14} aria-hidden="true" /></a>
+          <b className={styles.newsTitle}>{newsTitle(news.showcase, locale)}</b>
           {newsMeta(news.disaster, locale, vaultCopy)}
         </span>
         <span className={styles.newsDonate}>{vaultCopy("Donate")}<RiArrowRightSLine size={18} aria-hidden="true" /></span>
       </span>
-    </Link> : news === undefined ? <span className={`${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
+      <Link className={styles.newsGo} href={news.href} aria-label={`${newsTitle(news.showcase, locale)}, ${vaultCopy("Donate")}`} />
+    </article> : news === undefined ? <span className={`${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
       <div className={styles.weekHead}>

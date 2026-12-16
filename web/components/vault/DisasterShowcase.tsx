@@ -81,13 +81,14 @@ export function ShowcaseNewsCard({ showcase, href, copy }: {
   </article>;
 }
 
-/** The disaster's first news item in one line (board I2). */
+/** The disaster's first news item in one line (board I2), a link to the article itself: the outlet's logo is only ever
+ *  its attribution, beside its name and the article (Orchestrator, 17 Dec 2026). It sits over the card's stretched link. */
 export function NewsLine({ news }: { news: ShowcaseNews }) {
-  return <span className={styles.newsLine}>
+  return <a className={styles.newsLine} href={news.url} target="_blank" rel="noopener noreferrer">
     <NewsMark news={news} size={20} />
     <span><small>{news.outlet} · {news.date}</small><span>{news.headline}</span></span>
     <RiArrowRightUpLine size={14} aria-hidden="true" />
-  </span>;
+  </a>;
 }
 
 export function AidGroupsLine({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
