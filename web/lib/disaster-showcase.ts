@@ -16,7 +16,9 @@ import type { Locale } from "./i18n/config";
 
 type Text = Readonly<{ title: string; summary: string; story: string; location: string; short: string }>;
 
-export type ShowcaseNews = Readonly<{ outlet: string; mark: string; tone: string; date: string; headline: string; url: string }>;
+/** `logo`: the publisher's own favicon, kept in /public/news-outlets (scripts/showcase-news-from-url.mts makes the entry
+ *  from a pasted link); `mark` and `tone` draw a letter mark where there is none. */
+export type ShowcaseNews = Readonly<{ outlet: string; mark: string; tone: string; logo?: string; date: string; headline: string; url: string }>;
 
 export type AidGroup = Readonly<{
   slug: AidGroupSlug;
@@ -41,7 +43,11 @@ export type DisasterShowcase = Readonly<{
   text: Readonly<Record<Locale, Text>>;
   /** "Forest and land fires · 2026" over the news card. */
   tag: Readonly<Record<Locale, string>>;
+  /** A disaster from years ago (the 2004 tsunami): its appeal is open, but it is never "Happening now". */
+  past: boolean;
   video: Readonly<{ src: string; poster: string; position: string; label: string }>;
+  /** A wide photo (one of `photos`) for a short banner: the web Home's Happening now card. */
+  banner: Readonly<{ src: string; position: string }>;
   photos: ReadonlyArray<Readonly<{ src: string; alt: string }>>;
   credit: string;
   news: readonly [ShowcaseNews, ShowcaseNews];
@@ -51,7 +57,7 @@ export type DisasterShowcase = Readonly<{
 /** The Cause v3 (USDC) Testnet contract the seeded causes live on (lib/i18n/cause-seed-content.ts SEED_CAUSE_CONTRACTS). */
 export const SHOWCASE_CONTRACT = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
 
-const CNN = { outlet: "CNN Indonesia", mark: "CNN", tone: "#cc0000" } as const;
+const CNN = { outlet: "CNN Indonesia", mark: "CNN", tone: "#cc0000", logo: "/news-outlets/cnnindonesia-com.png" } as const;
 
 export const AID_GROUPS = {
   "dompet-dhuafa": {
@@ -160,7 +166,9 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
       },
     },
     tag: { en: "Forest and land fires · 2026", tl: "Sunog sa gubat at lupa · 2026", id: "Kebakaran hutan dan lahan · 2026", vi: "Cháy rừng và đất · 2026" },
+    past: false,
     video: { src: `${FIRES}/video.mp4`, poster: `${FIRES}/poster.jpg`, position: "50% 86%", label: "Pontianak under haze, 26 Aug 2026" },
+    banner: { src: `${FIRES}/photo-3.jpg`, position: "50% 62%" },
     photos: [
       { src: `${FIRES}/photo-1.jpg`, alt: "Land on fire in Sukadana, 27 Sep 2026" },
       { src: `${FIRES}/photo-2.jpg`, alt: "Bukit Peramas burning behind houses, Sukadana, 15 Sep 2026" },
@@ -175,7 +183,7 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
     news: [
       { ...CNN, date: "10 Aug 2026", headline: "Karhutla di Indonesia Capai 107 Ribu Hektare hingga Agustus 2026",
         url: "https://www.cnnindonesia.com/nasional/20260810155105-20-1390678/karhutla-di-indonesia-capai-107-ribu-hektare-hingga-agustus-2026" },
-      { outlet: "detikHealth", mark: "d", tone: "#1a5fb4", date: "21 Sep 2026", headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla",
+      { outlet: "detikHealth", mark: "d", tone: "#1a5fb4", logo: "/news-outlets/health-detik-com.png", date: "21 Sep 2026", headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla",
         url: "https://health.detik.com/fotohealth/d-8672399/layanan-kesehatan-gratis-untuk-warga-terdampak-karhutla" },
     ],
     groups: ["dompet-dhuafa", "pmi-kalbar"],
@@ -210,6 +218,8 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
       },
     },
     tag: { en: "Past disaster · 2004", tl: "Nakaraang sakuna · 2004", id: "Bencana masa lalu · 2004", vi: "Thảm họa trong quá khứ · 2004" },
+    past: true,
+    banner: { src: `${TSUNAMI}/photo-3.jpg`, position: "center" },
     video: { src: `${TSUNAMI}/video.mp4`, poster: `${TSUNAMI}/photo-2.jpg`, position: "center",
       label: "How the 2004 tsunami spread across the Indian Ocean (USGS simulation)" },
     photos: [
@@ -226,7 +236,7 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
     news: [
       { ...CNN, date: "23 Dec 2024", headline: "20 Tahun Tsunami Aceh: Tragedi Kelam dan Pelajaran Mahal dari Bencana",
         url: "https://www.cnnindonesia.com/nasional/20241223133132-20-1180262/20-tahun-tsunami-aceh-tragedi-kelam-dan-pelajaran-mahal-dari-bencana" },
-      { outlet: "ReliefWeb · UN OCHA", mark: "RW", tone: "#0b6e99", date: "23 Dec 2024", headline: "Indian Ocean tsunami 20 years on: communities have bounced back",
+      { outlet: "ReliefWeb · UN OCHA", mark: "RW", tone: "#0b6e99", logo: "/news-outlets/reliefweb-int.png", date: "23 Dec 2024", headline: "Indian Ocean tsunami 20 years on: communities have bounced back",
         url: "https://reliefweb.int/report/indonesia/indian-ocean-tsunami-20-years-destruction-was-nuclear-weapon-communities-have-bounced-back" },
     ],
     groups: ["mdmc", "pmi-aceh"],

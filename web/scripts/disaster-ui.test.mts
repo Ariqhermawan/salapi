@@ -17,7 +17,7 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
   // receipt steps are source short screens that fill the frame (`.short-body`).
   assert.equal((screen.match(/styles\.disasterScreen/g) ?? []).length, 1);
   assert.match(css, /\.disasterScreen\s*\{\s*padding: 16px 20px;/);
-  assert.match(screen, /<div className=\{parts\.flow\}>/);
+  assert.match(screen, /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/, "the web popup waits for this step (lib/web-view.ts FRAME_READY)");
   assert.match(screen, /<div className=\{parts\.flowHost\}[^>]*>/);
   assert.match(partsCss, /:global\(\.sl-main\):has\(\.flow\) > :global\(\.sl-state-enter\)/);
 });

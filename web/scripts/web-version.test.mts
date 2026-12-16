@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { forwardFrameEscape, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -101,7 +101,11 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && tab && <section className=\{styles\.highlights\}/);
+  // One card, its kinds as tabs (owner, 17 Dec 2026), and the same kinds in Browse with what each tab walks.
+  assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
+  assert.match(page, /role="tab" id=\{`web-causes-tab-\$\{kind\}`\} aria-selected=\{kind === tab\.kind\}/);
+  assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
@@ -241,7 +245,6 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
 // You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
 test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
   const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.vaultPig \{ position:absolute; right:8px; bottom:4px; height:min\(calc\(100% - 8px\), 176px\); width:auto; \}/);
   assert.match(css, /\.news \{ grid-area:news;/);
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
     /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
@@ -790,8 +793,46 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
     const popup = read(file);
     assert.match(popup, /const shutIfIdle = \(\) => \{ if \(!locked\(\)\) shut\(\); \};/, file);
     assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
-    assert.match(popup, /onLoad=\{\(\) => \{ setLoaded\(true\); forwardFrameEscape\(frame\.current, shutIfIdle\); \}\}/, file);
+    assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
   }
+});
+
+// Owner, 17 Dec 2026: "buka donasi itu ada jeda yg terlihat seperti website murahan". Quick donate and Contribute draw the form's shape until the frame shows the form itself, then crossfade.
+test("a popup keeps the form's shape until its frame shows the form, then fades the frame in", () => {
+  const frameWith = (form: boolean, sheets: Array<object | null>) => ({ contentDocument: {
+    querySelector: (selector: string) => { assert.equal(selector, FRAME_READY); return form ? {} : null; },
+    querySelectorAll: (selector: string) => { assert.equal(selector, 'link[rel="stylesheet"]'); return sheets.map(sheet => ({ sheet })); },
+  } as unknown as Document });
+  assert.equal(frameShowsForm(frameWith(false, [{}])), false, "a blank start or the route skeleton is not the form");
+  assert.equal(frameShowsForm(frameWith(true, [{}, null])), false, "the form before its styles would fade in blank");
+  assert.equal(frameShowsForm(frameWith(true, [{}, {}])), true, "the form, styled");
+  assert.equal(frameShowsForm(null), false);
+  assert.equal(frameShowsForm({ contentDocument: null }), false);
+  assert.equal(frameShowsForm({ get contentDocument(): null { throw new Error("cross-origin"); } }), false, "the time limit shows it");
+  assert.ok(FRAME_READY_LIMIT_MS >= 4000 && FRAME_READY_LIMIT_MS <= 10000, "an error page is never hidden for long");
+  const look = read("../components/web/useFrameReady.ts");
+  assert.match(look, /if \(frameShowsForm\(frame\.current\) \|\| Date\.now\(\) - opened >= FRAME_READY_LIMIT_MS\) setReady\(true\);/);
+  assert.match(look, /return \(\) => window\.clearInterval\(look\);/);
+
+  // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
+  // vault-loading) are not.
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]');
+  const cause = read("../components/screens/CauseV2DonationScreen.tsx");
+  for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);
+
+  const skeleton = read("../components/web/WebFrameSkeleton.tsx");
+  assert.match(skeleton, /role=\{ready \? undefined : "status"\} aria-busy=\{ready \? undefined : true\}/);
+  for (const [file, css, kind, label] of [["WebQuickDonate", "WebHome", "donate", "Loading donation…"], ["WebContribute", "WebContribute", "contribute", "Loading contribution…"]]) {
+    const popup = read(`../components/web/${file}.tsx`);
+    assert.match(popup, /const ready = useFrameReady\(frame\);/, file);
+    assert.ok(popup.includes(`data-ready={ready || undefined}>\n`) && popup.includes(`<WebFrameSkeleton kind="${kind}" label={webCopy(locale, "${label}")} ready={ready} />`), file);
+    const look = read(`../components/web/${css}.module.css`);
+    assert.match(look, /\.frameBox:not\(\[data-ready\]\) \.frame \{ visibility:hidden; opacity:0; \}/, css);
+    assert.match(look, /\.frameBox\[data-ready\] \.frame \{ transition:opacity 220ms ease-out; \}/, css);
+    assert.match(look, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.frameBox\[data-ready\] \.frame[^}]*\{ transition:none; \}/, css);
+  }
+  assert.match(read("../components/web/WebFrameSkeleton.module.css"), /@media \(prefers-reduced-motion: reduce\) \{ \.skeleton \{ transition:none; \} \}/);
 });
 
 // Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
@@ -836,6 +877,31 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   forwardFrameEscape(null, () => { closes += 1; });
   forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
   assert.equal(closes, 1);
+});
+
+// Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3, with two changes): the Vault a short strip with its piggy and amount
+// centred as one group; the disaster a photo card whose source shows as the publisher's logo and name with the date; a
+// disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
+test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /return shown\.find\(item => !item\.showcase\.past\) \?\? shown\[0\] \?\? null;/);
+  assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
+  assert.match(home, /\{vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)\}/);
+  assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
+  // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
+  assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);
+  // No link inside a link: an article under one stretched link to the cause, the chip raised over it.
+  assert.match(home, /<article className=\{styles\.news\} data-web-only data-testid="web-home-news">/);
+  assert.match(home, /<Link className=\{styles\.newsGo\} href=\{news\.href\} aria-label=/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /<a className=\{styles\.newsLine\} href=\{news\.url\} target="_blank" rel="noopener noreferrer">/);
+  assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);
+  assert.match(css, /\.vaultGo \{ position:absolute; top:50%; right:14px;/);
+  assert.match(css, /\.vaultFill \.vaultGroup \{ flex-direction:column;/);
+  assert.match(css, /\.news \{ grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px;/);
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\) \{\n {2}\.news > img \{ animation:news-drift 16s/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /if \(news\.logo\) return <img className=\{styles\.markLogo\} src=\{news\.logo\}/);
 });
 
 // Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,

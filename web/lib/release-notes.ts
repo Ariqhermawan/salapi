@@ -8,13 +8,75 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 114,
+    id: 119,
     date: "2026-12-17",
     items: {
       en: ["On your phone, Home now shows only the Disaster Vault under Causes, across the whole row, with the pool's total beside the piggy bank. Arisan and Social feed, which only said Coming soon, are gone."],
       tl: ["Sa phone, ang Disaster Vault na lang ang nasa ilalim ng Mga fundraiser sa Home, sakop ang buong hanay, kasama ang kabuuan ng pool sa tabi ng alkansya. Wala na ang Arisan at Social feed, na Malapit na lang ang nakasulat."],
       id: ["Di ponsel, Beranda kini hanya menampilkan Disaster Vault di bawah Galang dana, selebar baris, dengan total pool di samping celengan. Arisan dan Social feed, yang hanya bertuliskan Segera hadir, sudah dihapus."],
       vi: ["Trên điện thoại, Trang chủ giờ chỉ hiển thị Disaster Vault bên dưới Các mục đích, trải hết hàng, với tổng quỹ cạnh con heo đất. Arisan và Social feed, vốn chỉ ghi Sắp ra mắt, đã được bỏ."],
+    },
+  },
+  {
+    id: 118,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, the donate and Contribute popups show the shape of the form while it loads, then fade it in, instead of an empty panel."],
+      tl: ["Sa computer, ipinapakita ng popup ng donasyon at ng Mag-ambag ang hugis ng form habang naglo-load, saka ito dahan-dahang lumilitaw, sa halip na walang lamang panel."],
+      id: ["Di komputer, popup donasi dan Kontribusi menampilkan bentuk formulir selama dimuat, lalu formulirnya muncul perlahan, bukan panel kosong."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp hiện hình dạng biểu mẫu trong lúc tải, rồi biểu mẫu hiện dần lên, thay vì một khung trống."],
+    },
+  },
+  {
+    id: 117,
+    date: "2026-12-17",
+    items: {
+      en: ["In Create cause, after you go back a step, reloading the page opens the step you are on instead of the one you left."],
+      tl: ["Sa Gumawa ng fundraiser, pagkatapos mong bumalik ng isang hakbang, ang pag-reload ng page ay magbubukas sa hakbang na kinaroroonan mo, hindi sa iniwan mo."],
+      id: ["Di Buat galang dana, sesudah kamu kembali satu langkah, memuat ulang halaman kini membuka langkah tempatmu berada, bukan langkah yang kamu tinggalkan."],
+      vi: ["Trong Tạo mục đích, sau khi bạn quay lại một bước, tải lại trang sẽ mở đúng bước bạn đang ở, không phải bước bạn vừa rời."],
+    },
+  },
+  {
+    id: 116,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home's Disaster Vault is now a short strip with the piggy and the amount in its middle.", "The disaster under it is a photo card: Happening now, the news outlet's logo, name and date, donors, the closing day and Donate. A disaster from years ago says Appeal open.", "News sources across the Disaster Vault now show the outlet's own logo."],
+      tl: ["Sa computer, isang maikling strip na ang Disaster Vault sa Home, nasa gitna ang alkansya at ang halaga.", "Photo card na ang sakuna sa ilalim nito: Nangyayari ngayon, ang logo, pangalan at petsa ng news outlet, mga donor, araw ng pagsasara at Mag-donate. Bukas ang donasyon ang nakasulat sa sakuna mula ilang taon na ang nakalipas.", "May sariling logo na ng news outlet ang mga pinagmulang balita sa buong Disaster Vault."],
+      id: ["Di komputer, Disaster Vault di Beranda kini berupa strip pendek dengan celengan dan nominalnya di tengah.", "Bencana di bawahnya kini kartu foto: Sedang terjadi, logo, nama, dan tanggal media beritanya, jumlah donatur, tanggal ditutup, dan Donasi. Bencana dari bertahun-tahun lalu tertulis Donasi dibuka.", "Sumber berita di seluruh Disaster Vault kini menampilkan logo media itu sendiri."],
+      vi: ["Trên máy tính, Disaster Vault ở Trang chủ giờ là một dải ngắn với chú heo đất và số tiền ở giữa.", "Thiên tai bên dưới giờ là thẻ ảnh: Đang diễn ra, logo, tên và ngày đăng của tờ báo, số người quyên góp, ngày đóng và Quyên góp. Thiên tai từ nhiều năm trước ghi Đang nhận quyên góp.", "Nguồn tin trên toàn bộ Disaster Vault giờ hiện logo của chính tờ báo."],
+    },
+  },
+  {
+    id: 115,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, moving between Home, Donate, Activity, You and the Disaster Vault is smoother: the screen you leave fades as the next one comes in, the dock stays still, and the Vault no longer jumps while it loads.", "The donate popup on a cause opens as soon as you click, and the dock's tabs light up under the pointer."],
+      tl: ["Sa computer, mas maayos na ang paglipat sa Home, Donate, Aktibidad, Ikaw at Disaster Vault: kumukupas ang screen na iniiwan mo habang pumapasok ang susunod, hindi gumagalaw ang dock, at hindi na tumatalon ang Vault habang naglo-load.", "Bumubukas na agad ang donate popup ng isang cause pagka-click mo, at umiilaw ang mga tab ng dock kapag tinapatan ng pointer."],
+      id: ["Di komputer, pindah antara Beranda, Donasi, Aktivitas, Akun, dan Disaster Vault kini lebih halus: layar yang kamu tinggalkan memudar saat layar berikutnya masuk, dock tetap diam, dan Vault tidak lagi melompat saat dimuat.", "Popup donasi di galang dana langsung terbuka begitu kamu klik, dan tab di dock menyala saat ditunjuk kursor."],
+      vi: ["Trên máy tính, chuyển giữa Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault giờ mượt hơn: màn hình bạn rời đi mờ dần khi màn hình tiếp theo hiện ra, thanh dock đứng yên, và Vault không còn nhảy khi đang tải.", "Cửa sổ quyên góp của một chiến dịch mở ngay khi bạn bấm, và các tab trên dock sáng lên khi trỏ chuột vào."],
+    },
+  },
+  {
+    id: 114,
+    date: "2026-12-17",
+    items: {
+      en: [
+        "On a computer, Causes fits its Highlights on one screen: Trending, New and Closest to goal are tabs on one card, with Read story and Donate in view, under a shorter numbers banner.",
+        "Browse on Causes lists Trending, New and Closest to goal too, each with all of its causes.",
+      ],
+      tl: [
+        "Sa computer, kasya na sa isang screen ang Mga tampok sa Causes: tab sa iisang card ang Patok, Bago at Pinakamalapit sa target, kita ang Basahin ang kuwento at Mag-donate, sa ilalim ng mas maikling banner ng mga bilang.",
+        "Nasa Mag-browse na rin ng Causes ang Patok, Bago at Pinakamalapit sa target, bawat isa kasama ang lahat ng cause nito.",
+      ],
+      id: [
+        "Di komputer, Sorotan di halaman Galang dana muat dalam satu layar: Lagi ramai, Baru dan Paling dekat target jadi tab di satu kartu, dengan Baca cerita dan Donasi terlihat, di bawah banner angka yang lebih ringkas.",
+        "Jelajahi di halaman Galang dana kini juga memuat Lagi ramai, Baru dan Paling dekat target, masing-masing dengan semua galang dananya.",
+      ],
+      vi: [
+        "Trên máy tính, mục Nổi bật ở trang Chiến dịch vừa một màn hình: Đang thịnh hành, Mới và Gần mục tiêu nhất là các tab trên một thẻ, thấy rõ Đọc câu chuyện và Quyên góp, dưới dải số liệu gọn hơn.",
+        "Mục Duyệt ở trang Chiến dịch cũng có Đang thịnh hành, Mới và Gần mục tiêu nhất, mỗi mục với tất cả chiến dịch của nó.",
+      ],
     },
   },
   {
