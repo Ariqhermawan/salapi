@@ -604,6 +604,12 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
   assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
   assert.match(rail, /\{readFailed && month\.partial \?/);
+  // Until it answers the figures wait (no loaded-rows total first); the loaded rows stand in only when the read fails.
+  assert.match(rail, /const waiting = Boolean\(key\) && !full && !readFailed;/);
+  assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>\+\{formatUsdcList\(month\.inUnits\)\}<\/b>\}/);
+  assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>−\{formatUsdcList\(month\.outUnits\)\}<\/b>\}/);
+  assert.match(rail, /\{waiting \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
+  assert.match(rail, /\{month\.xlm && !waiting \?/);
 });
 
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …

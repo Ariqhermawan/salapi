@@ -83,16 +83,19 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
   const full = read?.key === key && "totals" in read ? read : null;
   const month = loaded && full ? { ...loaded, ...full.totals, outUnits: outTotal(full.totals.out), partial: false } : loaded;
   const readFailed = read?.key === key && "failed" in read;
+  // Orchestrator's check of #498: the loaded rows' month showed first, then jumped to the whole month (like $100 coming
+  // in). Until the month read answers, the card's figures wait; the loaded rows stand in only when that read fails.
+  const waiting = Boolean(key) && !full && !readFailed;
   const units = balance?.owner === owner ? balance.units : owner ? usdcOf(readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value) : null;
   const parts = month ? OUT.filter(part => month.out[part.id] > 0n) : [];
   return <aside className={styles.rail} data-web-rail="" aria-label={h("activityFilters")}>
-    {month ? <section className={styles.month} aria-label={new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}>
+    {month ? <section className={styles.month} aria-busy={waiting} aria-label={new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}>
       <p className={styles.monthHead}><b>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}</b><span>Testnet</span></p>
       <div className={styles.inOut}>
-        <p><small>{w("Money in")}</small><b>+{formatUsdcList(month.inUnits)}</b></p>
-        <p><small>{w("Money out")}</small><b>−{formatUsdcList(month.outUnits)}</b></p>
+        <p><small>{w("Money in")}</small>{waiting ? <b data-wait="" /> : <b>+{formatUsdcList(month.inUnits)}</b>}</p>
+        <p><small>{w("Money out")}</small>{waiting ? <b data-wait="" /> : <b>−{formatUsdcList(month.outUnits)}</b>}</p>
       </div>
-      {parts.length ? <>
+      {waiting ? <div className={styles.monthWait} aria-hidden="true"><i /><i /><i /><i /><i /></div> : parts.length ? <>
         <div className={styles.bar} role="img" aria-label={w("Where money out went")}>
           {parts.map(part => <i key={part.id} style={{ flexGrow: Number(month.out[part.id] / 10_000n), background: part.color }} />)}
         </div>
@@ -112,7 +115,7 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
     </nav>
     {month ? <p className={styles.note}>
       {w("Totals count USDC only.")}
-      {month.xlm ? <> {w("{n} earlier XLM transfers this month show their value at the time and are not in these totals.", { n: month.xlm })} {w("Values at the time from")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.</> : null}
+      {month.xlm && !waiting ? <> {w("{n} earlier XLM transfers this month show their value at the time and are not in these totals.", { n: month.xlm })} {w("Values at the time from")} <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>.</> : null}
       {full && !full.complete ? <> {w("Totals cover this month's latest {n} transfers.", { n: full.totals.transfers })}</> : null}
       {readFailed && month.partial ? <> {w("Totals cover the transfers loaded so far. Load earlier transfers for the whole month.")}</> : null}
     </p> : null}
