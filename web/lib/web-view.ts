@@ -11,10 +11,12 @@ export function isWebView(value: string | undefined | null): boolean {
   return value === "web";
 }
 
-/** Where /web goes on: always Home (/app), with only the link's ad and campaign keys (lib/analytics.ts). Never a path from
- *  the address. */
+/** Where /web goes on: Home (/app), or for "Phone version" the landing's Try the App page with the phone picture (owner,
+ *  16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). Never a path from the address. */
 export function webViewTarget(search: string): string {
-  return `/app${campaignQuery(search).query}`;
+  const { query } = campaignQuery(search);
+  if (new URLSearchParams(search).get("version") !== "phone") return `/app${query}`;
+  return `/landing?view=app${query.replace("?", "&")}`;
 }
 
 export type QuickDonateStep = "amount" | "review" | "success";
