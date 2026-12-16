@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACT, aidGroup, aidGroupShowcase, disasterShowcase, googleMapsUrl }
   from "../lib/disaster-showcase.ts";
-import { localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
+import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
@@ -88,4 +88,25 @@ test("every file, news link and aid group an illustration names is real and comp
   assert.equal(aidGroup("__proto__"), null);
   assert.equal(aidGroup("unicef"), null);
   assert.equal(googleMapsUrl("A & B"), "https://www.google.com/maps/search/?api=1&query=A%20%26%20B");
+});
+
+// Owner's QA, 16 Dec 2026: Quick donate on the web version (Home's news card, a Causes row, the Vault's Donate) showed
+// v3-6 with its chain title, Guiuan's photo and Guiuan's place while its frame gave to the West Kalimantan haze. The
+// popup localizes the Home row it is given, so it shows what /donate/v3-6 shows, in every language.
+test("Quick donate shows the illustrated disaster, not its chain title, in English and Indonesian", () => {
+  const [fires] = DISASTER_SHOWCASES;
+  const raw = { id: "v3-6", title: fires.chainTitle, coverSrc: "/causes/guiuan.png",
+    organizer: { wallet: "GB7IAQ", handle: null, place: "Guiuan, Eastern Samar, Philippines" } };
+  for (const locale of ["en", "id"] as const) {
+    const shown = localizeHomeCause(raw, locale);
+    assert.equal(shown.title, fires.text[locale].title);
+    assert.equal(shown.organizer?.place, fires.text[locale].location);
+    assert.equal(shown.coverSrc, fires.photos[0].src);
+    assert.equal(shown.id, "v3-6");
+    assert.equal(shown.organizer?.wallet, "GB7IAQ");
+    assert.deepEqual(localizeHomeCause(shown, locale), shown, "localizing twice changes nothing");
+  }
+  assert.equal(raw.title, fires.chainTitle, "the row it is given is not changed");
+  const quick = readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8");
+  assert.match(quick, /const cause = localizeHomeCause\(given, locale\);/);
 });
