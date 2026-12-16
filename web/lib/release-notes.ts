@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 111,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Create cause now shows one Back button: from step 2 it sits in the card next to Continue."],
+      tl: ["Sa computer, iisang Bumalik na button na lang ang nasa Gumawa ng fundraiser: mula sa hakbang 2, nasa card ito katabi ng Tuloy."],
+      id: ["Di komputer, Buat galang dana kini hanya punya satu tombol Kembali: mulai langkah 2, tombolnya ada di kartu di samping Lanjut."],
+      vi: ["Trên máy tính, Tạo mục đích giờ chỉ có một nút Quay lại: từ bước 2, nút nằm trong thẻ, cạnh Tiếp tục."],
+    },
+  },
+  {
     id: 110,
     date: "2026-12-17",
     items: {
