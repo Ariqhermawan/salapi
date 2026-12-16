@@ -32,6 +32,7 @@ import {
 } from "@/lib/cause-v2-reviews";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
+import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
@@ -65,7 +66,6 @@ const REVIEW_FINAL = {
 } as const;
 
 type Tab = "Activity" | "Proof" | "Reviews";
-type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
   /** Beneficiary proof from Create step 2: published public photos (JPEG) and at most one video. */
@@ -180,7 +180,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // offer survives a reload; `commentFresh` marks a sheet opened from it rather than after a failed save.
   const [reviewOpening, setReviewOpening] = useState<{ transactionHash: string; expiresAt: string } | null>(null);
   const [commentFresh, setCommentFresh] = useState(false);
-  const [proofs, setProofs] = useState<Record<number, Proof | "loading" | "unavailable">>({});
   const handledInitialReport = useRef(false);
   const routeId = causeV2LinkId(routeIdProp);
   const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
@@ -244,7 +243,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const categories = [campaign.category];
   const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
-  const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
@@ -280,24 +278,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     const timer = window.setTimeout(() => { if (!openedOptions.current) setRating(true); }, 600);
     return () => window.clearTimeout(timer);
   }, [rateable, initialReport]);
-
-  useEffect(() => {
-    if (tab !== "Proof" || stagesWithProof.length === 0) return;
-    let cancelled = false;
-    for (const stageIndex of stagesWithProof) {
-      void fetch(`/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
-        .then(response => response.json()).then((value: unknown) => {
-          if (cancelled) return;
-          const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
-            ? (value as Record<string, unknown>).proof as Record<string, unknown> : null;
-          setProofs(current => ({ ...current, [stageIndex]: data && typeof data.note === "string" && typeof data.imageUrl === "string"
-            && typeof data.transactionHash === "string" && typeof data.proofHash === "string"
-            ? { stageIndex, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash }
-            : "unavailable" }));
-        }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
-    }
-    return () => { cancelled = true; };
-  }, [tab, campaign.id, namespace, stagesWithProof]);
 
   const openReport = useCallback(async (returning = false) => {
     setReportChecking(true);
@@ -679,36 +659,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </li>)}</ol>
       </section>}
 
-      {tab === "Proof" && <section className={`${styles.card} ${styles.mt3}`}>
-        <div className={styles.pfHeader}>
-          <h2 className={styles.cardTitle} style={{ margin: 0 }}>{t("Proof of delivery")}</h2>
-          {ratingTotals.count > 0 && <span className={`${styles.pfScore} ${styles.labelSm}`}><RiStarFill size={16} aria-hidden="true" />{ratingAverage}
-            <span className={styles.sub}>({ratingTotals.count})</span></span>}
-        </div>
-        {stagesWithProof.length === 0 ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{staged
-          ? t("No proof yet. The organizer sends proof for each stage, starting after the goal is reached or the deadline passes.")
-          : t("No proof yet. The organizer sends it after the goal is reached or the deadline passes.")}</p>
-          : <ol className={styles.pfLine}>{stagesWithProof.map(index => {
-            const stage = campaign.stages[index];
-            const proof = proofs[index];
-            return <li key={index}>
-              <p className={styles.labelSm}>{staged ? t("Stage {n} · Proof uploaded", { n: index + 1 }) : t("Proof uploaded")}</p>
-              {proof && typeof proof === "object" ? <>
-                <p className={`${styles.paraSm} ${styles.sub}`}>{proof.note}</p>
-                <div className={styles.pfPhotos}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- proof image verified against its on-chain hash */}
-                  <img src={proof.imageUrl} alt={t("Proof photo")} loading="lazy" /></div>
-                <a className={styles.hash} href={`https://stellar.expert/explorer/testnet/tx/${proof.transactionHash}`} target="_blank" rel="noreferrer">
-                  {t("Proof hash")} · {proof.proofHash}</a>
-              </> : <p className={`${styles.paraSm} ${styles.sub}`}>{proof === "unavailable"
-                ? t("The proof is anchored on Stellar and its public image is syncing.") : t("Loading proof…")}</p>}
-              <p className={`${styles.paraXs} ${styles.sub}`} style={{ marginTop: 6 }}>{stage.released ? t("Funds released")
-                : stage.approved ? t("Donors approved this proof") : t("{n} of 3 donor ratings", { n: Math.min(stage.ratingsCount, 3) })}</p>
-            </li>;
-          })}</ol>}
-        {rateable && tab === "Proof" && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
+      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} className={styles.mt3}>
+        {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
-      </section>}
+      </CauseProofOfDelivery>}
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>
