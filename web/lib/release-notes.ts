@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 79,
+    id: 80,
     date: "2026-12-16",
     items: {
       en: ["On Review donation and the donation receipt, each share now shows its exact percent: with a 2.5% organizer fee the cause receives 95.5%, not 95%, and the shares always add up to 100%."],
       tl: ["Sa I-review ang donasyon at sa resibo ng donasyon, eksaktong porsiyento na ang bawat bahagi: sa 2.5% na organizer fee, 95.5% ang matatanggap ng fundraiser, hindi 95%, at laging 100% ang kabuuan ng mga bahagi."],
       id: ["Di Cek donasi dan bukti transaksi donasi, setiap bagian kini menampilkan persen yang tepat: dengan bagian penggalang dana 2,5%, galang dana menerima 95,5%, bukan 95%, dan jumlah semua bagian selalu 100%."],
       vi: ["Ở Xem lại khoản quyên góp và biên lai quyên góp, mỗi phần giờ hiện đúng phần trăm: với phí người tổ chức 2,5%, mục đích nhận được 95,5%, không phải 95%, và các phần luôn cộng lại đủ 100%."],
+    },
+  },
+  {
+    id: 79,
+    date: "2026-12-16",
+    items: {
+      en: ["Send shows the person's photo on Review, the receipt and the share poster too, not only on the card while you type."],
+      tl: ["Ipinapakita na ng Magpadala ang larawan ng tao sa I-review, sa resibo at sa share poster, hindi lang sa card habang nagta-type ka."],
+      id: ["Kirim kini menampilkan foto orangnya juga di Cek ulang, struk, dan poster share, tidak hanya di kartu saat kamu mengetik."],
+      vi: ["Gửi giờ hiện ảnh của người nhận cả ở bước Xem lại, biên nhận và poster chia sẻ, không chỉ trên thẻ khi bạn gõ."],
     },
   },
   {

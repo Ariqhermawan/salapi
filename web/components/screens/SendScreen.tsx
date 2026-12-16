@@ -233,9 +233,14 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     && withinAmountLimit && (isLocalPreview || usdcMode || freshQuote !== null);
   const shownIdentity = recipient && identity?.username === recipient.username && identity.address === recipient.address ? identity : null;
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
+  // The recipient's photo everywhere Send shows them (Details card, Review "To", receipt, poster): the verified lookup's,
+  // else the one the match list already read for that username (owner's QA, 16 Dec 2026: Review showed "A" beside a
+  // share card with the photo). A username never matched before keeps its initials.
+  const photoName = recipient?.username ?? (validUsername ? clean : null);
+  const recipientPhoto = shownIdentity?.photoUrl ?? (photoName ? photos[photoName] : undefined) ?? null;
   // Close slides the Review sheet down for 200 ms (source BottomSheet) while it still shows the transfer it held: Close
   // has already let the recipient go, so the sheet keeps its own copy. Send leaves at once (a new screen takes over).
-  const review = useExitValue(reviewOpen && recipient ? { recipient, handle: recipientHandle, photoUrl: shownIdentity?.photoUrl ?? null } : null,
+  const review = useExitValue(reviewOpen && recipient ? { recipient, handle: recipientHandle, photoUrl: recipientPhoto } : null,
     (held, next) => held.recipient === next.recipient && held.handle === next.handle && held.photoUrl === next.photoUrl,
     !!(transferPhase || done || unresolved));
   const reviewShown = review !== null;
@@ -647,7 +652,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : "form" : undefined}>
       {webSend ? <>
         <WebSendPreview amount={done?.posterAmount ?? previewAmount(amount)} name={done ? `@${recipientHandle}` : validUsername ? clean : null}
-          photoUrl={shownIdentity?.photoUrl ?? (validUsername ? photos[clean] : undefined) ?? null} done={!!done} at={done?.confirmedAt} />
+          photoUrl={recipientPhoto} done={!!done} at={done?.confirmedAt} />
         <WebSendSteps step={done ? 3 : reviewOpen ? 2 : 1} />
       </> : null}
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
@@ -679,7 +684,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         </> : <>
           {/* From @me with "You", the arrow, then the recipient with their photo (ReceiptView Route). */}
           <ReceiptRoute from={{ side: m("From"), name: mine ? `@${mine}` : m("Your wallet"), you: mine ? w("You") : undefined, photoUrl: ownPhoto }}
-            to={{ side: m("To"), name: `@${recipientHandle}`, photoUrl: shownIdentity?.photoUrl ?? null }} />
+            to={{ side: m("To"), name: `@${recipientHandle}`, photoUrl: recipientPhoto }} />
           <ListRow label={m("Date")} value={done.confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(done.confirmedAt) : m("Just now")} />
           {done.address ? <CopyRow label={m("Recipient wallet")} shown={walletShortAddress(done.address)} text={done.address} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
           {done.hash ? <CopyRow label={m("Receipt ID")} shown={`${done.hash.slice(0, 8)}…${done.hash.slice(-4)}`} text={done.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} /> : null}
@@ -700,7 +705,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         {done.link ? <a className={styles.explorerRow} href={done.link} target="_blank" rel="noopener noreferrer">{w("View on Stellar")}<RiExternalLinkLine size={18} aria-hidden /></a> : null}
       </WalletReceipt>
       {!done.statusOnly && done.posterAmount && done.confirmedAt ? <TransferShareSheet open={sharing} onClose={() => setSharing(false)} direction="sent"
-        amount={done.posterAmount} name={`@${recipientHandle}`} photoUrl={shownIdentity?.photoUrl ?? null} at={done.confirmedAt} /> : null}
+        amount={done.posterAmount} name={`@${recipientHandle}`} photoUrl={recipientPhoto} at={done.confirmedAt} /> : null}
       </> : <div className={styles.content}>
         {unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
