@@ -544,6 +544,11 @@ export const DISASTER_VAULT_COPY = {
   "Arrives instantly.": ["Darating agad.", "Tiba seketika.", "Đến ngay lập tức."],
   "You send {usdc} USDC on Stellar Testnet.": ["Magse-send ka ng {usdc} USDC sa Stellar Testnet.", "Kamu mengirim {usdc} USDC di Stellar Testnet.", "Bạn gửi {usdc} USDC trên Stellar Testnet."],
   "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.": ["Magse-send ka ng {usdc} USDC sa Stellar Testnet. Network fee · Sagot ng Salapi.", "Kamu mengirim {usdc} USDC di Stellar Testnet. Biaya jaringan · Ditanggung Salapi.", "Bạn gửi {usdc} USDC trên Stellar Testnet. Phí mạng · Salapi chi trả."],
+  // The web version (owner, 16 Dec 2026, board C-Vault): the title's count and the banner's story.
+  "1 disaster running": ["1 sakuna ang tumatakbo", "1 bencana berjalan", "1 thiên tai đang diễn ra"],
+  "{n} disasters running": ["{n} sakuna ang tumatakbo", "{n} bencana berjalan", "{n} thiên tai đang diễn ra"],
+  "Running disasters": ["Mga sakunang tumatakbo", "Bencana yang berjalan", "Các thiên tai đang diễn ra"],
+  "Play": ["I-play", "Putar", "Phát"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 // Category names arrive as plain strings from the NGO catalog, so an unlisted

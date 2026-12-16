@@ -629,8 +629,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-app-frame-preview:has([data-web-wide]) .sl-tabbar { inset:auto calc(50% - 220px) 16px; }
   /* Home in the web version scrolls the whole window height (the short-phone rule above would stop it 76 px early). */
   html[data-view="web"] .sl-main:has([data-web-wide]) { flex:1 1 auto; height:auto; padding-bottom:0; }
-  /* A screen with its own web layout (Causes) keeps its phone screen mounted underneath, out of sight. */
-  html[data-view="web"] [data-web-causes] ~ * { display:none; }
+  /* A screen with its own web layout (Causes, the Vault) keeps its phone screen mounted underneath, out of sight. */
+  html[data-view="web"] :is([data-web-causes],[data-web-vault]) ~ * { display:none; }
 }
 /* Outside a computer the web layouts stay out of sight and out of reach. */
 @media not all and (min-width:1024px) and (pointer:fine) { [data-web-only] { display:none!important; } }

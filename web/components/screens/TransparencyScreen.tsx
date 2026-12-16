@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,6 +51,8 @@ import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useWebView } from "@/components/WebView";
+import WebVault from "@/components/web/WebVault";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
 // feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with
@@ -91,6 +93,13 @@ const TRAIL = [
 ];
 /** Source presets: $2, $5, $10 and $20. The amount starts empty. */
 const PRESETS = ["2", "5", "10", "20"];
+/** A computer, as the web version's CSS asks (app/globals.css). */
+const COMPUTER = "(min-width:1024px) and (pointer:fine)";
+function watchComputer(onChange: () => void) {
+  const query = window.matchMedia(COMPUTER);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type FeaturedResponse = FeaturedDisasterResult;
 /** `balance` is the pool read after the write: undefined while that read runs, null if it failed. */
@@ -182,6 +191,15 @@ function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALE
   return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
 }
 
+/** Where the vault's share is in its path; only the first step has happened for any disaster so far. */
+function DisasterSteps({ copy }: { copy: (phrase: string) => string }) {
+  return <ol className={vault.steps} aria-label={copy("Steps")}>
+    <li aria-current="step"><span><RiHandHeartLine size={14} aria-hidden="true" /></span>{copy("Donations")}</li>
+    <li><span><RiMoneyDollarCircleLine size={14} aria-hidden="true" /></span>{copy("Money sent")}</li>
+    <li><span><RiCameraLine size={14} aria-hidden="true" /></span>{copy("Updates")}</li>
+  </ol>;
+}
+
 /** Row H (owner, 12 Dec 2026; boards H1 and H2): one running disaster cause, opening its cause page. Its donations go
  *  to its own beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
 function DisasterCard({ disaster, href, raised, closes, copy, showcase }: {
@@ -205,12 +223,7 @@ function DisasterCard({ disaster, href, raised, closes, copy, showcase }: {
       </div> : null}
       <div><h3 className="sl-cause-title">{disaster.title}</h3><p className={vault.place}>{disaster.location}</p></div>
       {showcase ? <NewsLine news={showcase.news[0]} /> : null}
-      {/* Where the vault's share is in its path; only the first step has happened for any disaster so far. */}
-      <ol className={vault.steps} aria-label={copy("Steps")}>
-        <li aria-current="step"><span><RiHandHeartLine size={14} aria-hidden="true" /></span>{copy("Donations")}</li>
-        <li><span><RiMoneyDollarCircleLine size={14} aria-hidden="true" /></span>{copy("Money sent")}</li>
-        <li><span><RiCameraLine size={14} aria-hidden="true" /></span>{copy("Updates")}</li>
-      </ol>
+      <DisasterSteps copy={copy} />
       {showcase ? <AidGroupsLine showcase={showcase} copy={copy} /> : null}
       <p className={vault.dRaised}><span>{beforeAmount}<strong>{raised}</strong>{afterAmount}</span>{donors ? <span>{donors}</span> : null}</p>
     </div>;
@@ -261,6 +274,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const router = useRouter();
   const searchParams = useSearchParams();
   const view = vaultTabFromParams(searchParams);
+  // The web version (owner, 16 Dec 2026): the main vault also draws WebVault beside its phone screen, and CSS shows the
+  // one that fits (app/globals.css). Once this browser is known to be a computer or not (null until then, the server
+  // included), the other is dropped, so the pool and its feed are read once, not twice. The earlier vault keeps its phone screen.
+  const webLayout = useWebView() && !archive;
+  const computer = useSyncExternalStore(watchComputer, () => window.matchMedia(COMPUTER).matches, () => null);
   const goBack = useGoBack(initialPhase === "amount" ? (from ?? "/vault") : "/");
   const exitFlow = useExitFlow();
   const spending = useSpendingBalance(initialPhase === "amount" ? "/api/account/spending" : null, harnessBalance);
@@ -698,7 +716,53 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     setErr("");
     router.push("/vault/contribute");
   } : undefined;
-  return (
+  // The live parts the phone tabs and the web layout share.
+  const poolCard = <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} live={liveAt} />;
+  const activityPanel = <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
+    plainCauseLabel={plainCauseLabel} live={liveAt} />;
+  const noDisaster = <div className={`${parts.card} ${vault.noneCard}`}>
+    <p>{copy("No disaster is running right now.")}</p>
+    <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
+  </div>;
+  const newsSection = inTheNews.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
+    <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
+      <IllustrationChip copy={copy} className={show.headChip} /></h2>
+    {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase}
+      href={causeHref(disaster)} copy={copy} />)}
+  </section> : null;
+  const progressPanel = <>
+    {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: Not sent yet, Money sent, then the aid groups'
+        updates; guardians alone get more below. A running disaster's vault share has not been sent (no aid group
+        has been paid), so its row sits under Not sent yet and says where it will go and where the proof will show,
+        with no amount and no link (owner: "money sent tapi gaada, setelah di klik malah ke campaign nya"). */}
+    <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel}
+      sentRows={disasters.length ? disasters.map(disaster => {
+        const after = deadlineDay(disaster, locale);
+        return <li key={disaster.id}>
+          <div className={vault.sentRow}>
+            <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
+            <span>
+              <span className={vault.sentHead}><strong>{disaster.title}</strong>{after ? <small>{copy("After {date}").replace("{date}", after)}</small> : null}</span>
+              <small>{copy("Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.")}</small>
+            </span>
+          </div>
+          <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
+        </li>;
+      }) : null} />
+    <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
+    <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
+    {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
+    {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
+      <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
+        initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
+    </div> : null}
+    {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
+      <summary>{copy("On-chain approvals and guardian controls")}</summary>
+      {controlsOpen ? <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="vault"
+        plainCauseLabel={plainCauseLabel} /> : null}
+    </details> : null}
+  </>;
+  const screen = webLayout && computer ? null : (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
       <div className={styles.vaultPageHeader}>
         <button type="button" className={styles.backLink} aria-label={copy("Back")} onClick={goBack}>
@@ -725,22 +789,17 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       </div>
       <div ref={panelRef} role="tabpanel" id={`disaster-panel-${view}`} aria-labelledby={`disaster-tab-${view}`}>
         {view === "vault" && <>
-          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="balance" plainCauseLabel={plainCauseLabel} onContribute={onContribute} live={liveAt} />
+          {poolCard}
           {/* Board I1 (owner 13 Dec 2026): the illustrated disasters, each told by its news. Until it is read its place is
               held at its size (VaultNewsPending), then it comes into focus in place. A running disaster without one
               keeps the Disasters tab. ponytail: only illustrated ones here while any runs; list the rest here if both ever run. */}
           {!featuredResponse ? <VaultNewsPending slots={vaultNewsSlots(causeKey)} />
-          : inTheNews.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
-            <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
-              <IllustrationChip copy={copy} className={show.headChip} /></h2>
-            {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase}
-              href={causeHref(disaster)} copy={copy} />)}
-          </section>
+          : newsSection
           /* Source Vault44: a running disaster shows only while one runs; cause discovery lives on /causes. */
-          : featured ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
+          ?? (featured ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
             <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(disasters.length))}</h2>
             {card(featured)}
-          </section> : null}
+          </section> : null)}
         </>}
 
         {view === "disasters" && <section className={`${vault.now} ${vault.list}`} aria-label={copy("Disasters")}>
@@ -751,48 +810,12 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
                   const showcase = showcases.get(disaster.id);
                   return showcase ? showcase.text[showcaseLocale(locale)].short : disaster.location;
                 })}>{disasters.map(card)}</DisasterPager>
-              : disasters.length ? disasters.map(card)
-                : <div className={`${parts.card} ${vault.noneCard}`}>
-                  <p>{copy("No disaster is running right now.")}</p>
-                  <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
-                </div>}
+              : disasters.length ? disasters.map(card) : noDisaster}
         </section>}
 
-        {view === "progress" && <>
-          {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: Not sent yet, Money sent, then the aid groups'
-              updates; guardians alone get more below. A running disaster's vault share has not been sent (no aid group
-              has been paid), so its row sits under Not sent yet and says where it will go and where the proof will show,
-              with no amount and no link (owner: "money sent tapi gaada, setelah di klik malah ke campaign nya"). */}
-          <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel}
-            sentRows={disasters.length ? disasters.map(disaster => {
-              const after = deadlineDay(disaster, locale);
-              return <li key={disaster.id}>
-                <div className={vault.sentRow}>
-                  <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
-                  <span>
-                    <span className={vault.sentHead}><strong>{disaster.title}</strong>{after ? <small>{copy("After {date}").replace("{date}", after)}</small> : null}</span>
-                    <small>{copy("Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.")}</small>
-                  </span>
-                </div>
-                <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
-              </li>;
-            }) : null} />
-          <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
-          <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
-          {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
-          {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
-            <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
-              initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
-          </div> : null}
-          {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
-            <summary>{copy("On-chain approvals and guardian controls")}</summary>
-            {controlsOpen ? <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="vault"
-              plainCauseLabel={plainCauseLabel} /> : null}
-          </details> : null}
-        </>}
+        {view === "progress" && progressPanel}
 
-        {view === "activity" && <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} publicProof={appendix} tab="activity"
-          plainCauseLabel={plainCauseLabel} live={liveAt} />}
+        {view === "activity" && activityPanel}
       </div>
       {/* Vault, Disasters and Progress are one screen each (boards H1-H3, owner 13 Dec 2026): the credit shows only under
           Activity, the one list that scrolls. */}
@@ -801,4 +824,16 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       </footer> : null}
     </div>
   );
+  // Board C-Vault (owner, 16 Dec 2026): the illustrated disasters as the banner's story, the rest in the live cards. The
+  // fragment keeps one shape in every case, so the phone screen keeps its place (and its state) when the web layout drops out.
+  const stories = featuredResponse ? inTheNews.map(({ disaster, showcase }) => ({ disaster, showcase, href: causeHref(disaster),
+    raised: money(disaster.raised), closes: closingDay(disaster, locale) })) : null;
+  return <>
+    {webLayout && computer !== false && <WebVault copy={copy} locale={locale} running={disasters.length} stories={stories} steps={<DisasterSteps copy={copy} />}
+      fallback={!featuredResponse?.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse?.error ?? "")}</p>
+        : disasters.length ? disasters.map(card) : noDisaster}
+      pool={poolCard} activity={activityPanel} progress={progressPanel} news={newsSection}
+      feed={view === "progress" ? "progress" : "activity"} onBack={goBack} />}
+    {screen}
+  </>;
 }
