@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { RiCloseLine, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
-import MediaImg from "@/components/ui/MediaImg";
 import { homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -17,29 +16,12 @@ import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
+import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import styles from "./WebHome.module.css";
 
 const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
 /** How often the popup reads where its donation frame is (same origin): Amount, Review, Thank you, or out of the flow. */
 const FOLLOW_MS = 250;
-/** A photo's turn in the cause's story, as on the cause page (CauseV2DetailScreen). */
-const STORY_MS = 5000;
-/** How far a drag goes before it counts as a swipe rather than a tap. */
-const SWIPE_PX = 40;
-/** How long a photo takes to slide in (WebHome.module.css .quickTrack). */
-const SLIDE_MS = 450;
-
-/** Where the story's track is: `pos` counts slots of [last photo's copy, every photo, first photo's copy], so the
- *  last photo slides on to the first (its copy) and the first back to the last; `snap` puts the track back on the
- *  real photo without a slide; `far` is the furthest photo mounted. */
-type Story = { pos: number; far: number; snap: boolean };
-/** One step on or back over `count` photos; none while the track sits on a copy, until it snaps back. */
-const storyStep = (count: number, step: number) => (current: Story): Story => {
-  if (current.pos === 0 || current.pos > count) return current;
-  const pos = current.pos + step;
-  return { pos, far: Math.max(current.far, (pos + count - 1) % count + 1), snap: false };
-};
-
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
  * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
@@ -67,55 +49,13 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   const ratings = usePublicOrganizerRatings([wallet], wallet);
   const rating = wallet ? ratings.get(wallet) ?? null : null;
   const progress = homeCauseProgress(cause);
-  // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe):
-  // a new photo every 5 s, looping; a tap on the left third goes back and elsewhere on, a drag swipes, the arrow keys
-  // step, and pressing holds it. Reduced motion keeps it still. One photo shows no bars. Each photo mounts one step
-  // before it shows, and the last one too for a swipe back from the first.
-  // Each photo slides in like an Instagram story, on its own or by hand (owner, 16 Dec 2026 15:10 WIB: a fade read as
-  // nothing moving): one track moves sideways, and the last photo slides on to the first rather than back past them all.
-  const slides = [cause.coverSrc, ...(cause.morePhotos ?? [])].filter((src): src is string => Boolean(src));
-  const count = slides.length;
-  const track = count > 1 ? [count - 1, ...slides.map((_, index) => index), 0] : slides.map((_, index) => index);
-  const [story, setStory] = useState<Story>({ pos: count > 1 ? 1 : 0, far: 1, snap: false });
-  const storyAt = count > 1 ? (story.pos + count - 1) % count : 0;
-  const onCopy = count > 1 && (story.pos === 0 || story.pos > count);
-  const [held, setHeld] = useState(false);
-  const [still] = useState(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const press = useRef<{ x: number; y: number } | null>(null);
-  const storyGo = (step: number) => setStory(storyStep(count, step));
-  const playing = slides.length > 1 && !held && !still;
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => setStory(storyStep(count, 1)), STORY_MS);
-    return () => window.clearTimeout(timer);
-  }, [playing, storyAt, count]);
-  // Off a copy once it has slid in: the same photo, so the snap does not show.
-  useEffect(() => {
-    if (!onCopy) return;
-    const timer = window.setTimeout(() => setStory(current => ({ ...current, pos: current.pos === 0 ? count : 1, snap: true })),
-      still ? 0 : SLIDE_MS + 60);
-    return () => window.clearTimeout(timer);
-  }, [onCopy, still, count]);
-  const onPress = (event: PointerEvent<HTMLElement>) => {
-    if (slides.length < 2 || event.button !== 0 || (event.target as Element).closest("a, button")) return;
-    press.current = { x: event.clientX, y: event.clientY };
-    // A release outside the panel still ends the press (and the hold).
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setHeld(true);
-  };
-  const onRelease = (event: PointerEvent<HTMLElement>) => {
-    const from = press.current;
-    press.current = null;
-    setHeld(false);
-    if (!from) return;
-    const dx = event.clientX - from.x;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) return storyGo(dx < 0 ? 1 : -1);
-    const box = event.currentTarget.getBoundingClientRect();
-    storyGo(event.clientX - box.left < box.width / 3 ? -1 : 1);
-  };
+  // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe; 15:10
+  // WIB, a fade read as nothing moving): WebStory.tsx, the same as Home's hero, looping here; the arrow keys step it.
+  const slides = causeStoryPhotos(cause);
+  const story = useWebStory(slides.length);
   const onStoryKey = (event: KeyboardEvent<HTMLElement>) => {
     if (slides.length < 2 || event.target !== event.currentTarget) return;
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); storyGo(event.key === "ArrowLeft" ? -1 : 1); }
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); story.step(event.key === "ArrowLeft" ? -1 : 1); }
   };
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
@@ -177,19 +117,11 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
     onCancel={event => { if (stepRef.current === "review") event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && step !== "review") shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
-      <section className={styles.quickCause} data-story={slides.length > 1 || undefined} tabIndex={slides.length > 1 ? 0 : undefined}
-        aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: storyAt + 1, total: slides.length }) : undefined}
-        onPointerDown={onPress} onPointerUp={onRelease} onPointerCancel={() => { press.current = null; setHeld(false); }} onKeyDown={onStoryKey}>
-        <div className={styles.quickTrack} data-snap={story.snap || undefined} aria-hidden="true"
-          style={count > 1 ? { transform: `translateX(${-story.pos * 100}%)` } : undefined}>
-          {track.map((index, slot) => <span key={slot}>{index <= story.far || index === count - 1
-            ? <MediaImg src={slides[index]} alt="" sizes="560px" minWidth={640} className={styles.quickPhoto} draggable={false} />
-            : null}</span>)}
-        </div>
+      <section className={`${styles.quickCause} ${story.frameClass}`} data-story={slides.length > 1 || undefined} tabIndex={slides.length > 1 ? 0 : undefined}
+        aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}
+        {...story.frame} onKeyDown={onStoryKey}>
+        <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} />
         <span className={styles.quickShade} aria-hidden="true" />
-        {slides.length > 1 ? <div className={styles.quickBars} data-paused={!playing || undefined} aria-hidden="true">
-          {slides.map((src, index) => <span key={`${src}-${index}`}><i className={index < storyAt ? styles.quickBarDone : index === storyAt ? styles.quickBarNow : undefined} /></span>)}
-        </div> : null}
         <div className={styles.quickChips}><span>{homeCopy(locale, cause.category)}</span></div>
         <div className={styles.quickCopy}>
           <h2>{cause.title}</h2>

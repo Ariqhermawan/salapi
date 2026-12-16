@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
@@ -326,12 +327,15 @@ test("web Causes: For you is the first chapter for a signed-in donor, with each 
 // photos in the web version so the news, organizer and aid groups are on the first screen.
 test("Quick donate's photos play as a story, and Read full story closes the popup before opening the page", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /const slides = \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
-  assert.match(quick, /const playing = slides\.length > 1 && !held && !still;/);
-  assert.match(quick, /window\.setTimeout\(\(\) => setStory\(/);
-  assert.match(quick, /onPointerDown=\{onPress\} onPointerUp=\{onRelease\}/);
+  const story = read("../components/web/WebStory.tsx");
+  assert.match(quick, /const slides = causeStoryPhotos\(cause\);\n {2}const story = useWebStory\(slides\.length\);/);
+  assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
+  assert.match(story, /const playing = movable && active && !held && !still;/);
+  assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
+  assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
+  assert.match(quick, /\{\.\.\.story\.frame\} onKeyDown=\{onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
-  assert.match(quick, /\{slides\.length > 1 \? <div className=\{styles\.quickBars\}/);
+  assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
   assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
   assert.match(quick, /className=\{styles\.ghost\} onClick=\{readStory\}/);
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
@@ -340,22 +344,34 @@ test("Quick donate's photos play as a story, and Read full story closes the popu
 // Owner, 16 Dec 2026 (15:10 WIB): a fade read as nothing moving. Each photo slides in like an Instagram story, on its
 // own every 5 s or by hand, on one track; the last photo slides on to the first, and the bars sit inside the corner.
 test("Quick donate's story slides on one track, wraps forward, and its bars are inset and shadowed", () => {
-  const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /const track = count > 1 \? \[count - 1, \.\.\.slides\.map\(\(_, index\) => index\), 0\]/);
-  assert.match(quick, /style=\{count > 1 \? \{ transform: `translateX\(\$\{-story\.pos \* 100\}%\)` \} : undefined\}/);
-  assert.match(quick, /const timer = window\.setTimeout\(\(\) => setStory\(storyStep\(count, 1\)\), STORY_MS\);/);
-  const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.quickTrack \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
-  assert.match(css, /\.quickTrack\[data-snap\] \{ transition:none; \}/);
-  assert.match(css, /\.quickBars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.quickTrack \{ transition:none; \}/);
-  assert.doesNotMatch(css, /\.quickPhoto\[data-on\]|transition:opacity 400ms/);
+  const story = read("../components/web/WebStory.tsx");
+  assert.match(story, /style=\{count > 1 \? \{ transform: `translateX\(\$\{-story\.pos \* 100\}%\)` \} : undefined\}/);
+  assert.match(story, /<div className=\{styles\.track\} data-snap=\{story\.snap \|\| undefined\} aria-hidden="true"/);
+  const css = read("../components/web/WebStory.module.css");
+  assert.match(css, /\.track \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
+  assert.match(css, /\.track\[data-snap\] \{ transition:none; \}/);
+  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.track \{ transition:none; \}/);
+  // The popup keeps none of its own: one story for the popup and the hero.
+  assert.doesNotMatch(read("../components/web/WebHome.module.css"), /\.quickTrack|\.quickBars|quickStoryFill/);
 
-  // On from the last photo lands on the first photo's copy (still forward), and nothing steps while on a copy until
-  // the track snaps back without a slide.
-  assert.match(quick, /if \(current\.pos === 0 \|\| current\.pos > count\) return current;/);
-  assert.match(quick, /setStory\(current => \(\{ \.\.\.current, pos: current\.pos === 0 \? count : 1, snap: true \}\)\)/);
-  assert.match(quick, /<div className=\{styles\.quickTrack\} data-snap=\{story\.snap \|\| undefined\} aria-hidden="true"/);
+  // Looping over 3 photos: slots [3rd's copy, 1st, 2nd, 3rd, 1st's copy]. On from the last lands on the first's copy
+  // (still forward), nothing steps there, and the snap puts the track on the real first photo.
+  assert.deepEqual(storyTrack(3, true), [2, 0, 1, 2, 0]);
+  let at: Story = storyStart(3, true);
+  assert.equal(storyAt(at, 3, true), 0);
+  at = storyMove(at, 3, true, 1) as Story;
+  at = storyMove(at, 3, true, 1) as Story;
+  at = storyMove(at, 3, true, 1) as Story;
+  assert.equal(at.pos, 4);
+  assert.equal(storyAt(at, 3, true), 0);
+  assert.ok(storyOnCopy(at, 3, true));
+  assert.equal(storyMove(at, 3, true, 1), at);
+  assert.deepEqual(storySnap(at, 3), { ...at, pos: 1, snap: true });
+  // Back from the first slides onto the last's copy; the last photo is mounted from the start for that.
+  const back = storyMove(storyStart(3, true), 3, true, -1) as Story;
+  assert.equal(storyAt(back, 3, true), 2);
+  assert.ok(storyMounted(storyStart(3, true), 3, true, 2));
 });
 
 test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
@@ -422,7 +438,7 @@ test("web Activity: kind filters, the other side a History gathers, and the mont
 });
 
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
-// foto … rating"): the web hero holds each Home tag's own causes (no rule of its own) in a carousel with no autoplay, and
+// foto … rating"): the web hero holds each Home tag's own causes (no rule of its own) in a carousel, and
 // each week row reads its money as web Causes rows do and its organizer as Quick donate's card does.
 test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week rows with USDC, photo and rating", () => {
   const home = read("../components/web/WebHome.tsx");
@@ -437,13 +453,48 @@ test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week ro
   assert.match(home, /\{homeCopy\(locale, PICK_LABEL\[kind\]\)\}/);
   assert.match(home, /<HeroCarousel key=\{tab\?\.kind \?\? "lead"\}/);
   assert.doesNotMatch(home, /setInterval\(/);
-  assert.match(home, /node\.setPointerCapture\(event\.pointerId\);/);
-  assert.match(home, /inert=\{slide !== at\}/);
-  assert.match(home, /const photos = usePublicAccountPhotos\(weekWallets\);\n {2}const ratings = usePublicOrganizerRatings\(weekWallets\);/);
+  assert.match(home, /inert=\{!current\}/);
+  assert.match(home, /const photos = usePublicAccountPhotos\(wallets\);\n {2}const ratings = usePublicOrganizerRatings\(wallets\);/);
   assert.match(home, /causesCopy\(locale, "raised of \{goal\}"\)/);
   assert.match(home, /`\$\{figures\.goal\.replace\("\$", ""\)\} USDC`/);
   assert.match(home, /webCopy\(locale, "No ratings yet"\)/);
+});
+
+// Owner, 16 Dec 2026 (16:57 WIB: "gambar yg nge slide sendiri kaya instagram story … orginizernya gaada pfp nya, dan
+// rating nya gaada … user juga bisa swipe foto yg didalam campaign tersebut tampa perlu klik yg muncul popup nya"): each
+// hero cause plays its photos as Quick donate's story does, its swipes step photos and then causes, and its organizer
+// line carries their photo and rating.
+test("web Home hero: each cause's photos play as the popup's story, on into the next cause, with the organizer's photo and rating", () => {
+  const home = read("../components/web/WebHome.tsx");
+  // One story for both (no copy of the popup's in the hero).
+  assert.match(home, /const story = useWebStory\(photos\.length, \{ active: current && !paused, onEdge, entry \}\);/);
+  assert.match(home, /<WebStoryPhotos story=\{story\} photos=\{photos\} sizes="760px" minWidth=\{828\}/);
+  assert.match(home, /onEdge=\{by => go\(slide \+ by, by < 0\)\}/);
+  assert.match(home, /paused=\{open !== null\}/);
+  assert.doesNotMatch(home, /STORY_MS|setPointerCapture|data-drag|scrollTo\(/);
+  // Past either end there is nowhere to go, so the last cause's story stays on its last photo.
+  assert.match(home, /if \(target === at\) return;/);
+  // The organizer line: photo, @handle, rating (or No ratings yet once read), then the place.
+  assert.match(home, /<div className=\{styles\.leadBy\} data-testid="web-hero-organizer">\n\s*\{organizer\(cause, 24\)\}/);
+  assert.equal(home.split("{organizer(cause, ").length, 3);
   const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.heroTrack \{ display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory;/);
-  assert.match(css, /\.heroTrack\[data-drag\] \{ scroll-snap-type:none;/);
+  // Only the hero moves its track, by a transform (in line at any width), and a slide never shows its neighbour's photos.
+  assert.match(home, /<div className=\{styles\.heroTrack\} style=\{\{ transform: `translateX\(\$\{-at \* 100\}%\)` \}\}>/);
+  assert.match(css, /\.heroTrack \{ display:flex; flex:1; min-width:0; transition:transform 500ms /);
+  assert.doesNotMatch(css, /scroll-snap/);
+  assert.match(css, /\.heroSlide \{ [^}]*overflow:hidden;/);
+  assert.match(read("../components/web/WebStory.tsx"), /node\.addEventListener\("wheel", onWheel, \{ passive: false \}\);/);
+
+  // In a row (no loop): no copies, and past either end the story hands over to the next or previous cause.
+  assert.deepEqual(storyTrack(3, false), [0, 1, 2]);
+  const first = storyStart(3, false);
+  assert.equal(storyMove(first, 3, false, -1), -1);
+  const last = storyStart(3, false, true);
+  assert.equal(storyAt(last, 3, false), 2);
+  assert.equal(storyMove(last, 3, false, 1), 1);
+  assert.equal(storyMove(storyStart(1, false), 1, false, 1), 1);
+  // The cause in view mounts its next photo ahead; one not in view only the photos it has shown.
+  assert.ok(storyMounted(first, 3, false, 1));
+  assert.ok(!storyMounted(first, 3, false, 1, false));
+  assert.ok(storyMounted(first, 3, false, 0, false));
 });
