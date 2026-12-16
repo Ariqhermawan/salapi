@@ -109,6 +109,25 @@
 .emptyCard p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .emptyAction { justify-self: center; min-height: 44px; margin-top: 12px; padding: 0 20px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-ink); font-size: 16px; font-weight: 500; }
 .powered { display: flex; justify-content: center; padding: 12px 0; }
+/* The web Updates tab: one card of rows like Total raised's, a photo, the cause, the update's title and two lines of it,
+   and its date; See all beside the title opens the rest in place. */
+.updatesHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.updates { display: grid; margin: 0; padding: 4px 12px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface);
+  box-shadow: var(--sl-card-shadow); list-style: none; }
+.updates li + li { border-top: 1px solid var(--sl-line); }
+.updates a { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 2px -4px; padding: 6px 4px;
+  border-radius: 14px; color: var(--sl-ink); }
+.updates img, .updateThumb { width: 72px; height: 72px; border-radius: 12px; background: var(--sl-surface-alt); object-fit: cover; }
+.updateThumb { display: grid; place-items: center; color: var(--sl-sub); }
+.updateCopy { display: grid; min-width: 0; }
+.updateCopy small, .updateCopy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.updateCopy small { color: var(--sl-primary); font-size: 12px; font-weight: 500; line-height: 16px; }
+.updateCopy strong { font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -.011em; }
+.updateCopy span { display: -webkit-box; overflow: hidden; color: var(--sl-sub); font-size: 14px; line-height: 20px; overflow-wrap: anywhere;
+  -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+.updates time { align-self: start; padding-top: 2px; color: var(--sl-sub); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.updates a:focus-visible, .seeAll:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.seeAll { flex: none; min-height: 40px; padding: 0 12px; border-radius: 999px; color: var(--sl-primary); font-size: 16px; font-weight: 500; white-space: nowrap; }
 
 .totalDialog {
   position: fixed;
@@ -144,13 +163,13 @@
 .totalSum { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid var(--sl-line); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* DESIGN.md motion: small controls 0.96, the carousel's cards 0.98, 150 ms ease-out; hover only on fine pointers. */
-.follow, .donate, .flag, .tabs button, .layout button, .dots button, .leadFigure dt button, .emptyAction, .slide > *, .totalRows a { transition: scale 150ms ease-out, background-color 150ms ease, color 150ms ease, opacity 150ms ease-out; }
+.follow, .donate, .flag, .tabs button, .layout button, .dots button, .leadFigure dt button, .emptyAction, .slide > *, .totalRows a, .updates a, .seeAll { transition: scale 150ms ease-out, background-color 150ms ease, color 150ms ease, opacity 150ms ease-out; }
 .follow:active, .donate:active, .flag:active:not(:disabled), .tabs button:active, .layout button:active, .dots button:active,
-.leadFigure dt button:active, .emptyAction:active { scale: .96; }
-.slide > *:active { scale: .98; }
+.leadFigure dt button:active, .emptyAction:active, .seeAll:active { scale: .96; }
+.slide > *:active, .updates a:active { scale: .98; }
 .totalRows a:active { opacity: .7; }
 @media (hover: hover) and (pointer: fine) { .donate:hover, .flag:hover:not(:disabled) { background: color-mix(in srgb, #fff 26%, transparent); }
-  .emptyAction:hover { background: var(--sl-surface-alt); } }
+  .emptyAction:hover, .updates a:hover, .seeAll:hover { background: var(--sl-surface-alt); } }
 
 /* The avatar's place while the profile loads (the route's loading frame and the page alike), and its slot once drawn. */
 .avatarPending { display: block; width: 64px; height: 64px; flex: none; border-radius: 50%; }
@@ -173,9 +192,12 @@
 .publicNote p span { color: var(--sl-sub); font-size: 13px; line-height: 18px; text-wrap: pretty; }
 
 /* The web version on a computer (owner, board C, 16 Dec 2026): the blue card and its figures in a column on the left
-   that stays in view, the tabs, causes and reviews (or a donor's supported causes) in the wide column beside it. */
+   that stays in view, the tabs, causes and reviews (or a donor's supported causes) in the wide column beside it. No room of
+   its own under the page (owner, 16 Dec 2026: a page that fit could still be scrolled): the shell already keeps 104 px under
+   it for the dock (globals.css), and Powered by ends at its text, so a page that fits above the dock does not scroll. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-profile] { grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); row-gap: 16px; width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 120px; }
+  :global(html[data-view="web"]) .screen[data-web-profile] { grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); row-gap: 16px; width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-profile] > .powered { padding-bottom: 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] > * { grid-column: 1 / -1; }
   :global(html[data-view="web"]) .screen[data-web-profile] > header { margin: 0; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] > header h1 { font-size: 28px; line-height: 36px; }

@@ -152,6 +152,18 @@ export const ORGANIZER_PROFILE_COPY = {
   "Organizer activity couldn't be loaded right now.": ["Hindi ma-load ngayon ang activity ng organizer.", "Aktivitas penggalang dana belum bisa dimuat sekarang.", "Hiện chưa tải được hoạt động của người tổ chức."],
   "Tips couldn't be loaded right now.": ["Hindi ma-load ngayon ang mga tip.", "Tip belum bisa dimuat sekarang.", "Hiện chưa tải được các lượt tip."],
   "Read reviews": ["Basahin ang mga review", "Baca ulasan", "Đọc đánh giá"],
+  // The web version's Updates tab (owner, 16 Dec 2026): the organizer's posts on their causes, newest first.
+  "Updates": ["Mga update", "Kabar terbaru", "Cập nhật"],
+  "Updates from @{handle}": ["Mga update mula kay @{handle}", "Kabar terbaru dari @{handle}", "Cập nhật từ @{handle}"],
+  "What the organizer posted on their causes, newest first.": ["Ang mga pinost ng organizer sa mga fundraiser nila, pinakabago muna.",
+    "Yang dibagikan penggalang dana di galang dananya, terbaru di atas.", "Những gì người tổ chức đã đăng về các mục đích của họ, mới nhất trước."],
+  "Loading updates…": ["Nilo-load ang mga update…", "Memuat kabar terbaru…", "Đang tải cập nhật…"],
+  "No updates yet": ["Wala pang update", "Belum ada kabar terbaru", "Chưa có cập nhật"],
+  "@{handle} has not posted an update on a cause yet.": ["Wala pang na-post na update si @{handle} sa fundraiser niya.",
+    "@{handle} belum membagikan kabar di galang dananya.", "@{handle} chưa đăng cập nhật nào về mục đích của mình."],
+  "Updates couldn't be loaded right now.": ["Hindi ma-load ngayon ang mga update.", "Kabar terbaru belum bisa dimuat sekarang.", "Hiện chưa tải được cập nhật."],
+  "See all · {count}": ["Tingnan lahat · {count}", "Lihat semua · {count}", "Xem tất cả · {count}"],
+  "Show fewer": ["Ipakita ang mas kaunti", "Tampilkan lebih sedikit", "Thu gọn"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type OrganizerProfilePhrase = keyof typeof ORGANIZER_PROFILE_COPY;
