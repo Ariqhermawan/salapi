@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiHandCoinLine, RiHandHeartLine, RiListUnordered, RiSendPlaneLine } from "@remixicon/react";
 import { homeWalletOverview } from "@/app/home-read-actions";
@@ -61,11 +61,15 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
   const range = items.length ? monthRange(items[0].createdAt) : null;
   const key = owner && range ? `${owner}:${range.from}:${range.to}` : "";
   const [read, setRead] = useState<{ key: string; totals: WebActivityTotals; complete: boolean } | { key: string; failed: true } | null>(null);
+  const seenHead = useRef<string | null>(null);
   useEffect(() => {
-    if (!key) return;
+    // Read once the list is ready (its head known), then again past the server's few-second copy for each new head.
+    if (!key || !refreshKey) return;
+    const fresh = seenHead.current !== null && seenHead.current !== refreshKey;
+    seenHead.current = refreshKey;
     const [, from, to] = key.split(":").map(Number);
     const controller = new AbortController();
-    readWalletActivityMonth(from, to, controller.signal)
+    readWalletActivityMonth(from, to, controller.signal, fresh)
       .then(value => {
         const answer = value as { ok?: unknown; complete?: unknown } | null;
         const totals = answer?.ok === true && typeof answer.complete === "boolean" ? monthTotalsFromJson(answer) : null;

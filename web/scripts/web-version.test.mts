@@ -543,16 +543,21 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
       // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
       if (name === "./organizerTips") return { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) };
       if (name === "./userWallet") return { verifiedOwnerOrNull: async () => owner };
+      if (name === "./shortReadCache") return { READ_TTL: { activity: 5_000 }, cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
+        seen.push(["cache", key, ttl, options]); return run(); } };
       throw new Error(`Unexpected dependency ${name}`);
     } });
     return exports;
   };
   const server = load();
-  const answer = await server.currentWalletActivityMonth(from, to);
+  // An empty page in between (failed or self payments only) does not end the read early.
+  pages.splice(1, 0, []); pageCount = 3;
+  const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });
   assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, complete: true,
     ...monthTotalsJson({ ...totals, transfers: 37, out: { ...totals.out, sent: 34000000n } }) }));
-  assert.equal(JSON.stringify(seen), JSON.stringify([["page", "GWALLET", null, { fees: false }], ["withdrawals", "owner-1", 30],
-    ["page", "GWALLET", "1", { fees: false }], ["withdrawals", "owner-1", 10]]));
+  assert.equal(JSON.stringify(seen), JSON.stringify([["cache", `activity-month:owner-1:${from}:${to}`, 5_000, { fresh: true }],
+    ["page", "GWALLET", null, { fees: false }], ["withdrawals", "owner-1", 30], ["page", "GWALLET", "1", { fees: false }], ["withdrawals", "owner-1", 0],
+    ["page", "GWALLET", "2", { fees: false }], ["withdrawals", "owner-1", 10]]));
   pageCount = 99; seen.length = 0;
   const pages30 = Array.from({ length: server.MAX_MONTH_PAGES }, () => items.slice(0, 30));
   pages.splice(0, pages.length, ...pages30);
@@ -568,6 +573,8 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   // The rail reads it once per month shown and again when a new movement heads the list; the loaded rows stand in until then.
   const rail = read("../components/web/WebActivity.tsx");
   assert.match(rail, /\}, \[key, refreshKey\]\);/);
+  assert.match(rail, /if \(!key \|\| !refreshKey\) return;\n\s+const fresh = seenHead\.current !== null && seenHead\.current !== refreshKey;/);
+  assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
   assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
   assert.match(rail, /\{readFailed && month\.partial \?/);
 });
