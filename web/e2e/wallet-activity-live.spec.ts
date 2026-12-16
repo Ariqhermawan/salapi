@@ -84,6 +84,9 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       'next/image':{__esModule:true,default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})},
       'next/navigation':{useRouter:()=>({replace(){},push(){},prefetch(){}}),useSearchParams:()=>new URLSearchParams()},
       '@/components/ui/VaultGift':{VaultGiftShareSheet:()=>null},
+      // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
+      './TransferActivityDetail':{__esModule:true,default:()=>null},
+      '@/components/WebView':{useWebView:()=>false},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
       '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
       '@/components/XlmDisplayProvider':{useXlmDollarsOnly:()=>false},
