@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
-import { activityMonth, activityParty, partyTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
+import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -409,6 +409,27 @@ test("web dock: one place on every page, and no screen moves it", () => {
 
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
 // month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
+// Owner, 16 Dec 2026 ("terlalu kaku"): the table's rows are soft and rounded with room between them, each with the phone
+// card's doodle for Light and Dark or its cause's cover easing in before the amount, and a day row with that day's total.
+// Under 1200 px the names need the room, so the doodles step aside.
+test("web Activity rows: doodles and covers before the amount, rounded rows, day totals", () => {
+  assert.equal(signedUsdcTotal(40_000_000n), "+$4.00");
+  assert.equal(signedUsdcTotal(-125_000_000n), "−$12.50");
+  assert.equal(signedUsdcTotal(0n), "$0.00");
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /\{rowCover \? <MediaImg className=\{styles\.webArtPhoto\} \{\.\.\.coverProps\} aria-hidden="true" \/>\n\s+: art \? <span className=\{styles\.webArt\} aria-hidden="true" \/> : null\}/);
+  assert.match(screen, /const dayTotal = partyTotal\(dayItems\);/);
+  const css = read("../components/screens/ActivityRevamp.module.css");
+  for (const art of ["sent", "received", "vault", "grant", "tip"]) {
+    assert.ok(css.includes(`\n.webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-light.webp"); }\n`), `${art} light`);
+    assert.ok(css.includes(`\n:global([data-theme="dark"]) .webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-dark.webp"); }\n`), `${art} dark`);
+  }
+  assert.match(css, /\.webRow \{ --web-art-right: 132px; position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px;/);
+  assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
+  const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
+  assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+});
+
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
   const usdc = { code: "USDC", issuer: "G", contractId: "C", decimals: 7, network: "testnet" } as const;
   const xlm = { code: "XLM", issuer: null, contractId: null, decimals: 7, network: "testnet" } as const;
@@ -547,6 +568,21 @@ test("web popups: the page behind reads again once the gift goes through", () =>
   assert.match(quick, /if \(now === "success" && !gave\.current\) \{ gave\.current = true; refreshMoneyReads\(\); router\.refresh\(\); \}/);
   assert.match(quick, /if \(gave\.current\) \{ refreshMoneyReads\(\); router\.refresh\(\); \}\n {4}closeRef\.current\(\);/);
   const contribute = read("../components/web/WebContribute.tsx");
-  assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{ gave\.current = true; refreshMoneyReads\(\); \}/);
+  assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{\n {10}gave\.current = true;\n {10}refreshMoneyReads\(\);/);
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flowHost\} data-testid="vault-contribute-done">/);
+});
+
+// Orchestrator's signed-in QA, 16 Dec 2026: after a $1 Contribute in the popup the pool behind moved, but Latest gifts and
+// "collected in December" waited for a reload: their GETs answered from an edge copy up to 30 s old.
+test("web Contribute: the Vault behind reads its gifts and month total again, past the edge copy", () => {
+  const popup = read("../components/web/WebContribute.tsx");
+  assert.match(popup, /refreshMoneyReads\(\);\n {10}window\.dispatchEvent\(new Event\(VAULT_GIFT_EVENT\)\);/);
+  const screen = read("../components/screens/TransparencyScreen.tsx");
+  assert.match(screen, /const gift = \(\) => \{ setLiveAt\(new Date\(\)\.toISOString\(\)\); void refresh\(\); \};\n {4}window\.addEventListener\(VAULT_GIFT_EVENT, gift\);/);
+  const controls = read("../components/DisasterControls.tsx");
+  assert.match(controls, /readVaultEvents\(vaultKey, liveQuery\(live\)\)/);
+  assert.match(controls, /readVaultMonths\(vaultKey, liveQuery\(live\)\)/);
+  assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey, live\]\);/);
+  for (const route of ["events", "months"])
+    assert.match(read(`../app/api/public/disaster-vault/${route}/route.ts`), /at\.length > 1 \|\| \(at\.length === 1 && !\/\^\\d\{1,13\}\$\/\.test\(at\[0\]\)\)/);
 });

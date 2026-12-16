@@ -146,10 +146,10 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   // Each tab reads only what it shows, and the poll is slower and pauses in a hidden tab.
   assert.match(controls, /tab === "vault" \? disasterV4Proposals\(before, vaultKey\) : Promise\.resolve\(null\)/);
   // Perf round 3: the feed is a public GET that starts beside the pool's Server Action, never gated on the pool.
-  assert.match(controls, /tab !== "vault" \? readVaultEvents\(vaultKey\) : Promise\.resolve\(null\)/);
-  assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/events\?vault=\$\{encodeURIComponent\(vaultKey\)\}`/);
+  assert.match(controls, /tab !== "vault" \? readVaultEvents\(vaultKey, liveQuery\(live\)\) : Promise\.resolve\(null\)/);
+  assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/events\?vault=\$\{encodeURIComponent\(vaultKey\)\}\$\{at\}`/);
   assert.match(controls, /const proposalsGate = tab === "vault" \? contractId : "activity";/);
-  assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey\]\);/);
+  assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey, live\]\);/);
   assert.match(controls, /if \(document\.hidden\) return;[\s\S]*\}, 30_000\);/);
   assert.match(controls, /event\.kind === "payout"/);
   assert.match(controls, /Two of the three different signer wallets must approve it/);
@@ -324,7 +324,7 @@ test("the original D3 page and its guardian controls read in all four languages"
 
 test("Activity leads with this month's total, opens past months, and shows each cause donation's 1% on the way", () => {
   // Owner, 13 Dec 2026: "total terkumpul bulan <Bulan>", reset every month, with a month history the viewer can open.
-  assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/months\?vault=\$\{encodeURIComponent\(vaultKey\)\}`/);
+  assert.match(controls, /fetch\(`\/api\/public\/disaster-vault\/months\?vault=\$\{encodeURIComponent\(vaultKey\)\}\$\{at\}`/);
   assert.match(controls, /<details className=\{vault\.monthSummary\}>/);
   assert.match(controls, /t\("\{amount\} collected in \{month\}"/);
   // A contribution this tab just confirmed counts at once, as its row shows at once.

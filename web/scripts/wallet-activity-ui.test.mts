@@ -241,6 +241,10 @@ test("the web version shows a table by day, the History of the picked row's othe
   // Two days, so two day rows; the first row is picked, and its History holds both movements with that wallet.
   assert.equal(nodes(h.tree).filter(node => typeof node.props.className === "string" && node.props.className === "webDay").length, 2);
   assert.equal(row("25791987282128897:sac-0").props["aria-current"], "true");
+  // Each row carries the phone card's doodle (owner, 16 Dec 2026), and a day row that day's count (XLM rows have no USDC total).
+  assert.equal(row("25791987282128897:sac-0").props["data-art"], "received");
+  assert.equal(row("25791987282128898:sac-0").props["data-art"], "sent");
+  assert.deepEqual(nodes(h.tree).filter(node => node.props.className === "webDayTotal").map(text), ["2 transfers", "1 transfer"]);
   assert.deepEqual(Array.from((history()!.props.items as WalletActivityItem[]), entry => entry.id), ["25791987282128897:sac-0", "25791987282128898:sac-0"]);
   // A new tab (Ctrl or Cmd, or the middle button) still opens the receipt page.
   let prevented = false;
