@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { vaultContributorWallets, withVaultContributors } from "../lib/vault-contributors.ts";
 import { publicAccountPhotoPath } from "../lib/public-account-photo.ts";
-import { rememberVaultContribution, steadyVaultMonths, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
+import { ownVaultContributionSince, RECONCILE_SKEW_MS, rememberVaultContribution, steadyVaultMonths, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
 
 const NAMED = "GDWVRT5HPEDYTMXHMWZITNIINH7I6IHD2MBP34O6LD5USML5HOQSIQOA";
 const NO_PHOTO = "GB6XLEXOABYM65LSYLSNJAXXLCGE7FMQ3PZYGGJBCYS673DWNKHCCVDC";
@@ -115,4 +115,33 @@ test("a partial months answer never lowers a month already shown; a complete one
   assert.match(controls, /const initialLoad = setTimeout\(\(\) => void refresh\(\)\.then\(whole => \{\n\s+if \(!whole\) retry = setTimeout\(\(\) => void refresh\(\), RETRY_MS\);\n\s+\}\), 0\);/);
   assert.match(controls, /clearTimeout\(retry\);/);
   assert.equal(controls.split("RETRY_MS").length, 3);
+});
+
+test("a lost Contribute is found only as this wallet's own contribution to this vault since it started", () => {
+  const vault = "C".padEnd(56, "V"), other = "C".padEnd(56, "O"), started = Date.parse("2026-12-16T15:42:00Z");
+  const row = (hash: string, at: string, extra: Record<string, unknown> = {}) => ({ hash: hash.repeat(64), createdAt: at, direction: "sent",
+    context: { type: "disaster-contribution", contractId: vault }, ...extra });
+  const items = [
+    row("e", "2026-12-16T15:43:00Z", { context: { type: "disaster-contribution", contractId: other } }), // another vault
+    row("d", "2026-12-16T15:42:40Z", { direction: "received" }), // money in, not a contribution
+    row("c", "2026-12-16T15:42:30Z", { context: { type: "campaign-donation", contractId: vault } }), // a donation
+    row("b", "2026-12-16T15:42:05Z"), // the one: newest match since the start
+    row("a", "2026-12-16T15:30:00Z"), // an earlier contribution
+  ];
+  assert.equal(ownVaultContributionSince(items, vault, started), "b".repeat(64));
+  assert.equal(ownVaultContributionSince(items.slice(4), vault, started), null, "an earlier contribution is not the lost one");
+  // Horizon's time a little before this browser's clock still counts; further back does not.
+  assert.equal(ownVaultContributionSince([row("f", new Date(started - RECONCILE_SKEW_MS).toISOString())], vault, started), "f".repeat(64));
+  assert.equal(ownVaultContributionSince([row("f", new Date(started - RECONCILE_SKEW_MS - 1000).toISOString())], vault, started), null);
+  assert.equal(ownVaultContributionSince([{ hash: "g".repeat(64), createdAt: "2026-12-16T15:43:00Z", direction: "sent" }], vault, started), null);
+  // Both Vault screens label their Contribute and look it up in the wallet's own Activity; the panel offers it only then.
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /submission\.run\(\(\) => disasterV4Contribute\(\{ amountUsd, vaultKey \}\), "contribute"\)/);
+  assert.equal(screen.split("findTransaction={findContribution}").length, 4);
+  const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
+  for (const source of [screen, controls])
+    assert.match(source, /record\.action === "contribute" \? findOwnVaultContribution\((vaultContract|contractId), record\.startedAt\) : Promise\.resolve\(null\)/);
+  const panel = readFileSync(new URL("../components/ui/SubmissionStatusPanel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /const reconcilable = !!findTransaction && guard\.state\.kind === "locked" && !hash && !!guard\.state\.record\.startedAt && !!guard\.state\.record\.action;/);
+  assert.match(panel, /if \(await guard\.reconcile\(findTransaction\)\) await onRefresh\?\.\(\);/);
 });

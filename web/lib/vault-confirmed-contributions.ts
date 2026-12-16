@@ -56,3 +56,16 @@ export function steadyVaultMonths<F extends Months>(shown: F | null | undefined,
     return kept && BigInt(kept.collectedUnits) > BigInt(month.collectedUnits) ? kept : month;
   }) };
 }
+
+// ponytail: Horizon's ledger time against this browser's clock. A clock further ahead than this finds nothing and the
+// retry stays locked (safe); widen only with care, as an older contribution could then be taken for the lost one.
+export const RECONCILE_SKEW_MS = 10_000;
+type OwnMovement = { hash: string; createdAt: string; direction: string; context?: { type: string; contractId?: string } };
+
+/** The newest confirmed contribution in the wallet's own Activity (newest first) from it to `vaultId` since `since`
+ *  (ms): the proof a Contribute whose answer was lost is reconciled with (useUnresolvedSubmission reconcile). */
+export function ownVaultContributionSince(items: readonly OwnMovement[], vaultId: string, since: number): string | null {
+  const hit = items.find(item => item.direction === "sent" && item.context?.type === "disaster-contribution"
+    && item.context.contractId === vaultId && Date.parse(item.createdAt) >= since - RECONCILE_SKEW_MS);
+  return hit ? hit.hash : null;
+}
