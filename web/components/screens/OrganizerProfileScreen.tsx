@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
+import MediaImg from "@/components/ui/MediaImg";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
 import { RiCheckLine, RiExternalLinkLine, RiEyeLine, RiHandHeartLine, RiPulseLine, RiShieldCheckLine, RiUserAddLine } from "@remixicon/react";
@@ -32,6 +33,8 @@ import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { formatCauseDate } from "@/lib/cause-date";
+import type { OrganizerActivityItem } from "@/lib/organizer-activity";
 import { SOCIAL_PLATFORMS } from "@/lib/organizer-socials";
 import type { OrganizerCause, OrganizerReview } from "@/lib/cause-organizer";
 import { clearLegacyOrganizerFollow, legacyFollowOffer, readLegacyOrganizerFollow, type OrganizerFollowCode,
@@ -70,7 +73,14 @@ type ProfileCause = {
 
 // Owner pick (POV 7, tab bar B, 13 Dec 2026): Running, Activity, Trust, Completed as centred tiles, a count or an icon
 // above each label, the selected tile in the main button's blue.
-const tabs = [{ key: "", label: "Running" }, { key: "activity", label: "Activity" }, { key: "trust", label: "Trust" }, { key: "completed", label: "Completed" }] as const;
+type TabKey = "" | "updates" | "activity" | "trust" | "completed";
+const tabs: ReadonlyArray<{ key: TabKey; label: OrganizerProfilePhrase }> = [{ key: "", label: "Running" }, { key: "activity", label: "Activity" },
+  { key: "trust", label: "Trust" }, { key: "completed", label: "Completed" }];
+// The web version adds Updates beside Running (owner, 16 Dec 2026: "update bar dari si organizer"): what the organizer
+// posted on their causes. The phone keeps its four tiles; the source (Organizer30) has no Updates.
+const webTabs = [tabs[0], { key: "updates", label: "Updates" }, ...tabs.slice(1)] as const;
+/** Updates listed before See all, so the tab is no taller than Running's card and the page still fits the window. */
+const UPDATES_SHOWN = 3;
 const TAB_ICON = { activity: RiPulseLine, trust: RiShieldCheckLine } as const;
 // The D4 archive is read a page of 10 at a time; this organizer's legacy causes are gathered from up to 10 pages
 // in the background, so there is no "Load older causes" control (the source has none).
@@ -231,6 +241,48 @@ function PublicSupports({ handle, supports, supporterOnly, locale }: { handle: s
   </section>;
 }
 
+/** The web version's Updates tab: the organizer's own posts on their Cause v2/v3 causes, newest first, read with the
+ *  profile (its Activity · Organizer feed), never on their own. Each row opens its cause's page, not Quick donate
+ *  (`data-full-story`, WebCauseLinks); the photo is the update's first, else the cause's cover. `items` null: not read.
+ *  ponytail: that feed keeps the newest 20 items of every kind, so a very busy organizer lists fewer than all updates. */
+function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { handle: string; items: OrganizerActivityItem[] | null;
+  loading: boolean; causes: ProfileCause[]; onRetry: () => void; c: OrganizerProfileCopy; locale: Locale }) {
+  const [all, setAll] = useState(false);
+  const listId = useId();
+  // See all sits beside the title, as on the web Home, so three rows keep the tab as short as Running's card.
+  const header = <header className={`${styles.sectionHeader} ${styles.updatesHeader}`}>
+    <div><h2>{c("Updates from @{handle}", { handle })}</h2><p>{c("What the organizer posted on their causes, newest first.")}</p></div>
+    {items && items.length > UPDATES_SHOWN && <button type="button" className={styles.seeAll} aria-expanded={all} aria-controls={listId}
+      onClick={() => setAll(value => !value)}>{all ? c("Show fewer") : c("See all · {count}", { count: items.length })}</button>}
+  </header>;
+  if (loading) return <section>{header}<SkeletonRows label={c("Loading updates…")} rows={2} /></section>;
+  if (!items) return <section>{header}<div className={styles.emptyCard} role="status"><h2>{c("Updates couldn't be loaded right now.")}</h2>
+    <button type="button" className={styles.emptyAction} onClick={onRetry}>{c("Retry")}</button></div></section>;
+  if (!items.length) return <section>{header}<div className={styles.emptyCard}><h2>{c("No updates yet")}</h2>
+    <p>{c("@{handle} has not posted an update on a cause yet.", { handle })}</p></div></section>;
+  return <section>
+    {header}
+    <ol id={listId} className={styles.updates} data-full-story="" data-testid="organizer-updates">
+      {(all ? items : items.slice(0, UPDATES_SHOWN)).map(item => {
+        const route = `${item.cause.version}-${item.cause.id}`;
+        const href = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id) : `/cause/${route}`;
+        const card = causes.find(cause => cause.href === href)?.card;
+        const photo = item.media?.find(media => media.type === "image")?.url ?? card?.image;
+        return <li key={item.id}><Link href={href}>
+          {photo ? <MediaImg src={photo} alt="" sizes="72px" maxWidth={256} loading="lazy" />
+            : <span className={styles.updateThumb} aria-hidden="true"><ImageSquare size={20} /></span>}
+          <span className={styles.updateCopy}>
+            <small className="sl-cause-title">{card?.title ?? seedCauseTitle({ routeId: route }, item.cause.title, locale)}</small>
+            <strong>{item.title}</strong>
+            <span>{item.body}</span>
+          </span>
+          <time dateTime={item.at}>{formatCauseDate(Math.floor(Date.parse(item.at) / 1000), locale)}</time>
+        </Link></li>;
+      })}
+    </ol>
+  </section>;
+}
+
 /** `donor`: the server found no cause this account ever made (owner, 14 Dec 2026), so the page is its donor profile
  *  (board Y7): the card, the giving and supported causes it switched on in You, and no organizer figures, tabs or reviews. */
 export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false, donor = false }: {
@@ -269,7 +321,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reopenReport = useRef(false);
   const rail = useRef<HTMLDivElement>(null);
   const tabsId = useId();
-  const currentTab = tabs.find(tab => tab.key && tab.key === params.get("tab"))?.key ?? "";
+  const shownTabs = web ? webTabs : tabs;
+  const currentTab = shownTabs.find(tab => tab.key && tab.key === params.get("tab"))?.key ?? "";
   // Activity shows Tips or the organizer's own activity (POV 7 boards G7, G8).
   const feed = params.get("feed") === "organizer" ? "organizer" : "tips";
   const reviewsRef = useRef<HTMLHeadingElement>(null);
@@ -394,7 +447,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const [shimmered, setShimmered] = useState(loading);
   if (loading && !shimmered) setShimmered(true);
   const arrive = !loading && shimmered ? "sl-arrive" : undefined;
-  const tally: Partial<Record<(typeof tabs)[number]["key"], number>> = { "": running.length, completed: completed.length };
+  // The organizer's posts (web Updates tab), already in the profile's Activity read; null while that read is missing.
+  const updates = preview || !address ? [] : profile?.activity?.filter(item => item.kind === "update") ?? null;
+  const tally: Partial<Record<TabKey, number | null>> = { "": running.length, updates: updates?.length ?? null, completed: completed.length };
 
   const openReport = useCallback(async (causeId: string, returning = false) => {
     setReportChecking(true);
@@ -610,25 +665,29 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       <div className={styles.tabs} role="tablist" aria-label={c("Organizer")} onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
-        const at = tabs.findIndex(tab => tab.key === currentTab);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-          : (at + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
-        changeTab(tabs[next].key);
+        const at = shownTabs.findIndex(tab => tab.key === currentTab);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? shownTabs.length - 1
+          : (at + (event.key === "ArrowLeft" ? -1 : 1) + shownTabs.length) % shownTabs.length;
+        changeTab(shownTabs[next].key);
         document.getElementById(`${tabsId}-${next}`)?.focus();
       }}>
-        {tabs.map(({ key, label }, index) => {
+        {shownTabs.map(({ key, label }, index) => {
           const count = tally[key];
           const Icon = key === "activity" || key === "trust" ? TAB_ICON[key] : null;
+          // Updates is the web layout's own tile: a phone or tablet that kept the web cookie never draws it (globals.css).
           return <button key={key} type="button" role="tab" id={`${tabsId}-${index}`} aria-label={count ? `${c(label)} · ${count}` : undefined}
-            aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}>
-            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData ? count ?? 0 : "–"}</span>
+            aria-controls={`${tabsId}-panel`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1} onClick={() => changeTab(key)}
+            data-web-only={key === "updates" ? "" : undefined}>
+            <span className={styles.tabTop} aria-hidden="true">{Icon ? <Icon size={22} /> : hasData && count !== null ? count ?? 0 : "–"}</span>
             <span className={styles.tabLabel}>{c(label)}</span>
           </button>;
         })}
       </div>
 
-      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tabs.findIndex(tab => tab.key === currentTab)}`}>
-        {currentTab === "activity" ? <section>
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${shownTabs.findIndex(tab => tab.key === currentTab)}`}>
+        {currentTab === "updates" ? <UpdatesPanel handle={handle} items={updates} loading={loading} causes={causes}
+          onRetry={() => setAttempt(value => value + 1)} c={c} locale={locale} />
+        : currentTab === "activity" ? <section>
           <div className={`${source.segmented} ${source.sourceSwitch}`} role="group" aria-label={c("Activity source")}>
             <button type="button" aria-pressed={feed === "tips"} onClick={() => setOption("feed")}>{c("Tips")}</button>
             <button type="button" aria-pressed={feed === "organizer"} onClick={() => setOption("feed", "organizer")}>{c("Organizer")}</button>
