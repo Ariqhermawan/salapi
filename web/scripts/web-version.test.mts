@@ -77,7 +77,7 @@ test("the web version's Causes lists every cause by chapter on a computer, and S
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \[data-web-causes\] ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
   // The same chapters and order as the phone, and the same search over titles and organizers.
   assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
@@ -177,4 +177,21 @@ test("the profiles' web columns wait for the cookie and a computer, and leave th
     assert.ok(from > 0, file);
     for (const line of css.slice(from, css.indexOf("\n}\n", from)).split("\n").slice(1)) if (/^ {2}[^ }/]/.test(line)) assert.match(line, rule, `${file}: ${line}`);
   }
+});
+
+// Board C-Vault (owner, 16 Dec 2026): on a computer with the cookie the web Vault replaces the phone screen, so its pollers
+// run once; anywhere else the phone screen renders exactly as before, in the same place of the same fragment.
+test("the web Vault waits for the cookie and a computer, drops the phone screen only there, and reuses the aid group page", () => {
+  const screen = read("../components/screens/TransparencyScreen.tsx");
+  assert.match(screen, /const COMPUTER = "\(min-width:1024px\) and \(pointer:fine\)";/);
+  assert.match(screen, /const webLayout = useWebView\(\) && !archive;/);
+  assert.match(screen, /const computer = useSyncExternalStore\(watchComputer, \(\) => window\.matchMedia\(COMPUTER\)\.matches, \(\) => null\);/);
+  assert.match(screen, /const screen = webLayout && computer \? null : \(/);
+  assert.match(screen, /return <>\n {4}\{webLayout && computer !== false && <WebVault [\s\S]*?\/>\}\n {4}\{screen\}\n {2}<\/>;\n\}/);
+  const web = read("../components/web/WebVault.tsx");
+  assert.match(web, /<div className=\{styles\.page\} data-web-only="" data-web-wide="" data-web-vault="">/);
+  assert.match(web, /\{group \? <AidGroupDetails slug=\{group\} \/> : null\}/);
+  assert.doesNotMatch(web, /@\/lib\/server|@\/app\/actions|use server/);
+  assert.match(read("../components/vault/AidGroupScreen.tsx"), /<AidGroupDetails slug=\{slug\} \/>/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
 });

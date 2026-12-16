@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 73,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, the Disaster Vault plays its disasters as a story across the page, with the vault and its activity on the right and each aid group in a side panel."],
+      tl: ["Sa web na bersyon, ipinapakita ng Disaster Vault ang mga sakuna bilang story sa buong pahina, nasa kanan ang vault at ang activity nito, at bumubukas sa side panel ang bawat aid group."],
+      id: ["Di versi web, Disaster Vault memutar bencananya sebagai cerita selebar halaman, dengan vault dan aktivitasnya di kanan, dan setiap lembaga bantuan terbuka di panel samping."],
+      vi: ["Trong phiên bản web, Quỹ Thiên tai phát các thiên tai thành câu chuyện trên toàn trang, với quỹ và hoạt động của nó ở bên phải, và mỗi nhóm cứu trợ mở trong một bảng bên cạnh."],
+    },
+  },
+  {
     id: 72,
     date: "2026-12-16",
     items: {
