@@ -1,0 +1,44 @@
+name: Contract TTL keeper
+
+# Keeps the TTL of Salapi's Soroban contracts (instances, WASM code, campaign and vault entries) far above the
+# 100,000-ledger line where each contract re-extends itself inside a user's transaction, at a rent the fee sponsor
+# refuses (the Tip outage of 15-16 Dec 2026). docs/operations/contract-ttl.md. With CONTRACT_TTL_KEEPER_MODE unset
+# in Vercel Production the route only reads and alerts Telegram; `extend` lets it pay the rent from a fresh Friendbot
+# account.
+
+on:
+  schedule:
+    - cron: '20 2 * * *' # 09:20 WIB every day
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: contract-ttl-keeper
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check and extend contract TTLs
+        env:
+          CRON_SECRET: ${{ secrets.ARISAN_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRON_SECRET=$(printf '%s' "${CRON_SECRET:-}" | tr -d '\r\n')
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::ARISAN_CRON_SECRET is not set; the contract TTL keeper was skipped."
+            exit 0
+          fi
+          test "${#CRON_SECRET}" -ge 32
+          # No --fail: a 503 still carries the counts.
+          response=$(curl --silent --show-error --max-time 75 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://salapi.app/api/cron/contract-ttl)
+          printf '%s' "$response" | jq -r '"Mode \(.mode // "?") · tracked \(.tracked // "?") · due \(.due // "?") · restored \(.restored // 0) · extended \(.extended // 0) · alerts \(.alerts // "?") · Telegram \(.telegram // "?")"'
+          if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
+            echo "::error::The contract TTL keeper did not report ok (details in Telegram)."
+            exit 1
+          fi
