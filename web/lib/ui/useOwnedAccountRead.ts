@@ -5,7 +5,10 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { freshHeaders, knownOwner, PRIVATE_CACHE_INVALIDATED, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 
-type Result<T> = { path: string | null; status: "loading" | "ready" | "guest" | "unavailable"; value: T | null };
+/** `checking`: while a money write's drop is read again (status "loading"), the answer that was on screen before it, for
+ *  this owner and path. Never confirmed: a screen may draw it as being checked (dimmed, its actions off) so its figure
+ *  stays and then rolls to the new one (owner, 16 Dec 2026, "Ya, bergulir juga"); everything else waits as before. */
+type Result<T> = { path: string | null; status: "loading" | "ready" | "guest" | "unavailable"; value: T | null; checking?: T | null };
 /** How much older than its request a server-started read can be: the server's copy of a wallet's account
  *  (lib/server/shortReadCache.ts, READ_TTL.account 4 s) and the Horizon read behind it (4 s timeout), with a margin. */
 const SERVER_COPY_MS = 10_000;
@@ -30,6 +33,9 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   const owner = useRef<string | null>(null);
   const early = useRef(initial);
+  // What is on screen, for the next read to keep as `checking` (set with every result, read only in the effect).
+  const shown = useRef<Result<T> | null>(null);
+  const show = useCallback((next: Result<T>) => { shown.current = next; setResult(next); }, []);
   useEffect(() => {
     if (!enabled || !path) return;
     let active = true, version = 0;
@@ -39,8 +45,11 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       controller?.abort();
       owner.current = expectedOwner;
       rememberOwner(expectedOwner);
-      const shown = placeholder(expectedOwner);
-      setResult(shown);
+      // A drop (a money write here or in another tab) leaves no kept answer: the one on screen stays as `checking`.
+      const before = shown.current, kept = placeholder(expectedOwner);
+      const was = before?.path !== path ? null : before.value?.ownerId === expectedOwner ? before.value : before.checking ?? null;
+      const first = kept.status === "loading" && was?.ownerId === expectedOwner ? { ...kept, checking: was } : kept;
+      show(first);
       if (!expectedOwner) return;
       controller = new AbortController();
       const accept = (value: unknown): value is T => validate(value) && value.ownerId === expectedOwner;
@@ -65,10 +74,11 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
         : revalidateCached(expectedOwner, path, viaFetch, accept);
       void answer.then(value => {
         if (!active || request !== version || owner.current !== expectedOwner) return;
-        setResult(accept(value) ? { path, status: "ready", value } : { path, status: "unavailable", value: null });
+        show(accept(value) ? { path, status: "ready", value } : { path, status: "unavailable", value: null });
       }).catch(() => {
-        // A kept answer stays on screen when the refresh fails: it is still this owner's real data.
-        if (active && request === version && shown.status !== "ready") setResult({ path, status: "unavailable", value: null });
+        // A kept answer stays on screen when the refresh fails: it is still this owner's real data. One being checked
+        // after a write does not: the screen says the balance could not be read, never shows it as if it were right.
+        if (active && request === version && first.status !== "ready") show({ path, status: "unavailable", value: null });
       });
     };
     let unsubscribe = () => {};
@@ -84,14 +94,15 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
         // Invalidate synchronously, but never fetch inside the Auth SDK lock.
         ++version; controller?.abort(); owner.current = nextOwner;
         rememberOwner(nextOwner);
-        setResult(placeholder(nextOwner));
+        show(placeholder(nextOwner));
         queueMicrotask(() => { if (active && owner.current === nextOwner) read(nextOwner); });
       });
       unsubscribe = () => data.subscription.unsubscribe();
-    } catch { queueMicrotask(() => { if (active) setResult({ path, status: "unavailable", value: null }); }); }
+    } catch { queueMicrotask(() => { if (active) show({ path, status: "unavailable", value: null }); }); }
     // Before the session names the account, a focus would read as a guest (and drop what this device kept for it).
     const focus = () => { if (ownerKnown) read(owner.current); };
-    // A money write dropped this path's kept answer: read it again (the screen waits, never shows the old balance).
+    // A money write dropped this path's kept answer: read it again. The screen waits (status "loading"); the figure it
+    // showed comes back only as `checking`, never as the confirmed balance.
     const invalidated = (event: Event) => {
       const keys = (event as CustomEvent<unknown>).detail;
       if (Array.isArray(keys) && keys.includes(path) && ownerKnown) read(owner.current);
@@ -102,9 +113,9 @@ export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(pat
       active = false; ++version; owner.current = null; controller?.abort(); unsubscribe();
       window.removeEventListener("focus", focus); window.removeEventListener(PRIVATE_CACHE_INVALIDATED, invalidated);
     };
-  }, [enabled, path, revision, validate, placeholder]);
+  }, [enabled, path, revision, validate, placeholder, show]);
   // A different catalog query must never render the previous query's badges.
-  if (!enabled || !path) return { status: "guest" as const, value: null, refresh };
-  if (result.path !== path) return { status: "loading" as const, value: null, refresh };
-  return { status: result.status, value: result.value, refresh };
+  if (!enabled || !path) return { status: "guest" as const, value: null, checking: null, refresh };
+  if (result.path !== path) return { status: "loading" as const, value: null, checking: null, refresh };
+  return { status: result.status, value: result.value, checking: result.status === "loading" ? result.checking ?? null : null, refresh };
 }

@@ -8,6 +8,38 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 97,
+    date: "2026-12-16",
+    items: {
+      en: ["After you send, donate, tip, contribute or withdraw, your balance on the open screen now rolls to the new amount instead of disappearing. While it is being checked it looks dimmed, and the money buttons wait until the new balance is in."],
+      tl: ["Pagkatapos magpadala, mag-donate, mag-tip, mag-ambag o mag-withdraw, umiikot na ang balance sa bukas na screen papunta sa bagong halaga at hindi na nawawala. Malabo ito habang chine-check, at naghihintay ang mga button ng pera sa bagong balance."],
+      id: ["Sesudah kamu kirim, donasi, tip, kontribusi, atau tarik dana, saldo di layar yang terbuka kini bergulir ke angka barunya, tidak lagi menghilang. Selama dicek, angkanya tampak redup, dan tombol uang menunggu sampai saldo baru masuk."],
+      vi: ["Sau khi bạn gửi, quyên góp, tip, đóng góp hoặc rút tiền, số dư trên màn hình đang mở giờ cuộn sang số mới thay vì biến mất. Trong lúc được kiểm tra, số dư trông mờ đi, và các nút tiền sẽ chờ đến khi có số dư mới."],
+    },
+  },
+  {
+    id: 96,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Save, Share and Donate now sit inside the raised card on a cause page, and Donate opens Quick donate right there. The cover photo is shorter, so the story fits without scrolling.",
+        "On a computer, Contribute on the Disaster Vault opens over the Vault, with the same Amount, Review and Thank you steps.",
+      ],
+      tl: [
+        "Sa computer, nasa loob na ng card ng nalikom ang Save, Share at Mag-donate sa pahina ng fundraiser, at binubuksan ng Mag-donate ang Quick donate doon mismo. Mas maikli ang cover photo kaya kasya ang kuwento nang hindi nag-i-scroll.",
+        "Sa computer, bumubukas ang Mag-ambag sa Disaster Vault sa ibabaw ng Vault, na may parehong Halaga, Review at Salamat.",
+      ],
+      id: [
+        "Di komputer, Simpan, Bagikan, dan Donasi kini ada di dalam kartu dana terkumpul di halaman galang dana, dan Donasi langsung membuka Donasi cepat di situ. Foto sampul lebih pendek, jadi ceritanya muat tanpa scroll.",
+        "Di komputer, Kontribusi di Disaster Vault terbuka di atas halaman Vault, dengan langkah Jumlah, Tinjau, dan Terima kasih yang sama.",
+      ],
+      vi: [
+        "Trên máy tính, Lưu, Chia sẻ và Quyên góp giờ nằm trong thẻ số tiền đã gây quỹ trên trang mục đích, và Quyên góp mở Quyên góp nhanh ngay tại đó. Ảnh bìa thấp hơn nên câu chuyện vừa màn hình mà không cần cuộn.",
+        "Trên máy tính, Đóng góp cho Disaster Vault mở ngay trên trang Vault, với các bước Số tiền, Xem lại và Cảm ơn như cũ.",
+      ],
+    },
+  },
+  {
     id: 95,
     date: "2026-12-16",
     items: {

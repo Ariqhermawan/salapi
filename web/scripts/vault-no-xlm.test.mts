@@ -63,6 +63,9 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en", currency: "en" }) },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: options.prices ?? unavailable }) },
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => options.dollarsOnly },
+    // The phone Vault: Contribute opens its route (the web popup is components/web/WebContribute).
+    "@/components/web/WebContribute": { ContributeButton: ({ className, label, onContribute }: { className: string; label: string; onContribute?: () => void }) =>
+      React.createElement("button", { type: "button", className, disabled: !onContribute }, label) },
     "@/lib/ui/useXlmValuesAtTime": { useXlmValuesAtTime: (movements: { key: string; stroops: string; at: unknown }[], enabled: boolean) => {
       options.asked?.push({ movements, enabled });
       return { figure: (key: string) => options.values && key in options.values ? options.values[key] : null };

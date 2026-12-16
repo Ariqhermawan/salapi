@@ -8,9 +8,11 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 const WebViewContext = createContext(false);
 /** Quick donate from any cause link: loaded only for the web version, never for the phone app. */
 const WebCauseLinks = dynamic(() => import("@/components/web/WebCauseLinks"), { ssr: false });
+/** Contribute over the Vault (components/web/WebContribute): web version only. */
+const WebContributeHost = dynamic(() => import("@/components/web/WebContribute").then(mod => mod.WebContributeHost), { ssr: false });
 
 export function WebViewProvider({ web, children }: { web: boolean; children: ReactNode }) {
-  return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}</WebViewContext.Provider>;
+  return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}{web ? <WebContributeHost /> : null}</WebViewContext.Provider>;
 }
 
 export function useWebView(): boolean {

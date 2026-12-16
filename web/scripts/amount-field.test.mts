@@ -71,7 +71,7 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
   assert.match(flow, /^"use client";/);
   assert.match(flow, /import NumberFlow from "@number-flow\/react";/);
   assert.doesNotMatch(flow, /respectMotionPreference=|willChange=|trend=/);
-  assert.match(flow, /if \(!parts\) return <span className=\{styles\.money\}>\{value\}<\/span>;/);
+  assert.match(flow, /if \(!parts\) return <span className=\{styles\.money\} \{\.\.\.mark\}>\{value\}<\/span>;/);
   // The whole figure stays readable (its shadow DOM holds 0-9 per digit), and the roll's padding takes no line height.
   assert.match(flow, /role="img" aria-label=\{value\}/);
   assert.match(read("../components/ui/MoneyFlow.module.css"), /\.flow \{ margin-block: calc\(-2 \* round\(nearest, calc\(var\(--number-flow-mask-height, 0\.25em\) \/ 2\), 1px\)\); \}/);
@@ -180,16 +180,17 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   const uses = (path: string, pattern: RegExp) => assert.match(read(path), pattern, path);
   const donate = "../components/screens/CauseV2DonationScreen.tsx";
   for (const value of ["formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
-    uses(donate, new RegExp(`<MoneyLine line=\\{t\\("Salapi balance · \\{balance\\}", \\{ balance: MONEY_SLOT \\}\\)\\} value=\\{${value}\\} />`));
-  uses(donate, /<MoneyLine line=\{t\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} \/>/);
-  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} \/>/);
-  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} \/>/);
-  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} \/>/);
-  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} \/>/);
-  uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} \/>/);
-  uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} \/>/);
-  uses("../components/screens/UsdcWithdrawScreen.tsx", /label=\{!loading && usdcReady \? <MoneyLine line=\{w\("Amount · USD · \{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{dollars\(balanceUnits\)\} \/> : amountLabel\}/);
-  uses("../components/AvailableWalletBalance.tsx", /<strong><MoneyFlow value=\{formatUsdcAvailable\(usdc\.availableUnits\)\} \/><\/strong>/);
+    uses(donate, new RegExp(`<MoneyLine line=\\{t\\("Salapi balance · \\{balance\\}", \\{ balance: MONEY_SLOT \\}\\)\\} value=\\{${value}\\} checking=\\{checking\\} />`));
+  // While a balance is checked after a write (owner, 16 Dec 2026) each figure is marked, never replaced: it still rolls.
+  uses(donate, /<MoneyLine line=\{t\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
+  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
+  uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} checking=\{checking\} \/>/);
+  uses("../components/screens/UsdcWithdrawScreen.tsx", /label=\{!loading && usdcReady \? <MoneyLine line=\{w\("Amount · USD · \{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{dollars\(balanceUnits\)\} checking=\{checking\} \/> : amountLabel\}/);
+  uses("../components/AvailableWalletBalance.tsx", /<strong><MoneyFlow value=\{formatUsdcAvailable\(usdc\.availableUnits\)\} checking=\{checking\} \/><\/strong>/);
   // The card is still named by words alone when its label carries a rolling figure.
   uses("../components/wallet/AmountCard.tsx", /aria-label=\{regionLabel \?\? \(typeof label === "string" \? label : undefined\)\}/);
 });

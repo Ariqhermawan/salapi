@@ -49,7 +49,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
-import { WebColumn, useWebView } from "@/components/WebView";
+import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 const REVIEW_PROBLEM = {
@@ -106,6 +106,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const router = useRouter();
   // The web version (owner, 16 Dec 2026): on a computer the page reads in two columns (CauseSource.module.css).
   const web = useWebView();
+  // On a computer in the web version the Save, Share and Donate bar sits inside the raised card (owner, 16 Dec 2026: "donate
+  // itu menyatu saja" with that card); everywhere else it floats over the bottom of the screen.
+  const barInCard = useWebLayoutShown();
   const [refreshing, startRefresh] = useTransition();
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -493,6 +496,21 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
   </>;
 
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
+    <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
+      aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
+      {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
+    <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
+    {donationOpen && (paused
+      ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+      // The web version opens Quick donate over the page from here (components/web/WebCauseLinks); a phone opens the route.
+      : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate" data-quick-donate="">
+        {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
+    {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
+      {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
+    {paused && <p>{t("Donations are paused.")}</p>}
+  </div>;
+
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
       <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
@@ -601,6 +619,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>
           <p className={`${styles.paraXs} ${styles.sub}`}>{closedCopy.notice}</p>
         </div>}
+        {barInCard && ctaBar}
       </section>
 
       {!web && storyBlock}
@@ -719,20 +738,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
-    {frame && createPortal(<div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
-      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
-        aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
-        {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
-      <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
-      {donationOpen && (paused
-        ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-        // The web version opens Quick donate over the page from here (components/web/WebCauseLinks); a phone opens the route.
-        : <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/donate/${savedId}`} data-testid="cause-v2-donate" data-quick-donate="">
-          {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
-      {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
-        {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
-      {paused && <p>{t("Donations are paused.")}</p>}
-    </div>, frame)}
+    {frame && !barInCard && createPortal(ctaBar, frame)}
 
     <CauseGallery photos={media.photos} video={media.video} at={photo} onClose={() => setPhoto(null)} labels={galleryLabels} />
     <CauseGallery photos={proofPhotos} at={proofPhoto} onClose={() => setProofPhoto(null)}
