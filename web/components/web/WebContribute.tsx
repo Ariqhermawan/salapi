@@ -9,6 +9,7 @@ import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
+import { frameSending } from "@/lib/web-view";
 import styles from "./WebContribute.module.css";
 
 const CONTRIBUTE_PATH = "/vault/contribute";
@@ -41,7 +42,7 @@ export function WebContributeHost() {
  * Contribute on the web version's Vault (owner, 16 Dec 2026: the Vault's Contribute opened a phone column in an empty
  * window). The app's own Contribute flow, Amount → Review → Thank you, runs in a frame of the same origin over the Vault,
  * so every contribution goes through exactly the Prepare → Confirm → Reconcile path the phone uses. The popup only follows
- * it: on Review nothing closes it, Back or Done close it, and any other page the flow opens (Sign in, Add money, Enable
+ * it: X, Esc or a click outside close it except while a contribution is on its way, Back or Done close it, and any other page the flow opens (Sign in, Add money, Enable
  * USDC) opens in the window itself.
  */
 export default function WebContribute({ title, onClose }: { title: string; onClose: () => void }) {
@@ -50,8 +51,9 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const [review, setReview] = useState(false);
-  const reviewRef = useRef(false);
+  // Locked only while a contribution is on its way (lib/web-view.ts frameSending); Review itself closes.
+  const [sending, setSending] = useState(false);
+  const locked = () => frameSending(frame.current);
   // Set when the flow itself left the popup: then the close always goes through.
   const leaving = useRef(false);
   const gave = useRef(false);
@@ -71,9 +73,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
       const path = at?.pathname ?? "";
       if (!path || path === "blank") return;
       if (path === CONTRIBUTE_PATH) {
-        // Amount, Review and Thank you share the URL; TransparencyScreen marks its Review step.
-        const now = Boolean(doc?.querySelector('[data-testid="vault-contribute-review"]'));
-        if (now !== reviewRef.current) { reviewRef.current = now; setReview(now); }
+        // Amount, Review and Thank you share the URL; Review's Confirm is busy while the contribution is sent.
+        setSending(frameSending(frame.current));
         // Thank you: the page behind reads its balance, pool, gifts and month total again (owner's QA, 16 Dec 2026: the
         // pool moved but Latest gifts and "collected in December" waited for a reload).
         if (!gave.current && doc?.querySelector('[data-testid="vault-contribute-done"]')) {
@@ -93,16 +94,16 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
 
   const shut = () => dialog.current?.close();
   const onClosed = () => {
-    // Chrome may close a modal on a second Esc without a cancel event: on Review it opens again at once.
-    if (reviewRef.current && !leaving.current) { dialog.current?.showModal(); return; }
+    // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
+    if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
     closeRef.current();
   };
 
   return <dialog ref={dialog} className={styles.sheet} aria-label={title} data-testid="web-contribute"
-    onCancel={event => { if (reviewRef.current) event.preventDefault(); }} onClose={onClosed}
-    onClick={event => { if (event.target === dialog.current && !reviewRef.current) shut(); }}>
+    onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
+    onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
     {/* The frame draws Contribute's own header (Back and the title); Close sits on its empty right end. */}
-    <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={review}>
+    <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>
     <div className={styles.frameBox} data-loaded={loaded || undefined}>
