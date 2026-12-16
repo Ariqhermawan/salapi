@@ -517,6 +517,95 @@ test("web Activity: kind filters, the other side a History gathers, and the mont
   assert.equal(partyTotal([old]), null);
 });
 
+// Owner, 16 Dec 2026 ("Ya, sebulan penuh"): the card counts the whole calendar month, read on the server page by page with
+// the Activity page's labels, not only the 30 loaded rows.
+test("web Activity month: the whole calendar month, its edges, rows past the first 30, and Tips", async () => {
+  const { activityTotals, monthRange, monthTotalsFromJson, monthTotalsJson } = await import("../lib/web-activity.ts");
+  const usdc = { code: "USDC", issuer: "G", contractId: "C", decimals: 7, network: "testnet" } as const;
+  const base = { hash: "a".repeat(64), fee: { status: "unavailable" }, kind: "soroban-transfer", counterparty: "GPERSON" } as const;
+  const move = (id: string, at: number, direction: "sent" | "received", units: string, extra: object = {}) =>
+    ({ ...base, id, createdAt: new Date(at).toISOString(), direction, amountStroops: units, asset: usdc, ...extra }) as WalletActivityItem;
+  const { from, to } = monthRange("2026-12-16T05:00:00Z");
+  assert.equal(new Date(from).getDate(), 1);
+  assert.equal(new Date(to).getMonth(), (new Date(from).getMonth() + 1) % 12, "December's month ends at January's first day");
+  // 35 small sends (past one page of 30), a tip, a vault gift, the first and last instants of the month, and both sides.
+  const sends = Array.from({ length: 35 }, (_, n) => move(`s${n}`, to - 3_600_000 * (n + 2), "sent", "1000000"));
+  const items = [move("tip", to - 60_000, "sent", "20000000", { tip: { anonymous: false } }), ...sends,
+    move("vault", from + 60_000, "sent", "30000000", { context: { type: "disaster-contribution", contractId: "CV", referenceId: null, title: null } }),
+    move("first", from, "received", "50000000"), move("next", to, "sent", "990000000"), move("before", from - 1, "received", "990000000")];
+  const totals = activityTotals(items, from, to);
+  assert.equal(totals.transfers, 38, "35 sends, the tip, the vault gift and the month's first instant; not its end or the day before");
+  assert.equal(totals.inUnits, 50000000n);
+  assert.deepEqual({ ...totals.out }, { donated: 0n, vault: 30000000n, sent: 35000000n, tip: 20000000n, withdraw: 0n, other: 0n });
+  const wire = JSON.parse(JSON.stringify(monthTotalsJson(totals)));
+  assert.deepEqual(monthTotalsFromJson(wire), totals);
+  for (const bad of [null, { ...wire, inUnits: "-1" }, { ...wire, out: { ...wire.out, tip: 5 } }, { ...wire, xlm: 1.5 }, { ...wire, out: null }])
+    assert.equal(monthTotalsFromJson(bad), null);
+
+  // The server read: newest first, each page labelled (withdrawals, then the tip fold), stopping once a page reaches past
+  // the month, or after MAX_MONTH_PAGES with `complete: false`.
+  const ts = (await import("typescript")).default;
+  const { runInNewContext } = await import("node:vm");
+  const pages = [items.slice(0, 30), items.slice(30)];
+  const seen: unknown[] = [];
+  let owner: string | null = "owner-1";
+  let pageCount = pages.length;
+  const load = () => {
+    const exports = {} as { currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number };
+    const code = ts.transpileModule(read("../lib/server/walletActivityMonth.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    runInNewContext(code, { exports, require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "@stellar/stellar-sdk") return { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { public_key: "GWALLET" }, error: null }) }) }) }) }) };
+      if (name === "@/lib/web-activity") return { activityTotals, monthTotalsJson };
+      if (name === "./walletActivity") return { readWalletActivityPage: async (address: string, cursor: string | null, options: unknown) => {
+        const index = cursor === null ? 0 : Number(cursor);
+        seen.push(["page", address, cursor, options]);
+        const page = pages[Math.min(index, pages.length - 1)];
+        return { ok: true, address, items: page, nextCursor: index + 1 < pageCount ? String(index + 1) : null };
+      } };
+      if (name === "./walletActivityWithdrawal") return { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } };
+      // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
+      if (name === "./organizerTips") return { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) };
+      if (name === "./userWallet") return { verifiedOwnerOrNull: async () => owner };
+      if (name === "./shortReadCache") return { READ_TTL: { activity: 5_000 }, cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
+        seen.push(["cache", key, ttl, options]); return run(); } };
+      throw new Error(`Unexpected dependency ${name}`);
+    } });
+    return exports;
+  };
+  const server = load();
+  // An empty page in between (failed or self payments only) does not end the read early.
+  pages.splice(1, 0, []); pageCount = 3;
+  const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });
+  assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, complete: true,
+    ...monthTotalsJson({ ...totals, transfers: 37, out: { ...totals.out, sent: 34000000n } }) }));
+  assert.equal(JSON.stringify(seen), JSON.stringify([["cache", `activity-month:owner-1:${from}:${to}`, 5_000, { fresh: true }],
+    ["page", "GWALLET", null, { fees: false }], ["withdrawals", "owner-1", 30], ["page", "GWALLET", "1", { fees: false }], ["withdrawals", "owner-1", 0],
+    ["page", "GWALLET", "2", { fees: false }], ["withdrawals", "owner-1", 10]]));
+  pageCount = 99; seen.length = 0;
+  const pages30 = Array.from({ length: server.MAX_MONTH_PAGES }, () => items.slice(0, 30));
+  pages.splice(0, pages.length, ...pages30);
+  assert.equal((await server.currentWalletActivityMonth(from, to)).complete, false, "a busier month says it stops early");
+  assert.equal(seen.filter(entry => (entry as unknown[])[0] === "page").length, server.MAX_MONTH_PAGES);
+  owner = null;
+  assert.equal(JSON.stringify(await server.currentWalletActivityMonth(from, to)), JSON.stringify({ ok: false, code: "unauthenticated" }));
+
+  // The route takes one calendar month only (27 to 32 days), nothing else, and keeps the answer private.
+  const route = read("../app/api/account/activity/month/route.ts");
+  assert.match(route, /end - start < 27 \* DAY \|\| end - start > 32 \* DAY/);
+  assert.match(route, /"Cache-Control": "private, no-store", Vary: "Cookie"/);
+  // The rail reads it once per month shown and again when a new movement heads the list; the loaded rows stand in until then.
+  const rail = read("../components/web/WebActivity.tsx");
+  assert.match(rail, /\}, \[key, refreshKey\]\);/);
+  assert.match(rail, /if \(!key \|\| !refreshKey\) return;\n\s+const fresh = seenHead\.current !== null && seenHead\.current !== refreshKey;/);
+  assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
+  assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
+  assert.match(rail, /\{readFailed && month\.partial \?/);
+});
+
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
 // foto … rating"): the web hero holds each Home tag's own causes (no rule of its own) in a carousel, and
 // each week row reads its money as web Causes rows do and its organizer as Quick donate's card does.
