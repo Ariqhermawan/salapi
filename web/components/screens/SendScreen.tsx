@@ -45,6 +45,7 @@ import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
+import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -781,7 +782,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={usdcMode ? <>
                 {/* USDC: what can be sent in exact dollars, always in view; no quote, no XLM equivalent. */}
-                <span className={kit.block}>{usableUsdcUnits !== null ? w("Available {amount}", { amount: formatUsdcAvailable(usableUsdcUnits) }) : null}</span>
+                <span className={kit.block}>{usableUsdcUnits !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdcUnits)} /> : null}</span>
                 {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
                 {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={usdcGap?.reason}>{shortfallLine}</span> : null}
                 {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
@@ -791,7 +792,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </> : <>
                 {/* What can be sent, always in view. */}
-                <span className={kit.block}>{usableStroops !== null ? w("Available {amount}", { amount: limitAmount(usableStroops, usdPerXlm) }) : null}</span>
+                <span className={kit.block}>{usableStroops !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : null}</span>
                 {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
                 {!freshQuote ? <span className={styles.quoteRecovery} role="status">
                   <span>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale" ? m("The CoinGecko quote is stale.") : m("A fresh CoinGecko quote is unavailable.")}</span>
@@ -840,7 +841,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <AccountAvatar name={mine ?? w("You")} photoUrl={ownPhoto} size={40} alt="" />
               <div><strong className={styles.reviewFromName}><span>{mine ? `@${mine}` : w("You")}</span>{mine ? <span className={styles.reviewYou}>{w("You")}</span> : null}</strong>
                 {isLocalPreview ? <AvailableWalletBalance amountStroops={review.recipient.asset === "USDC" ? null : BigInt(review.recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
-                  : reviewAvailable ? <small>{w("{amount} available", { amount: reviewAvailable })}</small> : null}
+                  : reviewAvailable ? <small><MoneyLine line={w("{amount} available", { amount: MONEY_SLOT })} value={reviewAvailable} /></small> : null}
               </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>

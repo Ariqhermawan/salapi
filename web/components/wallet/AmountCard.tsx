@@ -25,7 +25,8 @@ export type AmountPreset = { label: string; text: string; off?: boolean };
 
 type Props = {
   id: string;
-  label: string;
+  /** Text, or a line with a figure in it that rolls (MoneyLine): then `regionLabel` names the card. */
+  label: ReactNode;
   /** The card's region name, when it should differ from the field's label. */
   regionLabel?: string;
   text: string;
@@ -43,7 +44,7 @@ export default function AmountCard({ id, label, regionLabel, text, onChange, pre
   const [typing, setTyping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   return <Typing.Provider value={typing}>
-    <section className={styles.card} aria-label={regionLabel ?? label} data-off={off || undefined} inert={off || undefined}>
+    <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
       <AmountTapArea className={styles.figure} data-amount-row="">
         <span className={styles.dollar} aria-hidden>$</span>

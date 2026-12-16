@@ -57,9 +57,33 @@ test("hidden/offline pages stop network work, foreground and reconnect immediate
   const h = watcher(); await h.flush(); assert.equal(h.reads, 0);
   h.doc.visibilityState = "hidden"; h.emit("visibilitychange"); assert.equal(h.streams[0].closed, true); assert.equal(h.timers.size, 0);
   h.emit("focus"); await h.flush(15_000); assert.equal(h.reads, 0);
-  h.doc.visibilityState = "visible"; h.emit("visibilitychange"); await h.flush(); assert.equal(h.reads, 1); await h.finish();
+  // Back: one read, when the new stream opens (it closes the gap since the last read too). The focus that comes with
+  // the return, and a check meanwhile, read nothing more.
+  h.doc.visibilityState = "visible"; h.emit("visibilitychange"); h.emit("focus"); await h.flush(); assert.equal(h.reads, 0);
+  await h.flush(15_000); await h.flush(); assert.equal(h.reads, 0);
+  h.streams[1].onopen?.(); await h.flush(); assert.equal(h.reads, 1); await h.finish();
+  h.emit("focus"); await h.flush(); assert.equal(h.reads, 1, "the stream is alive");
   h.nav.onLine = false; h.emit("offline"); assert.equal(h.streams[1].closed, true); assert.equal(h.timers.size, 0);
-  h.nav.onLine = true; h.emit("online"); await h.flush(); assert.equal(h.reads, 2); h.stop();
+  h.nav.onLine = true; h.emit("online"); await h.flush(); assert.equal(h.reads, 1);
+  h.streams[2].onopen?.(); await h.flush(); assert.equal(h.reads, 2); h.stop();
+});
+test("back on a page whose stream will not open: one read when it fails, a stream left opening reads after 5 s", async () => {
+  const h = watcher(); await h.flush();
+  h.doc.visibilityState = "hidden"; h.emit("visibilitychange");
+  h.doc.visibilityState = "visible"; h.emit("visibilitychange"); await h.flush(); assert.equal(h.reads, 0);
+  h.streams[1].onerror?.(); await h.flush(); assert.equal(h.reads, 1); await h.finish();
+  h.streams[1].onerror?.(); await h.flush(); assert.equal(h.reads, 1, "one read per stream, then the bounded checks");
+  h.clock.now += 6_000; h.emit("focus"); await h.flush(); assert.equal(h.reads, 2, "down, past the opening window");
+  await h.finish();
+  // A stream that neither opens nor fails: the window ends and focus reads again.
+  h.doc.visibilityState = "hidden"; h.emit("visibilitychange");
+  h.doc.visibilityState = "visible"; h.emit("visibilitychange"); h.emit("focus"); await h.flush(); assert.equal(h.reads, 2);
+  h.clock.now += 6_000; h.emit("focus"); await h.flush(); assert.equal(h.reads, 3); h.stop();
+});
+test("without EventSource, a return to the page reads at once", async () => {
+  const h = watcher(true); await h.flush();
+  h.doc.visibilityState = "hidden"; h.emit("visibilitychange");
+  h.doc.visibilityState = "visible"; h.emit("visibilitychange"); await h.flush(); assert.equal(h.reads, 1); h.stop();
 });
 test("disposal removes every listener and late completion/event cannot restart old-owner work", async () => {
   const h = watcher(); h.streams[0].onmessage?.(); await h.flush(); assert.equal(h.reads, 1);

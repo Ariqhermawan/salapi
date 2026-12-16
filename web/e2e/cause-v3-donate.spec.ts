@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { moneyLine } from "./money-line";
 
 // DESIGN.md PR-09: donating to a USDC cause on the real `/donate/v3-90001` routes (the dev/CI harness twin [C21]). The
 // harness cookies set the wallet: `salapi_e2e_balance` is the XLM that pays the network fee, `salapi_e2e_usdc` the Circle
@@ -73,7 +74,7 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; Review send
   await page.goto("/donate/v3-90001");
   const amount = page.getByTestId("cause-v2-donation-amount");
   await expect(amount).toBeVisible();
-  await expect(page.getByText("Salapi balance · $50.00")).toBeVisible();
+  await expect.poll(moneyLine(page, "$50.00")).toBe("Salapi balance · $50.00");
   // Owner decision (7 Dec 2026): a USDC donor sees no XLM, so there is no network-fee hint.
   await expect(page.getByTestId("cause-v2-usdc-fee-hint")).toHaveCount(0);
   // No XLM estimate under the typed dollars, even with no quote at all.
@@ -88,7 +89,7 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; Review send
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);
   await expect(page.getByText("You send 10.00 USDC on Stellar Testnet.", { exact: true })).toBeVisible();
   await expect(page.getByText(/Network fee up to/)).toHaveCount(0);
-  await expect(page.getByText("$50.00 available")).toBeVisible();
+  await expect.poll(moneyLine(page, "$50.00")).toBe("$50.00 available");
   await page.getByTestId("cause-v2-confirm-donation").click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
@@ -182,7 +183,7 @@ test("phase `default` (harness cookie): the USDC cause takes the gift while Caus
   await wallet(page, baseURL, "500000000");
   await mockActions(page, answers);
   await page.goto("/donate/v3-90001");
-  await expect(page.getByText("Salapi balance · $50.00")).toBeVisible();
+  await expect.poll(moneyLine(page, "$50.00")).toBe("Salapi balance · $50.00");
   await page.goto("/donate/v2-90001");
   await expect(page.getByTestId("cause-v2-donate-archived")).toBeVisible();
 });

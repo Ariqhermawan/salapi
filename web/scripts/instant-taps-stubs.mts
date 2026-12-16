@@ -28,6 +28,14 @@ const shortReadCache = {
   READ_TTL: { account: 4_000, ledger: 15_000, network: 600_000, username: 60_000, activity: 5_000 },
 };
 
+const MONEY_SLOT = "⁣";
+/** components/ui/MoneyFlow.tsx as plain text: a figure is its value, a MoneyLine is its line with the value in place. */
+export const moneyFlowStub = {
+  __esModule: true, MONEY_SLOT,
+  default: ({ value }: { value: string }) => value,
+  MoneyLine: ({ line, value }: { line: string; value: string }) => line.replace(MONEY_SLOT, value),
+};
+
 /** The stand-in for one of the cache modules, or undefined for any other dependency. `resolve` gives the test's own
  *  stand-in for another module: the @username read (lib/server/walletUsername.ts) goes to its "@/lib/server/stellar". */
 export function instantTapStub(name: string, resolve?: (name: string) => unknown): unknown {
@@ -43,6 +51,8 @@ export function instantTapStub(name: string, resolve?: (name: string) => unknown
     },
     forgetWalletUsername() {},
   };
+  // A rolling money figure reads as its text here: the roll itself (NumberFlow) is tested in amount-field.test.mts.
+  if (name === "@/components/ui/MoneyFlow") return moneyFlowStub;
   // Shallow harnesses keep the loading list as one element: its label is what they check.
   if (name === "@/components/ui/LoadingSkeleton") return { SkeletonLine: "SkeletonLine", SkeletonRows: "SkeletonRows" };
   if (name === "@/lib/ui/private-cache" || name === "./private-cache") return privateCache;

@@ -160,3 +160,36 @@ test("every fee line in Create's preview has Donate's i, opening its own explana
   const organizerCopy = read("../lib/i18n/cause-organizer.ts");
   for (const label of ["What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
 });
+
+// Owner, 16 Dec 2026: Home's balance rolled when a payment came in, but Quick donate's "Pay from" changed as plain text.
+// Every balance a money screen shows while it is open rolls the same way (MoneyFlow), the words around it stay text.
+test("every balance on a money screen rolls like Home's card: Donate, Quick donate, Review, Tip, Send, Contribute, Withdraw", async () => {
+  const ts = (await import("typescript")).default;
+  const { runInNewContext } = await import("node:vm");
+  const exports: Record<string, unknown> = {};
+  const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
+  runInNewContext(ts.transpileModule(read("../components/ui/MoneyFlow.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
+    exports, require: (name: string) => name === "react/jsx-runtime" ? { jsx, jsxs: jsx, Fragment: "Fragment" }
+      : name === "@/lib/ui/money-flow" ? { moneyFlowParts } : name === "@number-flow/react" ? { default: "NumberFlow" } : { default: {} },
+  });
+  const { MoneyLine, MONEY_SLOT, default: MoneyFlow } = exports as { MoneyLine: (props: { line: string; value: string }) => { props: { children: unknown } }; MONEY_SLOT: string; default: unknown };
+  const line = MoneyLine({ line: `Saldo Salapi · ${MONEY_SLOT}`, value: "$40.00" });
+  const [before, figure, after] = line.props.children as [string, { type: unknown; props: { value: string } }, string];
+  assert.equal(before, "Saldo Salapi · "); assert.equal(figure.type, MoneyFlow); assert.equal(figure.props.value, "$40.00"); assert.equal(after, "");
+  assert.equal(MoneyLine({ line: "Salapi balance", value: "$1.00" }).props.children, "Salapi balance", "a line with no slot stays as it is");
+  const uses = (path: string, pattern: RegExp) => assert.match(read(path), pattern, path);
+  const donate = "../components/screens/CauseV2DonationScreen.tsx";
+  for (const value of ["formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
+    uses(donate, new RegExp(`<MoneyLine line=\\{t\\("Salapi balance · \\{balance\\}", \\{ balance: MONEY_SLOT \\}\\)\\} value=\\{${value}\\} />`));
+  uses(donate, /<MoneyLine line=\{t\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} \/>/);
+  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} \/>/);
+  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} \/>/);
+  uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} \/>/);
+  uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} \/>/);
+  uses("../components/screens/UsdcWithdrawScreen.tsx", /label=\{!loading && usdcReady \? <MoneyLine line=\{w\("Amount · USD · \{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{dollars\(balanceUnits\)\} \/> : amountLabel\}/);
+  uses("../components/AvailableWalletBalance.tsx", /<strong><MoneyFlow value=\{formatUsdcAvailable\(usdc\.availableUnits\)\} \/><\/strong>/);
+  // The card is still named by words alone when its label carries a rolling figure.
+  uses("../components/wallet/AmountCard.tsx", /aria-label=\{regionLabel \?\? \(typeof label === "string" \? label : undefined\)\}/);
+});
