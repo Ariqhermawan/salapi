@@ -139,6 +139,33 @@ test("Vault activity fails closed when the cursor stops advancing, and caches on
   assert.equal(h.calls.length, calls, "a fresh read is reused for a few seconds");
 });
 
+test("a read after a gift (since) never reuses a scan from before it, and forced scans are bounded", async () => {
+  const realNow = Date.now;
+  let clock = 1_000_000;
+  Date.now = () => clock;
+  try {
+    const h = provider([init], [], []);
+    const ids = { vaultId, causeV2Id: wallet(11), sacId };
+    const scans = () => h.calls.length;
+    const first = await readDisasterV4Activity(h.provider, ids);
+    let calls = scans();
+    clock += 5_000; // a gift confirmed five seconds after that scan started
+    assert.equal(await readDisasterV4Activity(h.provider, ids), first, "a plain read still reuses it");
+    assert.equal(await readDisasterV4Activity(h.provider, ids, clock - 6_000), first, "so does a read after an older gift");
+    assert.equal(scans(), calls);
+    const afterGift = await readDisasterV4Activity(h.provider, ids, clock);
+    assert.notEqual(afterGift, first, "the read after the gift scans again");
+    assert.ok(scans() > calls);
+    calls = scans();
+    assert.equal(await readDisasterV4Activity(h.provider, ids, clock), afterGift, "the next read after the same gift reuses it");
+    clock += 1_000;
+    assert.equal(await readDisasterV4Activity(h.provider, ids, clock), afterGift, "a newer at within 3 s reuses the forced scan");
+    assert.equal(scans(), calls);
+    clock += 3_000;
+    assert.notEqual(await readDisasterV4Activity(h.provider, ids, clock), afterGift, "after 3 s a newer at may scan again");
+  } finally { Date.now = realNow; }
+});
+
 test("row H: a Vault link with no tab opens Vault; category, NGO and partner links open Progress; a named tab wins", async () => {
   const { vaultTabFromParams } = await import("../lib/vault-flow.ts");
   const tab = (query: string) => vaultTabFromParams(new URLSearchParams(query));

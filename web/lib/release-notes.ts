@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 109,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, the month's total counts your gift as soon as it is listed, and a slow first read no longer shows a lower total."],
+      tl: ["Sa Disaster Vault, kasama na agad sa kabuuan ng buwan ang ambag mo kapag lumabas na ito sa listahan, at hindi na nagpapakita ng mas mababang kabuuan ang mabagal na unang pagbasa."],
+      id: ["Di Disaster Vault, total bulan ini langsung menghitung sumbanganmu begitu muncul di daftar, dan pembacaan pertama yang lambat tidak lagi menampilkan total yang lebih rendah."],
+      vi: ["Ở Disaster Vault, tổng của tháng tính ngay khoản ủng hộ của bạn khi nó xuất hiện trong danh sách, và lần đọc đầu chậm không còn hiện tổng thấp hơn."],
+    },
+  },
+  {
     id: 108,
     date: "2026-12-16",
     items: {
