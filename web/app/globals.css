@@ -634,6 +634,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
 }
 /* Outside a computer the web layouts stay out of sight and out of reach. */
 @media not all and (min-width:1024px) and (pointer:fine) { [data-web-only] { display:none!important; } }
+/* A web layout's column (WebColumn) has no box of its own until that screen's web layout gives it one. */
+[data-web-column] { display:contents; }
 @media(prefers-reduced-motion:reduce) { .sl-main { scroll-behavior:auto; } }
 /* A bottom sheet drawn as a modal <dialog> (Send's Review, the organizer's Total raised, a receipt) or as a fixed
    layer (.sl-sheet-modal, its card the one child): the source BottomSheet motion, up in 300 ms and down in 200 ms

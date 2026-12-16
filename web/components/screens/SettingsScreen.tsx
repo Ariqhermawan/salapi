@@ -46,6 +46,7 @@ import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
+import { WebColumn, useWebView } from "@/components/WebView";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
@@ -157,6 +158,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
   const router = useRouter();
+  const web = useWebView();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
   // No Supabase session cookie: this browser cannot be signed in, and every read You makes answers as a guest's, so the
@@ -369,6 +371,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // A session cookie (on a page load, the root layout's answer): almost surely signed in, so while the reads run You
   // already holds a signed-in account's rows, inert, and what this device kept fills them in place: nothing moves.
   const accountRows = signedIn || (configured && !cookieGuest && profileStatus === "loading");
+  const webYou = web && profileView;
   const display = profileStatus === "loading" ? c.profileLoading
     : profileStatus === "error" ? c.profileUnavailable
       : name ? `@${name}` : signedIn ? supaEmail ?? c.profileUnavailable : c.guestAccount;
@@ -401,7 +404,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
 
   return (
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
-    <div className={`${styles.screen} sl-stagger`}>
+    // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
+    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}>
       {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       {profileView ? header : null}
@@ -410,6 +414,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
+      <WebColumn className={`${styles.webSide} sl-stagger`}>
       <section className={profileView ? `${styles.profile} ${you.compact}` : styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
         <span className={styles.profileTop}>
           <span className={styles.testnet}>Testnet</span>
@@ -461,9 +466,12 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       {profileView && accountRows ? <YourGiving ownerId={youProfile?.ownerId ?? null} summary={giving}
         failed={youProfileRead === "failed" || (youProfileRead === "ready" && !giving)} showGiving={youProfile?.showGiving ?? false}
         onShowGiving={on => setYouProfile(value => value && { ...value, showGiving: on })} locale={locale} c={yc} toast={showToast} /> : null}
+      </WebColumn>
+      <WebColumn className={styles.webMain}>
       {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} ownerId={youProfile?.ownerId ?? null}
         shown={youProfile?.shownCauses ?? null} onShown={next => setYouProfile(value => value && { ...value, shownCauses: next })}
         toast={showToast} locale={locale} c={yc} /> : null}
+      </WebColumn>
 
       {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}

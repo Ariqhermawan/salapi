@@ -16,3 +16,9 @@ export function WebViewProvider({ web, children }: { web: boolean; children: Rea
 export function useWebView(): boolean {
   return useContext(WebViewContext);
 }
+
+/** A column of a screen's web layout: its own box in the web version on a computer, and no box anywhere else (`display:
+ *  contents`, globals.css), so the phone layout lays its children out exactly as before. */
+export function WebColumn({ className, children }: { className?: string; children: ReactNode }) {
+  return useWebView() ? <div className={className} data-web-column="">{children}</div> : <>{children}</>;
+}
