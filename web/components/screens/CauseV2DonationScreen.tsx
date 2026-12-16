@@ -26,7 +26,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { topUpHref, useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
-import { causeDonationCents, causeDonationPart, causeV2FundingOpen } from "@/lib/cause-v2-view";
+import { causeDonationCents, causeDonationShares, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, causeV2ReviewKey, readCauseV2Review, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
@@ -407,6 +407,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   const split = preview ? causeDonationCents(Math.round(Number(preview.amountUsd) * 100), {
     gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops, organizer: preview.organizerFeeStroops }) : null;
+  // Each row's share from the exact chain split, never from the rounded cents above.
+  const shares = preview ? causeDonationShares({ gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops,
+    organizer: preview.organizerFeeStroops }, locale) : null;
   const showSending = step === "review" && !!sending && !!split;
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
@@ -677,7 +680,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       </>}
 
       {step === "review" && !showSending && <>
-        {preview && split ? <>
+        {preview && split && shares ? <>
           <div className={styles.total}><strong>{usd(split.youPay)}</strong><span>{t("You pay")}</span></div>
           <h2 className={styles.groupLabel}>{t("From")}</h2>
           <section className={styles.breakdown}><div className={styles.row}>
@@ -693,7 +696,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
               ? <AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={40} alt="" />
               : organizer.startsWith("@") ? organizer.slice(1, 3).toUpperCase() : organizer.slice(0, 2)}</span>
             <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizer}</strong></span><small>{t("Organizer fee")}</small></span>
-            <strong className={styles.value}>{usd(split.organizerFee)}<small>{`${campaign.config.organizerFeeBps / 100}%`}</small></strong>
+            <strong className={styles.value}>{usd(split.organizerFee)}<small>{shares.organizer}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the organizer fee?")} aria-haspopup="dialog"
               onClick={() => setInfo("organizer")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
@@ -702,12 +705,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
               {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing */}
               <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
               <span className={styles.rowMain}><strong>{t("Disaster Vault")}</strong></span>
-              <strong className={styles.value}>{usd(split.vault)}<small>{causeDonationPart(split.vault, split.youPay)}</small></strong>
+              <strong className={styles.value}>{usd(split.vault)}<small>{shares.vault}</small></strong>
               <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the Disaster Vault?")} aria-haspopup="dialog"
                 onClick={() => setInfo("vault")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
             <div className={styles.row}><span className={styles.rowIcon} aria-hidden="true"><RiPercentLine size={20} /></span>
               <span className={styles.rowMain}><strong>{t("Platform fee")}</strong></span>
-              <strong className={styles.value}>{usd(split.salapi)}<small>{causeDonationPart(split.salapi, split.youPay)}</small></strong>
+              <strong className={styles.value}>{usd(split.salapi)}<small>{shares.salapi}</small></strong>
               <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the platform fee?")} aria-haspopup="dialog"
                 onClick={() => setInfo("platform")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
           </section>
@@ -715,7 +718,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
             {/* "Arrives instantly." is this row's own line: as a pill floating over the page it sat on top of this row. */}
             <span className={styles.rowMain}><strong>{t("Cause receives")}</strong><small>{t("Arrives instantly.")}</small></span>
-            <strong className={styles.value}>{usd(split.campaignReceives)}<small>{causeDonationPart(split.campaignReceives, split.youPay)}</small></strong>
+            <strong className={styles.value}>{usd(split.campaignReceives)}<small>{shares.cause}</small></strong>
             <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What does the cause receive?")} aria-haspopup="dialog"
               onClick={() => setInfo("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
           </div></section>
