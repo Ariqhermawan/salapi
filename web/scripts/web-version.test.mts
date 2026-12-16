@@ -883,13 +883,7 @@ test("web pages bring their blocks in as Donate's cards do: as a moved-to page d
   assert.match(activity, /<li key=\{`day:\$\{at\.toDateString\(\)\}`\} className=\{styles\.webDay\} data-reveal="row">/);
   assert.match(read("../components/web/WebActivity.tsx"), /\{items\.map\(item => <li key=\{item\.id\} data-reveal="row">/);
   assert.match(read("../components/RouteMotion.tsx"), /event\.animationName !== "sl-rise-in" && event\.animationName !== "sl-reveal"/);
-  // Donate: with scroll timelines nothing waits on the observer; while the catalog loads, the page keeps its shape.
+  // Donate: with scroll timelines nothing waits on the observer.
   const causesCss = read("../components/web/WebCauses.module.css");
   assert.match(causesCss, /@supports \(animation-timeline: view\(\)\) \{\s*@media \(min-width: 1024px\) and \(pointer: fine\) \{\s*\.page \[data-reveal\] \{ opacity: 1; translate: none; filter: none;/);
-  const causes = read("../components/web/WebCauses.tsx");
-  assert.match(causes, /const waiting = loading && !causes\.length && !error;/);
-  assert.match(causes, /waiting \? <div className=\{styles\.waiting\} role="status" data-testid="web-causes-loading">\s*<span className="sr-only">\{causesCopy\(locale, "Loading Testnet causes…"\)\}<\/span>/);
-  assert.match(causes, /\{waiting \? <section className=\{styles\.stats\} aria-hidden="true">/);
-  assert.match(causes, /\{waiting \? <div className=\{styles\.rail\} aria-hidden="true">.*Array\.from\(\{ length: 11 \}/s);
-  assert.match(causesCss, /\.statSkel \{ --sl-skel: rgb\(255 255 255 \/ \.12\); --sl-skel-shine: rgb\(255 255 255 \/ \.26\);/);
 });

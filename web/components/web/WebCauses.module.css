@@ -42,14 +42,6 @@
 .usdc { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 5px; border-radius: 999px; background: linear-gradient(#3f6bff, #2546d6); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); font-size: 14px; font-weight: 700; letter-spacing: 0; }
 .usdc img { width: 22px; height: 22px; }
 
-/* The page's shape while the catalog loads: the numbers shimmer on the panel, the rail and the Highlights card in place. */
-.statSkel { --sl-skel: rgb(255 255 255 / .12); --sl-skel-shine: rgb(255 255 255 / .26); display: block; width: 72px; height: 44px; border-radius: 12px; }
-.statSkel[data-hero] { width: 240px; height: 38px; }
-.railSkel { display: block; height: 44px; border-radius: 12px; }
-.waiting { display: grid; gap: 12px; }
-.skelHead { display: block; width: 180px; height: 34px; border-radius: 10px; }
-.skelCard { display: block; height: 487px; border-radius: 28px; }
-
 /* The rail: All causes, For you, then each category; a knob slides under the one picked. */
 .columns { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; align-items: start; }
 .rail { position: sticky; top: 24px; }

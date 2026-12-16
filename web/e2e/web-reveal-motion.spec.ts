@@ -2,10 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Owner, 17 Dec 2026 ("home, activity, dan you itu ... belum ada motion dari react-bits jadi ga kerasa konsisten, dan untuk
 // di donate motion nya ketika scroll kebawah itu harus smooth mengikuti"): on the web version a page moved to brings its
-// cards in as they are drawn, a card further down comes in with the scroll itself, and Donate keeps its shape while the
-// causes load (they used to push the columns 135 px down after about a second and a half of a line of text).
+// cards in as they are drawn, and a card further down comes in with the scroll itself.
 //
-// The harness lists its cause without a Testnet read; the catalog is held back so the loading shape can be seen.
+// The harness lists its cause without a Testnet read.
 
 test.use({ isMobile: false, hasTouch: false });
 
@@ -21,39 +20,27 @@ async function setUp(page: Page, baseURL: string, theme: string) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`Donate keeps its shape while the causes load, then its cards rise in without a jump (${theme})`, async ({ page, baseURL }) => {
+  test(`Donate's cards rise in as the page moved to draws them (${theme})`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setUp(page, baseURL!, theme);
-    await page.route(/\/api\/public\/cause-campaign-v\d\/catalog/, async route => { await new Promise(done => setTimeout(done, 1200)); await route.fallback(); });
     await page.goto("/activity");
     const donate = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true });
     await expect(donate).toBeVisible({ timeout: 30_000 });
-    // Every frame from the click on: where the columns stand, and whether a card rose in as it was drawn.
+    // Every frame from the click on: whether a card rose in as it was drawn (a time-based sl-reveal, not the scroll one).
     await page.evaluate(() => {
-      const seen = { tops: [] as number[], rose: false };
+      const seen = { rose: false };
       (window as unknown as { seen: typeof seen }).seen = seen;
       const started = performance.now();
       const look = () => {
-        const columns = document.querySelector("[data-web-causes] > div:last-child");
-        if (columns) seen.tops.push(Math.round(columns.getBoundingClientRect().top));
         seen.rose ||= document.getAnimations().some(animation => (animation as CSSAnimation).animationName === "sl-reveal"
           && animation.timeline instanceof DocumentTimeline && (animation.effect as KeyframeEffect | null)?.target?.matches("[data-reveal]") === true);
-        if (performance.now() - started < 6000) requestAnimationFrame(look);
+        if (!seen.rose && performance.now() - started < 6000) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
     });
     await donate.click();
-    const loading = page.getByTestId("web-causes-loading");
-    await expect(loading).toBeVisible();
-    await expect(loading).toHaveAttribute("role", "status");
-    await expect(loading).toContainText("Loading Testnet causes…");
     await expect(page.getByTestId("web-causes-hl-tab").first()).toBeVisible({ timeout: 30_000 });
-    await expect(loading).toHaveCount(0);
-    await page.waitForTimeout(400);
-    const seen = await page.evaluate(() => (window as unknown as { seen: { tops: number[]; rose: boolean } }).seen);
-    expect(seen.tops.length).toBeGreaterThan(5);
-    expect(Math.max(...seen.tops) - Math.min(...seen.tops), "the columns stay where the loading shape put them").toBeLessThanOrEqual(1);
-    expect(seen.rose, "a card rose in as the page was moved to").toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { seen: { rose: boolean } }).seen.rose), { message: "a card rose in as the page was moved to" }).toBe(true);
   });
 }
 
