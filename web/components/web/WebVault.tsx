@@ -5,7 +5,7 @@ import Link from "next/link";
 import { RiArrowRightSLine, RiCloseLine, RiInformationLine, RiMapPin2Line, RiPauseFill, RiPlayFill, RiTimeLine } from "@remixicon/react";
 import { Ico } from "@/components/ui/kit";
 import { AidGroupDetails } from "@/components/vault/AidGroupScreen";
-import { AidGroupLogo, IllustrationChip, MediaCount, NewsLine, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
+import { AidGroupLogo, IllustrationChip, MediaCount, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase } from "@/lib/disaster-showcase";
 import type { FeaturedDisaster } from "@/lib/featured-disaster";
 import styles from "./WebVault.module.css";
@@ -20,9 +20,9 @@ const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 /**
  * The Disaster Vault in the web version (owner, 16 Dec 2026, canvas board C-Vault): the live parts of the four phone
- * tabs on one screen, in the Cause page's two columns. On the left the running disasters play as a story in the banner,
- * with the shown one's aid groups, steps, news and Donate under it, and In the news below the fold; on the right the
- * live pool card, then Activity | Progress. An aid group opens its page (/vault/aid-groups/<slug>) as a side sheet.
+ * tabs on one screen, in the Cause page's two columns, with no page scroll (owner, 16 Dec 2026). On the left the running
+ * disasters play as a story in the banner (it takes the height left over), with the shown one's aid groups under it,
+ * then the steps beside In the news; on the right the live pool card, then Activity | Progress. An aid group opens its page (/vault/aid-groups/<slug>) as a side sheet.
  * The Vault screen draws it beside its phone screen; CSS shows it only on a computer (app/globals.css).
  */
 export default function WebVault({ copy, locale, running, stories, fallback, steps, pool, activity, progress, news, feed, onBack }: {
@@ -52,9 +52,8 @@ export default function WebVault({ copy, locale, running, stories, fallback, ste
         {running ? <span>· {(running === 1 ? copy("1 disaster running") : copy("{n} disasters running")).replace("{n}", String(running))}</span> : null}
       </header>
       {stories === null ? <div className={`${styles.banner} sl-skel`} aria-hidden="true" />
-        : stories.length ? <Story stories={stories} copy={copy} locale={locale} steps={steps} onGroup={setGroup} />
+        : stories.length ? <Story stories={stories} copy={copy} locale={locale} steps={steps} news={news} onGroup={setGroup} />
           : <div className={styles.fallback}>{fallback}</div>}
-      <div className={styles.news}>{news}</div>
     </div>
     <aside className={styles.side}>
       {pool}
@@ -85,8 +84,8 @@ export default function WebVault({ copy, locale, running, stories, fallback, ste
 }
 
 /** The banner: one disaster at a time, as a story (its bar fills, then the next plays; reduced motion stays put). */
-function Story({ stories, copy, locale, steps, onGroup }: {
-  stories: readonly WebVaultStory[]; copy: Copy; locale: string; steps: ReactNode; onGroup: (slug: AidGroupSlug) => void;
+function Story({ stories, copy, locale, steps, news, onGroup }: {
+  stories: readonly WebVaultStory[]; copy: Copy; locale: string; steps: ReactNode; news: ReactNode; onGroup: (slug: AidGroupSlug) => void;
 }) {
   const [active, setActive] = useState(0);
   // Each move restarts the shown bar's fill (its key).
@@ -161,7 +160,9 @@ function Story({ stories, copy, locale, steps, onGroup }: {
       </section>
       <div className={styles.row}>
         <div className={styles.steps}>{steps}</div>
-        <a className={styles.newsLink} href={showcase.news[0].url} target="_blank" rel="noopener noreferrer"><NewsLine news={showcase.news[0]} /></a>
+        {/* In the news, one compact card per running disaster: it took the single news line's place, which repeated the
+            shown disaster's card, so the page fits one screen (owner, 16 Dec 2026). */}
+        {news ? <div className={styles.news}>{news}</div> : null}
       </div>
     </div>
   </>;
