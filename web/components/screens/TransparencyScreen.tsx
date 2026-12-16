@@ -512,7 +512,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const livePool = pool?.ok ? pool.status.balance : null;
     const receiptBalance = typeof done.balance === "string" && livePool !== null && BigInt(livePool) > BigInt(done.balance) ? livePool : done.balance;
     return (
-      <div className={parts.flowHost}>
+      <div className={parts.flowHost} data-testid="vault-contribute-done">
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
         <VaultContributionReceipt hash={done.hash} link={done.link} amountStroops={done.amountStroops} amountUsd={done.amountUsd}
           vaultBalanceStroops={receiptBalance} onDone={finish} asset={done.asset} fresh />

@@ -529,3 +529,15 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(popup, /if \(path !== "\/vault"\) router\.push\(/);
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /data-testid="vault-contribute-review"/);
 });
+
+// Orchestrator's signed-in QA, 16 Dec 2026: after a Quick donate the cause page behind kept 92.12 USDC and 7 donors until
+// a reload. Thank you in the frame has the page behind read again: its server render (raised, donors, activity) and
+// this page's money reads; the Vault's Contribute popup reads the balance again on its Thank you.
+test("web popups: the page behind reads again once the gift goes through", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /if \(now === "success" && !gave\.current\) \{ gave\.current = true; refreshMoneyReads\(\); router\.refresh\(\); \}/);
+  assert.match(quick, /if \(gave\.current\) \{ refreshMoneyReads\(\); router\.refresh\(\); \}\n {4}closeRef\.current\(\);/);
+  const contribute = read("../components/web/WebContribute.tsx");
+  assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{ gave\.current = true; refreshMoneyReads\(\); \}/);
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flowHost\} data-testid="vault-contribute-done">/);
+});
