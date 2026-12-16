@@ -101,7 +101,11 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && tab && <section className=\{styles\.highlights\}/);
+  // One card, its kinds as tabs (owner, 17 Dec 2026), and the same kinds in Browse with what each tab walks.
+  assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
+  assert.match(page, /role="tab" id=\{`web-causes-tab-\$\{kind\}`\} aria-selected=\{kind === tab\.kind\}/);
+  assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
@@ -336,7 +340,10 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
   assert.match(quick, /className=\{styles\.storyFull\} onClick=\{readStory\}/);
-  assert.match(quick, /\{step === "amount" \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
+  // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
+  // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
+  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
+  assert.equal(quick.match(/<QuickRecent /g)?.length, 1);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   assert.match(story, /const playing = movable && active && !held && !still;/);
@@ -833,4 +840,20 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   forwardFrameEscape(null, () => { closes += 1; });
   forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
   assert.equal(closes, 1);
+});
+
+// Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,
+// both only in the computer layout. The switch keeps the choice You › Appearance keeps, so the two stay in step and the
+// server renders a reload in that theme (the theme cookie), with no flash.
+test("web Home: Back to the landing and a Light/Dark switch, web layout only", () => {
+  const screen = read("../components/screens/PrototypeHomeScreen.tsx");
+  const header = screen.slice(screen.indexOf("<header className={styles.greeting}>"), screen.indexOf("</header>"));
+  assert.match(header, /\{web && <a href="\/landing" className=\{`\$\{styles\.webBack\} \$\{styles\.webOnly\}`\} aria-label=\{copy\("Back to Salapi’s home page"\)\}>/);
+  assert.ok(header.indexOf('href="/landing"') < header.indexOf("styles.mark"), "Back comes before the Salapi mark");
+  assert.ok(header.indexOf("<WebThemeToggle") < header.indexOf('href="/notifications"'), "the switch sits right before the bell");
+  assert.match(screen, /const \{ theme \} = useThemeChoice\(\);\n {2}const dark = theme === "dark";/);
+  assert.match(screen, /aria-label=\{label\} aria-pressed=\{dark\}\n {4}onClick=\{\(\) => setThemeChoice\(dark \? "light" : "dark"\)\}>/);
+  const css = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(css, /\n\.webOnly \{ display:none; \}/);
+  assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
 });

@@ -11,15 +11,16 @@
   --lift: 0 0 0 1px rgb(255 255 255 / .07), 0 2px 4px rgb(0 0 0 / .3), 0 16px 32px -12px rgb(0 0 0 / .55), 0 40px 80px -32px rgb(0 0 0 / .6);
 }
 .page h1, .page h2, .page h3, .page p { margin: 0; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 34px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
 .head h1 { margin: 0; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.02em; }
 .search { display: flex; align-items: center; gap: 8px; width: min(380px, 40%); height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
 .search input::placeholder { color: var(--sl-sub); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--sl-primary); }
 
-/* The landing's live numbers, as the page's own header (same badge, doodles and figures; Home's card texture). */
-.stats { position: relative; margin: 0 0 48px; padding: 28px 8px 20px; border-radius: 28px; color: #fff;
+/* The landing's live numbers, as the page's own header (same badge, doodles and figures; Home's card texture). Kept
+   short (owner, 17 Dec 2026) so the Highlights card fits under it on a laptop screen. */
+.stats { position: relative; margin: 0 0 28px; padding: 20px 8px 14px; border-radius: 28px; color: #fff;
   background: url("/illustrations/home-card-pattern.webp") center / cover no-repeat, radial-gradient(70% 140% at 100% 0%, rgb(125 155 255 / .42), transparent 62%),
     linear-gradient(135deg, #14246b, #2442c4 58%, #3c63f5);
   box-shadow: 0 24px 60px -30px rgb(20 36 107 / .75), inset 0 1px 0 rgb(255 255 255 / .14); }
@@ -30,14 +31,14 @@
 @keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgb(61 220 151 / .6); } 70%, 100% { box-shadow: 0 0 0 7px rgb(61 220 151 / 0); } }
 @keyframes liveGlow { 0%, 100% { box-shadow: 0 0 8px rgb(61 220 151 / .12); } 50% { box-shadow: 0 0 22px rgb(61 220 151 / .5); } }
 @keyframes liveShine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-.stats dl > div { display: grid; justify-items: center; gap: 6px; padding: 4px 18px; text-align: center; }
+.stats dl > div { display: grid; justify-items: center; gap: 4px; padding: 4px 18px; text-align: center; }
 .stats dl > div + div { border-left: 1px solid rgb(255 255 255 / .16); }
 .stats dt { order: 2; color: rgb(225 233 255 / .88); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.stats dd { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.stats dd > img { width: 58px; height: 58px; object-fit: contain; }
+.stats dd { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 26px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stats dd > img { width: 44px; height: 44px; object-fit: contain; }
 .stats .statHero { justify-items: start; padding-left: 28px; text-align: left; }
 .statHero dt { order: 0; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .1em; }
-.statHero dd { font-size: 44px; letter-spacing: -.03em; }
+.statHero dd { font-size: 36px; letter-spacing: -.03em; }
 .usdc { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 5px; border-radius: 999px; background: linear-gradient(#3f6bff, #2546d6); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); font-size: 14px; font-weight: 700; letter-spacing: 0; }
 .usdc img { width: 22px; height: 22px; }
 
@@ -55,6 +56,9 @@
 .railArt, .chapterArt, .catArt, .soloArt { display: grid; place-items: center; color: var(--sl-primary); }
 .railArt svg, .railArt img { width: 28px; height: 28px; }
 .railArt > svg { width: 22px; height: 22px; }
+.railArt > svg[data-kind="trending"] { color: var(--trend); }
+.railArt > svg[data-kind="new"] { color: var(--fresh); }
+.railArt > svg[data-kind="almost"], .railArt > svg[data-kind="closest"] { color: var(--near); }
 .knob { position: absolute; top: 0; right: 0; left: 0; height: 44px; border-radius: 12px; background: var(--sl-primary-10); transition: transform .55s var(--spring), height .55s var(--spring); }
 
 .list { display: grid; gap: 40px; min-width: 0; }
@@ -145,11 +149,10 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .solo p { max-width: 30ch; font-size: 15px; }
 
 /* All causes: Highlights, then each category */
-.highlights { display: grid; gap: 16px; margin-bottom: 24px; }
+.highlights { display: grid; gap: 12px; margin-bottom: 24px; }
 .secHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .secHead h2 { font-size: 28px; font-weight: 600; line-height: 34px; letter-spacing: -.01em; }
 .secHead small { color: var(--sl-sub); font-size: 15px; }
-.bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .hl { --k: var(--fresh); container-type: inline-size; position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 .hl:hover { transform: translateY(-3px); box-shadow: var(--lift); }
 .hl[data-kind="trending"] { --k: var(--trend); }
@@ -157,6 +160,12 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .hl[data-kind="spot"] { --k: var(--tone, var(--sl-primary)); }
 .hl[data-big] { grid-column: 1 / -1; }
 .hlHead { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 12px 14px 12px 16px; border-bottom: 1px solid color-mix(in oklab, var(--k) 16%, var(--sl-surface)); background: color-mix(in oklab, var(--k) 9%, var(--sl-surface)); }
+/* Highlights' kinds as tabs in the card's header: the one shown is its full pill, the others its outline. */
+.hlTabs { display: flex; gap: 6px; }
+.hlTabs button { padding: 0; border: 0; border-radius: 999px; background: none; font: inherit; cursor: pointer; }
+.hlTabs button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.hlTabs button[aria-selected="false"] .badge { background: var(--sl-surface); color: var(--sl-sub); box-shadow: inset 0 0 0 1px var(--sl-line); transition: color .2s, box-shadow .2s; }
+.hlTabs button[aria-selected="false"]:hover .badge { color: var(--sl-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--badge) 50%, var(--sl-line)); }
 .sub { min-width: 0; overflow: hidden; color: var(--sl-sub); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 480px) { .hlHead .sub { display: none; } }
 .spot { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -175,7 +184,8 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 @keyframes hlIn { from { opacity: 0; transform: translateX(var(--from)); } }
 .hl[data-big] .hlBody { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 .hlPhoto { height: 180px; }
-.hl[data-big] .hlPhoto { height: auto; min-height: 400px; }
+/* The photo gives way on a short screen (1366 x 768) so Read story and Donate stay above the dock. */
+.hl[data-big] .hlPhoto { height: auto; min-height: min(400px, calc(100dvh - 470px)); }
 .hlCopy { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 18px 20px 20px; }
 .hl[data-big] .hlCopy { justify-content: center; gap: 12px; padding: 26px 28px; }
 .hl[data-big] .money { margin-top: 4px; }
@@ -237,9 +247,23 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .catStats dd { font-size: 22px; }
   .stats dl > div { padding: 4px 10px; }
   .stats .statHero { padding-left: 20px; }
-  .statHero dd { font-size: 34px; }
-  .stats dd { font-size: 24px; }
-  .stats dd > img { width: 44px; height: 44px; }
+  .statHero dd { font-size: 30px; }
+  .stats dd { font-size: 22px; }
+  .stats dd > img { width: 38px; height: 38px; }
+}
+
+/* A laptop's short screen (1366 x 768): a tighter top, so the whole Highlights card sits above the dock. */
+@media (max-height: 820px) {
+  .page { padding-top: 16px; }
+  .head { margin-bottom: 16px; }
+  .head h1 { font-size: 44px; line-height: 52px; }
+  .stats { margin-bottom: 16px; padding-block: 18px 10px; }
+  .highlights { gap: 10px; }
+  .secHead h2 { font-size: 24px; line-height: 30px; }
+  .hlHead { min-height: 54px; padding-block: 8px; }
+  .hl[data-big] .hlCopy { gap: 8px; padding: 18px 24px; }
+  .hl[data-big] .hlCopy h3 { font-size: 24px; line-height: 30px; }
+  .hl[data-big] .big { font-size: 30px; line-height: 34px; }
 }
 
 /* Reduced motion: everything in place and still (number-flow and the stories keep still on their own). */

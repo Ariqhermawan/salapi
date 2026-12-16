@@ -52,7 +52,7 @@ test("Donate's tabs follow each rule's own order and unrated organizers have no 
 
 // Owner, Galeri v2.6 (16 Dec 2026): web Causes' Highlights never show one cause twice, and with nothing past half its
 // goal the third reads "Closest to goal" over every open cause.
-test("web Causes' Highlights: Trending takes first, no cause twice, Closest to goal when none is past half", () => {
+test("web Causes' Highlights: each tab holds all of its causes as Home's do, Closest to goal when none is past half", () => {
   const now = 1_800_000_000;
   const browse = (rows: [string, number, string, number][]): PrototypeCause[] => rows.map(([id, age, netTotal, recentDonorCount]) => ({
     ...PROTOTYPE_CAUSES[0], id, status: "Funding",
@@ -60,7 +60,7 @@ test("web Causes' Highlights: Trending takes first, no cause twice, Closest to g
   }));
   const picked = webCauseHighlights(browse([["one", 100, "900", 5], ["two", 200, "500", 1], ["three", 300, "800", 0]]));
   assert.deepEqual(picked.slots.map(slot => [slot.kind, slot.causes.map(cause => cause.id)]),
-    [["trending", ["one"]], ["new", ["two"]], ["almost", ["three"]]]);
+    [["trending", ["one"]], ["new", ["one", "two", "three"]], ["almost", ["one", "three", "two"]]]);
   assert.deepEqual([...picked.trending], ["one"]);
   assert.deepEqual([...picked.almost].sort(), ["one", "three", "two"]);
   const month = 30 * 86_400;
