@@ -70,14 +70,13 @@ test("the closed-route list names the list and the create/join routes, never a r
   assert.equal(closedArisanRoute("/arisan", false), false, "local preview keeps the list");
 });
 
-test("Home shows Arisan as a Coming soon tile in production, with the Social feed toast pattern", () => {
+// Owner, 17 Dec 2026: Home drops the Arisan tile (it read Coming soon since 3 Dec) and its toast, in production and in
+// local preview alike; the closed routes above still send anyone who types them to the right place.
+test("Home has no Arisan tile, Coming soon or otherwise", () => {
   const home = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   const copy = readFileSync(new URL("../lib/i18n/revamp-home.ts", import.meta.url), "utf8");
-  assert.match(home, /\{arisanClosed \? <button type="button" className=\{styles\.tile\} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick=\{showArisanComingSoon\}>/);
-  assert.match(home, /const showArisanComingSoon = \(\) => showToast\(copy\("Arisan is coming soon"\)\);/);
-  assert.match(home, /<strong>\{copy\("Arisan"\)\}<\/strong><span>\{copy\("Coming soon"\)\}<\/span>/);
-  assert.match(home, /: <Link prefetch=\{false\} href="\/vaults" className=\{styles\.tile\}>/, "local preview keeps the Arisan link");
-  assert.match(copy, /"Arisan is coming soon": \["[^"]+", "[^"]+", "[^"]+"\]/);
+  assert.doesNotMatch(home, /arisan-coming-soon|showArisanComingSoon|copy\("Arisan"\)|href="\/vaults"|arisanClosed/);
+  assert.doesNotMatch(copy, /"Arisan is coming soon"/);
 });
 
 test("existing rooms drop links to the closed list and to new rooms, and other entry points go quiet", () => {
