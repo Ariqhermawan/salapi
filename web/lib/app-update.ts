@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
+import { RELEASE_NOTES, type ReleaseNote } from "./release-notes.ts";
+import { servedNotes } from "./whats-new.ts";
 
 /** Whether a newer build of the app is out (source `state/update.ts`, review of 2026-11-16, comments 16 and 17).
  *  Every deployment answers `/version.json` with its own stamp; the page carries the stamp of the build it was
  *  loaded from. The running app asks when it opens, when it comes back to the front, every 15 minutes, and when the
- *  person taps "Check for updates". A different build means a newer one is out; "Update" reloads into it. */
+ *  person taps "Check for updates". A different build means a newer one is out; "Update" reloads into it. The newer
+ *  deployment also sends its release notes past this build's newest one, so the strip can show them before Update. */
 export type BuildStamp = { version: string; build: string };
 export type CheckResult = "ready" | "none" | "offline";
 
@@ -15,6 +18,9 @@ const AUTO_KEY = "salapi.auto-update.v1";
 
 let running: BuildStamp | null = null;
 let latest: BuildStamp | null = null;
+/** What the newer build brings, as it said with its stamp: only notes above this build's newest (never this build's own). */
+let notes: ReleaseNote[] = [];
+const RUNNING_NOTE = RELEASE_NOTES[0]?.id ?? 0;
 let hidden = false;
 /** Set while the app decides whether to reload into a newer build by itself, so the strip never flashes before it. */
 let held = false;
@@ -46,7 +52,7 @@ async function ask(): Promise<CheckResult> {
   if (!running || typeof window === "undefined") return "offline";
   let served: unknown;
   try {
-    const response = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store", credentials: "omit", redirect: "error" });
+    const response = await fetch(`/version.json?since=${RUNNING_NOTE}&t=${Date.now()}`, { cache: "no-store", credentials: "omit", redirect: "error" });
     if (!response.ok) return "offline";
     served = await response.json();
   } catch {
@@ -56,9 +62,15 @@ async function ask(): Promise<CheckResult> {
   if (result === "ready") {
     const seen = served as BuildStamp;
     // A build newer than the one already offered brings the strip back.
-    if (latest?.build !== seen.build) { latest = { version: seen.version, build: seen.build }; hidden = false; emit(); }
+    if (latest?.build !== seen.build) {
+      latest = { version: seen.version, build: seen.build };
+      notes = servedNotes((served as { notes?: unknown }).notes, RUNNING_NOTE);
+      hidden = false;
+      emit();
+    }
   } else if (result === "none" && latest) {
     latest = null;
+    notes = [];
     emit();
   }
   return result;
@@ -70,6 +82,8 @@ export const appUpdate = {
   check,
   /** What the strip shows now, as useAppUpdate reads it. */
   state: snapshot,
+  /** The release notes the update brings, newest first; empty when it brings none or they could not be read. */
+  notes: (): readonly ReleaseNote[] => notes,
   /** The version the update brings. */
   next: (): string => latest?.version ?? running?.version ?? "",
   /** The strip is put away; the row on You still offers the update. */

@@ -244,8 +244,8 @@ test("the skeleton shimmer and the toast take their Dark colours from tokens", (
   assert.equal(dark.get("--sl-skel"), "#262626");
   assert.match(read("../components/EntryToast.module.css"), /background: var\(--sl-toast\); color: var\(--sl-toast-ink\); box-shadow: var\(--sl-toast-shadow\)/);
   assert.match(read("../components/screens/AccountKit.module.css"), /\.toast \{[^}]*background: var\(--sl-toast\)/);
-  // The update strip is the text colour with the base colour on it: dark in Light, white in Dark (source .up-strip).
-  assert.match(read("../components/AppShell.module.css"), /background: var\(--sl-ink\); color: var\(--sl-base\)/);
+  // The update card is a card (owner, 17 Dec 2026, after Catatu): the surface with the text colour on it, in both themes.
+  assert.match(read("../components/AppShell.module.css"), /\.strip \{[^}]*var\(--sl-surface\);\s*color: var\(--sl-ink\);/);
 });
 
 test("each empty-state drawing has its -dark file, and Dark swaps every one", () => {
