@@ -983,6 +983,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // The account's started draft is offered while the new form is still empty, so nothing typed here is left behind.
   const offerShown = !!unfinished && step === 1 && !title.trim() && !story.trim();
   // The step's one action: in the phone's pinned bar, or in the web version's form card beside Back.
+  const backInCard = actionsInCard && (step > 1 || fromReview);
   const action = step < 5 ? fromReview
     ? <Btn style={CTA_MOTION} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
     : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
@@ -1001,7 +1002,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         scrolled (owner decision 9 Dec 2026: the source floats the title bar only, so the step bar scrolled away). */}
     <div className={styles.top} data-top-bar="" data-scrolled={scrolled}>
       <header className={styles.header}>
-        <IconButton ariaLabel={c("Back")} onClick={previous}>{Ico.back({})}</IconButton>
+        {/* One Back at a time (owner, 17 Dec 2026: "Jadikan satu tombol back saja di Create cause"): on a computer, once the
+            card has its Back (step 2 on, or back from the review), the title bar keeps only the button's room, so the
+            title does not move between steps. The phone keeps this button on every step. */}
+        {backInCard ? <span className={styles.backSlot} aria-hidden="true" /> : <IconButton ariaLabel={c("Back")} onClick={previous}>{Ico.back({})}</IconButton>}
         <h1>{c("Create cause")}</h1>
         {/* The account's started draft, offered in the title bar's own row so the form never moves or scrolls when it
             arrives (owner decision 8, 10 Dec 2026). A full load: Create reads its draft once, when it opens. Shown only
@@ -1226,7 +1230,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </div>
       {/* Back from step 2 on (step 1's back is the title bar's, which leaves Create), and Edit's way back to the review. */}
       {actionsInCard && <div className={styles.webActions}>
-        {(step > 1 || fromReview) && <Btn kind="secondary" full={false} onClick={previous}>{c("Back")}</Btn>}
+        {backInCard && <Btn kind="secondary" full={false} onClick={previous}>{c("Back")}</Btn>}
         {action}
       </div>}
       </WebColumn>

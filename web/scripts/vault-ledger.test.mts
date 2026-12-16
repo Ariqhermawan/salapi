@@ -349,7 +349,8 @@ test("the migration, the public route and the 6-hour workflow keep the agreed sh
   assert.match(ledgerSource, /readDisasterV4Activity\(server\(\), scanIds\(id, vault\), since\)/);
   assert.match(ledgerSource, /vaultMonths\(vaultKey, new Date\(\), since\)/);
   const workflow = read("../../.github/workflows/vault-ledger.yml");
-  assert.match(workflow, /cron: '40 \*\/6 \* \* \*'/);
+  assert.equal((JSON.parse(read("../vercel.json")) as { crons: { path: string; schedule: string }[] }).crons.find(cron => cron.path === "/api/cron/vault-ledger")?.schedule, "40 * * * *");
+  assert.doesNotMatch(workflow, /schedule:/, "Vercel Cron runs it hourly; the workflow is the manual fallback");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /secrets\.ARISAN_CRON_SECRET/);
   assert.match(workflow, /https:\/\/salapi\.app\/api\/cron\/vault-ledger/);
