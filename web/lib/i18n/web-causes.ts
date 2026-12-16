@@ -128,6 +128,21 @@ export const WEB_CAUSES_COPY = {
     "Sumur, saringan dan titik air untuk keluarga yang berjalan jauh untuk mendapatkannya.",
     "Giếng, bộ lọc và điểm lấy nước cho những gia đình phải đi xa để có nước.",
   ],
+  // Quick donate's story mode (WebQuickStory, Galeri v2.6).
+  "Photos": ["Mga larawan", "Foto", "Ảnh"],
+  "Full page": ["Buong page", "Lihat lengkap", "Xem đầy đủ"],
+  "Raised by": ["Nilikom ni", "Digalang oleh", "Gây quỹ bởi"],
+  "Goes to": ["Mapupunta kay", "Untuk", "Dành cho"],
+  "Recipient": ["Tatanggap", "Penerima", "Người nhận"],
+  "Story": ["Kuwento", "Cerita", "Câu chuyện"],
+  "Recent donations": ["Mga bagong donasyon", "Donasi terbaru", "Quyên góp gần đây"],
+  "{name} gave {amount}": ["Nagbigay si {name} ng {amount}", "{name} berdonasi {amount}", "{name} đã tặng {amount}"],
+  "A donor": ["Isang donor", "Seorang donatur", "Một nhà hảo tâm"],
+  "No gifts in the last few days. Yours can be the first.": [
+    "Walang donasyon nitong mga nakaraang araw. Puwedeng ikaw ang mauna.",
+    "Belum ada donasi beberapa hari ini. Jadilah yang pertama.",
+    "Chưa có quyên góp nào trong vài ngày qua. Bạn có thể là người đầu tiên.",
+  ],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebCausesPhrase = keyof typeof WEB_CAUSES_COPY;

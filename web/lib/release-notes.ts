@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 103,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Read story on a cause opens its full story in the donate popup: who raises it and who it goes to, its figures and the organizer's own words, with Donate beside it.",
+        "The donate popup also shows the cause's latest gifts, and they update live.",
+      ],
+      tl: [
+        "Sa computer, binubuksan na ng Basahin ang kuwento ang buong kuwento ng cause sa donate popup: sino ang nangangalap at para kanino, ang mga bilang, at ang sariling salita ng organizer, katabi ang Mag-donate.",
+        "Ipinapakita rin ng donate popup ang mga bagong donasyon sa cause, at live itong nag-a-update.",
+      ],
+      id: [
+        "Di komputer, Baca cerita di galang dana kini membuka cerita lengkapnya di popup donasi: siapa yang menggalang dan untuk siapa, angkanya, dan cerita dari penggalangnya, dengan Donasi di sebelahnya.",
+        "Popup donasi juga menampilkan donasi terbaru untuk galang dana itu, dan ikut berubah secara live.",
+      ],
+      vi: [
+        "Trên máy tính, Đọc câu chuyện ở một chiến dịch giờ mở toàn bộ câu chuyện ngay trong cửa sổ quyên góp: ai gây quỹ và cho ai, các con số và lời kể của người tổ chức, với nút Quyên góp bên cạnh.",
+        "Cửa sổ quyên góp cũng hiện các khoản quyên góp mới nhất cho chiến dịch, cập nhật trực tiếp.",
+      ],
+    },
+  },
+  {
     id: 101,
     date: "2026-12-16",
     items: {

@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { RiCloseLine, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
-import { homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
+import { noteLiveGift } from "@/lib/catalog-fresh";
+import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
+import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
+import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
+import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import styles from "./WebHome.module.css";
 
@@ -31,12 +35,28 @@ const FOLLOW_MS = 250;
  * A guest (no auth cookie) gets no frame: the cause stays readable and Sign in to donate opens sign-in in the page, with
  * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
  */
-export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeCause; onClose: () => void }) {
+export default function WebQuickDonate({ cause: given, story: startStory = false, onClose }: {
+  cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean; onClose: () => void;
+}) {
   const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
   // read raw from the catalog, showed its chain title "…Guiuan" and Guiuan's photo while the frame gave to West
   // Kalimantan). WebCauseLinks passes catalog rows as read; Home's rows are already localized, and twice is harmless.
-  const cause = localizeHomeCause(given, locale);
+  // A gift confirmed anywhere (the landing snapshot's push) reads the cause again past the warm copies, so its figures and
+  // Recent donations follow it (Galeri v2.6); a failed read keeps what shows.
+  const giftAt = useLiveGiftAt("quick-live");
+  const [fresh, setFresh] = useState<HomeCause | null>(null);
+  useEffect(() => {
+    if (!giftAt) return;
+    noteLiveGift(giftAt);
+    const request = new AbortController();
+    readPublicHomeCauses(request.signal).then(result => {
+      const next = result.causes.find(item => item.id === given.id);
+      if (next) setFresh(next);
+    }).catch(() => {});
+    return () => request.abort();
+  }, [giftAt, given.id]);
+  const cause = localizeHomeCause(fresh ?? given, locale);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -53,7 +73,19 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe; 15:10
   // WIB, a fade read as nothing moving): WebStory.tsx, the same as Home's hero, looping here; the arrow keys step it.
   const slides = causeStoryPhotos(cause);
-  const story = useWebStory(slides.length);
+  // Photos or the full story (owner's Galeri v2.6): the photos never turn on their own under someone reading.
+  const [mode, setMode] = useState<"photos" | "story">(startStory ? "story" : "photos");
+  const reading = mode === "story";
+  const story = useWebStory(slides.length, { active: !reading });
+  const article = useRef<HTMLElement>(null);
+  const readButton = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const turn = (next: "photos" | "story") => { toggled.current = true; setMode(next); };
+  // The story opens at its top with focus on it; back on the photos, focus returns to Read full story.
+  useEffect(() => {
+    if (mode === "story") { if (article.current) { article.current.scrollTop = 0; article.current.focus({ preventScroll: true }); } }
+    else if (toggled.current) readButton.current?.focus();
+  }, [mode]);
   const onStoryKey = (event: KeyboardEvent<HTMLElement>) => {
     if (slides.length < 2 || event.target !== event.currentTarget) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); story.step(event.key === "ArrowLeft" ? -1 : 1); }
@@ -128,19 +160,35 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
     onCancel={event => { if (stepRef.current === "review") event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && step !== "review") shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
-      <section className={`${styles.quickCause} ${story.frameClass}`} data-story={slides.length > 1 || undefined} tabIndex={slides.length > 1 ? 0 : undefined}
-        aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}
-        {...story.frame} onKeyDown={onStoryKey}>
-        <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} />
-        <span className={styles.quickShade} aria-hidden="true" />
-        <div className={styles.quickChips}><span>{homeCopy(locale, cause.category)}</span></div>
-        <div className={styles.quickCopy}>
+      <section className={`${styles.quickCause} ${reading ? "" : story.frameClass}`} data-mode={mode} data-story={slides.length > 1 || undefined}
+        tabIndex={!reading && slides.length > 1 ? 0 : undefined}
+        aria-label={!reading && slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}
+        {...(reading ? null : story.frame)} onKeyDown={reading ? undefined : onStoryKey}>
+        <div className={styles.quickStage} aria-hidden={reading || undefined}>
+          <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} />
+          <span className={styles.quickShade} aria-hidden="true" />
+        </div>
+        <div className={styles.quickChips} inert={reading}><span>{homeCopy(locale, cause.category)}</span></div>
+        <div className={styles.quickCopy} inert={reading}>
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
             <b>{webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
-          <Link href={homeCauseHref(cause.id)} className={styles.ghost} onClick={readStory}>{webCopy(locale, "Read full story")}</Link>
+          <button ref={readButton} type="button" className={styles.ghost} onClick={() => turn("story")} data-testid="web-quick-read-story">
+            <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
         </div>
+        <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
+          data-testid="web-quick-story">
+          <QuickStoryArticle cause={cause} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
+            shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
+              tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
+              aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
+              {reading ? <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} /> : null}
+              <button type="button" className={styles.storyBack} onClick={() => turn("photos")}>
+                <RiArrowLeftSLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Photos")}</button>
+              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={readStory}>{webCausesCopy(locale, "Full page")}</Link>
+            </div>} />
+        </article>
       </section>
       <section className={styles.quickFlow}>
         <div className={styles.quickHead}>
@@ -167,6 +215,7 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
+        {step === "amount" ? <QuickRecent causeId={cause.id} at={giftAt} /> : null}
         {guest ? <div className={styles.guest} data-testid="web-quick-guest">
           <h3>{webCopy(locale, "Sign in to donate")}</h3>
           <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>
