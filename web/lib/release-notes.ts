@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 104,
+    id: 105,
     date: "2026-12-16",
     items: {
       en: ["On a computer, the month card in Activity now adds up every transfer this month, not only the ones on screen, so Money in, Money out and where it went only grow as the month goes on."],
       tl: ["Sa computer, binibilang na ng month card sa Activity ang bawat transfer ngayong buwan, hindi lang ang nasa screen, kaya ang Pumasok, Lumabas at kung saan napunta ay lumalaki lang habang tumatakbo ang buwan."],
       id: ["Di komputer, kartu bulan di Aktivitas kini menjumlahkan semua transfer bulan ini, bukan hanya yang tampil di layar, jadi Uang masuk, Uang keluar, dan rinciannya hanya bertambah seiring bulan berjalan."],
       vi: ["Trên máy tính, thẻ tháng trong Hoạt động giờ cộng mọi giao dịch chuyển trong tháng, không chỉ những giao dịch đang hiển thị, nên Tiền vào, Tiền ra và nơi tiền đã đi chỉ tăng dần theo tháng."],
+    },
+  },
+  {
+    id: 104,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the donate and Contribute popups now close from Review with X, Esc or a click outside, since nothing is sent yet. They stay open only while your gift is being sent."],
+      tl: ["Sa computer, maisasara na ang donate at Mag-ambag popup mula sa Review gamit ang X, Esc o pag-click sa labas, dahil wala pang naipapadala. Bukas lang ito habang ipinapadala ang regalo mo."],
+      id: ["Di komputer, popup donasi dan Kontribusi kini bisa ditutup dari Review lewat X, Esc, atau klik di luar, karena belum ada yang terkirim. Popup hanya tetap terbuka selama donasimu sedang dikirim."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp giờ đóng được từ bước Xem lại bằng X, Esc hoặc nhấp ra ngoài, vì chưa có gì được gửi. Cửa sổ chỉ giữ mở trong lúc khoản quyên góp của bạn đang được gửi."],
     },
   },
   {
