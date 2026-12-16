@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 113,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, the donate and Contribute popups show the shape of the form while it loads, then fade it in, instead of an empty panel."],
+      tl: ["Sa computer, ipinapakita ng popup ng donasyon at ng Mag-ambag ang hugis ng form habang naglo-load, saka ito dahan-dahang lumilitaw, sa halip na walang lamang panel."],
+      id: ["Di komputer, popup donasi dan Kontribusi menampilkan bentuk formulir selama dimuat, lalu formulirnya muncul perlahan, bukan panel kosong."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp hiện hình dạng biểu mẫu trong lúc tải, rồi biểu mẫu hiện dần lên, thay vì một khung trống."],
+    },
+  },
+  {
     id: 112,
     date: "2026-12-17",
     items: {
