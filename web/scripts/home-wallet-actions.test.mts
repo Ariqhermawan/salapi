@@ -78,6 +78,9 @@ function render(locale: Locale, liveData?: LiveData) {
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
+      if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
+      if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

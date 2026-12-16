@@ -144,4 +144,10 @@ test("a lost Contribute is found only as this wallet's own contribution to this 
   const panel = readFileSync(new URL("../components/ui/SubmissionStatusPanel.tsx", import.meta.url), "utf8");
   assert.match(panel, /const reconcilable = !!findTransaction && guard\.state\.kind === "locked" && !hash && !!guard\.state\.record\.startedAt && !!guard\.state\.record\.action;/);
   assert.match(panel, /if \(await guard\.reconcile\(findTransaction\)\) await onRefresh\?\.\(\);/);
+  // Once confirmed, Done closes the line (no Refresh); on the web Vault the panel sits in the column, never over gifts.
+  assert.match(panel, /\{guard\.state\.kind === "clear" && <button type="button" onClick=\{guard\.dismiss\}>Done<\/button>\}/);
+  assert.match(panel, /\{onRefresh && guard\.state\.kind !== "clear" && <button/);
+  const panelCss = readFileSync(new URL("../components/ui/SubmissionStatusPanel.module.css", import.meta.url), "utf8");
+  assert.match(panelCss, /:global\(\[data-web-vault\]\) \.panel \{ margin: 0 0 10px;/);
+  assert.doesNotMatch(panelCss, /position: fixed/);
 });

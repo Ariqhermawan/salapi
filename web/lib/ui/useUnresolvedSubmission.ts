@@ -114,6 +114,13 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     finally { inFlight.current = false; setChecking(false); }
   }
 
+  /** Closes the status line once nothing is locked (Done on a confirmed or settled submission); a lock stays shown. */
+  function dismiss() {
+    if (readSubmissionState(context).kind !== "clear") return;
+    setNotice("");
+    setFound(null);
+  }
+
   function clearVerified(hash: string) {
     if (!options?.keepSuccessLocked || !/^[a-f0-9]{64}$/.test(hash)) return false;
     const current = readSubmissionState(context);
@@ -124,5 +131,5 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     return next.kind === "clear";
   }
 
-  return { state, locked: !isLocalPreview && state.kind !== "clear", checking, notice, found, run, check, reconcile, clearVerified };
+  return { state, locked: !isLocalPreview && state.kind !== "clear", checking, notice, found, run, check, reconcile, dismiss, clearVerified };
 }
