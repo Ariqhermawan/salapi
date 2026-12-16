@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 89,
+    id: 91,
     date: "2026-12-16",
     items: {
       en: [
@@ -31,6 +31,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Trên máy tính, Quyên góp trên trang mục đích mở Quyên góp nhanh, giống như từ Causes và Home.",
         "Tab trình duyệt và liên kết được chia sẻ của thiên tai minh họa giờ hiện tiêu đề và tóm tắt riêng của nó.",
       ],
+    },
+  },
+  {
+    id: 90,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, an organizer's page has an Updates tab with what they posted on their causes, newest first, and a page that fits the window no longer scrolls."],
+      tl: ["Sa computer, may tab na Mga update ang page ng organizer na may mga pinost nila sa mga fundraiser nila, pinakabago muna, at hindi na nag-i-scroll ang page na kasya sa window."],
+      id: ["Di komputer, halaman penggalang dana kini punya tab Kabar terbaru berisi yang mereka bagikan di galang dananya, terbaru di atas, dan halaman yang muat di layar tidak bisa di-scroll lagi."],
+      vi: ["Trên máy tính, trang người tổ chức giờ có thẻ Cập nhật với những gì họ đã đăng về các mục đích của mình, mới nhất trước, và trang vừa màn hình không còn cuộn nữa."],
     },
   },
   {

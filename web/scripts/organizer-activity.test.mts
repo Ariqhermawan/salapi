@@ -74,3 +74,16 @@ test("the profile reads the feed for its own scope only, and the read is the org
   const route = readFileSync(new URL("../app/api/public/cause-organizers/[wallet]/route.ts", import.meta.url), "utf8");
   assert.match(route, /profile && !profile\.degraded && \(scope !== "profile" \|\| profile\.activity !== null\) \? edge : headers/);
 });
+
+test("the web organizer page lists the organizer's updates in its own tab and leaves the dock room to the shell", () => {
+  const screen = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/OrganizerProfileScreen.module.css", import.meta.url), "utf8");
+  // Updates is a web-only tab beside Running, fed by the profile's own feed (no new read).
+  assert.match(screen, /const webTabs = \[tabs\[0\], \{ key: "updates", label: "Updates" \}, \.\.\.tabs\.slice\(1\)\] as const;/);
+  assert.match(screen, /profile\?\.activity\?\.filter\(item => item\.kind === "update"\)/);
+  assert.match(screen, /data-web-only=\{key === "updates" \? "" : undefined\}/);
+  // Rows open the cause page, not Quick donate.
+  assert.match(screen, /className=\{styles\.updates\} data-full-story=""/);
+  // The shell already keeps 104 px for the dock; the screen adds none, so a page that fits never scrolls.
+  assert.match(css, /\.screen\[data-web-profile\] \{[^}]*padding: 20px 0 0; \}/);
+});
