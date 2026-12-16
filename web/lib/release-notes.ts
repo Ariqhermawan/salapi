@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 95,
+    id: 96,
     date: "2026-12-16",
     items: {
       en: ["After you send, donate, tip, contribute or withdraw, your balance on the open screen now rolls to the new amount instead of disappearing. While it is being checked it looks dimmed, and the money buttons wait until the new balance is in."],
       tl: ["Pagkatapos magpadala, mag-donate, mag-tip, mag-ambag o mag-withdraw, umiikot na ang balance sa bukas na screen papunta sa bagong halaga at hindi na nawawala. Malabo ito habang chine-check, at naghihintay ang mga button ng pera sa bagong balance."],
       id: ["Sesudah kamu kirim, donasi, tip, kontribusi, atau tarik dana, saldo di layar yang terbuka kini bergulir ke angka barunya, tidak lagi menghilang. Selama dicek, angkanya tampak redup, dan tombol uang menunggu sampai saldo baru masuk."],
       vi: ["Sau khi bạn gửi, quyên góp, tip, đóng góp hoặc rút tiền, số dư trên màn hình đang mở giờ cuộn sang số mới thay vì biến mất. Trong lúc được kiểm tra, số dư trông mờ đi, và các nút tiền sẽ chờ đến khi có số dư mới."],
+    },
+  },
+  {
+    id: 95,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the causes at the top of Home now play their photos like a story: they slide on by themselves, and a swipe or tap goes through them and on to the next cause. The organizer's photo and rating show there too."],
+      tl: ["Sa computer, parang story nang ipinapakita ng mga fundraiser sa itaas ng Home ang kanilang mga larawan: kusa silang dumudulas, at sa swipe o tap ay lilipat ka sa susunod na larawan at fundraiser. Makikita rin doon ang larawan at rating ng organizer."],
+      id: ["Di komputer, galang dana di bagian atas Beranda kini memutar fotonya seperti story: foto bergeser sendiri, dan geser atau ketuk untuk lanjut ke foto berikutnya hingga galang dana selanjutnya. Foto dan rating penggalangnya juga tampil."],
+      vi: ["Trên máy tính, các mục đích ở đầu Trang chủ giờ phát ảnh như story: ảnh tự trượt sang, vuốt hoặc chạm để xem tiếp và sang mục đích kế tiếp. Ảnh và đánh giá của người tổ chức cũng hiển thị ở đó."],
     },
   },
   {
