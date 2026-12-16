@@ -14,6 +14,7 @@ import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCopy } from "@/lib/i18n/web-version";
 import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
+import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
@@ -64,6 +65,11 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   useEffect(() => { stepRef.current = step; }, [step]);
   // Set when the donation itself left the popup (Done, Back, Sign in, Add money): then the close always goes through.
   const leaving = useRef(false);
+  // Set once the frame reaches Thank you. The page behind reads its figures again then and on close (owner's QA, 16 Dec
+  // 2026: the cause page kept 92.12 USDC and 7 donors until a reload): the cause page's raised, donors and activity come
+  // from its server render, the balance from this page's money reads. Home, Causes and the Vault follow the gift over
+  // Realtime too. The close reads again for an activity row that lands a moment after the raised figure.
+  const gave = useRef(false);
 
   useEffect(() => {
     const node = dialog.current;
@@ -75,6 +81,7 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: on Review it opens again at once.
     if (stepRef.current === "review" && !leaving.current) { dialog.current?.showModal(); return; }
+    if (gave.current) { refreshMoneyReads(); router.refresh(); }
     closeRef.current();
   };
 
@@ -89,7 +96,11 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
       const path = at?.pathname ?? "";
       if (!path || path === "blank") return;
       const now = quickDonateStep(path, donatePath);
-      if (now) { setStep(now); return; }
+      if (now) {
+        setStep(now);
+        if (now === "success" && !gave.current) { gave.current = true; refreshMoneyReads(); router.refresh(); }
+        return;
+      }
       window.clearInterval(timer);
       leaving.current = true;
       shut();
