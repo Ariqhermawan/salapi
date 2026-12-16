@@ -7,7 +7,7 @@ import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { useT } from "@/components/I18nProvider";
 import { catalogCauseViews, readCausesCatalog } from "@/components/screens/CauseV1CausesScreen";
 import { WebCauseCard } from "@/components/web/WebCauseParts";
-import { noteLiveGift } from "@/lib/catalog-fresh";
+import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { causeApiNamespace } from "@/lib/cause-deployment";
 import type { CauseV2Activity } from "@/lib/cause-v2-activity";
@@ -27,7 +27,13 @@ let shared: { at: string; read: Promise<Catalog>; since: number } | null = null;
 function causesCatalog(at: string): Promise<Catalog> {
   if (shared?.at === at && Date.now() - shared.since < CATALOG_MS) return shared.read;
   if (at) noteLiveGift(at);
-  const read = readCausesCatalog(AbortSignal.timeout(20_000), { archive: false });
+  const once = () => readCausesCatalog(AbortSignal.timeout(20_000), { archive: false });
+  // A stale warm copy reads once more past the warm copies, as Causes and Home do (#492).
+  const read = once().then(first => {
+    if (!catalogStale(first.now)) return first;
+    readPastWarmCopies();
+    return once().catch(() => first);
+  });
   shared = { at, read, since: Date.now() };
   read.catch(() => { if (shared?.read === read) shared = null; });
   return read;
