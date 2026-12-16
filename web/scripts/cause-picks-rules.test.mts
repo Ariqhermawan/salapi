@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { causeBrowseStatus, donatePicks } from "../lib/donate-catalog.ts";
-import { homeCausePickList, homeCausePicks, homeCauseProgress, openHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
+import { homeCausePickList, homeCausePicks, homeCauseProgress, homeCausesClosestFirst, openHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 import { causeTrendStats, causeUnitsPercent, storedTrendDonations, trendingEligible, trendingScore } from "../lib/cause-trending.ts";
 import { causeV2FundingOpen, causeV2StatusWord } from "../lib/cause-v2-view.ts";
 import { PROTOTYPE_CAUSES, type PrototypeCause } from "../lib/prototype-causes.ts";
@@ -32,6 +32,18 @@ test("Almost there leads with the cause closest to its goal, even when it is als
   const picks = donatePicks([card(ratna), card(minh)]);
   assert.deepEqual(picks.find(pick => pick.kind === "almost")?.causes.map(item => item.id), ["v2-53", "v2-47"]);
   assert.deepEqual(homeCausePickList([ratna, minh], "almost", "All", String(now)).map(item => item.id), ["v2-53", "v2-47"]);
+});
+
+// Owner, 16 Dec 2026: the web hero's Almost there tab always shows, holding every open cause closest to its goal first.
+test("web hero Almost there: every open cause closest to its goal first; the half-goal pick rule is unchanged", () => {
+  const low = cause("low", { netTotal: "10000" });
+  const half = cause("half", { netTotal: "60000" });
+  const midLater = cause("mid-later", { netTotal: "30000", fundingDeadline: String(now + 9 * DAY) });
+  const midSooner = cause("mid-sooner", { netTotal: "30000", fundingDeadline: String(now + 2 * DAY) });
+  const rows = [low, midLater, half, midSooner];
+  assert.deepEqual(homeCausesClosestFirst(rows).map(item => item.id), ["half", "mid-sooner", "mid-later", "low"]);
+  assert.deepEqual(rows.map(item => item.id), ["low", "mid-later", "half", "mid-sooner"], "the caller's list is not reordered");
+  assert.deepEqual(homeCausePickList(rows, "almost", "All", String(now)).map(item => item.id), ["half"]);
 });
 
 test("Almost there ties go to the cause with fewer days left; New is newest first", () => {

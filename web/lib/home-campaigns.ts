@@ -428,6 +428,12 @@ function descending(a: bigint, b: bigint): number {
 type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount"
   | "recentDonors72h" | "recentNetTotal" | "recentDonorHeat" | "donorCount"> & { fundingDeadline?: string };
 
+/** Almost there's order: the closest to its goal first in on-chain units, ties to the one with fewer days left. */
+function closestToGoalFirst<T extends PickFields>(a: T, b: T): number {
+  const deadline = (cause: T) => cause.fundingDeadline === undefined ? 0n : BigInt(cause.fundingDeadline);
+  return descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal)) || -descending(deadline(a), deadline(b));
+}
+
 /**
  * Each tag's rule, every cause that qualifies, best first (callers pass only causes still taking gifts):
  * - Trending: lib/cause-trending.ts (3+ eligible donors in 7 days; each donor's weight halves every 48 h, plus the
@@ -439,7 +445,6 @@ type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "ne
 function rankHomeCauses<T extends PickFields>(causes: T[], now: string) {
   const time = BigInt(now);
   const score = new Map(causes.map(cause => [cause, trendingScore(cause)]));
-  const deadline = (cause: T) => cause.fundingDeadline === undefined ? 0n : BigInt(cause.fundingDeadline);
   return {
     trending: causes.filter(trendingEligible)
       .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0) || (b.donorCount ?? 0) - (a.donorCount ?? 0)
@@ -447,8 +452,7 @@ function rankHomeCauses<T extends PickFields>(causes: T[], now: string) {
     new: causes.filter(cause => (time - BigInt(cause.createdAt)) / DAY <= 14n)
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     almost: causes.filter(cause => BigInt(cause.netTotal) * 2n >= BigInt(cause.goal) && BigInt(cause.netTotal) < BigInt(cause.goal))
-      .sort((a, b) => descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal))
-        || -descending(deadline(a), deadline(b))),
+      .sort(closestToGoalFirst),
   };
 }
 
@@ -484,6 +488,12 @@ export function homeCausePicks(causes: HomeCause[], category: string, now: strin
  *  repeat a cause (`homeCausePicks`); the peek opens on the card's cause wherever it sits in the list. */
 export function homeCausePickLists<T extends PickFields>(causes: T[], now: string) {
   return rankHomeCauses(causes, now);
+}
+
+/** The web hero's Almost there tab (owner, 16 Dec 2026): every cause still taking gifts, in Almost there's order, so one
+ *  at half its goal or more comes first. Phone Home's pick and every "Almost there" label keep the half-goal rule. */
+export function homeCausesClosestFirst<T extends PickFields>(causes: readonly T[]): T[] {
+  return [...causes].sort(closestToGoalFirst);
 }
 
 /** The pick's progress in on-chain units, the Causes page's own figure (`causeUnitsPercent`): two decimals toward zero,
