@@ -127,11 +127,43 @@ export function DisasterPager({ labels, label, children }: { labels: readonly st
   </>;
 }
 
-/** Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. */
-export function ShowcaseHero({ showcase, copy, badges }: { showcase: DisasterShowcase; copy: Copy; badges: ReactNode }) {
-  return <div className={styles.hero}>
-    <ShowcaseVideo showcase={showcase} copy={copy} />
-    <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>
+/**
+ * Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. Given
+ * `onOpen` (the web version, owner 16 Dec 2026: the photo grid under it pushed the news, organizer and aid groups off
+ * the first screen) the banner holds all the media: small thumbs over it pick the clip or a photo, as board C's cause
+ * banner does, the arrow keys step, and a click on a photo opens the cause's gallery there.
+ */
+export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
+  showcase: DisasterShowcase; copy: Copy; badges: ReactNode; onOpen?: (index: number) => void;
+}) {
+  // 0 is the clip, n is photo n - 1.
+  const [at, setAt] = useState(0);
+  const total = showcase.photos.length;
+  const photo = onOpen && at > 0 ? showcase.photos[at - 1] : null;
+  const chips = <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>;
+  const photoLabel = (index: number) => copy("Open photo {n} of {total}").replace("{n}", String(index + 1)).replace("{total}", String(total));
+  return <div className={styles.hero} data-media={onOpen ? "" : undefined} tabIndex={onOpen ? 0 : undefined}
+    aria-roledescription={onOpen ? "carousel" : undefined} aria-label={onOpen ? copy("Photos · {n}").replace("{n}", String(total)) : undefined}
+    onKeyDown={onOpen ? event => {
+      if (event.target !== event.currentTarget || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      setAt(current => (current + (event.key === "ArrowRight" ? 1 : total)) % (total + 1));
+    } : undefined}>
+    {photo ? <button type="button" className={styles.heroPhoto} aria-label={photoLabel(at - 1)} onClick={() => onOpen?.(at - 1)}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
+      <img src={photo.src} alt={copy(photo.alt)} />
+    </button> : <ShowcaseVideo showcase={showcase} copy={copy} />}
+    {onOpen ? <div className={styles.heroBar}>{chips}<div className={styles.heroThumbs} role="group" aria-label={copy("Photos · {n}").replace("{n}", String(total))}>
+      <button type="button" aria-current={at === 0 || undefined} aria-label={copy("Video")} onClick={() => setAt(0)}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the clip's poster from this origin */}
+        <img src={showcase.video.poster} alt="" /><RiPlayFill size={14} aria-hidden="true" />
+      </button>
+      {showcase.photos.map((item, index) => <button key={item.src} type="button" aria-current={at === index + 1 || undefined}
+        aria-label={copy(item.alt)} onClick={() => setAt(index + 1)}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
+        <img src={item.src} alt="" loading="lazy" />
+      </button>)}
+    </div></div> : chips}
   </div>;
 }
 

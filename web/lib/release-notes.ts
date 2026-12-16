@@ -8,6 +8,32 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 82,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Quick donate now plays the cause's photos as a story: click the sides, drag or use the arrow keys. Read full story closes the popup before the page opens.",
+        "On a computer, Donate straight to this disaster now sits on the Vault's banner and always gives to the disaster on show.",
+        "On a computer, an illustrated disaster's page keeps its video and photos in the banner, so the news, organizer and aid groups show right away.",
+      ],
+      tl: [
+        "Sa computer, pinapatakbo na ng Mabilis na donasyon ang mga larawan ng fundraiser na parang story: i-click ang gilid, i-drag o gamitin ang arrow keys. Isinasara muna ng Basahin ang buong kuwento ang popup bago buksan ang page.",
+        "Sa computer, nasa banner na ng Vault ang Direktang mag-donate dito, at laging napupunta sa sakunang ipinapakita.",
+        "Sa computer, nasa banner na ang video at mga larawan ng page ng isang inilarawang sakuna, kaya agad makikita ang balita, organizer at mga aid group.",
+      ],
+      id: [
+        "Di komputer, Donasi cepat kini memutar foto galang dana seperti story: klik sisi kiri atau kanan, geser, atau pakai tombol panah. Baca cerita lengkap menutup popup dulu sebelum halamannya terbuka.",
+        "Di komputer, Donasi langsung ke bencana ini kini ada di banner Vault dan selalu menuju bencana yang sedang tampil.",
+        "Di komputer, halaman bencana ilustrasi kini menaruh video dan fotonya di banner, jadi berita, penggalang, dan kelompok bantuan langsung terlihat.",
+      ],
+      vi: [
+        "Trên máy tính, Quyên góp nhanh giờ phát ảnh của mục đích như story: bấm hai bên, kéo hoặc dùng phím mũi tên. Đọc toàn bộ câu chuyện đóng cửa sổ trước khi mở trang.",
+        "Trên máy tính, Góp thẳng cho thiên tai này giờ nằm trên banner của Vault và luôn góp cho thiên tai đang hiển thị.",
+        "Trên máy tính, trang thiên tai minh họa giữ video và ảnh trong banner, nên tin tức, người tổ chức và các nhóm cứu trợ hiện ra ngay.",
+      ],
+    },
+  },
+  {
     id: 81,
     date: "2026-12-16",
     items: {

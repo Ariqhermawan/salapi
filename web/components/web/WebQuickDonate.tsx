@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { RiCloseLine, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -22,6 +22,10 @@ import styles from "./WebHome.module.css";
 const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
 /** How often the popup reads where its donation frame is (same origin): Amount, Review, Thank you, or out of the flow. */
 const FOLLOW_MS = 250;
+/** A photo's turn in the cause's story, as on the cause page (CauseV2DetailScreen). */
+const STORY_MS = 5000;
+/** How far a drag goes before it counts as a swipe rather than a tap. */
+const SWIPE_PX = 40;
 
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
@@ -32,7 +36,7 @@ const FOLLOW_MS = 250;
  * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
  */
 export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeCause; onClose: () => void }) {
-  const { locale } = useT();
+  const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
   // read raw from the catalog, showed its chain title "…Guiuan" and Guiuan's photo while the frame gave to West
   // Kalimantan). WebCauseLinks passes catalog rows as read; Home's rows are already localized, and twice is harmless.
@@ -50,6 +54,47 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   const ratings = usePublicOrganizerRatings([wallet], wallet);
   const rating = wallet ? ratings.get(wallet) ?? null : null;
   const progress = homeCauseProgress(cause);
+  // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe):
+  // a new photo every 5 s, looping; a tap on the left third goes back and elsewhere on, a drag swipes, the arrow keys
+  // step, and pressing holds it. Reduced motion keeps it still. One photo shows no bars. Each photo mounts one step
+  // before it shows, and the last one too for a swipe back from the first.
+  const slides = [cause.coverSrc, ...(cause.morePhotos ?? [])].filter((src): src is string => Boolean(src));
+  const [story, setStory] = useState({ at: 0, far: 1 });
+  const [held, setHeld] = useState(false);
+  const [still] = useState(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const storyGo = (step: number) => setStory(current => {
+    const at = (current.at + step + slides.length) % slides.length;
+    return { at, far: Math.max(current.far, at + 1) };
+  });
+  const playing = slides.length > 1 && !held && !still;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => setStory(current => {
+      const at = (current.at + 1) % slides.length;
+      return { at, far: Math.max(current.far, at + 1) };
+    }), STORY_MS);
+    return () => window.clearTimeout(timer);
+  }, [playing, story.at, slides.length]);
+  const onPress = (event: PointerEvent<HTMLElement>) => {
+    if (slides.length < 2 || event.button !== 0 || (event.target as Element).closest("a, button")) return;
+    press.current = { x: event.clientX, y: event.clientY };
+    setHeld(true);
+  };
+  const onRelease = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    press.current = null;
+    setHeld(false);
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) return storyGo(dx < 0 ? 1 : -1);
+    const box = event.currentTarget.getBoundingClientRect();
+    storyGo(event.clientX - box.left < box.width / 3 ? -1 : 1);
+  };
+  const onStoryKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (slides.length < 2 || event.target !== event.currentTarget) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); storyGo(event.key === "ArrowLeft" ? -1 : 1); }
+  };
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   // On Review (and while it sends) nothing closes the popup: closing then would drop the frame in the middle of a gift.
@@ -92,6 +137,15 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
   const signIn = () => { leaving.current = true; shut(); router.push(`/signin?next=${encodeURIComponent(donatePath)}`); };
+  // Read full story closes the popup first, then opens the page (owner, 16 Dec 2026: the popup stayed on top for a
+  // moment while the cause page loaded).
+  const readStory = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || step === "review") return;
+    event.preventDefault();
+    leaving.current = true;
+    shut();
+    router.push(homeCauseHref(cause.id));
+  };
 
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
@@ -101,15 +155,24 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
     onCancel={event => { if (stepRef.current === "review") event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && step !== "review") shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
-      <section className={styles.quickCause}>
-        {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="560px" minWidth={640} className={styles.quickPhoto} /> : null}
+      <section className={styles.quickCause} data-story={slides.length > 1 || undefined} tabIndex={slides.length > 1 ? 0 : undefined}
+        aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}
+        onPointerDown={onPress} onPointerUp={onRelease} onPointerCancel={() => { press.current = null; setHeld(false); }} onKeyDown={onStoryKey}>
+        {slides.map((src, index) => index === story.at || index <= story.far || index === slides.length - 1
+          ? <MediaImg key={`${src}-${index}`} src={src} alt="" sizes="560px" minWidth={640} className={styles.quickPhoto}
+            data-on={index === story.at || undefined} draggable={false} />
+          : null)}
         <span className={styles.quickShade} aria-hidden="true" />
+        {slides.length > 1 ? <div className={styles.quickBars} data-paused={!playing || undefined} aria-hidden="true">
+          {slides.map((src, index) => <span key={`${src}-${index}`}><i className={index < story.at ? styles.quickBarDone : index === story.at ? styles.quickBarNow : undefined} /></span>)}
+        </div> : null}
         <div className={styles.quickChips}><span>{homeCopy(locale, cause.category)}</span></div>
         <div className={styles.quickCopy}>
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
-          <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: progress })}><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
-          <Link href={homeCauseHref(cause.id)} className={styles.ghost}>{webCopy(locale, "Read full story")}</Link>
+          <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
+            <b>{webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
+          <Link href={homeCauseHref(cause.id)} className={styles.ghost} onClick={readStory}>{webCopy(locale, "Read full story")}</Link>
         </div>
       </section>
       <section className={styles.quickFlow}>

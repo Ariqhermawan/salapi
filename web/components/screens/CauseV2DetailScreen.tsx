@@ -499,7 +499,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         trailing={<button type="button" className={styles.iconBtn} aria-label={t("Cause options")} aria-haspopup="dialog"
           aria-busy={reportChecking} onClick={() => { openedOptions.current = true; setOptions(true); }}><RiMoreFill size={20} aria-hidden="true" /></button>} />
 
-      {showcase ? <ShowcaseHero showcase={showcase} copy={vaultCopy} badges={categories.map(name =>
+      {/* In the web version the banner holds the photos too, so the grid under it goes (ShowcaseHero onOpen). */}
+      {showcase ? <ShowcaseHero showcase={showcase} copy={vaultCopy} onOpen={web ? setPhoto : undefined} badges={categories.map(name =>
         <span key={name} className={`${styles.badge} ${styles.cat}`} data-cat={categorySlug(name)}>{t.text(name)}</span>)} />
         : <div className={styles.hero} data-story={storyOn || undefined}
           onPointerDown={event => { swiped.current = false; swipeFrom.current = storyOn ? { x: event.clientX, y: event.clientY } : null; }}
@@ -544,7 +545,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>
       </div>}
 
-      {showcase ? <ShowcasePhotos showcase={showcase} copy={vaultCopy} onOpen={setPhoto} />
+      {showcase ? !web && <ShowcasePhotos showcase={showcase} copy={vaultCopy} onOpen={setPhoto} />
         : (thumbs.length > 0 || media.video) && <div className={styles.thumbs}>
         {thumbs.map((src, index) => <button key={`${src}-${index}`} type="button" data-on={(storyOn && index + first === storyAt) || undefined}
           aria-label={t("Open photo {n} of {total}", { n: index + first + 1, total: media.photos.length })} onClick={() => setPhoto(index + first)}>

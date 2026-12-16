@@ -133,6 +133,9 @@ function Story({ stories, copy, locale, steps, onGroup }: {
         <h2>{disaster.title}</h2>
         <p><RiMapPin2Line size={16} aria-hidden="true" />{disaster.location} · <span>{beforeAmount}<strong>{raised}</strong>{afterAmount}</span>
           {donors ? <> · {donors}</> : null}</p>
+        {/* On the photo (owner, 16 Dec 2026: under the banner it was unclear what to click). It always gives to the
+            disaster on show: the story holds while the pointer or focus is in the banner (WebVault.module.css). */}
+        <Link className={styles.donate} href={href}>{copy("Donate straight to this disaster")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>
       </div>
       {count > 1 ? <div className={styles.pills} role="group" aria-label={copy("Disasters")}>
         {stories.map((story, index) => <button key={story.disaster.id} type="button" aria-current={index === at} onClick={() => go(index)}>
@@ -159,7 +162,6 @@ function Story({ stories, copy, locale, steps, onGroup }: {
       <div className={styles.row}>
         <div className={styles.steps}>{steps}</div>
         <a className={styles.newsLink} href={showcase.news[0].url} target="_blank" rel="noopener noreferrer"><NewsLine news={showcase.news[0]} /></a>
-        <Link className={styles.donate} href={href}>{copy("Donate straight to this disaster")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>
       </div>
     </div>
   </>;

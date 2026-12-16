@@ -307,3 +307,36 @@ test("web Causes: For you is the first chapter for a signed-in donor, with each 
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"),
     /<strong>\{cause\.title\}<\/strong>\s*\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
 });
+
+// Owner, 16 Dec 2026 (13:50 to 13:52 WIB, web version): the popup's photo story really plays, Read full story closes the
+// popup before the page opens, the Vault's Donate sits on the disaster on show, and a showcase cause's banner holds its
+// photos in the web version so the news, organizer and aid groups are on the first screen.
+test("Quick donate's photos play as a story, and Read full story closes the popup before opening the page", () => {
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /const slides = \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
+  assert.match(quick, /const playing = slides\.length > 1 && !held && !still;/);
+  assert.match(quick, /window\.setTimeout\(\(\) => setStory\(/);
+  assert.match(quick, /onPointerDown=\{onPress\} onPointerUp=\{onRelease\}/);
+  assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
+  assert.match(quick, /\{slides\.length > 1 \? <div className=\{styles\.quickBars\}/);
+  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
+  assert.match(quick, /className=\{styles\.ghost\} onClick=\{readStory\}/);
+  assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
+});
+
+test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
+  const web = read("../components/web/WebVault.tsx");
+  const foot = web.slice(web.indexOf("<div className={styles.foot}>"), web.indexOf("{count > 1 ? <div className={styles.pills}"));
+  assert.match(foot, /<Link className=\{styles\.donate\} href=\{href\}>/);
+  assert.equal(web.split("styles.donate").length, 2);
+  assert.match(read("../components/web/WebVault.module.css"), /\.banner\[data-paused\] \.bars i, \.banner:hover \.bars i, \.banner:focus-within \.bars i/);
+});
+
+test("a showcase cause's banner holds its photos in the web version, and the phone keeps the photo grid", () => {
+  const screen = read("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(screen, /<ShowcaseHero showcase=\{showcase\} copy=\{vaultCopy\} onOpen=\{web \? setPhoto : undefined\}/);
+  assert.match(screen, /\{showcase \? !web && <ShowcasePhotos /);
+  const hero = read("../components/vault/DisasterShowcase.tsx");
+  assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{\(\) => onOpen\?\.\(at - 1\)\}>/);
+  assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
+});
