@@ -573,7 +573,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const offerAddMoney = shownError === "insufficient" && (!usdc || usdcGap?.reason === "balance");
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
-      <div className={parts.flow}>
+      <div className={parts.flow} data-testid="vault-contribute-amount">
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <ScreenHeaderBar title={copy("Contribute")} backLabel={copy("Back")} disabled={pending}
           onBack={() => { if (pending) return; if (initialPhase === "amount") goBack(); else setPhase("view"); }} />

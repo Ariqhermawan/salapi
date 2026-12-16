@@ -591,7 +591,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   </header>;
 
   // A donate link outlives the cause's state: an ended or paused cause says so here, with the way back.
-  if (step !== "success" && !fundingOpen) return <div className={styles.screen}>
+  if (step !== "success" && !fundingOpen) return <div className={styles.screen} data-testid="cause-v2-donate-closed">
     {header(t("Donate"))}
     <section className={source.middle} style={{ padding: "40px 4px" }}>
       <h2>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("Donations are paused") : t("This cause has ended")}</h2>

@@ -10,6 +10,8 @@ import { VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending } from "@/lib/web-view";
+import WebFrameSkeleton from "./WebFrameSkeleton";
+import { useFrameReady } from "./useFrameReady";
 import styles from "./WebContribute.module.css";
 
 const CONTRIBUTE_PATH = "/vault/contribute";
@@ -50,7 +52,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const [loaded, setLoaded] = useState(false);
+  // Contribute's shape until the frame shows the form itself, then a crossfade (owner, 17 Dec 2026).
+  const ready = useFrameReady(frame);
   // Locked only while a contribution is on its way (lib/web-view.ts frameSending); Review itself closes.
   const [sending, setSending] = useState(false);
   const locked = () => frameSending(frame.current);
@@ -108,9 +111,9 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
     <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>
-    <div className={styles.frameBox} data-loaded={loaded || undefined}>
-      {!loaded && <p className={styles.loading} role="status">{webCopy(locale, "Loading contribution…")}</p>}
-      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => { setLoaded(true); forwardFrameEscape(frame.current, shutIfIdle); }} />
+    <div className={styles.frameBox} data-ready={ready || undefined}>
+      <WebFrameSkeleton kind="contribute" label={webCopy(locale, "Loading contribution…")} ready={ready} />
+      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
     </div>
   </dialog>;
 }
