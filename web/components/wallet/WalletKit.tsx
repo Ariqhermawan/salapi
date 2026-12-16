@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import { useWebView } from "@/components/WebView";
 import styles from "./WalletKit.module.css";
 
 export { styles as walletStyles };
@@ -21,6 +22,12 @@ export function usePhoneLayer() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
   return layer;
+}
+
+/** The web version (owner, 16 Dec 2026): a wallet screen marked with these reads in two columns on a computer
+ *  (WalletKit.module.css). A phone, and a computer without the web version, get nothing and keep the app as it is. */
+export function useWebMoney(): Record<string, string> | undefined {
+  return useWebView() ? { "data-web-wide": "", "data-web-money": "" } : undefined;
 }
 
 /** ScreenHeader: the glass back button and the screen's 24/32 title. It floats while the page scrolls under it. */
@@ -238,10 +245,11 @@ export type CurrencyOption<T extends string> = { id: T; name: string; descriptio
 /** CurrencyChoice: before a choice, three rows that say what each one offers; after it, the same three as a
  *  segmented control over what the choice shows, so the currency can be changed where it is read. */
 export function CurrencyChoice<T extends string>({ value, options, onChange, title, groupLabel }: { value: T | null; options: CurrencyOption<T>[]; onChange: (next: T) => void; title: string; groupLabel: string }) {
-  if (value === null) return <>
+  const web = useWebView();
+  const list = <>
     <h2 className={styles.chooseTitle}>{title}</h2>
     <div className={styles.options} role="radiogroup" aria-label={groupLabel}>
-      {options.map(option => <button key={option.id} type="button" role="radio" aria-checked={false} className={styles.option} onClick={() => onChange(option.id)}>
+      {options.map(option => <button key={option.id} type="button" role="radio" aria-checked={value === option.id} className={styles.option} onClick={() => onChange(option.id)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={option.icon ?? `/prototype-money/${option.id.toLowerCase()}.svg`} alt="" width={32} height={32} />
         <span className={styles.optionText}>
@@ -252,9 +260,15 @@ export function CurrencyChoice<T extends string>({ value, options, onChange, tit
       </button>)}
     </div>
   </>;
-  return <div className={`${styles.segmented} ${styles.curSeg}`} role="tablist" aria-label={groupLabel}>
-    {options.map(option => <button key={option.id} type="button" role="tab" aria-selected={value === option.id} onClick={() => onChange(option.id)}>{option.id}</button>)}
-  </div>;
+  if (value === null) return list;
+  // The web version keeps the rows, with the drawing under them, beside what the choice shows (its segmented control
+  // is hidden there, WalletKit.module.css); the phone keeps the segmented control alone.
+  return <>
+    {web ? <div className={styles.webChoice} data-web-only="">{list}<Doodle /></div> : null}
+    <div className={`${styles.segmented} ${styles.curSeg}`} role="tablist" aria-label={groupLabel}>
+      {options.map(option => <button key={option.id} type="button" role="tab" aria-selected={value === option.id} onClick={() => onChange(option.id)}>{option.id}</button>)}
+    </div>
+  </>;
 }
 
 /** PoweredBy: "Powered by" and Stellar's logo, which follows the text colour. */

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 70,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Send, Add money, Withdraw and Receive now use the whole window: your choices on one side, the form on the other. Send shows the share card your transfer will have as you type."],
+      tl: ["Sa web na bersyon, ginagamit na ng Magpadala, Mag-top up, Mag-withdraw at Tumanggap ang buong window: ang mga pagpipilian sa isang panig, ang form sa kabila. Ipinapakita ng Magpadala ang share card ng iyong transfer habang nagta-type ka."],
+      id: ["Di versi web, Kirim, Isi saldo, Tarik dana, dan Terima kini memakai seluruh jendela: pilihanmu di satu sisi, formulirnya di sisi lain. Kirim menampilkan kartu bagikan transfermu sambil kamu mengetik."],
+      vi: ["Trong phiên bản web, Gửi, Nạp tiền, Rút tiền và Nhận giờ dùng cả cửa sổ: lựa chọn của bạn ở một bên, biểu mẫu ở bên kia. Gửi hiện thẻ chia sẻ của giao dịch khi bạn nhập."],
+    },
+  },
+  {
     id: 69,
     date: "2026-12-16",
     items: {

@@ -149,6 +149,8 @@ function setup(options: { locale?: Locale; configured?: boolean; localPreview?: 
         CtaBar: (props: { children: React.ReactNode }) => React.createElement("div", { "data-cta": "" }, props.children),
         Doodle: () => null,
         SwapIcon: () => null,
+        // The web version (two columns on a computer) is off here: Receive draws its phone layout.
+        useWebMoney: () => undefined,
         StepsList: (props: { items: string[] }) => React.createElement("ol", {}, props.items.map(item => React.createElement("li", { key: item }, item))),
         WalletButton: (props: { children: React.ReactNode; disabled?: boolean; busy?: boolean; onClick?: () => void }) => React.createElement("button", { disabled: props.disabled || props.busy, onClick: props.onClick }, props.children),
         WalletSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("dialog", { open: true }, React.createElement("h2", {}, props.title), props.children) : null,

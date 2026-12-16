@@ -1,0 +1,23 @@
+/* The web Send's share card panel and steps (WebSendPreview.tsx). The panel is the left side of the window in the Home
+   balance card's blue and wave texture (the same in both themes, so its text is white); the card itself is the transfer
+   poster's white card. SendRevamp.module.css places the panel and the form beside it. */
+.panel { position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--send-side)); overflow: hidden; color: #fff;
+  background: url('/illustrations/home-card-pattern.webp') center / cover no-repeat, radial-gradient(90% 70% at 0% 0%, var(--sl-white-16), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
+.stage { position: sticky; top: 0; display: grid; justify-items: center; align-content: center; gap: 14px; height: 100dvh; padding: 32px; }
+.eyebrow { margin: 0; opacity: 0.88; font: 600 13px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; text-align: center; }
+.brand { width: 28px; height: 28px; border-radius: 7px; box-shadow: 0 0 0 2px #fff; }
+.card { display: grid; justify-items: center; gap: 8px; width: min(400px, 100%); padding: 24px 28px 28px; border-radius: 24px; background: #fff; color: #0e121b; box-shadow: 0 24px 60px -24px rgb(14 18 27 / 0.55); text-align: center; animation: lift 300ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.doodle { width: 180px; height: auto; aspect-ratio: 1; }
+.initials { display: grid; width: 56px; height: 56px; place-items: center; border-radius: 999px; background: #fdeee4; box-shadow: 0 0 0 4px #fff, 0 4px 12px -4px rgb(14 18 27 / 0.3); color: #b4541e; font: 600 20px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.headline { margin: 4px 0 0; font: 600 24px/30px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.date { margin: 0; color: #525866; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.network { padding: 2px 12px; border-radius: 999px; background: #ebf1ff; color: #335cff; font: 600 12px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+
+.steps { display: flex; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.steps li { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; color: var(--sl-sub); font: 500 15px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.steps li > span { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 999px; background: var(--sl-sub); color: var(--sl-base); font: 600 12px/16px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.steps li[aria-current='step'] { background: var(--sl-tint); color: var(--sl-primary-ink); }
+.steps li[aria-current='step'] > span { background: var(--sl-primary); color: #fff; }
+
+@keyframes lift { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
