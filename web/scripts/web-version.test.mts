@@ -919,3 +919,17 @@ test("web Home: Back to the landing and a Light/Dark switch, web layout only", (
   assert.match(css, /\n\.webOnly \{ display:none; \}/);
   assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
 });
+
+// Owner's Donate, 17 Dec 2026: on Production "Loading Testnet causes…" stood alone for 1.1 to 1.4 s, then the numbers
+// panel, the rail and the cards came and pushed the columns 135 px down. While the catalog loads the page keeps its shape.
+test("web Donate keeps its shape while the causes load: numbers, rail and Highlights shimmer in place", () => {
+  const causes = read("../components/web/WebCauses.tsx");
+  const causesCss = read("../components/web/WebCauses.module.css");
+  assert.match(causes, /const waiting = loading && !causes\.length && !error;/);
+  assert.match(causes, /waiting \? <div className=\{styles\.waiting\} role="status" data-testid="web-causes-loading">\s*<span className="sr-only">\{causesCopy\(locale, "Loading Testnet causes…"\)\}<\/span>/);
+  assert.match(causes, /\{waiting \? <section className=\{styles\.stats\} aria-hidden="true">/);
+  assert.match(causes, /\{waiting \? <div className=\{styles\.rail\} aria-hidden="true">.*Array\.from\(\{ length: 11 \}/s);
+  // The panel's own blue under the shimmer, and the global .sl-skel shimmer (reduced motion stops it there).
+  assert.match(causesCss, /\.statSkel \{ --sl-skel: rgb\(255 255 255 \/ \.12\); --sl-skel-shine: rgb\(255 255 255 \/ \.26\);/);
+  assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 4);
+});

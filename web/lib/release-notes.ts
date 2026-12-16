@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 120,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Donate keeps its shape while the causes load: the numbers, the list and the Highlights card shimmer in place, so nothing jumps when they arrive."],
+      tl: ["Sa computer, nananatili ang hugis ng Donate habang naglo-load ang mga layunin: kumikislap sa kanilang puwesto ang mga numero, ang listahan at ang card ng Highlights, kaya walang tumatalon pagdating nila."],
+      id: ["Di komputer, Donasi tetap berbentuk utuh selama galang dana dimuat: angka, daftar, dan kartu Highlights berkilau di tempatnya, jadi tidak ada yang melompat saat semuanya tampil."],
+      vi: ["Trên máy tính, Quyên góp giữ nguyên bố cục trong lúc tải các chiến dịch: các con số, danh sách và thẻ Highlights lấp lánh đúng chỗ, nên không có gì bị nhảy khi chúng hiện ra."],
+    },
+  },
+  {
     id: 119,
     date: "2026-12-17",
     items: {
