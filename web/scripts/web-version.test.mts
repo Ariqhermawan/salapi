@@ -209,7 +209,7 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   assert.match(home, /disasterShowcase\(\{ routeId: `\$\{causeKey\}-\$\{disaster\.id\}` \}, disaster\.title\)/);
   assert.match(home, /news === null \? ` \$\{styles\.vaultFill\}` : ""/);
   assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\) \{ padding-bottom:104px; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
   const activity = read("../components/screens/ActivityRevamp.module.css");
   assert.match(activity, /\.activityCards \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(340px, 1fr\)\);/);
   assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
@@ -240,4 +240,24 @@ test("web Causes: board sizes, the chapter in view marked, dollar figures in the
   assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
   assert.match(screen, /<Raised cause=\{cause\} dollars \/>/);
   assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
+});
+
+// Owner, 16 Dec 2026 (login tests of #460 and #462): Tip reads in two columns as Send does; Send's Details card shows a
+// recent person's photo; a short window keeps Done's receipt under the steps; currency rows keep one size before and
+// after a pick; and only a screen with the dock gets room for it (Send, Tip and the wallet screens have none).
+test("web money: Tip beside its share card, Send's Details photo, Done under the steps, still currency rows, dock room", () => {
+  const tip = read("../components/screens/TipScreen.tsx");
+  assert.match(tip, /<WebSendPreview amount=\{shown\} name=\{`@\$\{handle\}`\} photoUrl=\{organizerPhoto\} \/>/);
+  assert.match(tip, /const webForm = web && !phase && !unresolved && !self && !tipsUnavailable && !walletEmpty;/);
+  assert.match(tip, /\{webForm \? webPanel\(1, previewAmount\(amount\)\) : null\}/);
+  assert.match(tip, /\{webPanel\(2, reviewedAmount\)\}/);
+  assert.match(read("../components/screens/TipScreen.module.css"),
+    /:global\(html\[data-view="web"\]\) \.webTip\[data-web-send\] \{ --send-side: clamp\(480px, 42%, 640px\); position: relative;/);
+  assert.match(read("../components/screens/SendScreen.tsx"), /photoUrl=\{shownIdentity\?\.photoUrl \?\? \(validUsername \? photos\[clean\] : undefined\) \?\? null\}/);
+  assert.match(read("../components/screens/SendRevamp.module.css"),
+    /\.screen\[data-web-send="done"\] :global\(\[data-wallet-receipt="success"\]\) \{ justify-content: safe center; padding-top: 24px; \}/);
+  const kit = read("../components/wallet/WalletKit.module.css");
+  assert.match(kit, /\.webChoice \.options, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options \{ margin-top: 16px; \}/);
+  assert.match(kit, /\.webChoice \.option, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options > \.option \{ min-height: 72px; padding: 12px 16px; \}/);
+  assert.match(read("../app/globals.css"), /:has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
 });
