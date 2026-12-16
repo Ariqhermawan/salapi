@@ -146,7 +146,7 @@ test("opted-in run SUCCESS returns success but retains only its hash and retry m
   const returned = await ui.render().run(async () => { actions++; return { ok: true, hash, amount: "50", ownerId: "private", comment: "private" }; });
   assert.equal(returned?.ok, true); assert.equal(storedHash(env), hash); assert.equal(ui.render().locked, true);
   const raw = JSON.parse(env.data.get(storageKey(context))!) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(raw).sort(), ["hash", "id", "version"]);
+  assert.deepEqual(Object.keys(raw).sort(), ["hash", "id", "startedAt", "version"]);
   assert.equal(await ui.render().run(async () => { actions++; return { ok: true, hash: otherHash }; }), null);
   assert.equal(actions, 1, "A second click cannot submit while receipt recovery remains unfinished");
 });

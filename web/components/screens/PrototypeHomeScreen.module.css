@@ -6,6 +6,11 @@
 .round + .round { margin-left:-8px; }
 .round { display:grid; flex:none; width:40px; height:40px; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--sl-ink); }
 @media (hover:hover) and (pointer:fine) { .round:hover { background:var(--sl-surface-alt); } .ticker:hover .tickerTrack { animation-play-state:paused; } }
+/* The web version's way back to the landing and its Light/Dark switch: drawn only in the computer layout below. The way
+   back is the web pages' round Back (WebVault .back). */
+.webOnly { display:none; }
+.webBack { width:40px; height:40px; flex:none; place-items:center; padding:0; border:0; border-radius:50%; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+.webBack:focus-visible, .round.webOnly:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
 .hasNotification { position:relative; }
 .notificationDot { position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid #fff; border-radius:50%; background:#ef4444; }
 .balance { flex:none; min-height:128px; padding:16px 20px; overflow:hidden; border-radius:24px; color:#fff; background:url('/illustrations/home-card-pattern.webp') center top / 100% auto no-repeat, radial-gradient(110% 80% at 0% 0%,#ffffff29,transparent 62%),linear-gradient(180deg,#2547d0,#4d82ff); }
@@ -284,6 +289,7 @@
     grid-template-rows:auto auto auto auto 1fr auto auto; column-gap:24px; row-gap:12px; align-content:start;
   }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { grid-area:head; margin:0 0 4px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }

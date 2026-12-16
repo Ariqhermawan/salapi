@@ -69,6 +69,12 @@ test("Create's web version is one window: the form card with its buttons in it, 
   // On a computer the step's buttons sit at the foot of its card; the phone keeps its pinned bar, the same button in it.
   assert.match(screen, /const actionsInCard = useWebLayoutShown\(\);/);
   assert.match(screen, /\{actionsInCard && <div className=\{styles\.webActions\}>/);
+  // One Back at a time (owner, 17 Dec 2026): once the card has its Back, the title bar keeps only the button's room.
+  // Both go to the same place (previous), and the phone keeps its title-bar Back on every step.
+  assert.match(screen, /const backInCard = actionsInCard && \(step > 1 \|\| fromReview\);/);
+  assert.match(screen, /\{backInCard \? <span className=\{styles\.backSlot\} aria-hidden="true" \/> : <IconButton ariaLabel=\{c\("Back"\)\} onClick=\{previous\}>/);
+  assert.match(screen, /\{backInCard && <Btn kind="secondary" full=\{false\} onClick=\{previous\}>\{c\("Back"\)\}<\/Btn>\}/);
+  assert.match(css, /\.screen\[data-web-create\] \.backSlot \{ flex:none; width:40px; height:40px; \}/);
   assert.match(screen, /\{frame && !actionsInCard && createPortal\(<div className=\{styles\.cta\}>\{action\}<\/div>, frame\)\}/);
   assert.match(screen, /<WebColumn className=\{styles\.webCard\}>/);
   // The page is the window; a long step scrolls inside its card.

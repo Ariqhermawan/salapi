@@ -66,13 +66,16 @@ function useOnScreen() {
   return [setNode, seen] as const;
 }
 
-const BADGES = { trending: [RiFireFill, "Trending"], new: [RiSparkling2Fill, "New"], almost: [RiFlag2Fill, "Almost there"], closest: [RiFlag2Fill, "Closest to goal"] } as const;
+/** A highlight's icon (the pills', Home's hero tabs' and Browse's) and its name. */
+export const HIGHLIGHT_ICON = { trending: RiFireFill, new: RiSparkling2Fill, almost: RiFlag2Fill, closest: RiFlag2Fill } as const;
+const HIGHLIGHT_NAME = { trending: "Trending", new: "New", almost: "Almost there" } as const;
+export const highlightName = (locale: Locale, kind: WebHighlightKind) =>
+  kind === "closest" ? webCausesCopy(locale, "Closest to goal") : causesCopy(locale, HIGHLIGHT_NAME[kind]);
 
 export function Badge({ kind }: { kind: WebHighlightKind }) {
   const { locale } = useT();
-  const [Icon, label] = BADGES[kind];
-  return <span className={styles.badge} data-kind={kind}><Icon size={15} aria-hidden="true" />
-    {kind === "closest" ? webCausesCopy(locale, "Closest to goal") : causesCopy(locale, label)}</span>;
+  const Icon = HIGHLIGHT_ICON[kind];
+  return <span className={styles.badge} data-kind={kind}><Icon size={15} aria-hidden="true" />{highlightName(locale, kind)}</span>;
 }
 
 /** The organizer, the same on every card (owner, Galeri v2.4): photo, @handle, then "Organizer · ★ 4.8 (12)". Links to
@@ -163,13 +166,14 @@ function MoneyBox({ cause, foot }: { cause: PrototypeCause; foot: string }) {
   </div>;
 }
 
-/** Read story goes to the cause page; Donate (View cause once it stops taking gifts) opens Quick donate. */
+/** Read story opens Quick donate on the full story, Donate on its photos (Galeri v2.6); View cause, once it stops taking
+ *  gifts, goes to the cause page (WebCauseLinks opens only causes still taking gifts). */
 function Foot({ cause }: { cause: PrototypeCause }) {
   const { locale } = useT();
   const href = causeHref(cause.id, true);
   const open = cause.status === "Funding";
   return <div className={styles.foot}>
-    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-full-story prefetch={false}>
+    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-quick-story prefetch={false}>
       <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
     <Link href={href} className={open ? styles.btn : `${styles.btn} ${styles.btnSoft}`} prefetch={false}>
       {causesCopy(locale, open ? "Donate" : "View cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
@@ -219,12 +223,21 @@ function WhyLine({ kind, cause, mark }: { kind: HighlightKind; cause: PrototypeC
  * the arrows, a swipe or the end of its story swap for the next. Trending, New and Almost there on All causes; a
  * category's Spotlight walks its causes still taking gifts.
  */
-export function WebHighlight({ kind, causes, head, big = false, markOf }: {
+export function WebHighlight({ kind, causes, head, big = false, markOf, tab }: {
   kind: HighlightKind; causes: PrototypeCause[]; head: ReactNode; big?: boolean; markOf: (cause: PrototypeCause) => CauseMark | undefined;
+  /** The tab (its id) this card is the panel of, when Highlights' tabs switch its kind. */
+  tab?: string;
 }) {
   const { locale } = useT();
   const [id, setId] = useState(causes[0]?.id);
   const [move, setMove] = useState<{ dir: 1 | -1; edge: boolean } | null>(null);
+  // Another tab starts at its first cause, as Home's hero tabs do.
+  const [shownKind, setShownKind] = useState(kind);
+  if (shownKind !== kind) {
+    setShownKind(kind);
+    setId(causes[0]?.id);
+    setMove(null);
+  }
   const count = causes.length;
   // The cause in view stays in view when a re-read reorders the list; one that left it gives way to the first.
   const at = Math.max(0, causes.findIndex(cause => cause.id === id));
@@ -234,7 +247,8 @@ export function WebHighlight({ kind, causes, head, big = false, markOf }: {
     setMove({ dir: by, edge });
     setId(causes[(at + by + count) % count].id);
   };
-  return <article className={styles.hl} data-kind={kind} data-big={big || undefined} data-reveal>
+  return <article className={styles.hl} data-kind={kind} data-big={big || undefined} data-reveal
+    role={tab ? "tabpanel" : undefined} aria-labelledby={tab}>
     <header className={styles.hlHead}>{head}
       <div className={styles.nav}>
         <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={count < 2} onClick={() => go(-1)}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>

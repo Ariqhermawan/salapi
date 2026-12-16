@@ -101,7 +101,11 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && tab && <section className=\{styles\.highlights\}/);
+  // One card, its kinds as tabs (owner, 17 Dec 2026), and the same kinds in Browse with what each tab walks.
+  assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
+  assert.match(page, /role="tab" id=\{`web-causes-tab-\$\{kind\}`\} aria-selected=\{kind === tab\.kind\}/);
+  assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
@@ -241,7 +245,6 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
 // You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
 test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
   const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.vaultPig \{ position:absolute; right:8px; bottom:4px; height:min\(calc\(100% - 8px\), 176px\); width:auto; \}/);
   assert.match(css, /\.news \{ grid-area:news;/);
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
     /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
@@ -273,7 +276,8 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
   const parts = read("../components/web/WebCauseParts.tsx");
   assert.match(parts, /useWebStory\(photos\.length, \{ active: seen && !popup, onEdge: edge, entry: edge \? \{ visit: 0, last: startLast \} : null \}\)/);
   assert.match(parts, /<Link href=\{causeHref\(cause\.id, true\)\} className=\{styles\.reelOpen\} tabIndex=\{-1\} aria-hidden="true"/);
-  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-full-story prefetch=\{false\}>/);
+  // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
+  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
   assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
@@ -326,19 +330,28 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
 // Owner, 16 Dec 2026 (13:50 to 13:52 WIB, web version): the popup's photo story really plays, Read full story closes the
 // popup before the page opens, the Vault's Donate sits on the disaster on show, and a showcase cause's banner holds its
 // photos in the web version so the news, organizer and aid groups are on the first screen.
-test("Quick donate's photos play as a story, and Read full story closes the popup before opening the page", () => {
+// Galeri v2.6 (owner, 16 Dec 2026): Read full story turns the popup's left side to the full story, its photos held
+// still; Full page closes the popup before opening the page.
+test("Quick donate's photos play as a story, Read full story turns to the full story, Full page closes before opening the page", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   const story = read("../components/web/WebStory.tsx");
-  assert.match(quick, /const slides = causeStoryPhotos\(cause\);\n {2}const story = useWebStory\(slides\.length\);/);
+  assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading \}\);/);
+  assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
+  assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
+  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{readStory\}/);
+  // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
+  // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
+  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
+  assert.equal(quick.match(/<QuickRecent /g)?.length, 1);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   assert.match(story, /const playing = movable && active && !held && !still;/);
   assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
   assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
-  assert.match(quick, /\{\.\.\.story\.frame\} onKeyDown=\{onStoryKey\}>/);
+  assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
   assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
-  assert.match(quick, /className=\{styles\.ghost\} onClick=\{readStory\}/);
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
@@ -401,7 +414,15 @@ test("the web Vault's Latest gifts are plain rows with the cause's cover easing 
   const css = read("../components/screens/VaultScreen.module.css");
   assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeWash \{ display: none; \}/);
   assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] strong \{ color: var\(--sl-ink\); \}/);
-  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeCover \{ inset: 0 56px 0 auto; width: 96px; -webkit-mask-image: linear-gradient\(90deg, transparent, #000 60%, #000 84%, transparent\);/);
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeCover \{ inset: 0 56px 0 auto; width: 64px; -webkit-mask-image: linear-gradient\(90deg, transparent, #000 60%, #000 84%, transparent\);/);
+  // One line with an ellipsis (no two-line clamp), the cover narrow enough to start after the words.
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] small \{ color: var\(--sl-sub\); \}/);
+  assert.doesNotMatch(css, /\[data-cover\] small \{[^}]*line-clamp/);
+  // Rows that open somewhere show it on hover and keyboard focus, like the web Activity table, clipped to the card.
+  const rows = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
+  assert.match(rows, /:global\(\[data-web-vault\]\) \.vaultContributions \{ overflow: hidden; \}/);
+  assert.match(rows, /@media \(hover: hover\) and \(pointer: fine\) \{ :global\(\[data-web-vault\]\) a\.vaultActivityRow:hover \{ background: var\(--sl-surface-alt\); \} \}/);
+  assert.match(rows, /:global\(\[data-web-vault\]\) a\.vaultActivityRow:focus-visible \{ outline: 2px solid var\(--sl-focus\); outline-offset: -2px; \}/);
   // The phone's rule is untouched: the cover under its shade, the words white.
   assert.match(css, /\n\.onTheWay\[data-cover\] strong, \.onTheWay\[data-cover\] > b \{ color: #fff; \}/);
   assert.match(css, /\n\.feeWash \{ z-index: -1; background: linear-gradient\(90deg, rgb\(10 12 16 \/ \.84\)/);
@@ -818,4 +839,45 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   forwardFrameEscape(null, () => { closes += 1; });
   forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
   assert.equal(closes, 1);
+});
+
+// Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3, with two changes): the Vault a short strip with its piggy and amount
+// centred as one group; the disaster a photo card whose source shows as the publisher's logo and name with the date; a
+// disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
+test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /return shown\.find\(item => !item\.showcase\.past\) \?\? shown\[0\] \?\? null;/);
+  assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
+  assert.match(home, /\{vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)\}/);
+  assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
+  // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
+  assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);
+  // No link inside a link: an article under one stretched link to the cause, the chip raised over it.
+  assert.match(home, /<article className=\{styles\.news\} data-web-only data-testid="web-home-news">/);
+  assert.match(home, /<Link className=\{styles\.newsGo\} href=\{news\.href\} aria-label=/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /<a className=\{styles\.newsLine\} href=\{news\.url\} target="_blank" rel="noopener noreferrer">/);
+  assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);
+  assert.match(css, /\.vaultGo \{ position:absolute; top:50%; right:14px;/);
+  assert.match(css, /\.vaultFill \.vaultGroup \{ flex-direction:column;/);
+  assert.match(css, /\.news \{ grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px;/);
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\) \{\n {2}\.news > img \{ animation:news-drift 16s/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /if \(news\.logo\) return <img className=\{styles\.markLogo\} src=\{news\.logo\}/);
+});
+
+// Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,
+// both only in the computer layout. The switch keeps the choice You › Appearance keeps, so the two stay in step and the
+// server renders a reload in that theme (the theme cookie), with no flash.
+test("web Home: Back to the landing and a Light/Dark switch, web layout only", () => {
+  const screen = read("../components/screens/PrototypeHomeScreen.tsx");
+  const header = screen.slice(screen.indexOf("<header className={styles.greeting}>"), screen.indexOf("</header>"));
+  assert.match(header, /\{web && <a href="\/landing" className=\{`\$\{styles\.webBack\} \$\{styles\.webOnly\}`\} aria-label=\{copy\("Back to Salapi’s home page"\)\}>/);
+  assert.ok(header.indexOf('href="/landing"') < header.indexOf("styles.mark"), "Back comes before the Salapi mark");
+  assert.ok(header.indexOf("<WebThemeToggle") < header.indexOf('href="/notifications"'), "the switch sits right before the bell");
+  assert.match(screen, /const \{ theme \} = useThemeChoice\(\);\n {2}const dark = theme === "dark";/);
+  assert.match(screen, /aria-label=\{label\} aria-pressed=\{dark\}\n {4}onClick=\{\(\) => setThemeChoice\(dark \? "light" : "dark"\)\}>/);
+  const css = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(css, /\n\.webOnly \{ display:none; \}/);
+  assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
 });

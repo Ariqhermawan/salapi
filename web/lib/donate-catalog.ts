@@ -66,37 +66,22 @@ export function causesClosestFirst(causes: readonly PrototypeCause[]): Prototype
   });
 }
 
-export const WEB_HIGHLIGHT_MAX = 6;
 export type WebHighlightKind = HomePickKind | "closest";
 
 /**
- * The web Causes page's Highlights (owner, Galeri v2.6 mockup, 16 Dec 2026): Trending, New and Almost there by the same
- * rules as `donatePicks`, at most six causes each, never one cause in two. Trending takes its causes first (the strongest
- * signal), then New and Almost there each open on a cause no other shows. With nothing past half its goal, the third is
- * "closest": every cause still taking gifts, closest to its goal first. `trending` and `almost` mark the cards.
+ * The web Causes page's Highlights: Trending, New and Almost there by the same rules as `donatePicks`. Owner, 17 Dec
+ * 2026: one card that fits the screen with the three as its tabs, and the same three in Browse. So each holds all of
+ * its causes, as Home's hero tabs do (a cause can sit under two), and Browse counts what the tab walks. With nothing
+ * past half its goal, the third is "closest": every cause still taking gifts, closest to its goal first. `trending`
+ * and `almost` mark the cards.
  */
 export function webCauseHighlights(causes: PrototypeCause[]) {
   const picks = new Map(donatePicks(causes).map(pick => [pick.kind, pick.causes]));
-  const trending = picks.get("trending") ?? [], fresh = picks.get("new") ?? [], almost = picks.get("almost") ?? [];
-  const near = almost.length ? almost : causesClosestFirst(causes.filter(causeTakesGifts));
-  const used = new Set<string>();
-  const lead = (list: PrototypeCause[]) => {
-    const cause = list.find(item => !used.has(item.id));
-    if (cause) used.add(cause.id);
-    return cause;
-  };
-  const take = (list: PrototypeCause[], first: PrototypeCause | undefined) => {
-    if (!first) return [];
-    const taken = [first, ...list.filter(item => !used.has(item.id))].slice(0, WEB_HIGHLIGHT_MAX);
-    taken.forEach(item => used.add(item.id));
-    return taken;
-  };
-  const trendingList = take(trending, lead(trending));
-  const freshLead = lead(fresh), nearLead = lead(near);
+  const trending = picks.get("trending") ?? [], almost = picks.get("almost") ?? [];
   const slots: { kind: WebHighlightKind; causes: PrototypeCause[] }[] = [
-    { kind: "trending", causes: trendingList },
-    { kind: "new", causes: take(fresh, freshLead) },
-    { kind: almost.length ? "almost" : "closest", causes: take(near, nearLead) },
+    { kind: "trending", causes: trending },
+    { kind: "new", causes: picks.get("new") ?? [] },
+    almost.length ? { kind: "almost", causes: almost } : { kind: "closest", causes: causesClosestFirst(causes.filter(causeTakesGifts)) },
   ];
   return { slots: slots.filter(slot => slot.causes.length), trending: new Set(trending.map(cause => cause.id)),
     almost: new Set(almost.map(cause => cause.id)) };

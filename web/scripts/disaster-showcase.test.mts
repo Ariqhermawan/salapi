@@ -8,6 +8,7 @@ import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACT, aidGroup, aidGroupSh
   from "../lib/disaster-showcase.ts";
 import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { day, fromIco, outletCandidates } from "./showcase-news-from-url.mts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
 const GARUT = SEED_CAUSE_CONTENT["garut-flood-cleanup"].en.title;
@@ -69,7 +70,13 @@ test("every file, news link and aid group an illustration names is real and comp
     assert.equal(showcase.photos.length, 8);
     for (const src of [showcase.video.src, showcase.video.poster, ...showcase.photos.map(photo => photo.src)])
       assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src);
-    for (const news of showcase.news) assert.equal(new URL(news.url).protocol, "https:");
+    for (const news of showcase.news) {
+      assert.equal(new URL(news.url).protocol, "https:");
+      // The publisher's own favicon, kept here as a PNG (never an SVG, which could run script on this origin).
+      assert.match(news.logo ?? "", /^\/news-outlets\/[a-z0-9-]+\.png$/, news.outlet);
+      assert.ok(existsSync(new URL(`../public${news.logo}`, import.meta.url)), news.logo);
+    }
+    assert.ok(showcase.photos.some(photo => photo.src === showcase.banner.src), `${showcase.routeId} banner is one of its photos`);
     for (const locale of LOCALES) for (const field of ["title", "summary", "story", "location", "short"] as const)
       assert.ok(showcase.text[locale][field].trim(), `${showcase.routeId} ${locale} ${field}`);
     // Alt text, the video label and the credit are translated (the copy returns English only when a row is missing).
@@ -110,5 +117,38 @@ test("Quick donate shows the illustrated disaster, not its chain title, in Engli
     assert.equal(raw.title, disaster.chainTitle, "the row it is given is not changed");
   }
   const quick = readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8");
-  assert.match(quick, /const cause = localizeHomeCause\(given, locale\);/);
+  // The row it was opened with, or the one read again after a gift (Galeri v2.6), is localized the same way.
+  assert.match(quick, /const cause = localizeHomeCause\(fresh \?\? given, locale\);/);
+});
+
+// Owner, 17 Dec 2026: the web Home's disaster card tells a disaster of today from a past one, and a pasted news link
+// gives the publisher's name, the date and its logo (scripts/showcase-news-from-url.mts).
+test("only the 2026 fires happen now; the 2004 tsunami's appeal is open", () => {
+  assert.deepEqual(DISASTER_SHOWCASES.map(showcase => [showcase.routeId, showcase.past]), [["v3-6", false], ["v3-5", true]]);
+  const copy = disasterVaultCopy("id");
+  assert.equal(copy("Happening now"), "Sedang terjadi");
+  assert.equal(copy("Appeal open"), "Donasi dibuka");
+  for (const locale of ["tl", "vi"] as const) for (const phrase of ["Happening now", "Appeal open"])
+    assert.notEqual(disasterVaultCopy(locale)(phrase), phrase);
+});
+
+test("a pasted news link: the brand-like publisher name first, the date in WIB, the largest icon in a .ico", () => {
+  const page = `<meta property="og:site_name" content="nasional"><meta name="twitter:site" content="@CNNIndonesia">`;
+  assert.deepEqual(outletCandidates(page, [{ publisher: { name: "cnnindonesia.com" } }], "www.cnnindonesia.com"),
+    ["CNNIndonesia", "nasional", "cnnindonesia.com"]);
+  assert.equal(outletCandidates(`<meta property="og:site_name" content="detikHealth" />`, [{ publisher: { name: "detikcom" } }], "health.detik.com")[0], "detikHealth");
+  // 20:57 WIB on 21 Sep is still 21 Sep; 23:30 UTC on 9 Aug is 10 Aug in WIB.
+  assert.equal(day(new Date("2026-09-21T20:57:00+07:00")), "21 Sep 2026");
+  assert.equal(day(new Date("2026-08-09T23:30:00Z")), "10 Aug 2026");
+  // A 2 x 2 32-bit bitmap icon: rows bottom-up in BGRA, read back top-down in RGBA.
+  const header = Buffer.alloc(40); header.writeUInt32LE(40, 0); header.writeInt32LE(2, 4); header.writeInt32LE(4, 8); header.writeUInt16LE(32, 14);
+  const pixels = Buffer.from([0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255]); // bottom row: red, green; top row: blue, white
+  const image = Buffer.concat([header, pixels]);
+  const dir = Buffer.alloc(22); dir.writeUInt16LE(1, 2); dir.writeUInt16LE(1, 4); dir[6] = 2; dir[7] = 2; dir.writeUInt32LE(image.length, 14); dir.writeUInt32LE(22, 18);
+  const raw = fromIco(Buffer.concat([dir, image]))?.raw;
+  assert.deepEqual(raw && { width: raw.width, height: raw.height, data: [...raw.data] },
+    { width: 2, height: 2, data: [0, 0, 255, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255] });
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+  const holder = Buffer.alloc(22); holder.writeUInt16LE(1, 2); holder.writeUInt16LE(1, 4); holder.writeUInt32LE(png.length, 14); holder.writeUInt32LE(22, 18);
+  assert.deepEqual(fromIco(Buffer.concat([holder, png]))?.png, png);
 });

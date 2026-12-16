@@ -1,5 +1,6 @@
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import { freshHeaders } from "@/lib/ui/private-cache";
+import { ownVaultContributionSince } from "@/lib/vault-confirmed-contributions";
 
 /** Private display GETs must not queue behind financial Server Actions. */
 export async function readWalletActivity(cursor: string | null, signal: AbortSignal, fresh = false): Promise<WalletActivityResult> {
@@ -22,4 +23,12 @@ export async function readWalletActivityMonth(from: number, to: number, signal: 
     credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: freshHeaders(fresh),
   });
   return response.ok ? response.json() : null;
+}
+
+/** A Contribute whose answer was lost, looked up in the signed-in wallet's own Activity (first page, read fresh): the
+ *  hash of its newest contribution to `vaultId` since `since`, or null. Never decides anything alone: Testnet must
+ *  confirm the hash before the retry safeguard clears (useUnresolvedSubmission reconcile). */
+export async function findOwnVaultContribution(vaultId: string, since: number): Promise<string | null> {
+  const page = await readWalletActivity(null, AbortSignal.timeout(20_000), true);
+  return page.ok ? ownVaultContributionSince(page.items, vaultId, since) : null;
 }

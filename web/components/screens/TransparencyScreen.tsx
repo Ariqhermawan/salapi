@@ -13,7 +13,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
-import { lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
+import { closingDay, deadlineDay, lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -43,6 +43,7 @@ import styles from "./VaultsRevamp.module.css";
 import vault from "./VaultScreen.module.css";
 import donate from "./PrototypeDonationScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
+import { findOwnVaultContribution } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, readCached, vaultPoolKey, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner } from "@/lib/ui/private-read";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
@@ -178,20 +179,6 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
   </section>;
 }
 
-const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
-
-/** "21 Dec": the day a cause's funding closes, or null from an answer without it. */
-function deadlineDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.fundingDeadline
-    ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
-    : null;
-}
-
-/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
-function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
-}
-
 /** Where the vault's share is in its path; only the first step has happened for any disaster so far. */
 function DisasterSteps({ copy }: { copy: (phrase: string) => string }) {
   return <ol className={vault.steps} aria-label={copy("Steps")}>
@@ -302,6 +289,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
   const pending = transitionPending || submission.locked;
+  // A Contribute whose answer was lost (the page, the popup or the connection ended mid-send) is looked up in this
+  // wallet's own Activity: a contribution to this vault since it started, which Testnet then confirms.
+  const vaultContract = pool?.ok ? pool.contractId : null;
+  const findContribution = vaultContract ? (record: { action: string; startedAt: number }) =>
+    record.action === "contribute" ? findOwnVaultContribution(vaultContract, record.startedAt) : Promise.resolve(null) : undefined;
   // Vault, Disasters and Progress are one screen each (lib/ui/useOnePageFit.ts); Activity is a list and scrolls.
   const panelRef = useRef<HTMLDivElement>(null);
   const onePage = phase === "view" && view !== "activity";
@@ -431,7 +423,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     start(async () => {
       setErr("");
       try {
-        const result = await submission.run(() => disasterV4Contribute({ amountUsd, vaultKey }));
+        const result = await submission.run(() => disasterV4Contribute({ amountUsd, vaultKey }), "contribute");
         if (!result) { await refresh(); return; }
         if (result.ok && "amountUnits" in result) {
           if (/^[a-f0-9]{64}$/i.test(result.hash) && result.link === `https://stellar.expert/explorer/testnet/tx/${result.hash}`
@@ -519,7 +511,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const receiptBalance = typeof done.balance === "string" && livePool !== null && BigInt(livePool) > BigInt(done.balance) ? livePool : done.balance;
     return (
       <div className={parts.flowHost} data-testid="vault-contribute-done">
-        <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
+        <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <VaultContributionReceipt hash={done.hash} link={done.link} amountStroops={done.amountStroops} amountUsd={done.amountUsd}
           vaultBalanceStroops={receiptBalance} onDone={finish} asset={done.asset} fresh />
       </div>
@@ -536,7 +528,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       : amountStroops !== null ? `≈ ${formatXlmDisplay(amountStroops.toString(), 2)} XLM` : null;
     return (
       <div className={`${donate.screen} ${donate.review}`} data-one-page="" data-testid="vault-contribute-review">
-        <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
+        <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <header className={donate.header}>
           <button type="button" aria-label={copy("Back")} disabled={pending} onClick={() => { if (!pending) setPhase("amount"); }}>
             <RiArrowLeftSLine size={20} aria-hidden="true" /></button>
@@ -582,7 +574,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
       <div className={parts.flow}>
-        <SubmissionStatusPanel guard={submission} onRefresh={refresh} />
+        <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <ScreenHeaderBar title={copy("Contribute")} backLabel={copy("Back")} disabled={pending}
           onBack={() => { if (pending) return; if (initialPhase === "amount") goBack(); else setPhase("view"); }} />
         <div className={parts.shortBody}>
