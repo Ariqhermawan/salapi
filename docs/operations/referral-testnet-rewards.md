@@ -78,7 +78,7 @@ A wallet whose line is authorized and has 100 USDC of room gets the payment alon
 - sign-in, once the wallet is ready (`finishSignIn`, in `after()`);
 - the wallet-setup retry (`initializeWallet`, in `after()`);
 - Top up · USDC's "Check again" (`claimUsdcGrant`);
-- the cron sweep, `/api/cron/usdc-grants`, every 10 minutes (`.github/workflows/usdc-grants.yml`). It handles at most 5 wallets a run: submitted rows first, then open app rows, then wallets created since `USDC_GRANT_SINCE` that have no row.
+- the cron sweep, `/api/cron/usdc-grants`, every 10 minutes by Vercel Cron (`web/vercel.json`; `.github/workflows/usdc-grants.yml` is the manual fallback). It handles at most 5 wallets a run: submitted rows first, then open app rows, then wallets created since `USDC_GRANT_SINCE` that have no row.
 
 Rows created by the backfill script (`origin = backfill`) are left to that script, which carries the owner's go: the sweep only reconciles one that is `submitted`, and never builds a new envelope for it. A backfill grant is also refused while Testnet still has a grant paid to that user in another epoch [C7]. Its runbook is `docs/operations/usdc-backfill.md`.
 

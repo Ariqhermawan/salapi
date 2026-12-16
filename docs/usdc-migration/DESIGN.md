@@ -406,9 +406,9 @@ Triggers (none on GET renders, apart from the sign-in callback that already crea
 - `walletUsdcState` (`web/app/usdc-wallet-actions.ts:62-102`) returns `grant: { status }`. A new server action
   `claimUsdcGrant()` lets the Top up · USDC screen retry.
 - Sweep: `web/app/api/cron/usdc-grants/route.ts` (`CRON_SECRET` bearer, `maxDuration = 60`, at most 5 wallets per run),
-  triggered by `.github/workflows/usdc-grants.yml` every 10 minutes, following `admin-snapshot`. It picks up `pending`
-  and `submitted` rows plus wallets created since `USDC_GRANT_SINCE` that have no row (wallets created lazily by
-  `getSigner()`). Horizon calls stay out of `resolveReadySigner`, which every action runs.
+  triggered every 10 minutes by Vercel Cron (`web/vercel.json`; first by `.github/workflows/usdc-grants.yml`, now the
+  manual fallback). It picks up `pending` and `submitted` rows plus wallets created since `USDC_GRANT_SINCE` that have
+  no row (wallets created lazily by `getSigner()`). Horizon calls stay out of `resolveReadySigner`, which every action runs.
 
 **Backfill:** `web/scripts/backfill-usdc-grants.mts`, the same module run from Node.
 - Run with `node --experimental-strip-types --conditions=react-server --env-file=<file> scripts/backfill-usdc-grants.mts`.

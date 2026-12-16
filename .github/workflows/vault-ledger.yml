@@ -1,8 +1,8 @@
 name: Disaster Vault ledger
 
+# Vercel Cron runs the route every hour (web/vercel.json; GitHub's schedule ran it about once a day). This workflow is
+# the manual fallback.
 on:
-  schedule:
-    - cron: '40 */6 * * *' # every 6 hours, well inside the 7-day Stellar RPC event window
   workflow_dispatch:
 
 permissions: {}

@@ -1,5 +1,6 @@
-// The 100 USDC grant sweep (lib/server/usdcGrants.ts, DESIGN.md §1.6), triggered every 10 minutes by
-// .github/workflows/usdc-grants.yml with the same CRON_SECRET bearer as the other crons. At most 5 wallets a run.
+// The 100 USDC grant sweep (lib/server/usdcGrants.ts, DESIGN.md §1.6), triggered every 10 minutes by Vercel Cron
+// (web/vercel.json), which sends the CRON_SECRET bearer itself; .github/workflows/usdc-grants.yml is the manual fallback.
+// At most 5 wallets a run.
 //
 // Dark by default: with USDC_GRANT_MODE unset (`off`) it builds nothing. It still reconciles rows already
 // `submitted` [C5], and answers 204 when there are none, which is every run until grants are turned on.

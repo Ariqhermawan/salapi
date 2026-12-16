@@ -154,7 +154,9 @@ test("wiring: errors are stored server-side for the session's own account, produ
 
 test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the public log prints no figures", () => {
   const workflow = source("../../.github/workflows/daily-digest.yml");
-  assert.match(workflow, /cron: '0 1 \* \* \*'/);
+  // Vercel Cron sends it at 01:00 UTC = 08:00 WIB; the workflow is the manual fallback.
+  assert.equal((JSON.parse(source("../vercel.json")) as { crons: { path: string; schedule: string }[] }).crons.find(cron => cron.path === "/api/cron/daily-digest")?.schedule, "0 1 * * *");
+  assert.doesNotMatch(workflow, /schedule:/);
   assert.match(workflow, /permissions: \{\}/);
   assert.doesNotMatch(workflow, /echo "\$response"|printf '%s' "\$response"\s*$/m);
   const route = source("../app/api/cron/daily-digest/route.ts");
