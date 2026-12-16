@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 101,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, pick one of your gifts in Activity to see its cause beside it: the photos, how much is raised, Read story and Donate, then your gifts, the latest donations and the organizer's proof and news."],
+      tl: ["Sa computer, pumili ng isa sa mga regalo mo sa Activity para makita ang cause nito sa tabi: mga larawan, magkano na ang nalikom, Basahin ang kuwento at Mag-donate, pati mga regalo mo, mga pinakabagong donasyon at patunay at balita mula sa organizer."],
+      id: ["Di komputer, pilih salah satu donasimu di Aktivitas untuk melihat galang dananya di samping: foto, dana terkumpul, Baca cerita dan Donasi, lalu donasimu, donasi terbaru, serta bukti dan kabar dari penggalang dana."],
+      vi: ["Trên máy tính, chọn một khoản quyên góp của bạn trong Hoạt động để xem mục đích ngay bên cạnh: ảnh, số tiền đã gây quỹ, Đọc câu chuyện và Quyên góp, cùng quà tặng của bạn, các khoản quyên góp mới nhất và bằng chứng, tin tức từ người tổ chức."],
+    },
+  },
+  {
     id: 100,
     date: "2026-12-16",
     items: {
