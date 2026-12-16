@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 107,
+    id: 108,
     date: "2026-12-16",
     items: {
       en: [
@@ -27,6 +27,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Trên máy tính, Đọc câu chuyện ở một chiến dịch giờ mở toàn bộ câu chuyện ngay trong cửa sổ quyên góp: ai gây quỹ và cho ai, các con số và lời kể của người tổ chức, với nút Quyên góp bên cạnh.",
         "Cửa sổ quyên góp cũng hiện các khoản quyên góp mới nhất cho chiến dịch, cập nhật trực tiếp.",
       ],
+    },
+  },
+  {
+    id: 107,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
+      tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
+      id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
+      vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
     },
   },
   {
