@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
@@ -42,7 +43,11 @@ import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
 import MediaImg from "@/components/ui/MediaImg";
+import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import styles from "./PrototypeCreateCauseScreen.module.css";
+
+/** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version. */
+const WebCreatePreview = dynamic(() => import("@/components/web/WebCreatePreview"), { ssr: false });
 
 const CATEGORIES = ["Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals", "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
 /** Source CategoryIcon: the drawn art where a category has it, the Remix line icon otherwise. */
@@ -393,6 +398,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const { locale } = useT();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const scrolled = useScrolled();
+  // The web version on a computer (owner, 16 Dec 2026): the form and Back / Continue in one card on the left, the cause's
+  // Galeri card as it is typed on the right (PrototypeCreateCauseScreen.module.css [data-web-create]). Same steps, checks,
+  // draft and words as the phone, which keeps its pinned bar.
+  const web = useWebView();
+  const actionsInCard = useWebLayoutShown();
   const tag = causeDateTag(locale);
   const categoryLabel = (name: string) => causeCategoryLabel(locale, name);
   // Cause v2-WASM actions name the deployment the page resolved (`contractId`); confirm and reconcile find theirs on the
@@ -972,10 +982,21 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
   // The account's started draft is offered while the new form is still empty, so nothing typed here is left behind.
   const offerShown = !!unfinished && step === 1 && !title.trim() && !story.trim();
+  // The step's one action: in the phone's pinned bar, or in the web version's form card beside Back.
+  const action = step < 5 ? fromReview
+    ? <Btn style={CTA_MOTION} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
+    : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
+    : pendingPublish ? <Btn style={CTA_MOTION} disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
+      : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>;
+  // The photos beside the web form: the main banner first, then the other photos (a video is not in the card's story).
+  const mainPhoto = photos[effectiveMainPhotoIndex];
+  const previewPhotos = !web ? [] : [mainPhoto, ...photos.filter(photo => photo !== mainPhoto)]
+    .filter(photo => photo?.kind === "image").map(photo => photo.url);
 
   // The local-preview room filler sees this marker and leaves Create's intentional footer space empty.
   // Step 1 is one page (owner decision 8, 10 Dec 2026; data-one-page, app/globals.css); steps 2 to 5 scroll.
-  return <div className={`${styles.screen} roomDoodleParityGuard sl-stagger`} data-one-page={step === 1 ? "" : undefined}>
+  return <div className={`${styles.screen} roomDoodleParityGuard sl-stagger`} data-one-page={step === 1 ? "" : undefined}
+    data-web-wide={web ? "" : undefined} data-web-create={web ? "" : undefined}>
     {/* The title bar and the step bar float together over the page, with the app's blur behind them once it has
         scrolled (owner decision 9 Dec 2026: the source floats the title bar only, so the step bar scrolled away). */}
     <div className={styles.top} data-top-bar="" data-scrolled={scrolled}>
@@ -1017,6 +1038,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       <p className={styles.srOnly} role="status">{connectingLabel ?? (offerShown && !typed && unfinished ? unfinished.title
         ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.") : "")}</p>
 
+      <WebColumn className={styles.webCard}>
       <div key={step} className={styles.stepBody} data-enter={enter}>
       {step === 1 && <section className={styles.card} data-step="1">
         <h1>{c("Tell us what matters.")}</h1>
@@ -1202,17 +1224,21 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         </section>}
       </>}
       </div>
+      {/* Back from step 2 on (step 1's back is the title bar's, which leaves Create), and Edit's way back to the review. */}
+      {actionsInCard && <div className={styles.webActions}>
+        {(step > 1 || fromReview) && <Btn kind="secondary" full={false} onClick={previous}>{c("Back")}</Btn>}
+        {action}
+      </div>}
+      </WebColumn>
 
       {step === 1 && <div className={styles.powered}><PoweredByStellar /></div>}
     </>
 
-    {frame && createPortal(<div className={styles.cta}>
-      {step < 5 ? fromReview
-        ? <Btn style={CTA_MOTION} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
-        : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
-        : pendingPublish ? <Btn style={CTA_MOTION} disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
-          : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>}
-    </div>, frame)}
+    {frame && !actionsInCard && createPortal(<div className={styles.cta}>{action}</div>, frame)}
+    {web && <WebCreatePreview eyebrow={c("Preview · how donors will see it")} title={title.trim() || c("Your cause title")}
+      category={categoryLabel(category)} categoryArt={<CategoryArt name={category} size={24} />} photos={previewPhotos}
+      goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")}
+      place={location.trim()} />}
     <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
       vaultLabel={c("If the goal is reached")} vaultLink={false} />
     {portalHost && (reviewOpen || feeStory) && createPortal(<>

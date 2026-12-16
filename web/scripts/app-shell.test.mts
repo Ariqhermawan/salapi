@@ -62,6 +62,32 @@ test("Create's title bar and step bar float as one top bar, with the app's blur 
   assert.match(read("../app/globals.css"), /\.sl-app-frame:has\(\[data-top-bar\]\[data-scrolled="true"\]\) \.sl-top-fade \{ height:calc\(8px \+ var\(--sl-top-bar-h, 48px\) \+ 48px\); \}/);
 });
 
+test("Create's web version is one window: the form card with its buttons in it, and the cause card it will make beside it", () => {
+  // Owner report (16 Dec 2026): Create stayed a phone column with a phone-wide Continue bar on a computer.
+  const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  const css = read("../components/screens/PrototypeCreateCauseScreen.module.css");
+  // On a computer the step's buttons sit at the foot of its card; the phone keeps its pinned bar, the same button in it.
+  assert.match(screen, /const actionsInCard = useWebLayoutShown\(\);/);
+  assert.match(screen, /\{actionsInCard && <div className=\{styles\.webActions\}>/);
+  assert.match(screen, /\{frame && !actionsInCard && createPortal\(<div className=\{styles\.cta\}>\{action\}<\/div>, frame\)\}/);
+  assert.match(screen, /<WebColumn className=\{styles\.webCard\}>/);
+  // The page is the window; a long step scrolls inside its card.
+  assert.match(css, /\.screen\[data-web-create\] \{[^}]*height:100dvh;[^}]*overflow:hidden; \}/);
+  assert.match(css, /\.screen\[data-web-create\] \.stepBody \{[^}]*overflow-y:auto;/);
+  // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens.
+  assert.match(screen, /dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\), \{ ssr: false \}\)/);
+  assert.match(screen, /\{web && <WebCreatePreview /);
+  const preview = read("../components/web/WebCreatePreview.tsx");
+  assert.match(preview, /import \{ WebCauseCard \} from "@\/components\/web\/WebCauseParts";/);
+  assert.match(preview, /data-web-only=""/);
+  assert.match(preview, /<div className=\{styles\.card\} inert>/);
+  // The launched screen does the same with Share and Done.
+  const live = read("../components/screens/CauseCreateLiveScreen.tsx");
+  assert.match(live, /\{actionsInCard && <div className=\{styles\.webActions\}>\{actions\}<\/div>\}/);
+  assert.match(live, /\{frame && !actionsInCard && createPortal\(<div className=\{styles\.cta\}>\{actions\}<\/div>, frame\)\}/);
+  assert.match(read("../components/screens/CauseCreateLiveScreen.module.css"), /\.screen\[data-web-live\] \{[^}]*height:100dvh;/);
+});
+
 test("a pushed screen keeps its parent tab lit; no screen with the bar has nothing selected", () => {
   const expected: Record<string, string> = {
     "/": "/app", "/app": "/app", "/learn": "/app", "/learn/fund": "/app", "/docs": "/app", "/notifications": "/app", "/vault": "/app",
