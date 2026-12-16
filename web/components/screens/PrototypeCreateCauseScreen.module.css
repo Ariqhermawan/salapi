@@ -545,6 +545,7 @@
   :global(html[data-view="web"]) .screen[data-web-create] > .top { flex:none; position:static; }
   :global(html[data-view="web"]) .screen[data-web-create] .header { margin:0 0 16px; padding:0; }
   :global(html[data-view="web"]) .screen[data-web-create] .header h1 { font-size:40px; line-height:48px; letter-spacing:-.02em; }
+  :global(html[data-view="web"]) .screen[data-web-create] .backSlot { flex:none; width:40px; height:40px; }
   :global(html[data-view="web"]) .screen[data-web-create] .webCard { display:flex; flex:0 1 auto; flex-direction:column; min-height:0; overflow:hidden; border:1px solid var(--sl-line); border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
   :global(html[data-view="web"]) .screen[data-web-create] .stepBody { flex:0 1 auto; min-height:0; padding:24px 28px; overflow-y:auto; overscroll-behavior:contain; }
   :global(html[data-view="web"]) .screen[data-web-create] .stepBody .card { margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
