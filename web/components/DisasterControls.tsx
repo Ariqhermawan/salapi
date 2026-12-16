@@ -37,7 +37,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { ContributeButton } from "@/components/web/WebContribute";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
-import { withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
+import { steadyVaultMonths, withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
 import type { VaultCauseFee, VaultMonth } from "@/lib/vault-ledger";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
@@ -168,9 +168,12 @@ export default function DisasterControls({
         tab !== "vault" ? readVaultEvents(vaultKey, liveQuery(live)) : Promise.resolve(null),
         tab === "activity" ? readVaultMonths(vaultKey, liveQuery(live)) : Promise.resolve(null),
       ]);
-      // A failed read keeps the months already shown; with none, Activity falls back to its 7-day count.
-      const nextMonths = results[2].status === "fulfilled" ? results[2].value : null;
-      if (nextMonths?.ok) { keptMonths.set(vaultKey, nextMonths); setMonths(nextMonths); }
+      // A failed read keeps the months already shown; with none, Activity falls back to its 7-day count. A partial one
+      // never lowers a month already shown (steadyVaultMonths).
+      const read = results[2].status === "fulfilled" ? results[2].value : null;
+      const shown = keptMonths.get(vaultKey);
+      const nextMonths = read?.ok ? steadyVaultMonths(shown?.ok ? shown : null, read) : null;
+      if (nextMonths) { keptMonths.set(vaultKey, nextMonths); setMonths(nextMonths); }
       if (tab === "vault") setList(
         results[0].status === "fulfilled" && results[0].value
           ? results[0].value

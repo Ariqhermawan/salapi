@@ -351,7 +351,7 @@ test("Quick donate's story slides on one track, wraps forward, and its bars are 
   const css = read("../components/web/WebStory.module.css");
   assert.match(css, /\.track \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
   assert.match(css, /\.track\[data-snap\] \{ transition:none; \}/);
-  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; isolation:isolate; [^}]*\}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.track \{ transition:none; \}/);
   // The popup keeps none of its own: one story for the popup and the hero.
   assert.doesNotMatch(read("../components/web/WebHome.module.css"), /\.quickTrack|\.quickBars|quickStoryFill/);
@@ -431,6 +431,29 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
   const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+});
+
+// Owner, 16 Dec 2026: a gift to a USDC cause, picked in the table, puts that cause in the right panel: the Causes card
+// (WebCauseCard, read from the same catalog), then Your gifts, the cause's live Activity, and the organizer's Proof & news,
+// each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
+test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  const history = read("../components/web/WebActivity.tsx");
+  assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
+  assert.match(history, /<Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
+  const panel = read("../components/web/WebActivityCause.tsx");
+  assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
+  assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
+  assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
+  assert.match(panel, /<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>\n\s+<CauseProofOfDelivery campaign=/);
+  assert.match(panel, /fetch\(`\/api\/public\/cause-campaign-v3\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
+  assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
+  // The cause page shows the same Proof of delivery card.
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
+  const css = read("../components/web/WebActivity.module.css");
+  assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
+  assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
 });
 
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
@@ -613,4 +636,25 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
   assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\); setSending\("sending"\);/);
   const vault = read("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}/);
+});
+
+// Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
+// Home hero, Quick donate, Causes cards; the cause page; the Vault hero) share one firmer look over a dark scrim.
+test("the web story bars are firm and alike: 4 px, a 60% white track, a dark hairline, a scrim behind them", () => {
+  const look = /height: ?4px; [^}]*background: ?rgb\(255 255 255 \/ \.6\); box-shadow: ?0 0 0 1px rgb\(14 18 27 \/ \.18\), 0 1px 3px rgb\(14 18 27 \/ \.4\);/;
+  const scrim = /::before \{ content: ?""; position: ?absolute; z-index: ?-1; inset: ?-\d+px -\d+px auto; height: ?\d+px; background: ?linear-gradient\(rgb\(14 18 27 \/ \.34\), rgb\(14 18 27 \/ 0\)\); \}/;
+  const story = read("../components/web/WebStory.module.css");
+  assert.match(story, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(story, new RegExp("\\.bars" + scrim.source));
+  assert.doesNotMatch(story, /rgb\(255 255 255 \/ \.35\)/);
+  const cause = read("../components/cause/CauseSource.module.css");
+  const web = ":global\\(html\\[data-view=\"web\"\\]\\) \\.screen\\[data-web-cause\\] \\.storyBars";
+  assert.match(cause, new RegExp(web + " > span \\{ " + look.source));
+  assert.match(cause, new RegExp(web + scrim.source));
+  // The phone keeps the source's bars.
+  assert.match(cause, /^\.storyBars > span \{ flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgb\(255 255 255 \/ 0\.35\); \}$/m);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(vault, /\.shade \{ position: absolute; inset: 0; background: linear-gradient\(180deg, #00000080 0%/, "the Vault photo's own top scrim");
+  for (const css of [story, cause, vault]) assert.match(css, /prefers-reduced-motion: reduce/);
 });

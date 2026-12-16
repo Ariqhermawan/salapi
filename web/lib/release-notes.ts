@@ -18,6 +18,26 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 103,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the bars above a cause's photos that show how many there are are easier to see, even on a bright sky or leaves."],
+      tl: ["Sa computer, mas madali nang makita ang mga bar sa itaas ng mga larawan ng cause na nagpapakita kung ilan ang mga ito, kahit sa maliwanag na langit o dahon."],
+      id: ["Di komputer, garis di atas foto galang dana yang menunjukkan jumlah fotonya kini lebih mudah terlihat, juga di atas langit cerah atau dedaunan."],
+      vi: ["Trên máy tính, các thanh phía trên ảnh của chiến dịch cho biết có bao nhiêu ảnh giờ dễ thấy hơn, kể cả trên nền trời sáng hay lá cây."],
+    },
+  },
+  {
+    id: 102,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, pick one of your gifts in Activity to see its cause beside it: the photos, how much is raised, Read story and Donate, then your gifts, the latest donations and the organizer's proof and news."],
+      tl: ["Sa computer, pumili ng isa sa mga regalo mo sa Activity para makita ang cause nito sa tabi: mga larawan, magkano na ang nalikom, Basahin ang kuwento at Mag-donate, pati mga regalo mo, mga pinakabagong donasyon at patunay at balita mula sa organizer."],
+      id: ["Di komputer, pilih salah satu donasimu di Aktivitas untuk melihat galang dananya di samping: foto, dana terkumpul, Baca cerita dan Donasi, lalu donasimu, donasi terbaru, serta bukti dan kabar dari penggalang dana."],
+      vi: ["Trên máy tính, chọn một khoản quyên góp của bạn trong Hoạt động để xem mục đích ngay bên cạnh: ảnh, số tiền đã gây quỹ, Đọc câu chuyện và Quyên góp, cùng quà tặng của bạn, các khoản quyên góp mới nhất và bằng chứng, tin tức từ người tổ chức."],
+    },
+  },
+  {
     id: 101,
     date: "2026-12-16",
     items: {

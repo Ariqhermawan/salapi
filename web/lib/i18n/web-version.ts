@@ -61,6 +61,8 @@ export const WEB_COPY = {
   "Values at the time from": ["Halaga noong panahong iyon mula sa", "Nilai saat itu dari", "Giá trị tại thời điểm đó từ"],
   "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
   "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
+  "Your gifts": ["Mga regalo mo", "Donasimu", "Quà tặng của bạn"],
+  "Proof & news": ["Patunay at balita", "Bukti & kabar", "Bằng chứng & tin tức"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;

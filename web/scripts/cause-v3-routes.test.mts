@@ -833,3 +833,36 @@ test("every builder and route page names the deployment; the v3 namespace mirror
   assert.match(server, /const expectedUri = siteUrl\(`\/api\/public\/\$\{deployment\.apiNamespace\}\/\$\{id\}\/proof\/\$\{stageIndex\}`\);/);
   assert.match(server, /ref\?\.draftId !== record\.draftId \|\| ref\.namespace !== namespace/);
 });
+
+// The web Activity's cause panel (owner, 16 Dec 2026) reads one USDC cause's record and public Activity: the same data its
+// page renders, any listing state, one edge copy for everyone; only `at` (a live gift's ms) may ride along.
+test("a USDC cause's public Activity read: v3 only, the page's own data, one shared edge copy", async () => {
+  const campaign = { id: "14", donorCount: 23, stages: [], config: { creator: "G".padEnd(56, "A") } };
+  const activity = { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true };
+  const calls: unknown[] = [];
+  let detailOk = true;
+  const route = load<{ GET: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response> }>(
+    "../app/api/public/cause-campaign-v3/[id]/activity/route.ts", {
+      "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async (id: unknown, options: unknown) => {
+        calls.push(["detail", id, options]); return detailOk ? { ok: true, contractId: "CV3", campaign } : { ok: false, error: "Cause unavailable." }; } },
+      "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v3" ? { key: "v3" } : null },
+      "@/lib/server/causeV2Activity": { publicCauseV2Activity: async (contractId: string, read: unknown) => { calls.push(["activity", contractId, read]); return activity; } },
+    });
+  const get = (path: string) => route.GET(new Request(`https://salapi.app${path}`), { params: Promise.resolve({ id: "14" }) });
+  for (const bad of ["?x=1", "?at=abc", "?at=1&at=2", "?at=12345678901234"]) {
+    const answer = await get(`/api/public/cause-campaign-v3/14/activity${bad}`);
+    assert.equal(answer.status, 400, bad);
+  }
+  assert.deepEqual(calls, [], "a refused request reads nothing");
+  const answer = await get("/api/public/cause-campaign-v3/14/activity?at=1797425969000");
+  assert.equal(answer.status, 200);
+  assert.deepEqual(await answer.json(), { ok: true, campaign, activity });
+  assert.equal(answer.headers.get("Cache-Control"), "no-store");
+  assert.equal(answer.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
+  // The options object is the VM's own, so compare by value.
+  assert.equal(JSON.stringify(calls), JSON.stringify([["detail", "14", { allowUnlisted: true, deployment: { key: "v3" } }], ["activity", "CV3", campaign]]));
+  detailOk = false;
+  const down = await get("/api/public/cause-campaign-v3/14/activity");
+  assert.equal(down.status, 503);
+  assert.equal(down.headers.get("Vercel-CDN-Cache-Control"), null, "a failure is never cached at the edge");
+});
