@@ -57,6 +57,8 @@ async function mount(page: Page, width = 390) {
         auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
         return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
       }}})},
+      // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its text.
+      '@/components/ui/MoneyFlow':{__esModule:true,default:p=>p.value},
       './AvailableWalletBalance.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
       './CampaignDonationBadge.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
     };

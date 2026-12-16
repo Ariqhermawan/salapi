@@ -4,6 +4,7 @@ import { moneyText } from "../lib/i18n/revamp-money";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { balanceText } from "../lib/i18n/insufficient-balance";
+import { moneyLine } from "./money-line";
 
 // The same spendable-balance rule on Send (/send), Disaster Vault contribute (/vault/contribute) and Cause v2 donate
 // (the cause harness's amount step), in Tagalog. The balance is set with the dev/CI harness cookie `salapi_e2e_balance`
@@ -55,7 +56,7 @@ test("Send: a fitting amount, more than the balance, the reserve, and under $1",
   await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "$5", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "$2", exact: true })).toBeEnabled();
-  await expect(page.getByText(walletText(locale, "Available {amount}", { amount: "$4.97" }))).toBeVisible();
+  await expect.poll(moneyLine(page, "$4.97")).toBe(walletText(locale, "Available {amount}", { amount: "$4.97" }));
 
   // The amount alone fits; with the network fee it does not, and the line says the fee, never "up to $5.00".
   await amount.fill("5");
