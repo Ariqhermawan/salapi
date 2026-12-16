@@ -1,0 +1,18 @@
+/* The web Create's preview panel (WebCreatePreview.tsx): the right of the window in the Home balance card's blue and wave
+   texture, as Send's share card panel (WebSendPreview.module.css), the same in both themes, so its text is white. The
+   card is WebCauseCard as the Galeri draws it; --ease and --lift are the Galeri page's own (WebCauses.module.css .page).
+   PrototypeCreateCauseScreen.module.css sets --create-side and keeps the form beside it. */
+.panel { --ease: cubic-bezier(.16, 1, .3, 1);
+  --lift: 0 0 0 1px rgb(23 23 23 / .03), 0 2px 4px rgb(14 18 27 / .05), 0 16px 32px -12px rgb(14 18 27 / .16), 0 40px 80px -32px rgb(14 18 27 / .24);
+  position: absolute; inset: 0 0 0 auto; width: var(--create-side, 40%); overflow: hidden; color: #fff;
+  background: url('/illustrations/home-card-pattern.webp') center / cover no-repeat, radial-gradient(90% 70% at 100% 0%, var(--sl-white-16), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
+.stage { display: grid; justify-items: center; align-content: center; gap: 12px; height: 100%; padding: 32px 40px; }
+.eyebrow { margin: 0; opacity: .88; font: 600 13px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-align: center; }
+.category { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 600 20px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.01em; }
+.category > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: #fff; color: #335cff; }
+.card { width: min(400px, 100%); color: var(--sl-ink); text-align: left; animation: lift 300ms cubic-bezier(.32, .72, 0, 1) backwards; }
+.card :is(h3, p) { margin: 0; }
+.card > article { box-shadow: 0 24px 60px -24px rgb(14 18 27 / .55); }
+
+@keyframes lift { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }

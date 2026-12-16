@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { RiCheckLine, RiFileCopyLine, RiImageLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import MediaImg from "@/components/ui/MediaImg";
+import { useWebLayoutShown, useWebView } from "@/components/WebView";
 import { causeCategoryLabel, causeOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { copyCauseText } from "@/lib/cause-poster";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -48,6 +49,10 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
   const [copied, setCopied] = useState(false);
   const [toastNode, toast] = useCauseToast();
   const [now] = useState(() => Date.now());
+  // The web version on a computer: one card in the middle of the window, Share and Done at its foot (the phone keeps its
+  // pinned bar).
+  const web = useWebView();
+  const actionsInCard = useWebLayoutShown();
   useEffect(() => setFrame(document.querySelector<HTMLElement>(".sl-app-frame")), []);
   useEffect(() => {
     if (!copied) return;
@@ -72,7 +77,12 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
     footer: c("Give on Salapi · Powered by Stellar"),
   };
 
-  return <div className={styles.screen}>
+  const actions = <>
+    <button type="button" className={styles.secondary} onClick={() => setSharing(true)}>{c("Share cause")}</button>
+    <button type="button" className={styles.primary} onClick={open}>{c("Done")}</button>
+  </>;
+
+  return <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-live={web ? "" : undefined}>
     <div className={styles.success}>
       <div className={styles.head}>
         <CauseSuccessMark />
@@ -109,11 +119,9 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
       {preview && onEdit && <button type="button" className={styles.editLink} onClick={onEdit}>{c("Edit cause")}</button>}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <div className={styles.doodle} aria-hidden="true"><img src="/prototype-ui/doodle-coins.png" alt="" /></div>
+      {actionsInCard && <div className={styles.webActions}>{actions}</div>}
     </div>
-    {frame && createPortal(<div className={styles.cta}>
-      <button type="button" className={styles.secondary} onClick={() => setSharing(true)}>{c("Share cause")}</button>
-      <button type="button" className={styles.primary} onClick={open}>{c("Done")}</button>
-    </div>, frame)}
+    {frame && !actionsInCard && createPortal(<div className={styles.cta}>{actions}</div>, frame)}
     <CausePosterSheet open={sharing} onClose={() => setSharing(false)} poster={poster}
       fileName={`salapi-${slug(title).slice(0, 40) || "cause"}.png`} text={link} toast={toast}
       copy={{ title: c("Share"), close: c("Close"), making: c("Making the poster…"), alt: c("The poster to share"),

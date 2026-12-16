@@ -8,13 +8,45 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 107,
-    date: "2026-12-16",
+    id: 109,
+    date: "2026-12-17",
     items: {
       en: ["On the Disaster Vault, the month's total counts your gift as soon as it is listed, and a slow first read no longer shows a lower total."],
       tl: ["Sa Disaster Vault, kasama na agad sa kabuuan ng buwan ang ambag mo kapag lumabas na ito sa listahan, at hindi na nagpapakita ng mas mababang kabuuan ang mabagal na unang pagbasa."],
       id: ["Di Disaster Vault, total bulan ini langsung menghitung sumbanganmu begitu muncul di daftar, dan pembacaan pertama yang lambat tidak lagi menampilkan total yang lebih rendah."],
       vi: ["Ở Disaster Vault, tổng của tháng tính ngay khoản ủng hộ của bạn khi nó xuất hiện trong danh sách, và lần đọc đầu chậm không còn hiện tổng thấp hơn."],
+    },
+  },
+  {
+    id: 108,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Read story on a cause opens its full story in the donate popup: who raises it and who it goes to, its figures and the organizer's own words, with Donate beside it.",
+        "The donate popup also shows the cause's latest gifts, and they update live.",
+      ],
+      tl: [
+        "Sa computer, binubuksan na ng Basahin ang kuwento ang buong kuwento ng cause sa donate popup: sino ang nangangalap at para kanino, ang mga bilang, at ang sariling salita ng organizer, katabi ang Mag-donate.",
+        "Ipinapakita rin ng donate popup ang mga bagong donasyon sa cause, at live itong nag-a-update.",
+      ],
+      id: [
+        "Di komputer, Baca cerita di galang dana kini membuka cerita lengkapnya di popup donasi: siapa yang menggalang dan untuk siapa, angkanya, dan cerita dari penggalangnya, dengan Donasi di sebelahnya.",
+        "Popup donasi juga menampilkan donasi terbaru untuk galang dana itu, dan ikut berubah secara live.",
+      ],
+      vi: [
+        "Trên máy tính, Đọc câu chuyện ở một chiến dịch giờ mở toàn bộ câu chuyện ngay trong cửa sổ quyên góp: ai gây quỹ và cho ai, các con số và lời kể của người tổ chức, với nút Quyên góp bên cạnh.",
+        "Cửa sổ quyên góp cũng hiện các khoản quyên góp mới nhất cho chiến dịch, cập nhật trực tiếp.",
+      ],
+    },
+  },
+  {
+    id: 107,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
+      tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
+      id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
+      vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
     },
   },
   {

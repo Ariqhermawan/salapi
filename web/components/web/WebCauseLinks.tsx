@@ -29,12 +29,13 @@ export function useQuickDonateOpen(): boolean {
  * Quick donate everywhere in the web version (owner, 16 Dec 2026: a cause opens in a popup, not on its page, for people
  * who just want to give). On a computer, a plain click on a link to a Cause v2/v3 page (Causes cards, profiles,
  * Activity) opens Quick donate over the screen instead, and so does a cause page's own Donate (marked
- * `data-quick-donate`; owner, 16 Dec 2026: as from Causes and Home). Read full story (marked `data-full-story`), the popup's own
- * links, a click with a modifier key and a cause no longer open still go to the page.
+ * `data-quick-donate`; owner, 16 Dec 2026: as from Causes and Home). Read story on a Causes card (marked `data-quick-story`)
+ * opens it on the full story (Galeri v2.6). Links marked `data-full-story`, the popup's own links, a click with a
+ * modifier key and a cause no longer open still go to the page.
  */
 export default function WebCauseLinks() {
   const router = useRouter();
-  const [open, setOpen] = useState<HomeCause | null>(null);
+  const [open, setOpen] = useState<{ cause: HomeCause; story: boolean } | null>(null);
 
   useEffect(() => {
     const computer = window.matchMedia(COMPUTER);
@@ -44,12 +45,13 @@ export default function WebCauseLinks() {
       if (!link || (link.target && link.target !== "_self") || link.closest("[data-full-story], [data-testid=\"web-quick-donate\"]")) return;
       const id = quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"));
       if (!id) return;
+      const story = link.hasAttribute("data-quick-story");
       // Before Next's Link (a capture listener on the document runs first): the page does not open.
       event.preventDefault();
       event.stopPropagation();
       void readOpenCauses().then(causes => {
         const cause = causes.find(item => item.id === id);
-        if (cause) setOpen(cause);
+        if (cause) setOpen({ cause, story });
         else router.push(new URL(link.href).pathname);
       });
     };
@@ -62,5 +64,5 @@ export default function WebCauseLinks() {
     quickListeners.forEach(listener => listener());
   }, [open]);
 
-  return open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null;
+  return open ? <WebQuickDonate key={open.cause.id} cause={open.cause} story={open.story} onClose={() => setOpen(null)} /> : null;
 }
