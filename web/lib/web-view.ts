@@ -30,13 +30,15 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
   return null;
 }
 
-/** A gift is on its way from a popup's donation frame: Confirm was pressed on Cause Review (busy until Thank you, or until
- *  it fails or re-prepares) or on the Vault's Review (busy while the contribution is sent). Until then nothing has been
- *  sent, so the popup closes from Review like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik back tapi gabisa
- *  saya klik X"). Each part names the button itself, never where it sits: the Vault's PinnedBar draws Confirm in a portal,
- *  outside its Review screen, so a descendant selector never matched and a contribution could be closed mid-send (owner's
- *  QA, 16 Dec 2026, 22:42 WIB). */
-export const FRAME_SENDING = '[data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
+/** A gift is on its way from a popup's donation frame, read from what the frame shows for the whole send. Until then
+ *  nothing has been sent, so the popup closes from Review like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
+ *  back tapi gabisa saya klik X").
+ *  - Cause: Confirm gives way to the Sending screen in the same render (CauseV2DonationScreen `showSending`), which stays
+ *    until Thank you or an error. Its busy Confirm is gone by then, so a rule on the button never matched (owner's QA,
+ *    16 Dec 2026, 23:49 WIB: a $2 Quick donate closed mid-send).
+ *  - Vault: its Confirm stays on screen, busy while the contribution is sent, in PinnedBar's portal outside its Review
+ *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB). */
+export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {

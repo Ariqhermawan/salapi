@@ -611,6 +611,12 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
   assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
   assert.match(rail, /\{readFailed && month\.partial \?/);
+  // Until it answers the figures wait (no loaded-rows total first); the loaded rows stand in only when the read fails.
+  assert.match(rail, /const waiting = Boolean\(key\) && !full && !readFailed;/);
+  assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>\+\{formatUsdcList\(month\.inUnits\)\}<\/b>\}/);
+  assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>−\{formatUsdcList\(month\.outUnits\)\}<\/b>\}/);
+  assert.match(rail, /\{waiting \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
+  assert.match(rail, /\{month\.xlm && !waiting \?/);
 });
 
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
@@ -743,21 +749,27 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
     return busy.size ? {} : null;
   } } });
   assert.equal(frameSending(frameWith(new Set())), false, "Review, Confirm not pressed: closes");
-  assert.equal(frameSending(frameWith(new Set(["cause-v2-confirm-donation"]))), true, "Confirm pressed: stays open");
+  assert.equal(frameSending(frameWith(new Set(["cause-v2-donate-sending"]))), true, "Confirm pressed: stays open");
   assert.equal(frameSending(null), false);
   assert.equal(frameSending({ contentDocument: null }), false, "a frame still loading is not sending");
   assert.equal(frameSending({ get contentDocument(): null { throw new Error("cross-origin"); } }), false);
 
-  // The selector names the two Confirm buttons as the screens draw them: busy only from the press until it settles.
-  assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
+  // Cause: the Sending screen, which replaces Review (and its Confirm) for the whole send. Owner's QA, 16 Dec 2026
+  // (23:49 WIB): the first rule named the busy Confirm, which is unmounted in the same render, so it never matched.
+  assert.match(FRAME_SENDING, /(^|, )\[data-testid="cause-v2-donate-sending"\](,|$)/);
+  assert.doesNotMatch(FRAME_SENDING, /cause-v2-confirm-donation/);
   assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-confirm"\]\[aria-busy="true"\]/);
   // Owner's QA, 16 Dec 2026 (22:42 WIB): the Vault's Confirm sits in PinnedBar's portal, outside its Review screen, so
   // the first rule ("[data-testid=vault-contribute-review] [aria-busy]") never matched and a contribution closed mid-send.
   // Each part names the button itself: no descendant step, so where a screen draws its Confirm never matters.
   for (const part of FRAME_SENDING.split(",")) assert.doesNotMatch(part.trim(), /\]\s+\[|\S\s+\S/, part);
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(cause, /data-testid="cause-v2-confirm-donation"\n\s+disabled=\{busy [^\n]*aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => void confirm\(\)\}/);
+  // Confirm sets `sending` in its own click; the screen is Sending from that render until the send settles (finally).
   assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\); setSending\("sending"\);/);
+  assert.match(cause, /const showSending = step === "review" && !!sending && !!split;/);
+  assert.match(cause, /data-testid=\{`cause-v2-donate-\$\{showSending \? "sending" : step\}`\}/);
+  assert.match(cause, /\} finally \{\n\s+window\.clearTimeout\(slowTimer\.current\); setSending\(""\);/);
+  assert.match(cause, /\{frame && !showSending && createPortal\(/, "Confirm is unmounted while Sending shows");
   const vault = read("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}<PinnedBar>\s*<button [^>]*data-testid="vault-contribute-confirm" disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}>/);
   assert.match(read("../components/VaultParts.tsx"), /createPortal\(<div className=\{styles\.cta\} data-dock>\{children\}<\/div>, layer\)/, "PinnedBar draws in a portal");
