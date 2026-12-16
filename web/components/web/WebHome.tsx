@@ -242,8 +242,8 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
 
 /** One cause on show at a time, gliding sideways between them. Each plays its photos as a story (WebStory.tsx, as
  *  Quick donate's popup does, owner 16 Dec 2026): a tap, a drag or a trackpad swipe steps a photo, and past its last
- *  photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one at its last.
- *  The arrows, dots and arrow keys jump a whole cause. Only the cause in view plays, and none while a popup is open. */
+ *  photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one at its last,
+ *  round the row's ends. The arrows, dots and arrow keys jump a whole cause and stop at the ends. Only the cause in view plays, and none while a popup is open. */
 function HeroCarousel({ causes, tab, paused, priority, children }: { causes: HomeCause[]; tab: HomePickKind | null; paused: boolean;
   /** The first cause's cover is the page's main picture (no tab picked yet). */
   priority: boolean; children: (cause: HomeCause) => ReactNode }) {
@@ -254,13 +254,19 @@ function HeroCarousel({ causes, tab, paused, priority, children }: { causes: Hom
   const count = causes.length;
   // A re-read that shortens the list never leaves the dots past its end.
   const at = Math.min(index, count - 1);
-  const go = (to: number, last = false) => {
-    const target = Math.max(0, Math.min(count - 1, to));
-    // Past either end there is nowhere to go: the story stays on its photo.
-    if (target === at) return;
+  const show = (target: number, last: boolean) => {
     setIndex(target);
     setArrival(current => ({ to: target, visit: current.visit + 1, last }));
   };
+  // The arrows, dots and keys stop at either end.
+  const go = (to: number) => {
+    const target = Math.max(0, Math.min(count - 1, to));
+    if (target !== at) show(target, false);
+  };
+  // A story never stands still (owner check, 16 Dec 2026: a one-cause tab stopped on its last photo): past the row's
+  // last photo it starts over at the first cause, before the first it goes round to the last cause's last photo, and a
+  // lone cause plays itself again.
+  const edge = (slide: number, by: 1 | -1) => show((slide + by + count) % count, by < 0);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
@@ -274,7 +280,7 @@ function HeroCarousel({ causes, tab, paused, priority, children }: { causes: Hom
     {/* A transform, not a scroll: it lines up again at any width, and only the stories and the buttons move it. */}
     <div className={styles.heroTrack} style={{ transform: `translateX(${-at * 100}%)` }}>
       {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} paused={paused} near={Math.abs(slide - at) <= 1}
-        priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={by => go(slide + by, by < 0)}>{children(cause)}</HeroSlide>)}
+        priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={by => edge(slide, by)}>{children(cause)}</HeroSlide>)}
     </div>
     {count > 1 ? <div className={styles.heroNav}>
       <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
