@@ -110,5 +110,6 @@ test("Quick donate shows the illustrated disaster, not its chain title, in Engli
     assert.equal(raw.title, disaster.chainTitle, "the row it is given is not changed");
   }
   const quick = readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8");
-  assert.match(quick, /const cause = localizeHomeCause\(given, locale\);/);
+  // The row it was opened with, or the one read again after a gift (Galeri v2.6), is localized the same way.
+  assert.match(quick, /const cause = localizeHomeCause\(fresh \?\? given, locale\);/);
 });

@@ -8,6 +8,58 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 110,
+    date: "2026-12-17",
+    items: {
+      en: ["If a Contribute to the Disaster Vault lost its answer midway, Check Activity now looks for it in your own Activity. Once Testnet confirms it, the safeguard lifts and shows the transaction; otherwise it stays locked and nothing is sent again.", "On a computer, that notice floats in the corner so the Vault stays on one screen, and Latest gifts keep to one line and light up under the pointer."],
+      tl: ["Kung nawala ang sagot ng isang Mag-ambag sa Disaster Vault sa gitna, hinahanap na ito ng Check Activity sa sarili mong Activity. Kapag kinumpirma ng Testnet, aalisin ang safeguard at ipapakita ang transaksyon; kung hindi, mananatili itong naka-lock at walang ipapadalang muli.", "Sa computer, lumulutang ang abisong iyon sa sulok para manatiling isang screen ang Vault, at isang linya na lang ang Pinakabagong regalo, na umiilaw kapag tinapatan ng pointer."],
+      id: ["Kalau Kontribusi ke Disaster Vault kehilangan jawabannya di tengah jalan, Check Activity kini mencarinya di Aktivitas milikmu. Begitu Testnet mengonfirmasi, pengaman dibuka dan transaksinya ditampilkan; kalau tidak, tetap terkunci dan tidak ada yang dikirim ulang.", "Di komputer, pemberitahuan itu melayang di pojok agar Vault tetap satu layar, dan Hadiah terbaru cukup satu baris serta menyala saat ditunjuk kursor."],
+      vi: ["Nếu một lần Đóng góp vào Disaster Vault mất phản hồi giữa chừng, Check Activity giờ tìm nó trong Hoạt động của bạn. Khi Testnet xác nhận, khóa an toàn được gỡ và giao dịch hiện ra; nếu không, vẫn giữ khóa và không gửi lại gì.", "Trên máy tính, thông báo đó nổi ở góc để Vault vẫn vừa một màn hình, và Quà mới nhất chỉ còn một dòng, sáng lên khi trỏ chuột vào."],
+    },
+  },
+  {
+    id: 109,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, the month's total counts your gift as soon as it is listed, and a slow first read no longer shows a lower total."],
+      tl: ["Sa Disaster Vault, kasama na agad sa kabuuan ng buwan ang ambag mo kapag lumabas na ito sa listahan, at hindi na nagpapakita ng mas mababang kabuuan ang mabagal na unang pagbasa."],
+      id: ["Di Disaster Vault, total bulan ini langsung menghitung sumbanganmu begitu muncul di daftar, dan pembacaan pertama yang lambat tidak lagi menampilkan total yang lebih rendah."],
+      vi: ["Ở Disaster Vault, tổng của tháng tính ngay khoản ủng hộ của bạn khi nó xuất hiện trong danh sách, và lần đọc đầu chậm không còn hiện tổng thấp hơn."],
+    },
+  },
+  {
+    id: 108,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Read story on a cause opens its full story in the donate popup: who raises it and who it goes to, its figures and the organizer's own words, with Donate beside it.",
+        "The donate popup also shows the cause's latest gifts, and they update live.",
+      ],
+      tl: [
+        "Sa computer, binubuksan na ng Basahin ang kuwento ang buong kuwento ng cause sa donate popup: sino ang nangangalap at para kanino, ang mga bilang, at ang sariling salita ng organizer, katabi ang Mag-donate.",
+        "Ipinapakita rin ng donate popup ang mga bagong donasyon sa cause, at live itong nag-a-update.",
+      ],
+      id: [
+        "Di komputer, Baca cerita di galang dana kini membuka cerita lengkapnya di popup donasi: siapa yang menggalang dan untuk siapa, angkanya, dan cerita dari penggalangnya, dengan Donasi di sebelahnya.",
+        "Popup donasi juga menampilkan donasi terbaru untuk galang dana itu, dan ikut berubah secara live.",
+      ],
+      vi: [
+        "Trên máy tính, Đọc câu chuyện ở một chiến dịch giờ mở toàn bộ câu chuyện ngay trong cửa sổ quyên góp: ai gây quỹ và cho ai, các con số và lời kể của người tổ chức, với nút Quyên góp bên cạnh.",
+        "Cửa sổ quyên góp cũng hiện các khoản quyên góp mới nhất cho chiến dịch, cập nhật trực tiếp.",
+      ],
+    },
+  },
+  {
+    id: 107,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
+      tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
+      id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
+      vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
+    },
+  },
+  {
     id: 106,
     date: "2026-12-16",
     items: {

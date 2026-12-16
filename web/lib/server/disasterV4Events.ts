@@ -12,7 +12,7 @@ import { withVaultContributorIdentities } from "@/lib/server/vaultContributors";
  * A pinned Disaster Vault's recent public events, by vault key: the same for every viewer (no session, no per-user
  * choice), so both the Server Action and the public GET (app/api/public/disaster-vault/events) answer from it [C8].
  */
-export async function readDisasterV4Events(vaultKey: unknown) {
+export async function readDisasterV4Events(vaultKey: unknown, since = 0) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster events." };
   try {
     const { id, vault } = await disasterV4DeploymentRead(vaultDeploymentForAction(vaultKey));
@@ -21,7 +21,7 @@ export async function readDisasterV4Events(vaultKey: unknown) {
     if (!causeV2) throw new Error("Cause v2 is unavailable");
     // The whole RPC retention window (seven days on Testnet), not the last hour.
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
-      { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac, tipRouterId: vault.tipRouter });
+      { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac, tipRouterId: vault.tipRouter }, since);
     // Direct contributors by @username and photo, as the source names them; best effort, never holds the feed.
     const events = await withVaultContributorIdentities(activity.events);
     return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };

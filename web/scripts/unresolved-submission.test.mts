@@ -5,10 +5,11 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
-type RecordValue = { version: 1; id: string; hash: string | null };
+type RecordValue = { version: 1; id: string; hash: string | null; startedAt?: number; action?: string };
 type State = { kind: "clear" | "unavailable" } | { kind: "locked"; record: RecordValue };
 type Result = { ok: boolean; pending?: boolean; hash?: string; error?: string };
-type Guard = { state: State; locked: boolean; notice: string; run(fn: () => Promise<Result>): Promise<Result | null>; check(): Promise<boolean> };
+type Guard = { state: State; locked: boolean; notice: string; found: string | null; run(fn: () => Promise<Result>, label?: string): Promise<Result | null>; check(): Promise<boolean>;
+  reconcile(find: (record: RecordValue & { startedAt: number; action: string }) => Promise<string | null>): Promise<boolean> };
 type Library = { readSubmissionState(context: string): State; beginSubmission(context: string): RecordValue | null; resolveSubmission(context: string, record: RecordValue, result: Result): State };
 const hash = "a".repeat(64);
 const context = "arisan:rooms";
@@ -75,8 +76,8 @@ test("unknown status is persisted before the action and contains no payment payl
   const env = setup(); const ui = env.mount(); let actions = 0;
   await ui.guard.run(async () => { actions++; assert.equal(env.library.readSubmissionState(context).kind, "locked"); return { ok: false, pending: true }; });
   const saved = JSON.parse(env.data.get(storageKey(context))!);
-  assert.deepEqual(Object.keys(saved).sort(), ["hash", "id", "version"]);
-  assert.equal(saved.hash, null); assert.equal(actions, 1); assert.equal(ui.render().locked, true);
+  assert.deepEqual(Object.keys(saved).sort(), ["hash", "id", "startedAt", "version"], "a start time, never an amount or identity");
+  assert.equal(saved.hash, null); assert.ok(Number.isSafeInteger(saved.startedAt) && saved.startedAt > 0); assert.equal(actions, 1); assert.equal(ui.render().locked, true);
 });
 
 for (const mode of ["get", "set", "drop"] as const) test(`${mode}: storage denial or failed read-back prevents the action and shows unavailable state`, async () => {
@@ -166,4 +167,68 @@ test("legacy Paluwagan preview does not label fixture balances or reminders as l
   assert.match(source, /isLocalPreview \? m\("Example contribution status only\. No tokens are held or moved by this preview\."\)/);
   assert.match(source, /No messages or notifications are sent/);
   assert.doesNotMatch(source, /t\("paluwagan\.reminderBody"\)/);
+});
+
+// A Contribute whose answer was lost (the popup or page closed mid-send) leaves a record with no hash. It may clear only
+// with proof: the wallet's own Activity names a transaction for it since it started, and Testnet confirms that hash.
+async function lostContribute(options: Parameters<typeof setup>[0] = {}) {
+  const env = setup(options); const ui = env.mount(); let actions = 0;
+  await ui.guard.run(async () => { actions++; throw new Error("Popup closed mid-send"); }, "contribute");
+  const saved = JSON.parse(env.data.get(storageKey(context))!);
+  assert.equal(saved.action, "contribute"); assert.equal(saved.hash, null);
+  return { env, ui: env.mount(), actions: () => actions, saved };
+}
+
+test("reconcile: Activity's own transaction since the start, confirmed by Testnet, clears the lock and shows its hash", async () => {
+  const { env, ui, actions, saved } = await lostContribute({ result: { ok: true, hash } });
+  const asked: unknown[] = [];
+  assert.equal(await ui.guard.reconcile(async record => { asked.push(record); return hash; }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [{ version: 1, id: saved.id, hash: null, startedAt: saved.startedAt, action: "contribute" }]);
+  const after = ui.render();
+  assert.equal(after.locked, false); assert.equal(after.found, hash); assert.match(after.notice, /Testnet confirms this submission succeeded/);
+  assert.equal(env.calls.checks, 1); assert.equal(actions(), 1, "nothing is sent again");
+});
+
+test("reconcile: nothing in Activity keeps the lock and asks Testnet nothing", async () => {
+  const { env, ui } = await lostContribute();
+  assert.equal(await ui.guard.reconcile(async () => null), false);
+  assert.equal(ui.render().locked, true); assert.match(ui.guard.notice, /no matching transaction/); assert.equal(env.calls.checks, 0);
+  assert.equal(await ui.guard.reconcile(async () => "not-a-hash"), false); assert.equal(env.calls.checks, 0);
+});
+
+test("reconcile: Activity that lists the transaction only later can be checked again, and then clears", async () => {
+  // A reload mid-send: the first look comes before Horizon lists it, the next one finds it.
+  const { env, ui, actions } = await lostContribute({ result: { ok: true, hash } });
+  assert.equal(await ui.guard.reconcile(async () => null), false);
+  assert.equal(ui.render().locked, true);
+  assert.equal(await ui.guard.reconcile(async () => hash), true);
+  assert.equal(ui.render().locked, false); assert.equal(ui.guard.found, hash); assert.equal(env.calls.checks, 1); assert.equal(actions(), 1);
+});
+
+test("reconcile: a pending answer keeps the lock with that hash; a failure leaves the record as it was", async () => {
+  const pending = await lostContribute({ result: { ok: false, pending: true, hash } });
+  assert.equal(await pending.ui.guard.reconcile(async () => hash), false);
+  const held = pending.ui.render();
+  assert.equal(held.locked, true); assert.equal(held.state.kind === "locked" && held.state.record.hash, hash, "Check submitted status can ask again");
+  const failed = await lostContribute({ result: { ok: false, error: "Definitive failure" } });
+  assert.equal(await failed.ui.guard.reconcile(async () => hash), false);
+  const still = failed.ui.render();
+  assert.equal(still.locked, true); assert.equal(still.state.kind === "locked" && still.state.record.hash, null);
+});
+
+test("reconcile: an unlabelled record or one from before start times is never looked up", async () => {
+  const env = setup({ result: { ok: true, hash } }); const ui = env.mount();
+  await ui.guard.run(async () => { throw new Error("Lost"); });
+  let finds = 0;
+  assert.equal(await env.mount().guard.reconcile(async () => { finds++; return hash; }), false);
+  const old = setup({ result: { ok: true, hash }, data: new Map([[storageKey(context), JSON.stringify({ version: 1, id: "00000000-0000-0000-0000-000000000009", hash: null })]]) });
+  assert.equal(await old.mount().guard.reconcile(async () => { finds++; return hash; }), false);
+  assert.equal(finds, 0); assert.equal(env.calls.checks + old.calls.checks, 0);
+});
+
+test("a record with a malformed start time or action reads as unavailable", () => {
+  for (const extra of [{ startedAt: -1 }, { startedAt: "soon" }, { startedAt: 1.5 }, { action: "Contribute!" }, { action: "x".repeat(25) }]) {
+    const raw = JSON.stringify({ version: 1, id: "00000000-0000-0000-0000-000000000009", hash: null, ...extra });
+    assert.equal(setup({ data: new Map([[storageKey(context), raw]]) }).library.readSubmissionState(context).kind, "unavailable", raw);
+  }
 });

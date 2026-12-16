@@ -343,6 +343,11 @@ test("the migration, the public route and the 6-hour workflow keep the agreed sh
   assert.match(route, /key !== "vault" && key !== "at"\) \|\| vault\.length !== 1 \|\| !isVaultKey\(vault\[0\]\)/);
   // A partial answer (figures may be low) is never kept at the edge for the next visitor.
   assert.match(route, /headers: result\.ok && !result\.partial \? edge : headers/);
+  // The read after a gift (`at`) is never answered from an RPC scan that started before it (readDisasterV4Activity).
+  assert.match(route, /await readVaultMonthsFeed\(vault\[0\], at\.length \? Number\(at\[0\]\) : 0\);/);
+  const ledgerSource = read("../lib/server/vaultLedger.ts");
+  assert.match(ledgerSource, /readDisasterV4Activity\(server\(\), scanIds\(id, vault\), since\)/);
+  assert.match(ledgerSource, /vaultMonths\(vaultKey, new Date\(\), since\)/);
   const workflow = read("../../.github/workflows/vault-ledger.yml");
   assert.equal((JSON.parse(read("../vercel.json")) as { crons: { path: string; schedule: string }[] }).crons.find(cron => cron.path === "/api/cron/vault-ledger")?.schedule, "40 * * * *");
   assert.doesNotMatch(workflow, /schedule:/, "Vercel Cron runs it hourly; the workflow is the manual fallback");

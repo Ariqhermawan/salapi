@@ -166,16 +166,26 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   };
 }
 
-const recent = new Map<string, { expiresAt: number; result: Promise<DisasterV4Activity> }>();
+// ponytail: a scan forced by `since` is reused for FORCE_MS, so a stream of new `at` values on the public GETs can never
+// turn every request into an RPC scan (at most one forced scan per FORCE_MS). Raise it if the RPC strains.
+const FORCE_MS = 3_000;
+const recent = new Map<string, { startedAt: number; expiresAt: number; forced: boolean; result: Promise<DisasterV4Activity> }>();
 
-/** Cached for a few seconds, so every open Activity tab does not rescan the window. */
-export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; sacId: string; tipRouterId?: string }) {
+/**
+ * Cached for a few seconds, so every open Activity tab does not rescan the window. `since` (ms) is the Vault's read
+ * after a confirmed gift (the GETs' `at`): a scan that started before it may miss that gift, so it is never reused for
+ * that read. On 16 Dec 2026 a scan from five seconds before a $1 gift answered the read just after it, and Vercel's
+ * edge kept that answer for the next 30 s, so "collected in December" stayed $1 short while the gift was listed.
+ */
+export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; sacId: string; tipRouterId?: string },
+  since = 0) {
   const key = `${ids.vaultId}:${ids.causeV2Id}:${ids.sacId}:${ids.tipRouterId ?? ""}`;
   const now = Date.now();
   const cached = recent.get(key);
-  if (cached && cached.expiresAt > now) return cached.result;
+  const fresh = !!cached && cached.expiresAt > now;
+  if (fresh && (cached.startedAt >= since || (cached.forced && now - cached.startedAt < FORCE_MS))) return cached.result;
   const result = scanDisasterV4Activity(provider, ids);
-  recent.set(key, { expiresAt: now + CACHE_MS, result });
+  recent.set(key, { startedAt: now, expiresAt: now + CACHE_MS, forced: fresh, result });
   result.catch(() => { if (recent.get(key)?.result === result) recent.delete(key); });
   return result;
 }

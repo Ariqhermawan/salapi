@@ -1,12 +1,15 @@
 import { isLocalPreview } from "../local-preview";
 
 export type SubmissionResult = { ok: boolean; pending?: boolean; hash?: string };
-export type SubmissionRecord = { version: 1; id: string; hash: string | null };
+/** `startedAt` (ms) and `action` (what was sent, e.g. "contribute") let a submission that returned no hash be
+ *  reconciled from the wallet's own confirmed history (useUnresolvedSubmission reconcile); older records lack them. */
+export type SubmissionRecord = { version: 1; id: string; hash: string | null; startedAt?: number; action?: string };
 export type SubmissionState = { kind: "clear" } | { kind: "locked"; record: SubmissionRecord } | { kind: "unavailable" };
 export const SUBMISSION_EVENT = "salapi:unresolved-submission";
 const hashPattern = /^[a-f0-9]{64}$/;
 const idPattern = /^[a-f0-9-]{36}$/;
 const contextPattern = /^[a-z0-9:_-]{1,80}$/;
+const actionPattern = /^[a-z-]{1,24}$/;
 
 function key(context: string) { return `salapi:testnet:unresolved:v1:${context}`; }
 function notify() { try { window.dispatchEvent(new Event(SUBMISSION_EVENT)); } catch { /* Storage still guards the next handler. */ } }
@@ -21,15 +24,19 @@ export function readSubmissionState(context: string): SubmissionState {
     if (raw === null) return { kind: "clear" };
     if (raw.length > 256) return { kind: "unavailable" };
     const record = JSON.parse(raw) as SubmissionRecord;
-    if (!record || record.version !== 1 || !idPattern.test(record.id) || !(record.hash === null || typeof record.hash === "string" && hashPattern.test(record.hash))) return { kind: "unavailable" };
-    return { kind: "locked", record: { version: 1, id: record.id, hash: record.hash } };
+    if (!record || record.version !== 1 || !idPattern.test(record.id) || !(record.hash === null || typeof record.hash === "string" && hashPattern.test(record.hash))
+      || !(record.startedAt === undefined || Number.isSafeInteger(record.startedAt) && record.startedAt > 0)
+      || !(record.action === undefined || typeof record.action === "string" && actionPattern.test(record.action))) return { kind: "unavailable" };
+    return { kind: "locked", record: { version: 1, id: record.id, hash: record.hash,
+      ...(record.startedAt ? { startedAt: record.startedAt } : {}), ...(record.action ? { action: record.action } : {}) } };
   } catch { return { kind: "unavailable" }; }
 }
 
-export function beginSubmission(context: string): SubmissionRecord | null {
+export function beginSubmission(context: string, action?: string): SubmissionRecord | null {
   if (isLocalPreview || typeof window === "undefined" || readSubmissionState(context).kind !== "clear") return null;
   try {
-    const record: SubmissionRecord = { version: 1, id: crypto.randomUUID(), hash: null };
+    const record: SubmissionRecord = { version: 1, id: crypto.randomUUID(), hash: null, startedAt: Date.now(),
+      ...(action && actionPattern.test(action) ? { action } : {}) };
     const raw = JSON.stringify(record);
     sessionStorage.setItem(key(context), raw);
     if (sessionStorage.getItem(key(context)) !== raw) return null;

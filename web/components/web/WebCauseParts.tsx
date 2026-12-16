@@ -163,13 +163,14 @@ function MoneyBox({ cause, foot }: { cause: PrototypeCause; foot: string }) {
   </div>;
 }
 
-/** Read story goes to the cause page; Donate (View cause once it stops taking gifts) opens Quick donate. */
+/** Read story opens Quick donate on the full story, Donate on its photos (Galeri v2.6); View cause, once it stops taking
+ *  gifts, goes to the cause page (WebCauseLinks opens only causes still taking gifts). */
 function Foot({ cause }: { cause: PrototypeCause }) {
   const { locale } = useT();
   const href = causeHref(cause.id, true);
   const open = cause.status === "Funding";
   return <div className={styles.foot}>
-    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-full-story prefetch={false}>
+    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-quick-story prefetch={false}>
       <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
     <Link href={href} className={open ? styles.btn : `${styles.btn} ${styles.btnSoft}`} prefetch={false}>
       {causesCopy(locale, open ? "Donate" : "View cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>

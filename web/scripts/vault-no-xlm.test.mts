@@ -78,6 +78,7 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/lib/vault-confirmed-contributions": confirmedContributions,
     "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, run: async (task: () => unknown) => task() }) },
     "@/components/ui/SubmissionStatusPanel": { default: () => null },
+    "@/lib/ui/wallet-activity-read": { findOwnVaultContribution: async () => { throw Error("Activity is read only when Check Activity is pressed"); } },
     "@/components/ui/LoadingSkeleton": { SkeletonRows: () => null },
     "@/components/AccountAvatar": { default: () => null },
     "@/components/ui/MediaImg": { default: () => null },

@@ -117,7 +117,7 @@ test("private history GET omits wallet hints, cookies stay same-origin and reads
   const exports = {} as { readWalletActivity(cursor: string | null, signal: AbortSignal): Promise<unknown> };
   const requests: { url: string; options: RequestInit }[] = [];
   runInNewContext(compile("../lib/ui/wallet-activity-read.ts"), { exports, encodeURIComponent,
-    require: (name: string) => instantTapStub(name) ?? assert.fail(`Unexpected dependency ${name}`),
+    require: (name: string) => instantTapStub(name) ?? (name === "@/lib/vault-confirmed-contributions" ? {} : assert.fail(`Unexpected dependency ${name}`)),
     fetch: async (url: string, options: RequestInit) => { requests.push({ url, options }); return { ok: true, json: async () => ({ ok: true, ownerId: "verified-owner", items: [] }) }; },
   });
   const controller = new AbortController(); await exports.readWalletActivity(null, controller.signal); await exports.readWalletActivity("123", controller.signal);

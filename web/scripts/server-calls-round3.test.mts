@@ -145,10 +145,10 @@ test("the vault's deployment check is kept for its reads (one version + config r
 });
 
 test("the vault feed is a public GET: one vault key, the edge keeps only a good answer", async () => {
-  const asked: unknown[] = [];
+  const asked: unknown[] = [], sinces: unknown[] = [];
   let answer: Record<string, unknown> = { ok: true, events: [], counts: { contributions: 0, payouts: 0 }, complete: true, windowDays: 7 };
   const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/disaster-vault/events/route.ts", {
-    "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown) { asked.push(key); return answer; } },
+    "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown, since: unknown) { asked.push(key); sinces.push(since); return answer; } },
     "@/lib/vault-key": { isVaultKey: (value: unknown) => value === "legacy-v4" || value === "usdc-v4" },
   });
   for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me",
@@ -157,8 +157,9 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.deepEqual(asked, []);
   const ok = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=legacy-v4"));
   assert.equal(ok.status, 200); assert.deepEqual(asked, ["legacy-v4"]);
-  // The read after a confirmed gift: its own edge entry (`at=<ms>`), the same answer.
+  // The read after a confirmed gift: its own edge entry (`at=<ms>`), and never a scan from before it (since).
   assert.equal((await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=legacy-v4&at=1765890000000"))).status, 200);
+  assert.deepEqual(sinces, [0, 1765890000000]);
   assert.equal(ok.headers.get("Cache-Control"), "no-store");
   assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
   answer = { ok: false, error: "Recent event feed is unavailable." };

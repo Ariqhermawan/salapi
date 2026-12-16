@@ -119,17 +119,17 @@ export async function recordAllVaultLedgers() {
   });
 }
 
-/** The vault's events in the RPC window, through the feed's 20-second shared read. */
-async function liveRows(vaultKey: VaultKey) {
+/** The vault's events in the RPC window, through the feed's 20-second shared read (never one from before `since`). */
+async function liveRows(vaultKey: VaultKey, since: number) {
   const { id, vault } = await disasterV4DeploymentRead(vaultDeploymentForAction(vaultKey));
-  return ledgerRowsFromActivity((await readDisasterV4Activity(server(), scanIds(id, vault))).events);
+  return ledgerRowsFromActivity((await readDisasterV4Activity(server(), scanIds(id, vault), since)).events);
 }
 
 /** Per WIB month, newest first (max 24). Never throws: a side that fails is left out and the answer says `partial`. */
-export async function vaultMonths(vaultKey: VaultKey, now = new Date()) {
+export async function vaultMonths(vaultKey: VaultKey, now = new Date(), since = 0) {
   const [stored, live] = await Promise.all([
     storedRows(vaultKey, vaultMonthsSince(now)).catch(() => null),
-    liveRows(vaultKey).catch(() => null),
+    liveRows(vaultKey, since).catch(() => null),
   ]);
   return { ...vaultMonthsFrom(stored, live, now), available: !!stored || !!live };
 }
@@ -218,12 +218,13 @@ export type VaultMonthsFeed =
 
 /**
  * The public months GET (app/api/public/disaster-vault/months): the same for every viewer. `partial` = the stored
- * history or the live window could not be read, so a figure may be low; `causeFees` null = could not be read.
+ * history or the live window could not be read, so a figure may be low; `causeFees` null = could not be read. `since`:
+ * the read after a gift (readDisasterV4Activity).
  */
-export async function readVaultMonthsFeed(vaultKey: VaultKey): Promise<VaultMonthsFeed> {
+export async function readVaultMonthsFeed(vaultKey: VaultKey, since = 0): Promise<VaultMonthsFeed> {
   const unavailable = { ok: false as const, error: "Monthly totals are unavailable. Contract state remains authoritative." };
   if (isLocalPreview) return unavailable;
-  const [months, causeFees] = await Promise.all([vaultMonths(vaultKey), readCauseFeesOnTheWay(vaultKey).catch(() => null)]);
+  const [months, causeFees] = await Promise.all([vaultMonths(vaultKey, new Date(), since), readCauseFeesOnTheWay(vaultKey).catch(() => null)]);
   if (!months.available) return unavailable;
   return { ok: true, months: months.months, partial: months.partial, causeFees };
 }
