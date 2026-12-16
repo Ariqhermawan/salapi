@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 105,
+    id: 106,
     date: "2026-12-16",
     items: {
       en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
       tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
       id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
       vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
+    },
+  },
+  {
+    id: 105,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the month card in Activity now adds up every transfer this month, not only the ones on screen, so Money in, Money out and where it went only grow as the month goes on."],
+      tl: ["Sa computer, binibilang na ng month card sa Activity ang bawat transfer ngayong buwan, hindi lang ang nasa screen, kaya ang Pumasok, Lumabas at kung saan napunta ay lumalaki lang habang tumatakbo ang buwan."],
+      id: ["Di komputer, kartu bulan di Aktivitas kini menjumlahkan semua transfer bulan ini, bukan hanya yang tampil di layar, jadi Uang masuk, Uang keluar, dan rinciannya hanya bertambah seiring bulan berjalan."],
+      vi: ["Trên máy tính, thẻ tháng trong Hoạt động giờ cộng mọi giao dịch chuyển trong tháng, không chỉ những giao dịch đang hiển thị, nên Tiền vào, Tiền ra và nơi tiền đã đi chỉ tăng dần theo tháng."],
     },
   },
   {
