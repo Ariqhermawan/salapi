@@ -12,7 +12,7 @@ import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCopy } from "@/lib/i18n/web-version";
-import { frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
+import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -79,6 +79,8 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
 
   // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home.
   const shut = () => dialog.current?.close();
+  // X, Esc and a click outside: closed unless a gift is on its way.
+  const shutIfIdle = () => { if (!locked()) shut(); };
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
@@ -151,7 +153,7 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
               <span aria-hidden="true">{index + 1}</span>{webCopy(locale, label)}
             </li>)}
           </ol>
-          <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={sending}>
+          <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
             <RiCloseLine size={20} aria-hidden="true" />
           </button>
         </div>
@@ -176,7 +178,7 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
         </div> : <div className={styles.frameBox} data-loaded={loaded || undefined}>
           {!loaded && <p className={styles.frameLoading} role="status">{webCopy(locale, "Loading donation…")}</p>}
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
-            onLoad={() => setLoaded(true)} />
+            onLoad={() => { setLoaded(true); forwardFrameEscape(frame.current, shutIfIdle); }} />
         </div>}
       </section>
     </div>
