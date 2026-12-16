@@ -198,10 +198,17 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     </>;
   };
 
+  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
+  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
+  // the columns 135 px down) and the cards rise into place (globals.css sl-reveal).
+  const waiting = loading && !causes.length && !error;
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
-    : loading && !causes.length ? <p className={styles.state} role="status">{causesCopy(locale, "Loading Testnet causes…")}</p>
+    : waiting ? <div className={styles.waiting} role="status" data-testid="web-causes-loading">
+      <span className="sr-only">{causesCopy(locale, "Loading Testnet causes…")}</span>
+      <i className={`${styles.skelHead} sl-skel`} aria-hidden="true" /><i className={`${styles.skelCard} sl-skel`} aria-hidden="true" />
+    </div>
     : <div key={view} className={styles.view}>{view === ALL ? allView : categoryView(view)}</div>;
 
   const total = raisedSum(causes);
@@ -229,6 +236,13 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={causesCopy(locale, "Search causes")} />
       </label>
     </header>
+    {waiting ? <section className={styles.stats} aria-hidden="true">
+      <p className={styles.live}><span /><b>{webCausesCopy(locale, "Live on Stellar Testnet")}</b></p>
+      <dl>{[webCausesCopy(locale, "Raised for causes"), causesCopy(locale, "Causes"), webCausesCopy(locale, "Donors"), webCausesCopy(locale, "Registered organizers")]
+        .map((label, index) => <div key={label} className={index ? undefined : styles.statHero}>
+          <dt>{label}</dt><dd><i className={`${styles.statSkel} sl-skel`} data-hero={index ? undefined : ""} /></dd>
+        </div>)}</dl>
+    </section> : null}
     {causes.length > 0 && <section className={styles.stats} aria-label={webCausesCopy(locale, "Causes in numbers")}>
       <p className={styles.live}><span aria-hidden="true" /><b>{webCausesCopy(locale, "Live on Stellar Testnet")}</b></p>
       <dl>
@@ -242,6 +256,10 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       </dl>
     </section>}
     <div className={styles.columns} ref={colsRef}>
+      {waiting ? <div className={styles.rail} aria-hidden="true"><p>{webCausesCopy(locale, "Browse")}</p>
+        <div className={styles.railList}><ol>{Array.from({ length: 11 }, (_, index) => <li key={index} data-gap={index === 1 || index === 4 || undefined}>
+          <i className={`${styles.railSkel} sl-skel`} /></li>)}</ol></div>
+      </div> : null}
       {causes.length > 0 && <nav className={styles.rail} aria-label={webCausesCopy(locale, "Browse")}>
         <p>{webCausesCopy(locale, "Browse")}</p>
         <div className={styles.railList} ref={railRef}>

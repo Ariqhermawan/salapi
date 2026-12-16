@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 116,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home, Activity and You bring their cards in the way Donate does, and on Donate the causes further down come in with your scroll.", "Donate keeps its shape while the causes load, so nothing jumps when they arrive."],
+      tl: ["Sa computer, pumapasok ang mga card ng Home, Aktibidad at Ikaw tulad ng sa Donate, at sa Donate ay sumasabay sa pag-scroll mo ang mga layunin sa ibaba.", "Nananatili ang hugis ng Donate habang naglo-load ang mga layunin, kaya walang tumatalon pagdating nila."],
+      id: ["Di komputer, kartu di Beranda, Aktivitas, dan Akun kini masuk seperti di Donasi, dan di Donasi galang dana di bawah muncul mengikuti scroll-mu.", "Donasi tetap berbentuk utuh selama galang dana dimuat, jadi tidak ada yang melompat saat semuanya tampil."],
+      vi: ["Trên máy tính, các thẻ ở Trang chủ, Hoạt động và Bạn hiện vào giống như ở Quyên góp, và ở Quyên góp các chiến dịch bên dưới hiện ra theo nhịp cuộn của bạn.", "Quyên góp giữ nguyên bố cục trong lúc tải các chiến dịch, nên không có gì bị nhảy khi chúng hiện ra."],
+    },
+  },
+  {
     id: 115,
     date: "2026-12-17",
     items: {
