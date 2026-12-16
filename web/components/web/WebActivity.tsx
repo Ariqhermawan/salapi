@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiHandCoinLine, RiHandHeartLine, RiListUnordered, RiSendPlaneLine } from "@remixicon/react";
 import { homeWalletOverview } from "@/app/home-read-actions";
@@ -13,6 +13,9 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { activityMonth, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup } from "@/lib/web-activity";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 import styles from "./WebActivity.module.css";
+
+// The cause panel (and the Causes card it draws) loads only once a gift to a USDC cause is picked.
+const WebActivityCause = lazy(() => import("./WebActivityCause"));
 
 type HomeWallet = Awaited<ReturnType<typeof homeWalletOverview>>;
 const usdcOf = (value: HomeWallet | undefined) => value && "usdcUnits" in value.wallet && typeof value.wallet.usdcUnits === "string"
@@ -90,16 +93,17 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
 
 /** The History of the picked row's other side: who, their total and count, a link to them, and every movement with
  *  them; one opens its receipt. */
-export function WebActivityHistory({ name, picture, href, linkLabel, items, picked, when, kind, amount, onOpen, canOpen }: {
+export function WebActivityHistory({ name, picture, href, linkLabel, items, picked, when, kind, amount, onOpen, canOpen, cause = null }: {
   name: string; picture: ReactNode; href: string | null; linkLabel: string; items: WalletActivityItem[]; picked: string;
   when: (item: WalletActivityItem) => string; kind: (item: WalletActivityItem) => string; amount: (item: WalletActivityItem) => string;
   onOpen: (id: string) => void; canOpen: (item: WalletActivityItem) => boolean;
+  /** A gift to a USDC cause ("v3-14"): its card and tabs take the panel (WebActivityCause). */
+  cause?: string | null;
 }) {
   const { locale } = useT();
   const w = (phrase: WebPhrase, vars?: Record<string, string | number>) => webCopy(locale, phrase, vars);
   const total = partyTotal(items);
-  return <section className={styles.history} aria-label={`${w("History")}: ${name}`}>
-    <h2 className={styles.historyTitle}>{w("History")}</h2>
+  const head = <>
     <div className={styles.party}>
       <span className={styles.partyPicture}>{picture}</span>
       <p><strong>{name}</strong><span>
@@ -108,17 +112,21 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
       </span></p>
     </div>
     {href ? <Link href={href} className={styles.partyLink}>{linkLabel}<RiArrowRightSLine size={20} aria-hidden="true" /></Link> : null}
-    <ol className={styles.moves}>
-      {items.map(item => <li key={item.id}>
-        {canOpen(item) ? <button type="button" aria-current={item.id === picked ? "true" : undefined} onClick={() => onOpen(item.id)}>
-          <span><b>{when(item)}</b><small>{kind(item)}</small></span>
-          <strong data-in={item.direction === "received" ? "" : undefined}>{amount(item)}</strong>
-          <RiArrowRightSLine size={20} aria-hidden="true" />
-        </button> : <div aria-current={item.id === picked ? "true" : undefined}>
-          <span><b>{when(item)}</b><small>{kind(item)}</small></span>
-          <strong data-in={item.direction === "received" ? "" : undefined}>{amount(item)}</strong>
-        </div>}
-      </li>)}
-    </ol>
+  </>;
+  const gifts = <ol className={styles.moves}>
+    {items.map(item => <li key={item.id}>
+      {canOpen(item) ? <button type="button" aria-current={item.id === picked ? "true" : undefined} onClick={() => onOpen(item.id)}>
+        <span><b>{when(item)}</b><small>{kind(item)}</small></span>
+        <strong data-in={item.direction === "received" ? "" : undefined}>{amount(item)}</strong>
+        <RiArrowRightSLine size={20} aria-hidden="true" />
+      </button> : <div aria-current={item.id === picked ? "true" : undefined}>
+        <span><b>{when(item)}</b><small>{kind(item)}</small></span>
+        <strong data-in={item.direction === "received" ? "" : undefined}>{amount(item)}</strong>
+      </div>}
+    </li>)}
+  </ol>;
+  return <section className={styles.history} data-cause={cause ? "" : undefined} aria-label={`${w("History")}: ${name}`}>
+    {cause ? <Suspense fallback={<>{head}{gifts}</>}><WebActivityCause causeId={cause} head={head} gifts={gifts} /></Suspense>
+      : <><h2 className={styles.historyTitle}>{w("History")}</h2>{head}{gifts}</>}
   </section>;
 }
