@@ -257,3 +257,39 @@ button.method:active, a.method:active { scale: 0.98; }
 /* PoweredBy (src/components/PoweredBy.tsx): "Powered by" at 14/20 and Stellar's logo as a mask in the text colour. */
 .poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; }
 .poweredBy > span { display: inline-block; width: 68px; height: 17px; background: var(--sl-ink); -webkit-mask: url("/prototype-ui/stellar.png") center / contain no-repeat; mask: url("/prototype-ui/stellar.png") center / contain no-repeat; }
+
+/* The web version on a computer (owner, 16 Dec 2026; design board C, round 5): a wallet screen marked by useWebMoney
+   (Add money, Withdraw, Receive) reads in two columns 1104 px wide at most. The currency rows and the drawing stay on
+   the left (CurrencyChoice's webChoice), what the choice shows is on the right, and the pinned bar sits under the
+   right column. Sheets open as a card in the middle of the window. A phone and a tablet keep the app as it is. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-money] { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-content: start; width: min(1104px, 100% - 64px); margin: 0 auto; padding: 0 0 112px; }
+  :global(html[data-view="web"]) .screen[data-web-money] > * { grid-column: 2; min-width: 0; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .header { grid-column: 1 / -1; margin: 0 0 32px; padding: 24px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .webChoice { position: sticky; top: 104px; grid-column: 1; grid-row: 2 / span 40; align-self: start; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .curSeg, :global(html[data-view="web"]) .screen[data-web-money] > .shortDoodle { display: none; }
+  /* Nothing chosen yet: the rows on the left, the drawing on the right. Receive lays out its own body the same way. */
+  :global(html[data-view="web"]) .screen[data-web-money] > .shortBody { grid-column: 1 / -1; display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-content: start; justify-content: stretch; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > * { grid-column: 2; min-width: 0; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > :is(.chooseTitle, .options) { grid-column: 1; }
+  :global(html[data-view="web"]) .screen[data-web-money] > .shortBody > .chooseTitle + .options ~ .shortDoodle { grid-row: 1 / span 2; align-self: center; }
+  :global(html[data-view="web"]) .screen[data-web-money] .shortDoodle { flex: none; max-height: none; margin-top: 24px; }
+  :global(html[data-view="web"]) .screen[data-web-money] .shortDoodle > div { position: static; -webkit-mask-image: none; mask-image: none; }
+  .webChoice .options { margin-top: 16px; }
+  .webChoice .option { min-height: 72px; padding: 12px 16px; }
+  .webChoice .option[aria-checked='true'] { border-color: var(--sl-primary); background: var(--sl-tint); box-shadow: 0 0 0 1px var(--sl-primary), var(--sl-shadow-sm); }
+  .webChoice .option[aria-checked='true'] .optionDot { border: 6px solid var(--sl-primary); background: var(--sl-base); }
+  .webChoice .option:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-money]) .ctaBar { left: calc(50% - min(1104px, 100% - 64px) / 2 + 456px); right: calc(50% - min(1104px, 100% - 64px) / 2); bottom: 24px; }
+  :global(html[data-view="web"]) .sheetDialog { inset: 0; width: min(520px, 100% - 48px); height: fit-content; max-height: min(760px, 100% - 96px); margin: auto; transform: none; border: 1px solid var(--sl-line); border-radius: 28px; box-shadow: var(--sl-card-shadow); animation-name: webSheetIn; transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+  :global(html[data-view="web"]) .sheetDialog[data-closing] { transform: translateY(24px); opacity: 0; }
+  :global(html[data-view="web"]) .sheetDialog .sheetHandle { display: none; }
+  :global(html[data-view="web"]) .sheetDialog .sheetBody { padding: 24px; max-height: min(760px, 100dvh - 96px); }
+}
+@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  .webChoice .option:hover:not([aria-checked='true']) { border-color: color-mix(in srgb, var(--sl-primary) 40%, var(--sl-line)); }
+}
+@keyframes webSheetIn { from { transform: translateY(24px); opacity: 0; } }
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-send]) .ctaBar { left: calc(100% - clamp(480px, 42%, 640px) + 48px); right: 48px; bottom: 24px; }
+}

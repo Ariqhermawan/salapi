@@ -27,7 +27,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview, localPreviewUsername, PREVIEW_WALLET } from "@/lib/local-preview";
-import { Card, CtaBar, Doodle, StepsList, SwapIcon, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { Card, CtaBar, Doodle, StepsList, SwapIcon, WalletButton, WalletHeader, WalletSheet, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
 import styles from "./ReceiveScreen.module.css";
 
 const SITE = "https://salapi.app";
@@ -43,6 +43,7 @@ const receiveRead = (owner: string) => (value: unknown): value is ReceiveRead =>
 
 export default function ReceiveScreen({ previewUsername }: { previewUsername?: string } = {}) {
   const { t, locale } = useT();
+  const webMoney = useWebMoney();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
   // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): Receive, its guidance and the poster name
@@ -281,7 +282,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   const copyCurrent = () => copyValue(showMemo ? memoValue : identity.address);
   const copyIcon = <SwapIcon on={copied} from={<RiFileCopyLine size={18} />} to={<RiCheckLine size={18} />} />;
   return (
-    <div className={kit.screen} data-receive-screen="true" data-one-page="">
+    <div className={kit.screen} data-receive-screen="true" data-one-page="" {...(ready ? webMoney : undefined)}>
       {/* The (?) opens "Before you send", the longer guidance. */}
       <WalletHeader title={t("receive.title")} backLabel={m("Back")} onBack={goBack} right={ready ? <button type="button"
         className={kit.iconBtn} aria-label={deposit.stepsTitle} title={deposit.stepsTitle} aria-haspopup="dialog"

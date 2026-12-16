@@ -80,3 +80,11 @@
 .posterActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .posterActions > button:only-child { grid-column: 1 / -1; }
 .qrSource { position: absolute; top: 0; left: -10000px; width: 680px; height: 680px; overflow: hidden; visibility: hidden; pointer-events: none; }
+/* The web version (owner, 16 Dec 2026; board C): the blue card on the left with a larger code, the steps, the warning
+   and the drawing on the right (WalletKit.module.css lays out the columns). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) [data-web-money] .body { --qr: 248px; row-gap: 0; }
+  :global(html[data-view="web"]) [data-web-money] .body > :not(.card) { margin-bottom: 16px; }
+  :global(html[data-view="web"]) [data-web-money] .body > .card { grid-column: 1; grid-row: 1 / span 20; align-self: start; padding: 20px; gap: 14px; }
+  :global(html[data-view="web"]) [data-web-money] .body > .onSalapi { text-align: left; }
+}
