@@ -2046,6 +2046,12 @@ a.vaultActivityRow:active, .receiptLink:active { opacity: 0.7; }
 .prototypeVault .vaultActivityFilters button { min-height: 28px; }
 .prototypeVault .vaultContributions { margin-inline: 0; }
 .vaultContributions > :not(.vaultActivityRow) { margin-inline: 14px; }
+/* The web Vault's Latest gifts rows open a cause or Stellar Expert: hover and keyboard focus show it, as the web
+   Activity table's rows do (ActivityRevamp.module.css .webRow). The card clips the hover to its round corners. */
+:global([data-web-vault]) .vaultContributions { overflow: hidden; }
+:global([data-web-vault]) a.vaultActivityRow { transition: opacity 150ms ease-out, background-color 150ms ease-out; }
+@media (hover: hover) and (pointer: fine) { :global([data-web-vault]) a.vaultActivityRow:hover { background: var(--sl-surface-alt); } }
+:global([data-web-vault]) a.vaultActivityRow:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
 .activityEmpty, .activityFeedback { margin: 0; padding: 12px 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
 .activityWindow { margin: 12px 0 0; color: var(--sl-sub, #737985); font-size: 14px; line-height: 20px; }
 .activityWindow a { color: var(--sl-primary, #3155dc); text-decoration: none; }

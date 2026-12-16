@@ -21,7 +21,7 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
 
 /*
  * The Disaster Vault's monthly ledger (table disaster_vault_ledger, 20261213090000_disaster_vault_ledger.sql) and the
- * 1% Cause fees on their way to it. Rules: lib/vault-ledger.ts. The cron (app/api/cron/vault-ledger, every 6 hours,
+ * 1% Cause fees on their way to it. Rules: lib/vault-ledger.ts. The cron (app/api/cron/vault-ledger, every hour,
  * well inside the 7-day RPC window) writes; the public months GET reads, merging the live window so the current
  * month never waits for the cron.
  */
@@ -119,17 +119,17 @@ export async function recordAllVaultLedgers() {
   });
 }
 
-/** The vault's events in the RPC window, through the feed's 20-second shared read. */
-async function liveRows(vaultKey: VaultKey) {
+/** The vault's events in the RPC window, through the feed's 20-second shared read (never one from before `since`). */
+async function liveRows(vaultKey: VaultKey, since: number) {
   const { id, vault } = await disasterV4DeploymentRead(vaultDeploymentForAction(vaultKey));
-  return ledgerRowsFromActivity((await readDisasterV4Activity(server(), scanIds(id, vault))).events);
+  return ledgerRowsFromActivity((await readDisasterV4Activity(server(), scanIds(id, vault), since)).events);
 }
 
 /** Per WIB month, newest first (max 24). Never throws: a side that fails is left out and the answer says `partial`. */
-export async function vaultMonths(vaultKey: VaultKey, now = new Date()) {
+export async function vaultMonths(vaultKey: VaultKey, now = new Date(), since = 0) {
   const [stored, live] = await Promise.all([
     storedRows(vaultKey, vaultMonthsSince(now)).catch(() => null),
-    liveRows(vaultKey).catch(() => null),
+    liveRows(vaultKey, since).catch(() => null),
   ]);
   return { ...vaultMonthsFrom(stored, live, now), available: !!stored || !!live };
 }
@@ -218,12 +218,13 @@ export type VaultMonthsFeed =
 
 /**
  * The public months GET (app/api/public/disaster-vault/months): the same for every viewer. `partial` = the stored
- * history or the live window could not be read, so a figure may be low; `causeFees` null = could not be read.
+ * history or the live window could not be read, so a figure may be low; `causeFees` null = could not be read. `since`:
+ * the read after a gift (readDisasterV4Activity).
  */
-export async function readVaultMonthsFeed(vaultKey: VaultKey): Promise<VaultMonthsFeed> {
+export async function readVaultMonthsFeed(vaultKey: VaultKey, since = 0): Promise<VaultMonthsFeed> {
   const unavailable = { ok: false as const, error: "Monthly totals are unavailable. Contract state remains authoritative." };
   if (isLocalPreview) return unavailable;
-  const [months, causeFees] = await Promise.all([vaultMonths(vaultKey), readCauseFeesOnTheWay(vaultKey).catch(() => null)]);
+  const [months, causeFees] = await Promise.all([vaultMonths(vaultKey, new Date(), since), readCauseFeesOnTheWay(vaultKey).catch(() => null)]);
   if (!months.available) return unavailable;
   return { ok: true, months: months.months, partial: months.partial, causeFees };
 }

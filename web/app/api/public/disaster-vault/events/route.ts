@@ -15,14 +15,15 @@ const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-
  */
 export async function GET(request: Request) {
   // `at=<ms>`: the Vault's read after a confirmed gift (TransparencyScreen's live mark), its own edge entry, so it is
-  // never an older copy. Nothing else is accepted.
+  // never an older copy, and never answered from an RPC scan that started before it (readDisasterV4Activity). Nothing
+  // else is accepted.
   const params = new URL(request.url).searchParams;
   const vault = params.getAll("vault"), at = params.getAll("at");
   if ([...params.keys()].some(key => key !== "vault" && key !== "at") || vault.length !== 1 || !isVaultKey(vault[0])
     || at.length > 1 || (at.length === 1 && !/^\d{1,13}$/.test(at[0])))
     return Response.json({ ok: false, error: "Choose which Disaster Vault to use, then try again." }, { status: 400, headers });
   try {
-    const result = await readDisasterV4Events(vault[0]);
+    const result = await readDisasterV4Events(vault[0], at.length ? Number(at[0]) : 0);
     return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge : headers });
   } catch {
     return Response.json({ ok: false, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }, { status: 503, headers });

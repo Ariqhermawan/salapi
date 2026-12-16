@@ -6,7 +6,7 @@ Since 10 December 2026 (owner request, after Catatu's feedback and digest guides
 |---|---|---|
 | Feedback (bug, idea, rating, D4 cause feedback or report) | Right after it is saved | `app/feedback-actions.ts` |
 | Cause report (Cause v1/v2 Report) | Right after it is received | `lib/server/causeReports.ts` |
-| Daily digest | 08.00 WIB | `.github/workflows/daily-digest.yml` → `/api/cron/daily-digest` → `lib/server/dailyDigest.ts` |
+| Daily digest | 08.00 WIB | Vercel Cron (`web/vercel.json`) → `/api/cron/daily-digest` → `lib/server/dailyDigest.ts` |
 
 Uncaught page errors on salapi.app are stored in `app_error_logs` (`components/ErrorReporter.tsx` → `POST /api/client-errors`) and counted in the digest. Each digest is also stored in `monitoring_digests`. Both tables are service-role only, and error rows older than 90 days are deleted by the digest run.
 

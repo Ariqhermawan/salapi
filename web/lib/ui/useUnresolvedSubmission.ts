@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkSubmittedTransaction } from "@/app/actions";
 import { isLocalPreview } from "@/lib/local-preview";
-import { beginSubmission, readSubmissionState, resolveSubmission, SUBMISSION_EVENT, type SubmissionResult, type SubmissionState } from "./unresolved-submission";
+import { beginSubmission, readSubmissionState, resolveSubmission, SUBMISSION_EVENT, type SubmissionRecord, type SubmissionResult, type SubmissionState } from "./unresolved-submission";
 import { invalidateMoneyReads } from "./private-cache";
 import { keepActivityAfterWrite } from "./private-read";
 
@@ -11,6 +11,8 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
   const [state, setState] = useState<SubmissionState>({ kind: "clear" });
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState("");
+  // The hash a reconcile proved for a submission that had returned none (shown with its confirmation).
+  const [found, setFound] = useState<string | null>(null);
   const inFlight = useRef(false);
   useEffect(() => {
     if (isLocalPreview) return;
@@ -21,9 +23,11 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     return () => { clearTimeout(timer); window.removeEventListener(SUBMISSION_EVENT, sync); window.removeEventListener("storage", sync); };
   }, [context]);
 
-  async function run<T extends SubmissionResult>(action: () => Promise<T>): Promise<T | null> {
+  /** `label` names what is sent ("contribute"), so a lost answer can be reconciled from the wallet's own history. */
+  async function run<T extends SubmissionResult>(action: () => Promise<T>, label?: string): Promise<T | null> {
     if (isLocalPreview || inFlight.current) return null;
-    const record = beginSubmission(context);
+    setFound(null);
+    const record = beginSubmission(context, label);
     const current = readSubmissionState(context);
     setState(!record && current.kind === "clear" ? { kind: "unavailable" } : current);
     if (!record) return null;
@@ -74,6 +78,42 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     finally { inFlight.current = false; setChecking(false); }
   }
 
+  /**
+   * A submission that returned no hash (the connection or the page ended mid-send) is cleared only with proof: `find`
+   * names this wallet's own confirmed transaction for it since it started (its Activity), and Testnet confirms that
+   * hash. Nothing found, or no definitive success, keeps the retry locked; nothing is ever resent.
+   */
+  async function reconcile(find: (record: SubmissionRecord & { startedAt: number; action: string }) => Promise<string | null>): Promise<boolean> {
+    if (isLocalPreview || inFlight.current || options?.keepSuccessLocked) return false;
+    const current = readSubmissionState(context);
+    if (current.kind !== "locked" || current.record.hash || !current.record.startedAt || !current.record.action) return false;
+    const record = { ...current.record, startedAt: current.record.startedAt, action: current.record.action };
+    inFlight.current = true;
+    setChecking(true);
+    try {
+      const hash = await find(record);
+      if (!hash || !/^[a-f0-9]{64}$/.test(hash)) {
+        setNotice("Your Activity shows no matching transaction since this submission started. Retry remains locked.");
+        return false;
+      }
+      const result = await checkSubmittedTransaction(hash);
+      if (!result.ok) {
+        // Pending: keep that hash, so "Check submitted status" can ask again. A failure says nothing about this
+        // submission, so the record stays as it was. Either way the retry stays locked.
+        if (result.pending) setState(resolveSubmission(context, current.record, { ok: false, pending: true, hash }));
+        setNotice("Testnet has not confirmed that transaction. Retry remains locked.");
+        return false;
+      }
+      const next = resolveSubmission(context, current.record, result);
+      setState(next);
+      if (next.kind !== "clear") { setNotice("The status was checked, but the browser retry safeguard could not be cleared. Do not resubmit."); return false; }
+      setFound(result.hash);
+      setNotice("Testnet confirms this submission succeeded. Refresh the feature state to view its current result.");
+      return true;
+    } catch { setNotice("Status is still unknown. No transaction was resubmitted."); return false; }
+    finally { inFlight.current = false; setChecking(false); }
+  }
+
   function clearVerified(hash: string) {
     if (!options?.keepSuccessLocked || !/^[a-f0-9]{64}$/.test(hash)) return false;
     const current = readSubmissionState(context);
@@ -84,5 +124,5 @@ export function useUnresolvedSubmission(context: string, options?: { keepSuccess
     return next.kind === "clear";
   }
 
-  return { state, locked: !isLocalPreview && state.kind !== "clear", checking, notice, run, check, clearVerified };
+  return { state, locked: !isLocalPreview && state.kind !== "clear", checking, notice, found, run, check, reconcile, clearVerified };
 }
