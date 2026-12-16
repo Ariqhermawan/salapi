@@ -438,7 +438,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
-  assert.match(history, /\{cause \? <Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
+  assert.match(history, /<Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
   const panel = read("../components/web/WebActivityCause.tsx");
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
   assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);

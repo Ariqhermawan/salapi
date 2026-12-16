@@ -7,6 +7,8 @@ import { useCauseCopy } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
 
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
+/** Proofs already read this visit, by URL: a verified proof never changes, so coming back to the tab shows it at once. */
+const readProofs = new Map<string, Proof>();
 
 /**
  * A cause's Proof of delivery card: each stage's verified proof (note, photo, hash) with its donor ratings, read from
@@ -21,7 +23,10 @@ export default function CauseProofOfDelivery({ campaign, namespace, className, c
   children?: ReactNode;
 }) {
   const t = useCauseCopy();
-  const [proofs, setProofs] = useState<Record<number, Proof | "unavailable">>({});
+  const [proofs, setProofs] = useState<Record<number, Proof | "unavailable">>(() => Object.fromEntries(campaign.stages.flatMap((_, index) => {
+    const known = readProofs.get(`/api/public/${namespace}/${campaign.id}/proof/${index}`);
+    return known ? [[index, known]] : [];
+  })));
   const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
@@ -31,15 +36,18 @@ export default function CauseProofOfDelivery({ campaign, namespace, className, c
     if (stagesWithProof.length === 0) return;
     let cancelled = false;
     for (const stageIndex of stagesWithProof) {
-      void fetch(`/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`, { cache: "no-store" })
+      const url = `/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`;
+      if (readProofs.has(url)) continue;
+      void fetch(url, { cache: "no-store" })
         .then(response => response.json()).then((value: unknown) => {
           if (cancelled) return;
           const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
             ? (value as Record<string, unknown>).proof as Record<string, unknown> : null;
-          setProofs(current => ({ ...current, [stageIndex]: data && typeof data.note === "string" && typeof data.imageUrl === "string"
+          const proof = data && typeof data.note === "string" && typeof data.imageUrl === "string"
             && typeof data.transactionHash === "string" && typeof data.proofHash === "string"
-            ? { stageIndex, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash }
-            : "unavailable" }));
+            ? { stageIndex, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash } : null;
+          if (proof) readProofs.set(url, proof);
+          setProofs(current => ({ ...current, [stageIndex]: proof ?? "unavailable" }));
         }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
     }
     return () => { cancelled = true; };

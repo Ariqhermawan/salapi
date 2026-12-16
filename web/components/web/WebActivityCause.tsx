@@ -21,13 +21,14 @@ type Feed = { campaign: CauseV2Campaign; activity: CauseV2Activity };
 const TABS = ["gifts", "activity", "proof"] as const;
 type Tab = typeof TABS[number];
 
-// One catalog read serves every cause picked in a visit (the same read and card as web Causes); a live gift reads again.
-let shared: { at: string; read: Promise<Catalog> } | null = null;
+// One catalog read serves the causes picked within a minute (the same read and card as web Causes); a live gift reads again.
+const CATALOG_MS = 60_000;
+let shared: { at: string; read: Promise<Catalog>; since: number } | null = null;
 function causesCatalog(at: string): Promise<Catalog> {
-  if (shared?.at === at) return shared.read;
+  if (shared?.at === at && Date.now() - shared.since < CATALOG_MS) return shared.read;
   if (at) noteLiveGift(at);
   const read = readCausesCatalog(AbortSignal.timeout(20_000), { archive: false });
-  shared = { at, read };
+  shared = { at, read, since: Date.now() };
   read.catch(() => { if (shared?.read === read) shared = null; });
   return read;
 }
@@ -59,17 +60,20 @@ export default function WebActivityCause({ causeId, head, gifts }: { causeId: st
     causesCatalog(giftAt).then(read => { if (active) setCatalog(read); }, () => {});
     return () => { active = false; };
   }, [giftAt]);
+  // One read at a time: a newer gift or a Refresh aborts the one in flight, so older rows never land over newer ones.
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    const at = Math.max(asked, Number(giftAt) || 0);
     // A failed read after a good one keeps what is on screen.
-    causeFeed(id, giftAt, controller.signal).then(read => setFeed(current => read ?? (current && current !== "failed" ? current : "failed")),
-      () => { if (!controller.signal.aborted) setFeed(current => current && current !== "failed" ? current : "failed"); });
+    const kept = (current: Feed | "failed" | null) => current && current !== "failed" ? current : "failed";
+    causeFeed(id, at ? String(at) : "", controller.signal).then(read => { if (!controller.signal.aborted) setFeed(current => read ?? kept(current)); },
+      () => { if (!controller.signal.aborted) setFeed(kept); }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [id, giftAt]);
+  }, [id, giftAt, asked]);
   function refresh() {
     setReading(true);
-    causeFeed(id, String(Date.now()), AbortSignal.timeout(20_000))
-      .then(read => { if (read) setFeed(read); }, () => {}).finally(() => setReading(false));
+    setAsked(Date.now());
   }
 
   const row = catalog?.causes.find(entry => entry.source === "v3" && entry.cause.id === id);
@@ -91,11 +95,11 @@ export default function WebActivityCause({ causeId, head, gifts }: { causeId: st
 
   return <>
     {cause ? <div className={styles.causeCard}><WebCauseCard cause={cause} /></div> : head}
-    <div className={styles.causeTabs} role="tablist" aria-label={cause?.title}>
+    <div className={styles.causeTabs} role="tablist" aria-label={cause?.title ?? webCopy(locale, "History")}>
       {TABS.map((key, index) => <button key={key} type="button" role="tab" id={`web-cause-tab-${key}`} aria-selected={tab === key}
         aria-controls="web-cause-pane" tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)} onKeyDown={event => step(event, index)}>{label(key)}</button>)}
     </div>
-    <div className={styles.causePane} role="tabpanel" id="web-cause-pane" aria-labelledby={`web-cause-tab-${tab}`}>
+    <div className={styles.causePane} role="tabpanel" id="web-cause-pane" aria-labelledby={`web-cause-tab-${tab}`} tabIndex={0}>
       {tab === "gifts" ? gifts
         : feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
           : <><CauseActivityFeed only="Organizer" {...feedProps} />
