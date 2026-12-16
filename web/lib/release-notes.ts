@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 77,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Quick donate now shows the cause you are giving to, with its own title, photo and place, from Home, Causes and the Vault alike, and in your language."],
+      tl: ["Sa web na bersyon, ipinapakita na ng Mabilis na donasyon ang cause na binibigyan mo, kasama ang sarili nitong pamagat, larawan at lugar, mula man sa Home, Mga fundraiser o Vault, at sa iyong wika."],
+      id: ["Di versi web, Donasi cepat kini menampilkan cause yang kamu beri donasi, lengkap dengan judul, foto, dan tempatnya sendiri, baik dari Beranda, Galang dana, maupun Vault, dan dalam bahasamu."],
+      vi: ["Trong phiên bản web, Quyên góp nhanh giờ hiện đúng mục đích bạn đang ủng hộ, với tiêu đề, ảnh và địa điểm của chính nó, dù mở từ Trang chủ, Các mục đích hay Quỹ, và bằng ngôn ngữ của bạn."],
+    },
+  },
+  {
     id: 76,
     date: "2026-12-16",
     items: {

@@ -94,19 +94,21 @@ test("every file, news link and aid group an illustration names is real and comp
 // v3-6 with its chain title, Guiuan's photo and Guiuan's place while its frame gave to the West Kalimantan haze. The
 // popup localizes the Home row it is given, so it shows what /donate/v3-6 shows, in every language.
 test("Quick donate shows the illustrated disaster, not its chain title, in English and Indonesian", () => {
-  const [fires] = DISASTER_SHOWCASES;
-  const raw = { id: "v3-6", title: fires.chainTitle, coverSrc: "/causes/guiuan.png",
-    organizer: { wallet: "GB7IAQ", handle: null, place: "Guiuan, Eastern Samar, Philippines" } };
-  for (const locale of ["en", "id"] as const) {
-    const shown = localizeHomeCause(raw, locale);
-    assert.equal(shown.title, fires.text[locale].title);
-    assert.equal(shown.organizer?.place, fires.text[locale].location);
-    assert.equal(shown.coverSrc, fires.photos[0].src);
-    assert.equal(shown.id, "v3-6");
-    assert.equal(shown.organizer?.wallet, "GB7IAQ");
-    assert.deepEqual(localizeHomeCause(shown, locale), shown, "localizing twice changes nothing");
+  assert.deepEqual(DISASTER_SHOWCASES.map(item => item.routeId), ["v3-6", "v3-5"]);
+  for (const disaster of DISASTER_SHOWCASES) {
+    const raw = { id: disaster.routeId, title: disaster.chainTitle, coverSrc: "/causes/chain.png",
+      organizer: { wallet: "GB7IAQ", handle: null, place: "the chain cause's place" } };
+    for (const locale of ["en", "id"] as const) {
+      const shown = localizeHomeCause(raw, locale);
+      assert.equal(shown.title, disaster.text[locale].title, `${disaster.routeId} ${locale}`);
+      assert.equal(shown.organizer?.place, disaster.text[locale].location);
+      assert.equal(shown.coverSrc, disaster.photos[0].src);
+      assert.equal(shown.id, disaster.routeId);
+      assert.equal(shown.organizer?.wallet, "GB7IAQ");
+      assert.deepEqual(localizeHomeCause(shown, locale), shown, "localizing twice changes nothing");
+    }
+    assert.equal(raw.title, disaster.chainTitle, "the row it is given is not changed");
   }
-  assert.equal(raw.title, fires.chainTitle, "the row it is given is not changed");
   const quick = readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8");
   assert.match(quick, /const cause = localizeHomeCause\(given, locale\);/);
 });
