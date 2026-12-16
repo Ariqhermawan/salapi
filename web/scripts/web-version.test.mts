@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
@@ -394,6 +394,17 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
+});
+
+// Owner, 16 Dec 2026: the dock moved about 60 px left whenever Activity's table was on screen (a rule there centred it
+// under the table). One rule in the shell places it on every page, and no screen's styles move it.
+test("web dock: one place on every page, and no screen moves it", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-app-frame-preview \.sl-tabbar \{ inset:auto calc\(50% - 220px\) 16px; \}/);
+  const files = (dir: string): string[] => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith(".css") ? [`${dir}${entry.name}`] : []);
+  for (const file of [...files("../components/"), ...files("../app/")].filter(file => !file.endsWith("app/globals.css")))
+    assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
+  assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 1 \/ span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 96px; \}/);
 });
 
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the

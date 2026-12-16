@@ -625,8 +625,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-app-frame-preview:has([data-web-wide]) { width:100%; box-shadow:none; }
   html[data-view="web"] :is(.sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator,.sl-marketing) { display:none; }
   html[data-view="web"] .sl-preview-status-spacer { height:0; }
-  html[data-view="web"] .sl-app-frame-preview .sl-tabbar { bottom:16px; }
-  html[data-view="web"] .sl-app-frame-preview:has([data-web-wide]) .sl-tabbar { inset:auto calc(50% - 220px) 16px; }
+  /* The dock is one size in one place on every page: 440 px in the middle of the window, 16 px up (owner, 16 Dec 2026:
+     it moved when Activity's table was on screen). The frame is centred, so its middle is the window's; no screen moves it. */
+  html[data-view="web"] .sl-app-frame-preview .sl-tabbar { inset:auto calc(50% - 220px) 16px; }
   /* Home in the web version scrolls the whole window height (the short-phone rule above would stop it 76 px early). */
   html[data-view="web"] .sl-main:has([data-web-wide]) { flex:1 1 auto; height:auto; padding-bottom:0; }
   /* Its last row ends above the dock, as the dock in board C sits under the page (owner, 16 Dec 2026: the dock covered the
