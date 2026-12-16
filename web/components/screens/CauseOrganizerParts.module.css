@@ -12,6 +12,11 @@
 
 .toast { position:absolute; right:16px; bottom:120px; left:16px; z-index:30; padding:10px 14px; border-radius:12px; background:var(--sl-toast); color:var(--sl-toast-ink); box-shadow:var(--sl-toast-shadow); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; text-align:center; pointer-events:none; opacity:1; transform:translateY(0); transition:opacity 220ms cubic-bezier(.23,1,.32,1),transform 220ms cubic-bezier(.23,1,.32,1); }
 .toast[data-open="false"] { opacity:0; transform:translateY(8px); transition-duration:150ms; }
+/* In the web version a toast is a card in the window's middle, as #459 made the account toasts (owner, 16 Dec 2026: the
+   organizer's "Unfollowed" ran the width of the window). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .toast { right: 0; left: 0; width: max-content; max-width: min(420px, 100% - 32px); margin-inline: auto; }
+}
 @starting-style { .toast[data-open="true"] { opacity:0; transform:translateY(16px); } }
 
 .backdrop { position:absolute; inset:0; z-index:90; display:flex; align-items:flex-end; justify-content:center; background:var(--sl-overlay); pointer-events:auto; animation:fade 300ms cubic-bezier(.32,.72,0,1); }

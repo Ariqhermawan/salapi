@@ -195,3 +195,27 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
   assert.match(read("../components/vault/AidGroupScreen.tsx"), /<AidGroupDetails slug=\{slug\} \/>/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
 });
+
+// Owner, 16 Dec 2026 (board C-Home and the login tests of #461/#462): the Home Vault tile is short with the whole piggy
+// inside it and a disaster in the news under it; the dock never covers a last row; Activity cards stay 340 px or wider;
+// You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
+test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.vaultPig \{ position:absolute; right:8px; bottom:4px; height:min\(calc\(100% - 8px\), 176px\); width:auto; \}/);
+  assert.match(css, /\.news \{ grid-area:news;/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
+    /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /disasterShowcase\(\{ routeId: `\$\{causeKey\}-\$\{disaster\.id\}` \}, disaster\.title\)/);
+  assert.match(home, /news === null \? ` \$\{styles\.vaultFill\}` : ""/);
+  assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\) \{ padding-bottom:104px; \}/);
+  const activity = read("../components/screens/ActivityRevamp.module.css");
+  assert.match(activity, /\.activityCards \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(340px, 1fr\)\);/);
+  assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
+  assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => false\);\n {2}return useWebView\(\) && computer;/);
+  const tabs = read("../components/YouTabs.tsx");
+  assert.match(tabs, /const tab: Tab = picked \?\? \(web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
+  for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
+    assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
+});

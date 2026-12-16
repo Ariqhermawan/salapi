@@ -271,6 +271,11 @@ a.organizer:active { scale: 0.98; }
 .toast { position: absolute; z-index: 40; right: 16px; bottom: 120px; left: 16px; padding: 10px 14px; border-radius: 12px; background: var(--sl-toast); color: var(--sl-toast-ink); box-shadow: var(--sl-toast-shadow); font: 500 14px/20px var(--font-sans); text-align: center; pointer-events: none; animation: sheet-fade 220ms ease-out; transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), transform 220ms cubic-bezier(0.32, 0.72, 0, 1); }
 /* It leaves faster and quieter than it came (source `.toast[data-open='false']`). */
 .toast[data-open='false'] { opacity: 0; transform: translateY(8px); transition-duration: 150ms; }
+/* In the web version a toast is a card in the window's middle, as #459 made the account toasts (owner, 16 Dec 2026: the
+   organizer's "Unfollowed" ran the width of the window). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .toast { right: 0; left: 0; width: max-content; max-width: min(420px, 100% - 32px); margin-inline: auto; }
+}
 
 /* ---- Missing page (prototype CauseMissing / EmptyState) ---- */
 .missingScreen { display: flex; min-height: 100%; flex-direction: column; padding: 0 16px 112px; color: var(--sl-ink); font-family: var(--font-sans); }
