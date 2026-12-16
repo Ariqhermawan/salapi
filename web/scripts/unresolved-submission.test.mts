@@ -196,6 +196,15 @@ test("reconcile: nothing in Activity keeps the lock and asks Testnet nothing", a
   assert.equal(await ui.guard.reconcile(async () => "not-a-hash"), false); assert.equal(env.calls.checks, 0);
 });
 
+test("reconcile: Activity that lists the transaction only later can be checked again, and then clears", async () => {
+  // A reload mid-send: the first look comes before Horizon lists it, the next one finds it.
+  const { env, ui, actions } = await lostContribute({ result: { ok: true, hash } });
+  assert.equal(await ui.guard.reconcile(async () => null), false);
+  assert.equal(ui.render().locked, true);
+  assert.equal(await ui.guard.reconcile(async () => hash), true);
+  assert.equal(ui.render().locked, false); assert.equal(ui.guard.found, hash); assert.equal(env.calls.checks, 1); assert.equal(actions(), 1);
+});
+
 test("reconcile: a pending answer keeps the lock with that hash; a failure leaves the record as it was", async () => {
   const pending = await lostContribute({ result: { ok: false, pending: true, hash } });
   assert.equal(await pending.ui.guard.reconcile(async () => hash), false);

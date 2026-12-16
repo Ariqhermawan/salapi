@@ -405,6 +405,11 @@ test("the web Vault's Latest gifts are plain rows with the cause's cover easing 
   // One line with an ellipsis (no two-line clamp), the cover narrow enough to start after the words.
   assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] small \{ color: var\(--sl-sub\); \}/);
   assert.doesNotMatch(css, /\[data-cover\] small \{[^}]*line-clamp/);
+  // Rows that open somewhere show it on hover and keyboard focus, like the web Activity table, clipped to the card.
+  const rows = readFileSync(new URL("../components/screens/VaultsRevamp.module.css", import.meta.url), "utf8");
+  assert.match(rows, /:global\(\[data-web-vault\]\) \.vaultContributions \{ overflow: hidden; \}/);
+  assert.match(rows, /@media \(hover: hover\) and \(pointer: fine\) \{ :global\(\[data-web-vault\]\) a\.vaultActivityRow:hover \{ background: var\(--sl-surface-alt\); \} \}/);
+  assert.match(rows, /:global\(\[data-web-vault\]\) a\.vaultActivityRow:focus-visible \{ outline: 2px solid var\(--sl-focus\); outline-offset: -2px; \}/);
   // The phone's rule is untouched: the cover under its shade, the words white.
   assert.match(css, /\n\.onTheWay\[data-cover\] strong, \.onTheWay\[data-cover\] > b \{ color: #fff; \}/);
   assert.match(css, /\n\.feeWash \{ z-index: -1; background: linear-gradient\(90deg, rgb\(10 12 16 \/ \.84\)/);
