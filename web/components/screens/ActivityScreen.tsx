@@ -36,7 +36,7 @@ import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import TransferActivityDetail from "./TransferActivityDetail";
 import { useWebLayoutShown } from "@/components/WebView";
 import { WebActivityHistory, WebActivityRail } from "@/components/web/WebActivity";
-import { activityParty, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
+import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./ActivityRevamp.module.css";
 
@@ -588,6 +588,12 @@ export default function ActivityScreen() {
                           const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
                             : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
                           const detailHref = walletActivityDetailHref(receipt);
+                          // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
+                          // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
+                          // A tip, sent or received, is a gold card with the tip jar (owner pick, POV 7, 13 Dec 2026). The web
+                          // table's rows carry the same doodle or cover (owner, 16 Dec 2026: the table read too stiff).
+                          const art = rowCover ? undefined : kind === "vault" ? "vault"
+                            : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
                           // The web table (board "Opsi 2 + History"): a row per movement under its day; a plain click shows the
                           // History of its other side beside the table, and a new tab still opens the receipt page.
                           if (web) {
@@ -598,8 +604,14 @@ export default function ActivityScreen() {
                               "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${webCopy(locale, "History")}`,
                               "aria-current": webRow?.id === receipt.id ? "true" as const : undefined,
                               "data-activity-receipt-trigger": receipt.id,
+                              "data-art": art,
+                              "data-cover": rowCover ? "" : undefined,
                             };
+                            // The doodle, or the cause's cover (the same file as the 30 px picture, so no second download),
+                            // eases in from the right just before the amount.
                             const cells = <>
+                              {rowCover ? <MediaImg className={styles.webArtPhoto} {...coverProps} aria-hidden="true" />
+                                : art ? <span className={styles.webArt} aria-hidden="true" /> : null}
                               <time dateTime={receipt.createdAt}>{clock.format(at)}</time>
                               <span className={styles.webKind} data-kind={kind === "donation" || kind === "vault" ? "give" : receipt.tip ? "tip" : received ? "in" : "out"}>
                                 <ActivityIcon size={14} aria-hidden="true" /><span>{kindLabel}</span>
@@ -615,15 +627,17 @@ export default function ActivityScreen() {
                             const prior = filteredItems[index - 1];
                             if (prior && new Date(prior.createdAt).toDateString() === at.toDateString()) return row;
                             const day = activityDayLabel(receipt.createdAt, locale);
+                            // A day row carries that day's USDC total and count, as the History writes its own.
+                            const dayItems = filteredItems.filter(other => new Date(other.createdAt).toDateString() === at.toDateString());
+                            const dayTotal = partyTotal(dayItems);
                             return [<li key={`day:${at.toDateString()}`} className={styles.webDay}>
                               <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
+                              <span className={styles.webDayTotal}>
+                                {dayTotal !== null ? <><b data-in={dayTotal > 0n ? "" : undefined}>{signedUsdcTotal(dayTotal)}</b> · </> : null}
+                                {dayItems.length === 1 ? webCopy(locale, "1 transfer") : webCopy(locale, "{n} transfers", { n: dayItems.length })}
+                              </span>
                             </li>, row];
                           }
-                          // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
-                          // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
-                          // A tip, sent or received, is a gold card with the tip jar (owner pick, POV 7, 13 Dec 2026).
-                          const art = rowCover ? undefined : kind === "vault" ? "vault"
-                            : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
                             "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
