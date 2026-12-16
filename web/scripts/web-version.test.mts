@@ -83,9 +83,12 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
 });
 
-test("the web version's Causes lists every cause by chapter on a computer, and Saved and a category keep the phone screen", () => {
+// Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
+// (All causes, For you, each category) under a sliding knob, Highlights over every category's cards on All causes, and a
+// banner with a Spotlight on a category. Saved and a category page keep the phone screen.
+test("web Causes: numbers panel, a rail of views, Highlights over the chapters, and the phone screen for Saved and categories", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
@@ -93,22 +96,17 @@ test("the web version's Causes lists every cause by chapter on a computer, and S
   // The same chapters and order as the phone, and the same search over titles and organizers.
   assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
-  // A row is a plain link to the cause, which Quick donate takes over on a computer.
-  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /export function WebCauseRow[\s\S]*?<Link href=\{causeHref\(cause\.id, live\)\} className=\{styles\.webRow\}>/);
+  // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
+  assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
+  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
+  assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
+  const figures = read("../lib/ui/useLandingFigures.ts");
+  assert.match(figures, /fetch\(`\/api\/public\/landing-stats\$\{giftAt \? `\?at=\$\{encodeURIComponent\(giftAt\)\}` : ""\}`/);
+  assert.doesNotMatch(figures, /setInterval|\.live\b/);
 });
 
-test("a chapter link on web Causes jumps straight to its chapter and holds the rail mark there", () => {
-  // Owner, 16 Dec 2026: one long smooth scroll past every chapter made the causes flash by and the mark hop along.
-  const page = read("../components/web/WebCauses.tsx");
-  assert.match(page, /<nav className=\{styles\.chapters\} aria-label=\{webCopy\(locale, "Chapters"\)\} onClick=\{jump\}>/);
-  assert.match(page, /event\.preventDefault\(\);\n\s*held\.current = id;\n\s*setInView\(id\);\n\s*chapter\.scrollIntoView\(\{ block: "start", behavior: "instant" \}\);/);
-  assert.match(page, /if \(last && !held\.current\) setInView\(last\.id\);/);
-  // A new tab or window (any modifier) stays the browser's; focus follows the reader into the chapter.
-  assert.match(page, /event\.button !== 0 \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;/);
-  assert.match(page, /chapter\.focus\(\{ preventScroll: true \}\);/);
-  assert.equal(page.match(/className=\{styles\.chapter\} tabIndex=\{-1\}/g)?.length, 2);
-});
 
 test("a cause's page in the web version reads in two columns, and only there", () => {
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
@@ -259,38 +257,32 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });
 
-// Owner, 16 Dec 2026: the dock moved about 60 px left whenever Activity's table was on screen (a rule there centred it
-// under the table). One rule in the shell places it on every page, and no screen's styles move it.
-test("web dock: one place on every page, and no screen moves it", () => {
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-app-frame-preview \.sl-tabbar \{ inset:auto calc\(50% - 220px\) 16px; \}/);
-  const files = (dir: string): string[] => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
-    .flatMap(entry => entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith(".css") ? [`${dir}${entry.name}`] : []);
-  for (const file of [...files("../components/"), ...files("../app/")].filter(file => !file.endsWith("app/globals.css")))
-    assert.doesNotMatch(read(file), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
-  assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 1 \/ span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 96px; \}/);
-});
-
-// Owner, 16 Dec 2026 (board C-Causes and the login test of #462): web Causes reads at board size, marks the chapter in view
-// in the sticky rail, and a card's USDC figure is in dollars wherever the web layout is on screen, as on Home and organizers.
-test("web Causes: board sizes, the chapter in view marked, dollar figures in the web layout", () => {
+// Galeri v2.6 (owner, 16 Dec 2026): each card plays its photos as a story while on screen and holds still under Quick
+// donate; the photo and Donate open Quick donate, Read story the page, the organizer their page; dollars roll, and a gift
+// reads "+$X just now" in place of "raised of …". A highlight's last photo hands over to its next cause.
+test("web Causes cards: story photos, Quick donate and Read story, organizer link, rolling dollars, no bottom padding", () => {
   const css = read("../components/web/WebCauses.module.css");
   assert.match(css, /\.head h1 \{ margin: 0; font-size: 56px; font-weight: 500; line-height: 64px;/);
-  assert.match(css, /\.chapters \{ position: sticky; top: 24px; \}/);
-  assert.match(css, /\.chapters a:hover, \.chapters a\[aria-current="true"\] \{ background: var\(--sl-primary-10\); color: var\(--sl-primary\); \}/);
-  assert.match(css, /\.chapter h2 \{ margin: 0; font-size: 32px; font-weight: 500; line-height: 40px;/);
-  const web = read("../components/web/WebCauses.tsx");
-  assert.match(web, /new IntersectionObserver\(entries => \{/);
-  assert.match(web, /const last = \[\.\.\.sections\]\.reverse\(\)\.find\(section => showing\.has\(section\.id\)\);/);
-  assert.match(web, /aria-current=\{current === `chapter-\$\{categorySlug\(category\)\}` \? "true" : undefined\}/);
-  assert.match(web, /return \(\) => observer\.disconnect\(\);/);
-  const rows = read("../components/screens/PrototypeCausesScreen.module.css");
-  assert.match(rows, /\.webRow \{ display: grid; grid-template-columns: 240px minmax\(0, 1fr\) 220px;/);
-  assert.match(rows, /\.webRowMoney > b \{ font-size: 24px; font-weight: 600; line-height: 30px;/);
+  // The shell leaves the dock's room (globals.css), so the page adds none.
+  assert.match(css, /width: min\(1296px, calc\(100% - 96px\)\); margin: 0 auto; padding: 28px 0 0;/);
+  assert.match(css, /\.rail \{ position: sticky; top: 24px; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.page \*, \.page \*::before, \.page \*::after \{ animation: none !important; transition: none !important; \}/);
+  const parts = read("../components/web/WebCauseParts.tsx");
+  assert.match(parts, /useWebStory\(photos\.length, \{ active: seen && !popup, onEdge: edge, entry: edge \? \{ visit: 0, last: startLast \} : null \}\)/);
+  assert.match(parts, /<Link href=\{causeHref\(cause\.id, true\)\} className=\{styles\.reelOpen\} tabIndex=\{-1\} aria-hidden="true"/);
+  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-full-story prefetch=\{false\}>/);
+  assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
+  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
+  assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
+  assert.match(parts, /onEdge=\{count > 1 \? by => go\(by, true\) : undefined\}/);
+  assert.match(parts, /disabled=\{count < 2\}/);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /quickOpen = open !== null;/);
+  // A USDC figure reads in dollars wherever the web layout is on screen, as on Home and organizers.
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
-  assert.match(screen, /<Raised cause=\{cause\} dollars \/>/);
   assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
 });
+
 
 // Owner, 16 Dec 2026 (login tests of #460 and #462): Tip reads in two columns as Send does; Send's Details card shows a
 // recent person's photo; a short window keeps Done's receipt under the steps; currency rows keep one size before and
@@ -317,21 +309,16 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
 });
 
 // Orchestrator's signed-in test of #465 (16 Dec 2026): For you (#427) sat only in the hidden phone screen, so a signed-in
-// donor lost it in the web version. It is now the first chapter and rail entry, each row with its reason line.
-test("web Causes: For you is the first chapter for a signed-in donor, with each row's reason", () => {
-  assert.match(read("../components/screens/CauseV1CausesScreen.tsx"),
-    /<WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} \/>/);
+// donor lost it in the web version. It is the first rail view after All causes and the first chapter, each card with its reason.
+test("web Causes: For you is the first rail view and chapter for a signed-in donor, each card with its reason", () => {
   const web = read("../components/web/WebCauses.tsx");
-  assert.match(web, /const forYouRows = query\.trim\(\) \? \[\] : \(forYou \?\? \[\]\)\.flatMap\(pick => \{/);
-  assert.match(web, /const chapterIds = \[\.\.\.\(forYouRows\.length \? \["chapter-for-you"\] : \[\]\), \.\.\.rows\.map/);
-  assert.match(web, /<section id="chapter-for-you" className=\{styles\.chapter\} tabIndex=\{-1\} aria-labelledby="chapter-for-you-title" data-web-for-you>/);
-  assert.match(web, /<WebCauseRow cause=\{cause\} live reason=\{reason\} \/>/);
-  assert.match(web, /<ol>\{forYouRows\.length > 0 && <li>\s*<a href="#chapter-for-you" aria-current=\{current === "chapter-for-you" \? "true" : undefined\}>/);
-  // The For you section comes before the category chapters in the list.
-  assert.ok(web.indexOf("data-web-for-you") < web.indexOf("rows.map(({ category, causes: list }) => <section"));
-  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"),
-    /<strong>\{cause\.title\}<\/strong>\s*\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
+  assert.match(web, /const forYouRows = \(forYou \?\? \[\]\)\.flatMap\(pick => \{/);
+  assert.match(web, /\.\.\.forYouRows\.length \? \[\{ key: FOR_YOU, label: causesCopy\(locale, "For you"\)/);
+  assert.match(web, /\{!searching && forYouRows\.length > 0 && chapter\(FOR_YOU, causesCopy\(locale, "For you"\)/);
+  assert.ok(web.indexOf("chapter(FOR_YOU") < web.indexOf("rows.map(({ category, causes: list }) => chapter("));
+  assert.match(read("../components/web/WebCauseParts.tsx"), /\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
 });
+
 
 // Owner, 16 Dec 2026 (13:50 to 13:52 WIB, web version): the popup's photo story really plays, Read full story closes the
 // popup before the page opens, the Vault's Donate sits on the disaster on show, and a showcase cause's banner holds its
@@ -407,6 +394,17 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
+});
+
+// Owner, 16 Dec 2026: the dock moved about 60 px left whenever Activity's table was on screen (a rule there centred it
+// under the table). One rule in the shell places it on every page, and no screen's styles move it.
+test("web dock: one place on every page, and no screen moves it", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-app-frame-preview \.sl-tabbar \{ inset:auto calc\(50% - 220px\) 16px; \}/);
+  const files = (dir: string): string[] => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith(".css") ? [`${dir}${entry.name}`] : []);
+  for (const file of [...files("../components/"), ...files("../app/")].filter(file => !file.endsWith("app/globals.css")))
+    assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
+  assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 1 \/ span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 96px; \}/);
 });
 
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
