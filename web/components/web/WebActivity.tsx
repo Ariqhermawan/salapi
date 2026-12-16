@@ -10,7 +10,7 @@ import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { webCopy, type WebPhrase } from "@/lib/i18n/web-version";
 import { PRIVATE_KEYS, readCached, revalidateCached } from "@/lib/ui/private-cache";
 import { formatUsdcList } from "@/lib/usdc-money";
-import { activityMonth, partyTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup } from "@/lib/web-activity";
+import { activityMonth, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup } from "@/lib/web-activity";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 import styles from "./WebActivity.module.css";
 
@@ -103,7 +103,7 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
     <div className={styles.party}>
       <span className={styles.partyPicture}>{picture}</span>
       <p><strong>{name}</strong><span>
-        {total !== null ? <b data-in={total > 0n ? "" : undefined}>{total < 0n ? "−" : total > 0n ? "+" : ""}{formatUsdcList(total < 0n ? -total : total)}</b> : null}
+        {total !== null ? <b data-in={total > 0n ? "" : undefined}>{signedUsdcTotal(total)}</b> : null}
         {total !== null ? " · " : null}{items.length === 1 ? w("1 transfer") : w("{n} transfers", { n: items.length })}
       </span></p>
     </div>
