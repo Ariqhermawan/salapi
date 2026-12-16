@@ -23,6 +23,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
   kit.usePhoneLayer = () => null;
   kit.shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`.toLowerCase();
   kit.initials = (name: string) => name.replace(/^@/, "").slice(0, 2).toUpperCase();
+  // The web version (two columns on a computer) is off in these harnesses: every screen draws its phone layout.
+  kit.useWebMoney = () => undefined;
   return {
     "@remixicon/react": new Proxy({}, { get: () => () => null }),
     "@/lib/i18n/wallet-parity": walletParity,
@@ -53,6 +55,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
       topUpHref: (next: string) => `/topup?next=${encodeURIComponent(next)}`,
     },
     "@/components/wallet/WalletKit": kit,
+    "@/components/WebView": { useWebView: () => false },
+    "@/components/web/WebSendPreview": { __esModule: true, default: "WebSendPreview", WebSendSteps: "WebSendSteps", previewAmount: (text: string) => text },
     "@/components/wallet/AmountCard": { __esModule: true, default: "AmountCard", Equivalent: "Equivalent", isAmountDraft: (text: string) => /^\d{0,6}(\.\d{0,2})?$/.test(text) },
     "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", sendingStyles: {} },
     "@/components/wallet/WalletReceipt": { __esModule: true, default: "WalletReceipt", ReceiptRoute: "ReceiptRoute" },

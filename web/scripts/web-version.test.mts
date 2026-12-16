@@ -108,3 +108,29 @@ test("a guest gets no donation frame: the cause stays readable and Sign in to do
   assert.match(quick, /\{guest \? <div className=\{styles\.guest\} data-testid="web-quick-guest">[\s\S]*?<\/div> : <div className=\{styles\.frameBox\}/);
   assert.match(quick, /const signIn = \(\) => \{ leaving\.current = true; shut\(\); router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\); \};/);
 });
+
+// Owner, 16 Dec 2026 (board C, round 5): Send, Add money, Withdraw and Receive read in two columns in the web version.
+// Only the layout changes: the same screens prepare, confirm and reconcile every transfer, and a phone keeps the app.
+test("the money screens' web layout waits for the cookie and a computer, and moves no money of its own", () => {
+  const kit = read("../components/wallet/WalletKit.tsx");
+  assert.match(kit, /return useWebView\(\) \? \{ "data-web-wide": "", "data-web-money": "" \} : undefined;/);
+  assert.match(kit, /\{web \? <div className=\{styles\.webChoice\} data-web-only="">\{list\}<Doodle \/><\/div> : null\}/);
+  for (const [file, rule] of [["../components/wallet/WalletKit.module.css", /^ {2}(:global\(html\[data-view="web"\]\) |\.webChoice )/],
+    ["../components/screens/SendRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) /],
+    ["../components/screens/ReceiveScreen.module.css", /^ {2}:global\(html\[data-view="web"\]\) \[data-web-money\] /]] as const) {
+    const css = read(file);
+    let from = css.indexOf("@media (min-width: 1024px) and (pointer: fine) {\n  :global(html[data-view=\"web\"])");
+    assert.ok(from > 0, file);
+    for (; from > 0; from = css.indexOf("@media (min-width: 1024px) and (pointer: fine) {\n  :global(html[data-view=\"web\"])", from + 1)) {
+      const block = css.slice(from, css.indexOf("\n}\n", from));
+      for (const line of block.split("\n").slice(1)) if (/^ {2}[^ }/]/.test(line)) assert.match(line, rule, `${file}: ${line}`);
+    }
+  }
+  for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen", "ReceiveScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
+  const send = read("../components/screens/SendScreen.tsx");
+  assert.match(send, /const webSend = web && \(showingForm \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
+  assert.match(send, /data-web-send=\{webSend \? done \? "done" : "form" : undefined\}/);
+  const preview = read("../components/web/WebSendPreview.tsx");
+  assert.match(preview, /data-web-only=""/);
+  assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
+});

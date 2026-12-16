@@ -384,3 +384,12 @@
 .screen .receiptDetails > summary { color:var(--sl-ink); font-weight:500; }
 .explorerRow { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-primary); font:500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration:none; }
 .liveComposer .refreshQuote { color:var(--sl-primary); font:500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration:none; }
+
+/* The web version on a computer (owner, 16 Dec 2026; design board C, round 5): the share card fills the left of the
+   window (components/web/WebSendPreview) and the form, its steps over it, is the right column; Review opens as a card
+   over that column, and the receipt takes its place once sent. The pinned bar follows the column (WalletKit.module.css). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-send] { --send-side: clamp(480px, 42%, 640px); position: relative; padding: 0 48px 112px calc(100% - var(--send-side) + 48px); }
+  :global(html[data-view="web"]) .screen[data-web-send] :global([data-top-bar]) { margin: 8px 0 16px; padding: 8px 0 0; }
+  :global(html[data-view="web"]) .reviewDialog { inset: 0 0 0 calc(100vw - clamp(480px, 42vw, 640px)); width: min(520px, clamp(480px, 42vw, 640px) - 48px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; transform: none; border-radius: 28px; box-shadow: var(--sl-card-shadow); }
+}

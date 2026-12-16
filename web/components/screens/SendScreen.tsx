@@ -43,6 +43,8 @@ import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
+import { useWebView } from "@/components/WebView";
+import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -164,6 +166,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const reviewTitle = useId();
   const reviewOpen = !!recipient && !done && !unresolved && !transferPhase;
   const showingForm = !done && !unresolved && !transferPhase;
+  // The web version on a computer (owner, 16 Dec 2026): the form, and its confirmed receipt, sit beside the share card
+  // (components/web/WebSendPreview, SendRevamp.module.css). Sending, checking and an unresolved send keep the phone column.
+  const web = useWebView();
+  const webSend = web && (showingForm || !!done && !isLocalPreview && !done.statusOnly && !!done.posterAmount);
   const clean = recipientUsername(to);
   const canSuggest = /^[a-z0-9_]{2,32}$/.test(clean);
   const currentSuggestionState = suggestionState?.prefix === clean ? suggestionState : null;
@@ -638,7 +644,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   return (
     <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}
-      data-one-page={showingForm && !listsPeople ? "" : undefined}>
+      data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : "form" : undefined}>
+      {webSend ? <>
+        <WebSendPreview amount={done?.posterAmount ?? previewAmount(amount)} name={done ? `@${recipientHandle}` : validUsername ? clean : null}
+          photoUrl={shownIdentity?.photoUrl ?? null} done={!!done} at={done?.confirmedAt} />
+        <WebSendSteps step={done ? 3 : reviewOpen ? 2 : 1} />
+      </> : null}
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
       {transferPhase === "send" ? <>

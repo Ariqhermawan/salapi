@@ -17,7 +17,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { useAddMoney } from "@/lib/ui/come-back";
 import AmountCard from "@/components/wallet/AmountCard";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
-import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { BrandMarks, CARDS } from "@/components/wallet/BrandMarks";
 import styles from "./PrototypeWithdrawScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -49,6 +49,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   const addMoney = useAddMoney();
   const { locale } = useT();
   const w = walletCopy(locale);
+  const webMoney = useWebMoney();
   const currency = initialCurrency ?? null;
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -193,7 +194,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   }
 
   // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
-  return <div className={kit.screen} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}>
+  return <div className={kit.screen} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
+    {...(!receipt && !short ? webMoney : undefined)}>
     <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
