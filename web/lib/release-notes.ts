@@ -11,10 +11,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 113,
     date: "2026-12-17",
     items: {
-      en: ["When an update is ready, its card on Home now shows what the update brings before you tap Update. What's new folds the list away."],
-      tl: ["Kapag may update na, ipinapakita na ng card nito sa Home kung ano ang dala ng update bago mo pindutin ang I-update. Itinitiklop ng Ano'ng bago ang listahan."],
-      id: ["Saat ada update, kartunya di Beranda kini menampilkan isi update sebelum kamu menekan Update. Yang baru melipat daftarnya."],
-      vi: ["Khi có bản cập nhật, thẻ của nó ở Trang chủ giờ hiện những gì bản cập nhật mang lại trước khi bạn nhấn Cập nhật. Có gì mới thu gọn danh sách."],
+      en: ["When an update is ready, Home shows an update card: the version you have, the new one, and What's new, which opens what the update brings before you tap Update."],
+      tl: ["Kapag may update, may update card sa Home: ang version mo, ang bago, at Ano'ng bago, na nagbubukas ng dala ng update bago mo pindutin ang I-update."],
+      id: ["Saat ada update, Beranda menampilkan kartu update: versi yang terpasang, versi barunya, dan Yang baru, yang membuka isi update sebelum kamu menekan Update."],
+      vi: ["Khi có bản cập nhật, Trang chủ hiện thẻ cập nhật: phiên bản đang dùng, phiên bản mới và Có gì mới, mở ra những gì bản cập nhật mang lại trước khi bạn nhấn Cập nhật."],
     },
   },
   {

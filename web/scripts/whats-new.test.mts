@@ -70,7 +70,7 @@ test("unread is newest first and at most five; reading marks the newest", () => 
 });
 
 test("every new phrase has three non-empty translations, and the hint names each language's You tab and row", () => {
-  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in You > What's new.", "Got it", "Close", "No release notes for this update."] as const;
+  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in You > What's new.", "Got it", "Close", "No release notes for this update.", "Hide details", "A new version of Salapi", "Later", "Your money stays safe on-chain."] as const;
   for (const phrase of phrases) {
     const row = SHELL_COPY[phrase];
     assert.equal(row.length, 3, phrase);
@@ -177,18 +177,27 @@ test("the stamp route sends this deployment's notes above ?since, and none witho
   assert.deepEqual(unreadNotes(RELEASE_NOTES[0].id), [], "an app on this build gets no notes back");
 });
 
-test("the update card shows the notes before Update, folds them with a button or Esc, and reads them on Update", () => {
+test("the update card is Catatu's: versions, What's new folded open in the card, Later and Update; opened notes are read on Update", () => {
   const shell = read("../components/AppShell.tsx");
-  assert.match(shell, /const \[notesOpen, setNotesOpen\] = useState\(true\);/, "open from the start, as the owner asked: notes come with Update");
-  assert.match(shell, /if \(notes\.length\) markRead\(localStore\(\), notes\);\s*return appUpdate\.apply\(\);/);
-  assert.match(shell, /aria-expanded=\{notesOpen\} aria-controls=\{notesId\}/);
-  assert.match(shell, /event\.key !== "Escape"[\s\S]{0,120}setNotesOpen\(false\);\s*more\.current\?\.focus\(\);/);
-  assert.match(shell, /<ReleaseNoteList notes=\{notes\} \/>/);
-  assert.match(shell, /No release notes for this update\./, "no notes is said, never filled with this build's own");
-  assert.doesNotMatch(shell, /RELEASE_NOTES/, "the card never shows the running build's notes");
+  const card = shell.slice(shell.indexOf("export function UpdateStrip"), shell.indexOf("export function TopFade"));
+  assert.match(card, /const \[notesOpen, setNotesOpen\] = useState\(false\);/, "folded at first, as Catatu's card");
+  assert.match(card, /if \(notesSeen\.current && notes\.length\) markRead\(localStore\(\), notes\);\s*return appUpdate\.apply\(\);/,
+    "only notes opened in the card are read; unopened ones still reach Home's What's new");
+  assert.match(card, /const toggleNotes = \(open: boolean\) => \{ if \(open\) notesSeen\.current = true; setNotesOpen\(open\); \};/);
+  assert.match(card, /aria-expanded=\{notesOpen\} aria-controls=\{notesId\}/);
+  assert.match(card, /event\.key !== "Escape" \|\| !notesOpen\) return;\s*event\.preventDefault\(\);\s*toggleNotes\(false\);\s*more\.current\?\.focus\(\);/);
+  assert.match(card, /shellCopy\(locale, notesOpen \? "Hide details" : "What's new"\)/);
+  assert.match(card, /<ReleaseNoteList notes=\{notes\} \/>/);
+  assert.match(card, /"Installed \{version\}", \{ version: stamp\.version \}/);
+  assert.match(card, /<button type="button" className=\{styles\.cardLater\}[\s\S]{0,120}>\{shellCopy\(locale, "Later"\)\}<\/button>\s*<button type="button" className=\{styles\.cardGo\} onClick=\{update\}>/,
+    "Later then Update, in the card's foot");
+  assert.match(card, /No release notes for this update\./, "no notes is said, never filled with this build's own");
+  assert.match(card, /notes\.length \? "What's new in Salapi" : "A new version of Salapi"/, "with no notes the title promises none");
+  assert.doesNotMatch(card, /RELEASE_NOTES/, "the card never shows the running build's notes");
   assert.doesNotMatch(shell + read("../components/WhatsNewSheet.tsx"), /dangerouslySetInnerHTML/);
-  assert.doesNotMatch(shell.slice(shell.indexOf("export function UpdateStrip")), /role="dialog"|aria-modal/, "the card is no sheet: it never holds an automatic update back");
+  assert.doesNotMatch(card, /role="dialog"|aria-modal/, "the card is no sheet: it never holds an automatic update back");
   const css = read("../components/AppShell.module.css");
-  assert.match(css, /\.strip \{[^}]*max-width: 440px; margin-inline: auto;/, "one card width on a phone and in the web version");
-  assert.match(css, /\.stripNotes \{[^}]*max-height: min\(40svh, 320px\);[^}]*overflow-y: auto;/);
+  assert.match(css, /\.strip \{[^}]*max-width: 440px;[^}]*margin-inline: auto;/, "one card width on a phone and in the web version");
+  assert.match(css, /\.cardBody \{ min-height: 0; overflow-y: auto;/, "only the middle scrolls");
+  assert.match(css, /\.cardFoot \{ flex: none;/, "Update stays in view");
 });

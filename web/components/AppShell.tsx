@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownSLine, RiCloseLine, RiDownloadCloud2Line } from "@remixicon/react";
+import { RiArrowDownSLine, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { ReleaseNoteList } from "@/components/WhatsNewSheet";
 import { appUpdate, useAppUpdate, type BuildStamp } from "@/lib/app-update";
@@ -87,11 +87,11 @@ export function OfflinePage() {
   </section>;
 }
 
-/** "Update notification" (source `UpdateStrip`, review of 2026-11-16, comment 16): a strip on Home only, just above
- *  the tab bar, when a newer build is out. It is an overlay: it floats over Home and never changes Home's layout.
- *  It also starts the checks. When the newer build sent release notes, the strip opens into a card that shows them
- *  before Update (owner, 17 Dec 2026, after Catatu's update card): "What's new" folds the list away and back, Esc
- *  folds it. Notes shown here count as read once Update is tapped, so Home's What's new never repeats them. */
+/** "Update notification" (source `UpdateStrip`, review of 2026-11-16, comment 16), drawn as Catatu's update card
+ *  (owner, 17 Dec 2026): on Home only, just above the tab bar, when a newer build is out. It floats over Home and never
+ *  changes Home's layout. It shows the installed build and the one the update brings, and "What's new" opens the
+ *  notes the newer build sent (folded at first, as Catatu; Esc folds them again). Notes opened here count as read once
+ *  Update is tapped, so Home's What's new never repeats them. It also starts the checks. */
 export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const { locale } = useT();
   const pathname = usePathname();
@@ -99,8 +99,11 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const online = useOnline();
   const state = useAppUpdate();
   const [previewDone, setPreviewDone] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(true);
+  const [notesOpen, setNotesOpen] = useState(false);
+  /** Whether the notes were opened in the card at all: only then are they read. */
+  const notesSeen = useRef(false);
   const notesId = useId();
+  const titleId = useId();
   const more = useRef<HTMLButtonElement>(null);
   const lastPath = useRef(pathname);
   appUpdate.init(stamp);
@@ -130,35 +133,53 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const notes = preview ? [] : appUpdate.notes();
   const update = () => {
     if (!preview) {
-      // The card opens with the notes in view, so they were shown: after the reload they are read (never twice).
-      if (notes.length) markRead(localStore(), notes);
+      // Notes opened in the card are read: after the reload, Home's What's new does not show them a second time.
+      if (notesSeen.current && notes.length) markRead(localStore(), notes);
       return appUpdate.apply();
     }
     setPreviewDone(true);
     showToast(shellCopy(locale, "Updated to version {version}", { version: stamp.version }));
   };
-  return <section className={styles.strip} aria-label={shellCopy(locale, "Update ready")} data-testid="update-strip" data-notes={notes.length ? "" : undefined}
+  const toggleNotes = (open: boolean) => { if (open) notesSeen.current = true; setNotesOpen(open); };
+  return <section className={styles.strip} aria-labelledby={titleId} data-testid="update-strip"
     onKeyDown={event => {
-      if (event.key !== "Escape" || !notesOpen || !notes.length) return;
+      if (event.key !== "Escape" || !notesOpen) return;
       event.preventDefault();
-      setNotesOpen(false);
+      toggleNotes(false);
       more.current?.focus();
     }}>
-    <div className={styles.stripRow}>
-      <RiDownloadCloud2Line size={18} aria-hidden="true" />
-      <span className={styles.stripText} role="status">{shellCopy(locale, "Update ready")}</span>
-      <button type="button" className={styles.stripGo} onClick={update}>{shellCopy(locale, "Update")}</button>
-      <button type="button" className={styles.stripX} aria-label={shellCopy(locale, "Dismiss")} onClick={preview ? () => setPreviewDone(true) : appUpdate.dismiss}>
-        <RiCloseLine size={18} aria-hidden="true" />
-      </button>
+    <div className={styles.cardHead}>
+      <span className={styles.cardMark} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the local 28 px mark, as the other app marks draw it. */}
+        <img src="/salapi-mark-prototype.svg" alt="" width={34} height={34} />
+        <RiSparkling2Fill className={styles.cardSpark} size={20} />
+      </span>
+      <div>
+        <p className={styles.cardEyebrow} role="status">{shellCopy(locale, "Update ready")}</p>
+        <h2 id={titleId} className={styles.cardTitle}>{shellCopy(locale, notes.length ? "What's new in Salapi" : "A new version of Salapi")}</h2>
+      </div>
     </div>
-    {notes.length ? <>
-      <button ref={more} type="button" className={styles.stripMore} aria-expanded={notesOpen} aria-controls={notesId} onClick={() => setNotesOpen(!notesOpen)}>
-        <span>{shellCopy(locale, "What's new")}</span>
-        <RiArrowDownSLine size={20} aria-hidden="true" />
-      </button>
-      <div id={notesId} className={styles.stripNotes} hidden={!notesOpen} data-testid="update-notes"><ReleaseNoteList notes={notes} /></div>
-    </> : <p className={styles.stripNone}>{shellCopy(locale, "No release notes for this update.")}</p>}
+    <div className={styles.cardBody}>
+      <p className={styles.cardVersions}>{shellCopy(locale, "Installed {version}", { version: stamp.version })}
+        {appUpdate.next() !== stamp.version ? <> → <strong>{appUpdate.next()}</strong></> : null}</p>
+      {notes.length ? <>
+        <button ref={more} type="button" className={styles.cardMore} aria-expanded={notesOpen} aria-controls={notesId} onClick={() => toggleNotes(!notesOpen)}>
+          <span>{shellCopy(locale, notesOpen ? "Hide details" : "What's new")}</span>
+          <RiArrowDownSLine size={20} aria-hidden="true" />
+        </button>
+        <div id={notesId} className={styles.cardNotes} hidden={!notesOpen} data-testid="update-notes">
+          <ReleaseNoteList notes={notes} />
+          <p className={styles.cardHint}>{shellCopy(locale, "You can read this again in You > What's new.")}</p>
+        </div>
+      </> : <p className={styles.cardNone}>{shellCopy(locale, "No release notes for this update.")}</p>}
+    </div>
+    <div className={styles.cardFoot}>
+      <p className={styles.cardSafe}>{shellCopy(locale, "Your money stays safe on-chain.")}</p>
+      <div className={styles.cardActions}>
+        <button type="button" className={styles.cardLater} onClick={preview ? () => setPreviewDone(true) : appUpdate.dismiss}>{shellCopy(locale, "Later")}</button>
+        <button type="button" className={styles.cardGo} onClick={update}>{shellCopy(locale, "Update")}</button>
+      </div>
+    </div>
   </section>;
 }
 
