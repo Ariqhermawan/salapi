@@ -15,6 +15,9 @@ export function IllustrationChip({ copy, label = "Illustration · Testnet", clas
 }
 
 export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: number }) {
+  // The publisher's own favicon (owner, 17 Dec 2026: the source should look credible), on white so a dark logo reads in Dark.
+  // eslint-disable-next-line @next/next/no-img-element -- a 64 px logo from this origin, drawn as is
+  if (news.logo) return <img className={styles.markLogo} src={news.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   // <b>, not <span>: the rows it sits in lay out their spans as text columns.
   return <b className={styles.mark} style={{ width: size, height: size, background: news.tone, fontSize: news.mark.length > 2 ? size * 0.36 : size * 0.48 }}
     aria-hidden="true">{news.mark}</b>;
@@ -78,13 +81,14 @@ export function ShowcaseNewsCard({ showcase, href, copy }: {
   </article>;
 }
 
-/** The disaster's first news item in one line (board I2). */
+/** The disaster's first news item in one line (board I2), a link to the article itself: the outlet's logo is only ever
+ *  its attribution, beside its name and the article (Orchestrator, 17 Dec 2026). It sits over the card's stretched link. */
 export function NewsLine({ news }: { news: ShowcaseNews }) {
-  return <span className={styles.newsLine}>
+  return <a className={styles.newsLine} href={news.url} target="_blank" rel="noopener noreferrer">
     <NewsMark news={news} size={20} />
     <span><small>{news.outlet} · {news.date}</small><span>{news.headline}</span></span>
     <RiArrowRightUpLine size={14} aria-hidden="true" />
-  </span>;
+  </a>;
 }
 
 export function AidGroupsLine({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {

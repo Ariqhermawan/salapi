@@ -55,26 +55,57 @@
 .primary:hover { transform:translateY(-1px); box-shadow:0 12px 24px rgb(49 85 220 / .45); }
 .ghost:active, .primary:active { transform:scale(.98); }
 
-.vault { grid-area:vault; position:relative; display:flex; min-height:132px; overflow:hidden; border-radius:24px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3). The Vault: a short strip, the piggy and the amount one group in its
+   middle (the amount the main figure, never left in a corner), the way in at the right. With no news it takes the news
+   card's place too, the piggy over the amount. */
+.vault { grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px; padding:0 40px; overflow:hidden; border-radius:20px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
 .vault:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
-.vaultCopy { position:relative; z-index:2; display:flex; flex:1; flex-direction:column; justify-content:space-between; gap:12px; padding:16px 20px; }
-.vaultCopy strong { font-size:17px; font-weight:600; }
-.vaultCopy > span { display:grid; gap:2px; }
-.vaultValue { color:#ffd57b; font-size:26px; font-weight:650; line-height:1.2; }
-.vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; }
-/* The whole piggy, feet included, at any tile height (owner, 16 Dec 2026: its feet were cut off at the foot). */
-.vaultPig { position:absolute; right:8px; bottom:4px; height:min(calc(100% - 8px), 176px); width:auto; }
+.vaultGroup { display:flex; align-items:center; gap:6px; min-width:0; }
+.vaultPig { flex:none; height:84px; width:auto; }
+.vaultCopy { display:grid; min-width:0; }
+.vaultCopy strong { font-size:15px; font-weight:600; line-height:20px; }
+.vaultValue { color:#ffd57b; font-size:30px; font-weight:650; line-height:34px; letter-spacing:-.02em; }
+.vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; line-height:18px; white-space:nowrap; }
+.vaultGo { position:absolute; top:50%; right:14px; translate:0 -50%; color:rgb(255 255 255 / .7); }
+.vaultFill { grid-row:vault-start / news-end; padding:16px 40px; }
+.vaultFill .vaultGroup { flex-direction:column; gap:2px; text-align:center; }
+.vaultFill .vaultPig { height:128px; }
+.vaultFill .vaultValue { font-size:40px; line-height:46px; }
 
-.news { grid-area:news; display:grid; grid-template-columns:128px minmax(0,1fr); align-items:center; gap:14px; align-self:start; padding:10px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface, #fff); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
-.vaultFill { grid-row:vault-start / news-end; }
-.newsWait { height:118px; border:0; box-shadow:none; }
-.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .12); }
-.news img { width:128px; height:96px; border-radius:12px; object-fit:cover; }
-.news > span { display:grid; gap:4px; min-width:0; }
-.news small { color:var(--sl-sub); font-size:13px; line-height:18px; }
-.news b { display:-webkit-box; overflow:hidden; font-size:16px; font-weight:500; line-height:22px; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.news > span > span { display:flex; align-items:center; color:var(--sl-primary); font-size:14px; font-weight:500; }
-
+/* The disaster: a photo card, its status on a red tag (an open appeal for a past one on an amber tag), the publisher's
+   logo and name as a chip with the date, and Donate. The photo drifts slowly; reduced motion holds it and the dot still. */
+.news { grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px; overflow:hidden; border-radius:20px; background:#0e121b; color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
+.news > img { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
+.news::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 32%, rgb(14 18 27 / .25) 48%, rgb(14 18 27 / .9) 100%); }
+.newsTop { position:absolute; top:12px; right:12px; left:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.newsTop > small { border:0; background:rgb(26 18 6 / .72); color:#ffc46b; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+.newsStatus { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px 0 10px; border-radius:999px; background:#d92d20; color:#fff; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:0 4px 14px rgb(217 45 32 / .45); }
+.newsStatus[data-past] { background:#b54708; box-shadow:0 4px 14px rgb(181 71 8 / .4); }
+.newsStatus > i { position:relative; flex:none; width:8px; height:8px; border-radius:50%; background:#fff; }
+.newsFoot { position:absolute; right:12px; bottom:12px; left:14px; display:flex; align-items:flex-end; justify-content:space-between; gap:10px; }
+.newsCopy { display:grid; gap:3px; min-width:0; }
+.newsGo { position:absolute; inset:0; z-index:1; border-radius:inherit; }
+.newsGo:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
+.newsSource { position:relative; z-index:2; display:inline-flex; align-items:center; gap:6px; justify-self:start; max-width:100%; height:26px; overflow:hidden; padding:0 10px 0 4px; border-radius:999px; background:rgb(255 255 255 / .94); color:#171717; font-size:13px; line-height:1; white-space:nowrap; }
+.newsSource > b { font-weight:600; }
+.newsSource > span { color:#5c5c5c; }
+.newsSource > svg { flex:none; margin-left:-2px; color:#5c5c5c; }
+.newsSource:hover { background:#fff; }
+.newsSource:hover > b { text-decoration:underline; text-underline-offset:2px; }
+.newsSource:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.newsTitle { overflow:hidden; font-size:19px; font-weight:600; line-height:24px; text-overflow:ellipsis; white-space:nowrap; }
+.newsCopy small { color:rgb(255 255 255 / .86); font-size:13px; line-height:18px; white-space:nowrap; }
+.newsDonate { display:inline-flex; flex:none; align-items:center; height:36px; padding:0 10px 0 16px; border-radius:999px; background:#fff; color:#3155dc; font-size:15px; font-weight:600; }
+.newsWait { grid-area:news; min-height:158px; border-radius:20px; }
+@media (prefers-reduced-motion:no-preference) {
+  .news > img { animation:news-drift 16s ease-in-out infinite alternate; }
+  .newsStatus > i { animation:news-pulse 1.6s ease-in-out infinite; }
+  .newsStatus:not([data-past]) > i::after { content:""; position:absolute; inset:0; border-radius:50%; background:inherit; animation:news-ping 1.6s cubic-bezier(0,0,.2,1) infinite; }
+}
+@keyframes news-drift { to { transform:scale(1.09) translate(-1.5%, -1%); } }
+@keyframes news-pulse { 50% { opacity:.35; } }
+@keyframes news-ping { 75%, 100% { transform:scale(2.6); opacity:0; } }
 .week { grid-area:week; margin-top:20px; }
 .weekHead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:12px; }
 .weekHead h2 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.01em; }

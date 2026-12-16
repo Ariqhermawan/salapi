@@ -638,7 +638,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   useEffect(() => {
     if (!live || !sessionReady || !draftId) return;
-    const current = searchParams.toString();
+    // Compared with the address bar itself: useSearchParams can lag a replaceState, and a stale "step=1" there matched
+    // the step Back returned to, so the address stayed at step 2 and a reload opened step 2 (17 Dec 2026 check).
+    const current = window.location.search.slice(1);
     const params = new URLSearchParams(current);
     params.delete("draftId");
     params.set("draft", draftId);
