@@ -31,13 +31,30 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
 }
 
 /** A gift is on its way from a popup's donation frame: Confirm was pressed on Cause Review (busy until Thank you, or until
- *  it fails or re-prepares) or on the Vault's Review. Until then nothing has been sent, so the popup closes from Review
- *  like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik back tapi gabisa saya klik X"). */
-export const FRAME_SENDING = '[data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-review"] [aria-busy="true"]';
+ *  it fails or re-prepares) or on the Vault's Review (busy while the contribution is sent). Until then nothing has been
+ *  sent, so the popup closes from Review like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik back tapi gabisa
+ *  saya klik X"). Each part names the button itself, never where it sits: the Vault's PinnedBar draws Confirm in a portal,
+ *  outside its Review screen, so a descendant selector never matched and a contribution could be closed mid-send (owner's
+ *  QA, 16 Dec 2026, 22:42 WIB). */
+export const FRAME_SENDING = '[data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {
   try { return Boolean(frame?.contentDocument?.querySelector(FRAME_SENDING)); } catch { return false; }
+}
+
+/** Esc pressed inside the frame (after typing an amount) closes the popup too: the frame's keydown never reaches the
+ *  popup's dialog. A sheet open inside the frame (a dialog of its own) takes its Esc first. Call it on each frame load. */
+export function forwardFrameEscape(
+  frame: { contentDocument: Pick<Document, "addEventListener" | "querySelector"> | null } | null | undefined,
+  close: () => void,
+): void {
+  let doc: Pick<Document, "addEventListener" | "querySelector"> | null | undefined;
+  try { doc = frame?.contentDocument; } catch { return; }
+  doc?.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || doc?.querySelector('dialog[open], [aria-modal="true"]')) return;
+    close();
+  });
 }
 
 /** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`
