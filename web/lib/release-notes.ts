@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 107,
+    id: 108,
     date: "2026-12-16",
     items: {
       en: ["If a Contribute to the Disaster Vault lost its answer midway, Check Activity now looks for it in your own Activity. Once Testnet confirms it, the safeguard lifts and shows the transaction; otherwise it stays locked and nothing is sent again.", "On a computer, that notice floats in the corner so the Vault stays on one screen, and Latest gifts keep to one line."],
       tl: ["Kung nawala ang sagot ng isang Mag-ambag sa Disaster Vault sa gitna, hinahanap na ito ng Check Activity sa sarili mong Activity. Kapag kinumpirma ng Testnet, aalisin ang safeguard at ipapakita ang transaksyon; kung hindi, mananatili itong naka-lock at walang ipapadalang muli.", "Sa computer, lumulutang ang abisong iyon sa sulok para manatiling isang screen ang Vault, at isang linya na lang ang Pinakabagong regalo."],
       id: ["Kalau Kontribusi ke Disaster Vault kehilangan jawabannya di tengah jalan, Check Activity kini mencarinya di Aktivitas milikmu. Begitu Testnet mengonfirmasi, pengaman dibuka dan transaksinya ditampilkan; kalau tidak, tetap terkunci dan tidak ada yang dikirim ulang.", "Di komputer, pemberitahuan itu melayang di pojok agar Vault tetap satu layar, dan Hadiah terbaru cukup satu baris."],
       vi: ["Nếu một lần Đóng góp vào Disaster Vault mất phản hồi giữa chừng, Check Activity giờ tìm nó trong Hoạt động của bạn. Khi Testnet xác nhận, khóa an toàn được gỡ và giao dịch hiện ra; nếu không, vẫn giữ khóa và không gửi lại gì.", "Trên máy tính, thông báo đó nổi ở góc để Vault vẫn vừa một màn hình, và Quà mới nhất chỉ còn một dòng."],
+    },
+  },
+  {
+    id: 107,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
+      tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
+      id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
+      vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
     },
   },
   {
