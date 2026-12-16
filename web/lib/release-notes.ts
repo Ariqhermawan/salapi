@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 75,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Causes reads bigger, with larger photos, the chapter you are reading marked on the left, and amounts in dollars, as on Home and the organizer pages."],
+      tl: ["Sa web na bersyon, mas malaki na ang Mga fundraiser, may mas malalaking larawan, may marka sa kaliwa ang kabanatang binabasa mo, at nasa dolyar ang mga halaga, gaya sa Home at sa mga pahina ng organizer."],
+      id: ["Di versi web, Galang dana kini lebih besar, dengan foto yang lebih besar, bab yang sedang dibaca ditandai di kiri, dan nominal dalam dolar, seperti di Beranda dan halaman penyelenggara."],
+      vi: ["Trong phiên bản web, mục Các mục đích giờ lớn hơn, ảnh lớn hơn, chương bạn đang đọc được đánh dấu bên trái, và số tiền hiển thị bằng đô la, như ở Trang chủ và trang của người tổ chức."],
+    },
+  },
+  {
     id: 74,
     date: "2026-12-16",
     items: {

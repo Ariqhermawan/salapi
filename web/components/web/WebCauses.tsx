@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { RiSearchLine } from "@remixicon/react";
 import { CategoryArt } from "@/components/HomeCausePicks";
@@ -24,6 +24,27 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
   const [query, setQuery] = useState("");
   const shown = query.trim() ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
   const rows = browseCauseRows(shown, browseCategories(shown));
+  // The chapter in view, marked in the rail as the page scrolls (board C-Causes): the last one inside the top 40% of
+  // the screen, so a chapter is marked once its heading passes that line, and the last chapter at the page end.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState<string | null>(null);
+  const chapterIds = rows.map(({ category }) => `chapter-${categorySlug(category)}`).join(" ");
+  useEffect(() => {
+    const sections = [...(listRef.current?.querySelectorAll<HTMLElement>("section[id^='chapter-']") ?? [])];
+    if (!sections.length) return;
+    const showing = new Set<string>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) showing.add(entry.target.id);
+        else showing.delete(entry.target.id);
+      }
+      const last = [...sections].reverse().find(section => showing.has(section.id));
+      if (last) setInView(last.id);
+    }, { rootMargin: "0px 0px -60% 0px" });
+    sections.forEach(section => observer.observe(section));
+    return () => observer.disconnect();
+  }, [chapterIds]);
+  const current = inView && chapterIds.split(" ").includes(inView) ? inView : chapterIds.split(" ")[0];
   const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
@@ -56,13 +77,13 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       {rows.length > 0 && <nav className={styles.chapters} aria-label={webCopy(locale, "Chapters")}>
         <p>{webCopy(locale, "Chapters")}</p>
         <ol>{rows.map(({ category, causes: list }) => <li key={category}>
-          <a href={`#chapter-${categorySlug(category)}`}>
+          <a href={`#chapter-${categorySlug(category)}`} aria-current={current === `chapter-${categorySlug(category)}` ? "true" : undefined}>
             <span className={styles.art}><CategoryArt name={category} /></span>
             <span>{causesCopy(locale, category)}</span><b>{list.length}</b>
           </a>
         </li>)}</ol>
       </nav>}
-      <div className={styles.list}>{body}
+      <div className={styles.list} ref={listRef}>{body}
         {/* As on the phone list: while XLM is the main list, the earlier Testnet campaigns (and their refunds). */}
         {archiveLinks && <Link href="/campaigns?mode=testnet" className={styles.archive} data-archive-link>{causesCopy(locale, "View earlier Testnet campaigns")}</Link>}
       </div>

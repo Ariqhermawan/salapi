@@ -87,6 +87,16 @@ function cardFigure(cents: number): string {
  * chose its look (3 Dec 2026), so the card states the estimate to assistive technology instead (`raisedEstimate`).
  * Display only: stroops stay untouched for donation, refund and payout.
  */
+/**
+ * A card's USDC figure in dollars, for the web version (board C-Causes: "$280.28 raised of 1,450.00 USDC"):
+ * "312.62 USDC" to "$312.62", "< 0.01 USDC" to "< $0.01", "0 USDC" to "$0.00". Null for any other text, so an XLM
+ * figure is never relabelled. Display only.
+ */
+export function usdcAsDollars(text: string): string | null {
+  const match = /^(≈ |< )?([\d,]+(?:\.\d+)?) USDC$/.exec(text);
+  return match ? `${match[1] ?? ""}$${match[2] === "0" ? "0.00" : match[2]}` : null;
+}
+
 export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult | null, dollarsOnly = false) {
   if (dollarsOnly && cause.asset !== "USDC") return causeCardDollars(cause, prices);
   if (cause.asset === "USDC") {
