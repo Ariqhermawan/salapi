@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 112,
+    date: "2026-12-17",
+    items: {
+      en: ["In Create cause, after you go back a step, reloading the page opens the step you are on instead of the one you left."],
+      tl: ["Sa Gumawa ng fundraiser, pagkatapos mong bumalik ng isang hakbang, ang pag-reload ng page ay magbubukas sa hakbang na kinaroroonan mo, hindi sa iniwan mo."],
+      id: ["Di Buat galang dana, sesudah kamu kembali satu langkah, memuat ulang halaman kini membuka langkah tempatmu berada, bukan langkah yang kamu tinggalkan."],
+      vi: ["Trong Tạo mục đích, sau khi bạn quay lại một bước, tải lại trang sẽ mở đúng bước bạn đang ở, không phải bước bạn vừa rời."],
+    },
+  },
+  {
     id: 111,
     date: "2026-12-17",
     items: {
