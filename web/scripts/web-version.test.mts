@@ -799,11 +799,16 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
 
 // Owner, 17 Dec 2026: "buka donasi itu ada jeda yg terlihat seperti website murahan". Quick donate and Contribute draw the form's shape until the frame shows the form itself, then crossfade.
 test("a popup keeps the form's shape until its frame shows the form, then fades the frame in", () => {
-  const frameWith = (form: boolean, sheets: Array<object | null>) => ({ contentDocument: {
-    querySelector: (selector: string) => { assert.equal(selector, FRAME_READY); return form ? {} : null; },
-    querySelectorAll: (selector: string) => { assert.equal(selector, 'link[rel="stylesheet"]'); return sheets.map(sheet => ({ sheet })); },
+  // `forms`: each form the frame holds, as whether it sits in a hidden holder.
+  const frameWith = (form: boolean | boolean[], sheets: Array<object | null>) => ({ contentDocument: {
+    querySelectorAll: (selector: string) => {
+      if (selector === FRAME_READY) return (form === true ? [false] : form || []).map(held => ({ closest: (near: string) => { assert.equal(near, "[hidden]"); return held ? {} : null; } }));
+      assert.equal(selector, 'link[rel="stylesheet"]'); return sheets.map(sheet => ({ sheet }));
+    },
   } as unknown as Document });
   assert.equal(frameShowsForm(frameWith(false, [{}])), false, "a blank start or the route skeleton is not the form");
+  assert.equal(frameShowsForm(frameWith([true], [{}])), false, "a form still streaming in React's hidden holder, behind the Loading screen, is not shown yet");
+  assert.equal(frameShowsForm(frameWith([true, false], [{}])), true, "once React swaps it in, the form shows");
   assert.equal(frameShowsForm(frameWith(true, [{}, null])), false, "the form before its styles would fade in blank");
   assert.equal(frameShowsForm(frameWith(true, [{}, {}])), true, "the form, styled");
   assert.equal(frameShowsForm(null), false);
