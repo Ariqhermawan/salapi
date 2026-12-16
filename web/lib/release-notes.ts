@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 93,
+    date: "2026-12-16",
+    items: {
+      en: ["When money reaches you while a screen is open, your balance now rolls to the new amount everywhere, as on Home: Pay from on Donate and Quick donate, Tip, Send, Contribute and Withdraw."],
+      tl: ["Kapag may perang dumating habang bukas ang screen, umiikot na ngayon ang balance mo papunta sa bagong halaga kahit saan, gaya sa Home: Magbayad gamit ang sa Mag-donate at Mabilis na donasyon, Tip, Magpadala, Mag-ambag at Mag-withdraw."],
+      id: ["Saat uang masuk ketika layar sedang terbuka, saldomu kini bergulir ke angka barunya di semua tempat, seperti di Beranda: Bayar pakai di Donasi dan Donasi cepat, Tip, Kirim, Kontribusi, dan Tarik dana."],
+      vi: ["Khi có tiền đến lúc màn hình đang mở, số dư của bạn giờ cuộn sang số mới ở mọi nơi, như ở Trang chủ: Thanh toán từ ở Quyên góp và Quyên góp nhanh, Tip, Gửi, Đóng góp và Rút tiền."],
+    },
+  },
+  {
     id: 90,
     date: "2026-12-16",
     items: {
