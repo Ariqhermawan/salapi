@@ -9,7 +9,7 @@ import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
-import { frameSending } from "@/lib/web-view";
+import { forwardFrameEscape, frameSending } from "@/lib/web-view";
 import styles from "./WebContribute.module.css";
 
 const CONTRIBUTE_PATH = "/vault/contribute";
@@ -93,6 +93,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   }, [router]);
 
   const shut = () => dialog.current?.close();
+  // X, Esc and a click outside: closed unless a contribution is on its way.
+  const shutIfIdle = () => { if (!locked()) shut(); };
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
@@ -103,12 +105,12 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
     {/* The frame draws Contribute's own header (Back and the title); Close sits on its empty right end. */}
-    <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={sending}>
+    <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>
     <div className={styles.frameBox} data-loaded={loaded || undefined}>
       {!loaded && <p className={styles.loading} role="status">{webCopy(locale, "Loading contribution…")}</p>}
-      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => setLoaded(true)} />
+      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => { setLoaded(true); forwardFrameEscape(frame.current, shutIfIdle); }} />
     </div>
   </dialog>;
 }
