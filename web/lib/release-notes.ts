@@ -8,13 +8,31 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 93,
+    id: 94,
     date: "2026-12-16",
     items: {
       en: ["When money reaches you while a screen is open, your balance now rolls to the new amount everywhere, as on Home: Pay from on Donate and Quick donate, Tip, Send, Contribute and Withdraw."],
       tl: ["Kapag may perang dumating habang bukas ang screen, umiikot na ngayon ang balance mo papunta sa bagong halaga kahit saan, gaya sa Home: Magbayad gamit ang sa Mag-donate at Mabilis na donasyon, Tip, Magpadala, Mag-ambag at Mag-withdraw."],
       id: ["Saat uang masuk ketika layar sedang terbuka, saldomu kini bergulir ke angka barunya di semua tempat, seperti di Beranda: Bayar pakai di Donasi dan Donasi cepat, Tip, Kirim, Kontribusi, dan Tarik dana."],
       vi: ["Khi có tiền đến lúc màn hình đang mở, số dư của bạn giờ cuộn sang số mới ở mọi nơi, như ở Trang chủ: Thanh toán từ ở Quyên góp và Quyên góp nhanh, Tip, Gửi, Đóng góp và Rút tiền."],
+    },
+  },
+  {
+    id: 93,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Activity shows the month in USDC with filters by kind, your transfers as a table by day, and beside it the history with whoever you pick. Open any transfer there for its receipt.",
+      ],
+      tl: [
+        "Sa computer, ipinapakita na ng Activity ang buwan sa USDC na may filter ayon sa uri, ang iyong mga transfer bilang table ayon sa araw, at sa tabi nito ang kasaysayan kasama ang pipiliin mo. Buksan doon ang anumang transfer para sa resibo nito.",
+      ],
+      id: [
+        "Di komputer, Aktivitas kini menampilkan bulan ini dalam USDC dengan filter per jenis, transaksimu sebagai tabel per hari, dan di sampingnya riwayat dengan pihak yang kamu pilih. Buka transaksi mana pun di sana untuk melihat struknya.",
+      ],
+      vi: [
+        "Trên máy tính, Hoạt động giờ hiển thị tháng này bằng USDC với bộ lọc theo loại, các giao dịch của bạn thành bảng theo ngày, và bên cạnh là lịch sử với người bạn chọn. Mở bất kỳ giao dịch nào ở đó để xem biên lai.",
+      ],
     },
   },
   {

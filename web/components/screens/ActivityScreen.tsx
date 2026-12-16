@@ -9,7 +9,7 @@ import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -34,7 +34,10 @@ import {
 import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import TransferActivityDetail from "./TransferActivityDetail";
-import { useWebView } from "@/components/WebView";
+import { useWebLayoutShown } from "@/components/WebView";
+import { WebActivityHistory, WebActivityRail } from "@/components/web/WebActivity";
+import { activityParty, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
+import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./ActivityRevamp.module.css";
 
 type Tab = "personal" | "proof";
@@ -355,16 +358,20 @@ export default function ActivityScreen() {
   // A render after an Auth event never exposes the previous account's rows,
   // including the frame before the new account request has started.
   const personal = owner && history.owner === owner ? history : emptyHistory;
-  const filteredItems = filterWalletActivity(personal.items, filter);
+  // The web version on a computer (owner pick, 16 Dec 2026: board "Activity web · Opsi 2 + History"): the month and
+  // the kind filters on a rail, the movements as a table by day, and beside it the History of the picked row's other
+  // side (the newest row at first). A movement picked in the History opens its receipt there (TransferActivityDetail,
+  // drawn from the row); Back or Done returns to the History. A phone keeps its cards, filters and receipt page.
+  const web = useWebLayoutShown();
+  const [webFilter, setWebFilter] = useState<WebActivityFilter>("all");
+  const [webPick, setWebPick] = useState<string | null>(null);
+  const [webOpen, setWebOpen] = useState<string | null>(null);
+  const filteredItems = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
-  // The web version on a computer (owner, 16 Dec 2026; design board C): the cards in a wide grid and, beside them, the
-  // receipt of the one picked (the newest at first), drawn from the row as the receipt page draws it while it loads.
-  // Done closes the panel; a card opens it again. A phone keeps the list and its receipt page.
-  const web = useWebView();
-  const [webPick, setWebPick] = useState<string | false | null>(null);
-  const webReceipt = web && tab === "personal" && webPick !== false
-    ? filteredItems.find(item => item.id === webPick && walletActivityDetailHref(item)) ?? filteredItems.find(item => walletActivityDetailHref(item))
-    : undefined;
+  const webTable = web && tab === "personal" && !isLocalPreview && personal.items.length > 0;
+  const webRow = webTable ? filteredItems.find(item => item.id === webPick) ?? filteredItems[0] : undefined;
+  const webParty = webRow ? personal.items.filter(item => activityParty(item) === activityParty(webRow)) : [];
+  const webReceipt = webOpen ? webParty.find(item => item.id === webOpen && walletActivityDetailHref(item)) : undefined;
   // The newest movement of the read on screen (its Horizon paging token, the operation id before the ":"), where the
   // live stream starts: the stream then needs no read of its own when it opens (lib/ui/watchWalletActivity.ts).
   const newestCursor = useRef<string | null>(null);
@@ -380,6 +387,52 @@ export default function ActivityScreen() {
   useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
+  // Who a movement is with, as its card names and pictures them; the web table and its History read the same.
+  function whoOf(receipt: WalletActivityItem) {
+    const context = receipt.context;
+    const kind = receiptKind(receipt);
+    const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
+    const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
+    // Source ActivityCard: a gift to a cause sits on its cover. Donations only (Cause v1/v2/v3 by the
+    // server-verified cover, D4 by its verified Circles mapping); every other row stays plain.
+    const rowCover = donationRowCover(context);
+    const counterparty = shortCounterparty(receipt.counterparty);
+    // A tip from someone who chose Anonymous names and pictures nobody (organizer_tips).
+    const hiddenTipper = anonymousTip(receipt);
+    const counterpartIdentity = receipt.counterparty && !hiddenTipper ? identitiesByAddress.get(receipt.counterparty) : undefined;
+    const counterpartName = hiddenTipper ? r("anonymousTipper") : counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
+      ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
+    const purpose = purposeName(receipt, locale);
+    const side = cardSide(receipt);
+    const identitySide = purpose || counterparty ? r(side === "to" ? "sideTo" : side === "from" ? "sideFrom" : "sideFor") : null;
+    const identityName = purpose ?? (hiddenTipper ? counterpartName : counterparty ? counterpartName : m("On-chain wallet activity"));
+    const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 639px) calc(100vw - 32px), (pointer: coarse) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
+    // The 30 px picture before the name: the person, the cause (the same file as the card's cover, so no
+    // second download), the vault's piggy bank, Salapi's mark, or an icon.
+    const picture = purpose ? receipt.grant ? <Image className={styles.activityPurposeCover} src="/salapi-mark-prototype.svg" alt="" width={30} height={30} />
+      : kind === "vault" || context?.type === "disaster-payout" ? <Image className={styles.activityPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={30} height={30} />
+        : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={30} height={30} />
+          : rowCover ? <MediaImg className={styles.activityPurposeCover} {...coverProps} aria-hidden="true" />
+            : <span className={styles.activityPurposeIcon} aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
+      : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
+        : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
+    return { context, kind, rowCover, counterpartIdentity, hiddenTipper, purpose, identitySide, identityName, coverProps, picture };
+  }
+  // A movement's figure on one line: a USDC viewer's XLM movement as its dollars at the time ("≈ −$1.23") or "Value
+  // unavailable", anything else as its own asset ("−$2.00", "−10.5 XLM").
+  function figureOf(receipt: WalletActivityItem) {
+    const sign = receipt.direction === "received" ? "+" : "−";
+    const atTime = activityValueAtTime(receipt);
+    if (atTime) return atTime.usd ? approximateSignedFigure(sign, atTime.usd) : r("valueUnavailable");
+    const parts = activityAmountParts(receipt, "list");
+    return `${signedAmountFigure(sign, parts.figure)}${parts.unit ? ` ${parts.unit}` : ""}`;
+  }
+  const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+  const webFace = webRow ? whoOf(webRow) : null;
+  const webLink = !webRow || !webFace ? null : webFace.context && webFace.context.type !== "wallet-withdrawal" && webFace.purpose
+    ? { href: activityContextHref(webFace.context), label: webFace.context.type.startsWith("disaster-") ? r("viewVault") : h("viewCampaign") }
+    : webFace.counterpartIdentity?.handle && !webFace.hiddenTipper
+      ? { href: `/organizer/${encodeURIComponent(webFace.counterpartIdentity.handle)}`, label: webCopy(locale, "View profile") } : null;
 
   function navigateTabs(
     event: KeyboardEvent<HTMLButtonElement>,
@@ -404,7 +457,7 @@ export default function ActivityScreen() {
     setExpanded(null);
   }
   return (
-    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webReceipt ? "receipt" : "" : undefined}>
+    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable ? "table" : "" : undefined}>
       <header className={styles.header}>
         <h1>{m("Activity")}</h1>
       </header>
@@ -426,6 +479,8 @@ export default function ActivityScreen() {
           </button>
         ))}
       </div>
+      {webTable ? <WebActivityRail items={personal.items} morePages={Boolean(personal.nextCursor)} filter={webFilter} owner={owner ?? null}
+        refreshKey={headId} onFilter={next => { setWebFilter(next); setWebPick(null); setWebOpen(null); }} /> : null}
 
       {tab === "personal" ? (
         <section
@@ -435,7 +490,7 @@ export default function ActivityScreen() {
           aria-labelledby="activity-tab-personal"
           className={styles.creamPanel}
         >
-          {!isLocalPreview && personal.items.length > 0 ? <div className={styles.activityFilters} role="group" aria-label={h("activityFilters")}>
+          {!isLocalPreview && !web && personal.items.length > 0 ? <div className={styles.activityFilters} role="group" aria-label={h("activityFilters")}>
             {personalFilters.map(item => <button key={item.id} type="button" aria-pressed={filter === item.id}
               onClick={() => { setFilter(item.id); setExpanded(null); }}>{h(item.label)}</button>)}
           </div> : null}
@@ -460,7 +515,8 @@ export default function ActivityScreen() {
                 <>
                   {/* No headline and no refresh button (DESIGN.md, "History and inbox rows"): the tab names
                       the page and the list follows new transfers by itself. */}
-                  {personal.items.length ? (
+                  {/* The web rail carries the totals' note and CoinGecko's credit instead. */}
+                  {personal.items.length && !web ? (
                     <details className={styles.historyNotes}>
                       <summary>{h("historyDetails")}</summary>
                       <p>{h(usdcViewer ? "confirmedUsdc" : "confirmed")}</p>
@@ -496,27 +552,16 @@ export default function ActivityScreen() {
                     <div className={styles.emptyState} role="status">
                       <Image className={styles.emptyArt} src="/illustrations/empty-search.png" alt="" width={240} height={240} />
                       <h2>{h(filter === "all" ? "noFilteredActivity" : emptyFilterCopy[filter])}</h2>
-                      <button type="button" className={styles.showAll} onClick={() => setFilter("all")}>{h("showAllActivity")}</button>
+                      <button type="button" className={styles.showAll} onClick={() => { setFilter("all"); setWebFilter("all"); }}>{h("showAllActivity")}</button>
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <ol className={`${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
-                      {filteredItems.map((receipt) => {
+                    <>{web ? <div className={styles.webHead} aria-hidden="true"><span>{webCopy(locale, "Time")}</span><span>{webCopy(locale, "Kind")}</span>
+                      <span>{webCopy(locale, "To or from")}</span><span>{webCopy(locale, "Amount")}</span></div> : null}
+                    <ol className={web ? styles.webTable : `${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
+                      {filteredItems.map((receipt, index) => {
                         const received = receipt.direction === "received";
-                        const context = receipt.context;
-                        const kind = receiptKind(receipt);
-                        const circleId = context && context.type !== "wallet-withdrawal" && context.type.startsWith("campaign-") ? context.circleId : undefined;
-                        const campaignCover = context?.type === "campaign-donation" ? vaultCircleCover(circleId) : null;
-                        // Source ActivityCard: a gift to a cause sits on its cover. Donations only (Cause v1/v2/v3 by the
-                        // server-verified cover, D4 by its verified Circles mapping); every other row stays plain.
-                        const rowCover = donationRowCover(context);
-                        const counterparty = shortCounterparty(receipt.counterparty);
-                        // A tip from someone who chose Anonymous names and pictures nobody (organizer_tips).
-                        const hiddenTipper = anonymousTip(receipt);
-                        const counterpartIdentity = receipt.counterparty && !hiddenTipper ? identitiesByAddress.get(receipt.counterparty) : undefined;
-                        const counterpartName = hiddenTipper ? r("anonymousTipper") : counterpartIdentity?.handle ? `@${counterpartIdentity.handle}` : receipt.counterparty === address
-                          ? h("you") : receipt.counterparty?.startsWith("C") ? h("contractWallet") : h("wallet");
-                        const purpose = purposeName(receipt, locale);
+                        const { context, kind, rowCover, purpose, identitySide, identityName, coverProps, picture } = whoOf(receipt);
                         // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM row at its
                         // transaction time, and the row never reads today's quote. Owner decision (7 Dec 2026): it then
                         // shows those dollars alone ("≈ −$1.23") or "Value unavailable", never its XLM. For a viewer on
@@ -533,9 +578,6 @@ export default function ActivityScreen() {
                             : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
                               : kind === "transfer" && receipt.grant ? RiGift2Line : received ? RiArrowLeftDownLine : RiSendPlaneLine;
                           const kindLabel = cardKindLabel(receipt, locale);
-                          const side = cardSide(receipt);
-                          const identitySide = purpose || counterparty ? r(side === "to" ? "sideTo" : side === "from" ? "sideFrom" : "sideFor") : null;
-                          const identityName = purpose ?? (hiddenTipper ? counterpartName : counterparty ? counterpartName : m("On-chain wallet activity"));
                           // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
                           // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
                           // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
@@ -546,21 +588,42 @@ export default function ActivityScreen() {
                           const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
                             : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
                           const detailHref = walletActivityDetailHref(receipt);
+                          // The web table (board "Opsi 2 + History"): a row per movement under its day; a plain click shows the
+                          // History of its other side beside the table, and a new tab still opens the receipt page.
+                          if (web) {
+                            const at = new Date(receipt.createdAt);
+                            const pick = () => { setWebPick(receipt.id); setWebOpen(null); };
+                            const rowProps = {
+                              className: styles.webRow,
+                              "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${webCopy(locale, "History")}`,
+                              "aria-current": webRow?.id === receipt.id ? "true" as const : undefined,
+                              "data-activity-receipt-trigger": receipt.id,
+                            };
+                            const cells = <>
+                              <time dateTime={receipt.createdAt}>{clock.format(at)}</time>
+                              <span className={styles.webKind} data-kind={kind === "donation" || kind === "vault" ? "give" : receipt.tip ? "tip" : received ? "in" : "out"}>
+                                <ActivityIcon size={14} aria-hidden="true" /><span>{kindLabel}</span>
+                              </span>
+                              <span className={styles.webWho}>{picture}<span>{identityName}</span></span>
+                              <strong data-in={received ? "" : undefined}>{figureOf(receipt)}</strong>
+                            </>;
+                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"}>
+                              {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
+                                onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
+                                : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
+                            </li>;
+                            const prior = filteredItems[index - 1];
+                            if (prior && new Date(prior.createdAt).toDateString() === at.toDateString()) return row;
+                            const day = activityDayLabel(receipt.createdAt, locale);
+                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay}>
+                              <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
+                            </li>, row];
+                          }
                           // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
                           // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
                           // A tip, sent or received, is a gold card with the tip jar (owner pick, POV 7, 13 Dec 2026).
                           const art = rowCover ? undefined : kind === "vault" ? "vault"
                             : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
-                          const coverProps = { src: rowCover ?? "", alt: "", loading: "lazy", decoding: "async", sizes: "(max-width: 639px) calc(100vw - 32px), (pointer: coarse) calc(100vw - 32px), 408px", minWidth: 384, maxWidth: 828 } as const;
-                          // The 30 px picture before the name: the person, the cause (the same file as the card's cover, so no
-                          // second download), the vault's piggy bank, Salapi's mark, or an icon.
-                          const picture = purpose ? receipt.grant ? <Image className={styles.activityPurposeCover} src="/salapi-mark-prototype.svg" alt="" width={30} height={30} />
-                            : kind === "vault" || context?.type === "disaster-payout" ? <Image className={styles.activityPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={30} height={30} />
-                              : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={30} height={30} />
-                                : rowCover ? <MediaImg className={styles.activityPurposeCover} {...coverProps} aria-hidden="true" />
-                                  : <span className={styles.activityPurposeIcon} aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
-                            : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
-                              : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
                           const cardProps = {
                             className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
                             "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
@@ -607,9 +670,7 @@ export default function ActivityScreen() {
                                   still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection
                                   (the list's photos loading) the receipt waited behind them (as the tab bar did, PR #385). The tap's own
                                   request brings the receipt's frame (app/activity/[id]/loading.tsx, drawn from this row) first. */}
-                              {/* The web version opens the receipt beside the list; a new tab or window still opens its page. */}
-                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps} aria-current={webReceipt?.id === receipt.id ? "true" : undefined}
-                                onClick={web ? event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setWebPick(receipt.id); } : undefined}>{card}</Link> :
+                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
                                 <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
                                   onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
                               {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
@@ -619,7 +680,7 @@ export default function ActivityScreen() {
                           </li>
                         );
                       })}
-                    </ol>
+                    </ol></>
                   ) : null}
                   {personal.nextCursor ? (
                     <button type="button" className={styles.loadMore} disabled={loadingMore} aria-busy={loadingMore} onClick={() => void refresh(personal.nextCursor)}>
@@ -735,9 +796,12 @@ export default function ActivityScreen() {
           </Link>
         </section>
       )}
-      {webReceipt ? <aside className={styles.webReceipt} data-web-only="" aria-label={r("receipt")}>
-        <TransferActivityDetail key={`${webReceipt.hash}.${webReceipt.id}`} receipt={webReceipt} address={address} identities={personal.identities}
-          unavailable={false} fromRow onDone={() => setWebPick(false)} />
+      {webRow && webFace ? <aside className={styles.webReceipt} data-web-only="" aria-label={webReceipt ? r("receipt") : webCopy(locale, "History")}>
+        {webReceipt ? <TransferActivityDetail key={`${webReceipt.hash}.${webReceipt.id}`} receipt={webReceipt} address={address} identities={personal.identities}
+          unavailable={false} fromRow onDone={() => setWebOpen(null)} />
+          : <WebActivityHistory key={activityParty(webRow)} name={webFace.identityName} picture={webFace.picture} href={webLink?.href ?? null} linkLabel={webLink?.label ?? ""}
+            items={webParty} picked={webRow.id} when={item => receiptDate(item.createdAt, false, locale)} kind={item => cardKindLabel(item, locale)}
+            amount={figureOf} canOpen={item => Boolean(walletActivityDetailHref(item))} onOpen={setWebOpen} />}
       </aside> : null}
     </div>
   );

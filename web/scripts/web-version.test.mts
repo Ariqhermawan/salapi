@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { activityMonth, activityParty, partyTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
+import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -166,13 +168,18 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
 });
 
-// Owner, 16 Dec 2026 (board C): Activity's cards fill a wide grid with the picked card's receipt beside them, and only
-// in the web version. The receipt is the receipt page's own component, drawn from the row it already holds.
-test("Activity's web grid and receipt panel wait for the cookie and a computer", () => {
+// Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): a rail, a table by day and the picked row's History,
+// only while the web layout is shown (the cookie and a computer). A receipt opened from the History is the receipt page's
+// own component, drawn from the row it already holds.
+test("Activity's web table, rail and History wait for the cookie and a computer", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /const webReceipt = web && tab === "personal" && webPick !== false/);
+  assert.match(screen, /const web = useWebLayoutShown\(\);/);
+  assert.match(screen, /const webTable = web && tab === "personal" && !isLocalPreview && personal\.items\.length > 0;/);
   assert.match(screen, /<TransferActivityDetail key=\{`\$\{webReceipt\.hash\}\.\$\{webReceipt\.id\}`\} receipt=\{webReceipt\}/);
-  assert.match(screen, /onClick=\{web \? event => \{ if \(event\.button \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;/);
+  assert.match(screen, /onClick=\{event => \{ if \(event\.button \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return; event\.preventDefault\(\); pick\(\); \}\}/);
+  // The phone's filters and notes stay the phone's; the rail carries the totals' note and CoinGecko's credit.
+  assert.match(screen, /\{!isLocalPreview && !web && personal\.items\.length > 0 \? <div className=\{styles\.activityFilters\}/);
+  assert.match(read("../components/web/WebActivity.tsx"), /href="https:\/\/www\.coingecko\.com" target="_blank" rel="noopener noreferrer"/);
   for (const [file, rule] of [["../components/screens/ActivityRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) /],
     ["../components/screens/TransferActivityDetail.module.css", /^ {2}:global\(html\[data-view="web"\]\) \.screen\[data-receipt-panel\]/]] as const) {
     const css = read(file);
@@ -242,7 +249,7 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
   const activity = read("../components/screens/ActivityRevamp.module.css");
-  assert.match(activity, /\.activityCards \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(340px, 1fr\)\);/);
+  assert.match(activity, /:is\(\.webHead, \.webRow\) \{ display: grid; grid-template-columns: 48px 128px minmax\(0, 1fr\) 104px;/);
   assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
   assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => false\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
@@ -373,6 +380,45 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
+});
+
+// Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
+// month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
+test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
+  const usdc = { code: "USDC", issuer: "G", contractId: "C", decimals: 7, network: "testnet" } as const;
+  const xlm = { code: "XLM", issuer: null, contractId: null, decimals: 7, network: "testnet" } as const;
+  const base = { hash: "a".repeat(64), fee: { status: "unavailable" }, kind: "soroban-transfer", counterparty: "GPERSON" } as const;
+  const move = (id: string, at: string, direction: "sent" | "received", units: string, extra: object = {}) =>
+    ({ ...base, id, createdAt: at, direction, amountStroops: units, asset: usdc, ...extra }) as WalletActivityItem;
+  const gift = move("1", "2026-12-16T05:00:00Z", "sent", "50000000", { context: { type: "campaign-donation", contractId: "CC", referenceId: "6", title: "Tarps" } });
+  const vault = move("2", "2026-12-15T05:00:00Z", "sent", "20000000", { context: { type: "disaster-contribution", contractId: "CV", referenceId: null, title: null } });
+  const tip = move("3", "2026-12-14T05:00:00Z", "sent", "10000000", { tip: { anonymous: false } });
+  const sent = move("4", "2026-12-13T05:00:00Z", "sent", "20000000");
+  const grant = move("5", "2026-12-04T05:00:00Z", "received", "1000000000", { grant: true, counterparty: "GTREASURY" });
+  const old = { ...move("6", "2026-12-04T04:00:00Z", "sent", "100000000"), asset: xlm } as WalletActivityItem;
+  const lastMonth = move("7", "2026-11-30T05:00:00Z", "sent", "990000000");
+  const items = [gift, vault, tip, sent, grant, old, lastMonth];
+  const count = (filter: keyof typeof WEB_ACTIVITY_FILTERS) => items.filter(WEB_ACTIVITY_FILTERS[filter]).map(item => item.id);
+  assert.deepEqual(count("donated"), ["1"]);
+  assert.deepEqual(count("vault"), ["2"]);
+  assert.deepEqual(count("tip"), ["3"]);
+  assert.deepEqual(count("sent"), ["4", "6", "7"]);
+  assert.deepEqual(count("received"), ["5"]);
+  assert.equal(activityParty(gift), "campaign:CC:6");
+  assert.equal(activityParty(vault), "vault");
+  assert.equal(activityParty(grant), "salapi");
+  assert.equal(activityParty(sent), activityParty(tip));
+  const month = activityMonth(items, false)!;
+  assert.equal(month.start.getMonth(), new Date(gift.createdAt).getMonth());
+  assert.equal(month.inUnits, 1000000000n);
+  assert.equal(month.outUnits, 100000000n);
+  assert.deepEqual({ ...month.out }, { donated: 50000000n, vault: 20000000n, sent: 20000000n, tip: 10000000n, withdraw: 0n, other: 0n });
+  assert.equal(month.xlm, 1);
+  assert.equal(month.partial, false);
+  assert.equal(activityMonth(items.slice(0, 3), true)!.partial, true);
+  assert.equal(activityMonth([], false), null);
+  assert.equal(partyTotal([sent, tip]), -30000000n);
+  assert.equal(partyTotal([old]), null);
 });
 
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …
