@@ -1,0 +1,24 @@
+/* The form's shape over a popup's frame until the form is there (WebFrameSkeleton.tsx), in the frame's own measures
+   (TransparencyScreen and CauseV2DonationScreen at the popup's width, measured 17 Dec 2026): cards 16 px from the sides,
+   the action 52 px tall, 18 px from the foot. It fades out as the frame fades in (WebHome.module.css and
+   WebContribute.module.css .frame). No z-index: the popup's Close stays above it. */
+.skeleton { position:absolute; inset:0; display:flex; flex-direction:column; gap:14px; padding:7px 16px 0; overflow:hidden; background:var(--sl-canvas); transition:opacity 220ms ease-out, visibility 0s linear 220ms; }
+.skeleton[data-kind="donate"] { gap:11px; padding-top:10px; }
+.skeleton[data-ready] { opacity:0; visibility:hidden; pointer-events:none; }
+.skeleton :global(.sl-skel) { display:block; border-radius:8px; }
+.head { display:flex; flex:none; align-items:center; gap:12px; height:44px; }
+.skeleton .back { flex:none; width:40px; height:40px; border-radius:50%; }
+.card { flex:none; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+.cause { display:flex; align-items:center; gap:14px; margin-top:4px; padding:12px; }
+.skeleton .thumb { flex:none; width:72px; height:72px; border-radius:14px; }
+.lines { display:grid; flex:1; gap:8px; }
+.amount { display:grid; justify-items:center; gap:18px; padding:22px 20px 20px; }
+.skeleton .figure { width:84px; height:52px; border-radius:12px; }
+.chips { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; width:100%; margin-top:10px; }
+.skeleton[data-kind="donate"] .chips { margin-top:37px; }
+.skeleton .chips > span { height:36px; border-radius:10px; }
+.rows { display:grid; padding:0 20px; }
+.rows > span { display:flex; align-items:center; justify-content:space-between; height:52px; }
+.rows > span + span { height:48px; border-top:1px solid var(--sl-line); }
+.skeleton .action { position:absolute; right:22px; bottom:18px; left:22px; height:52px; border-radius:26px; }
+@media (prefers-reduced-motion: reduce) { .skeleton { transition:none; } }

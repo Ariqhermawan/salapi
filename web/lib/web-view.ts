@@ -45,6 +45,27 @@ export function frameSending(frame: { contentDocument: { querySelector(selector:
   try { return Boolean(frame?.contentDocument?.querySelector(FRAME_SENDING)); } catch { return false; }
 }
 
+/** A popup's frame shows its flow: the donate screen on any step (archived and closed included), or Contribute's Amount,
+ *  Review or Thank you. Until then the popup draws the form's shape where the frame goes (owner, 17 Dec 2026: "buka
+ *  donasi itu ada jeda yg terlihat seperti website murahan"), so neither the frame's own blank start nor its route
+ *  skeleton ever shows. */
+export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]';
+
+/** How long a popup waits for its frame's form (FRAME_READY) before it shows the frame as it is: an error page, or a
+ *  state the rule does not name, is never kept behind the form's shape. */
+export const FRAME_READY_LIMIT_MS = 8000;
+
+/** The frame shows its form, styled (every stylesheet of its document loaded, so it never fades in unstyled or blank).
+ *  Read while the frame loads, not at its load event, which waits for every image. A frame this page cannot read never
+ *  shows it here: the popup's time limit shows the frame then. */
+export function frameShowsForm(frame: { contentDocument: Pick<Document, "querySelector" | "querySelectorAll"> | null } | null | undefined): boolean {
+  try {
+    const doc = frame?.contentDocument;
+    if (!doc?.querySelector(FRAME_READY)) return false;
+    return [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].every(link => link.sheet);
+  } catch { return false; }
+}
+
 /** Esc pressed inside the frame (after typing an amount) closes the popup too: the frame's keydown never reaches the
  *  popup's dialog. A sheet open inside the frame (a dialog of its own) takes its Esc first. Call it on each frame load. */
 export function forwardFrameEscape(

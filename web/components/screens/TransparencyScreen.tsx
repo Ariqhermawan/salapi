@@ -13,7 +13,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
-import { lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
+import { closingDay, deadlineDay, lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -177,20 +177,6 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
               })}
             </div>}
   </section>;
-}
-
-const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
-
-/** "21 Dec": the day a cause's funding closes, or null from an answer without it. */
-function deadlineDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.fundingDeadline
-    ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
-    : null;
-}
-
-/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
-function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
 }
 
 /** Where the vault's share is in its path; only the first step has happened for any disaster so far. */
@@ -587,7 +573,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const offerAddMoney = shownError === "insufficient" && (!usdc || usdcGap?.reason === "balance");
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
-      <div className={parts.flow}>
+      <div className={parts.flow} data-testid="vault-contribute-amount">
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <ScreenHeaderBar title={copy("Contribute")} backLabel={copy("Back")} disabled={pending}
           onBack={() => { if (pending) return; if (initialPhase === "amount") goBack(); else setPhase("view"); }} />

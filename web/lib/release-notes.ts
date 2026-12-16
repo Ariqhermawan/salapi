@@ -8,13 +8,53 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 116,
+    id: 120,
     date: "2026-12-17",
     items: {
       en: ["On a computer, Donate keeps its shape while the causes load: the numbers, the list and the Highlights card shimmer in place, so nothing jumps when they arrive."],
       tl: ["Sa computer, nananatili ang hugis ng Donate habang naglo-load ang mga layunin: kumikislap sa kanilang puwesto ang mga numero, ang listahan at ang card ng Highlights, kaya walang tumatalon pagdating nila."],
       id: ["Di komputer, Donasi tetap berbentuk utuh selama galang dana dimuat: angka, daftar, dan kartu Highlights berkilau di tempatnya, jadi tidak ada yang melompat saat semuanya tampil."],
       vi: ["Trên máy tính, Quyên góp giữ nguyên bố cục trong lúc tải các chiến dịch: các con số, danh sách và thẻ Highlights lấp lánh đúng chỗ, nên không có gì bị nhảy khi chúng hiện ra."],
+    },
+  },
+  {
+    id: 119,
+    date: "2026-12-17",
+    items: {
+      en: ["On your phone, Home now shows only the Disaster Vault under Causes, across the whole row, with the pool's total beside the piggy bank. Arisan and Social feed, which only said Coming soon, are gone."],
+      tl: ["Sa phone, ang Disaster Vault na lang ang nasa ilalim ng Mga fundraiser sa Home, sakop ang buong hanay, kasama ang kabuuan ng pool sa tabi ng alkansya. Wala na ang Arisan at Social feed, na Malapit na lang ang nakasulat."],
+      id: ["Di ponsel, Beranda kini hanya menampilkan Disaster Vault di bawah Galang dana, selebar baris, dengan total pool di samping celengan. Arisan dan Social feed, yang hanya bertuliskan Segera hadir, sudah dihapus."],
+      vi: ["Trên điện thoại, Trang chủ giờ chỉ hiển thị Disaster Vault bên dưới Các mục đích, trải hết hàng, với tổng quỹ cạnh con heo đất. Arisan và Social feed, vốn chỉ ghi Sắp ra mắt, đã được bỏ."],
+    },
+  },
+  {
+    id: 118,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, the donate and Contribute popups show the shape of the form while it loads, then fade it in, instead of an empty panel."],
+      tl: ["Sa computer, ipinapakita ng popup ng donasyon at ng Mag-ambag ang hugis ng form habang naglo-load, saka ito dahan-dahang lumilitaw, sa halip na walang lamang panel."],
+      id: ["Di komputer, popup donasi dan Kontribusi menampilkan bentuk formulir selama dimuat, lalu formulirnya muncul perlahan, bukan panel kosong."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp hiện hình dạng biểu mẫu trong lúc tải, rồi biểu mẫu hiện dần lên, thay vì một khung trống."],
+    },
+  },
+  {
+    id: 117,
+    date: "2026-12-17",
+    items: {
+      en: ["In Create cause, after you go back a step, reloading the page opens the step you are on instead of the one you left."],
+      tl: ["Sa Gumawa ng fundraiser, pagkatapos mong bumalik ng isang hakbang, ang pag-reload ng page ay magbubukas sa hakbang na kinaroroonan mo, hindi sa iniwan mo."],
+      id: ["Di Buat galang dana, sesudah kamu kembali satu langkah, memuat ulang halaman kini membuka langkah tempatmu berada, bukan langkah yang kamu tinggalkan."],
+      vi: ["Trong Tạo mục đích, sau khi bạn quay lại một bước, tải lại trang sẽ mở đúng bước bạn đang ở, không phải bước bạn vừa rời."],
+    },
+  },
+  {
+    id: 116,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home's Disaster Vault is now a short strip with the piggy and the amount in its middle.", "The disaster under it is a photo card: Happening now, the news outlet's logo, name and date, donors, the closing day and Donate. A disaster from years ago says Appeal open.", "News sources across the Disaster Vault now show the outlet's own logo."],
+      tl: ["Sa computer, isang maikling strip na ang Disaster Vault sa Home, nasa gitna ang alkansya at ang halaga.", "Photo card na ang sakuna sa ilalim nito: Nangyayari ngayon, ang logo, pangalan at petsa ng news outlet, mga donor, araw ng pagsasara at Mag-donate. Bukas ang donasyon ang nakasulat sa sakuna mula ilang taon na ang nakalipas.", "May sariling logo na ng news outlet ang mga pinagmulang balita sa buong Disaster Vault."],
+      id: ["Di komputer, Disaster Vault di Beranda kini berupa strip pendek dengan celengan dan nominalnya di tengah.", "Bencana di bawahnya kini kartu foto: Sedang terjadi, logo, nama, dan tanggal media beritanya, jumlah donatur, tanggal ditutup, dan Donasi. Bencana dari bertahun-tahun lalu tertulis Donasi dibuka.", "Sumber berita di seluruh Disaster Vault kini menampilkan logo media itu sendiri."],
+      vi: ["Trên máy tính, Disaster Vault ở Trang chủ giờ là một dải ngắn với chú heo đất và số tiền ở giữa.", "Thiên tai bên dưới giờ là thẻ ảnh: Đang diễn ra, logo, tên và ngày đăng của tờ báo, số người quyên góp, ngày đóng và Quyên góp. Thiên tai từ nhiều năm trước ghi Đang nhận quyên góp.", "Nguồn tin trên toàn bộ Disaster Vault giờ hiện logo của chính tờ báo."],
     },
   },
   {

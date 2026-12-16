@@ -1,5 +1,5 @@
 /* The section never gets shorter than what it holds (the picks' own floor, or the empty card), so on the shortest
-   phone Home scrolls rather than slide the cards under the Arisan / Disaster Vault / Social feed tiles. */
+   phone Home scrolls rather than slide the cards under the Disaster Vault tile. */
 .causes { display:flex; flex:3 1 0; min-width:0; min-height:auto; flex-direction:column; margin-top:0; }
 .heading { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 0 4px; }
 /* The Causes title is the source's t-h5 (`Home08`: `<h2 className="t-h5">`, index.css `font: 500 24px/32px`, no
