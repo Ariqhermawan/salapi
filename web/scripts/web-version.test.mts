@@ -834,3 +834,19 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
   assert.equal(closes, 1);
 });
+
+// Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,
+// both only in the computer layout. The switch keeps the choice You › Appearance keeps, so the two stay in step and the
+// server renders a reload in that theme (the theme cookie), with no flash.
+test("web Home: Back to the landing and a Light/Dark switch, web layout only", () => {
+  const screen = read("../components/screens/PrototypeHomeScreen.tsx");
+  const header = screen.slice(screen.indexOf("<header className={styles.greeting}>"), screen.indexOf("</header>"));
+  assert.match(header, /\{web && <a href="\/landing" className=\{`\$\{styles\.webBack\} \$\{styles\.webOnly\}`\} aria-label=\{copy\("Back to Salapi’s home page"\)\}>/);
+  assert.ok(header.indexOf('href="/landing"') < header.indexOf("styles.mark"), "Back comes before the Salapi mark");
+  assert.ok(header.indexOf("<WebThemeToggle") < header.indexOf('href="/notifications"'), "the switch sits right before the bell");
+  assert.match(screen, /const \{ theme \} = useThemeChoice\(\);\n {2}const dark = theme === "dark";/);
+  assert.match(screen, /aria-label=\{label\} aria-pressed=\{dark\}\n {4}onClick=\{\(\) => setThemeChoice\(dark \? "light" : "dark"\)\}>/);
+  const css = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(css, /\n\.webOnly \{ display:none; \}/);
+  assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
+});

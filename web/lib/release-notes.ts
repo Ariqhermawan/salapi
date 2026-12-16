@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 111,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home now has a Back button beside the Salapi logo that takes you to Salapi's home page, and a sun and moon button beside the bell that switches between Light and Dark in one click. You › Appearance shows the same choice."],
+      tl: ["Sa computer, may Back button na ngayon ang Home sa tabi ng logo ng Salapi na magdadala sa iyo sa home page ng Salapi, at may araw at buwan na button sa tabi ng kampanilya na nagpapalit ng Light at Dark sa isang click. Pareho ang piling ipinapakita ng Ikaw › Itsura."],
+      id: ["Di komputer, Beranda kini punya tombol Kembali di samping logo Salapi yang membawamu ke halaman utama Salapi, dan tombol matahari dan bulan di samping lonceng untuk berganti Terang dan Gelap dengan sekali klik. Kamu › Tampilan menunjukkan pilihan yang sama."],
+      vi: ["Trên máy tính, Trang chủ giờ có nút Quay lại cạnh logo Salapi để về trang chủ Salapi, và nút mặt trời và mặt trăng cạnh chuông để chuyển giữa Sáng và Tối chỉ với một cú nhấp. Bạn › Giao diện hiển thị cùng lựa chọn đó."],
+    },
+  },
+  {
     id: 110,
     date: "2026-12-17",
     items: {
