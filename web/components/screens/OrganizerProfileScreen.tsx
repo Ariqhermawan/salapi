@@ -41,6 +41,7 @@ import { d4CardStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import { useT } from "@/components/I18nProvider";
+import { WebColumn, useWebView } from "@/components/WebView";
 import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
@@ -241,6 +242,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const [toastNode, toast] = useCauseToast();
   const savedCauses = useSavedCauses(!preview && !pending);
   const router = useRouter();
+  const web = useWebView();
   const pathname = usePathname();
   const params = useSearchParams();
   const { prices } = useMarketPrices();
@@ -524,7 +526,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     <footer className={styles.powered}><PoweredByStellar /></footer>
   </div>;
 
-  return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined}>
+  return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined} data-web-wide={web ? "" : undefined} data-web-profile={web ? "" : undefined}>
     <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />
     {/* Owner request 14 Dec 2026: the long blue paragraph read as clutter; now a title and one short line. */}
     {asPublic && !(follow?.ok && follow.viewer !== "self") && <div className={styles.publicNote} role="note">
@@ -536,6 +538,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
 
     {/* The card is You's blue card (owner request 14 Dec 2026: "di public profile buat menyerupai seperti di you"),
         with Follow, Tip and Report where You has Edit profile, Public view and Share. */}
+    {/* The web version (board C, 16 Dec 2026): the card and its figures in a column on the left, the rest beside it. */}
+    <WebColumn className={styles.webSide}>
     <section className={styles.identity} aria-label={c(donor ? "Profile" : "Organizer profile")} data-donor={donor || undefined}>
       <div className={`${card.profile} ${you.compact} ${styles.card}`}>
         <span className={card.profileTop}>
@@ -598,6 +602,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     </section>
     {/* The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. */}
     {!preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null}
+    </WebColumn>
+
+    <WebColumn className={styles.webMain}>
 
     {!donor && <>
       <div className={styles.tabs} role="tablist" aria-label={c("Organizer")} onKeyDown={event => {
@@ -704,6 +711,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     </>}
     <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
       supporterOnly={donor || (hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError)} locale={locale} />
+    </WebColumn>
 
     {totalShown && hasData && !donor && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
     {report && address && <CauseV1ReportSheet layer={report.layer} open causeId={report.causeId} name={`@${handle}`} organizerWallet={address}

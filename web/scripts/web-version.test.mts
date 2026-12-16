@@ -155,3 +155,26 @@ test("Activity's web grid and receipt panel wait for the cookie and a computer",
   assert.match(detail, /const goBack = onDone \?\? leave;/);
   assert.match(detail, /\{panel \? dock : layer && createPortal\(dock, layer\)\}/);
 });
+
+// Owner, 16 Dec 2026 (board C): You, the organizer and the public profile put the blue card in a left column, and only
+// in the web version. WebColumn has no box of its own until a screen's web CSS (computer only) gives it one.
+test("the profiles' web columns wait for the cookie and a computer, and leave the phone DOM alone", () => {
+  const view = read("../components/WebView.tsx");
+  assert.match(view, /return useWebView\(\) \? <div className=\{className\} data-web-column="">\{children\}<\/div> : <>\{children\}<\/>;/);
+  assert.match(read("../app/globals.css"), /\n\[data-web-column\] \{ display:contents; \}/);
+  const organizer = read("../components/screens/OrganizerProfileScreen.tsx");
+  assert.match(organizer, /data-web-wide=\{web \? "" : undefined\} data-web-profile=\{web \? "" : undefined\}/);
+  assert.match(organizer, /<WebColumn className=\{styles\.webSide\}>\s*<section className=\{styles\.identity\}/);
+  assert.match(organizer, /<WebColumn className=\{styles\.webMain\}>/);
+  const you = read("../components/screens/SettingsScreen.tsx");
+  assert.match(you, /const webYou = web && profileView;/);
+  assert.match(you, /data-web-wide=\{webYou \? "" : undefined\} data-web-you=\{webYou \? "" : undefined\}/);
+  assert.match(you, /<WebColumn className=\{`\$\{styles\.webSide\} sl-stagger`\}>/);
+  for (const [file, rule] of [["../components/screens/OrganizerProfileScreen.module.css", /^ {2}:global\(html\[data-view="web"\]\) \.screen\[data-web-profile\]/],
+    ["../components/screens/SettingsRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) \.screen\[data-web-you\]/]] as const) {
+    const css = read(file);
+    const from = css.indexOf("@media (min-width: 1024px) and (pointer: fine) {\n  :global(html[data-view=\"web\"]) .screen[data-web-");
+    assert.ok(from > 0, file);
+    for (const line of css.slice(from, css.indexOf("\n}\n", from)).split("\n").slice(1)) if (/^ {2}[^ }/]/.test(line)) assert.match(line, rule, `${file}: ${line}`);
+  }
+});

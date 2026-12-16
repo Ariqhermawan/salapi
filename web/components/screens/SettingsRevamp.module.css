@@ -89,3 +89,14 @@ button.row:disabled { cursor: default; opacity: .6; }
   .rowTrailing { max-width: 45%; }
 }
 
+
+/* You in the web version on a computer (owner, board C, 16 Dec 2026): the blue card and Your giving in a column on the
+   left that stays in view, News | Supported | Saved in the wide column beside it. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 120px; }
+  :global(html[data-view="web"]) .screen[data-web-you] > * { grid-column: 1 / -1; }
+  :global(html[data-view="web"]) .screen[data-web-you] > :is(.webSide, .webMain) { display: flex; flex-direction: column; min-width: 0; }
+  :global(html[data-view="web"]) .screen[data-web-you] > .webSide { position: sticky; top: 20px; grid-column: 1; }
+  :global(html[data-view="web"]) .screen[data-web-you] > .webMain { grid-column: 2; }
+  :global(html[data-view="web"]) .screen[data-web-you] > .webMain > :first-child { margin-top: 0; }
+}

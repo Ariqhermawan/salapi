@@ -98,3 +98,5 @@
 .meta > * { margin-top: 0 !important; }
 .meta > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .joined.joined::before { content: "·"; margin-right: 6px; }
+/* In a web layout's left column (WebColumn, board C) each of the three counts keeps its label on one line. */
+@media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) :global([data-web-column]) .counts dt { white-space: nowrap; } }
