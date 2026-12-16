@@ -8,7 +8,7 @@ import { instantTapStub } from "./instant-taps-stubs.mts";
 type RecordValue = { version: 1; id: string; hash: string | null; startedAt?: number; action?: string };
 type State = { kind: "clear" | "unavailable" } | { kind: "locked"; record: RecordValue };
 type Result = { ok: boolean; pending?: boolean; hash?: string; error?: string };
-type Guard = { state: State; locked: boolean; notice: string; found: string | null; run(fn: () => Promise<Result>, label?: string): Promise<Result | null>; check(): Promise<boolean>;
+type Guard = { state: State; locked: boolean; notice: string; found: string | null; run(fn: () => Promise<Result>, label?: string): Promise<Result | null>; check(): Promise<boolean>; dismiss(): void;
   reconcile(find: (record: RecordValue & { startedAt: number; action: string }) => Promise<string | null>): Promise<boolean> };
 type Library = { readSubmissionState(context: string): State; beginSubmission(context: string): RecordValue | null; resolveSubmission(context: string, record: RecordValue, result: Result): State };
 const hash = "a".repeat(64);
@@ -231,4 +231,12 @@ test("a record with a malformed start time or action reads as unavailable", () =
     const raw = JSON.stringify({ version: 1, id: "00000000-0000-0000-0000-000000000009", hash: null, ...extra });
     assert.equal(setup({ data: new Map([[storageKey(context), raw]]) }).library.readSubmissionState(context).kind, "unavailable", raw);
   }
+});
+
+test("Done closes a confirmed submission's status line, but never a lock", async () => {
+  const { ui } = await lostContribute({ result: { ok: true, hash } });
+  ui.guard.dismiss(); assert.equal(ui.render().locked, true, "a lock cannot be dismissed");
+  assert.equal(await ui.guard.reconcile(async () => hash), true);
+  ui.render().dismiss();
+  const after = ui.render(); assert.equal(after.notice, ""); assert.equal(after.found, null); assert.equal(after.locked, false);
 });
