@@ -71,6 +71,23 @@
 .quickCause { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; background:#0e121b; color:#fff; }
 .quickPhoto { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
 .quickShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .1) 0%, rgb(14 18 27 / 0) 30%, rgb(14 18 27 / .85) 100%); }
+/* The cause's photos as a story, as on the cause page (CauseSource .storyBars): bars on top, the next photo fades in. */
+.quickCause[data-story] { cursor:pointer; touch-action:pan-y; user-select:none; }
+.quickCause[data-story]:focus-visible { outline:2px solid var(--sl-primary, #3155dc); outline-offset:-4px; }
+.quickCause[data-story] .quickPhoto { opacity:0; transition:opacity 400ms ease-out; }
+.quickCause[data-story] .quickPhoto[data-on] { opacity:1; }
+.quickBars { position:absolute; top:10px; right:20px; left:20px; display:flex; gap:4px; pointer-events:none; filter:drop-shadow(0 1px 2px rgb(14 18 27 / .5)); }
+.quickBars > span { flex:1; height:3px; overflow:hidden; border-radius:2px; background:rgb(255 255 255 / .35); }
+.quickBars i { display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left; }
+.quickBars i.quickBarDone { transform:none; }
+.quickBars i.quickBarNow { animation:quickStoryFill 5s linear forwards; }
+.quickBars[data-paused] i.quickBarNow { animation-play-state:paused; }
+@keyframes quickStoryFill { to { transform:scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .quickCause[data-story] .quickPhoto { transition:none; } .quickBars i.quickBarNow { animation:none; transform:none; } }
+.quickCause[data-story] .quickChips { padding-top:28px; }
+.quickFund { display:flex; align-items:center; gap:10px; }
+.quickFund .bar { flex:1; }
+.quickFund b { font-size:14px; font-weight:600; white-space:nowrap; }
 .quickChips { display:flex; gap:6px; padding:20px; }
 .quickChips span { height:26px; padding:0 10px; border-radius:999px; background:#ffd57b; color:#0e121b; font-size:13px; font-weight:600; line-height:26px; }
 .quickCopy { display:grid; gap:10px; padding:28px; }

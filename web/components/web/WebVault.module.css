@@ -25,8 +25,9 @@
 .bars i[data-state="done"] { transform: scaleX(1); }
 .bars i[data-state="now"] { animation: storyFill 8s linear both; }
 @keyframes storyFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* It waits while paused, while you are in it (a pill, the sound) and while an aid group's sheet is open. */
-.banner[data-paused] .bars i, .banner:focus-within .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
+/* It waits while paused, while the pointer is on it, while you are in it (a pill, the sound, Donate) and while an aid
+   group's sheet is open: so Donate never changes disaster under the click. */
+.banner[data-paused] .bars i, .banner:hover .bars i, .banner:focus-within .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
 .top { position: absolute; z-index: 2; top: 28px; right: 16px; left: 16px; display: flex; align-items: center; gap: 10px; padding-right: 96px; pointer-events: none; }
 .top > * { pointer-events: auto; }
 /* Room on the right for the clip's sound switch, and the pause button when there is more than one disaster. */
@@ -80,8 +81,9 @@
   font-size: 16px; font-weight: 600; text-decoration: none; transition: filter 150ms, transform 150ms; }
 .donate:hover { filter: brightness(1.06); }
 .donate:active { transform: scale(0.98); }
+.foot > .donate { margin-top: 4px; pointer-events: auto; box-shadow: 0 6px 18px #00000059; }
 /* A narrow left column (a window near 1024 px): the pills move under the words, the aid groups go two across under their
-   heading, and the news takes its own line above the steps and Donate. */
+   heading, and the news takes its own line above the steps. */
 @container (max-width: 760px) {
   .foot { right: 24px; bottom: 76px; }
   .foot h2 { font-size: 26px; }
@@ -90,7 +92,6 @@
   .groupsHead { grid-column: 1 / -1; }
   .row { flex-wrap: wrap; }
   .newsLink { order: -1; flex: 1 1 100%; }
-  .donate { flex: 1; justify-content: center; }
 }
 .fallback { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 

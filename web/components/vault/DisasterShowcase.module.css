@@ -69,6 +69,25 @@
 .hero > .video { position: absolute; inset: 0; }
 .heroChips { position: absolute; z-index: 1; bottom: 14px; left: 16px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .hero .sound { top: auto; right: 16px; bottom: 12px; }
+/* The web version's banner with all the media (ShowcaseHero onOpen): the chips, then the thumbs to the right of them up
+   to the sound switch; the thumbs scroll sideways when the column is too narrow for all of them. */
+.hero[data-media]:focus-visible { outline: 3px solid var(--sl-focus); outline-offset: 2px; }
+.heroBar { position: absolute; z-index: 1; right: 56px; bottom: 11px; left: 16px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.heroBar > .heroChips { position: static; flex: none; }
+.heroPhoto { position: absolute; inset: 0; padding: 0; border: 0; background: #000; cursor: zoom-in; }
+.heroPhoto > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.heroThumbs { display: flex; flex: 1; min-width: 0; gap: 6px; padding: 3px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+.heroThumbs::-webkit-scrollbar { display: none; }
+.heroThumbs > :first-child { margin-left: auto; }
+.heroThumbs > button { position: relative; display: grid; flex: none; width: 48px; height: 32px; padding: 0; place-items: center; overflow: hidden; border: 0;
+  border-radius: 8px; background: #000; opacity: 0.72; box-shadow: 0 2px 8px #00000059; transition: opacity 150ms, scale 150ms ease-out; }
+.heroThumbs > button:hover, .heroThumbs > button[aria-current] { opacity: 1; }
+.heroThumbs > button[aria-current] { outline: 2px solid #fff; outline-offset: -2px; }
+.heroThumbs > button:active { scale: 0.96; }
+.heroThumbs > button:focus-visible { outline: 3px solid var(--sl-focus); outline-offset: 1px; }
+.heroThumbs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.heroThumbs svg { position: relative; color: #fff; filter: drop-shadow(0 1px 2px #00000080); }
+@media (prefers-reduced-motion: reduce) { .heroThumbs > button { transition: none; } }
 .photosHead { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 8px; }
 .photosHead h2 { margin: 0; color: var(--sl-ink); font: 600 15px/20px var(--font-sans); }
 .photosHead button { padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 15px/20px var(--font-sans); }

@@ -518,11 +518,14 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
  * cause and donate pages show (an illustrated disaster's own title in English too); the same row when not seeded.
  * Localizing twice is harmless: a translated title no longer matches the English or chain title.
  */
-export function localizeHomeCause<T extends { id: string; title: string; coverSrc: string | null; organizer?: { place: string } }>(
+export function localizeHomeCause<T extends { id: string; title: string; coverSrc: string | null; morePhotos?: string[]; organizer?: { place: string } }>(
   cause: T, locale: Locale | string | undefined): T {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
   if (!text) return cause;
+  // An illustrated disaster shows its own photos after the cover too, never the chain cause's (Quick donate's story).
+  const showcase = disasterShowcase({ routeId: cause.id }, cause.title);
   return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover } : {}),
+    ...(showcase ? { morePhotos: showcase.photos.slice(1).map(photo => photo.src) } : {}),
     ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }
 
