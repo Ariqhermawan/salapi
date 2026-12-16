@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 106,
+    id: 107,
     date: "2026-12-16",
     items: {
       en: ["On a computer, Create cause now uses the whole screen: each step sits in one card with Back and Continue in it, and beside it your cause fills in as donors will see it while you type."],
       tl: ["Sa computer, buong screen na ang gamit ng Gumawa ng fundraiser: nasa iisang card ang bawat hakbang, kasama ang Bumalik at Tuloy, at sa tabi nito napupuno ang cause mo gaya ng makikita ng mga donor habang nagta-type ka."],
       id: ["Di komputer, Buat galang dana kini memakai seluruh layar: setiap langkah ada di satu kartu dengan Kembali dan Lanjut di dalamnya, dan di sampingnya galang danamu terisi seperti yang akan dilihat donatur selagi kamu mengetik."],
       vi: ["Trên máy tính, Tạo mục đích giờ dùng toàn màn hình: mỗi bước nằm trong một thẻ có Quay lại và Tiếp tục, và bên cạnh là mục đích của bạn hiện dần đúng như nhà hảo tâm sẽ thấy khi bạn gõ."],
+    },
+  },
+  {
+    id: 106,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the Disaster Vault fits one screen: In the news sits beside the steps under the aid groups.", "Latest gifts on the Vault are calmer: plain rows with the cause's photo fading in beside the amount, as in Activity."],
+      tl: ["Sa computer, kasya na sa isang screen ang Disaster Vault: nasa tabi ng mga hakbang ang In the news, sa ilalim ng mga aid group.", "Mas kalmado na ang Pinakabagong regalo sa Vault: simpleng hanay na may larawan ng cause na unti-unting lumilitaw sa tabi ng halaga, gaya sa Activity."],
+      id: ["Di komputer, Disaster Vault muat dalam satu layar: In the news ada di samping langkah-langkah, di bawah kelompok bantuan.", "Hadiah terbaru di Vault kini lebih tenang: baris polos dengan foto cause yang memudar di samping nominal, seperti di Activity."],
+      vi: ["Trên máy tính, Disaster Vault vừa trong một màn hình: In the news nằm cạnh các bước, dưới các nhóm cứu trợ.", "Quà mới nhất ở Vault giờ dịu mắt hơn: các dòng đơn giản với ảnh của cause mờ dần bên cạnh số tiền, như trong Activity."],
     },
   },
   {
