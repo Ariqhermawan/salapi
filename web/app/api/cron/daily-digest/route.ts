@@ -1,6 +1,6 @@
-// Daily digest to the team's Telegram (lib/server/dailyDigest.ts), triggered by .github/workflows/daily-digest.yml at
-// 08.00 WIB with the same CRON_SECRET bearer as the admin snapshot. The answer carries counts only, and the workflow
-// prints pass/fail lines alone (the repository is public).
+// Daily digest to the team's Telegram (lib/server/dailyDigest.ts), triggered at 08.00 WIB by Vercel Cron (web/vercel.json),
+// which sends the CRON_SECRET bearer itself; .github/workflows/daily-digest.yml is the manual fallback. The answer
+// carries counts only, and the workflow prints pass/fail lines alone (the repository is public).
 import { timingSafeEqual } from "node:crypto";
 import { runDailyDigest } from "@/lib/server/dailyDigest";
 
