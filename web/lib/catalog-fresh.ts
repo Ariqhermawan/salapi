@@ -40,6 +40,19 @@ export function noteLiveGift(atMs: string, now = Date.now()) {
   if (/^\d{1,13}$/.test(atMs)) liveGift = { tag: (Number(atMs) % 2 ** 32).toString(16).padStart(8, "0"), at: now };
 }
 
+/** Orchestrator's signed-in check of #489 (16 Dec 2026): on a quiet site the first visitor got a copy minutes old, since
+ *  each warm layer answers with its stale copy first and refreshes after (lib/server/publicCatalogSnapshot.ts). A page
+ *  read (`page.now`, ledger seconds) older than both warm windows (60 s + 60 s) came from that stale path. */
+// ponytail: 120 s keeps every warm answer (measured up to ~100 s old) fast; lower it only if the owner trades speed for it.
+const STALE_SECONDS = 120;
+export function catalogStale(pageNow: string, now = Date.now()): boolean {
+  const read = Number(pageNow);
+  return Number.isSafeInteger(read) && read > 0 && now / 1000 - read > STALE_SECONDS;
+}
+
+/** A screen whose first read was stale reads once more past the warm copies, as after a gift. */
+export function readPastWarmCopies(now = Date.now()) { noteLiveGift(String(now), now); }
+
 /** `&fresh=<tag>` while this tab's mark (or a live gift's) stands, else "". */
 export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now()): string {
   const mark = readMark(storage, now) ?? (liveGift && liveGift.at <= now && now - liveGift.at < LIVE_MS ? liveGift : null);

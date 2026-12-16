@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { catalogFreshQuery, noteLiveGift } from "../lib/catalog-fresh.ts";
+import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "../lib/catalog-fresh.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const storage = { getItem: () => null, setItem: () => {} };
@@ -19,6 +19,21 @@ test("a gift anywhere has this tab's catalog reads ask past the warm copies for 
   assert.match(query, /^&fresh=[a-f0-9]{8}$/, "the catalog route's own shape");
   assert.equal(catalogFreshQuery(storage, now + 60_000), "", "a minute later the warm copies answer again");
   assert.equal(catalogFreshQuery(storage, now - 1), "", "a clock set back marks nothing");
+});
+
+// Orchestrator's signed-in check of #489 (16 Dec 2026): a quiet site's first visitor got a catalog copy minutes old.
+test("a first catalog read older than both warm windows is read once more past them, on Causes and Home", () => {
+  const now = 1_800_000_000_000;
+  const seconds = (ago: number) => String(Math.floor(now / 1000) - ago);
+  assert.equal(catalogStale(seconds(100), now), false, "a warm answer (up to ~100 s old) stays fast");
+  assert.equal(catalogStale(seconds(121), now), true);
+  assert.equal(catalogStale("0", now), false, "an unlisted namespace's page");
+  assert.equal(catalogStale("not a time", now), false);
+  readPastWarmCopies(now);
+  assert.match(catalogFreshQuery(storage, now + 1_000), /^&fresh=[a-f0-9]{8}$/);
+  const causes = read("../components/screens/CauseV1CausesScreen.tsx");
+  assert.match(causes, /void refresh\(signal\)\.then\(now => \{\n\s*if \(!now \|\| !catalogStale\(now\) \|\| signal\.aborted\) return;\n\s*readPastWarmCopies\(\);\n\s*void refresh\(signal\)\.catch\(\(\) => \{\}\);/);
+  assert.match(read("../app/page.tsx"), /void loadCatalog\(\)\.then\(now => \{ if \(now && catalogStale\(now\)\) \{ readPastWarmCopies\(\); void loadCatalog\(\); \} \}\);/);
 });
 
 test("every live screen follows the landing snapshot and reads past the edge copy", () => {
