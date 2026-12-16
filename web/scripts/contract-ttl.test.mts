@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  CONTRACT_SELF_EXTEND_BELOW, contractTtlKeeperMode, planContractTtl, TTL_ALERT_BELOW, TTL_EXTEND_BELOW, TTL_EXTEND_TO, type TtlEntry,
+} from "../lib/contract-ttl-plan.ts";
+
+// Contract TTL keeper policy (docs/operations/contract-ttl.md). Pure: no request leaves the process.
+const LATEST = 6_000_000;
+const entry = (label: string, left: number | null, required = true): TtlEntry =>
+  ({ label, key: label, liveUntil: left === null ? null : left === 0 ? 0 : LATEST + left, required });
+const labels = (list: TtlEntry[]) => list.map(item => item.label);
+
+test("a healthy entry needs nothing", () => {
+  assert.deepEqual(planContractTtl([entry("router code", 2_500_000)], LATEST), { restore: [], extend: [], alerts: [] });
+});
+
+test("below the extend line the keeper extends, quietly until the alert line", () => {
+  const plan = planContractTtl([entry("cause code", 1_830_000), entry("vault code", 900_000), entry("campaign 2", 300_000, false)], LATEST);
+  assert.deepEqual(labels(plan.extend), ["cause code", "vault code", "campaign 2"]);
+  assert.deepEqual(plan.restore, []);
+  assert.deepEqual(plan.alerts, ["vault code: 52 d left"]);
+});
+
+test("an archived entry is restored, then extended; only an instance or code alerts", () => {
+  const plan = planContractTtl([entry("registry code", 0), entry("campaign 1", 0, false), { label: "old", key: "old", liveUntil: LATEST - 5, required: false }], LATEST);
+  assert.deepEqual(labels(plan.restore), ["registry code", "campaign 1", "old"]);
+  assert.deepEqual(labels(plan.extend), ["registry code", "campaign 1", "old"]);
+  assert.deepEqual(plan.alerts, ["registry code: archived, a user write now pays its restore"]);
+});
+
+test("a missing instance or code alerts; a missing data entry is skipped", () => {
+  const plan = planContractTtl([entry("router instance", null), entry("proposal 9", null, false)], LATEST);
+  assert.deepEqual(plan, { restore: [], extend: [], alerts: ["router instance: not found"] });
+});
+
+test("the policy stays far above every tracked contract's own self-extend line and under the network maximum", () => {
+  for (const contract of ["tip-router", "cause-campaign-v2", "disaster-v4", "donation-campaign"]) {
+    const source = readFileSync(new URL(`../../contracts/${contract}/src/lib.rs`, import.meta.url), "utf8");
+    const threshold = Number(/const TTL_THRESHOLD: u32 = ([\d_]+);/.exec(source)?.[1].replaceAll("_", ""));
+    assert.equal(threshold, CONTRACT_SELF_EXTEND_BELOW, contract);
+  }
+  assert.ok(CONTRACT_SELF_EXTEND_BELOW < TTL_ALERT_BELOW && TTL_ALERT_BELOW < TTL_EXTEND_BELOW && TTL_EXTEND_BELOW < TTL_EXTEND_TO);
+  assert.ok(TTL_EXTEND_TO < 3_110_400, "Testnet maxEntryTTL is 3,110,400 ledgers");
+});
+
+test("only Production with CONTRACT_TTL_KEEPER_MODE=extend pays rent", () => {
+  assert.equal(contractTtlKeeperMode({ VERCEL_ENV: "production", CONTRACT_TTL_KEEPER_MODE: " Extend " }), "extend");
+  assert.equal(contractTtlKeeperMode({ VERCEL_ENV: "production" }), "report");
+  assert.equal(contractTtlKeeperMode({ VERCEL_ENV: "preview", CONTRACT_TTL_KEEPER_MODE: "extend" }), "report");
+  assert.equal(contractTtlKeeperMode({ CONTRACT_TTL_KEEPER_MODE: "extend" }), "report");
+});
+
+test("the daily workflow calls the cron route, which checks the bearer and returns counts only", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/contract-ttl.yml", import.meta.url), "utf8");
+  assert.match(workflow, /cron: '20 2 \* \* \*'/);
+  assert.match(workflow, /https:\/\/salapi\.app\/api\/cron\/contract-ttl\b/);
+  const route = new URL("../app/api/cron/contract-ttl/route.ts", import.meta.url);
+  assert.ok(existsSync(route));
+  const source = readFileSync(route, "utf8");
+  assert.match(source, /timingSafeEqual\(actual, expected\)/);
+  assert.match(source, /contractTtlKeeperMode\(process\.env\)/);
+  assert.doesNotMatch(source, /Response\.json\(run\b/, "the public log must not get the entry list");
+});
