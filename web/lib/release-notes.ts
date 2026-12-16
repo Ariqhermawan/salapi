@@ -8,13 +8,35 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 86,
+    id: 88,
     date: "2026-12-16",
     items: {
       en: ["Money sent to you now shows within seconds on the screen you have open, with no need to reload: Home, Donate, Send, Withdraw, Tip, the Vault and Activity."],
       tl: ["Lumalabas na sa loob ng ilang segundo ang perang ipinadala sa iyo sa screen na bukas mo, hindi na kailangang i-reload: Home, Mag-donate, Magpadala, Mag-withdraw, Tip, ang Vault at Aktibidad."],
       id: ["Uang yang dikirim ke kamu kini muncul dalam hitungan detik di layar yang sedang terbuka, tanpa perlu memuat ulang: Beranda, Donasi, Kirim, Tarik dana, Tip, Vault, dan Aktivitas."],
       vi: ["Tiền người khác gửi cho bạn giờ hiện ra trong vài giây trên màn hình bạn đang mở, không cần tải lại: Trang chủ, Quyên góp, Gửi, Rút tiền, Tip, Vault và Hoạt động."],
+    },
+  },
+  {
+    id: 87,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Home's big cause now has Trending, Almost there and New tabs. Swipe, drag or use the arrows to see every cause in a tab.",
+        "On a computer, each cause in This week on Salapi now shows what it has raised of its USDC goal, and its organizer's photo, username and rating.",
+      ],
+      tl: [
+        "Sa computer, may tab na Patok, Malapit na sa goal at Bago ang malaking fundraiser sa Home. Mag-swipe, mag-drag o gamitin ang arrows para makita ang bawat fundraiser sa tab.",
+        "Sa computer, ipinapakita na ng bawat fundraiser sa Ngayong linggo sa Salapi kung magkano na ang nalikom sa USDC goal nito, at ang larawan, username at rating ng organizer.",
+      ],
+      id: [
+        "Di komputer, galang dana besar di Home kini punya tab Lagi ramai, Hampir tercapai, dan Baru. Geser, seret, atau pakai tombol panah untuk melihat semua galang dana di tab itu.",
+        "Di komputer, tiap galang dana di Minggu ini di Salapi kini menampilkan dana terkumpul dari target USDC-nya, serta foto, username, dan rating penggalangnya.",
+      ],
+      vi: [
+        "Trên máy tính, mục đích lớn ở Trang chủ giờ có các tab Đang thịnh hành, Sắp đạt mục tiêu và Mới. Vuốt, kéo hoặc dùng phím mũi tên để xem mọi mục đích trong tab.",
+        "Trên máy tính, mỗi mục đích trong Tuần này trên Salapi giờ hiển thị số đã quyên góp trên mục tiêu USDC, cùng ảnh, tên người dùng và đánh giá của người tổ chức.",
+      ],
     },
   },
   {
