@@ -1,6 +1,8 @@
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
 import { causeBrowseStatus } from "./donate-catalog.ts";
+import { CAUSE_DATE_LOCALES } from "./cause-date.ts";
+import type { Locale } from "./i18n/config.ts";
 
 /**
  * What the v4.2 cause page (prototype `Campaign27`, `CauseParts`, `lib/causeStatus.ts`) reads from a Cause v2
@@ -173,9 +175,20 @@ export function causeDonationCents(amountCents: number, split: { gross: string; 
   return { youPay: amountCents, vault, salapi, organizerFee, campaignReceives: amountCents - vault - salapi - organizerFee };
 }
 
-/** Each part's share of the donation, printed under its amount (prototype comment 55): whole percent. */
-export function causeDonationPart(cents: number, total: number) {
-  return total > 0 ? `${Math.round((cents / total) * 100)}%` : "0%";
+/**
+ * Each part's share of the donation, printed under its amount on Review and the receipt (prototype comment 55). Read
+ * from the chain split's exact units as whole basis points, never from rounded cents: $17 at a 2.5% organizer fee is
+ * 95.5% to the cause, not the 95% that 1623 of 1700 cents rounds to. A decimal shows only when needed, with the app
+ * language's decimal mark, and the cause gets what the fees leave, so the four always add up to 100%.
+ */
+export function causeDonationShares(split: { gross: bigint | string; vault: bigint | string; salapi: bigint | string; organizer: bigint | string },
+  locale: Locale) {
+  const gross = BigInt(split.gross);
+  const bps = (units: bigint | string) => gross > 0n ? Number((BigInt(units) * 20_000n + gross) / (gross * 2n)) : 0;
+  const organizer = bps(split.organizer), vault = bps(split.vault), salapi = bps(split.salapi);
+  const percent = new Intl.NumberFormat(CAUSE_DATE_LOCALES[locale], { style: "percent", maximumFractionDigits: 2 });
+  const label = (part: number) => percent.format(part / 10_000);
+  return { organizer: label(organizer), vault: label(vault), salapi: label(salapi), cause: label(10_000 - organizer - vault - salapi) };
 }
 
 /** The contract's cap on a cause summary, in UTF-8 bytes; Create fills it with the start of the story. */
