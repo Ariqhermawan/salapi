@@ -145,8 +145,9 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; }
 .frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
-.frameBox:not([data-loaded]) .frame { visibility:hidden; }
-.frameLoading { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--sl-sub); font-size:14px; }
+/* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
+.frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
+.frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
 
 /* Quick donate for a guest: the cause stays readable, and one button opens sign-in (WebQuickDonate). */
 .guest { display:grid; align-content:center; justify-items:start; gap:12px; flex:1 1 auto; padding:24px 8px; }
@@ -229,6 +230,6 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .feed p { margin:0; color:var(--sl-sub); font-size:14px; line-height:1.5; }
 
 @media (prefers-reduced-motion: reduce) {
-  .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory { transition:none; }
+  .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory, .frameBox[data-ready] .frame { transition:none; }
   .quickCause[data-mode="story"] .storyIn > div, .feed li[data-new], .feed header span::before { animation:none; }
 }

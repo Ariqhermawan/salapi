@@ -22,6 +22,8 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
+import WebFrameSkeleton from "./WebFrameSkeleton";
+import { useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
 const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
@@ -62,7 +64,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const frame = useRef<HTMLIFrameElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
   const [step, setStep] = useState<QuickDonateStep>("amount");
-  const [loaded, setLoaded] = useState(false);
+  // The donate form's shape until the frame shows the form itself, then a crossfade (owner, 17 Dec 2026).
+  const ready = useFrameReady(frame);
   // Mounted on a click only, so the cookie is read in the browser (lib/supabase/client.ts hasAuthCookie).
   const [guest] = useState(() => !hasAuthCookie());
   const wallet = cause.organizer?.wallet;
@@ -226,10 +229,10 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
           <h3>{webCopy(locale, "Sign in to donate")}</h3>
           <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>
           <button type="button" className={styles.primary} onClick={signIn}>{webCopy(locale, "Sign in to donate")}</button>
-        </div> : <div className={styles.frameBox} data-loaded={loaded || undefined}>
-          {!loaded && <p className={styles.frameLoading} role="status">{webCopy(locale, "Loading donation…")}</p>}
+        </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
+          <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
-            onLoad={() => { setLoaded(true); forwardFrameEscape(frame.current, shutIfIdle); }} />
+            onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
         </div>}
       </section>
     </div>

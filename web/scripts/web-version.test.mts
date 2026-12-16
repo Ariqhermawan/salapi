@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { forwardFrameEscape, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -790,8 +790,46 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
     const popup = read(file);
     assert.match(popup, /const shutIfIdle = \(\) => \{ if \(!locked\(\)\) shut\(\); \};/, file);
     assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
-    assert.match(popup, /onLoad=\{\(\) => \{ setLoaded\(true\); forwardFrameEscape\(frame\.current, shutIfIdle\); \}\}/, file);
+    assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
   }
+});
+
+// Owner, 17 Dec 2026: "buka donasi itu ada jeda yg terlihat seperti website murahan". Quick donate and Contribute draw the form's shape until the frame shows the form itself, then crossfade.
+test("a popup keeps the form's shape until its frame shows the form, then fades the frame in", () => {
+  const frameWith = (form: boolean, sheets: Array<object | null>) => ({ contentDocument: {
+    querySelector: (selector: string) => { assert.equal(selector, FRAME_READY); return form ? {} : null; },
+    querySelectorAll: (selector: string) => { assert.equal(selector, 'link[rel="stylesheet"]'); return sheets.map(sheet => ({ sheet })); },
+  } as unknown as Document });
+  assert.equal(frameShowsForm(frameWith(false, [{}])), false, "a blank start or the route skeleton is not the form");
+  assert.equal(frameShowsForm(frameWith(true, [{}, null])), false, "the form before its styles would fade in blank");
+  assert.equal(frameShowsForm(frameWith(true, [{}, {}])), true, "the form, styled");
+  assert.equal(frameShowsForm(null), false);
+  assert.equal(frameShowsForm({ contentDocument: null }), false);
+  assert.equal(frameShowsForm({ get contentDocument(): null { throw new Error("cross-origin"); } }), false, "the time limit shows it");
+  assert.ok(FRAME_READY_LIMIT_MS >= 4000 && FRAME_READY_LIMIT_MS <= 10000, "an error page is never hidden for long");
+  const look = read("../components/web/useFrameReady.ts");
+  assert.match(look, /if \(frameShowsForm\(frame\.current\) \|\| Date\.now\(\) - opened >= FRAME_READY_LIMIT_MS\) setReady\(true\);/);
+  assert.match(look, /return \(\) => window\.clearInterval\(look\);/);
+
+  // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
+  // vault-loading) are not.
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]');
+  const cause = read("../components/screens/CauseV2DonationScreen.tsx");
+  for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);
+
+  const skeleton = read("../components/web/WebFrameSkeleton.tsx");
+  assert.match(skeleton, /role=\{ready \? undefined : "status"\} aria-busy=\{ready \? undefined : true\}/);
+  for (const [file, css, kind, label] of [["WebQuickDonate", "WebHome", "donate", "Loading donation…"], ["WebContribute", "WebContribute", "contribute", "Loading contribution…"]]) {
+    const popup = read(`../components/web/${file}.tsx`);
+    assert.match(popup, /const ready = useFrameReady\(frame\);/, file);
+    assert.ok(popup.includes(`data-ready={ready || undefined}>\n`) && popup.includes(`<WebFrameSkeleton kind="${kind}" label={webCopy(locale, "${label}")} ready={ready} />`), file);
+    const look = read(`../components/web/${css}.module.css`);
+    assert.match(look, /\.frameBox:not\(\[data-ready\]\) \.frame \{ visibility:hidden; opacity:0; \}/, css);
+    assert.match(look, /\.frameBox\[data-ready\] \.frame \{ transition:opacity 220ms ease-out; \}/, css);
+    assert.match(look, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.frameBox\[data-ready\] \.frame[^}]*\{ transition:none; \}/, css);
+  }
+  assert.match(read("../components/web/WebFrameSkeleton.module.css"), /@media \(prefers-reduced-motion: reduce\) \{ \.skeleton \{ transition:none; \} \}/);
 });
 
 // Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
