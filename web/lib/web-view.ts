@@ -57,11 +57,12 @@ export const FRAME_READY_LIMIT_MS = 8000;
 
 /** The frame shows its form, styled (every stylesheet of its document loaded, so it never fades in unstyled or blank).
  *  Read while the frame loads, not at its load event, which waits for every image. A frame this page cannot read never
- *  shows it here: the popup's time limit shows the frame then. */
+ *  shows it here: the popup's time limit shows the frame then. A form still streaming in React's hidden holder
+ *  (`<div hidden id="S:0">`) is not shown yet: the route's Loading screen stands until React swaps it in. */
 export function frameShowsForm(frame: { contentDocument: Pick<Document, "querySelector" | "querySelectorAll"> | null } | null | undefined): boolean {
   try {
     const doc = frame?.contentDocument;
-    if (!doc?.querySelector(FRAME_READY)) return false;
+    if (!doc || ![...doc.querySelectorAll(FRAME_READY)].some(form => !form.closest("[hidden]"))) return false;
     return [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].every(link => link.sheet);
   } catch { return false; }
 }
