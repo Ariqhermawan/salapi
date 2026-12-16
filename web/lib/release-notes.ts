@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 104,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, the Disaster Vault fits one screen: In the news sits beside the steps under the aid groups.", "Latest gifts on the Vault are calmer: plain rows with the cause's photo fading in beside the amount, as in Activity."],
+      tl: ["Sa computer, kasya na sa isang screen ang Disaster Vault: nasa tabi ng mga hakbang ang In the news, sa ilalim ng mga aid group.", "Mas kalmado na ang Pinakabagong regalo sa Vault: simpleng hanay na may larawan ng cause na unti-unting lumilitaw sa tabi ng halaga, gaya sa Activity."],
+      id: ["Di komputer, Disaster Vault muat dalam satu layar: In the news ada di samping langkah-langkah, di bawah kelompok bantuan.", "Hadiah terbaru di Vault kini lebih tenang: baris polos dengan foto cause yang memudar di samping nominal, seperti di Activity."],
+      vi: ["Trên máy tính, Disaster Vault vừa trong một màn hình: In the news nằm cạnh các bước, dưới các nhóm cứu trợ.", "Quà mới nhất ở Vault giờ dịu mắt hơn: các dòng đơn giản với ảnh của cause mờ dần bên cạnh số tiền, như trong Activity."],
+    },
+  },
+  {
     id: 103,
     date: "2026-12-16",
     items: {
