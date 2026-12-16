@@ -291,14 +291,19 @@ a.organizer:active { scale: 0.98; }
 @media (max-width: 380px) { .heroImage, .coverEmpty { height: 226px; } }
 
 /* ---- Web version (owner decision 16 Dec 2026, canvas board C-Cause) ----
-   On a computer with the web version on, the page reads in two columns: the cover, story and activity on the left, the
-   funding card held on the right while the page scrolls, and Save / Share / Donate under that column. The back and
+   On a computer with the web version on, the page reads in two columns: the cover, news and story on the left, and on the
+   right a column held while the page scrolls, the funding card over the donor activity (its own scroll), with Save /
+   Share / Donate under that column. The back and
    options buttons sit on the cover. Phones, tablets and the phone frame never match (CauseV2DetailScreen sets the mark). */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-web-cause] { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; column-gap: 32px; width: min(1240px, 100% - 64px); margin: 0 auto; padding: 24px 0 120px; --cause-gutter: 0px; }
   :global(html[data-view="web"]) .screen[data-web-cause] > * { grid-column: 1; min-width: 0; }
-  :global(html[data-view="web"]) .screen[data-web-cause] > .funding { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 40; margin-top: 0; padding: 24px; }
-  :global(html[data-view="web"]) .screen[data-web-cause] > .funding .raised { font-size: 30px; line-height: 38px; }
+  :global(html[data-view="web"]) .screen[data-web-cause] > .webAside { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 40; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 128px); }
+  :global(html[data-view="web"]) .screen[data-web-cause] .webAside > .funding { flex: none; margin-top: 0; padding: 24px; }
+  :global(html[data-view="web"]) .screen[data-web-cause] .webAside > .funding .raised { font-size: 30px; line-height: 38px; }
+  :global(html[data-view="web"]) .screen[data-web-cause] .webFeed { display: block; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 0 12px 12px; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .screen[data-web-cause] .webFeed > .causeTabs { position: sticky; top: 12px; z-index: 1; margin: 12px 0; outline: 12px solid var(--sl-surface); }
+  :global(html[data-view="web"]) .screen[data-web-cause] .webFeed :is(.feed, .card) { margin-bottom: 0; padding: 4px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
   :global(html[data-view="web"]) .screen[data-web-cause] > [data-cause-floating-header] { position: absolute; top: 40px; left: 16px; width: calc(100% - 444px); margin: 0; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-cause] > [data-cause-floating-header]::before { display: none; }
   :global(html[data-view="web"]) .screen[data-web-cause] .hero { margin: 0; overflow: hidden; border-radius: 28px; }

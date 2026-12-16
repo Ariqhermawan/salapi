@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { RiHeart3Line, RiSearchLine } from "@remixicon/react";
 import { CategoryArt } from "@/components/HomeCausePicks";
@@ -36,6 +36,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
   // the screen, so a chapter is marked once its heading passes that line, and the last chapter at the page end.
   const listRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState<string | null>(null);
+  const held = useRef<string | null>(null);
   const chapterIds = [...(forYouRows.length ? ["chapter-for-you"] : []), ...rows.map(({ category }) => `chapter-${categorySlug(category)}`)].join(" ");
   useEffect(() => {
     const sections = [...(listRef.current?.querySelectorAll<HTMLElement>("section[id^='chapter-']") ?? [])];
@@ -47,26 +48,42 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
         else showing.delete(entry.target.id);
       }
       const last = [...sections].reverse().find(section => showing.has(section.id));
-      if (last) setInView(last.id);
+      if (last && !held.current) setInView(last.id);
     }, { rootMargin: "0px 0px -60% 0px" });
     sections.forEach(section => observer.observe(section));
     return () => observer.disconnect();
   }, [chapterIds]);
   const current = inView && chapterIds.split(" ").includes(inView) ? inView : chapterIds.split(" ")[0];
+  // Owner, 16 Dec 2026: a chapter link ran one long smooth scroll past every chapter between, each flashing by while the
+  // rail mark hopped along. A chapter link now jumps straight there and the mark stays on it until the reader scrolls.
+  const jump = (event: MouseEvent<HTMLElement>) => {
+    const id = (event.target as Element).closest<HTMLAnchorElement>("a[href^='#chapter-']")?.hash.slice(1);
+    const chapter = id ? document.getElementById(id) : null;
+    if (!id || !chapter || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    held.current = id;
+    setInView(id);
+    chapter.scrollIntoView({ block: "start", behavior: "instant" });
+    chapter.focus({ preventScroll: true });
+    // No address change: Next answers a replaced URL by putting the scroll back. The jump's own scroll event comes on the
+    // next frame; the reader's next scroll after that lets the mark follow again.
+    const release = () => { if (held.current === id) held.current = null; };
+    requestAnimationFrame(() => requestAnimationFrame(() => addEventListener("scroll", release, { once: true, capture: true, passive: true })));
+  };
   const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
     : loading && !causes.length ? <p className={styles.state} role="status">{causesCopy(locale, "Loading Testnet causes…")}</p>
     : !rows.length ? <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>
-    : <>{forYouRows.length > 0 && <section id="chapter-for-you" className={styles.chapter} aria-labelledby="chapter-for-you-title" data-web-for-you>
+    : <>{forYouRows.length > 0 && <section id="chapter-for-you" className={styles.chapter} tabIndex={-1} aria-labelledby="chapter-for-you-title" data-web-for-you>
       <header>
         <span className={`${styles.art} ${styles.forYouArt}`}><RiHeart3Line aria-hidden="true" /></span>
         <h2 id="chapter-for-you-title">{causesCopy(locale, "For you")}</h2>
         <small>{count(forYouRows.length)}</small>
       </header>
       <ul>{forYouRows.map(({ cause, reason }) => <li key={cause.id}><WebCauseRow cause={cause} live reason={reason} /></li>)}</ul>
-    </section>}{rows.map(({ category, causes: list }) => <section key={category} id={`chapter-${categorySlug(category)}`} className={styles.chapter}
+    </section>}{rows.map(({ category, causes: list }) => <section key={category} id={`chapter-${categorySlug(category)}`} className={styles.chapter} tabIndex={-1}
       aria-labelledby={`chapter-${categorySlug(category)}-title`}>
       <header>
         <span className={styles.art}><CategoryArt name={category} /></span>
@@ -89,7 +106,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       </label>
     </header>
     <div className={styles.columns}>
-      {rows.length > 0 && <nav className={styles.chapters} aria-label={webCopy(locale, "Chapters")}>
+      {rows.length > 0 && <nav className={styles.chapters} aria-label={webCopy(locale, "Chapters")} onClick={jump}>
         <p>{webCopy(locale, "Chapters")}</p>
         <ol>{forYouRows.length > 0 && <li>
           <a href="#chapter-for-you" aria-current={current === "chapter-for-you" ? "true" : undefined}>

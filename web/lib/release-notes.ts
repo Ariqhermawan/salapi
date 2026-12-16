@@ -8,6 +8,32 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 81,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, a chapter link on Causes jumps straight to its chapter instead of scrolling past every cause.",
+        "A cause's page on a computer shows the donor activity in the right column, under the funding card.",
+        "Phone version now opens the Try the App page with the phone picture.",
+      ],
+      tl: [
+        "Sa computer, diretsong tumatalon ang link ng kabanata sa Mga fundraiser sa kabanata nito, hindi na dumadaan sa bawat fundraiser.",
+        "Sa computer, nasa kanang column na ng page ng fundraiser ang Activity ng mga donor, sa ilalim ng card ng pondo.",
+        "Bubuksan na ng Bersyon sa phone ang page na Subukan, kasama ang larawan ng phone.",
+      ],
+      id: [
+        "Di komputer, tautan bab di Galang dana langsung melompat ke babnya, tidak lagi menggulir melewati setiap galang dana.",
+        "Halaman galang dana di komputer kini menampilkan Aktivitas donatur di kolom kanan, di bawah kartu dana.",
+        "Versi ponsel kini membuka halaman Coba App dengan gambar ponselnya.",
+      ],
+      vi: [
+        "Trên máy tính, liên kết chương trong Các mục đích nhảy thẳng tới chương đó thay vì cuộn qua từng mục đích.",
+        "Trang mục đích trên máy tính hiện Hoạt động quyên góp ở cột bên phải, dưới thẻ gây quỹ.",
+        "Phiên bản điện thoại giờ mở trang Thử ứng dụng với hình điện thoại.",
+      ],
+    },
+  },
+  {
     id: 79,
     date: "2026-12-16",
     items: {

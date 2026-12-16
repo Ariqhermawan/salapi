@@ -10,6 +10,9 @@ test("/web always opens Home and keeps only the link's ad and campaign keys", ()
   assert.equal(webViewTarget(""), "/app");
   assert.equal(webViewTarget("?utm_source=x&utm_campaign=launch&next=/send&version=web"), "/app?utm_source=x&utm_campaign=launch");
   assert.equal(webViewTarget("?gclid=abc&utm_source=https://evil.example"), "/app?gclid=abc");
+  // "Phone version" lands on Try the App, the landing's phone picture, never the bare /app page.
+  assert.equal(webViewTarget("?version=phone"), "/landing?view=app");
+  assert.equal(webViewTarget("?version=phone&utm_source=x&next=/send"), "/landing?view=app&utm_source=x");
   assert.equal(isWebView("web"), true);
   for (const value of ["", "phone", "WEB", undefined, null]) assert.equal(isWebView(value), false);
 });
@@ -86,6 +89,18 @@ test("the web version's Causes lists every cause by chapter on a computer, and S
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
 });
 
+test("a chapter link on web Causes jumps straight to its chapter and holds the rail mark there", () => {
+  // Owner, 16 Dec 2026: one long smooth scroll past every chapter made the causes flash by and the mark hop along.
+  const page = read("../components/web/WebCauses.tsx");
+  assert.match(page, /<nav className=\{styles\.chapters\} aria-label=\{webCopy\(locale, "Chapters"\)\} onClick=\{jump\}>/);
+  assert.match(page, /event\.preventDefault\(\);\n\s*held\.current = id;\n\s*setInView\(id\);\n\s*chapter\.scrollIntoView\(\{ block: "start", behavior: "instant" \}\);/);
+  assert.match(page, /if \(last && !held\.current\) setInView\(last\.id\);/);
+  // A new tab or window (any modifier) stays the browser's; focus follows the reader into the chapter.
+  assert.match(page, /event\.button !== 0 \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;/);
+  assert.match(page, /chapter\.focus\(\{ preventScroll: true \}\);/);
+  assert.equal(page.match(/className=\{styles\.chapter\} tabIndex=\{-1\}/g)?.length, 2);
+});
+
 test("a cause's page in the web version reads in two columns, and only there", () => {
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(screen, /data-testid="cause-v2-detail" data-web-wide=\{web \|\| undefined\} data-web-cause=\{web \|\| undefined\}/);
@@ -95,7 +110,17 @@ test("a cause's page in the web version reads in two columns, and only there", (
   const block = css.slice(css.indexOf("/* ---- Web version"));
   assert.match(block, /^[^]*?@media \(min-width: 1024px\) and \(pointer: fine\) \{/);
   for (const line of block.split("\n").filter(line => /^\s+:global|^\s+\./.test(line))) assert.match(line, /^\s+:global\(html\[data-view="web"\]\) /, line);
-  assert.match(block, /\.screen\[data-web-cause\] > \.funding \{ position: sticky; top: 24px; grid-column: 2; grid-row: 1 \/ span 40;/);
+  assert.match(block, /\.screen\[data-web-cause\] > \.webAside \{ position: sticky; top: 24px; grid-column: 2; grid-row: 1 \/ span 40;/);
+  // Owner, 16 Dec 2026: the donor activity sits under the funding card in the right column, as on board C-Cause, with
+  // its own scroll; the news, story and aid groups follow the cover on the left.
+  assert.match(block, /\.screen\[data-web-cause\] \.webFeed \{ display: block; min-height: 0; overflow-y: auto;/);
+  const aside = screen.slice(screen.indexOf("<WebColumn className={styles.webAside}>"), screen.indexOf("{web && storyBlock}"));
+  assert.match(aside, /^<WebColumn className=\{styles\.webAside\}>\n\s*<section className=\{`\$\{styles\.card\} \$\{styles\.funding\}`\}/);
+  assert.match(aside, /\{!web && storyBlock\}\n\s*<WebColumn className=\{styles\.webFeed\}>\n\s*<div ref=\{tabsRef\}/);
+  assert.match(aside, /<\/section>\}\n\s*<\/WebColumn>\n\s*<\/WebColumn>\n\s*$/);
+  // Phones keep one column in the old order: the story block still comes between the funding card and the tabs.
+  assert.match(screen, /const storyBlock = <>\n\s*\{showcase && <ShowcaseNews [^]*?<section className=\{`\$\{styles\.card\} \$\{styles\.story\}`\}>[^]*?\{showcase && <ShowcaseAidGroups [^\n]*\n\s*<\/>;/);
+  assert.match(screen, /scrollIntoView\(\{ block: web \? "nearest" : "start" \}\)/);
   // A showcase disaster's clip fits the left column, only on that page in the web version.
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /@media \(min-width: 1024px\) and \(pointer: fine\) \{\n  :global\(html\[data-view="web"\] main\[data-web-cause\]\) > \.hero \{/);
 });
@@ -274,7 +299,7 @@ test("web Causes: For you is the first chapter for a signed-in donor, with each 
   const web = read("../components/web/WebCauses.tsx");
   assert.match(web, /const forYouRows = query\.trim\(\) \? \[\] : \(forYou \?\? \[\]\)\.flatMap\(pick => \{/);
   assert.match(web, /const chapterIds = \[\.\.\.\(forYouRows\.length \? \["chapter-for-you"\] : \[\]\), \.\.\.rows\.map/);
-  assert.match(web, /<section id="chapter-for-you" className=\{styles\.chapter\} aria-labelledby="chapter-for-you-title" data-web-for-you>/);
+  assert.match(web, /<section id="chapter-for-you" className=\{styles\.chapter\} tabIndex=\{-1\} aria-labelledby="chapter-for-you-title" data-web-for-you>/);
   assert.match(web, /<WebCauseRow cause=\{cause\} live reason=\{reason\} \/>/);
   assert.match(web, /<ol>\{forYouRows\.length > 0 && <li>\s*<a href="#chapter-for-you" aria-current=\{current === "chapter-for-you" \? "true" : undefined\}>/);
   // The For you section comes before the category chapters in the list.

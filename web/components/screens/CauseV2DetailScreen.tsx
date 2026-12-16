@@ -49,7 +49,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
-import { useWebView } from "@/components/WebView";
+import { WebColumn, useWebView } from "@/components/WebView";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
 const REVIEW_PROBLEM = {
@@ -140,7 +140,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
-  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: "start" }); }, [toTabs]);
+  // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
+  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" }); }, [toTabs, web]);
 
   const [photo, setPhoto] = useState<number | null>(null);
   // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
@@ -467,6 +468,31 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const galleryLabels = media.video ? { ...photoLabels, dialog: t("Photos and video"), close: t("Close"), previous: t("Previous"),
     next: t("Next"), video: t("Cause video") } : photoLabels;
 
+  // Owner, 16 Dec 2026 (board C-Cause): on a computer the funding card and the donor activity share the right column,
+  // and the news, story and aid groups follow the cover on the left. Phones keep the one column in this same order.
+  const storyBlock = <>
+      {showcase && <ShowcaseNews showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+
+      <section className={`${styles.card} ${styles.story}`}>
+        <h2 className={styles.cardTitle}>{t("Story")}</h2>
+        <p className={styles.storyBody}>{storyBody}</p>
+        {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
+        <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
+        {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
+          <h3>{t("Proof for the beneficiary")}</h3>
+          {proofPhotos.length > 0 && <div className={styles.thumbs}>{proofPhotos.map((src, index) => <button key={src} type="button"
+            aria-label={t("Open proof photo {n} of {total}", { n: index + 1, total: proofPhotos.length })} onClick={() => setProofPhoto(index)}>
+            <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
+          </button>)}</div>}
+          {proofVideos.map(item => <video key={item.url} className={styles.needProofVideo} src={item.url} controls playsInline preload="metadata"
+            aria-label={t("Proof video")} />)}
+        </div>}
+      </section>
+
+      {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+  </>;
+
   return <>
     <main className={styles.screen} data-testid="cause-v2-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
       <FloatingCauseHeader title={campaign.title} onBack={back} overlay backLabel={t("Back")}
@@ -548,6 +574,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
         photoUrl={display?.organizerPhotoUrl} />
 
+      <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
           <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<MoneyFlow value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
@@ -575,27 +602,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>}
       </section>
 
-      {showcase && <ShowcaseNews showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+      {!web && storyBlock}
 
-      <section className={`${styles.card} ${styles.story}`}>
-        <h2 className={styles.cardTitle}>{t("Story")}</h2>
-        <p className={styles.storyBody}>{storyBody}</p>
-        {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
-        {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
-        <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
-        {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
-          <h3>{t("Proof for the beneficiary")}</h3>
-          {proofPhotos.length > 0 && <div className={styles.thumbs}>{proofPhotos.map((src, index) => <button key={src} type="button"
-            aria-label={t("Open proof photo {n} of {total}", { n: index + 1, total: proofPhotos.length })} onClick={() => setProofPhoto(index)}>
-            <MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} />
-          </button>)}</div>}
-          {proofVideos.map(item => <video key={item.url} className={styles.needProofVideo} src={item.url} controls playsInline preload="metadata"
-            aria-label={t("Proof video")} />)}
-        </div>}
-      </section>
-
-      {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
-
+      <WebColumn className={styles.webFeed}>
       <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
@@ -694,6 +703,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </section>}
+      </WebColumn>
+      </WebColumn>
+      {web && storyBlock}
 
       {campaign.state === "Refundable" && <section className={`${styles.card} ${styles.mt3}`}>
         <h2 className={styles.cardTitle}>{t("Refunds are open")}</h2>
