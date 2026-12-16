@@ -48,25 +48,64 @@ export type WebActivityMonth = {
   partial: boolean;
 };
 
+/** One month's movements in USDC by group (owner, 16 Dec 2026: the card counts the whole calendar month). */
+export type WebActivityTotals = { inUnits: bigint; out: Record<WebActivityOutGroup, bigint>; xlm: number; transfers: number };
+const OUT_GROUPS = ["donated", "vault", "sent", "tip", "withdraw", "other"] as const;
+
 const monthOf = (iso: string) => { const at = new Date(iso); return new Date(at.getFullYear(), at.getMonth(), 1); };
 
 /** The newest movement's month in USDC, from `items` (newest first, as the read returns them). */
-export function activityMonth(items: WalletActivityItem[], morePages: boolean): WebActivityMonth | null {
-  if (!items.length) return null;
-  const start = monthOf(items[0].createdAt);
-  const inMonth = items.filter(item => monthOf(item.createdAt).getTime() === start.getTime());
+/** The viewer's calendar month (their time zone, as the table's days) an instant falls in, as ms bounds [from, to). */
+export function monthRange(iso: string): { from: number; to: number } {
+  const start = monthOf(iso);
+  return { from: start.getTime(), to: new Date(start.getFullYear(), start.getMonth() + 1, 1).getTime() };
+}
+
+/** The movements inside [from, to) in USDC: in, and out by where it went. XLM is counted, never summed. The rail and the
+ *  server's month read (lib/server/walletActivityMonth.ts) share it, so a movement lands in the same group as its row. */
+export function activityTotals(items: WalletActivityItem[], from: number, to: number): WebActivityTotals {
   const out: Record<WebActivityOutGroup, bigint> = { donated: 0n, vault: 0n, sent: 0n, tip: 0n, withdraw: 0n, other: 0n };
   let inUnits = 0n;
-  for (const item of inMonth) {
+  let xlm = 0;
+  let transfers = 0;
+  for (const item of items) {
+    const at = Date.parse(item.createdAt);
+    if (!(at >= from && at < to)) continue;
+    transfers += 1;
+    if (item.asset.code === "XLM") xlm += 1;
     if (item.asset.code !== "USDC") continue;
     const units = BigInt(item.amountStroops);
     if (item.direction === "received") { inUnits += units; continue; }
     const group = (["donated", "vault", "tip", "sent", "withdraw"] as const).find(key => WEB_ACTIVITY_FILTERS[key](item)) ?? "other";
     out[group] += units;
   }
-  const outUnits = Object.values(out).reduce((sum, units) => sum + units, 0n);
-  return { start, inUnits, outUnits, out, xlm: inMonth.filter(item => item.asset.code === "XLM").length,
-    partial: morePages && inMonth.length === items.length };
+  return { inUnits, out, xlm, transfers };
+}
+
+export const outTotal = (out: Record<WebActivityOutGroup, bigint>) => Object.values(out).reduce((sum, units) => sum + units, 0n);
+
+/** The month of the loaded rows (the card until the whole month is read, or when that read fails). */
+export function activityMonth(items: WalletActivityItem[], morePages: boolean): WebActivityMonth | null {
+  if (!items.length) return null;
+  const { from, to } = monthRange(items[0].createdAt);
+  const { inUnits, out, xlm, transfers } = activityTotals(items, from, to);
+  return { start: new Date(from), inUnits, outUnits: outTotal(out), out, xlm, partial: morePages && transfers === items.length };
+}
+
+/** The month read as JSON (units as digit strings), and back; anything malformed reads as null. */
+export function monthTotalsJson(totals: WebActivityTotals) {
+  return { inUnits: String(totals.inUnits), out: Object.fromEntries(OUT_GROUPS.map(id => [id, String(totals.out[id])])),
+    xlm: totals.xlm, transfers: totals.transfers };
+}
+export function monthTotalsFromJson(value: unknown): WebActivityTotals | null {
+  const v = value as { inUnits?: unknown; out?: Record<string, unknown> | null; xlm?: unknown; transfers?: unknown } | null;
+  const units = (raw: unknown) => typeof raw === "string" && /^\d{1,30}$/.test(raw) ? BigInt(raw) : null;
+  const count = (raw: unknown) => Number.isSafeInteger(raw) && (raw as number) >= 0;
+  const inUnits = units(v?.inUnits);
+  const out = OUT_GROUPS.map(id => units(v?.out?.[id]));
+  if (inUnits === null || out.some(part => part === null) || !count(v?.xlm) || !count(v?.transfers)) return null;
+  return { inUnits, out: Object.fromEntries(OUT_GROUPS.map((id, index) => [id, out[index]])) as Record<WebActivityOutGroup, bigint>,
+    xlm: v!.xlm as number, transfers: v!.transfers as number };
 }
 
 /** A total as the History and a day row write it: "+$4.00", "−$12.50", or "$0.00" for none. */

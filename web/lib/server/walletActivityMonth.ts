@@ -1,0 +1,48 @@
+import "server-only";
+import { StrKey } from "@stellar/stellar-sdk";
+import { isLocalPreview } from "@/lib/local-preview";
+import { supabaseAdminConfigured } from "@/lib/supabase/env";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { activityTotals, monthTotalsJson } from "@/lib/web-activity";
+import type { WalletActivityItem } from "@/lib/wallet-activity";
+import { readWalletActivityPage } from "./walletActivity";
+import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
+import { attachOrganizerTips } from "./organizerTips";
+import { verifiedOwnerOrNull } from "./userWallet";
+
+/** A month read takes at most 10 history pages (300 movements); a busier month answers its latest 300 and says so. */
+// ponytail: page-by-page from Horizon, the same labels as the Activity page; a stored month ledger if months grow past this.
+export const MAX_MONTH_PAGES = 10;
+
+export type WalletActivityMonthAnswer =
+  | ({ ok: true; complete: boolean } & ReturnType<typeof monthTotalsJson>)
+  | { ok: false; code: "unauthenticated" | "unavailable" };
+
+/**
+ * The signed-in wallet's movements in [from, to), totalled as the web Activity card shows them (owner, 16 Dec 2026: the
+ * whole calendar month, not only the loaded rows). Pages are read newest first and labelled as the Activity page labels
+ * them, page by page (withdrawals, then the tip fold), until a page reaches past `from`. Fees are not read.
+ */
+export async function currentWalletActivityMonth(from: number, to: number): Promise<WalletActivityMonthAnswer> {
+  if (isLocalPreview || !supabaseAdminConfigured()) return { ok: false, code: "unavailable" };
+  const owner = await verifiedOwnerOrNull();
+  if (!owner) return { ok: false, code: "unauthenticated" };
+  const { data, error } = await createSupabaseAdmin().from("wallets").select("public_key").eq("user_id", owner).maybeSingle();
+  if (error) return { ok: false, code: "unavailable" };
+  const address = data?.public_key;
+  if (data === null) return { ok: true, complete: true, ...monthTotalsJson(activityTotals([], from, to)) };
+  if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) return { ok: false, code: "unavailable" };
+  const items: WalletActivityItem[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_MONTH_PAGES; page += 1) {
+    const read = await readWalletActivityPage(address, cursor, { fees: false });
+    if (!read.ok) return { ok: false, code: "unavailable" };
+    const labelled = await attachConfirmedWalletWithdrawals(owner, address, read.items);
+    items.push(...(await attachOrganizerTips(address, labelled, owner).catch(() => ({ items: labelled }))).items);
+    const oldest = read.items.at(-1);
+    if (!read.nextCursor || !oldest || Date.parse(oldest.createdAt) < from)
+      return { ok: true, complete: true, ...monthTotalsJson(activityTotals(items, from, to)) };
+    cursor = read.nextCursor;
+  }
+  return { ok: true, complete: false, ...monthTotalsJson(activityTotals(items, from, to)) };
+}

@@ -53,6 +53,11 @@ export const WEB_COPY = {
     "{n} transaksi XLM sebelumnya bulan ini menampilkan nilainya saat itu dan tidak masuk total ini.",
     "{n} giao dịch XLM trước đó trong tháng này hiển thị giá trị tại thời điểm đó và không nằm trong các tổng này.",
   ],
+  "Totals cover this month's latest {n} transfers.": [
+    "Saklaw ng kabuuan ang pinakabagong {n} na transfer ngayong buwan.",
+    "Total mencakup {n} transfer terbaru bulan ini.",
+    "Tổng chỉ tính {n} giao dịch chuyển gần nhất trong tháng này.",
+  ],
   "Totals cover the transfers loaded so far. Load earlier transfers for the whole month.": [
     "Sakop ng mga total ang mga transfer na na-load pa lang. Mag-load ng mas naunang transfer para sa buong buwan.",
     "Total mencakup transaksi yang sudah dimuat. Muat transaksi sebelumnya untuk sebulan penuh.",

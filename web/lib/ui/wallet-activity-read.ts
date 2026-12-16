@@ -14,3 +14,12 @@ export async function readWalletActivity(cursor: string | null, signal: AbortSig
     || (!result.ok && typeof result.code !== "string")) throw Error("Invalid activity response");
   return result;
 }
+
+/** The signed-in wallet's totals for one calendar month (app/api/account/activity/month), as sent; null on an error
+ *  status. The caller checks the shape (lib/web-activity monthTotalsFromJson). */
+export async function readWalletActivityMonth(from: number, to: number, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(`/api/account/activity/month?from=${from}&to=${to}`, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+  });
+  return response.ok ? response.json() : null;
+}
