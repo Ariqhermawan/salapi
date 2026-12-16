@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 72,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, You and every profile keep the card in a column on the left, with the causes and reviews beside it."],
+      tl: ["Sa web na bersyon, nasa isang column sa kaliwa ang card ng Ikaw at ng bawat profile, at katabi nito ang mga cause at review."],
+      id: ["Di versi web, kartu di Akun dan setiap profil ada di kolom kiri, dengan galang dana dan ulasan di sampingnya."],
+      vi: ["Trong phiên bản web, thẻ ở mục Bạn và ở mọi hồ sơ nằm trong một cột bên trái, với các mục đích và đánh giá ở bên cạnh."],
+    },
+  },
+  {
     id: 71,
     date: "2026-12-16",
     items: {
