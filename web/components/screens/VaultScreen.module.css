@@ -181,6 +181,20 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
 .feeCover, .feeWash { position: absolute; inset: 0; pointer-events: none; }
 .feeCover { z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .feeWash { z-index: -1; background: linear-gradient(90deg, rgb(10 12 16 / .84), rgb(10 12 16 / .66) 55%, rgb(10 12 16 / .38)); }
+/* The web version's Vault (owner, 16 Dec 2026: the photo under every row made Latest gifts busy): a plain row in the
+   theme's colours with the cause's cover easing in from the right before the amount, the recipe of the web Activity
+   table's gift to a cause (ActivityRevamp.module.css .webArtPhoto). The phone keeps the cover under its shade, as its
+   Activity cards do. */
+:global([data-web-vault]) .onTheWay[data-cover] { text-shadow: none; }
+:global([data-web-vault]) .onTheWay[data-cover] strong { color: var(--sl-ink); }
+:global([data-web-vault]) .onTheWay[data-cover] > b { color: var(--sl-sub); }
+:global([data-web-vault]) .onTheWay[data-cover] small { display: -webkit-box; color: var(--sl-sub); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+:global([data-web-vault]) .onTheWay[data-cover] > span { padding-right: 60px; }
+:global([data-web-vault]) .onTheWay .feeWash { display: none; }
+:global([data-web-vault]) .onTheWay .feeCover { inset: 0 56px 0 auto; width: 96px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
+@media (hover: hover) and (pointer: fine) { :global([data-web-vault]) .onTheWay:hover .feeCover { transform: translateX(-4px) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { :global([data-web-vault]) .onTheWay .feeCover { transition: none; transform: none; } }
 .giftsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 8px; }
 .giftsHead h3 { margin: 0; color: var(--sl-ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -0.015em; }
 .giftsHead span { flex: none; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
