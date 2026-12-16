@@ -11,6 +11,7 @@ import MediaImg from "@/components/ui/MediaImg";
 import { homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCopy } from "@/lib/i18n/revamp-home";
+import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCopy } from "@/lib/i18n/web-version";
 import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
@@ -30,8 +31,12 @@ const FOLLOW_MS = 250;
  * A guest (no auth cookie) gets no frame: the cause stays readable and Sign in to donate opens sign-in in the page, with
  * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
  */
-export default function WebQuickDonate({ cause, onClose }: { cause: HomeCause; onClose: () => void }) {
+export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeCause; onClose: () => void }) {
   const { locale } = useT();
+  // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
+  // read raw from the catalog, showed its chain title "…Guiuan" and Guiuan's photo while the frame gave to West
+  // Kalimantan). WebCauseLinks passes catalog rows as read; Home's rows are already localized, and twice is harmless.
+  const cause = localizeHomeCause(given, locale);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
