@@ -647,7 +647,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : "form" : undefined}>
       {webSend ? <>
         <WebSendPreview amount={done?.posterAmount ?? previewAmount(amount)} name={done ? `@${recipientHandle}` : validUsername ? clean : null}
-          photoUrl={shownIdentity?.photoUrl ?? null} done={!!done} at={done?.confirmedAt} />
+          photoUrl={shownIdentity?.photoUrl ?? (validUsername ? photos[clean] : undefined) ?? null} done={!!done} at={done?.confirmedAt} />
         <WebSendSteps step={done ? 3 : reviewOpen ? 2 : 1} />
       </> : null}
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}

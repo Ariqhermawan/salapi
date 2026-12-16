@@ -391,5 +391,7 @@
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-web-send] { --send-side: clamp(480px, 42%, 640px); position: relative; padding: 0 48px 112px calc(100% - var(--send-side) + 48px); }
   :global(html[data-view="web"]) .screen[data-web-send] :global([data-top-bar]) { margin: 8px 0 16px; padding: 8px 0 0; }
+  /* Done (the #460 login test at 898 px high): a receipt taller than the room left starts under the steps, never over them. */
+  :global(html[data-view="web"]) .screen[data-web-send="done"] :global([data-wallet-receipt="success"]) { justify-content: safe center; padding-top: 24px; }
   :global(html[data-view="web"]) .reviewDialog { inset: 0 0 0 calc(100vw - clamp(480px, 42vw, 640px)); width: min(520px, clamp(480px, 42vw, 640px) - 48px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; transform: none; border-radius: 28px; box-shadow: var(--sl-card-shadow); }
 }

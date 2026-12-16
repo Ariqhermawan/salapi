@@ -22,6 +22,8 @@ import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import TipThanks from "@/components/organizer/TipThanks";
+import { useWebView } from "@/components/WebView";
+import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
 import { Card, CtaBar, EmptyState, PoweredBy, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -170,6 +172,15 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
   const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
   const self = mine === handle;
+  // The web version on a computer (owner, 16 Dec 2026; the #462 login note): Tip reads in two columns as Send does
+  // (#460), the share card a tip makes on the left and the form, then Review, on the right under its steps. Sending,
+  // checking, an unresolved tip, an empty wallet and the thank-you keep the phone column.
+  const web = useWebView();
+  const webPanel = (step: 1 | 2, shown: string) => web ? <>
+    <WebSendPreview amount={shown} name={`@${handle}`} photoUrl={organizerPhoto} />
+    <WebSendSteps step={step} />
+  </> : null;
+  const webAttrs = (on: boolean) => on ? { "data-web-wide": "", "data-web-send": "form" } : {};
   const named = !anonymous && !!mine;
 
   const captureBalance = useCallback((value: AvailableBalance | null) => setLiveBalance(value), []);
@@ -343,7 +354,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       : usableStroops !== null && usdPerXlm ? cc("{balance} available", { balance: limitAmount(usableStroops, usdPerXlm) }) : cc("Stellar Testnet wallet");
     const usdc = review.asset === "USDC" ? formatUsdcExact(review.units).slice(1) : "";
     return <>
-      <div className={`${donate.screen} ${donate.review}`} data-testid="tip-review" data-tip-screen="review" data-one-page="">
+      <div className={`${donate.screen} ${donate.review} ${styles.webTip}`} data-testid="tip-review" data-tip-screen="review" data-one-page="" {...webAttrs(web)}>
+        {webPanel(2, reviewedAmount)}
         <header className={donate.header}>
           <button type="button" aria-label={c("Back")} onClick={closeReview}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
           <div className={donate.headerText}><h1>{c("Review tip")}</h1></div>
@@ -400,7 +412,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     </>;
   }
 
-  return <div className={`${kit.screen} ${styles.screen}`} data-tip-screen="form">
+  const webForm = web && !phase && !unresolved && !self && !tipsUnavailable && !walletEmpty;
+  return <div className={`${kit.screen} ${styles.screen} ${styles.webTip}`} data-tip-screen="form" {...webAttrs(webForm)}>
+    {webForm ? webPanel(1, previewAmount(amount)) : null}
     <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip")} backLabel={c("Back")}
       onBack={phase ? undefined : goBack} />
     <div className={styles.content}>

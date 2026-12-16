@@ -8,6 +8,20 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 76,
+    date: "2026-12-16",
+    items: {
+      en: ["In the web version, Tip sits beside the share card it makes, as Send does, and Send's card shows a recent person's photo while you type.",
+        "On a short window the receipt no longer runs into the steps, and choosing a currency in Add money or Withdraw moves nothing."],
+      tl: ["Sa web na bersyon, katabi na ng Tip ang share card na gagawin nito, gaya ng Magpadala, at ipinapakita ng card ng Magpadala ang larawan ng kamakailang tao habang nagta-type ka.",
+        "Sa maikling window, hindi na tumatama ang resibo sa mga hakbang, at walang gumagalaw kapag pumili ng currency sa Mag-top up o Mag-withdraw."],
+      id: ["Di versi web, Beri tip kini bersebelahan dengan kartu share yang dibuatnya, seperti Kirim, dan kartu Kirim menampilkan foto orang yang baru dikirimi saat kamu mengetik.",
+        "Di jendela yang pendek, struk tidak lagi menabrak langkah, dan memilih mata uang di Isi saldo atau Tarik dana tidak menggeser apa pun."],
+      vi: ["Trong phiên bản web, Tặng tip nằm cạnh thẻ chia sẻ mà nó tạo, như Gửi, và thẻ của Gửi hiện ảnh của người bạn vừa gửi khi bạn gõ.",
+        "Khi cửa sổ thấp, biên nhận không còn chạm vào các bước, và chọn tiền tệ trong Nạp tiền hoặc Rút tiền không làm xê dịch gì."],
+    },
+  },
+  {
     id: 75,
     date: "2026-12-16",
     items: {
