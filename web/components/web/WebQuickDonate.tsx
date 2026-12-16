@@ -79,6 +79,8 @@ export default function WebQuickDonate({ cause: given, onClose }: { cause: HomeC
   const onPress = (event: PointerEvent<HTMLElement>) => {
     if (slides.length < 2 || event.button !== 0 || (event.target as Element).closest("a, button")) return;
     press.current = { x: event.clientX, y: event.clientY };
+    // A release outside the panel still ends the press (and the hold).
+    event.currentTarget.setPointerCapture(event.pointerId);
     setHeld(true);
   };
   const onRelease = (event: PointerEvent<HTMLElement>) => {
