@@ -112,19 +112,9 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await expect(nav.getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
-  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") {
-    await page.getByRole("link", { name: "Arisan", exact: true }).click();
-    await expect(page).toHaveURL(/\/vaults$/);
-  } else {
-    // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile is Coming soon, like Social feed.
-    const arisan = page.getByTestId("arisan-coming-soon");
-    await expect(arisan).toHaveAttribute("aria-disabled", "true");
-    await expect(arisan).toContainText("Coming soon");
-    // Same as the Social feed tile: dimmed (aria-disabled), still tappable for its toast.
-    await arisan.click({ force: true });
-    await expect(page.getByRole("status").filter({ hasText: "Arisan is coming soon" })).toBeVisible();
-    await expect(page).toHaveURL(/\/app$/);
-  }
+  // Owner, 17 Dec 2026: Home has no Arisan tile (it read Coming soon since 3 Dec), in production and local preview alike.
+  await expect(page.getByTestId("arisan-coming-soon")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Arisan", exact: true })).toHaveCount(0);
   await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();

@@ -44,8 +44,8 @@ test("Smart Savings uses the Testnet contract for signed-in wallets and keeps pr
   const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /href="\/savings"/);
   const homeScreen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-  assert.match(homeScreen, /data-testid=\{liveData \? "social-feed-coming-soon" : undefined\} aria-disabled="true" onClick=\{showComingSoon\}/);
-  assert.doesNotMatch(homeScreen, /data-coming-soon[^\n]*\sdisabled=/);
+  // Owner, 17 Dec 2026: Home has no Social feed or Arisan tile, Coming soon or otherwise.
+  assert.doesNotMatch(homeScreen, /social-feed-coming-soon|arisan-coming-soon|data-coming-soon|copy\("Social feed"\)/);
   assert.match(vaults, /<Link href="\/savings"/);
   assert.doesNotMatch(vaults, /aria-disabled="true" data-testid="vault-savings-coming-soon"/);
   const route = readFileSync(new URL("../app/savings/page.tsx", import.meta.url), "utf8");
@@ -73,17 +73,13 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   };
   assert.deepEqual(declarations(".actions", "display"), ["grid"]);
   assert.deepEqual(declarations(".actions", "grid-template-columns"), ["repeat(4,minmax(0,1fr))"]);
-  assert.deepEqual(declarations(".tiles", "grid-template-columns"), ["repeat(3,minmax(0,1fr))"]);
+  // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width (Arisan and Social feed are gone).
+  assert.deepEqual(declarations(".tiles", "grid-template-columns"), ["minmax(0,1fr)"]);
   assert.ok(declarations(".action", "min-height").every(value => Number.parseFloat(value) >= 44));
   assert.ok(declarations(".tile", "min-height").some(value => Number.parseFloat(value) >= 44));
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
-  // Only the Vault figure spans its tile: the Coming soon pills keep the width of their words (source `.hc-soon`).
-  sheet.walkDecls("align-self", declaration => {
-    for (const selector of (declaration.parent as { selectors?: string[] }).selectors ?? []) {
-      if (/\.tile\b.*>\s*span/.test(selector)) assert.match(selector, /\.tile:nth-child\(2\) > span:last-child$/, selector);
-    }
-  });
-  assert.ok(home.includes('href="/vaults"'));
+  assert.doesNotMatch(css, /data-coming-soon|\.tile:nth-child\(2\)/);
+  assert.ok(!home.includes('href="/vaults"'), "Home no longer links to the closed Arisan list");
   assert.ok(home.includes('href="/vault"'));
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
   assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
@@ -92,7 +88,6 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.match(vaultScreen, /const view = vaultTabFromParams\(searchParams\);/);
   assert.match(vaultScreen, /aria-selected=\{view === tab\}/);
   assert.match(vaultScreen, /params\.set\("tab", tab\)/);
-  assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });
 
 // Owner pick H-D, 14 Dec 2026: the header is the mark, the wordmark, the bell and the photo; Help moved into the panel.
