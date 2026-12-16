@@ -38,6 +38,25 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-route[data-enter] [data-rise]{animation:sl-rise-in 300ms cubic-bezier(.32,.72,0,1) backwards;animation-delay:calc(var(--rise,0) * 50ms)}
 .sl-route[data-enter] [data-rise]:has([aria-modal="true"]){animation:none}
 @keyframes sl-rise-in{from{opacity:0;translate:0 8px}}
+/* The web version's screen change on a computer (owner, 17 Dec 2026: "jeda yg terlihat seperti website murahan"):
+   RouteMotion's view transition fades the screen that leaves out while the next one comes in over it, a tab rising
+   6 px, a deeper screen from the right and Back from the left, so the window is never empty between them. The dock is
+   its own layer (anchored, above both), and a click goes to the live page. Off a computer the change is instant and the
+   route's own entry above plays; a browser without view transitions keeps that entry too. */
+::view-transition{pointer-events:none}
+::view-transition-old(.sl-page-out){animation:sl-page-out 160ms cubic-bezier(.4,0,1,1) both}
+::view-transition-new(.sl-page-fade){animation:sl-page-rise 260ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-new(.sl-page-forward){animation:sl-page-forward 260ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-new(.sl-page-back){animation:sl-page-back 260ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-group(sl-dock){animation:none;z-index:2}
+@keyframes sl-page-out{to{opacity:0}}
+@keyframes sl-page-rise{from{opacity:0;transform:translateY(6px) scale(.996)}}
+@keyframes sl-page-forward{from{opacity:0;transform:translateX(14px)}}
+@keyframes sl-page-back{from{opacity:0;transform:translateX(-14px)}}
+@supports (view-transition-name:none) { @media (min-width:1024px) and (pointer:fine) { html[data-view="web"] .sl-route[data-enter]{animation:none} } }
+@media not all and (min-width:1024px) and (pointer:fine) {
+  ::view-transition-old(.sl-page-out),::view-transition-new(.sl-page-fade),::view-transition-new(.sl-page-forward),::view-transition-new(.sl-page-back){animation:none}
+}
 /* Owner, 13 Dec 2026 ("dari home terus klik disaster vault ... ga smooth", react-bits): what a read brings in where
    its placeholder stood comes into focus in place, as react-bits FadeContent with blur does (opacity and blur only,
    nothing moves). Used where a screen opened before its data was there; a kept copy drawn at once stays still. */
@@ -517,6 +536,11 @@ input:disabled,button:disabled { cursor:not-allowed; }
   .sl-btn:hover:not(:disabled) { filter:brightness(.96); }
   .sl-marketing-links a:hover { border-color:var(--sl-primary); background:var(--sl-surface); }
   .sl-lift:hover { transform:translateY(-3px); }
+  /* The web version's dock (owner, 17 Dec 2026): a tab lights under the pointer, the + lifts. */
+  @media (min-width:1024px) {
+    html[data-view="web"] .sl-tabbar-tab:not([aria-current="page"],[data-create]):hover { color:var(--sl-ink); background:var(--sl-fill); }
+    html[data-view="web"] .sl-tabbar-tab[data-create]:hover .sl-tabbar-create { translate:-50% -2px; box-shadow:0 10px 20px -6px #2547d0a0; }
+  }
 }
 .sl-tabbar {
   position:absolute; inset:auto 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px;
@@ -628,6 +652,12 @@ input:disabled,button:disabled { cursor:not-allowed; }
   /* The dock is one size in one place on every page: 440 px in the middle of the window, 16 px up (owner, 16 Dec 2026:
      it moved when Activity's table was on screen). The frame is centred, so its middle is the window's; no screen moves it. */
   html[data-view="web"] .sl-app-frame-preview .sl-tabbar { inset:auto calc(50% - 220px) 16px; }
+  /* It stays put above the screens while they change (the view transition above), and answers the pointer: a tab lights
+     on hover and gives under the press, the + lifts (DESIGN.md "Motion"); the hover is in the hover block above. */
+  html[data-view="web"] .sl-tabbar { view-transition-name:sl-dock; }
+  html[data-view="web"] .sl-tabbar-tab { transition:background-color 150ms ease,color 150ms ease,scale 150ms ease-out; }
+  html[data-view="web"] .sl-tabbar-tab:active { scale:.96; }
+  html[data-view="web"] .sl-tabbar-create { transition:translate 150ms ease-out,box-shadow 150ms ease-out; }
   /* Home in the web version scrolls the whole window height (the short-phone rule above would stop it 76 px early). */
   html[data-view="web"] .sl-main:has([data-web-wide]) { flex:1 1 auto; height:auto; padding-bottom:0; }
   /* Its last row ends above the dock, as the dock in board C sits under the page (owner, 16 Dec 2026: the dock covered the
@@ -651,8 +681,11 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-sheet-dialog[data-closing]::backdrop, .sl-sheet-modal[data-closing] { background-color:transparent; pointer-events:none; }
 @keyframes sl-sheet-in { from { translate:0 100%; } }
 @keyframes sl-sheet-dim { from { background-color:transparent; } }
-/* ::backdrop is not one of the elements the reduced-motion rule below reaches. */
-@media (prefers-reduced-motion: reduce) { .sl-sheet-dialog::backdrop { animation:none; transition:none; } }
+/* ::backdrop and the view transition's layers are not elements the reduced-motion rule below reaches. */
+@media (prefers-reduced-motion: reduce) {
+  .sl-sheet-dialog::backdrop { animation:none; transition:none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation:none !important; }
+}
 /* Reduced motion stops every animation and transition in the app at once (source index.css, the last motion rule):
    a screen, sheet or toast then simply appears in its final state. Nothing in the app waits on animationend or
    transitionend, so no step is left hanging. Stylesheet !important also beats an inline transition (kit.tsx Btn). */
