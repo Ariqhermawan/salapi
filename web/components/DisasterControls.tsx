@@ -34,6 +34,7 @@ import VaultPoolPending, { VaultFacts } from "@/components/vault/VaultPoolPendin
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { ContributeButton } from "@/components/web/WebContribute";
 import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 import { withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
@@ -400,7 +401,7 @@ export default function DisasterControls({
               {usdc ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{copy("Testnet USDC")}</p>
                 : dollarsOnly ? <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{copy("Earlier Testnet vault")}</p>
                 : <p className={`${styles.vaultNativeValue} ${vault.bankSub}${arrive}`}>{funded ? "≈ " : ""}{formatXlmDisplay(state.balance)} XLM</p>}
-              <button type="button" className={`${parts.button} ${funded ? parts.primary : parts.secondary} ${vault.bankButton}`} disabled={!onContribute} onClick={onContribute}>{copy("Contribute")}</button>
+              <ContributeButton className={`${parts.button} ${funded ? parts.primary : parts.secondary} ${vault.bankButton}`} label={copy("Contribute")} onContribute={onContribute} />
             </div>
           </div>
           {!funded && <div className={`${styles.vaultEmptyState} ${vault.bankEmpty}`}>
