@@ -34,6 +34,30 @@ export const WEB_COPY = {
   "Details": ["Mga detalye", "Detail", "Chi tiết"],
   "Your share card": ["Ang iyong share card", "Kartu bagikanmu", "Thẻ chia sẻ của bạn"],
   "Your share card · updates as you type": ["Ang iyong share card · nag-a-update habang nagta-type ka", "Kartu bagikanmu · berubah saat kamu mengetik", "Thẻ chia sẻ của bạn · cập nhật khi bạn nhập"],
+  "Money in": ["Pumasok", "Uang masuk", "Tiền vào"],
+  "Money out": ["Lumabas", "Uang keluar", "Tiền ra"],
+  "Where money out went": ["Saan napunta ang lumabas", "Ke mana uang keluar", "Tiền ra đã đi đâu"],
+  "Balance": ["Balanse", "Saldo", "Số dư"],
+  "Tips": ["Mga tip", "Tip", "Tiền tip"],
+  "Other": ["Iba pa", "Lainnya", "Khác"],
+  "History": ["Kasaysayan", "Riwayat", "Lịch sử"],
+  "Time": ["Oras", "Waktu", "Thời gian"],
+  "Kind": ["Uri", "Jenis", "Loại"],
+  "To or from": ["Para kanino o mula kanino", "Ke atau dari", "Đến hoặc từ"],
+  "1 transfer": ["1 transfer", "1 transaksi", "1 giao dịch"],
+  "{n} transfers": ["{n} transfer", "{n} transaksi", "{n} giao dịch"],
+  "Totals count USDC only.": ["USDC lang ang binibilang sa mga total.", "Total hanya menghitung USDC.", "Tổng chỉ tính USDC."],
+  "{n} earlier XLM transfers this month show their value at the time and are not in these totals.": [
+    "Ang {n} naunang XLM transfer ngayong buwan ay may halaga noong panahong iyon at wala sa mga total na ito.",
+    "{n} transaksi XLM sebelumnya bulan ini menampilkan nilainya saat itu dan tidak masuk total ini.",
+    "{n} giao dịch XLM trước đó trong tháng này hiển thị giá trị tại thời điểm đó và không nằm trong các tổng này.",
+  ],
+  "Totals cover the transfers loaded so far. Load earlier transfers for the whole month.": [
+    "Sakop ng mga total ang mga transfer na na-load pa lang. Mag-load ng mas naunang transfer para sa buong buwan.",
+    "Total mencakup transaksi yang sudah dimuat. Muat transaksi sebelumnya untuk sebulan penuh.",
+    "Các tổng chỉ gồm giao dịch đã tải. Tải các giao dịch trước đó để xem cả tháng.",
+  ],
+  "Values at the time from": ["Halaga noong panahong iyon mula sa", "Nilai saat itu dari", "Giá trị tại thời điểm đó từ"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;
