@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
 import { quickDonateCauseId } from "@/lib/web-view";
@@ -15,6 +15,14 @@ let openCauses: Promise<HomeCause[]> | null = null;
 function readOpenCauses(): Promise<HomeCause[]> {
   openCauses ??= readPublicHomeCauses(new AbortController().signal).then(openHomeCauses).catch(() => { openCauses = null; return []; });
   return openCauses;
+}
+
+let quickOpen = false;
+const quickListeners = new Set<() => void>();
+const watchQuick = (listener: () => void) => { quickListeners.add(listener); return () => { quickListeners.delete(listener); }; };
+/** Whether Quick donate is open over the page: the stories behind it hold still meanwhile (web Causes, Galeri v2.6). */
+export function useQuickDonateOpen(): boolean {
+  return useSyncExternalStore(watchQuick, () => quickOpen, () => false);
 }
 
 /**
@@ -48,6 +56,11 @@ export default function WebCauseLinks() {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [router]);
+
+  useEffect(() => {
+    quickOpen = open !== null;
+    quickListeners.forEach(listener => listener());
+  }, [open]);
 
   return open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null;
 }

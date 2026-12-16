@@ -5,7 +5,7 @@ import { usdcAsDollars } from "@/lib/ui/cause-amounts";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
-import { RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
+import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
@@ -37,7 +37,7 @@ type PickList = { kind: keyof typeof pickLabels; causes: PrototypeCause[]; reaso
 const REASON_ICONS = { gave: RiHeart3Line, follow: RiUserFollowLine, popular: RiFireLine, fresh: RiSeedlingLine };
 
 /** Why a For you card is there: the cause the viewer helped, the organizer they follow, or the slot's own kind. */
-function ReasonLine({ reason, organizer }: { reason: ForYouReason; organizer: string }) {
+export function ReasonLine({ reason, organizer }: { reason: ForYouReason; organizer: string }) {
   const { locale } = useT();
   const Icon = REASON_ICONS[reason.kind];
   const text = reason.kind === "gave" ? causesCopy(locale, "Because you helped {title}").replace("{title}", () => reason.title)
@@ -46,8 +46,8 @@ function ReasonLine({ reason, organizer }: { reason: ForYouReason; organizer: st
   return <span className={styles.reason}><Icon size={16} aria-hidden="true" /><span>{text}</span></span>;
 }
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
-const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
+export const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
+export const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
 // Prototype `STATUS_TONE_ON_PHOTO` (causeStatus.ts). Scheduled and Refund available are live contract states the
 // prototype has none of: Scheduled reads like Paused (not taking donations yet), Refund available like Awaiting proof.
 const STATUS_TONES: Record<PrototypeCause["status"], "info" | "warning" | "success" | "faded"> = {
@@ -57,16 +57,16 @@ const STATUS_TONES: Record<PrototypeCause["status"], "info" | "warning" | "succe
 const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ?? "faded";
 
 /** A live catalog id: `v2-N` / `v3-N` open their own route; a bare id is Cause v1 [C18]. */
-function causeHref(id: string, live: boolean) {
+export function causeHref(id: string, live: boolean) {
   return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
-function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
+export function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
   const phrase = rating.count > 0 ? rating.count === 1 ? "Rated {figure} by {count} donor" : "Rated {figure} by {count} donors" : "Rated {figure}";
   return causesCopy(locale, phrase).replace("{figure}", rating.figure).replace("{count}", rating.count.toLocaleString("en-US"));
 }
 
-function ratingFor(cause: PrototypeCause, live: boolean) {
+export function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
 }
@@ -86,7 +86,7 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
 
 /** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
  *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
-function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, dollars = false) {
+export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, dollars = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
   // Under a dollar figure (the web version) the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
   const goal = target && dollars && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
@@ -94,11 +94,11 @@ function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCa
 }
 
 /** The raised figure as the phone prints it: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
-const raisedText = (cause: PrototypeCause) => cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
+export const raisedText = (cause: PrototypeCause) => cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
 
 /** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. `dollars`: the web
  *  version prints a USDC figure in dollars, as its Home and Vault do (owner, 16 Dec 2026); the phone keeps "USDC". */
-function Raised({ cause, flow = false, dollars = false }: { cause: PrototypeCause; flow?: boolean; dollars?: boolean }) {
+export function Raised({ cause, flow = false, dollars = false }: { cause: PrototypeCause; flow?: boolean; dollars?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
@@ -252,32 +252,6 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       <b className={styles.smallRaised}><Raised cause={cause} dollars={dollars} /></b>
       <span className={styles.smallSub}>
         {raisedLine(locale, cause, target, dollars)}</span>
-    </span>
-  </Link>;
-}
-
-/** A cause as one row of the web version's Causes (canvas board C-Causes): the photo with its status, the title,
- *  organizer and summary, then raised, the bar, donors and days, and Donate (a link Quick donate opens on a computer). */
-export function WebCauseRow({ cause, live, reason }: { cause: PrototypeCause; live: boolean; reason?: ForYouReason }) {
-  const { locale } = useT();
-  const rating = ratingFor(cause, live);
-  const target = goalDisplay(cause);
-  return <Link href={causeHref(cause.id, live)} className={styles.webRow}>
-    <span className={styles.webRowPhoto}><CausePhoto cause={cause} live={live} />
-      <span className={styles.smallBottom}><Status cause={cause} /></span></span>
-    <span className={styles.webRowCopy}>
-      <strong>{cause.title}</strong>
-      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : null}
-      <span className={styles.webRowBy}><OrganizerPic cause={cause} /><span className={styles.organizer}>{cause.organizer}</span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}</span>
-      {cause.summary ? <span className={styles.webRowSummary}>{cause.summary}</span> : null}
-    </span>
-    <span className={styles.webRowMoney}>
-      <b><Raised cause={cause} dollars /></b>
-      <span className={styles.smallSub}>{raisedLine(locale, cause, target, true)}</span>
-      <span className={styles.webRowBar}><Progress cause={cause} />{target ? <em>{percent(cause)}%</em> : null}</span>
-      <span className={styles.smallSub}>{reachLine(locale, cause)}</span>
-      <span className={styles.webRowCta}>{causesCopy(locale, cause.status === "Funding" ? "Donate" : "View cause")}<RiArrowRightSLine size={16} aria-hidden="true" /></span>
     </span>
   </Link>;
 }
