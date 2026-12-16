@@ -11,6 +11,7 @@ export const SHELL_COPY = {
   "Update ready": ["May update na", "Update tersedia", "Đã có bản cập nhật"],
   "Update": ["I-update", "Update", "Cập nhật"],
   "Dismiss": ["Isara", "Tutup", "Đóng"],
+  "No release notes for this update.": ["Walang release notes ang update na ito.", "Update ini tidak membawa catatan rilis.", "Bản cập nhật này không có ghi chú phát hành."],
   "Updated to version {version}": ["Na-update sa version {version}", "Sudah update ke versi {version}", "Đã cập nhật lên phiên bản {version}"],
   "Checking…": ["Tine-check…", "Memeriksa…", "Đang kiểm tra…"],
   "Version {version} · Up to date": ["Version {version} · Updated", "Versi {version} · Versi terbaru", "Phiên bản {version} · Mới nhất"],

@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RiCloseLine, RiDownloadCloud2Line } from "@remixicon/react";
+import { RiArrowDownSLine, RiCloseLine, RiDownloadCloud2Line } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import { ReleaseNoteList } from "@/components/WhatsNewSheet";
 import { appUpdate, useAppUpdate, type BuildStamp } from "@/lib/app-update";
 import { showToast } from "@/lib/entry-toast";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
-import { localStore, startSeen } from "@/lib/whats-new";
+import { localStore, markRead, startSeen } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
 /** Whether the browser has a connection (source `useOnline`). Server render and hydration read online. */
@@ -88,7 +89,9 @@ export function OfflinePage() {
 
 /** "Update notification" (source `UpdateStrip`, review of 2026-11-16, comment 16): a strip on Home only, just above
  *  the tab bar, when a newer build is out. It is an overlay: it floats over Home and never changes Home's layout.
- *  It also starts the checks, and after an update it says which version is running. */
+ *  It also starts the checks. When the newer build sent release notes, the strip opens into a card that shows them
+ *  before Update (owner, 17 Dec 2026, after Catatu's update card): "What's new" folds the list away and back, Esc
+ *  folds it. Notes shown here count as read once Update is tapped, so Home's What's new never repeats them. */
 export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const { locale } = useT();
   const pathname = usePathname();
@@ -96,6 +99,9 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const online = useOnline();
   const state = useAppUpdate();
   const [previewDone, setPreviewDone] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(true);
+  const notesId = useId();
+  const more = useRef<HTMLButtonElement>(null);
   const lastPath = useRef(pathname);
   appUpdate.init(stamp);
   // A newer build is also applied by itself at a safe moment (`lib/ui/auto-update.ts`): a link becomes a full page
@@ -121,19 +127,39 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   // The local design preview shows the strip on `/app?update=ready`, as the source's `/?update=ready` does.
   const preview = isLocalPreview && home && params.get("update") === "ready" && !previewDone;
   if (!home || !online && !preview || !preview && state !== "ready") return null;
+  const notes = preview ? [] : appUpdate.notes();
   const update = () => {
-    if (!preview) return appUpdate.apply();
+    if (!preview) {
+      // The card opens with the notes in view, so they were shown: after the reload they are read (never twice).
+      if (notes.length) markRead(localStore(), notes);
+      return appUpdate.apply();
+    }
     setPreviewDone(true);
     showToast(shellCopy(locale, "Updated to version {version}", { version: stamp.version }));
   };
-  return <div className={styles.strip} role="status" data-testid="update-strip">
-    <RiDownloadCloud2Line size={18} aria-hidden="true" />
-    <span className={styles.stripText}>{shellCopy(locale, "Update ready")}</span>
-    <button type="button" className={styles.stripGo} onClick={update}>{shellCopy(locale, "Update")}</button>
-    <button type="button" className={styles.stripX} aria-label={shellCopy(locale, "Dismiss")} onClick={preview ? () => setPreviewDone(true) : appUpdate.dismiss}>
-      <RiCloseLine size={18} aria-hidden="true" />
-    </button>
-  </div>;
+  return <section className={styles.strip} aria-label={shellCopy(locale, "Update ready")} data-testid="update-strip" data-notes={notes.length ? "" : undefined}
+    onKeyDown={event => {
+      if (event.key !== "Escape" || !notesOpen || !notes.length) return;
+      event.preventDefault();
+      setNotesOpen(false);
+      more.current?.focus();
+    }}>
+    <div className={styles.stripRow}>
+      <RiDownloadCloud2Line size={18} aria-hidden="true" />
+      <span className={styles.stripText} role="status">{shellCopy(locale, "Update ready")}</span>
+      <button type="button" className={styles.stripGo} onClick={update}>{shellCopy(locale, "Update")}</button>
+      <button type="button" className={styles.stripX} aria-label={shellCopy(locale, "Dismiss")} onClick={preview ? () => setPreviewDone(true) : appUpdate.dismiss}>
+        <RiCloseLine size={18} aria-hidden="true" />
+      </button>
+    </div>
+    {notes.length ? <>
+      <button ref={more} type="button" className={styles.stripMore} aria-expanded={notesOpen} aria-controls={notesId} onClick={() => setNotesOpen(!notesOpen)}>
+        <span>{shellCopy(locale, "What's new")}</span>
+        <RiArrowDownSLine size={20} aria-hidden="true" />
+      </button>
+      <div id={notesId} className={styles.stripNotes} hidden={!notesOpen} data-testid="update-notes"><ReleaseNoteList notes={notes} /></div>
+    </> : <p className={styles.stripNone}>{shellCopy(locale, "No release notes for this update.")}</p>}
+  </section>;
 }
 
 /** The floating backdrop behind a pushed screen's top bar (source `TopFade`): a progressive blur with no colour

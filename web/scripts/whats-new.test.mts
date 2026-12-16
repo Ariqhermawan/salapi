@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { RELEASE_NOTES, type ReleaseNote } from "../lib/release-notes.ts";
-import { SEEN_KEY, markRead, startSeen, unreadNotes } from "../lib/whats-new.ts";
+import { SEEN_KEY, markRead, servedNotes, startSeen, unreadNotes } from "../lib/whats-new.ts";
 import { SHELL_COPY } from "../lib/i18n/app-shell.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -70,7 +70,7 @@ test("unread is newest first and at most five; reading marks the newest", () => 
 });
 
 test("every new phrase has three non-empty translations, and the hint names each language's You tab and row", () => {
-  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in You > What's new.", "Got it", "Close"] as const;
+  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in You > What's new.", "Got it", "Close", "No release notes for this update."] as const;
   for (const phrase of phrases) {
     const row = SHELL_COPY[phrase];
     assert.equal(row.length, 3, phrase);
@@ -120,4 +120,75 @@ test("in the web version the shared sheet (What's new among them) opens as a car
   // The phone sheet itself is unchanged: a bar from the bottom edge.
   assert.match(css, /^\.sheet \{ position: relative; width: 100%;[^}]*border-radius: 24px 24px 0 0;/m);
   assert.match(readFileSync(new URL("../components/WhatsNewSheet.tsx", import.meta.url), "utf8"), /import \{ BottomSheet \} from "@\/components\/screens\/AccountKit";/);
+});
+
+test("reading never lowers the mark: an older build or a card that read newer notes never brings old notes back", () => {
+  const s = store({ [SEEN_KEY]: "9" });
+  markRead(s, NOTES);
+  assert.equal(s.map.get(SEEN_KEY), "9");
+  markRead(s, [note(10), ...NOTES]);
+  assert.equal(s.map.get(SEEN_KEY), "10");
+});
+
+test("the notes a newer deployment sends are read as untrusted data, and the running build's own never count", () => {
+  const raw = [note(5), note(9), note(8), note(7), note(6), note(10)];
+  // Above `since` only (Catatu's rule), newest first, at most five of what was sent.
+  assert.deepEqual(servedNotes(raw, 6).map(n => n.id), [9, 8, 7]);
+  assert.deepEqual(servedNotes(raw, 9).map(n => n.id), []);
+  for (const bad of [null, undefined, "x", {}, 7]) assert.deepEqual(servedNotes(bad, 0), [], String(bad));
+  const broken = [
+    { id: "11", date: "2026-12-17", items: { en: ["a"] } }, { id: 1.5, date: "2026-12-17", items: { en: ["a"] } },
+    { id: 12, date: "17 Dec", items: { en: ["a"] } }, { id: 13, date: "2026-13-45", items: { en: ["a"] } },
+    { id: 14, date: "2026-12-17", items: { en: [] } }, { id: 15, date: "2026-12-17" }, null,
+  ];
+  assert.deepEqual(servedNotes(broken, 0), []);
+  const [only] = servedNotes([{ id: 20, date: "2026-12-17", items: { en: ["One", 2, " ", "<b>x</b>", "Four"], id: ["Satu"], vi: "x" } }], 0);
+  assert.deepEqual(only.items.en, ["One", "<b>x</b>", "Four"], "plain strings only, three at most; markup stays text");
+  assert.deepEqual(only.items.id, ["Satu"]);
+  assert.deepEqual(only.items.tl, only.items.en, "a missing language falls back to English");
+  assert.deepEqual(only.items.vi, only.items.en);
+  assert.equal(servedNotes([{ id: 21, date: "2026-12-17", items: { en: ["x".repeat(2000)] } }], 0)[0].items.en[0].length, 600);
+});
+
+test("a newer build's notes reach the running app with its stamp, above this build's newest note", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, document: g.document, fetch: g.fetch };
+  const asked: string[] = [];
+  const newest = RELEASE_NOTES[0].id;
+  g.window = { location: { pathname: "/app", search: "" } };
+  g.document = { visibilityState: "visible", addEventListener: () => {} };
+  g.fetch = async (url: string) => {
+    asked.push(url);
+    return { ok: true, json: async () => ({ version: "4.2.1 · test", build: "dpl_newer_1", notes: [note(newest + 1), note(newest)] }) };
+  };
+  try {
+    const { appUpdate } = await import("../lib/app-update.ts");
+    appUpdate.init({ version: "4.2.0 · test", build: "dpl_running" });
+    assert.equal(await appUpdate.check(), "ready");
+    assert.match(asked[0], new RegExp(`^/version\\.json\\?since=${newest}&t=\\d+$`));
+    assert.deepEqual(appUpdate.notes().map(n => n.id), [newest + 1], "this build's own newest note is never what the update brings");
+  } finally { Object.assign(g, saved); }
+});
+
+test("the stamp route sends this deployment's notes above ?since, and none without it", () => {
+  const route = read("../app/version.json/route.ts");
+  assert.match(route, /const notes = since && \/\^\\d\{1,6\}\$\/\.test\(since\) \? unreadNotes\(Number\(since\)\) : \[\];/);
+  assert.match(route, /Response\.json\(\{ version: appVersion\(\), build: appBuild\(\), notes \}/);
+  assert.deepEqual(unreadNotes(RELEASE_NOTES[0].id), [], "an app on this build gets no notes back");
+});
+
+test("the update card shows the notes before Update, folds them with a button or Esc, and reads them on Update", () => {
+  const shell = read("../components/AppShell.tsx");
+  assert.match(shell, /const \[notesOpen, setNotesOpen\] = useState\(true\);/, "open from the start, as the owner asked: notes come with Update");
+  assert.match(shell, /if \(notes\.length\) markRead\(localStore\(\), notes\);\s*return appUpdate\.apply\(\);/);
+  assert.match(shell, /aria-expanded=\{notesOpen\} aria-controls=\{notesId\}/);
+  assert.match(shell, /event\.key !== "Escape"[\s\S]{0,120}setNotesOpen\(false\);\s*more\.current\?\.focus\(\);/);
+  assert.match(shell, /<ReleaseNoteList notes=\{notes\} \/>/);
+  assert.match(shell, /No release notes for this update\./, "no notes is said, never filled with this build's own");
+  assert.doesNotMatch(shell, /RELEASE_NOTES/, "the card never shows the running build's notes");
+  assert.doesNotMatch(shell + read("../components/WhatsNewSheet.tsx"), /dangerouslySetInnerHTML/);
+  assert.doesNotMatch(shell.slice(shell.indexOf("export function UpdateStrip")), /role="dialog"|aria-modal/, "the card is no sheet: it never holds an automatic update back");
+  const css = read("../components/AppShell.module.css");
+  assert.match(css, /\.strip \{[^}]*max-width: 440px; margin-inline: auto;/, "one card width on a phone and in the web version");
+  assert.match(css, /\.stripNotes \{[^}]*max-height: min\(40svh, 320px\);[^}]*overflow-y: auto;/);
 });

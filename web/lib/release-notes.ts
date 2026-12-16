@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 113,
+    date: "2026-12-17",
+    items: {
+      en: ["When an update is ready, its card on Home now shows what the update brings before you tap Update. What's new folds the list away."],
+      tl: ["Kapag may update na, ipinapakita na ng card nito sa Home kung ano ang dala ng update bago mo pindutin ang I-update. Itinitiklop ng Ano'ng bago ang listahan."],
+      id: ["Saat ada update, kartunya di Beranda kini menampilkan isi update sebelum kamu menekan Update. Yang baru melipat daftarnya."],
+      vi: ["Khi có bản cập nhật, thẻ của nó ở Trang chủ giờ hiện những gì bản cập nhật mang lại trước khi bạn nhấn Cập nhật. Có gì mới thu gọn danh sách."],
+    },
+  },
+  {
     id: 112,
     date: "2026-12-17",
     items: {
