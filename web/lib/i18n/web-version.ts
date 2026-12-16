@@ -34,6 +34,8 @@ export const WEB_COPY = {
   "Details": ["Mga detalye", "Detail", "Chi tiết"],
   "Your share card": ["Ang iyong share card", "Kartu bagikanmu", "Thẻ chia sẻ của bạn"],
   "Your share card · updates as you type": ["Ang iyong share card · nag-a-update habang nagta-type ka", "Kartu bagikanmu · berubah saat kamu mengetik", "Thẻ chia sẻ của bạn · cập nhật khi bạn nhập"],
+  "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
+  "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;
