@@ -149,6 +149,8 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: () => null };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
+      if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
+      if (dependency === "@/components/WebView") return { useWebView: () => false };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;

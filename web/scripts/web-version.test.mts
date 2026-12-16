@@ -134,3 +134,24 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   assert.match(preview, /data-web-only=""/);
   assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
 });
+
+// Owner, 16 Dec 2026 (board C): Activity's cards fill a wide grid with the picked card's receipt beside them, and only
+// in the web version. The receipt is the receipt page's own component, drawn from the row it already holds.
+test("Activity's web grid and receipt panel wait for the cookie and a computer", () => {
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /const webReceipt = web && tab === "personal" && webPick !== false/);
+  assert.match(screen, /<TransferActivityDetail key=\{`\$\{webReceipt\.hash\}\.\$\{webReceipt\.id\}`\} receipt=\{webReceipt\}/);
+  assert.match(screen, /onClick=\{web \? event => \{ if \(event\.button \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;/);
+  for (const [file, rule] of [["../components/screens/ActivityRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) /],
+    ["../components/screens/TransferActivityDetail.module.css", /^ {2}:global\(html\[data-view="web"\]\) \.screen\[data-receipt-panel\]/]] as const) {
+    const css = read(file);
+    const marker = "@media (min-width: 1024px) and (pointer: fine) {\n  :global(html[data-view=\"web\"])";
+    assert.ok(css.indexOf(marker) > 0, file);
+    for (let from = css.indexOf(marker); from > 0; from = css.indexOf(marker, from + 1)) {
+      for (const line of css.slice(from, css.indexOf("\n}\n", from)).split("\n").slice(1)) if (/^ {2}[^ }/]/.test(line)) assert.match(line, rule, `${file}: ${line}`);
+    }
+  }
+  const detail = read("../components/screens/TransferActivityDetail.tsx");
+  assert.match(detail, /const goBack = onDone \?\? leave;/);
+  assert.match(detail, /\{panel \? dock : layer && createPortal\(dock, layer\)\}/);
+});
