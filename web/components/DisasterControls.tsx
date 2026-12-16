@@ -72,6 +72,13 @@ async function readVaultEvents(vaultKey: VaultKey, at: string): Promise<EventFee
 
 type MonthsFeed = { ok: true; months: VaultMonth[]; partial: boolean; causeFees: VaultCauseFee[] | null } | { ok: false; error: string };
 const keptMonths = new Map<string, MonthsFeed>();
+// Vaults this tab has read a complete months answer for. Until then a partial one (the live window unread, so only the
+// stored history, hours old) is not shown as the month's total: on 16 Dec 2026 a first read showed $835.95 for a
+// month at $854.95. Activity shows its 7-day count instead, as when the read fails.
+const completeMonths = new Set<string>();
+// ponytail: one more read this long after a first read that failed or came back partial, never more than one; the
+// 30-second read covers anything longer.
+const RETRY_MS = 4_000;
 
 /** "Collected in <month>" per WIB month and the 1% Cause fees on their way (app/api/public/disaster-vault/months). */
 async function readVaultMonths(vaultKey: VaultKey, at: string): Promise<MonthsFeed> {
@@ -161,8 +168,9 @@ export default function DisasterControls({
   // Proposals wait for the pool (guardian controls need it); the feed does not, so on a feed view the pool's arrival
   // never restarts this read.
   const proposalsGate = tab === "vault" ? contractId : "activity";
-  const refresh = useCallback(async () => {
-    if (!proposalsGate) return;
+  /** True when everything this view reads came back whole (no failed feed, no partial month total). */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!proposalsGate) return true;
     try {
       // Read only what this view shows: proposals for the guardian controls, the feed for the pool card, the test
       // payouts and the contributions. The feed is a GET (perf round 3), so it starts at once beside the pool's Server
@@ -175,6 +183,7 @@ export default function DisasterControls({
       // A failed read keeps the months already shown; with none, Activity falls back to its 7-day count. A partial one
       // never lowers a month already shown (steadyVaultMonths).
       const read = results[2].status === "fulfilled" ? results[2].value : null;
+      if (read?.ok && !read.partial) completeMonths.add(vaultKey);
       const shown = keptMonths.get(vaultKey);
       const nextMonths = read?.ok ? steadyVaultMonths(shown?.ok ? shown : null, read) : null;
       if (nextMonths) { keptMonths.set(vaultKey, nextMonths); setMonths(nextMonths); }
@@ -183,18 +192,25 @@ export default function DisasterControls({
           ? results[0].value
           : { ok: false, error: "Connection lost. Refresh before taking any signer action." },
       );
+      const next = results[1].status === "fulfilled" && results[1].value ? results[1].value : null;
       if (tab !== "vault") {
-        const next = results[1].status === "fulfilled" && results[1].value ? results[1].value : null;
         if (next?.ok) keptFeeds.set(vaultKey, next);
         // A failed refresh keeps a feed already shown (still real); with none it says so.
         setFeed(current => withConfirmed(vaultKey, next) ?? (current?.ok ? current : { ok: false, error: "Recent transactions are temporarily unavailable." }));
       }
+      return (tab === "vault" || next?.ok === true) && (tab !== "activity" || (read?.ok === true && !read.partial));
     } catch {
       setList({ ok: false, error: "Connection lost. Refresh before taking any signer action." });
+      return false;
     }
   }, [proposalsGate, before, tab, vaultKey, live]);
   useEffect(() => {
-    const initialLoad = setTimeout(() => void refresh(), 0);
+    // The first read on open and the one just after a gift: if the RPC window did not answer (a failed feed, a partial
+    // month total), it is read once more a few seconds later instead of waiting for the 30-second read.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const initialLoad = setTimeout(() => void refresh().then(whole => {
+      if (!whole) retry = setTimeout(() => void refresh(), RETRY_MS);
+    }), 0);
     const interval = setInterval(() => {
       if (document.hidden) return;
       void refresh();
@@ -202,6 +218,7 @@ export default function DisasterControls({
     }, 30_000);
     return () => {
       clearTimeout(initialLoad);
+      clearTimeout(retry);
       clearInterval(interval);
     };
   }, [refresh, onRefresh, live]);
@@ -334,7 +351,7 @@ export default function DisasterControls({
   const total = (units: string | bigint) => usdc ? formatUsdcList(units) : exact(String(units));
   const justConfirmed = contributionEvents.reduce((sum, event) =>
     event.id.startsWith("confirmed:") && event.amount ? sum + BigInt(event.amount) : sum, 0n);
-  const monthRows = !months?.ok ? [] : months.months.map((month, index) => index > 0 || !justConfirmed ? month : {
+  const monthRows = !months?.ok || (months.partial && !completeMonths.has(vaultKey)) ? [] : months.months.map((month, index) => index > 0 || !justConfirmed ? month : {
     ...month, collectedUnits: (BigInt(month.collectedUnits) + justConfirmed).toString(),
     giftUnits: (BigInt(month.giftUnits) + justConfirmed).toString(),
   });
