@@ -57,25 +57,32 @@ async function mount(page: Page, width = 390) {
         auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
         return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
       }}})},
-      // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its text.
-      '@/components/ui/MoneyFlow':{__esModule:true,default:p=>p.value},
+      // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its element and text, with
+      // the mark a balance being checked carries (components/ui/MoneyFlow.tsx).
+      '@/components/ui/MoneyFlow':{__esModule:true,default:p=>require('react').createElement('number-flow-react',{'data-checking':p.checking?'':undefined},p.value)},
       './AvailableWalletBalance.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
       './CampaignDonationBadge.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
     };
     function require(id){if(id in stubs)return stubs[id];if(cache[id])return cache[id].exports;
       if(!modules[id])throw Error('Unexpected fixture dependency: '+id);
       const module=cache[id]={exports:{}};modules[id](module,module.exports,require);return module.exports;}
-    window.fetch=(url,options)=>new Promise(resolve=>f.reads.push({url,options,owner:f.owner,resolve:value=>resolve({ok:true,json:async()=>value})}));
+    window.fetch=(url,options)=>new Promise(resolve=>{const read={url,options,owner:f.owner};
+      read.resolve=value=>{read.done=true;resolve({ok:true,json:async()=>value})};f.reads.push(read);});
     const React=require('react'), Balance=require('balance').default, Badge=require('badge').default;
     const valid=require('@/lib/campaign-support').validCampaignSupport;
+    // f.action: a screen's money button over a headless balance, as Send and Tip have (off while it is being checked).
     function App(){const state=require('@/lib/ui/useOwnedAccountRead').useOwnedAccountRead(f.path,valid);
+      const [checking,setChecking]=React.useState(false), [held,setHeld]=React.useState(null);
       return React.createElement(React.Fragment,null,React.createElement(Balance,{amountStroops:f.amount}),
+        f.action?React.createElement(Balance,{headless:true,onChecking:setChecking,onBalance:setHeld}):null,
+        f.action?React.createElement('button',{'data-testid':'money-action',disabled:checking||!held},'Review'):null,
         React.createElement('article',null,'Campaign one ',React.createElement(Badge,{support:state.value?.contributions['1']})),
         React.createElement('article',null,'Campaign two ',React.createElement(Badge,{support:state.value?.contributions['2']})),
         React.createElement('output',{'data-testid':'support-state'},state.status));}
     const root=require('react-dom/client').createRoot(document.getElementById('fixture-root'));
     f.render=()=>require('react-dom').flushSync(()=>root.render(React.createElement(App)));
     f.auth=id=>{f.owner=id;for(const cb of auths)cb(id?'SIGNED_IN':'SIGNED_OUT',id?{user:{id}}:null)};
+    f.write=()=>require('@/lib/ui/private-cache').invalidateMoneyReads();
     f.render();
   ` });
   await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: { reads: unknown[] } }).fixture.reads.length)).toBe(2);
@@ -88,6 +95,13 @@ const support = (ownerId = owner) => ({ ok: true, ownerId, contributions: { "1":
 async function answerInitial(page: Page) {
   const urls = await page.evaluate(() => (window as unknown as { fixture: { reads: { url: string }[] } }).fixture.reads.map(read => read.url));
   for (let index = 0; index < urls.length; index++) await answer(page, index, urls[index].includes("spending") ? spending() : support());
+}
+
+type Fixture = { reads: { url: string; done?: boolean; resolve(value: object): void }[]; action: boolean; render(): void; write(): void };
+/** Answers every spending read still waiting, as the server would after the write. */
+async function answerSpending(page: Page, value: object) {
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fixture: Fixture }).fixture.reads.some(read => !read.done && read.url.includes("spending")))).toBe(true);
+  await page.evaluate(value => { for (const read of (window as unknown as { fixture: Fixture }).fixture.reads) if (!read.done && read.url.includes("spending")) read.resolve(value); }, value);
 }
 
 for (const width of [375, 1280]) test(`available balance and confirmed donation marks remain compact at ${width}px`, async ({ page }, testInfo) => {
@@ -151,4 +165,43 @@ test("cookie owner mismatch and a changed catalog query cannot carry a previous 
   await page.evaluate(() => { const f = (window as unknown as { fixture: { path: string; render(): void } }).fixture; f.path = "/api/account/campaign-support?ids=2"; f.render(); });
   await expect(page.getByTestId("support-state")).toHaveText("loading");
   await expect(page.getByTestId("campaign-donated-badge")).toHaveCount(0);
+});
+
+// Owner decision, 16 Dec 2026 ("Ya, bergulir juga"): after a write from this device the figure is never blanked, so it rolls
+// to the new balance as a payment in does; meanwhile it is marked as being checked and no money action can use it.
+test("after a money write the figure stays the same element, marked as checked, then takes the new value; money actions wait", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  await mount(page); await answerInitial(page);
+  const balance = page.getByTestId("available-wallet-balance"), flow = balance.locator("number-flow-react");
+  await expect(flow).toHaveText("99.1234567");
+  await page.evaluate(() => { const f = (window as unknown as { fixture: Fixture }).fixture; f.action = true; f.render(); });
+  const action = page.getByTestId("money-action");
+  await expect(action).toBeEnabled();
+  // Every removal of the figure's element is recorded: a new element would land on its value without rolling.
+  await page.evaluate(() => {
+    const element = document.querySelector("[data-testid=available-wallet-balance] number-flow-react")!;
+    const w = window as unknown as { flow: Element; flowGone: boolean };
+    w.flow = element; w.flowGone = false;
+    new MutationObserver(() => { if (!element.isConnected) w.flowGone = true; }).observe(document.body, { subtree: true, childList: true });
+  });
+  await page.evaluate(() => (window as unknown as { fixture: Fixture }).fixture.write());
+  await expect(flow).toHaveAttribute("data-checking", "");
+  await expect(flow).toHaveText("99.1234567");
+  await expect(action).toBeDisabled();
+  await answerSpending(page, { ...spending(), balance: { ...spending().balance, availableStroops: "881234567" } });
+  await expect(flow).toHaveText("88.1234567");
+  await expect(flow).not.toHaveAttribute("data-checking", /.*/);
+  await expect(action).toBeEnabled();
+  expect(await page.evaluate(() => {
+    const w = window as unknown as { flow: Element; flowGone: boolean };
+    return !w.flowGone && w.flow === document.querySelector("[data-testid=available-wallet-balance] number-flow-react");
+  })).toBe(true);
+  // A second write whose read fails: the old figure is not left as if it were right, and the action stays off.
+  await page.evaluate(() => (window as unknown as { fixture: Fixture }).fixture.write());
+  await expect(flow).toHaveAttribute("data-checking", "");
+  await answerSpending(page, { ok: false });
+  await expect(flow).toHaveCount(0);
+  await expect(balance).toContainText("Balance unavailable");
+  await expect(action).toBeDisabled();
+  expect(errors).toEqual([]);
 });

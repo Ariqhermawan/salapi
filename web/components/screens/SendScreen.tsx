@@ -129,6 +129,9 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   // no market quote, and the Stellar network fee is paid from the wallet's XLM (DESIGN.md §1.4, §1.5).
   const usdcMode = !isLocalPreview && sendAsset === "USDC";
   const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
+  // The balance is being read again after a money write (AvailableWalletBalance onChecking): its figure stays, dimmed, and
+  // Review and Send wait for the new one (owner, 16 Dec 2026).
+  const [balanceChecking, setBalanceChecking] = useState(false);
   const usdcLine = usdcMode ? harnessUsdc ?? liveUsdc : null;
   // What a USDC line can spend now (0 unless Circle authorized it); null while unknown or without a usable line.
   const usableUsdcUnits = usdcLine?.trustline && usdcLine.authorized ? BigInt(usdcLine.availableUnits) : null;
@@ -417,7 +420,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   }
 
   function reviewTransfer() {
-    if (!valid || units === null || pending || unresolvedRef.current || storedUnresolvedSend()) return;
+    if (!valid || units === null || pending || balanceChecking || unresolvedRef.current || storedUnresolvedSend()) return;
     const checkedQuote = validateMarketPrices(prices);
     // USDC needs no quote: "$" is one USDC, so no stale or missing CoinGecko price can hold a USDC Send back.
     if (!isLocalPreview && !usdcMode && checkedQuote.status !== "fresh") {
@@ -481,7 +484,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   }
 
   function doSend() {
-    if (!recipient || submitting.current || unresolvedRef.current) return;
+    if (!recipient || submitting.current || unresolvedRef.current || balanceChecking) return;
     if (recipient.marketQuote && validateMarketPrices(recipient.marketQuote).status !== "fresh") {
       discardRecipient();
       setErr(m("The CoinGecko quote expired. Review the updated XLM amount before sending."));
@@ -772,8 +775,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               {canSuggest && !toError && currentSuggestionState?.status === "loading" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Loading username suggestions…")}</p> : null}
               {canSuggest && currentSuggestionState?.status === "unavailable" ? <p className={styles.suggestionStatus} aria-live="polite">{m("Suggestions are unavailable. Exact username entry still works at review.")}</p> : null}
             </section>
-            {usdcMode ? !harnessBalance && !harnessUsdc ? <AvailableWalletBalance headless asset="USDC" onBalance={captureAvailableBalance} onUsdc={captureUsdc} initial={initialSpending} /> : null
-              : !harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} initial={initialSpending} /> : null}
+            {usdcMode ? !harnessBalance && !harnessUsdc ? <AvailableWalletBalance headless asset="USDC" onBalance={captureAvailableBalance} onUsdc={captureUsdc} onChecking={setBalanceChecking} initial={initialSpending} /> : null
+              : !harnessBalance ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureAvailableBalance} onChecking={setBalanceChecking} initial={initialSpending} /> : null}
             {walletBelowMinimum ? <Card>
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
               <EmptyState art="wallet" small title={walletEmpty ? m("Your wallet is empty") : m("Your balance is under $1")}
@@ -782,7 +785,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={usdcMode ? <>
                 {/* USDC: what can be sent in exact dollars, always in view; no quote, no XLM equivalent. */}
-                <span className={kit.block}>{usableUsdcUnits !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdcUnits)} /> : null}</span>
+                <span className={kit.block}>{usableUsdcUnits !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdcUnits)} checking={balanceChecking} /> : null}</span>
                 {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
                 {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={usdcGap?.reason}>{shortfallLine}</span> : null}
                 {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
@@ -792,7 +795,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </> : <>
                 {/* What can be sent, always in view. */}
-                <span className={kit.block}>{usableStroops !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} /> : null}</span>
+                <span className={kit.block}>{usableStroops !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : null}</span>
                 {freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
                 {!freshQuote ? <span className={styles.quoteRecovery} role="status">
                   <span>{priceLoading ? m("Loading the CoinGecko quote…") : quote.status === "stale" ? m("The CoinGecko quote is stale.") : m("A fresh CoinGecko quote is unavailable.")}</span>
@@ -811,7 +814,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           </section>}
           {showingForm ? <CtaBar>
             {walletBelowMinimum ? <WalletButton chevron onClick={addMoney}>{m("Add money")}</WalletButton>
-              : <WalletButton chevron disabled={pending || !valid} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
+              : <WalletButton chevron disabled={pending || !valid || balanceChecking} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
           </CtaBar> : null}
           {review ? (
             <dialog ref={reviewDialog} className={`${styles.reviewDialog} sl-sheet-dialog`} aria-labelledby={reviewTitle} data-closing={reviewOpen ? undefined : ""}
@@ -841,7 +844,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <AccountAvatar name={mine ?? w("You")} photoUrl={ownPhoto} size={40} alt="" />
               <div><strong className={styles.reviewFromName}><span>{mine ? `@${mine}` : w("You")}</span>{mine ? <span className={styles.reviewYou}>{w("You")}</span> : null}</strong>
                 {isLocalPreview ? <AvailableWalletBalance amountStroops={review.recipient.asset === "USDC" ? null : BigInt(review.recipient.amountStroops)} compact marketPrices={prices} showUsdEstimate review hideRefresh />
-                  : reviewAvailable ? <small><MoneyLine line={w("{amount} available", { amount: MONEY_SLOT })} value={reviewAvailable} /></small> : null}
+                  : reviewAvailable ? <small><MoneyLine line={w("{amount} available", { amount: MONEY_SLOT })} value={reviewAvailable} checking={balanceChecking} /></small> : null}
               </div>
             </div>
             <p className={styles.reviewSectionLabel}>{m("To")}</p>
@@ -879,7 +882,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 </div>
           <div className={styles.reviewDock} data-testid="transfer-review-actions">
             <div className={styles.actions}>
-              <Btn kind="primary" disabled={pending} loading={pending} onClick={doSend}>{isLocalPreview ? m("Confirm local demo") : m("Send")}</Btn>
+              <Btn kind="primary" disabled={pending || balanceChecking} loading={pending} onClick={doSend}>{isLocalPreview ? m("Confirm local demo") : m("Send")}</Btn>
             </div>
           </div>
               </div>
