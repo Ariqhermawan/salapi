@@ -15,6 +15,9 @@ export type ConfirmedVaultContribution = {
 // shown twice forever if a hash ever differed. Raise it only if the feed's edge cache grows.
 const KEEP_MS = 120_000;
 const confirmed = new Map<string, ConfirmedVaultContribution[]>();
+/** The web version's Contribute popup (components/web/WebContribute.tsx) reached Thank you: the Vault behind it, a page
+ *  of its own, reads its pool, gifts and month total again (TransparencyScreen), as a Realtime gift would have it. */
+export const VAULT_GIFT_EVENT = "salapi:vault-gift";
 
 export function rememberVaultContribution(vaultKey: string, row: ConfirmedVaultContribution) {
   confirmed.set(vaultKey, [row, ...(confirmed.get(vaultKey) ?? []).filter(kept => kept.hash !== row.hash)]);
