@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 112,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, a contribution that Check Activity confirmed now closes with Done. On a computer, that notice sits above the pool card, so Latest gifts gets shorter and scrolls instead of being covered."],
+      tl: ["Sa Disaster Vault, nagsasara na sa Done ang ambag na kinumpirma ng Check Activity. Sa computer, nasa itaas ng pool card ang abisong iyon, kaya umiikli at naso-scroll ang Pinakabagong regalo sa halip na matakpan."],
+      id: ["Di Disaster Vault, kontribusi yang dikonfirmasi Check Activity kini bisa ditutup dengan Done. Di komputer, pemberitahuan itu ada di atas kartu pool, jadi Hadiah terbaru memendek dan bisa digulir, bukan tertutup."],
+      vi: ["Ở Disaster Vault, khoản đóng góp mà Check Activity đã xác nhận giờ đóng lại bằng Done. Trên máy tính, thông báo đó nằm trên thẻ quỹ, nên Quà mới nhất ngắn lại và cuộn được thay vì bị che."],
+    },
+  },
+  {
     id: 111,
     date: "2026-12-17",
     items: {
