@@ -380,6 +380,30 @@ test("the web Vault's Donate is on the banner and the story holds while the poin
   assert.match(read("../components/web/WebVault.module.css"), /\.banner\[data-paused\] \.bars i, \.banner:hover \.bars i, \.banner:focus-within \.bars i/);
 });
 
+test("the web Vault is one screen: In the news beside the steps, both columns ending above the dock", () => {
+  const web = read("../components/web/WebVault.tsx");
+  const css = read("../components/web/WebVault.module.css");
+  // In the news took the single news line's place under the aid groups; nothing is left below the fold.
+  assert.match(web, /<div className=\{styles\.steps\}>\{steps\}<\/div>\n\s+\{\/\*[\s\S]*?\*\/\}\n\s+\{news \? <div className=\{styles\.news\}>\{news\}<\/div> : null\}/);
+  assert.doesNotMatch(web, /newsLink|NewsLine/);
+  assert.equal(web.split("styles.news").length, 2);
+  // 16 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
+  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 120px\)/);
+  assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
+  assert.match(css, /\.side \{[^}]*height: calc\(100dvh - 120px\)/);
+  assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
+});
+
+test("the web Vault's Latest gifts are plain rows with the cause's cover easing in, and the phone keeps its shade", () => {
+  const css = read("../components/screens/VaultScreen.module.css");
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeWash \{ display: none; \}/);
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] strong \{ color: var\(--sl-ink\); \}/);
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeCover \{ inset: 0 56px 0 auto; width: 96px; -webkit-mask-image: linear-gradient\(90deg, transparent, #000 60%, #000 84%, transparent\);/);
+  // The phone's rule is untouched: the cover under its shade, the words white.
+  assert.match(css, /\n\.onTheWay\[data-cover\] strong, \.onTheWay\[data-cover\] > b \{ color: #fff; \}/);
+  assert.match(css, /\n\.feeWash \{ z-index: -1; background: linear-gradient\(90deg, rgb\(10 12 16 \/ \.84\)/);
+});
+
 test("a showcase cause's banner holds its photos in the web version, and the phone keeps the photo grid", () => {
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(screen, /<ShowcaseHero showcase=\{showcase\} copy=\{vaultCopy\} onOpen=\{web \? setPhoto : undefined\}/);
