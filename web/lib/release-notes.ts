@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 86,
+    id: 87,
     date: "2026-12-16",
     items: {
       en: [
