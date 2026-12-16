@@ -188,10 +188,11 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
 :global([data-web-vault]) .onTheWay[data-cover] { text-shadow: none; }
 :global([data-web-vault]) .onTheWay[data-cover] strong { color: var(--sl-ink); }
 :global([data-web-vault]) .onTheWay[data-cover] > b { color: var(--sl-sub); }
-:global([data-web-vault]) .onTheWay[data-cover] small { display: -webkit-box; color: var(--sl-sub); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* One line, cut with an ellipsis (Orchestrator, 16 Dec 2026: two lines made each row tall and busy). */
+:global([data-web-vault]) .onTheWay[data-cover] small { color: var(--sl-sub); }
 :global([data-web-vault]) .onTheWay[data-cover] > span { padding-right: 60px; }
 :global([data-web-vault]) .onTheWay .feeWash { display: none; }
-:global([data-web-vault]) .onTheWay .feeCover { inset: 0 56px 0 auto; width: 96px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent);
+:global([data-web-vault]) .onTheWay .feeCover { inset: 0 56px 0 auto; width: 64px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
 @media (hover: hover) and (pointer: fine) { :global([data-web-vault]) .onTheWay:hover .feeCover { transform: translateX(-4px) scale(1.05); } }
 @media (prefers-reduced-motion: reduce) { :global([data-web-vault]) .onTheWay .feeCover { transition: none; transform: none; } }

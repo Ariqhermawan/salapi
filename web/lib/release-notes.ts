@@ -8,6 +8,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 110,
+    date: "2026-12-17",
+    items: {
+      en: ["If a Contribute to the Disaster Vault lost its answer midway, Check Activity now looks for it in your own Activity. Once Testnet confirms it, the safeguard lifts and shows the transaction; otherwise it stays locked and nothing is sent again.", "On a computer, that notice floats in the corner so the Vault stays on one screen, and Latest gifts keep to one line and light up under the pointer."],
+      tl: ["Kung nawala ang sagot ng isang Mag-ambag sa Disaster Vault sa gitna, hinahanap na ito ng Check Activity sa sarili mong Activity. Kapag kinumpirma ng Testnet, aalisin ang safeguard at ipapakita ang transaksyon; kung hindi, mananatili itong naka-lock at walang ipapadalang muli.", "Sa computer, lumulutang ang abisong iyon sa sulok para manatiling isang screen ang Vault, at isang linya na lang ang Pinakabagong regalo, na umiilaw kapag tinapatan ng pointer."],
+      id: ["Kalau Kontribusi ke Disaster Vault kehilangan jawabannya di tengah jalan, Check Activity kini mencarinya di Aktivitas milikmu. Begitu Testnet mengonfirmasi, pengaman dibuka dan transaksinya ditampilkan; kalau tidak, tetap terkunci dan tidak ada yang dikirim ulang.", "Di komputer, pemberitahuan itu melayang di pojok agar Vault tetap satu layar, dan Hadiah terbaru cukup satu baris serta menyala saat ditunjuk kursor."],
+      vi: ["Nếu một lần Đóng góp vào Disaster Vault mất phản hồi giữa chừng, Check Activity giờ tìm nó trong Hoạt động của bạn. Khi Testnet xác nhận, khóa an toàn được gỡ và giao dịch hiện ra; nếu không, vẫn giữ khóa và không gửi lại gì.", "Trên máy tính, thông báo đó nổi ở góc để Vault vẫn vừa một màn hình, và Quà mới nhất chỉ còn một dòng, sáng lên khi trỏ chuột vào."],
+    },
+  },
+  {
+    id: 109,
+    date: "2026-12-17",
+    items: {
+      en: ["On the Disaster Vault, the month's total counts your gift as soon as it is listed, and a slow first read no longer shows a lower total."],
+      tl: ["Sa Disaster Vault, kasama na agad sa kabuuan ng buwan ang ambag mo kapag lumabas na ito sa listahan, at hindi na nagpapakita ng mas mababang kabuuan ang mabagal na unang pagbasa."],
+      id: ["Di Disaster Vault, total bulan ini langsung menghitung sumbanganmu begitu muncul di daftar, dan pembacaan pertama yang lambat tidak lagi menampilkan total yang lebih rendah."],
+      vi: ["Ở Disaster Vault, tổng của tháng tính ngay khoản ủng hộ của bạn khi nó xuất hiện trong danh sách, và lần đọc đầu chậm không còn hiện tổng thấp hơn."],
+    },
+  },
+  {
     id: 108,
     date: "2026-12-16",
     items: {
