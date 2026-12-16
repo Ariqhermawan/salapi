@@ -924,3 +924,33 @@
 :global([data-theme="dark"]) .personalTimeline .incomingIcon { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
 :global([data-theme="dark"]) .personalTimeline .equivalent { color: var(--sl-sub); }
 :global([data-theme="dark"]) .personalTimeline .receiptToggle { color: var(--sl-primary-ink); }
+
+/* The web version on a computer (owner, 16 Dec 2026; design board C): the page fills the window and never scrolls. The
+   title and its tabs head the left column, the filters stay over the cards, the cards fill a wide grid that scrolls on
+   its own, and the picked card's receipt is a panel on the right (TransferActivityDetail, onDone). Done closes the
+   panel and the cards take its room. The tab bar centres under the cards. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-side: 0px; --act-gap: 0px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 440px; --act-gap: 32px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview.sl-app-frame-preview):has([data-web-activity="receipt"]) :global(.sl-tabbar) { inset: auto calc(50% + (var(--act-side) + var(--act-gap)) / 2 - 220px) 16px calc(50% - (var(--act-side) + var(--act-gap)) / 2 - 220px); }
+  :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); width: min(1600px, 100%); height: 100dvh; margin: 0 auto; padding: 20px 40px; overflow: hidden; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; padding: 0 0 12px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 280px; margin: 0 0 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px; padding: 4px 6px 112px; overflow-y: auto; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { max-width: 640px; overflow-y: auto; }
+  :global(html[data-view="web"]) .screen[data-web-activity] .activityFilters { flex: none; margin: 0 0 8px; padding: 0; overflow: visible; }
+  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards .activityCard[aria-current="true"] { border-color: var(--sl-primary) !important; box-shadow: 0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .webReceipt { grid-column: 2; grid-row: 1 / span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 4px; }
+}
+@media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 392px; --act-gap: 24px; }
+}
+@media (min-width: 1800px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="receipt"]) { --act-side: 480px; }
+}
+@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  :global(html[data-view="web"]) .screen[data-web-activity] .activityCards .activityCard:hover:not([aria-current="true"]) { border-color: color-mix(in srgb, var(--sl-primary) 40%, var(--sl-line)) !important; }
+}

@@ -58,7 +58,7 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult; web?: boolean } = {}) {
   const preview = options.preview ?? false;
   let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
@@ -151,6 +151,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
+      if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
+      if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false };
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
       if (dependency === "@/lib/activity-receipt") return activityReceipt;
       if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
@@ -212,6 +214,37 @@ test("a soft navigation draws the kept list on the first render, never the loadi
   assert.equal(state(h.tree), "ready");
   assert.ok(!nodes(h.tree).some((node) => node.type === "SkeletonRows"));
   assert.ok(nodes(h.tree).some((node) => node.props["data-activity-receipt-trigger"] === "101:sac-0"));
+  h.unmount();
+});
+// Owner, 16 Dec 2026 (design board C): in the web version the newest card's receipt opens beside the list, a plain
+// click on a card picks its receipt instead of leaving the page, and Done closes the panel. A phone gets none of it.
+test("the web version shows a picked card's receipt beside the cards, and Done closes it", () => {
+  const items = [item("25791987282128897:sac-0"), item("25791987282128898:sac-0", "sent")];
+  const phone = mount({ kept: pageResult(items) });
+  assert.ok(!nodes(phone.tree).some(node => node.type === "TransferActivityDetail"));
+  assert.equal(phone.tree.props["data-web-activity"], undefined);
+  phone.unmount();
+  const h = mount({ kept: pageResult(items), web: true });
+  const panel = () => nodes(h.tree).find(node => node.type === "TransferActivityDetail");
+  const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  assert.equal(h.tree.props["data-web-activity"], "receipt");
+  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128897:sac-0");
+  assert.equal(card("25791987282128897:sac-0").props["aria-current"], "true");
+  // A new tab (Ctrl or Cmd, or the middle button) still opens the receipt page.
+  let prevented = false;
+  (card("25791987282128898:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
+  h.render();
+  assert.equal(prevented, false);
+  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128897:sac-0");
+  (card("25791987282128898:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
+  h.render();
+  assert.equal(prevented, true);
+  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128898:sac-0");
+  assert.equal(card("25791987282128898:sac-0").props.href, walletActivityDetailHref(items[1]));
+  (panel()!.props.onDone as () => void)();
+  h.render();
+  assert.equal(panel(), undefined);
+  assert.equal(h.tree.props["data-web-activity"], "");
   h.unmount();
 });
 test("a signed-out viewer sees sign-in without any personal-history lookup", async () => {
