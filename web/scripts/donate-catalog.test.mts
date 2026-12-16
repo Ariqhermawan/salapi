@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ALL, browseCategories, browseCauseRows, browseStatuses, categoryPath, donatePicks, filterBrowseCauses } from "../lib/donate-catalog.ts";
+import { ALL, browseCategories, browseCauseRows, browseStatuses, categoryPath, causesClosestFirst, donatePicks, filterBrowseCauses, webCauseHighlights } from "../lib/donate-catalog.ts";
 import { homeCausePicks, type HomeCause } from "../lib/home-campaigns.ts";
 import { organizerRating } from "../lib/organizer-rating.ts";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "../lib/prototype-causes.ts";
@@ -48,6 +48,26 @@ test("Donate's tabs follow each rule's own order and unrated organizers have no 
   assert.deepEqual(organizerRating([{ count: 1, sum: 5 }, { count: 3, sum: 11 }]), { count: 4, figure: "4.0" });
   assert.ok(PROTOTYPE_CAUSES.every(cause => sampleOrganizerRating(cause.organizer)));
   assert.equal(sampleOrganizerRating("@new_organizer"), null);
+});
+
+// Owner, Galeri v2.6 (16 Dec 2026): web Causes' Highlights never show one cause twice, and with nothing past half its
+// goal the third reads "Closest to goal" over every open cause.
+test("web Causes' Highlights: Trending takes first, no cause twice, Closest to goal when none is past half", () => {
+  const now = 1_800_000_000;
+  const browse = (rows: [string, number, string, number][]): PrototypeCause[] => rows.map(([id, age, netTotal, recentDonorCount]) => ({
+    ...PROTOTYPE_CAUSES[0], id, status: "Funding",
+    pick: { createdAt: String(now - age), now: String(now), goal: "1000", netTotal, recentDonorCount, fundingDeadline: String(now + 86_400) },
+  }));
+  const picked = webCauseHighlights(browse([["one", 100, "900", 5], ["two", 200, "500", 1], ["three", 300, "800", 0]]));
+  assert.deepEqual(picked.slots.map(slot => [slot.kind, slot.causes.map(cause => cause.id)]),
+    [["trending", ["one"]], ["new", ["two"]], ["almost", ["three"]]]);
+  assert.deepEqual([...picked.trending], ["one"]);
+  assert.deepEqual([...picked.almost].sort(), ["one", "three", "two"]);
+  const month = 30 * 86_400;
+  const quiet = webCauseHighlights(browse([["a", month, "100", 0], ["b", month, "300", 0], ["c", month, "200", 0], ["d", month, "1000", 0]]));
+  // "d" reached its goal, so it takes no gifts and is left out.
+  assert.deepEqual(quiet.slots.map(slot => [slot.kind, slot.causes.map(cause => cause.id)]), [["closest", ["b", "c", "a"]]]);
+  assert.deepEqual(causesClosestFirst(browse([["x", month, "1", 0], ["y", month, "2", 0]])).map(cause => cause.id), ["y", "x"]);
 });
 
 test("cause cards and organizer rows show the confirmed rating count beside the figure", () => {

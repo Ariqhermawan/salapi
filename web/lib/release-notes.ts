@@ -8,13 +8,35 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 99,
+    id: 100,
     date: "2026-12-16",
     items: {
       en: ["On a computer, Activity's rows now carry the same doodles as the app on your phone, a gift shows its cause's photo, and each day shows its total."],
       tl: ["Sa computer, may doodle na ang bawat hanay sa Activity gaya ng app sa telepono, may larawan ng cause ang bawat donasyon, at may kabuuan na ang bawat araw."],
       id: ["Di komputer, baris di Aktivitas kini punya doodle seperti aplikasi di ponsel, donasi menampilkan foto galang dananya, dan tiap hari menampilkan totalnya."],
       vi: ["Trên máy tính, các dòng trong Hoạt động giờ có hình vẽ như ứng dụng trên điện thoại, mỗi khoản quyên góp hiện ảnh của mục đích, và mỗi ngày hiện tổng của ngày đó."],
+    },
+  },
+  {
+    id: 99,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Causes has a new look: the live totals up top, Highlights for Trending, New and Almost there, and a page of its own for each category.",
+        "Each cause plays its photos like a story, and its total rolls up when a gift comes in.",
+      ],
+      tl: [
+        "Sa computer, bago na ang itsura ng Causes: ang live na kabuuan sa itaas, Mga tampok para sa Patok, Bago at Malapit na sa goal, at sariling pahina para sa bawat kategorya.",
+        "Pinapatugtog ng bawat fundraiser ang mga larawan nito na parang story, at umaakyat ang kabuuan nito kapag may dumating na regalo.",
+      ],
+      id: [
+        "Di komputer, tampilan Causes kini baru: total live di bagian atas, Sorotan untuk Lagi ramai, Baru, dan Hampir tercapai, serta halaman sendiri untuk tiap kategori.",
+        "Foto tiap galang dana berputar seperti story, dan totalnya bergulir naik saat ada donasi masuk.",
+      ],
+      vi: [
+        "Trên máy tính, Causes có giao diện mới: tổng số trực tiếp ở trên cùng, Nổi bật cho Đang thịnh hành, Mới và Sắp đạt mục tiêu, cùng một trang riêng cho từng danh mục.",
+        "Mỗi chiến dịch phát ảnh như story, và tổng số cuộn lên khi có quà tặng mới.",
+      ],
     },
   },
   {
