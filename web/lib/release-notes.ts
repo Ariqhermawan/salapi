@@ -8,6 +8,24 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 83,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Activity shows the month in USDC with filters by kind, your transfers as a table by day, and beside it the history with whoever you pick. Open any transfer there for its receipt.",
+      ],
+      tl: [
+        "Sa computer, ipinapakita na ng Activity ang buwan sa USDC na may filter ayon sa uri, ang iyong mga transfer bilang table ayon sa araw, at sa tabi nito ang kasaysayan kasama ang pipiliin mo. Buksan doon ang anumang transfer para sa resibo nito.",
+      ],
+      id: [
+        "Di komputer, Aktivitas kini menampilkan bulan ini dalam USDC dengan filter per jenis, transaksimu sebagai tabel per hari, dan di sampingnya riwayat dengan pihak yang kamu pilih. Buka transaksi mana pun di sana untuk melihat struknya.",
+      ],
+      vi: [
+        "Trên máy tính, Hoạt động giờ hiển thị tháng này bằng USDC với bộ lọc theo loại, các giao dịch của bạn thành bảng theo ngày, và bên cạnh là lịch sử với người bạn chọn. Mở bất kỳ giao dịch nào ở đó để xem biên lai.",
+      ],
+    },
+  },
+  {
     id: 82,
     date: "2026-12-16",
     items: {

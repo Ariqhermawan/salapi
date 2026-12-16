@@ -14,6 +14,8 @@ import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-activity.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import * as webActivity from "../lib/web-activity.ts";
+import * as webVersionCopy from "../lib/i18n/web-version.ts";
 
 function compileScreen(name: string) {
   const source = readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8");
@@ -152,7 +154,10 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
-      if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false };
+      if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
+      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory" };
+      if (dependency === "@/lib/web-activity") return webActivity;
+      if (dependency === "@/lib/i18n/web-version") return webVersionCopy;
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
       if (dependency === "@/lib/activity-receipt") return activityReceipt;
       if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
@@ -216,35 +221,52 @@ test("a soft navigation draws the kept list on the first render, never the loadi
   assert.ok(nodes(h.tree).some((node) => node.props["data-activity-receipt-trigger"] === "101:sac-0"));
   h.unmount();
 });
-// Owner, 16 Dec 2026 (design board C): in the web version the newest card's receipt opens beside the list, a plain
-// click on a card picks its receipt instead of leaving the page, and Done closes the panel. A phone gets none of it.
-test("the web version shows a picked card's receipt beside the cards, and Done closes it", () => {
-  const items = [item("25791987282128897:sac-0"), item("25791987282128898:sac-0", "sent")];
+// Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): in the web version on a computer the movements are a
+// table by day with a rail of kind filters, and beside it the History of the picked row's other side (the newest row at
+// first). A plain click on a row picks it; a new tab still opens its receipt page. A movement in the History opens its
+// receipt there, and Back returns to the History. A phone gets none of it.
+test("the web version shows a table by day, the History of the picked row's other side, and a receipt from it", () => {
+  const other = "GD5DJ3B6A2KHWGFPJGBM4D7J23G5QLRJ2CXGWEUV3HYUBB64QXZV5TPC";
+  const items = [item("25791987282128897:sac-0"), item("25791987282128898:sac-0", "sent"), { ...item("25791987282128899:sac-0", "sent"), counterparty: other, createdAt: "2026-10-05T09:00:00Z" }];
   const phone = mount({ kept: pageResult(items) });
-  assert.ok(!nodes(phone.tree).some(node => node.type === "TransferActivityDetail"));
+  assert.ok(!nodes(phone.tree).some(node => node.type === "TransferActivityDetail" || node.type === "WebActivityHistory" || node.type === "WebActivityRail"));
   assert.equal(phone.tree.props["data-web-activity"], undefined);
   phone.unmount();
   const h = mount({ kept: pageResult(items), web: true });
-  const panel = () => nodes(h.tree).find(node => node.type === "TransferActivityDetail");
-  const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
-  assert.equal(h.tree.props["data-web-activity"], "receipt");
-  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128897:sac-0");
-  assert.equal(card("25791987282128897:sac-0").props["aria-current"], "true");
+  const history = () => nodes(h.tree).find(node => node.type === "WebActivityHistory");
+  const receipt = () => nodes(h.tree).find(node => node.type === "TransferActivityDetail");
+  const row = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
+  assert.equal(h.tree.props["data-web-activity"], "table");
+  assert.ok(nodes(h.tree).some(node => node.type === "WebActivityRail"));
+  // Two days, so two day rows; the first row is picked, and its History holds both movements with that wallet.
+  assert.equal(nodes(h.tree).filter(node => typeof node.props.className === "string" && node.props.className === "webDay").length, 2);
+  assert.equal(row("25791987282128897:sac-0").props["aria-current"], "true");
+  assert.deepEqual(Array.from((history()!.props.items as WalletActivityItem[]), entry => entry.id), ["25791987282128897:sac-0", "25791987282128898:sac-0"]);
   // A new tab (Ctrl or Cmd, or the middle button) still opens the receipt page.
   let prevented = false;
-  (card("25791987282128898:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
+  (row("25791987282128899:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
   h.render();
   assert.equal(prevented, false);
-  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128897:sac-0");
-  (card("25791987282128898:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
+  assert.equal(row("25791987282128897:sac-0").props["aria-current"], "true");
+  assert.equal(row("25791987282128899:sac-0").props.href, walletActivityDetailHref(items[2]));
+  (row("25791987282128899:sac-0").props.onClick as (event: object) => void)({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault() { prevented = true; } });
   h.render();
   assert.equal(prevented, true);
-  assert.equal((panel()!.props.receipt as WalletActivityItem).id, "25791987282128898:sac-0");
-  assert.equal(card("25791987282128898:sac-0").props.href, walletActivityDetailHref(items[1]));
-  (panel()!.props.onDone as () => void)();
+  assert.deepEqual(Array.from((history()!.props.items as WalletActivityItem[]), entry => entry.id), ["25791987282128899:sac-0"]);
+  // A movement in the History opens its receipt in the same panel; Back (onDone) returns to the History.
+  (history()!.props.onOpen as (id: string) => void)("25791987282128899:sac-0");
   h.render();
-  assert.equal(panel(), undefined);
-  assert.equal(h.tree.props["data-web-activity"], "");
+  assert.equal((receipt()!.props.receipt as WalletActivityItem).id, "25791987282128899:sac-0");
+  assert.equal(history(), undefined);
+  (receipt()!.props.onDone as () => void)();
+  h.render();
+  assert.equal(receipt(), undefined);
+  assert.ok(history());
+  // A rail filter with nothing in it keeps the rail and the table's room, and Show all brings the rows back.
+  (nodes(h.tree).find(node => node.type === "WebActivityRail")!.props.onFilter as (filter: string) => void)("vault");
+  h.render();
+  assert.equal(h.tree.props["data-web-activity"], "table");
+  assert.equal(history(), undefined);
   h.unmount();
 });
 test("a signed-out viewer sees sign-in without any personal-history lookup", async () => {

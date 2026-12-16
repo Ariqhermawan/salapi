@@ -46,8 +46,6 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
   useEffect(() => {
     if (!owner) return;
     let live = true;
-    const kept = usdcOf(readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value);
-    if (kept) setBalance({ owner, units: kept });
     revalidateCached(owner, PRIVATE_KEYS.homeWallet, fresh => homeWalletOverview(fresh),
       value => value.ownerId === owner && !("ok" in value.wallet && value.wallet.ok === false))
       .then(value => { if (live) setBalance({ owner, units: value.ownerId === owner ? usdcOf(value) : null }); })
@@ -55,9 +53,9 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
     return () => { live = false; };
   }, [owner, refreshKey]);
   const month = activityMonth(items, morePages);
-  const units = balance?.owner === owner ? balance.units : null;
+  const units = balance?.owner === owner ? balance.units : owner ? usdcOf(readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value) : null;
   const parts = month ? OUT.filter(part => month.out[part.id] > 0n) : [];
-  return <aside className={styles.rail} aria-label={h("activityFilters")}>
+  return <aside className={styles.rail} data-web-rail="" aria-label={h("activityFilters")}>
     {month ? <section className={styles.month} aria-label={new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}>
       <p className={styles.monthHead}><b>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}</b><span>Testnet</span></p>
       <div className={styles.inOut}>
