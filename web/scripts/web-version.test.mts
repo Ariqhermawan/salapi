@@ -241,7 +241,6 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
 // You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
 test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
   const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.vaultPig \{ position:absolute; right:8px; bottom:4px; height:min\(calc\(100% - 8px\), 176px\); width:auto; \}/);
   assert.match(css, /\.news \{ grid-area:news;/);
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
     /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
@@ -833,4 +832,24 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   forwardFrameEscape(null, () => { closes += 1; });
   forwardFrameEscape({ get contentDocument(): null { throw new Error("cross-origin"); } }, () => { closes += 1; });
   assert.equal(closes, 1);
+});
+
+// Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3, with two changes): the Vault a short strip with its piggy and amount
+// centred as one group; the disaster a photo card whose source shows as the publisher's logo and name with the date; a
+// disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
+test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /return shown\.find\(item => !item\.showcase\.past\) \?\? shown\[0\] \?\? null;/);
+  assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
+  assert.match(home, /\{vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)\}/);
+  assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
+  assert.match(home, /<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b><span>· \{news\.showcase\.news\[0\]\.date\}<\/span>/);
+  assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);
+  assert.match(css, /\.vaultGo \{ position:absolute; top:50%; right:14px;/);
+  assert.match(css, /\.vaultFill \.vaultGroup \{ flex-direction:column;/);
+  assert.match(css, /\.news \{ grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px;/);
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\) \{\n {2}\.news > img \{ animation:news-drift 16s/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /if \(news\.logo\) return <img className=\{styles\.markLogo\} src=\{news\.logo\}/);
 });

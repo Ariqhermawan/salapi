@@ -15,6 +15,9 @@ export function IllustrationChip({ copy, label = "Illustration · Testnet", clas
 }
 
 export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: number }) {
+  // The publisher's own favicon (owner, 17 Dec 2026: the source should look credible), on white so a dark logo reads in Dark.
+  // eslint-disable-next-line @next/next/no-img-element -- a 64 px logo from this origin, drawn as is
+  if (news.logo) return <img className={styles.markLogo} src={news.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   // <b>, not <span>: the rows it sits in lay out their spans as text columns.
   return <b className={styles.mark} style={{ width: size, height: size, background: news.tone, fontSize: news.mark.length > 2 ? size * 0.36 : size * 0.48 }}
     aria-hidden="true">{news.mark}</b>;
