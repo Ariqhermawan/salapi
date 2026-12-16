@@ -53,6 +53,7 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebView } from "@/components/WebView";
 import WebVault from "@/components/web/WebVault";
+import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
 // feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with
@@ -536,7 +537,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <section className={donate.breakdown}><div className={donate.row}>
           <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
           <span className={donate.rowMain}><strong>{copy("Salapi balance")}</strong>
-            {balanceText ? <small>{copy("{balance} available").replace("{balance}", balanceText)}</small> : null}</span>
+            {balanceText ? <small><MoneyLine line={copy("{balance} available").replace("{balance}", MONEY_SLOT)} value={balanceText} /></small> : null}</span>
         </div></section>
         <h2 className={donate.groupLabel}>{copy("To")}</h2>
         <section className={`${donate.breakdown} ${donate.causeReceives}`}><div className={donate.row}>
@@ -558,8 +559,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   }
   if (phase === "amount") {
     const balanceValue = spending.status === "loading" ? <span role="status">{copy("Checking…")}</span>
-      : usdc ? (usdcLine ? formatUsdcAvailable(usdcLine.availableUnits) : copy("Unavailable"))
-        : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : copy("Unavailable");
+      : usdc ? (usdcLine ? <MoneyFlow value={formatUsdcAvailable(usdcLine.availableUnits)} /> : copy("Unavailable"))
+        : balanceUsd ? <MoneyFlow value={`≈ ${balanceUsd}`} /> : available !== null ? <MoneyFlow value={`${formatXlmDisplay(available.toString())} XLM`} /> : copy("Unavailable");
     // One set of figures per vault: the USDC vault's line, or the XLM spendable rule as before.
     const isShort = usdc ? usdcShort : short;
     const empty = usdc ? usdcAvailable === 0n : available === 0n;

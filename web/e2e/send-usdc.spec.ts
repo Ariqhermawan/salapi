@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { moneyLine } from "./money-line";
 
 // DESIGN.md §2 PR-11: username Send moves Circle Testnet USDC for a preview owner, or for everyone once the rollout is
 // `default`. The CI E2E server sets no rollout variable, so without a cookie these specs see Production's state (`off`),
@@ -98,7 +99,7 @@ test("rollout off (no phase cookie): Send is the XLM screen as before, even with
   await f.to.fill("imam");
   await f.amount.fill("5");
   // The XLM limit with its quote, exactly as before: 10 XLM less the 0.1 XLM fee ceiling, at $0.125.
-  await expect(f.main.getByText("Available $1.23", { exact: true })).toBeVisible();
+  await expect.poll(moneyLine(f.main, "$1.23")).toBe("Available $1.23");
   // The ≈ figure is MoneyFlow (@number-flow/react): its whole text is its accessible name (its shadow DOM holds 0-9 for
   // each digit that can roll, so the text Playwright gathers is not the figure).
   const equivalent = f.main.getByRole("img", { name: "40.00", exact: true });
@@ -136,7 +137,7 @@ test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged
   await expect(f.main).toContainText("Send Testnet USDC with no real value. Review the amount and username before confirming.");
   await expect(f.main).not.toContainText("XLM");
   // USDC available is exact dollars, with no CoinGecko state and no XLM equivalent, although the quote is unavailable.
-  await expect(f.main.getByText("Available $25.00", { exact: true })).toBeVisible();
+  await expect.poll(moneyLine(f.main, "$25.00")).toBe("Available $25.00");
   await f.to.fill("imam");
   await f.amount.fill("12.5");
   await expect(f.main).not.toContainText("CoinGecko");
@@ -146,7 +147,7 @@ test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged
 
   const review = f.main.getByRole("article", { name: "Transfer review details" });
   await expect(review.locator('[class*="summaryAmount"]')).toHaveText("$12.50");
-  await expect(review).toContainText("$25.00 available");
+  await expect.poll(moneyLine(review, "$25.00")).toBe("$25.00 available");
   await review.getByText("Transfer details", { exact: true }).click();
   await expect(review).toContainText("$12.50 (USDC)");
   // Owner decision (7 Dec 2026): a USDC user sees no XLM, so the review has no network-fee row.
