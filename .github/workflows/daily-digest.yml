@@ -1,8 +1,8 @@
 name: Daily digest
 
+# Vercel Cron sends it at 08:00 WIB (web/vercel.json; GitHub's schedule ran it 5 to 15 hours late). This workflow is the
+# manual fallback.
 on:
-  schedule:
-    - cron: '0 1 * * *' # 08:00 WIB every day
   workflow_dispatch:
 
 permissions: {}
