@@ -401,7 +401,10 @@ test("the web Vault's Latest gifts are plain rows with the cause's cover easing 
   const css = read("../components/screens/VaultScreen.module.css");
   assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeWash \{ display: none; \}/);
   assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] strong \{ color: var\(--sl-ink\); \}/);
-  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeCover \{ inset: 0 56px 0 auto; width: 96px; -webkit-mask-image: linear-gradient\(90deg, transparent, #000 60%, #000 84%, transparent\);/);
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay \.feeCover \{ inset: 0 56px 0 auto; width: 64px; -webkit-mask-image: linear-gradient\(90deg, transparent, #000 60%, #000 84%, transparent\);/);
+  // One line with an ellipsis (no two-line clamp), the cover narrow enough to start after the words.
+  assert.match(css, /:global\(\[data-web-vault\]\) \.onTheWay\[data-cover\] small \{ color: var\(--sl-sub\); \}/);
+  assert.doesNotMatch(css, /\[data-cover\] small \{[^}]*line-clamp/);
   // The phone's rule is untouched: the cover under its shade, the words white.
   assert.match(css, /\n\.onTheWay\[data-cover\] strong, \.onTheWay\[data-cover\] > b \{ color: #fff; \}/);
   assert.match(css, /\n\.feeWash \{ z-index: -1; background: linear-gradient\(90deg, rgb\(10 12 16 \/ \.84\)/);
