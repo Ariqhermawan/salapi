@@ -447,3 +447,27 @@ test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week ro
   assert.match(css, /\.heroTrack \{ display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory;/);
   assert.match(css, /\.heroTrack\[data-drag\] \{ scroll-snap-type:none;/);
 });
+
+// Owner, 16 Dec 2026 (screenshot /cause/v3-11): "donate itu menyatu saja" with the raised card and opens in a popup, the
+// cover a little smaller so the left column reaches the story, and the Vault's Contribute opens over the Vault too.
+test("web cause page: Save, Share and Donate in the raised card, a shorter cover; web Contribute in a popup", () => {
+  const detail = read("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(detail, /const barInCard = useWebLayoutShown\(\);/);
+  assert.match(detail, /\{frame && !barInCard && createPortal\(ctaBar, frame\)\}/);
+  assert.match(detail, /\{barInCard && ctaBar\}\n {6}<\/section>/);
+  assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
+  const css = read("../components/cause/CauseSource.module.css");
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
+  assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
+  assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
+  assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);
+  const controls = read("../components/DisasterControls.tsx");
+  assert.match(controls, /<ContributeButton className=\{[^\n]+\} label=\{copy\("Contribute"\)\} onContribute=\{onContribute\} \/>/);
+  const popup = read("../components/web/WebContribute.tsx");
+  assert.match(popup, /onClick=\{web \? \(\) => setOpen\(true\) : onContribute\}/);
+  assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
+  assert.match(popup, /doc\?\.querySelector\('\[data-testid="vault-contribute-review"\]'\)/);
+  assert.match(popup, /onCancel=\{event => \{ if \(reviewRef\.current\) event\.preventDefault\(\); \}\}/);
+  assert.match(popup, /if \(path !== "\/vault"\) router\.push\(/);
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /data-testid="vault-contribute-review"/);
+});

@@ -307,8 +307,12 @@ a.organizer:active { scale: 0.98; }
   :global(html[data-view="web"]) .screen[data-web-cause] > [data-cause-floating-header] { position: absolute; top: 40px; left: 16px; width: calc(100% - 444px); margin: 0; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-cause] > [data-cause-floating-header]::before { display: none; }
   :global(html[data-view="web"]) .screen[data-web-cause] .hero { margin: 0; overflow: hidden; border-radius: 28px; }
-  :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .coverEmpty) { height: clamp(320px, 58vh, 560px); }
+  /* Owner, 16 Dec 2026 ("gambar nya sedikit di perkecil … sampe kebawah"): the cover leaves the left column room to reach the
+     story and Powered by Stellar without scrolling on 1440 × 860 and 1280 × 800 screens; 624px is what the column holds besides it. */
+  :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .coverEmpty) { height: clamp(180px, calc(100vh - 624px), 520px); }
   :global(html[data-view="web"]) .screen[data-web-cause] .title { font-size: 34px; line-height: 42px; }
   :global(html[data-view="web"]) .screen[data-web-cause] .storyBars { top: 14px; right: 28px; left: 28px; }
-  :global(html[data-view="web"]) .ctaBar[data-cause] { right: max(32px, calc((100% - 1240px) / 2)); left: auto; width: 380px; }
+  /* Save, Share and Donate inside the raised card (CauseV2DetailScreen barInCard), no longer a bar floating over the page. */
+  :global(html[data-view="web"]) .screen[data-web-cause] .funding > .ctaBar { position: static; z-index: auto; height: auto; min-height: 54px; margin-top: 20px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-cause] .funding > .ctaBar > p { position: static; grid-column: 1 / -1; width: auto; padding: 0; translate: none; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

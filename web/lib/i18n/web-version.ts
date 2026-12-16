@@ -16,6 +16,7 @@ export const WEB_COPY = {
   "No ratings yet": ["Wala pang rating", "Belum ada rating", "Chưa có đánh giá"],
   "View profile": ["Tingnan ang profile", "Lihat profil", "Xem hồ sơ"],
   "Loading donation…": ["Nilo-load ang donasyon…", "Memuat donasi…", "Đang tải quyên góp…"],
+  "Loading contribution…": ["Nilo-load ang ambag…", "Memuat kontribusi…", "Đang tải đóng góp…"],
   "Sign in to donate": ["Mag-sign in para mag-donate", "Masuk untuk berdonasi", "Đăng nhập để quyên góp"],
   "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.": [
     "Gagawin ang iyong wallet pagka-sign in mo, walang seed phrase na kailangang isulat. Pagkatapos, piliin ang halaga.",

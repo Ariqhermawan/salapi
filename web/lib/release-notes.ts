@@ -8,6 +8,28 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 94,
+    date: "2026-12-16",
+    items: {
+      en: [
+        "On a computer, Save, Share and Donate now sit inside the raised card on a cause page, and Donate opens Quick donate right there. The cover photo is shorter, so the story fits without scrolling.",
+        "On a computer, Contribute on the Disaster Vault opens over the Vault, with the same Amount, Review and Thank you steps.",
+      ],
+      tl: [
+        "Sa computer, nasa loob na ng card ng nalikom ang Save, Share at Mag-donate sa pahina ng fundraiser, at binubuksan ng Mag-donate ang Quick donate doon mismo. Mas maikli ang cover photo kaya kasya ang kuwento nang hindi nag-i-scroll.",
+        "Sa computer, bumubukas ang Mag-ambag sa Disaster Vault sa ibabaw ng Vault, na may parehong Halaga, Review at Salamat.",
+      ],
+      id: [
+        "Di komputer, Simpan, Bagikan, dan Donasi kini ada di dalam kartu dana terkumpul di halaman galang dana, dan Donasi langsung membuka Donasi cepat di situ. Foto sampul lebih pendek, jadi ceritanya muat tanpa scroll.",
+        "Di komputer, Kontribusi di Disaster Vault terbuka di atas halaman Vault, dengan langkah Jumlah, Tinjau, dan Terima kasih yang sama.",
+      ],
+      vi: [
+        "Trên máy tính, Lưu, Chia sẻ và Quyên góp giờ nằm trong thẻ số tiền đã gây quỹ trên trang mục đích, và Quyên góp mở Quyên góp nhanh ngay tại đó. Ảnh bìa thấp hơn nên câu chuyện vừa màn hình mà không cần cuộn.",
+        "Trên máy tính, Đóng góp cho Disaster Vault mở ngay trên trang Vault, với các bước Số tiền, Xem lại và Cảm ơn như cũ.",
+      ],
+    },
+  },
+  {
     id: 93,
     date: "2026-12-16",
     items: {

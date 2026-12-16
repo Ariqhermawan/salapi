@@ -1,0 +1,92 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { RiCloseLine } from "@remixicon/react";
+import { useT } from "@/components/I18nProvider";
+import { useWebLayoutShown } from "@/components/WebView";
+import { homeCopy } from "@/lib/i18n/revamp-home";
+import { webCopy } from "@/lib/i18n/web-version";
+import styles from "./WebContribute.module.css";
+
+const CONTRIBUTE_PATH = "/vault/contribute";
+/** How often the popup reads where its Contribute frame is (same origin), as Quick donate does. */
+const FOLLOW_MS = 250;
+
+/** The Vault card's Contribute: on a computer in the web version it opens Contribute over the Vault (owner, 16 Dec 2026);
+ *  elsewhere it runs `onContribute`, which opens the route. Without `onContribute` (no contribution offered) it is disabled. */
+export function ContributeButton({ className, label, onContribute }: { className: string; label: string; onContribute?: () => void }) {
+  const web = useWebLayoutShown();
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className={className} disabled={!onContribute} onClick={web ? () => setOpen(true) : onContribute}>{label}</button>
+    {open && onContribute ? <WebContribute title={label} onClose={() => setOpen(false)} /> : null}
+  </>;
+}
+
+/**
+ * Contribute on the web version's Vault (owner, 16 Dec 2026: the Vault's Contribute opened a phone column in an empty
+ * window). The app's own Contribute flow, Amount → Review → Thank you, runs in a frame of the same origin over the Vault,
+ * so every contribution goes through exactly the Prepare → Confirm → Reconcile path the phone uses. The popup only follows
+ * it: on Review nothing closes it, Back or Done close it, and any other page the flow opens (Sign in, Add money, Enable
+ * USDC) opens in the window itself.
+ */
+export default function WebContribute({ title, onClose }: { title: string; onClose: () => void }) {
+  const { locale } = useT();
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [review, setReview] = useState(false);
+  const reviewRef = useRef(false);
+  // Set when the flow itself left the popup: then the close always goes through.
+  const leaving = useRef(false);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      let at: Location | undefined;
+      let doc: Document | null | undefined;
+      try { at = frame.current?.contentWindow?.location; doc = frame.current?.contentDocument; } catch { return; }
+      const path = at?.pathname ?? "";
+      if (!path || path === "blank") return;
+      if (path === CONTRIBUTE_PATH) {
+        // Amount, Review and Thank you share the URL; TransparencyScreen marks its Review step.
+        const now = Boolean(doc?.querySelector('[data-testid="vault-contribute-review"]'));
+        if (now !== reviewRef.current) { reviewRef.current = now; setReview(now); }
+        return;
+      }
+      window.clearInterval(timer);
+      leaving.current = true;
+      dialog.current?.close();
+      if (path !== "/vault") router.push(`${path}${at?.search ?? ""}`);
+    }, FOLLOW_MS);
+    return () => window.clearInterval(timer);
+  }, [router]);
+
+  const shut = () => dialog.current?.close();
+  const onClosed = () => {
+    // Chrome may close a modal on a second Esc without a cancel event: on Review it opens again at once.
+    if (reviewRef.current && !leaving.current) { dialog.current?.showModal(); return; }
+    closeRef.current();
+  };
+
+  return <dialog ref={dialog} className={styles.sheet} aria-label={title} data-testid="web-contribute"
+    onCancel={event => { if (reviewRef.current) event.preventDefault(); }} onClose={onClosed}
+    onClick={event => { if (event.target === dialog.current && !reviewRef.current) shut(); }}>
+    {/* The frame draws Contribute's own header (Back and the title); Close sits on its empty right end. */}
+    <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={review}>
+      <RiCloseLine size={20} aria-hidden="true" />
+    </button>
+    <div className={styles.frameBox} data-loaded={loaded || undefined}>
+      {!loaded && <p className={styles.loading} role="status">{webCopy(locale, "Loading contribution…")}</p>}
+      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => setLoaded(true)} />
+    </div>
+  </dialog>;
+}
