@@ -14,13 +14,10 @@
 :global([data-theme="dark"]) .hash { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .actions button, :global([data-theme="dark"]) .actions a { border-color: var(--sl-line); color: var(--sl-primary-ink); }
 
-/* The web Vault keeps to one screen (owner, 16 Dec 2026): the panel floats in the free corner right of the dock, over
-   the page, so the pool card and Latest gifts never move. Every line and action stays; spacing and type are tighter. */
-:global([data-web-vault]) .panel { position: fixed; right: 16px; bottom: 12px; z-index: 40; width: min(380px, calc(100vw - 32px));
-  max-height: calc(100dvh - 24px); overflow-y: auto; margin: 0; padding: 10px 12px; border-radius: 14px; font-size: 12px; line-height: 1.4;
-  box-shadow: 0 12px 32px rgb(15 23 42 / .18); }
-/* Floating over the page, Dark lays its tint over the solid surface so nothing behind shows through. */
-:global([data-theme="dark"] [data-web-vault]) .panel { background: linear-gradient(var(--sl-away-tint), var(--sl-away-tint)) var(--sl-surface); }
+/* The web Vault keeps to one screen (owner, 16 Dec 2026): over the pool card the panel is a short card in the right
+   column, whose height is fixed, so Latest gifts gets shorter and scrolls instead of being covered (a floating panel hid
+   its last rows, Orchestrator 17 Dec). Every line and action stays; spacing and type are tighter. */
+:global([data-web-vault]) .panel { margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; font-size: 12px; line-height: 1.4; }
 :global([data-web-vault]) .panel strong { font-size: 13px; }
 :global([data-web-vault]) .panel p { margin: 4px 0; }
 :global([data-web-vault]) .panel small { margin-top: 6px; font-size: 11px; }
