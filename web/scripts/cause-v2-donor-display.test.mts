@@ -1098,3 +1098,19 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.deepEqual(bare.filter(node => node.type === nameless.stubs.AccountAvatar).map(node => node.props.photoUrl), [photo]);
   assert.equal(text(bare.find(node => node.props.className === "giftAmount")), "I gave $10");
 });
+
+// The web Activity's cause panel gives each side a tab of its own: `only` shows that side, with no User / Organizer switch.
+test("the cause Activity feed shows one side without the switch when the web panel asks for it", async () => {
+  const update = { id: "u1", title: "Lamps up", body: "Four of twelve.", media: [], createdAt: "2026-12-05T02:30:00.000Z" };
+  const read = { ...STALE, donations: [donation(3, "@ben_g")], updates: [update] };
+  const page = await causePage(sessionStore(), read, 1).html();
+  assert.match(page, /aria-pressed="true">User</, "the cause page keeps its switch");
+  const donors = await causePage(sessionStore(), read, 1, "4", OWNER, { only: "User" }).html();
+  assert.doesNotMatch(donors, /aria-pressed/);
+  assert.match(donors, /data-testid="cause-activity-donation"/);
+  assert.doesNotMatch(donors, /cause-activity-update/);
+  const news = await causePage(sessionStore(), read, 1, "4", OWNER, { only: "Organizer" }).html();
+  assert.doesNotMatch(news, /aria-pressed/);
+  assert.match(news, /data-testid="cause-activity-update"[\s\S]*Lamps up/);
+  assert.doesNotMatch(news, /cause-activity-donation/);
+});

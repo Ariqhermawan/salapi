@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -55,10 +55,13 @@ test("Quick donate sends nothing itself: it frames the app's own donate route an
   assert.doesNotMatch(quick, /\bfetch\(|from "@\/lib\/server|from "@\/app\/.*actions/);
   // A guest signs in on the page itself, then comes back to the same donation.
   assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\)/);
-  // Esc, the backdrop and Close wait while a gift is being reviewed or sent; a close that slips through opens it again.
-  assert.match(quick, /onCancel=\{event => \{ if \(stepRef\.current === "review"\) event\.preventDefault\(\); \}\}/);
-  assert.match(quick, /if \(stepRef\.current === "review" && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
-  assert.match(quick, /disabled=\{step === "review"\}/);
+  // Esc, the backdrop and Close wait only while a gift is on its way (frameSending, read at the close); Review itself
+  // closes (owner, 16 Dec 2026). A close that slips through while it sends opens it again.
+  assert.match(quick, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
+  assert.match(quick, /if \(locked\(\) && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
+  assert.match(quick, /onClick=\{event => \{ if \(event\.target === dialog\.current && !locked\(\)\) shut\(\); \}\}/);
+  assert.match(quick, /disabled=\{sending\}/);
+  assert.doesNotMatch(quick, /=== "review"/);
 });
 
 // Owner, 16 Dec 2026: in the web version every cause link opens Quick donate, not only Home's.
@@ -355,7 +358,7 @@ test("Quick donate's story slides on one track, wraps forward, and its bars are 
   const css = read("../components/web/WebStory.module.css");
   assert.match(css, /\.track \{ position:absolute; inset:0; z-index:-2; display:flex; transition:transform 450ms /);
   assert.match(css, /\.track\[data-snap\] \{ transition:none; \}/);
-  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; [^}]*filter:drop-shadow\(/);
+  assert.match(css, /\.bars \{ position:absolute; top:12px; right:12px; left:12px; isolation:isolate; [^}]*\}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.track \{ transition:none; \}/);
   // The popup keeps none of its own: one story for the popup and the hero.
   assert.doesNotMatch(read("../components/web/WebHome.module.css"), /\.quickTrack|\.quickBars|quickStoryFill/);
@@ -435,6 +438,29 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
   const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+});
+
+// Owner, 16 Dec 2026: a gift to a USDC cause, picked in the table, puts that cause in the right panel: the Causes card
+// (WebCauseCard, read from the same catalog), then Your gifts, the cause's live Activity, and the organizer's Proof & news,
+// each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
+test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  const history = read("../components/web/WebActivity.tsx");
+  assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
+  assert.match(history, /<Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
+  const panel = read("../components/web/WebActivityCause.tsx");
+  assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
+  assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
+  assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
+  assert.match(panel, /<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>\n\s+<CauseProofOfDelivery campaign=/);
+  assert.match(panel, /fetch\(`\/api\/public\/cause-campaign-v3\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
+  assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
+  // The cause page shows the same Proof of delivery card.
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
+  const css = read("../components/web/WebActivity.module.css");
+  assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
+  assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
 });
 
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
@@ -561,8 +587,10 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebContributeHost \/> : null\}/);
   assert.match(css, /\.screen\[data-web-cause\] \{[^\n]*padding: 24px 0 32px;/);
   assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
-  assert.match(popup, /doc\?\.querySelector\('\[data-testid="vault-contribute-review"\]'\)/);
-  assert.match(popup, /onCancel=\{event => \{ if \(reviewRef\.current\) event\.preventDefault\(\); \}\}/);
+  assert.match(popup, /setSending\(frameSending\(frame\.current\)\);/);
+  assert.match(popup, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
+  assert.match(popup, /if \(locked\(\) && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
+  assert.match(popup, /disabled=\{sending\}/);
   assert.match(popup, /if \(path !== "\/vault"\) router\.push\(/);
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /data-testid="vault-contribute-review"/);
 });
@@ -592,4 +620,48 @@ test("web Contribute: the Vault behind reads its gifts and month total again, pa
   assert.match(controls, /\}, \[proposalsGate, before, tab, vaultKey, live\]\);/);
   for (const route of ["events", "months"])
     assert.match(read(`../app/api/public/disaster-vault/${route}/route.ts`), /at\.length > 1 \|\| \(at\.length === 1 && !\/\^\\d\{1,13\}\$\/\.test\(at\[0\]\)\)/);
+});
+
+// Owner, 16 Dec 2026 (21:30 WIB): "saya klik back tapi gabisa saya klik X". Review has sent nothing, so X, Esc and a
+// click outside close Quick donate and Contribute there; only a gift on its way (Confirm busy) keeps them open.
+test("a popup closes on Review while nothing is sent, and stays open while Confirm sends", () => {
+  const frameWith = (busy: Set<string>) => ({ contentDocument: { querySelector: (selector: string) => {
+    assert.equal(selector, FRAME_SENDING);
+    return busy.size ? {} : null;
+  } } });
+  assert.equal(frameSending(frameWith(new Set())), false, "Review, Confirm not pressed: closes");
+  assert.equal(frameSending(frameWith(new Set(["cause-v2-confirm-donation"]))), true, "Confirm pressed: stays open");
+  assert.equal(frameSending(null), false);
+  assert.equal(frameSending({ contentDocument: null }), false, "a frame still loading is not sending");
+  assert.equal(frameSending({ get contentDocument(): null { throw new Error("cross-origin"); } }), false);
+
+  // The selector names the two Confirm buttons as the screens draw them: busy only from the press until it settles.
+  assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
+  assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-review"\] \[aria-busy="true"\]/);
+  const cause = read("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(cause, /data-testid="cause-v2-confirm-donation"\n\s+disabled=\{busy [^\n]*aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => void confirm\(\)\}/);
+  assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\); setSending\("sending"\);/);
+  const vault = read("../components/screens/TransparencyScreen.tsx");
+  assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}/);
+});
+
+// Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
+// Home hero, Quick donate, Causes cards; the cause page; the Vault hero) share one firmer look over a dark scrim.
+test("the web story bars are firm and alike: 4 px, a 60% white track, a dark hairline, a scrim behind them", () => {
+  const look = /height: ?4px; [^}]*background: ?rgb\(255 255 255 \/ \.6\); box-shadow: ?0 0 0 1px rgb\(14 18 27 \/ \.18\), 0 1px 3px rgb\(14 18 27 \/ \.4\);/;
+  const scrim = /::before \{ content: ?""; position: ?absolute; z-index: ?-1; inset: ?-\d+px -\d+px auto; height: ?\d+px; background: ?linear-gradient\(rgb\(14 18 27 \/ \.34\), rgb\(14 18 27 \/ 0\)\); \}/;
+  const story = read("../components/web/WebStory.module.css");
+  assert.match(story, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(story, new RegExp("\\.bars" + scrim.source));
+  assert.doesNotMatch(story, /rgb\(255 255 255 \/ \.35\)/);
+  const cause = read("../components/cause/CauseSource.module.css");
+  const web = ":global\\(html\\[data-view=\"web\"\\]\\) \\.screen\\[data-web-cause\\] \\.storyBars";
+  assert.match(cause, new RegExp(web + " > span \\{ " + look.source));
+  assert.match(cause, new RegExp(web + scrim.source));
+  // The phone keeps the source's bars.
+  assert.match(cause, /^\.storyBars > span \{ flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgb\(255 255 255 \/ 0\.35\); \}$/m);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, new RegExp("\\.bars > span \\{[^}]*" + look.source));
+  assert.match(vault, /\.shade \{ position: absolute; inset: 0; background: linear-gradient\(180deg, #00000080 0%/, "the Vault photo's own top scrim");
+  for (const css of [story, cause, vault]) assert.match(css, /prefers-reduced-motion: reduce/);
 });

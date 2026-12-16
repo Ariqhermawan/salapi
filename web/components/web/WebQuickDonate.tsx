@@ -14,7 +14,7 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
-import { quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
+import { frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
@@ -92,9 +92,10 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   };
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
-  // On Review (and while it sends) nothing closes the popup: closing then would drop the frame in the middle of a gift.
-  const stepRef = useRef<QuickDonateStep>("amount");
-  useEffect(() => { stepRef.current = step; }, [step]);
+  // While a gift is on its way (Confirm pressed, lib/web-view.ts frameSending) nothing closes the popup: closing then
+  // would drop the frame in the middle of it. Review itself has sent nothing, so X, Esc and a click outside close it.
+  const [sending, setSending] = useState(false);
+  const locked = () => frameSending(frame.current);
   // Set when the donation itself left the popup (Done, Back, Sign in, Add money): then the close always goes through.
   const leaving = useRef(false);
   // Set once the frame reaches Thank you. The page behind reads its figures again then and on close (owner's QA, 16 Dec
@@ -111,8 +112,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home.
   const shut = () => dialog.current?.close();
   const onClosed = () => {
-    // Chrome may close a modal on a second Esc without a cancel event: on Review it opens again at once.
-    if (stepRef.current === "review" && !leaving.current) { dialog.current?.showModal(); return; }
+    // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
+    if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
     if (gave.current) { refreshMoneyReads(); router.refresh(); }
     closeRef.current();
   };
@@ -130,6 +131,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
       const now = quickDonateStep(path, donatePath);
       if (now) {
         setStep(now);
+        setSending(frameSending(frame.current));
         if (now === "success" && !gave.current) { gave.current = true; refreshMoneyReads(); router.refresh(); }
         return;
       }
@@ -145,7 +147,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Read full story closes the popup first, then opens the page (owner, 16 Dec 2026: the popup stayed on top for a
   // moment while the cause page loaded).
   const readStory = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || step === "review") return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || locked()) return;
     event.preventDefault();
     leaving.current = true;
     shut();
@@ -157,8 +159,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const at = STEPS.findIndex(([id]) => id === step);
 
   return <dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
-    onCancel={event => { if (stepRef.current === "review") event.preventDefault(); }} onClose={onClosed}
-    onClick={event => { if (event.target === dialog.current && step !== "review") shut(); }} data-testid="web-quick-donate">
+    onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
+    onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
       <section className={`${styles.quickCause} ${reading ? "" : story.frameClass}`} data-mode={mode} data-story={slides.length > 1 || undefined}
         tabIndex={!reading && slides.length > 1 ? 0 : undefined}
@@ -197,7 +199,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
               <span aria-hidden="true">{index + 1}</span>{webCopy(locale, label)}
             </li>)}
           </ol>
-          <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={step === "review"}>
+          <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shut} disabled={sending}>
             <RiCloseLine size={20} aria-hidden="true" />
           </button>
         </div>

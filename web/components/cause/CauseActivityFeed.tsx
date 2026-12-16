@@ -25,7 +25,7 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false }: {
+export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
@@ -39,11 +39,14 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   /** A USDC viewer on an XLM cause (owner decision, 7 Dec 2026): only the dollar value at the time of the donation, or
    *  "Value unavailable", never its XLM. */
   dollarsOnly?: boolean;
+  /** One side only, without the switch (the web Activity's cause panel puts each in a tab of its own). */
+  only?: "User" | "Organizer";
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const ready = useClientReady();
-  const [source, setSource] = useState<"User" | "Organizer">("User");
+  const [picked, setSource] = useState<"User" | "Organizer">("User");
+  const source = only ?? picked;
   const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
   const [justDonated, setJustDonated] = useState<CauseV2ActivityDonation | null>(null);
   const router = useRouter();
@@ -75,10 +78,10 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
 
   return <>
-    <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
+    {only ? null : <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
       {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={source === item}
         onClick={() => setSource(item)}>{t(item)}</button>)}
-    </div>
+    </div>}
     <div className={styles.feed} data-testid="cause-activity-feed">
       {source === "User" && donations.length > 0 && <header className={styles.caHead}>
         <div>

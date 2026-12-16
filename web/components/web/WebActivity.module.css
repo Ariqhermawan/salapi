@@ -66,6 +66,36 @@
 .moves svg { color: var(--sl-soft); }
 .moves button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
 
+/* A gift's cause (WebActivityCause): the Causes card, then its tabs. The panel scrolls as one; the tabs stay on top.
+   ponytail: the card's tokens are web Causes' own (WebCauses.module.css .page), which this panel does not sit in. */
+.history[data-cause] { overflow-y: auto; scrollbar-width: none; }
+.history[data-cause]::-webkit-scrollbar { display: none; }
+.history[data-cause] .moves { flex: none; overflow: visible; }
+.causeCard { flex: none; --trend: #fa7319; --fresh: #335cff; --near: #1daf61; --wait: #f6b51e; --ease: cubic-bezier(.16, 1, .3, 1); --spring: cubic-bezier(.32, .72, 0, 1);
+  --lift: 0 0 0 1px rgb(23 23 23 / .03), 0 2px 4px rgb(14 18 27 / .05), 0 16px 32px -12px rgb(14 18 27 / .16), 0 40px 80px -32px rgb(14 18 27 / .24); }
+:global([data-theme="dark"]) .causeCard { --lift: 0 0 0 1px rgb(255 255 255 / .07), 0 2px 4px rgb(0 0 0 / .3), 0 16px 32px -12px rgb(0 0 0 / .55), 0 40px 80px -32px rgb(0 0 0 / .6); }
+.causeCard :is(h3, p) { margin: 0; }
+/* The panel scrolls, so the card stays put on hover rather than lift out of it. */
+.causeCard > article:hover { transform: none; }
+.causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
+.causeTabs button { min-width: 0; height: 38px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
+.causeTabs button:hover { color: var(--sl-ink); }
+.causeTabs button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
+.causeTabs button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+.causePane { flex: none; display: grid; gap: 12px; min-width: 0; }
+.causeWait { margin: 12px 4px; font-size: 14px; line-height: 20px; color: var(--sl-sub); }
+.causeWait button { padding: 0; border: 0; background: none; color: var(--sl-primary-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.causeProof { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .causeCard *, .causeTabs button { animation: none !important; transition: none !important; }
+}
+/* Under 1200 px the panel is about 300 px wide: a shorter photo, so the tabs show, and tighter tab labels. */
+@media (max-width: 1199px) {
+  .causeCard article > :first-child { height: 168px; }
+  .causeTabs { grid-template-columns: repeat(3, auto); }
+  .causeTabs button { padding: 0 6px; font-size: 13px; }
+}
+
 /* Up to 1360 px the rail narrows (ActivityRevamp sets its width), so money in and out stack; under 1200 px it also
    scrolls clear of the tab bar. */
 @media (max-width: 1360px) {

@@ -341,6 +341,8 @@ test("the migration, the public route and the 6-hour workflow keep the agreed sh
   const route = read("../app/api/public/disaster-vault/months/route.ts");
   assert.match(route, /"Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20"/);
   assert.match(route, /key !== "vault" && key !== "at"\) \|\| vault\.length !== 1 \|\| !isVaultKey\(vault\[0\]\)/);
+  // A partial answer (figures may be low) is never kept at the edge for the next visitor.
+  assert.match(route, /headers: result\.ok && !result\.partial \? edge : headers/);
   const workflow = read("../../.github/workflows/vault-ledger.yml");
   assert.match(workflow, /cron: '40 \*\/6 \* \* \*'/);
   assert.match(workflow, /workflow_dispatch:/);
