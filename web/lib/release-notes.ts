@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 111,
+    id: 112,
     date: "2026-12-17",
     items: {
       en: ["On a computer, moving between Home, Donate, Activity, You and the Disaster Vault is smoother: the screen you leave fades as the next one comes in, the dock stays still, and the Vault no longer jumps while it loads.", "The donate popup on a cause opens as soon as you click, and the dock's tabs light up under the pointer."],
       tl: ["Sa computer, mas maayos na ang paglipat sa Home, Donate, Aktibidad, Ikaw at Disaster Vault: kumukupas ang screen na iniiwan mo habang pumapasok ang susunod, hindi gumagalaw ang dock, at hindi na tumatalon ang Vault habang naglo-load.", "Bumubukas na agad ang donate popup ng isang cause pagka-click mo, at umiilaw ang mga tab ng dock kapag tinapatan ng pointer."],
       id: ["Di komputer, pindah antara Beranda, Donasi, Aktivitas, Akun, dan Disaster Vault kini lebih halus: layar yang kamu tinggalkan memudar saat layar berikutnya masuk, dock tetap diam, dan Vault tidak lagi melompat saat dimuat.", "Popup donasi di galang dana langsung terbuka begitu kamu klik, dan tab di dock menyala saat ditunjuk kursor."],
       vi: ["Trên máy tính, chuyển giữa Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault giờ mượt hơn: màn hình bạn rời đi mờ dần khi màn hình tiếp theo hiện ra, thanh dock đứng yên, và Vault không còn nhảy khi đang tải.", "Cửa sổ quyên góp của một chiến dịch mở ngay khi bạn bấm, và các tab trên dock sáng lên khi trỏ chuột vào."],
+    },
+  },
+  {
+    id: 111,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Create cause now shows one Back button: from step 2 it sits in the card next to Continue."],
+      tl: ["Sa computer, iisang Bumalik na button na lang ang nasa Gumawa ng fundraiser: mula sa hakbang 2, nasa card ito katabi ng Tuloy."],
+      id: ["Di komputer, Buat galang dana kini hanya punya satu tombol Kembali: mulai langkah 2, tombolnya ada di kartu di samping Lanjut."],
+      vi: ["Trên máy tính, Tạo mục đích giờ chỉ có một nút Quay lại: từ bước 2, nút nằm trong thẻ, cạnh Tiếp tục."],
     },
   },
   {
