@@ -21,7 +21,8 @@
 .video > span { display: none; }
 .shade { position: absolute; inset: 0; background: linear-gradient(180deg, #00000080 0%, #0000 22%, #0000 46%, #000000a6 78%, #000000d6 100%); pointer-events: none; }
 .bars { position: absolute; z-index: 2; top: 14px; right: 16px; left: 16px; display: flex; gap: 4px; }
-.bars > span { position: relative; flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: #ffffff59; }
+/* The same bars as WebStory.module.css (owner, 16 Dec 2026: "terlalu samar"); .shade is this photo's top scrim. */
+.bars > span { position: relative; flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / .6); box-shadow: 0 0 0 1px rgb(14 18 27 / .18), 0 1px 3px rgb(14 18 27 / .4); }
 .bars i { position: absolute; inset: 0; border-radius: inherit; background: #fff; transform: scaleX(0); transform-origin: left center; }
 .bars i[data-state="done"] { transform: scaleX(1); }
 .bars i[data-state="now"] { animation: storyFill 8s linear both; }

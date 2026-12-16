@@ -278,7 +278,7 @@ const SWEPT: Record<string, RegExp[]> = {
     /#371c0d|#321313|#361926|#012b25|#302103|#042838|#0e2b18/g, // their dark text, the same in both themes
     /#c0273c/g, // the Light last-day red (Dark takes --sl-danger, as the source's .last-day)
     /#f5a524/g, // the lit star
-    /rgb\(8 10 14\)|rgb\(255 255 255 \/ 0\.35\)/g, // the photo gallery's black room and its dots
+    /rgb\(8 10 14\)|rgb\(255 255 255 \/ 0\.35\)|rgb\(255 255 255 \/ \.6\)/g, // the photo gallery's black room, its dots, the web bars' track
   ],
   "../components/screens/CauseOrganizerParts.module.css": [/#335cff/g], // the solid blue badge under white text
   "../components/screens/VaultScreen.module.css": [/#e6890b/g, /#ff5b4f/g, // the LIVE orange and "Happening now"'s live dot, both pages
