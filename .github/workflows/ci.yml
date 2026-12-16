@@ -181,7 +181,9 @@ jobs:
   web-e2e-local:
     name: web E2E (local)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 20 runs to 17 Dec 2026: the job took 12.3 min at the median and 14.7 min at the longest green run; one PR run was
+    # cut at the old 15 with every step green. Shard the suite if the longest run nears 20 min.
+    timeout-minutes: 25
     # Playwright's own image already holds the browsers and their OS libraries. `playwright install --with-deps`
     # apt-installed 181 packages (138 MB) on every run, and when the Ubuntu mirror stalled (8-9 Dec 2026) the job hit
     # its timeout before any test ran. Keep the tag equal to the playwright version in web/package-lock.json.
