@@ -270,7 +270,8 @@ Refusals, as contract errors (never the SAC's #10, #11 or #13): #1 not a positiv
 organizer, #2 arithmetic, #3 tipper is the organizer, #4 either side is a fee receiver, the token or the router, #5 not
 configured. TTL: each tip extends the instance to 500,000 ledgers (about 29 days) once fewer than 100,000 remain. After
 about four weeks with no tip, the instance or its code may need `stellar contract extend` (or a restore) before the next
-tip; the app then answers with the simulation's error and nothing moves.
+tip; the app then answers with the simulation's error and nothing moves. That happened on 15-16 Dec 2026 (the rent was above the fee
+sponsor cap); the daily contract TTL keeper now watches the router ([contract-ttl.md](contract-ttl.md)).
 
 The app: Review and Confirm prepare and submit `tip` on the pinned router (the saved review binds `tipRouter`, Confirm
 refuses any other); `organizer_tips.organizer_units` (migration `20261213150000`) keeps what reached the organizer; the
