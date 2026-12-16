@@ -1011,6 +1011,9 @@
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 360px; --act-gap: 16px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 124px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { width: 92px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 100px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 56px; }
 }
 /* Under 1200 px the table keeps the names: the kind shows as its icon only, the rows drop their doodles, and the rail
    and History narrow. */

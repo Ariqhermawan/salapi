@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 99,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Activity's rows now carry the same doodles as the app on your phone, a gift shows its cause's photo, and each day shows its total."],
+      tl: ["Sa computer, may doodle na ang bawat hanay sa Activity gaya ng app sa telepono, may larawan ng cause ang bawat donasyon, at may kabuuan na ang bawat araw."],
+      id: ["Di komputer, baris di Aktivitas kini punya doodle seperti aplikasi di ponsel, donasi menampilkan foto galang dananya, dan tiap hari menampilkan totalnya."],
+      vi: ["Trên máy tính, các dòng trong Hoạt động giờ có hình vẽ như ứng dụng trên điện thoại, mỗi khoản quyên góp hiện ảnh của mục đích, và mỗi ngày hiện tổng của ngày đó."],
+    },
+  },
+  {
     id: 98,
     date: "2026-12-16",
     items: {

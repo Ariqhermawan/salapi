@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
-import { activityMonth, activityParty, partyTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
+import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -411,6 +411,27 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
 
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
 // month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
+// Owner, 16 Dec 2026 ("terlalu kaku"): the table's rows are soft and rounded with room between them, each with the phone
+// card's doodle for Light and Dark or its cause's cover easing in before the amount, and a day row with that day's total.
+// Under 1200 px the names need the room, so the doodles step aside.
+test("web Activity rows: doodles and covers before the amount, rounded rows, day totals", () => {
+  assert.equal(signedUsdcTotal(40_000_000n), "+$4.00");
+  assert.equal(signedUsdcTotal(-125_000_000n), "−$12.50");
+  assert.equal(signedUsdcTotal(0n), "$0.00");
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /\{rowCover \? <MediaImg className=\{styles\.webArtPhoto\} \{\.\.\.coverProps\} aria-hidden="true" \/>\n\s+: art \? <span className=\{styles\.webArt\} aria-hidden="true" \/> : null\}/);
+  assert.match(screen, /const dayTotal = partyTotal\(dayItems\);/);
+  const css = read("../components/screens/ActivityRevamp.module.css");
+  for (const art of ["sent", "received", "vault", "grant", "tip"]) {
+    assert.ok(css.includes(`\n.webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-light.webp"); }\n`), `${art} light`);
+    assert.ok(css.includes(`\n:global([data-theme="dark"]) .webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-dark.webp"); }\n`), `${art} dark`);
+  }
+  assert.match(css, /\.webRow \{ --web-art-right: 132px; position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px;/);
+  assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
+  const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
+  assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+});
+
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
   const usdc = { code: "USDC", issuer: "G", contractId: "C", decimals: 7, network: "testnet" } as const;
   const xlm = { code: "XLM", issuer: null, contractId: null, decimals: 7, network: "testnet" } as const;
