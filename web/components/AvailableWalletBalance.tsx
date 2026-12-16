@@ -10,6 +10,7 @@ import { formatMarketValue, validateMarketPrices, type MarketPriceResult } from 
 import { isLocalPreview } from "@/lib/local-preview";
 import { formatUsdcAvailable } from "@/lib/usdc-money";
 import { usdcSpendingFromResponse, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
+import MoneyFlow from "@/components/ui/MoneyFlow";
 import styles from "./AvailableWalletBalance.module.css";
 const COPY = {
   en: { title: "Available balance", available: "Available", estimated: "Estimated amount", loading: "Checking your wallet…", unavailable: "Balance unavailable", retry: "Refresh balance", note: "Testnet XLM, after reserve and liabilities. Leave room for network fees.", compactNote: "After reserve and liabilities. Network fees extra.", reserve: "Network reserve", details: "Balance details", over: "This amount exceeds your available XLM.", demo: "Local demo, no live wallet balance.", usdcNote: "Testnet USDC you can send." },
@@ -45,7 +46,7 @@ export default function AvailableWalletBalance({ headless = false, amountStroops
     return <aside className={styles.balance} data-testid="available-wallet-balance" data-balance-asset="USDC" aria-label={c.title}>
       <div className={review ? styles.reviewBalance : undefined} data-balance-mode={review ? "review" : "default"}>
         <span>{c.title}</span>
-        {usdc ? <strong>{formatUsdcAvailable(usdc.availableUnits)}</strong>
+        {usdc ? <strong><MoneyFlow value={formatUsdcAvailable(usdc.availableUnits)} /></strong>
           : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
         {!hideRefresh ? <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button> : null}</div>
       {usdc ? <p>{c.usdcNote}</p> : null}
@@ -68,7 +69,7 @@ export default function AvailableWalletBalance({ headless = false, amountStroops
       <span>{usdBalanceLabel}</span>
       {sendForm && usdEstimate && amountEstimate ? <strong aria-label={`${c.estimated}: ${amountEstimate}`}>≈ {amountEstimate}</strong>
         : (sendForm || review) && usdEstimate ? null
-          : balance ? <strong>{formatStroops(balance.availableStroops)} <small>XLM</small></strong>
+          : balance ? <strong><MoneyFlow value={formatStroops(balance.availableStroops)} /> <small>XLM</small></strong>
             : <span role="status">{state.status === "loading" ? c.loading : c.unavailable}</span>}
       {!hideRefresh ? <button type="button" onClick={state.refresh} disabled={state.status === "loading"} aria-label={c.retry}>↻</button> : null}</div>
     {balance ? <>{sendForm || !compact ? <p>{c.note}</p> : <p>{c.compactNote}</p>}{amountStroops != null && amountStroops > BigInt(balance.availableStroops) ? <p className={styles.error} role="alert">{c.over}</p> : null}

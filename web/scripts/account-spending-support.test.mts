@@ -17,6 +17,7 @@ import type { AvailableBalance } from "../lib/available-balance.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
+import { moneyFlowStub } from "./instant-taps-stubs.mts";
 
 /** AvailableWalletBalance's USDC mode (USDC Send) reads the same response's Circle USDC line and prints exact dollars. */
 const usdcBalanceModules = { "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend, "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false } };
@@ -131,7 +132,7 @@ test("actual balance component shows exact XLM, reserve and over-limit warning, 
   const component = load<{ default: React.FC<{ amountStroops: bigint }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: "id" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status: "ready", value: { ok: true, ownerId, balance } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
+    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, "@/components/ui/MoneyFlow": moneyFlowStub, ...usdcBalanceModules,
   }).default;
   const html = renderToStaticMarkup(React.createElement(component, { amountStroops: 1_000_000_000n }));
   assert.match(html, /Saldo tersedia/); assert.match(html, /99.1234567/); assert.match(html, /Cadangan jaringan/); assert.match(html, /melebihi XLM/); assert.doesNotMatch(html, /USD|\$/);
@@ -144,7 +145,7 @@ function balanceUi(options: { locale?: Locale; status?: "ready" | "loading" | "u
   const component = load<{ default: React.FC<{ amountStroops?: bigint | null; compact?: boolean; detailsOpen?: boolean; marketPrices?: MarketPriceResult; showUsdEstimate?: boolean; sendForm?: boolean }> }>("../components/AvailableWalletBalance.tsx", {
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value: balance ? { ok: true, ownerId, balance } : null, refresh: () => { refreshes++; } }) },
-    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
+    "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react: React, "@/lib/market-prices": { formatMarketValue, validateMarketPrices }, "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, "@/components/ui/MoneyFlow": moneyFlowStub, ...usdcBalanceModules,
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => options.dollarsOnly === true },
   }).default;
   return { component, refreshes: () => refreshes, html: (compact = false, amountStroops: bigint | null = null, detailsOpen = false) => renderToStaticMarkup(React.createElement(component, { compact, amountStroops, detailsOpen, marketPrices: options.marketPrices, showUsdEstimate: options.showUsdEstimate, sendForm: options.sendForm })) };
@@ -229,7 +230,7 @@ function usdcBalanceUi(options: { locale?: Locale; status?: "ready" | "loading" 
     "react/jsx-runtime": jsx, "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en" }) },
     "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status, value, refresh() {} }) },
     "@/lib/format-stroops": { formatStroops }, "@/lib/format-stroops-display": { formatXlmDisplay }, react, "@/lib/market-prices": { formatMarketValue, validateMarketPrices },
-    "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, ...usdcBalanceModules,
+    "@/lib/local-preview": { isLocalPreview: false }, "./AvailableWalletBalance.module.css": { default: {} }, "@/components/ui/MoneyFlow": moneyFlowStub, ...usdcBalanceModules,
   });
   type Props = { asset?: "XLM" | "USDC"; headless?: boolean; onUsdc?: (usdc: unknown) => void; onBalance?: (balance: unknown) => void };
   const component = load<{ default: React.FC<Props> }>("../components/AvailableWalletBalance.tsx", modules(React)).default;
