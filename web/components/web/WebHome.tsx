@@ -38,6 +38,8 @@ const TAB_ICON = { trending: RiFireFill, almost: RiFlag2Fill, new: RiSparkling2F
 const DRAG_PX = 6;
 /** Past this share of the hero's width a drag moves on to the next cause. */
 const SWIPE_SHARE = 0.15;
+/** The longest a drag's glide may take before the hero sets the cause in place. */
+const SETTLE_MS = 900;
 
 /** The lead cause, then the week's list: Trending first, then the rest of the open causes in Home's own order. The
  *  hero's tabs: each tag that holds a cause, with all of its causes. */
@@ -256,7 +258,10 @@ function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: Hom
   };
   const onScroll = () => {
     const node = track.current;
-    if (node?.clientWidth) setIndex(Math.round(node.scrollLeft / node.clientWidth));
+    if (!node?.clientWidth) return;
+    setIndex(Math.round(node.scrollLeft / node.clientWidth));
+    // A drag's glide has arrived: snap comes back on.
+    if (node.dataset.drag && Math.abs(node.scrollLeft - Number(node.dataset.drag)) < 2) node.removeAttribute("data-drag");
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || count < 2) return;
@@ -285,11 +290,16 @@ function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: Hom
     window.setTimeout(() => { dragged.current = false; });
     const dx = event.clientX - from.x;
     const start = Math.round(from.left / node.clientWidth);
-    go(Math.abs(dx) > node.clientWidth * SWIPE_SHARE ? start + (dx < 0 ? 1 : -1) : start);
-    // Snap comes back once the glide ends, so the track never jumps to the nearest cause first.
-    const settle = () => { delete node.dataset.drag; };
-    node.addEventListener("scrollend", settle, { once: true });
-    window.setTimeout(settle, 700);
+    const to = Math.max(0, Math.min(count - 1, Math.abs(dx) > node.clientWidth * SWIPE_SHARE ? start + (dx < 0 ? 1 : -1) : start));
+    // Snap stays off until the glide reaches the cause (onScroll), so the track never jumps to the nearest one first;
+    // a glide that never arrives is set in place.
+    node.dataset.drag = String(to * node.clientWidth);
+    go(to);
+    window.setTimeout(() => {
+      if (!node.dataset.drag) return;
+      node.scrollLeft = to * node.clientWidth;
+      node.removeAttribute("data-drag");
+    }, SETTLE_MS);
   };
   const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     if (!dragged.current) return;
@@ -300,9 +310,10 @@ function HeroCarousel({ causes, tab, children }: { causes: HomeCause[]; tab: Hom
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    go(at + (event.key === "ArrowRight" ? 1 : -1));
-    // The cause that had focus goes inert: focus waits on the carousel, and Tab enters the cause in view.
+    // The cause that had focus goes inert: focus waits on the carousel, and Tab enters the cause in view. It moves
+    // before the glide starts: a focus ring drawn mid-glide makes the browser snap back and drop the glide.
     if (event.target !== event.currentTarget && (event.target as Element).closest("[data-hero-slide]")) event.currentTarget.focus({ preventScroll: true });
+    go(at + (event.key === "ArrowRight" ? 1 : -1));
   };
   const panel = tab ? { role: "tabpanel", id: "web-hero-panel", "aria-labelledby": `web-hero-tab-${tab}` } : { role: "group" };
 
