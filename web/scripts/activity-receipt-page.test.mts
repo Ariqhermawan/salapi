@@ -206,6 +206,9 @@ test("a USDC Cause donation splits in dollars with the contract's math, and its 
   // Exact, never rounded to Review's cents: a $2.0874 gift with no organizer fee.
   const exact = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "20874000", context: { ...context, organizerFeeBps: 0 } })));
   assert.match(exact, /−\$2\.0874 .*Organizer fee \$0\.00 0% Disaster Vault \$0\.020874 1% Platform fee \$0\.020874 1% Cause receives \$2\.045652 98%/);
+  // A 2.5% organizer fee leaves the cause 95.5%, never the 95% a whole-percent label rounded to (Ariq's tester, $17).
+  const half = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "170000000", context: { ...context, organizerFeeBps: 250 } })));
+  assert.match(half, /Organizer fee \$0\.425 2\.5% Disaster Vault \$0\.17 1% Platform fee \$0\.17 1% Cause receives \$16\.235 95\.5%/);
   // USDC is named once, in the chip beside the amount (Home's balance card), and never as an estimate.
   assert.ok(html.includes('<span class="assetChip" data-receipt-asset="USDC">USDC</span>'));
   assert.equal(words.match(/USDC/g)?.length, 1);

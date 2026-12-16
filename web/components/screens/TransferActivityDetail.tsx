@@ -17,7 +17,7 @@ import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useReceiptPhotos } from "@/lib/ui/useOwnAccountPhoto";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
-import { causeDonationPart } from "@/lib/cause-v2-view";
+import { causeDonationShares } from "@/lib/cause-v2-view";
 import { causeCopy } from "@/lib/i18n/cause-v42";
 import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { moneyCopy } from "@/lib/i18n/revamp-money";
@@ -251,10 +251,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
 
   // Owner decisions (9 Dec 2026): a gift's receipt reads like donate Review, on Review's own cards: From, then To (the
   // cause, which opens it) with an arrow between them, the organizer, Disaster Vault and platform shares, then the
-  // highlighted "Cause receives", each with its share of the gift under it (causeDonationPart, as Review) and the same
+  // highlighted "Cause receives", each with its share of the gift under it (causeDonationShares, as Review) and the same
   // info button as Review. Amounts stay exact. The receipt carries no organizer identity, so the organizer is a person
   // mark. The top amount is the gift, so there is no Total row.
-  const part = (units: bigint) => split ? causeDonationPart(Number(units), Number(split.gross)) : "";
+  const shares = split ? causeDonationShares({ gross: split.gross, vault: split.vault, salapi: split.platform, organizer: split.organizer }, locale) : null;
   const row = `${review.row} ${styles.line}`;
   const c = causeCopy(locale);
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={review.slot}>
@@ -294,23 +294,23 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       <section className={review.breakdown}>
         <div className={row} data-receipt-split="organizer"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
           <span className={review.rowMain}><strong>{t("organizerFee")}</strong></span>
-          <strong className={review.value}>{splitAmount(split.organizer)}<small>{`${split.organizerFeeBps / 100}%`}</small></strong>
+          <strong className={review.value}>{splitAmount(split.organizer)}<small>{shares?.organizer}</small></strong>
           {infoButton("organizer", c("What is the organizer fee?"))}</div>
         <div className={row} data-receipt-split="vault"><span className={`${review.rowIcon} ${review.vaultIcon}`} aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Review */}
           <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
           <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
-          <strong className={review.value}>{splitAmount(split.vault)}<small>{part(split.vault)}</small></strong>
+          <strong className={review.value}>{splitAmount(split.vault)}<small>{shares?.vault}</small></strong>
           {infoButton("vault", c("What is the Disaster Vault?"))}</div>
         <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
           <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
-          <strong className={review.value}>{splitAmount(split.platform)}<small>{part(split.platform)}</small></strong>
+          <strong className={review.value}>{splitAmount(split.platform)}<small>{shares?.salapi}</small></strong>
           {infoButton("platform", c("What is the platform fee?"))}</div>
       </section>
       <section className={`${review.breakdown} ${review.causeReceives}`}><div className={row} data-receipt-split="cause">
         <span className={`${review.rowIcon} ${review.receiveIcon}`} aria-hidden><RiHandHeartLine size={22} /></span>
         <span className={review.rowMain}><strong>{t("causeReceives")}</strong></span>
-        <strong className={review.value}>{splitAmount(split.cause)}<small>{part(split.cause)}</small></strong>
+        <strong className={review.value}>{splitAmount(split.cause)}<small>{shares?.cause}</small></strong>
         {infoButton("cause", c("What does the cause receive?"))}
       </div></section>
     </> : null}

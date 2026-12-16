@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from "../lib/cause-v2-route.ts";
-import { causeDonationCents, causeDonationPart, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
+import { causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, causeDaysLeft } from "../lib/cause-v2-view.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
 
@@ -80,13 +80,33 @@ test("Review splits the typed USD amount by the exact on-chain fee shares and th
   // $10 with a 5% organizer fee: 1% vault, 1% platform, 5% organizer, 93% to the cause.
   const split = causeDonationCents(1000, { gross: "400000000", vault: "4000000", salapi: "4000000", organizer: "20000000" });
   assert.deepEqual(split, { youPay: 1000, vault: 10, salapi: 10, organizerFee: 50, campaignReceives: 930 });
-  assert.equal(causeDonationPart(split.campaignReceives, split.youPay), "93%");
-  assert.equal(causeDonationPart(split.vault, split.youPay), "1%");
   // An amount whose parts round: the four lines still sum to what the donor pays.
   const odd = causeDonationCents(333, { gross: "133200000", vault: "1332000", salapi: "1332000", organizer: "3996000" });
   assert.equal(odd.vault + odd.salapi + odd.organizerFee + odd.campaignReceives, 333);
   assert.deepEqual(causeDonationCents(0, { gross: "1", vault: "0", salapi: "0", organizer: "0" }),
     { youPay: 0, vault: 0, salapi: 0, organizerFee: 0, campaignReceives: 0 });
+});
+
+test("each part's share comes from the exact chain split, shows a decimal only when needed and adds up to 100%", () => {
+  // USDC units (7 decimals). Ariq's tester: $17 at a 2.5% organizer fee read "Cause receives 95%" (1623 of 1700 cents).
+  const usd = (cents: bigint, bps: bigint) => { const gross = cents * 100_000n;
+    return { gross: String(gross), organizer: String(gross * bps / 10_000n), vault: String(gross / 100n), salapi: String(gross / 100n) }; };
+  assert.deepEqual(causeDonationShares(usd(1700n, 250n), "en"), { organizer: "2.5%", vault: "1%", salapi: "1%", cause: "95.5%" });
+  assert.deepEqual(causeDonationShares(usd(1700n, 0n), "en"), { organizer: "0%", vault: "1%", salapi: "1%", cause: "98%" });
+  assert.deepEqual(causeDonationShares(usd(1700n, 500n), "en"), { organizer: "5%", vault: "1%", salapi: "1%", cause: "93%" });
+  // The decimal mark follows the app language.
+  assert.equal(causeDonationShares(usd(1700n, 250n), "id").cause, "95,5%");
+  assert.equal(causeDonationShares(usd(1700n, 250n), "vi").cause, "95,5%");
+  assert.equal(causeDonationShares(usd(1700n, 250n), "tl").cause, "95.5%");
+  // A gift whose parts are a stroop off a round share (the contract floors) still reads whole basis points, and the four
+  // always add up to 100%: the cause gets what the fees leave.
+  const odd = { gross: "123456789", organizer: String(123456789n * 250n / 10_000n), vault: "1234567", salapi: "1234567" };
+  assert.deepEqual(causeDonationShares(odd, "en"), { organizer: "2.5%", vault: "1%", salapi: "1%", cause: "95.5%" });
+  for (const bps of [0n, 1n, 125n, 250n, 333n, 500n, 1000n]) for (const cents of [1n, 17n, 333n, 1700n, 99_999n]) {
+    const shares = causeDonationShares(usd(cents, bps), "en");
+    const sum = Object.values(shares).reduce((total, label) => total + Math.round(Number(label.replace("%", "")) * 100), 0);
+    assert.equal(sum, 10_000, `${cents} cents at ${bps} bps: ${JSON.stringify(shares)}`);
+  }
 });
 
 test("the amount step validates on the client and never shows raw stroops", () => {

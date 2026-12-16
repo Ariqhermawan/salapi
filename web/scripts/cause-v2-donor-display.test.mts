@@ -194,7 +194,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
-      if (name === "@/lib/cause-v2-view") return { causeV2FundingOpen: () => true, causeDonationPart: () => "1%",
+      if (name === "@/lib/cause-v2-view") return { causeV2FundingOpen: () => true, causeDonationShares: () => ({ organizer: "5%", vault: "1%", salapi: "1%", cause: "93%" }),
         causeDonationCents: () => ({ youPay: 1000, organizerFee: 50, vault: 10, salapi: 10, campaignReceives: 930 }) };
       if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
