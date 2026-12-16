@@ -954,16 +954,32 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead { position: sticky; top: 0; z-index: 2; height: 44px; border-bottom: 1px solid var(--sl-line); background: var(--sl-surface-alt); color: var(--sl-sub); font-size: 13px; font-weight: 500; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead span { overflow: hidden; white-space: nowrap; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead span:last-child { text-align: right; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webTable { margin: 0; padding: 0; list-style: none; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay { position: sticky; top: 44px; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 6px; border-top: 1px solid var(--sl-line); background: color-mix(in srgb, var(--sl-surface) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay:first-child { border-top: 0; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay b { font-size: 15px; font-weight: 600; }
+  /* Rows with room between them (owner, 16 Dec 2026: the table read too stiff): each a soft rounded row, the phone card's
+     doodle or the cause's cover easing in from the right before the amount, a day row with that day's total, and a hover
+     and a pick you can feel. The head lines up with the rows inside the list's 8 px inset. */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead { padding: 0 24px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webTable { margin: 0; padding: 2px 8px 10px; list-style: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay { position: sticky; top: 44px; z-index: 1; display: flex; align-items: baseline; gap: 8px; margin: 0 -8px; padding: 16px 24px 8px; background: color-mix(in srgb, var(--sl-surface) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay:first-child { padding-top: 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay > b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay small { color: var(--sl-sub); font-size: 13px; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { width: 100%; min-height: 54px; border: 0; background: none; box-shadow: inset 0 1px 0 var(--sl-line); color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay + li > .webRow { box-shadow: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal { margin-left: auto; overflow: hidden; color: var(--sl-sub); font-size: 13px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b { color: var(--sl-ink); font-size: 14px; font-weight: 600; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b[data-in] { color: var(--sl-success-ink); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 132px; position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px; background: none; color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover { background: var(--sl-surface-alt); }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[aria-current="true"] { background: var(--sl-tint); box-shadow: inset 3px 0 0 var(--sl-primary); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:active { transform: scale(.995); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art="tip"] { background: color-mix(in srgb, #f6b51e 12%, transparent); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art="tip"]:hover { background: color-mix(in srgb, #f6b51e 20%, transparent); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[aria-current="true"] { background: var(--sl-tint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sl-primary) 40%, transparent); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webArt, .webArtPhoto) { position: absolute; z-index: -1; top: 0; right: var(--web-art-right); width: 112px; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 55%); mask-image: linear-gradient(90deg, transparent, #000 55%); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { top: 5px; height: calc(100% - 10px); background-repeat: no-repeat; background-position: right center; background-size: contain; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 124px; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover :is(.webArt, .webArtPhoto) { transform: translateX(-4px) scale(1.05); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 84px; }
+  /* A cause's title takes up to two lines beside its cover, as on the phone card. */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-cover] .webWho > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 19px; white-space: normal; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow time { color: var(--sl-sub); font-size: 15px; font-variant-numeric: tabular-nums; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 14px; font-weight: 500; white-space: nowrap; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { overflow: hidden; text-overflow: ellipsis; }
@@ -976,14 +992,39 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow strong { font-size: 16px; font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow strong[data-in] { color: var(--sl-success-ink); }
 }
+@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webRow, .webArt, .webArtPhoto) { transition: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is(:hover, :active) :is(.webArt, .webArtPhoto), :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:active { transform: none; }
+}
+/* The web rows' doodles, the phone cards' own files; only the one for the theme on screen is fetched. */
+.webRow[data-art="sent"] .webArt { background-image: url("/activity-art/sent-light.webp"); }
+.webRow[data-art="received"] .webArt { background-image: url("/activity-art/received-light.webp"); }
+.webRow[data-art="vault"] .webArt { background-image: url("/activity-art/vault-light.webp"); }
+.webRow[data-art="grant"] .webArt { background-image: url("/activity-art/grant-light.webp"); }
+.webRow[data-art="tip"] .webArt { background-image: url("/activity-art/tip-light.webp"); }
+:global([data-theme="dark"]) .webRow[data-art="sent"] .webArt { background-image: url("/activity-art/sent-dark.webp"); }
+:global([data-theme="dark"]) .webRow[data-art="received"] .webArt { background-image: url("/activity-art/received-dark.webp"); }
+:global([data-theme="dark"]) .webRow[data-art="vault"] .webArt { background-image: url("/activity-art/vault-dark.webp"); }
+:global([data-theme="dark"]) .webRow[data-art="grant"] .webArt { background-image: url("/activity-art/grant-dark.webp"); }
+:global([data-theme="dark"]) .webRow[data-art="tip"] .webArt { background-image: url("/activity-art/tip-dark.webp"); }
 @media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 360px; --act-gap: 16px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 124px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { width: 92px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 100px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 56px; }
 }
-/* Under 1200 px the table keeps the names: the kind shows as its icon only, and the rail and History narrow. */
+/* Under 1200 px the table keeps the names: the kind shows as its icon only, the rows drop their doodles, and the rail
+   and History narrow. */
 @media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 216px; --act-side: 300px; --act-gap: 14px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 28px minmax(0, 1fr) 88px; gap: 0 10px; padding: 0 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead { padding: 0 20px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay { padding-inline: 20px; }
+  /* The names need the room here, so the doodles and covers step aside. */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webArt, .webArtPhoto) { display: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { justify-self: center; justify-content: center; width: 28px; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { display: none; }
 }

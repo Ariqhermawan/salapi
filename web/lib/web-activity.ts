@@ -1,4 +1,5 @@
 import { receiptKind } from "./activity-receipt.ts";
+import { formatUsdcList } from "./usdc-money.ts";
 import type { WalletActivityItem } from "./wallet-activity";
 
 // Activity in the web version on a computer (owner pick, 16 Dec 2026: board "Activity web · Opsi 2 + History"): the
@@ -68,7 +69,12 @@ export function activityMonth(items: WalletActivityItem[], morePages: boolean): 
     partial: morePages && inMonth.length === items.length };
 }
 
-/** A History's USDC total, received minus sent (null when every movement is XLM). */
+/** A total as the History and a day row write it: "+$4.00", "−$12.50", or "$0.00" for none. */
+export function signedUsdcTotal(total: bigint): string {
+  return `${total < 0n ? "−" : total > 0n ? "+" : ""}${formatUsdcList(total < 0n ? -total : total)}`;
+}
+
+/** A History's (or a day's) USDC total, received minus sent (null when every movement is XLM). */
 export function partyTotal(items: WalletActivityItem[]): bigint | null {
   const usdc = items.filter(item => item.asset.code === "USDC");
   if (!usdc.length) return null;

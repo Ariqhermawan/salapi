@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 100,
+    id: 101,
     date: "2026-12-16",
     items: {
       en: ["On a computer, after you contribute to the Disaster Vault, Latest gifts and this month's total behind the popup now show your gift right away, with no reload."],
       tl: ["Sa computer, pagkatapos mong mag-ambag sa Disaster Vault, agad nang lumalabas ang regalo mo sa Pinakabagong regalo at sa kabuuan ngayong buwan sa likod ng popup, nang walang reload."],
       id: ["Di komputer, sesudah kamu berkontribusi ke Disaster Vault, Hadiah terbaru dan total bulan ini di belakang popup langsung menampilkan kontribusimu, tanpa memuat ulang."],
       vi: ["Trên máy tính, sau khi bạn đóng góp cho Disaster Vault, Quà mới nhất và tổng tháng này phía sau cửa sổ bật lên giờ hiện ngay khoản đóng góp của bạn, không cần tải lại."],
+    },
+  },
+  {
+    id: 100,
+    date: "2026-12-16",
+    items: {
+      en: ["On a computer, Activity's rows now carry the same doodles as the app on your phone, a gift shows its cause's photo, and each day shows its total."],
+      tl: ["Sa computer, may doodle na ang bawat hanay sa Activity gaya ng app sa telepono, may larawan ng cause ang bawat donasyon, at may kabuuan na ang bawat araw."],
+      id: ["Di komputer, baris di Aktivitas kini punya doodle seperti aplikasi di ponsel, donasi menampilkan foto galang dananya, dan tiap hari menampilkan totalnya."],
+      vi: ["Trên máy tính, các dòng trong Hoạt động giờ có hình vẽ như ứng dụng trên điện thoại, mỗi khoản quyên góp hiện ảnh của mục đích, và mỗi ngày hiện tổng của ngày đó."],
     },
   },
   {
