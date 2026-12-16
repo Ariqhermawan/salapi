@@ -524,7 +524,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   let owner: string | null = "owner-1";
   let pageCount = pages.length;
   const load = () => {
-    const exports = {} as { currentWalletActivityMonth(from: number, to: number): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number };
+    const exports = {} as { currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number };
     const code = ts.transpileModule(read("../lib/server/walletActivityMonth.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     runInNewContext(code, { exports, require(name: string) {
       if (name === "server-only") return {};
