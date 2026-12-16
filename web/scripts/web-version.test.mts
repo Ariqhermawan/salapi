@@ -73,7 +73,7 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 
 test("the web version's Causes lists every cause by chapter on a computer, and Saved and a category keep the phone screen", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
@@ -260,4 +260,21 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
   assert.match(kit, /\.webChoice \.options, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options \{ margin-top: 16px; \}/);
   assert.match(kit, /\.webChoice \.option, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options > \.option \{ min-height: 72px; padding: 12px 16px; \}/);
   assert.match(read("../app/globals.css"), /:has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
+});
+
+// Orchestrator's signed-in test of #465 (16 Dec 2026): For you (#427) sat only in the hidden phone screen, so a signed-in
+// donor lost it in the web version. It is now the first chapter and rail entry, each row with its reason line.
+test("web Causes: For you is the first chapter for a signed-in donor, with each row's reason", () => {
+  assert.match(read("../components/screens/CauseV1CausesScreen.tsx"),
+    /<WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} \/>/);
+  const web = read("../components/web/WebCauses.tsx");
+  assert.match(web, /const forYouRows = query\.trim\(\) \? \[\] : \(forYou \?\? \[\]\)\.flatMap\(pick => \{/);
+  assert.match(web, /const chapterIds = \[\.\.\.\(forYouRows\.length \? \["chapter-for-you"\] : \[\]\), \.\.\.rows\.map/);
+  assert.match(web, /<section id="chapter-for-you" className=\{styles\.chapter\} aria-labelledby="chapter-for-you-title" data-web-for-you>/);
+  assert.match(web, /<WebCauseRow cause=\{cause\} live reason=\{reason\} \/>/);
+  assert.match(web, /<ol>\{forYouRows\.length > 0 && <li>\s*<a href="#chapter-for-you" aria-current=\{current === "chapter-for-you" \? "true" : undefined\}>/);
+  // The For you section comes before the category chapters in the list.
+  assert.ok(web.indexOf("data-web-for-you") < web.indexOf("rows.map(({ category, causes: list }) => <section"));
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"),
+    /<strong>\{cause\.title\}<\/strong>\s*\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
 });

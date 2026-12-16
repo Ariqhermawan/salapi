@@ -258,7 +258,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
 
 /** A cause as one row of the web version's Causes (canvas board C-Causes): the photo with its status, the title,
  *  organizer and summary, then raised, the bar, donors and days, and Donate (a link Quick donate opens on a computer). */
-export function WebCauseRow({ cause, live }: { cause: PrototypeCause; live: boolean }) {
+export function WebCauseRow({ cause, live, reason }: { cause: PrototypeCause; live: boolean; reason?: ForYouReason }) {
   const { locale } = useT();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
@@ -267,6 +267,7 @@ export function WebCauseRow({ cause, live }: { cause: PrototypeCause; live: bool
       <span className={styles.smallBottom}><Status cause={cause} /></span></span>
     <span className={styles.webRowCopy}>
       <strong>{cause.title}</strong>
+      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : null}
       <span className={styles.webRowBy}><OrganizerPic cause={cause} /><span className={styles.organizer}>{cause.organizer}</span>
         {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}</span>
       {cause.summary ? <span className={styles.webRowSummary}>{cause.summary}</span> : null}
