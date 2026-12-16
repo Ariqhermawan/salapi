@@ -560,7 +560,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         {note ? <p className={donate.escrowNote}>{note}</p> : null}
         {err ? <p className={donate.error} role="alert">{err}</p> : null}
         <PinnedBar>
-          <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} aria-busy={pending || undefined} onClick={contribute}>
+          <button type="button" className={`${parts.button} ${parts.primary}`} data-testid="vault-contribute-confirm" disabled={!canContribute} aria-busy={pending || undefined} onClick={contribute}>
             {pending ? copy("Contributing…") : copy("Confirm contribution")}{pending && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}
           </button>
         </PinnedBar>
