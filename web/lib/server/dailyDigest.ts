@@ -11,7 +11,7 @@ import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/l
 import { formatDigest, type DigestStats } from "@/lib/ops-messages";
 
 // The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
-// once by .github/workflows/daily-digest.yml through /api/cron/daily-digest. Each part is read on its own; a part that
+// once by Vercel Cron (web/vercel.json) through /api/cron/daily-digest. Each part is read on its own; a part that
 // fails is "belum tersedia" in the message, never 0, and never fails the rest. The figures are stored with the message.
 
 const WINDOW_HOURS = 24;
