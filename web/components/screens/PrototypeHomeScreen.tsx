@@ -26,8 +26,6 @@ import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local
 import { useT } from "@/components/I18nProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
-import { arisanClosed } from "@/lib/arisan-availability";
-import { showToast } from "@/lib/entry-toast";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -299,10 +297,6 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
     catch { /* The visibility control still works for this visit. */ }
     return next;
   });
-  // A plain toast, as the source's (`state/toast.tsx`): nothing succeeded, so no success check.
-  const showComingSoon = () => showToast(copy("Social feed is coming soon"));
-  // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile reads Coming soon, like Social feed.
-  const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
   // A guest's way in is always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
@@ -445,22 +439,12 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       </div>}
     </section>}
 
+    {/* Only the Disaster Vault, across the row (owner, 17 Dec 2026: the two Coming soon tiles beside it are gone). */}
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
-        <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
-      </button> : <Link prefetch={false} href="/vaults" className={styles.tile}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
-        <strong>{copy("Arisan")}</strong>
-      </Link>}
-      <Link prefetch={false} href="/vault" className={styles.tile}>
+      <Link prefetch={false} href="/vault" className={`${styles.tile} ${styles.vaultTile}`}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
-      <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
-        <Image src="/illustrations/tile-feed.png" alt="" width={20} height={37} />
-        <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
-      </button>
     </section>
 
     {updateReady ? <div className={styles.update} role="status">

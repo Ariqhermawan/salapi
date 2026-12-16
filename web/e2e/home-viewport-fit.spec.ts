@@ -352,7 +352,8 @@ test.describe("the drawn phone on a computer", () => {
     await expect(guestTitle).toHaveCSS("line-height", "44px");
     await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
     await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
-    await expect(home.getByTestId("social-feed-coming-soon")).toHaveCSS("opacity", "0.5");
+    // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width.
+    await expect(home.getByTestId("home-shortcuts").locator("a, button")).toHaveCount(1);
   });
 });
 
@@ -398,14 +399,18 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
   await expect(menu).toBeFocused();
 });
 
-test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
+// Owner, 17 Dec 2026: Arisan and Social feed (both Coming soon) are gone; the Disaster Vault fills the row and opens /vault.
+test("Home's only tile is the Disaster Vault, across the row", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
-  const feed = page.getByTestId("social-feed-coming-soon");
-  await expect(feed).toHaveAttribute("aria-disabled", "true");
-  expect(await feed.evaluate(element => !element.hasAttribute("disabled"))).toBe(true);
-  await feed.click({ force: true });
-  await expect(page.getByRole("status").filter({ hasText: "Social feed is coming soon" })).toBeVisible();
+  const row = page.getByTestId("home-shortcuts");
+  const vault = row.getByRole("link", { name: /Disaster Vault/ });
+  await expect(row.locator("a, button")).toHaveCount(1);
+  await expect(vault).toHaveAttribute("href", "/vault");
+  await expect(page.getByTestId("social-feed-coming-soon")).toHaveCount(0);
+  await expect(page.getByTestId("arisan-coming-soon")).toHaveCount(0);
+  const [rowBox, vaultBox] = await Promise.all([row.boundingBox(), vault.boundingBox()]);
+  expect(Math.abs((vaultBox?.width ?? 0) - (rowBox?.width ?? 0))).toBeLessThanOrEqual(1);
 });
 
 test.describe("the landing's phone page on a computer", () => {
@@ -609,7 +614,6 @@ test("Home's light theme gives normal secondary copy 4.5:1 contrast", async ({ p
     const elements = [
       document.querySelector('section[aria-labelledby="prototype-home-causes"] a[href="/causes"]'),
       document.querySelector('section[aria-label="Recent confirmed donors"] > span:first-child'),
-      document.querySelector('section[aria-label="More from Salapi"] button[data-coming-soon] > span:last-child'),
     ].filter((element): element is Element => Boolean(element));
     return elements.filter(element => element.getClientRects().length).map(element => {
       const style = getComputedStyle(element);
@@ -618,6 +622,5 @@ test("Home's light theme gives normal secondary copy 4.5:1 contrast", async ({ p
     });
   });
   expect(contrast.some(item => item.text === "See all")).toBe(true);
-  expect(contrast.some(item => item.text === "Coming soon")).toBe(true);
   for (const item of contrast) expect(item.contrast, `${item.text}: ${item.color} on ${item.background}`).toBeGreaterThanOrEqual(4.5);
 });

@@ -89,16 +89,16 @@
 .progress i { display:block; height:100%; border-radius:inherit; background:#335cff; }
 .raised { margin-top:4px; overflow:hidden; color:var(--sl-ink); font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .goal { color:var(--sl-sub); font-size:14px; line-height:20px; }
-.tiles { flex:none; display:grid; height:92px; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:6px; padding-bottom:2px; }
+.tiles { flex:none; display:grid; height:92px; grid-template-columns:minmax(0,1fr); margin-top:6px; padding-bottom:2px; }
 .tile { display:flex; min-width:0; min-height:44px; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px; padding:8px 4px; border:0; border-radius:16px; background:var(--sl-tint); color:var(--sl-ink); font:inherit; text-align:center; text-decoration:none; }
-.tile > img { width:44px; height:32px; object-fit:contain; }
 .tile > strong { max-width:100%; overflow:hidden; font-size:16px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .tile > span { color:var(--sl-sub); font-size:13px; line-height:16px; }
-.tile[data-coming-soon] { opacity:.5; cursor:pointer; }
-/* Source .hc-soon (ariq-review.css): the label sits on its own pill. */
-.tile[data-coming-soon] > span { padding:0 6px; border-radius:6px; background:var(--sl-surface-alt); font-size:11px; font-weight:500; white-space:nowrap; }
-.tile:nth-child(2) { position:relative; overflow:visible; color:#fff; background:radial-gradient(70% 62% at 50% 22%,#ffc24d55,transparent 70%),linear-gradient(180deg,#16224a,#0b1230); box-shadow:inset 0 0 0 1px #ffd27a66,0 6px 16px -6px #0b123099; }
-.tile:nth-child(2) > span:last-child { color:#ffd98a; font-weight:500; }
+/* The Disaster Vault, alone across the row (owner, 17 Dec 2026): the piggy beside its name and figure, one group in the
+   middle, the tile as tall as before. */
+.vaultTile { position:relative; display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; align-content:center; align-items:center; justify-content:center; column-gap:12px; overflow:visible; color:#fff; background:radial-gradient(70% 62% at 50% 22%,#ffc24d55,transparent 70%),linear-gradient(180deg,#16224a,#0b1230); box-shadow:inset 0 0 0 1px #ffd27a66,0 6px 16px -6px #0b123099; }
+.vaultTile > strong, .vaultTile > span:last-child { grid-column:2; justify-self:start; text-align:left; }
+.vaultTile > .vaultPig { grid-column:1; grid-row:1 / 3; }
+.vaultTile > span:last-child { color:#ffd98a; font-weight:500; }
 .vaultPig { position:relative; display:block; width:44px; height:32px; }
 .vaultPig img { position:absolute; left:50%; bottom:-3px; width:auto; height:56px; max-width:none; translate:-50% 0; filter:drop-shadow(0 4px 6px #00000066); }
 .causeLayoutB,.causeLayoutC { display:flex; flex:1 1 0; min-width:0; min-height:132px; flex-direction:column; gap:8px; margin:-2px 0 -8px; padding:2px 0 12px; }
@@ -207,11 +207,8 @@
 .home[data-fit="short"] .causeTileCopy > span { margin-top:2px; }
 .home[data-fit="short"] .tiles { height:80px; min-height:80px; margin-top:8px; }
 .home[data-fit="short"] .tile { min-height:44px; gap:2px; padding:6px 4px; }
-.home[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
-.home[data-fit="short"] .tile > img { width:40px; height:28px; }
 .home[data-fit="short"] .tile > strong { font-size:14px; line-height:18px; white-space:nowrap; }
 .home[data-fit="short"] .tile > span { font-size:12px; line-height:16px; }
-.home[data-fit="short"] .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
 .home[data-fit="short"] .vaultPig { width:30px; height:18px; }
 .home[data-fit="short"] .vaultPig img { height:38px; }
 
@@ -221,24 +218,19 @@
 .liveHome .action { min-height:60px; font-size:12px; line-height:16px; }
 .liveHome .action + .action::before { top:6px; bottom:auto; height:32px; }
 .liveHome .action > span { width:40px; height:40px; }
-.liveHome .tiles { height:auto; min-height:68px; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); margin-top:10px; }
+.liveHome .tiles { height:auto; min-height:68px; margin-top:10px; }
 .liveHome .tile { min-height:0; gap:1px; padding:3px 4px 4px; }
-.liveHome .tile:nth-child(2) { padding:4px 4px 5px; }
-.liveHome .tile:not(:nth-child(2)) { margin-top:8px; }
+.liveHome .vaultTile { gap:0 12px; padding:4px 16px 5px; }
 
-/* The drawings on Arisan and Social feed are 30 px tall and rise 14 px over the tile's top edge (source `.hc-sm img.hc-tile-art`). */
-.liveHome .tile > img { width:auto; height:30px; margin-top:-14px; }
 .liveHome .tile > strong { font-size:13px; line-height:16px; letter-spacing:-.015em; }
-.liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
-.liveHome .tile:not(:nth-child(2)) { background:#476cff1a; }
+.liveHome .vaultTile > strong { font-size:15px; line-height:20px; }
 .liveHome .tile > span { font-size:12px; line-height:16px; }
-/* The Vault figure's line is the tile's width, so the shimmer, a kept figure and a new one sit in one place. Only that
-   figure: the Coming soon pills keep the width of their words (source `.hc-soon`). */
-.liveHome .tile:nth-child(2) > span:last-child { align-self:stretch; }
-.liveHome .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
-.liveHome .vaultPig { width:36px; height:16px; }
-.liveHome .vaultPig img { height:38px; }
-.home[data-fit="short"] .tile:nth-child(2) > strong { font-size:13px; line-height:16px; }
+/* The Vault figure is the tile's main number; the shimmer, a kept figure and a new one sit in one place. The piggy sits
+   whole beside the words instead of rising over the tile's top edge. */
+.liveHome .vaultTile > span:last-child { min-width:72px; font-size:16px; font-weight:600; line-height:20px; }
+.liveHome .vaultPig { width:56px; height:44px; }
+.liveHome .vaultPig img { height:46px; bottom:-1px; }
+.home[data-fit="short"] .vaultTile > strong { font-size:13px; line-height:16px; }
 
 /* In the 390 x 844 handset the tiles end at 742 and the tab bar starts at 758 (source DESIGN.md: "the tiles from 650 to
    742 and the tab bar from 758"), so Home keeps 12 px under its last row. */
@@ -255,16 +247,15 @@
 :global(html[data-landing-embed="framed"]) .liveHome { padding-top:0; padding-bottom:12px; }
 /* The short layout's tiles (source `[data-fit='short'] > .home-shortcuts.hc-sm`). */
 .liveHome[data-fit="short"] .tile { gap:0; padding:2px 4px 3px; }
-.liveHome[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
-.liveHome[data-fit="short"] .tile:nth-child(2) { padding:4px; }
-.liveHome[data-fit="short"] .tile > img { width:auto; height:26px; margin-top:-12px; }
-.liveHome[data-fit="short"] .vaultPig { width:30px; height:14px; }
-.liveHome[data-fit="short"] .vaultPig img { height:34px; }
+.liveHome[data-fit="short"] .vaultTile { gap:0 10px; padding:4px 12px; }
+.liveHome[data-fit="short"] .vaultPig { width:44px; height:34px; }
+.liveHome[data-fit="short"] .vaultPig img { height:36px; }
 /* The short layout's tile row takes the height of its tiles, not a fixed 80 px, and the labels are a step smaller
    (source `[data-fit='short'] > .home-shortcuts.hc-sm`: 12/16, the vault's figure 11/14); the room goes to the picks. */
 .liveHome[data-fit="short"] .tiles { height:auto; min-height:0; }
 .liveHome[data-fit="short"] .tile > strong { font-size:12px; line-height:16px; }
 .liveHome[data-fit="short"] .tile > span { font-size:11px; line-height:14px; }
+.liveHome[data-fit="short"] .vaultTile > span:last-child { font-size:13px; line-height:16px; }
 /* Home's Vault tile while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
 .tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; vertical-align: top; }
 .tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }

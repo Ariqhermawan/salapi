@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 119,
+    date: "2026-12-17",
+    items: {
+      en: ["On your phone, Home now shows only the Disaster Vault under Causes, across the whole row, with the pool's total beside the piggy bank. Arisan and Social feed, which only said Coming soon, are gone."],
+      tl: ["Sa phone, ang Disaster Vault na lang ang nasa ilalim ng Mga fundraiser sa Home, sakop ang buong hanay, kasama ang kabuuan ng pool sa tabi ng alkansya. Wala na ang Arisan at Social feed, na Malapit na lang ang nakasulat."],
+      id: ["Di ponsel, Beranda kini hanya menampilkan Disaster Vault di bawah Galang dana, selebar baris, dengan total pool di samping celengan. Arisan dan Social feed, yang hanya bertuliskan Segera hadir, sudah dihapus."],
+      vi: ["Trên điện thoại, Trang chủ giờ chỉ hiển thị Disaster Vault bên dưới Các mục đích, trải hết hàng, với tổng quỹ cạnh con heo đất. Arisan và Social feed, vốn chỉ ghi Sắp ra mắt, đã được bỏ."],
+    },
+  },
+  {
     id: 118,
     date: "2026-12-17",
     items: {
