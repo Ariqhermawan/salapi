@@ -666,7 +666,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
 
-      {tab === "Comments" && <CauseDonorComments routeId={routeId} donateHref={donationOpen && !paused ? `/donate/${savedId}` : null} className={styles.card} />}
+      {tab === "Comments" && <CauseDonorComments routeId={routeId} className={styles.card} />}
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>

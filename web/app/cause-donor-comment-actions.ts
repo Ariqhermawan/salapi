@@ -7,14 +7,15 @@ export async function causeDonorComments(routeId: unknown, before: unknown = nul
   return readCauseDonorComments(routeId, before);
 }
 
-/** Whether the signed-in viewer may comment on this cause, and which shown comments are theirs. */
-export async function causeDonorCommentState(routeId: unknown) {
-  return readCauseDonorCommentState(routeId);
+/** Whether the signed-in viewer may comment on this cause (on `transactionHash`, from Done), and which shown comments are theirs. */
+export async function causeDonorCommentState(routeId: unknown, transactionHash: unknown = null) {
+  return readCauseDonorCommentState(routeId, transactionHash);
 }
 
-/** Post the signed-in donor's comment on a cause they gave to (one per confirmed donation, never edited). */
-export async function causeDonorCommentSave(routeId: unknown, text: unknown) {
-  return saveCauseDonorComment(routeId, text);
+/** Post the signed-in donor's comment on a cause they gave to (one per confirmed donation, never edited): on the donation
+ * Done just confirmed (`transactionHash`), or from the cause page on their newest donation without one. */
+export async function causeDonorCommentSave(routeId: unknown, text: unknown, transactionHash: unknown = null) {
+  return saveCauseDonorComment(routeId, text, transactionHash);
 }
 
 /** Remove the signed-in author's own comment. */

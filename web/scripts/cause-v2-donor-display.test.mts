@@ -206,6 +206,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
       // Thank you's badge, shared with the tip's Thank you (components/cause/ThanksBadge.tsx).
       if (name === "@/components/cause/ThanksBadge") return { __esModule: true, default: named("ThanksBadge") };
+      if (name === "@/components/cause/CauseDonorComments") return { CauseDonorCommentForm: named("CauseDonorCommentForm") };
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
       if (name === "@/components/ui/MediaImg") return { __esModule: true, default: named("MediaImg") };

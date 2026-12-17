@@ -352,7 +352,6 @@ export const CAUSE_V42_COPY = {
     "Public ang komento mo kasama ang @username at photo mo, maliban kung anonymous kang nag-donate sa fundraiser na ito. Hindi na mae-edit ang komento.",
     "Komentarmu tampil publik dengan @username dan fotomu, kecuali kamu berdonasi anonim ke galang dana ini. Komentar tidak bisa diubah.",
     "Bình luận của bạn hiển thị công khai kèm @username và ảnh, trừ khi bạn quyên góp ẩn danh cho mục đích này. Không thể sửa bình luận."],
-  "Donors to your cause can comment here.": ["Puwedeng mag-komento rito ang mga donor ng fundraiser mo.", "Donatur galang danamu bisa berkomentar di sini.", "Người quyên góp cho mục đích của bạn có thể bình luận tại đây."],
   "You've commented on each of your donations to this cause.": ["Nakapag-komento ka na sa bawat donasyon mo sa fundraiser na ito.", "Kamu sudah berkomentar untuk setiap donasimu ke galang dana ini.", "Bạn đã bình luận cho mỗi lần quyên góp vào mục đích này."],
   "Only donors to this cause can comment.": ["Ang mga donor lang ng fundraiser na ito ang puwedeng mag-komento.", "Hanya donatur galang dana ini yang bisa berkomentar.", "Chỉ người đã quyên góp cho mục đích này mới bình luận được."],
   "Loading comments…": ["Nilo-load ang mga komento…", "Memuat komentar…", "Đang tải bình luận…"],
@@ -369,6 +368,7 @@ export const CAUSE_V42_COPY = {
   "You're commenting too fast. Try again in a few minutes.": ["Masyadong mabilis ang pag-komento mo. Subukan ulit pagkalipas ng ilang minuto.", "Kamu berkomentar terlalu cepat. Coba lagi beberapa menit lagi.", "Bạn bình luận quá nhanh. Hãy thử lại sau vài phút."],
   "Add a comment": ["Magdagdag ng komento", "Tambah komentar", "Thêm bình luận"],
   "Comment posted.": ["Na-post ang komento.", "Komentar terkirim.", "Đã đăng bình luận."],
+  "Add a comment (optional)": ["Magdagdag ng komento (opsyonal)", "Tambah komentar (opsional)", "Thêm bình luận (không bắt buộc)"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseCopyKey = keyof typeof CAUSE_V42_COPY;

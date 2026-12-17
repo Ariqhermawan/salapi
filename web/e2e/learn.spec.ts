@@ -75,7 +75,9 @@ test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rule
   await expect(main.getByText(/Salapi runs on the Stellar Testnet\. This policy describes the current Testnet app/)).toBeVisible();
   await expect(main.getByText(/You can delete your account at any time in You, under Delete account, or at salapi\.app\/delete-account/)).toBeVisible();
   await expect(main.getByText(/email hallo@salapi\.app from the address you sign in with/)).toBeVisible();
-  await expect(main.getByText(/^Last updated 14 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 17 December 2026$/)).toBeVisible();
+  // Donor comments (17 Dec 2026): public with how the donor gave, never edited, kept after removal until the account goes.
+  await expect(main.getByText(/you can post one comment for each confirmed donation, right after giving or later on that cause's page/)).toBeVisible();
   // For you on Causes (14 Dec 2026): worked out on the server from the account's own gifts and follows, nothing kept.
   await expect(main.getByText(/from your own confirmed donations and the organizers you follow, and is not stored or shown to anyone else/)).toBeVisible();
   await expect(main.getByText(/a server-only record links your user ID and wallet address to that transaction, so it is sent only once/)).toBeVisible();

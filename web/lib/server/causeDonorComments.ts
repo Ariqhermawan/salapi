@@ -108,7 +108,7 @@ export async function readCauseDonorComments(routeIdValue: unknown, beforeValue:
  * The viewer's standing on one cause: their confirmed donations from their current wallet, the ones still without a
  * comment (newest first), their own shown comments, and whether they run the cause. Null when it could not be read.
  */
-async function standing(admin: Admin, cause: Cause, account: Account): Promise<{ status: CauseDonorCommentStatus; free: string[]; own: string[] } | null> {
+async function standing(admin: Admin, cause: Cause, account: Account): Promise<{ status: CauseDonorCommentStatus; given: string[]; free: string[]; own: string[] } | null> {
   const [donations, comments] = await Promise.all([
     admin.from(OPERATIONS).select("transaction_hash,wallet_address,campaign_id,action,status,payload,confirmed_at")
       .eq("contract_id", cause.contractId).eq("campaign_id", cause.campaignId).eq("owner_id", account.ownerId)
@@ -123,40 +123,50 @@ async function standing(admin: Admin, cause: Cause, account: Account): Promise<{
   const mine = strings((donations.data as unknown[]).map(row => record(row) && row.action === "donate" && row.status === "confirmed"
     && row.wallet_address === account.address && row.campaign_id === cause.campaignId && typeof row.transaction_hash === "string"
     && HASH.test(row.transaction_hash) && record(row.payload) && row.payload.donor === account.address ? row.transaction_hash : null));
-  if (!mine.length) return { status: "not_donor", free: [], own };
+  if (!mine.length) return { status: "not_donor", given: [], free: [], own };
   // The cause's organizer never comments as a donor on it (read on Stellar only for someone who gave).
   const detail = await publicCauseV2Detail(cause.campaignId, { allowUnlisted: true, deployment: cause.deployment });
   if (!detail.ok || detail.contractId !== cause.contractId) return null;
-  if (detail.campaign.config.creator === account.address) return { status: "organizer", free: [], own };
+  if (detail.campaign.config.creator === account.address) return { status: "organizer", given: mine, free: [], own };
   const free = mine.filter(hash => !used.has(hash));
-  return { status: free.length ? "open" : "used", free, own };
+  return { status: free.length ? "open" : "used", given: mine, free, own };
 }
 
 /** Whether the signed-in viewer may comment on this cause, and which shown comments are theirs (to remove). */
-export async function readCauseDonorCommentState(routeIdValue: unknown): Promise<CauseDonorCommentState> {
+export async function readCauseDonorCommentState(routeIdValue: unknown, transactionHashValue: unknown = null): Promise<CauseDonorCommentState> {
   const cause = causeOf(routeIdValue);
-  if (!cause) return { ok: true, status: "not_donor", own: [] };
+  const wanted = typeof transactionHashValue === "string" && HASH.test(transactionHashValue) ? transactionHashValue : null;
+  if (!cause || transactionHashValue !== null && transactionHashValue !== undefined && !wanted) return { ok: true, status: "not_donor", own: [] };
   if (isLocalPreview || !supabaseAdminConfigured()) return { ok: false };
   try {
     const account = await readAccountWallet();
     if (!account.ok) return account.code === "guest" ? { ok: true, status: "guest", own: [] }
       : account.code === "no_wallet" ? { ok: true, status: "not_donor", own: [] } : { ok: false };
     const found = await standing(createSupabaseAdmin(), cause, account);
-    return found ? { ok: true, status: found.status, own: found.own } : { ok: false };
+    if (!found) return { ok: false };
+    // Done names the donation it just confirmed: open unless it already has a comment (or this is the organizer). One
+    // not in the app's records yet stays open, and saving it answers "try again" until it is.
+    if (wanted && found.status !== "organizer") return { ok: true, status: found.given.includes(wanted) && !found.free.includes(wanted) ? "used" : "open", own: found.own };
+    return { ok: true, status: found.status, own: found.own };
   } catch { return { ok: false }; }
 }
 
 const failure = (code: Exclude<CauseDonorCommentSaveCode, "invalid">): CauseDonorCommentSave => ({ ok: false, code, error: CAUSE_DONOR_COMMENT_ERRORS[code] });
 
 /**
- * Store the signed-in donor's comment on this cause, on their newest confirmed donation that has none yet. Refused for
- * a guest, a non-donor, the organizer, a donor whose donations all have a comment, and past the rate limit.
+ * Store the signed-in donor's comment on this cause. From the donation's Done step it names that donation
+ * (`transactionHashValue`), which must be the donor's own confirmed donation to this cause without a comment; one not
+ * confirmed in the app's records yet answers "try again", so the donor retries from Done and the donation itself is
+ * never touched. From the cause page it names none and takes the newest confirmed donation without a comment. Refused
+ * for a guest, a non-donor, the organizer, a donation that already has a comment, and past the rate limit.
  */
-export async function saveCauseDonorComment(routeIdValue: unknown, textValue: unknown, now = Date.now()): Promise<CauseDonorCommentSave> {
+export async function saveCauseDonorComment(routeIdValue: unknown, textValue: unknown, transactionHashValue: unknown = null,
+  now = Date.now()): Promise<CauseDonorCommentSave> {
   const checked = causeDonorCommentCheck(textValue);
   if ("problem" in checked) return { ok: false, code: "invalid", error: CAUSE_DONOR_COMMENT_ERRORS[checked.problem] };
   const cause = causeOf(routeIdValue);
-  if (!cause) return failure("not_donor");
+  const wanted = transactionHashValue === null || transactionHashValue === undefined ? null : transactionHashValue;
+  if (!cause || wanted !== null && (typeof wanted !== "string" || !HASH.test(wanted))) return failure("not_donor");
   if (isLocalPreview || !supabaseAdminConfigured()) return failure("unavailable");
   try {
     const account = await readAccountWallet();
@@ -164,7 +174,10 @@ export async function saveCauseDonorComment(routeIdValue: unknown, textValue: un
     const admin = createSupabaseAdmin();
     const found = await standing(admin, cause, account);
     if (!found) return failure("unavailable");
-    if (found.status !== "open") return failure(found.status === "organizer" || found.status === "used" ? found.status : "not_donor");
+    if (found.status === "organizer") return failure("organizer");
+    const donation = wanted === null ? found.free[0] : found.free.find(hash => hash === wanted);
+    if (!donation) return failure(wanted === null ? found.status === "used" ? "used" : "not_donor"
+      : found.given.includes(wanted) ? "used" : "unavailable");
     const recent = await admin.from(COMMENTS).select("created_at").eq("owner_id", account.ownerId)
       .gte("created_at", new Date(now - CAUSE_DONOR_COMMENT_DAILY.ms).toISOString())
       .order("created_at", { ascending: false }).limit(CAUSE_DONOR_COMMENT_DAILY.count).abortSignal(timeout());
@@ -175,7 +188,7 @@ export async function saveCauseDonorComment(routeIdValue: unknown, textValue: un
       || times.filter(at => now - at < CAUSE_DONOR_COMMENT_BURST.ms).length >= CAUSE_DONOR_COMMENT_BURST.count) return failure("limited");
     const saved = await admin.from(COMMENTS).insert({
       contract_id: cause.contractId, campaign_id: cause.campaignId, donor_wallet: account.address, owner_id: account.ownerId,
-      transaction_hash: found.free[0], body: checked.text,
+      transaction_hash: donation, body: checked.text,
     }).select("comment_id").abortSignal(timeout()).maybeSingle();
     // 23505: that donation took a comment a moment ago (another tab); it never takes a second one.
     if (saved.error) return failure(saved.error.code === "23505" ? "used" : "unavailable");

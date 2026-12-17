@@ -199,7 +199,10 @@
 .success > :not(.checkCircle, .badge) { animation: success-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
 .success > .gift { --n: 1; }
 .success > .txLink { --n: 2; }
-.success > .successDoodle { --n: 3; }
+.success > .successDoodle { --n: 4; }
+/* Done's optional donor comment (17 Dec 2026), the width of the gift card, under the transaction link. */
+.successComment { display: grid; gap: 4px; width: 100%; margin-top: 8px; text-align: left; --n: 3; }
+.success > p.successComment { width: auto; max-width: none; justify-content: center; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
 @media (prefers-reduced-motion: reduce) {
   .badgeCore path { stroke-dashoffset: 0; }
@@ -278,7 +281,9 @@
   .review .showName { padding: 5px 12px; }
   .review .escrowNote { margin-top: 4px; font-size: 13px; line-height: 16px; }
 }
-@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
+/* Thank you's own tiers. Since Done carries the optional donor comment (17 Dec 2026), a phone narrower than the source's
+   390 px (Tagalog wraps every line once more there) takes the first up to 820 px, and a 660 px phone the photo's last 24 px. */
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse), (max-height: 820px) and (max-width: 389px) {
   .successScreen { padding-top: 4px; }
   .successScreen > .success { padding-top: 8px; }
   .badge { width: 56px; height: 56px; margin-bottom: 8px; }
@@ -289,4 +294,7 @@
   .giftBody > .giftAmount { font-size: 28px; line-height: 36px; }
   .giftBody > .giftTitle { font-size: 18px; line-height: 22px; }
   .giftFoot { margin-top: 8px; padding-top: 8px; }
+}
+@media (max-height: 660px) and (max-width: 639px), (max-height: 660px) and (pointer: coarse) {
+  .giftPhoto { height: 88px; }
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { RiHeart3Fill, RiSendPlane2Fill } from "@remixicon/react";
+import { RiCheckLine, RiHeart3Fill, RiSendPlane2Fill } from "@remixicon/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import AccountAvatar from "@/components/AccountAvatar";
 import { causeDonorCommentRemove, causeDonorCommentSave, causeDonorCommentState, causeDonorComments } from "@/app/cause-donor-comment-actions";
 import {
@@ -14,23 +14,87 @@ import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseDonorComments.module.css";
 
 type List = { comments: CauseDonorComment[]; more: boolean };
-/** Save outcomes after which the composer's standing has changed: it is read again, so the right line shows. */
+/** Save outcomes after which this donor's standing has changed: the cause page reads it again (Add a comment may go). */
 const RESTATE = new Set(["guest", "not_donor", "organizer", "used"]);
 
 /**
- * Donor comments on a cause (owner request, 17 Dec 2026), the prototype's Comments tab: the composer, then each comment
- * with its donor (@username and photo, or Anonymous) and when. Everyone reads; only a donor to this cause sees the
- * composer (the server decides, lib/server/causeDonorComments.ts), and the others see who can comment, with Donate.
- * `preview` (the web story popup) shows the newest few, read only, and nothing at all while there are none.
+ * The one comment composer (owner, 17 Dec 2026): on a donation's Done step, optional, for the donation just confirmed
+ * (`transactionHash`); on the cause page behind Add a comment, for the donor's newest donation without one. One plain
+ * line of text and send. Done shows it only while that donation can take a comment; a save that fails says so and the
+ * donor tries again from here; the donation itself is never touched. Posted, Done's composer turns into its own line.
  */
-export default function CauseDonorComments({ routeId, donateHref = null, preview = 0, className }: {
-  routeId: string; donateHref?: string | null; preview?: number; className?: string;
+export function CauseDonorCommentForm({ routeId, transactionHash = null, autoFocus = false, onPosted, onRefused, className }: {
+  routeId: string; transactionHash?: string | null; autoFocus?: boolean; onPosted?: () => void; onRefused?: () => void; className?: string;
+}) {
+  const t = useCauseCopy();
+  const hint = useId();
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const [shown, setShown] = useState(!transactionHash);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [posted, setPosted] = useState(false);
+  // Done asks first whether this donation can still take a comment (not the organizer's own gift, not one already
+  // commented on, from a reload). A read that fails shows the composer anyway: saving decides.
+  useEffect(() => {
+    if (!transactionHash) return;
+    void causeDonorCommentState(routeId, transactionHash).catch(() => null).then(read => {
+      if (live.current) setShown(!read?.ok || read.status === "open");
+    });
+  }, [routeId, transactionHash]);
+
+  async function post(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const checked = causeDonorCommentCheck(text);
+    if ("problem" in checked) { setError(t.text(CAUSE_DONOR_COMMENT_ERRORS[checked.problem])); return; }
+    setBusy(true); setError("");
+    try {
+      const saved = await causeDonorCommentSave(routeId, checked.text, transactionHash).catch(() => null);
+      if (!live.current) return;
+      if (!saved?.ok) {
+        setError(t.text(saved?.error ?? CAUSE_DONOR_COMMENT_ERRORS.unavailable));
+        if (saved && RESTATE.has(saved.code)) onRefused?.();
+        return;
+      }
+      setText(""); setPosted(true);
+      onPosted?.();
+    } finally { if (live.current) setBusy(false); }
+  }
+
+  if (posted && transactionHash) return <p className={`${styles.posted} ${className ?? ""}`} role="status" data-testid="cause-donor-comment-posted">
+    <RiCheckLine size={16} aria-hidden="true" />{t("Comment posted.")}</p>;
+  if (!shown) return null;
+  return <form className={className} onSubmit={event => void post(event)} data-testid="cause-donor-comment-form">
+    <div className={styles.write}>
+      <input className={styles.input} aria-label={t("Write a comment")} aria-describedby={hint}
+        placeholder={transactionHash ? t("Add a comment (optional)") : t("Write a comment")}
+        value={text} maxLength={CAUSE_DONOR_COMMENT_MAX} readOnly={busy} aria-busy={busy || undefined} autoFocus={autoFocus}
+        onChange={event => { setText(event.target.value); setError(""); }} data-testid="cause-donor-comment-input" />
+      <button type="submit" className={styles.send} aria-label={t("Post comment")} disabled={busy || !text.trim()} aria-busy={busy || undefined}
+        data-testid="cause-donor-comment-post"><RiSendPlane2Fill size={18} aria-hidden="true" /></button>
+    </div>
+    {error ? <p className={styles.error} role="alert">{error}</p>
+      // Done keeps to one screen: its hint shows once the donor starts writing (screen readers always have it).
+      : <p id={hint} className={transactionHash && !text ? styles.srOnly : styles.hint}>{t("Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")}</p>}
+  </form>;
+}
+
+/**
+ * Donor comments on a cause (owner request, 17 Dec 2026), the prototype's Comments tab: each comment with its donor
+ * (@username and photo, or Anonymous) and when. Everyone reads. A donor with a donation still without a comment sees
+ * Add a comment, which opens the composer (the server decides, lib/server/causeDonorComments.ts); nobody else sees a
+ * line about who can comment. `preview` (the web story popup) shows the newest few, read only, and nothing while there are none.
+ */
+export default function CauseDonorComments({ routeId, preview = 0, className }: {
+  routeId: string; preview?: number; className?: string;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const [list, setList] = useState<List | "failed" | null>(null);
   const [standing, setStanding] = useState<{ status: CauseDonorCommentStatus; own: string[] } | null>(null);
-  const [text, setText] = useState("");
+  const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -60,24 +124,8 @@ export default function CauseDonorComments({ routeId, donateHref = null, preview
     } finally { if (live.current) setBusy(false); }
   }
 
-  async function post(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    const checked = causeDonorCommentCheck(text);
-    if ("problem" in checked) { setError(t.text(CAUSE_DONOR_COMMENT_ERRORS[checked.problem])); return; }
-    setBusy(true); setError(""); setPosted(false);
-    try {
-      const saved = await causeDonorCommentSave(routeId, checked.text).catch(() => null);
-      if (!live.current) return;
-      if (!saved?.ok) {
-        setError(t.text(saved?.error ?? CAUSE_DONOR_COMMENT_ERRORS.unavailable));
-        if (saved && RESTATE.has(saved.code)) await restate();
-        return;
-      }
-      setText(""); setPosted(true);
-      await Promise.all([load(), restate()]);
-    } finally { if (live.current) setBusy(false); }
-  }
+  const posting = () => { setWriting(false); setPosted(true); void Promise.all([load(), restate()]); };
+  const refused = () => { setWriting(false); void restate(); };
 
   async function remove(id: string) {
     if (busy) return;
@@ -119,28 +167,16 @@ export default function CauseDonorComments({ routeId, donateHref = null, preview
     </section>;
   }
 
-  const status = standing?.status;
+  const open = standing?.status === "open";
   return <section className={`${styles.feed} ${className ?? ""}`} aria-label={t("Comments")} data-testid="cause-donor-comments">
-    {status === "open" ? <form onSubmit={event => void post(event)}>
-      <div className={styles.write}>
-        <input className={styles.input} aria-label={t("Write a comment")} aria-describedby={`comment-hint-${routeId}`} placeholder={t("Write a comment")}
-          value={text} maxLength={CAUSE_DONOR_COMMENT_MAX} readOnly={busy} aria-busy={busy || undefined}
-          onChange={event => { setText(event.target.value); setError(""); setPosted(false); }}
-          data-testid="cause-donor-comment-input" />
-        <button type="submit" className={styles.send} aria-label={t("Post comment")} disabled={busy || !text.trim()} aria-busy={busy || undefined}
-          data-testid="cause-donor-comment-post"><RiSendPlane2Fill size={18} aria-hidden="true" /></button>
-      </div>
-      <p id={`comment-hint-${routeId}`} className={styles.hint}>{t("Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")}</p>
-    </form> : status && <div className={styles.gateRow}>
-      <p className={styles.gate} data-testid="cause-donor-comment-gate">{status === "organizer" ? t("Donors to your cause can comment here.")
-        : status === "used" ? t("You've commented on each of your donations to this cause.") : t("Only donors to this cause can comment.")}</p>
-      {(status === "guest" || status === "not_donor") && donateHref && <Link className={styles.link} style={{ marginTop: 0 }} href={donateHref} data-quick-donate="">{t("Donate")}</Link>}
-    </div>}
+    {open && (writing ? <CauseDonorCommentForm routeId={routeId} autoFocus onPosted={posting} onRefused={refused} />
+      : <button type="button" className={styles.add} onClick={() => { setWriting(true); setPosted(false); setError(""); }}
+        data-testid="cause-donor-comment-add">{t("Add a comment")}</button>)}
     {error && <p className={styles.error} role="alert">{error}</p>}
     <p className={styles.srOnly} role="status">{posted ? t("Comment posted.") : ""}</p>
     {list === null ? <span className={`sl-skel ${styles.skel}`} role="status" aria-label={t("Loading comments…")} />
       : list === "failed" ? <p className={styles.empty}>{t("Comments couldn't be loaded right now.")}</p>
-      : rows.length === 0 ? <p className={styles.empty}>{status === "open" ? t("No comments yet. Be the first.") : t("No comments yet.")}</p>
+      : rows.length === 0 ? <p className={styles.empty}>{open ? t("No comments yet. Be the first.") : t("No comments yet.")}</p>
       : items}
     {list && list !== "failed" && list.more && <button type="button" className={styles.link} disabled={busy} onClick={() => void more()}>{t("Show more comments")}</button>}
   </section>;
