@@ -14,7 +14,7 @@ const en = {
     amountPeso: "amount in ₱",
     notReady: "Not set up yet. Provisioning…",
   },
-  nav: { home: "Home", send: "Send", vaults: "Vaults", activity: "Activity", learn: "Learn" },
+  nav: { home: "Home", send: "Send", vaults: "Vaults", activity: "Activity", learn: "Learn", profile: "Profile" },
   home: {
     greeting: "Hi 👋",
     tagline:
@@ -266,7 +266,6 @@ const en = {
   },
   settings: {
     title: "Settings",
-    you: "You",
     youSub: "Your profile and preferences",
     salapiUser: "Salapi user",
     username: "Username",
@@ -1008,7 +1007,7 @@ const tl: Dict = {
     amountPeso: "halaga sa ₱",
     notReady: "Hindi pa ready. Sine-setup pa…",
   },
-  nav: { home: "Home", send: "Padala", vaults: "Vault", activity: "Aktibidad", learn: "Alamin" },
+  nav: { home: "Home", send: "Padala", vaults: "Vault", activity: "Aktibidad", learn: "Alamin", profile: "Profile" },
   home: {
     greeting: "Kumusta 👋",
     tagline:
@@ -1265,7 +1264,6 @@ const tl: Dict = {
   },
   settings: {
     title: "Mga Setting",
-    you: "Ikaw",
     youSub: "Profile at preferences mo",
     salapiUser: "Salapi user",
     username: "Username",
@@ -1997,7 +1995,7 @@ const id: Dict = {
     amountPeso: "jumlah dalam ₱",
     notReady: "Belum siap. Lagi disiapkan…",
   },
-  nav: { home: "Beranda", send: "Kirim", vaults: "Vault", activity: "Aktivitas", learn: "Pelajari" },
+  nav: { home: "Beranda", send: "Kirim", vaults: "Vault", activity: "Aktivitas", learn: "Pelajari", profile: "Profil" },
   home: {
     greeting: "Halo 👋",
     tagline:
@@ -2252,7 +2250,6 @@ const id: Dict = {
   },
   settings: {
     title: "Pengaturan",
-    you: "Akun",
     youSub: "Profil dan preferensimu",
     salapiUser: "Pengguna Salapi",
     username: "Username",
@@ -2984,7 +2981,7 @@ const vi: Dict = {
     amountPeso: "số tiền (₱)",
     notReady: "Chưa sẵn sàng. Đang thiết lập…",
   },
-  nav: { home: "Trang chủ", send: "Gửi", vaults: "Két", activity: "Hoạt động", learn: "Tìm hiểu" },
+  nav: { home: "Trang chủ", send: "Gửi", vaults: "Két", activity: "Hoạt động", learn: "Tìm hiểu", profile: "Hồ sơ" },
   home: {
     greeting: "Xin chào 👋",
     tagline:
@@ -3240,7 +3237,6 @@ const vi: Dict = {
   },
   settings: {
     title: "Cài đặt",
-    you: "Bạn",
     youSub: "Hồ sơ và tuỳ chọn của bạn",
     salapiUser: "Người dùng Salapi",
     username: "Tên người dùng",

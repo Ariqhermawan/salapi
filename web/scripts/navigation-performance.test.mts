@@ -6,6 +6,7 @@ import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
 import * as appTabs from "../lib/ui/app-tabs.ts";
 import * as screenSettled from "../lib/ui/screen-settled.ts";
+import { DICTS } from "../lib/i18n/dictionaries.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -68,7 +69,7 @@ test("display-only UI imports the pure formatter instead of the SDK-backed valid
 });
 
 type PageState = { connection?: { saveData?: boolean; effectiveType?: string }; readyState: string; busy: number; now: number; lastResponse: number };
-function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) {
+function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, i18n: { t(key: string): string; locale: string } = { t: (key: string) => key, locale: "en" }) {
   const initial = new URL(initialHref, "https://isolated.invalid");
   // The page the bar sits on: loaded, no busy section, last response long ago — unless a test says otherwise.
   const page: PageState = { readyState: "complete", busy: 0, now: 20_000, lastResponse: 1_000, ...pageState };
@@ -127,7 +128,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
         }),
       };
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => i18n };
       if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
       if (name === "@/lib/ui/app-tabs") return appTabs;
       if (name === "@/lib/ui/screen-settled") return screenSettled;
@@ -144,6 +145,22 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}) 
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
   };
 }
+
+// Ariq, 17 Dec 2026 (tester D7): the tab at /you is named Profile in every language, never the pronoun "You"; the route
+// stays /you so old links keep working.
+test("the /you tab is labelled Profile in each language and still goes to /you", () => {
+  const expected = { en: "Profile", tl: "Profile", id: "Profil", vi: "Hồ sơ" } as const;
+  for (const [locale, word] of Object.entries(expected) as [keyof typeof expected, string][]) {
+    const dict = DICTS[locale] as unknown as Record<string, Record<string, string>>;
+    const t = (key: string) => { const [group, name] = key.split("."); return dict[group]?.[name] ?? key; };
+    const ui = mountNavigation("/app", {}, { t, locale });
+    const items = ui.render()!.props.items as { id: string; label: string }[];
+    assert.equal(items.find(item => item.id === "/you")?.label, word, locale);
+    assert.ok(!["You", "Ikaw", "Kamu", "Akun", "Bạn"].includes(items.at(-1)!.label), locale);
+    (ui.render()!.props.onNav as (id: string) => void)("/you");
+    assert.deepEqual(ui.pushes, ["/you"], locale);
+  }
+});
 
 // Owner report, 12 Dec 2026: Next holds a tap until a prefetch of its screen that is still on the way has arrived. A
 // prefetch on hover or press was still waiting behind Donate's photos on a busy connection, so Home stayed lit over
