@@ -67,17 +67,23 @@ export async function readCauseV2Reviews(contractId: string, campaignIds: readon
   } catch { return { ok: false }; }
 }
 
+/** ponytail: the raters' gifts read in one request. Past it every rater reads Anonymous; page the read (or join in SQL)
+ *  if an organizer's raters ever pass it. It also keeps the display read's hash list well inside a URL. */
+export const RATER_DONATIONS_LIMIT = 200;
+
 /**
  * What names a rater (lib/cause-v2-reviews.ts): these accounts' confirmed gifts to these causes, the display choice of
  * each, and the cached username of the accounts that show it. Best effort: a failed read leaves the raters Anonymous.
+ * A cut read does too: one missing Anonymous gift would otherwise name its donor.
  */
 async function raterNames(admin: ReturnType<typeof createSupabaseAdmin>, contractId: string, campaignIds: readonly string[], owners: string[]) {
   const donations = await admin.from(OPERATIONS).select("owner_id,wallet_address,campaign_id,action,status,transaction_hash")
     .eq("contract_id", contractId).in("campaign_id", [...campaignIds]).in("owner_id", owners)
-    .eq("action", "donate").eq("status", "confirmed").limit(500).abortSignal(timeout());
+    .eq("action", "donate").eq("status", "confirmed").limit(RATER_DONATIONS_LIMIT + 1).abortSignal(timeout());
   let displays: unknown[] = [];
   let wallets: unknown[] = [];
-  const given: unknown[] = !donations.error && Array.isArray(donations.data) ? donations.data : [];
+  const given: unknown[] = !donations.error && Array.isArray(donations.data) && donations.data.length <= RATER_DONATIONS_LIMIT
+    ? donations.data : [];
   const donationHashes = strings(given.map(row => record(row) ? row.transaction_hash : null));
   if (donationHashes.length) {
     const shown = await admin.from(DISPLAY).select("transaction_hash,owner_id,show_username")

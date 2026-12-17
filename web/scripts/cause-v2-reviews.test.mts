@@ -298,6 +298,15 @@ test("the organizer profile lists every confirmed rating: its comment when there
   // A donor who gave to this cause Anonymously stays Anonymous, star-only or not.
   const anonymous = plain(await server({ tables: { ...tables, displays: [display(1, false)] } }).readOrganizerV2Reviews(contract, ["7"]));
   assert.ok(anonymous?.every(row => row.by === "Anonymous" && row.photoUrl === null));
+  // A gift read cut at its limit names nobody: the Anonymous gift it dropped would otherwise name its donor.
+  const gifts = Array.from({ length: h.RATER_DONATIONS_LIMIT }, (_, n) => donate(2 + n));
+  const cut = server({ tables: { ...tables, ops: [...tables.ops, ...gifts], displays: [display(1), ...gifts.map((_, n) => display(2 + n))] } });
+  const cutRows = plain(await cut.readOrganizerV2Reviews(contract, ["7"]));
+  assert.ok(cutRows?.length === 3 && cutRows.every(row => row.by === "Anonymous" && row.photoUrl === null));
+  assert.equal(cut.reads.find(item => item.table === "cause_campaign_v2_operations" && JSON.stringify(item.filters).includes("\"donate\""))?.limit,
+    h.RATER_DONATIONS_LIMIT + 1);
+  assert.equal(plain(await server({ tables: { ...tables, ops: [...tables.ops, ...gifts.slice(1)], displays: [display(1), ...gifts.map((_, n) => display(2 + n))] } })
+    .readOrganizerV2Reviews(contract, ["7"]))?.[0].by, "@ana_reyes", "at the limit, the read is whole and names as before");
   assert.equal(plain(await server({ tables, photoFails: true }).readOrganizerV2Reviews(contract, ["7"]))?.[0].photoUrl, null, "photos are best effort");
   assert.equal(await server({ tables, fail: ["cause_v2_reviews"] }).readOrganizerV2Reviews(contract, ["7"]), null);
   assert.equal(await server({ tables, fail: ["cause_campaign_v2_operations"] }).readOrganizerV2Reviews(contract, ["7"]), null);
