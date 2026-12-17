@@ -521,8 +521,13 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
-  assert.match(history, /<Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
+  // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
+  assert.match(history, /<Suspense fallback=\{wait\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} wait=\{wait\} \/><\/Suspense>/);
+  assert.match(history, /const wait = <div className=\{styles\.causeCard\} aria-hidden="true"><div className=\{`\$\{styles\.causeCardWait\} sl-skel`\} \/><\/div>;/);
   const panel = read("../components/web/WebActivityCause.tsx");
+  assert.match(panel, /if \(catalog === null\) return wait;\n  return <>/);
+  // A failed read shows the History's head, as for an unlisted cause, never the waiting card for good.
+  assert.match(panel, /\(\) => \{ if \(active\) setCatalog\(current => current \|\| false\); \}/);
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
   assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
   assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
@@ -534,6 +539,18 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
+  assert.match(css, /\.causeCardWait \{ height: 516px; border-radius: 24px; \}/);
+});
+
+// 17 Dec 2026 (Orchestrator, a signed-in hard load of Home at 1707 px): the held LIVE row sat in the lead's empty cell,
+// then dropped 541 px; the lead's own place now stands while the catalog is read.
+test("web Home: the held LIVE row takes the strip's place, and the lead's place stands while the catalog is read", () => {
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) > :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
+  assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold="">\{tag\}<\/div>/);
+  const web = read("../components/web/WebHome.tsx");
+  assert.match(web, /<\/section> : waiting \? <section className=\{styles\.lead\} data-web-only aria-hidden="true" \/> : null\}/);
+  assert.match(read("../app/page.tsx"), /waiting=\{catalog\.status === "loading"\} \/> : undefined;/);
 });
 
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {

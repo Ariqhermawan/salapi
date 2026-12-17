@@ -101,9 +101,11 @@ const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
  * box (PrototypeHomeScreen `web`), beside its wallet card, actions and LIVE strip; CSS shows them on a computer only.
  * A cause opens Quick donate, a popup over Home, never the cause's page.
  */
-export default function WebHome({ causes, now, vault, causeKey }: { causes: HomeCause[]; now: string; vault: ReactNode;
+export default function WebHome({ causes, now, vault, causeKey, waiting = false }: { causes: HomeCause[]; now: string; vault: ReactNode;
   /** The Vault's cause line, from its asset (USDC: Cause v3); null while the Vault is read. */
-  causeKey: "v2" | "v3" | null }) {
+  causeKey: "v2" | "v3" | null;
+  /** Home's catalog is still read: the lead's place stands, so the rows beside and under it keep their height. */
+  waiting?: boolean }) {
   const { locale } = useT();
   const news = useDisasterNews(causeKey);
   const vaultCopy = disasterVaultCopy(locale);
@@ -195,7 +197,7 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
           </div>
         </div>
       </>}</HeroCarousel>
-    </section> : null}
+    </section> : waiting ? <section className={styles.lead} data-web-only aria-hidden="true" /> : null}
 
     {/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3): the Vault as a short strip, its piggy and amount centred as one
         group; with no news to show it takes the news card's place too, the piggy over the amount. */}

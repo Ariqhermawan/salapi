@@ -273,7 +273,9 @@
    (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
    and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks and tiles give way
    to the web parts. Nothing here applies on a phone, a tablet or without the web version. Header option A (owner, 17 Dec
-   2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row) and the mark as tall as it. */
+   2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row) and the mark as tall as it. The held
+   LIVE row (HomeDonationTicker: the same element the strip then fills) takes the strip's place too: left unplaced it took
+   the lead's empty cell under the header, then dropped 541 px once the strip filled (17 Dec 2026, a signed-in hard load). */
 @media (min-width:1024px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) {
     zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;
@@ -287,7 +289,7 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
 }
 /* Back hangs in the gutter once it has room, so the mark starts where every web page's title does (globals.css --web-col). */
