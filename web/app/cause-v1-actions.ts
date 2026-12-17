@@ -745,8 +745,13 @@ function checkedMetadataEdit(value: unknown, contractId: string) {
 
 /** Authenticated owner-only list. The chain page includes ended and unlisted campaigns; only this wallet's records are returned. */
 export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
+  // TEMPORARY owned-timing (17 Dec 2026): step names and ms since the call started only. Removed with the fix.
+  const start = Date.now();
+  const marks: Record<string, number | string> = { key: "v1" };
+  const mark = (step: string) => { marks[step] ??= Date.now() - start; };
   try {
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
+    mark("wallet");
     const contractId = causeCampaignV1Id();
     if (!contractId || typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > (1n << 64n) - 1n) throw new Error("Cause history is unavailable.");
@@ -754,6 +759,7 @@ export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
       readContract(contractId, "version"), readContract(contractId, "token"),
       readContract(contractId, "campaigns", [sc.u64(BigInt(beforeValue)), sc.u32(20)]),
     ]);
+    mark("chain");
     if (version !== 1 || token !== CONTRACTS.tokenXlmSac || !Array.isArray(rawValue) || rawValue.length > 20)
       throw new Error("Cause history is unavailable.");
     const campaigns = rawValue.map(parseCauseV1Campaign);
@@ -763,7 +769,8 @@ export async function causeV1ReadOwnedCauses(beforeValue: unknown = "0") {
     return { ok: true as const, ownerId: wallet.ownerId, walletAddress: wallet.address,
       causes: campaigns.filter(campaign => campaign.config.creator === wallet.address),
       nextBefore: rawValue.length === 20 ? campaigns.at(-1)?.id ?? null : null };
-  } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
+  } catch (error) { mark("failed"); return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
+  finally { globalThis.console?.info?.(`owned-timing ${JSON.stringify(marks)}`); }
 }
 
 /** Cause settings are returned only after the current signed-in wallet matches the on-chain organizer. */
