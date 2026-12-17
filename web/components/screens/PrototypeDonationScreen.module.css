@@ -298,3 +298,9 @@
 @media (max-height: 660px) and (max-width: 639px), (max-height: 660px) and (pointer: coarse) {
   .giftPhoto { height: 88px; }
 }
+/* A computer's handsets (790 and 788 px under their status bars, see above) give the comment the photo's last 28 px:
+   Tagalog on Linux fonts put it 8 px under the Done bar. The web version (1024 px and wider) draws no handset and keeps it. */
+@media (min-width: 640px) and (pointer: fine), (min-height: 821px) and (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
+  .giftPhoto:not([data-bare]) { height: 136px; }
+}
+@media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) .giftPhoto:not([data-bare]) { height: 164px; } }
