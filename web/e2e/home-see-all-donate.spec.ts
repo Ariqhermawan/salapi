@@ -59,6 +59,7 @@ test("Home's See all opens the Donate tab under the same name and lights it as i
 
   await expect(page).toHaveURL(/\/causes$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Donate", exact: true, level: 1 })).toBeAttached();
+  await expect(page).toHaveTitle(/^Donate · Salapi$/);
   await expect(donateTab).toHaveAttribute("aria-current", "page");
 
   // Back is Home again, lit as Home.
