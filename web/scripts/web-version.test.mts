@@ -366,9 +366,10 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
   assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
-  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026).
+  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): the
+  // story's copy mounts only while it is open, so the popup holds one feed and reads it once.
   assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
-  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\}/);
+  assert.match(quick, /recent=\{reading \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   assert.match(story, /const playing = movable && active && !held && !still;/);

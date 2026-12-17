@@ -200,7 +200,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} at={giftAt} />} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
+          <QuickStoryArticle cause={cause} recent={reading ? <QuickRecent causeId={cause.id} at={giftAt} /> : null} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
               aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
