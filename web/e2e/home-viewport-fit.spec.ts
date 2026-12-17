@@ -401,19 +401,20 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
 
 // 17 Dec 2026: on a 360 px phone in Tagalog the guest card's title showed as "Guest a…" beside "Mag-sign in". A guest's
 // title is words, so it wraps and is read whole.
-test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ page, context, baseURL }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
+test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
   for (const [locale, words] of [["tl", "Guest account"], ["en", "Guest account"], ["id", "Akun tamu"], ["vi", "Tài khoản khách"]]) {
-    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.evaluate(() => localStorage.clear());
-    await context.clearCookies({ name: "salapi_locale" });
-    await context.addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL ?? "http://localhost:4747").origin }]);
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: "salapi_locale", value: locale, url: origin }]);
+    const page = await context.newPage();
     await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
     const title = page.locator("#app-content").getByText(words, { exact: true });
     await expect(title, locale).toBeVisible({ timeout: 20000 });
     const fit = await title.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
     expect(fit.scroll, `${locale}: the whole title fits its box`).toBeLessThanOrEqual(fit.client + 1);
     expect(fit.ellipsis, locale).not.toBe("ellipsis");
+    await context.close();
   }
 });
 

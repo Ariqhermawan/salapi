@@ -203,7 +203,7 @@ test("App Back does not traverse an untrusted external predecessor", async ({ pa
 
 // Ariq, 17 Dec 2026 (tester D7): the You tab is Profile, in the dock and the page title, in every language. /you stays
 // the address and /profile opens it too.
-test("the Profile tab: /profile opens /you, and the dock and title name it in the reader's language", async ({ page, context, baseURL }) => {
+test("the Profile tab: /profile opens /you, and the dock and title name it in the reader's language", async ({ page, browser, baseURL }) => {
   await page.goto("/profile", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page).toHaveURL(/\/you$/);
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
@@ -211,13 +211,15 @@ test("the Profile tab: /profile opens /you, and the dock and title name it in th
   await expect(nav.getByRole("button", { name: "Profile", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "You", exact: true })).toHaveCount(0);
   await expect(page).toHaveTitle(/^Profile · Salapi$/);
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
   for (const [locale, word] of [["id", "Profil"], ["vi", "Hồ sơ"], ["tl", "Profile"]] as const) {
-    // A fresh choice each time: the app keeps the language it last read, so drop the old one first.
-    await page.evaluate(() => localStorage.clear());
-    await context.clearCookies({ name: LOCALE_COOKIE });
-    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: new URL(baseURL ?? "http://localhost:4747").origin }]);
-    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
-    await expect(page.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
-    await expect(nav.getByRole("button", { name: word, exact: true }), locale).toBeVisible();
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: origin }]);
+    const phone = await context.newPage();
+    await phone.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await expect(phone.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
+    await expect(phone.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: word, exact: true }), locale).toBeVisible();
+    await context.close();
   }
 });
