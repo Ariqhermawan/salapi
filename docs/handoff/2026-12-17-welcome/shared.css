@@ -95,6 +95,8 @@ html.web .webview { display: block; }
 .gift.show { opacity: 1; transform: none; }
 
 /* Entrance (react-bits FadeContent/AnimatedContent style, as the app's sl-rise-in): opacity + translate, staggered. */
+/* Held until the entrance starts (boot.js adds .js before the first paint; shared.js adds .play). */
+@media (prefers-reduced-motion: no-preference) { html.js:not(.reduce) [data-scene]:not(.play) [data-welcome] { opacity: 0; } }
 .play [data-in] { animation: rise-in 480ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
 .play [data-in="photo"] { animation: photo-in 900ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
 @keyframes rise-in { from { opacity: 0; transform: translateY(12px); } }

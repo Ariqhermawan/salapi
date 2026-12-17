@@ -1,11 +1,8 @@
 /* Welcome page mockups: the motion and the taps. Design file only (no app code). One external script, no inline
-   script, as the app's CSP asks. Query: ?view=web for the 1536 × 709 web view, ?reduced=1 to preview reduced motion. */
+   script, as the app's CSP asks. Query (read in boot.js): ?view=web for the 1536 × 709 web view, ?reduced=1 to preview reduced motion. */
 (() => {
   const html = document.documentElement;
-  const params = new URLSearchParams(location.search);
-  if (params.get('view') === 'web') html.classList.add('web');
-  if (params.get('reduced') === '1') html.classList.add('reduce');
-  if (params.get('shot') === '1') html.classList.add('shot'); // screenshots: no mockup toolbar
+  // The view (?view=web), ?reduced=1 and ?shot=1 are read in boot.js, before the first paint.
   const reduced = () => html.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const view = () => (html.classList.contains('web') ? document.querySelector('.webview') : document.querySelector('.device'));
 
@@ -58,7 +55,7 @@
   const wallet = `<div class="wallet"><div class="wallet-row"><span>Wallet<span class="pill-glass">Testnet</span></span><span>Stellar</span></div><h3>Guest account</h3><button class="btn btn-white" type="button" data-act="google">${G}<span class="label">Sign in to get 100 Testnet USDC</span></button></div>`;
   const actions = `<div class="actions"><span><i>${I.down}</i>Top up</span><span><i>${I.up}</i>Withdraw</span><span><i>${I.send}</i>Send</span><span><i>${I.qr}</i>Receive</span></div>`;
   const top = (big) => `<div class="home-top"><div class="brand"><img src="assets/salapi-mark.svg" alt=""><span class="wordmark">Salapi</span></div><div class="icons">${I.bell}<span class="ring">${I.user}</span></div></div>`;
-  const PHONE_HOME = `${top()}${wallet}${actions}<div class="ticker"><b>● LIVE</b>Someone gave $7.00 to Twice-weekly meals for 30 elderly neighbours</div><div class="sec"><h3>Causes</h3><a>See all</a></div><div class="hcard photo shade"><img src="assets/lombok-3.jpg" alt=""><span class="chip chip-glass">Trending</span><div class="cap"><p>Solar lamps for a dark village lane in Central Lombok</p><div class="row"><div class="bar on-photo"><i style="--p:.3224"></i></div>32.23%</div></div></div>${dock}`;
+  const PHONE_HOME = `${top()}${wallet}${actions}<div class="ticker"><b>● LIVE</b>Someone gave $7.00 to Twice-weekly meals for 30 elderly neighbours</div><div class="sec"><h3>Causes</h3><a>See all</a></div><div class="hcard photo shade"><img src="assets/lombok-3.jpg" alt=""><span class="chip chip-glass">Trending</span><div class="cap"><p>Solar lamps for a dark village lane in Central Lombok</p><div class="row"><div class="bar on-photo"><i style="--p:.3224"></i></div>32.23%</div></div></div><div class="vaultcard"><span>Disaster Vault<b>$869.55</b></span><span>›</span></div>${dock}`;
   const WEB_HOME = `<div class="wrap">${top(true)}<div class="grid"><div class="hero photo shade"><img src="assets/lombok-3.jpg" alt=""><div class="cap"><span class="chip chip-glass">Trending</span> <span class="chip chip-green">Community</span><h2>Solar lamps for a dark village lane in Central Lombok</h2><p class="meta">@adityapratama · Central Lombok, West Nusa Tenggara, Indonesia</p><div class="bar on-photo"><i style="--p:.3224"></i></div><p class="meta">$467.46 raised · Goal $1,450.00 · 20 days left</p><div class="btns"><span class="btn" style="background:rgb(255 255 255 / .2);color:#fff">Read story</span><span class="btn btn-primary">Donate</span></div></div></div><div>${wallet}${actions}<div class="vaultcard"><span>Disaster Vault<b>$869.55</b></span><span>›</span></div></div></div></div>${dock}`;
   document.querySelectorAll('[data-home]').forEach((el) => {
     const web = el.dataset.home === 'web';
@@ -210,6 +207,7 @@
   }));
   addEventListener('resize', fit);
   syncTools(); fit();
-  // Start once the font is in, so the entrance is not cut by a font swap.
-  (document.fonts?.ready ?? Promise.resolve()).then(playVisible);
+  // Start at once: waiting for the font let the page paint whole and then jump back to the entrance's first frame.
+  // The font is font-display: block, so text never swaps mid-entrance.
+  playVisible();
 })();
