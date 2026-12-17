@@ -89,6 +89,8 @@ export const ORGANIZER_PROFILE_COPY = {
   "Reviews · {count}": ["Mga review · {count}", "Ulasan · {count}", "Đánh giá · {count}"],
   "Written reviews are temporarily unavailable.": ["Pansamantalang hindi available ang mga written review.", "Ulasan tertulis sedang tidak tersedia.", "Nhận xét tạm thời chưa tải được."],
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
+  // A rating row's stars, said to assistive technology.
+  "{stars} of 5 stars": ["{stars} sa 5 bituin", "{stars} dari 5 bintang", "{stars} trên 5 sao"],
   "{count} confirmed donor rating": ["{count} confirmed na rating ng donor", "{count} rating donatur terkonfirmasi", "{count} đánh giá đã xác nhận từ người quyên góp"],
   "{count} confirmed donor ratings": ["{count} confirmed na rating ng mga donor", "{count} rating donatur terkonfirmasi", "{count} đánh giá đã xác nhận từ người quyên góp"],
   // A cause's ratings beyond its written comments (star-only, or hidden by moderation).
