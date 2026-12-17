@@ -10,6 +10,7 @@ import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeDone, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { youStep } from "@/lib/server/youTiming";
 
 /*
  * You's News, Supported and Saved tabs (board Y1v3): the causes, read and checked as the Causes catalog does (the
@@ -29,6 +30,9 @@ async function causeSet(key: "v2" | "v3", ids: string[], usernameOf: (wallet: st
   const deployment = causeDeployment(key);
   if (!ids.length || !deployment?.contractId) return [];
   const rows = readPublishedCausesByCampaign(deployment.contractId, ids);
+  // TEMPORARY timing (lib/server/youTiming.ts); the check shares its in-flight read, so observing it reads nothing more.
+  rows.then(() => youStep(`${key}-rows`), () => undefined);
+  verifiedCauseDeployment(deployment).then(() => youStep(`${key}-verify`), () => undefined);
   rows.then(found => found.forEach(row => { const wallet = organizerWallet(row.metadataJson); if (wallet) void usernameOf(wallet); }), () => undefined);
   // The deployment check, the campaigns and their rows at once; nothing is kept unless the check passes.
   const [contractId, details, published] = await Promise.all([
@@ -36,6 +40,7 @@ async function causeSet(key: "v2" | "v3", ids: string[], usernameOf: (wallet: st
     Promise.all(ids.map(id => publicCauseV2Detail(id, { deployment }))),
     rows,
   ]);
+  youStep(`${key}-set`);
   const stored = new Map(published.map(row => [row.campaignId, row]));
   return details.flatMap(detail => {
     if (!detail.ok || detail.contractId !== contractId) return [];
@@ -122,8 +127,10 @@ async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: Yo
   const [v2, v3, v1] = await Promise.all([causeSet("v2", ids("v2"), usernameOf), causeSet("v3", ids("v3"), usernameOf),
     causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
   const reads = [...v2, ...v3];
+  youStep("sets");
   // Already in flight for every organizer a row named; a confirmed organizer no row named is read now.
   const handles = await Promise.all(reads.map(read => usernameOf(read.cause.organizer.wallet)));
+  youStep("handles");
   return { reads, causes: [...reads.map((read, index) => ({ ...read.cause, organizer: { ...read.cause.organizer, handle: handles[index] } })), ...v1] };
 }
 
@@ -133,7 +140,9 @@ export async function readYouCauses(supported: string[], saved: string[]): Promi
   try {
     const { reads, causes } = await causeReads([...new Set([...supported, ...saved])]);
     const wanted = new Set(supported);
-    return { ok: true, causes, saved, news: await news(reads.filter(read => wanted.has(read.cause.route))) };
+    const items = await news(reads.filter(read => wanted.has(read.cause.route)));
+    youStep("news");
+    return { ok: true, causes, saved, news: items };
   } catch {
     return { ok: false };
   }
