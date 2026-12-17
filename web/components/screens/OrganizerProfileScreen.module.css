@@ -103,6 +103,15 @@
 .reviewCard header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 16px; }
 .reviewCard p { margin-top: 4px; }
 .reviewCard a, .notice button { display: inline-block; color: var(--sl-primary); font-size: 14px; font-weight: 500; }
+/* One rating: the rater's photo (or the Anonymous mark), name and stars on one line; the comment; the cause and the date. */
+.ratingRow header { align-items: center; justify-content: flex-start; min-width: 0; }
+.ratingRow header strong { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ratingRow header strong a { color: var(--sl-ink); font-size: 16px; }
+.ratingRow p { margin-left: 42px; color: var(--sl-ink); overflow-wrap: anywhere; }
+.ratingRow footer { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 4px 0 0 42px; }
+.ratingRow footer a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ratingRow time { flex: none; margin-left: auto; color: var(--sl-sub); font-size: 13px; line-height: 20px; }
+.anonymousAvatar { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--sl-fill); color: var(--sl-sub); }
 /* Source EmptyState inside a Card: a title and a line, centred. */
 .emptyCard { display: grid; gap: 4px; padding: 24px 16px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); text-align: center; }
 .emptyCard h2 { margin: 0; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; }
