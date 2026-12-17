@@ -335,7 +335,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     // receipt, so it is checked before anything new is sent.
     if (!saved?.receiptId) void unresolvedSendReceipt().then(found => {
       const current = unresolvedRef.current;
-      if (!found || submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
+      // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
+      if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
+        || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
+      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
       retainUnresolved({ hash: found.hash, receiptId: found.receiptId });
     }).catch(() => undefined);
     myHandle().then(value => {

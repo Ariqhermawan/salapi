@@ -1163,6 +1163,11 @@ test("D4: an unresolved Send from another tab, a sign-out or another device is r
   assert.equal(lost.storage.get(unresolvedKey), `${hash}:${receiptId}`); assert.ok(lost.button("Check submitted transaction"));
   // Nothing unresolved on the server: the form stays as it was.
   const clean = sendSetup(); await clean.settle(); assert.equal(clean.calls.restores, 1); assert.equal(clean.storage.has(unresolvedKey), false);
+  // A malformed answer (an error object, a bad hash or receipt id) never locks the form.
+  for (const bad of [{ receiptId: "not-a-receipt", hash }, { receiptId, hash: "zz" }, { ok: false, error: "x" } as never]) {
+    const screen = sendSetup({ serverReceipt: bad }); await screen.settle();
+    assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer"));
+  }
 });
 test("D4: a receipt that expired before reaching Testnet clears the lock and says nothing was sent", async () => {
   const screen = sendSetup({ storage: new Map([[unresolvedKey, `${hash}:${receiptId}`]]), receiptStatus: { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." } as Result });
