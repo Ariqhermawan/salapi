@@ -67,21 +67,22 @@ export function causesClosestFirst(causes: readonly PrototypeCause[]): Prototype
 }
 
 export type WebHighlightKind = HomePickKind | "closest";
+/** What the web Causes page lists as its highlights: Trending, New and Closest to goal. */
+export type WebHighlightSlot = Exclude<WebHighlightKind, "almost">;
 
 /**
- * The web Causes page's Highlights: Trending, New and Almost there by the same rules as `donatePicks`. Owner, 17 Dec
- * 2026: one card that fits the screen with the three as its tabs, and the same three in Browse. So each holds all of
- * its causes, as Home's hero tabs do (a cause can sit under two), and Browse counts what the tab walks. With nothing
- * past half its goal, the third is "closest": every cause still taking gifts, closest to its goal first. `trending`
- * and `almost` mark the cards.
+ * The web Causes page's highlights: Trending and New by the same rules as `donatePicks`, and Closest to goal: every
+ * cause still taking gifts, closest to its goal first (owner, 17 Dec 2026: Closest to goal, not Almost there, so the
+ * chapter, its Browse row and its page read the same; a cause past half still wears its Almost there pill). Each holds
+ * all of its causes, as Home's hero tabs do (a cause can sit under two). `trending` and `almost` mark the cards.
  */
 export function webCauseHighlights(causes: PrototypeCause[]) {
   const picks = new Map(donatePicks(causes).map(pick => [pick.kind, pick.causes]));
   const trending = picks.get("trending") ?? [], almost = picks.get("almost") ?? [];
-  const slots: { kind: WebHighlightKind; causes: PrototypeCause[] }[] = [
+  const slots: { kind: WebHighlightSlot; causes: PrototypeCause[] }[] = [
     { kind: "trending", causes: trending },
     { kind: "new", causes: picks.get("new") ?? [] },
-    almost.length ? { kind: "almost", causes: almost } : { kind: "closest", causes: causesClosestFirst(causes.filter(causeTakesGifts)) },
+    { kind: "closest", causes: causesClosestFirst(causes.filter(causeTakesGifts)) },
   ];
   return { slots: slots.filter(slot => slot.causes.length), trending: new Set(trending.map(cause => cause.id)),
     almost: new Set(almost.map(cause => cause.id)) };
