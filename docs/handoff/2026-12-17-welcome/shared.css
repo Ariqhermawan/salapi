@@ -1,0 +1,166 @@
+/* Welcome page mockups (handoff 17 Dec 2026, task 7). Static design files only: nothing here is loaded by the app.
+   Tokens are copied from web/app/globals.css (Light, :root) and the Sign in 01 port (SignInPreview.module.css).
+   Motion: transform and opacity only, and none under prefers-reduced-motion (or ?reduced=1). */
+@font-face { font-family: "Outfit Variable"; src: url("assets/outfit-latin.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+
+:root {
+  color-scheme: light;
+  --font: "Outfit Variable", system-ui, sans-serif;
+  --sl-stage: #f7f7f7; --sl-canvas: #f7f7f7; --sl-surface: #ffffff; --sl-fill: #ebebeb; --sl-well: #f7f7f7;
+  --sl-ink: #171717; --sl-sub: #5c5c5c; --sl-soft: #a3a3a3; --sl-line: #ebebeb;
+  --sl-primary: #335cff; --sl-grad-top: #2547d0; --sl-grad-bottom: #4d82ff; --sl-tint: #ebf1ff; --sl-primary-10: #476cff1a;
+  --sl-success: #1daf61; --sl-success-tint: #e3f7ec; --sl-success-ink: #157c45;
+  --sl-overlay: #3333333d; --sl-nav-fill: #ffffffd9; --sl-glass-line: #1717170f; --sl-title-end: #404040;
+  --sl-glass-shadow: 0 10px 28px -10px rgb(23 23 23 / 0.22), 0 2px 6px rgb(23 23 23 / 0.06);
+  --sl-card-shadow: 0 0 0 1px rgb(23 23 23 / 0.02), 0 1px 1px -0.5px rgb(23 23 23 / 0.04), 0 3px 3px -1.5px rgb(23 23 23 / 0.04), 0 6px 6px -3px rgb(23 23 23 / 0.04), 0 10px 10px -5px rgb(23 23 23 / 0.02);
+  --sl-alert-shadow: 0 48px 48px -24px rgb(51 51 51 / 0.08), 0 24px 24px -12px rgb(51 51 51 / 0.08), 0 12px 12px -6px rgb(51 51 51 / 0.08), 0 6px 6px -3px rgb(51 51 51 / 0.08), 0 1px 1px 0.5px rgb(51 51 51 / 0.08);
+  --sl-img-outline: rgb(0 0 0 / 0.1);
+  --ease: cubic-bezier(.32, .72, 0, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--sl-stage); color: var(--sl-ink); font-family: var(--font); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+p, h1, h2, h3 { margin: 0; }
+svg { flex: none; }
+[hidden] { display: none !important; }
+
+/* ── Mockup chrome: toolbar, phone frame, web view ─────────────────────────────────────────────── */
+.toolbar { position: fixed; z-index: 100; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: #fff; box-shadow: var(--sl-glass-shadow); font-size: 13px; white-space: nowrap; }
+.toolbar a, .toolbar button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--sl-sub); text-decoration: none; }
+.toolbar .name { color: var(--sl-ink); font-weight: 500; padding: 0 10px; }
+.toolbar [aria-pressed="true"] { background: var(--sl-tint); color: var(--sl-primary); }
+html.shot .toolbar { display: none; }
+.stage { position: fixed; inset: 0; display: grid; place-items: start center; padding-top: 64px; }
+.device-box { width: 390px; }
+.device { position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 48px; background: var(--sl-canvas); box-shadow: 0 0 0 10px #111, 0 30px 60px -20px rgb(0 0 0 / .35); transform-origin: top center; isolation: isolate; }
+.webview { display: none; position: fixed; inset: 0; overflow: hidden; background: var(--sl-canvas); isolation: isolate; }
+html.web .stage { display: none; }
+html.web .webview { display: block; }
+/* A phone-sized window shows the screen itself, edge to edge, with no chrome: the 390 × 844 screenshot is the screen. */
+@media (max-width: 480px) {
+  .toolbar { display: none; }
+  .stage { padding: 0; }
+  .device-box, .device { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; transform: none !important; }
+}
+
+/* ── App primitives (Sign in 01 port, Home) ─────────────────────────────────────────────────────── */
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 28px; height: 28px; display: block; }
+.wordmark { font: 500 24px/28px var(--font); letter-spacing: -0.01em; }
+.wordmark > span { color: var(--sl-primary); }
+.title { width: fit-content; max-width: 100%; font: 500 32px/40px var(--font); letter-spacing: -0.005em; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.lede { color: var(--sl-sub); font: 400 16px/24px var(--font); letter-spacing: -0.011em; text-wrap: pretty; }
+.small { color: var(--sl-sub); font: 400 12px/16px var(--font); }
+.small a { color: var(--sl-primary); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.btn { position: relative; display: inline-flex; width: 100%; height: 52px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid transparent; border-radius: 999px; font: 500 16px/24px var(--font); letter-spacing: -0.011em; white-space: nowrap; transition: transform 150ms ease-out; -webkit-tap-highlight-color: transparent; }
+.btn:active { transform: scale(.96); }
+.btn:focus-visible, .link:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.btn-primary { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+.btn-white { border-color: var(--sl-line); background: #fff; color: var(--sl-ink); }
+.btn-tint { background: var(--sl-primary-10); color: var(--sl-primary); }
+.btn-sm { height: 36px; width: auto; padding: 0 14px; font-size: 14px; }
+.btn[aria-busy="true"] .label, .btn[aria-busy="true"] .g { opacity: 0; }
+.btn[aria-busy="true"]::after { content: ""; position: absolute; width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.link { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--sl-sub); font: 500 15px/20px var(--font); text-decoration: underline; text-underline-offset: 3px; transition: transform 150ms ease-out; }
+.link:active { transform: scale(.96); }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; font: 500 12px/16px var(--font); white-space: nowrap; }
+.chip-green { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.chip-glass { background: rgb(23 23 23 / .48); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.chip-white { background: #fff; color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
+.dot-live { width: 7px; height: 7px; border-radius: 999px; background: var(--sl-success); }
+.avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: #d9e3ff; color: var(--sl-grad-top); font: 600 11px/1 var(--font); }
+.photo { position: relative; overflow: hidden; background: #2b3440; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--sl-img-outline); pointer-events: none; }
+.shade::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgb(0 0 0 / 0) 35%, rgb(0 0 0 / .72)); pointer-events: none; }
+
+/* Progress: the fill is scaled, never resized (transform only). */
+.bar { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: var(--sl-fill); }
+.bar > i { position: absolute; inset: 0; border-radius: inherit; background: var(--sl-primary); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform 700ms var(--ease); }
+.bar.on-photo { background: rgb(255 255 255 / .3); }
+.figures { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 400 14px/20px var(--font); color: var(--sl-sub); }
+.figures b { color: var(--sl-ink); font-weight: 600; }
+
+/* Rolling figure (number-flow behaviour): only the digits that changed roll, up for more. The first value is drawn still. */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd { display: inline-block; height: 1.25em; overflow: hidden; vertical-align: -0.25em; }
+.rc { display: flex; flex-direction: column; transition: transform 620ms var(--ease); }
+.rc > span { display: block; height: 1.25em; line-height: 1.25em; text-align: center; }
+.rc.snap { transition: none; }
+
+/* The live-donation chip, shown once the figure changes. */
+.gift { opacity: 0; transform: translateY(6px); transition: opacity 260ms ease-out, transform 360ms var(--ease); }
+.gift.show { opacity: 1; transform: none; }
+
+/* Entrance (react-bits FadeContent/AnimatedContent style, as the app's sl-rise-in): opacity + translate, staggered. */
+.play [data-in] { animation: rise-in 480ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
+.play [data-in="photo"] { animation: photo-in 900ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes photo-in { from { opacity: 0; transform: scale(1.06); } }
+.leaving { animation: leave 240ms cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+@keyframes leave { to { opacity: 0; transform: translateY(-10px) scale(.985); } }
+.arriving { animation: arrive 320ms var(--ease) backwards; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+
+/* The mockup toast (stands for "the Google account picker opens here"). */
+.toast { position: absolute; z-index: 60; left: 16px; right: 16px; bottom: 24px; padding: 12px 14px; border-radius: 14px; background: #171717; color: #fff; font: 400 14px/20px var(--font); text-align: center; opacity: 0; transform: translateY(10px); transition: opacity 200ms, transform 300ms var(--ease); pointer-events: none; }
+.toast.show { opacity: 1; transform: none; }
+.webview .toast { left: 50%; right: auto; width: 420px; margin-left: -210px; bottom: 96px; }
+
+/* ── Guest Home (behind option C, and where "Explore as guest" lands) ───────────────────────────── */
+.home { position: absolute; inset: 0; overflow: hidden; padding: 12px 16px 0; background: linear-gradient(180deg, #fff, var(--sl-canvas) 220px); }
+.home[hidden] { display: none; }
+.home-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.home-top .icons { display: flex; gap: 14px; align-items: center; color: var(--sl-ink); }
+.ring { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 1.5px solid var(--sl-primary); color: var(--sl-primary); }
+.wallet { position: relative; margin-top: 10px; padding: 14px 18px 18px; border-radius: 24px; color: #fff; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); box-shadow: var(--sl-card-shadow); text-align: center; overflow: hidden; }
+.wallet-row { display: flex; align-items: center; justify-content: space-between; font: 400 15px/20px var(--font); }
+.pill-glass { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgb(255 255 255 / .22); font-size: 13px; }
+.wallet h3 { margin: 10px 0 12px; font: 500 32px/38px var(--font); letter-spacing: -0.01em; }
+.wallet .btn-white { width: auto; height: 36px; color: var(--sl-ink); font-size: 14px; }
+.actions { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 8px; padding: 12px 6px; border-radius: 20px; background: #fff; box-shadow: var(--sl-card-shadow); font: 400 12px/16px var(--font); text-align: center; }
+.actions span { display: grid; justify-items: center; gap: 6px; }
+.actions i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: var(--sl-canvas); color: var(--sl-primary); font-style: normal; }
+.ticker { display: flex; align-items: center; gap: 8px; margin-top: 12px; height: 40px; padding: 0 14px; border-radius: 999px; background: #eef1fb; font: 400 14px/20px var(--font); white-space: nowrap; overflow: hidden; }
+.ticker b { color: #e5484d; font-size: 12px; letter-spacing: .04em; }
+.sec { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 8px; }
+.sec h3 { font: 500 22px/28px var(--font); }
+.sec a { color: var(--sl-primary); font: 500 16px/20px var(--font); text-decoration: none; }
+.hcard { position: relative; height: 150px; border-radius: 20px; }
+.hcard .cap { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 12px; color: #fff; }
+.hcard .cap p { font: 500 16px/21px var(--font); }
+.hcard .cap .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.hcard .cap .bar { flex: 1; }
+.hcard .chip { position: absolute; z-index: 2; left: 10px; top: 10px; }
+.dock { position: absolute; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px; background: var(--sl-nav-fill); border: 1px solid var(--sl-glass-line); box-shadow: var(--sl-glass-shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.dock span { display: grid; justify-items: center; gap: 2px; width: 66px; padding: 6px 0; border-radius: 999px; color: var(--sl-sub); font: 400 12px/14px var(--font); }
+.dock span.on { background: var(--sl-primary-10); color: var(--sl-primary); }
+.dock .plus { display: grid; place-items: center; width: 52px; height: 52px; margin: -14px 6px 0; border-radius: 999px; color: #fff; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); box-shadow: 0 8px 18px -6px rgb(37 71 208 / .6); }
+
+/* Guest Home, web (salapi_view=web, ≥1024 px): hero on the left, wallet column on the right. */
+.home.web { padding: 24px 0 0; background: radial-gradient(ellipse at 80% 0%, #fff, var(--sl-canvas) 60%); }
+.home.web .wrap { width: min(1296px, calc(100% - 96px)); margin: 0 auto; }
+.home.web .home-top { height: 56px; }
+.home.web .wordmark { font-size: 40px; line-height: 44px; }
+.home.web .brand img { width: 48px; height: 48px; }
+.home.web .grid { display: grid; grid-template-columns: 1fr 440px; gap: 24px; margin-top: 20px; }
+.hero { position: relative; height: 520px; border-radius: 28px; }
+.hero .cap { position: absolute; z-index: 2; left: 32px; right: 160px; bottom: 32px; color: #fff; }
+.hero .cap h2 { margin: 12px 0 10px; font: 600 40px/46px var(--font); letter-spacing: -0.015em; }
+.hero .cap .meta { font: 400 15px/20px var(--font); opacity: .92; }
+.hero .cap .bar { width: 640px; max-width: 100%; margin: 14px 0 8px; }
+.hero .cap .btns { display: flex; gap: 10px; margin-top: 16px; }
+.hero .cap .btns .btn { width: auto; height: 48px; padding: 0 22px; }
+.vaultcard { display: flex; align-items: center; justify-content: space-between; height: 92px; margin-top: 12px; padding: 0 24px; border-radius: 20px; color: #fff; background: linear-gradient(180deg, #1d2a52, #0f1838); }
+.vaultcard b { display: block; color: #f6c447; font: 600 30px/34px var(--font); }
+.home.web .dock { bottom: 18px; }
+
+/* Under reduced motion every motion is off and the end state shows at once. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .gift { transform: none; }
+}
+html.reduce .gift { transform: none; }
+html.reduce *, html.reduce *::before, html.reduce *::after { animation: none !important; transition: none !important; }
