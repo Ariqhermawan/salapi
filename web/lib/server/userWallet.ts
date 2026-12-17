@@ -100,8 +100,9 @@ export async function ensureWalletAccount(signer: Signer): Promise<bigint> {
   return (await readyBalance(signer, false)).nativeBalance;
 }
 
-async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false): Promise<ReadySigner> {
+async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false, mark?: (step: string) => void): Promise<ReadySigner> {
   const userId = await walletOwner(authenticatedOnly);
+  mark?.("auth"); // TEMPORARY wallet-timing (17 Dec 2026)
   if (!userId) return { signer: demoSigner(), nativeBalance: null, ownerId: null, account: null };
   if (!supabaseAdminConfigured())
     throw new Error("Wallet service is unavailable. No transaction was submitted.");
@@ -119,9 +120,13 @@ async function resolveReadySigner(authenticatedOnly: boolean, withAccount = fals
     .maybeSingle();
 
   if (error) throw new Error("Your saved wallet could not be loaded. No transaction was submitted.");
+  mark?.("row"); // TEMPORARY wallet-timing (17 Dec 2026)
   if (data != null) {
     const signer = savedSigner(data);
-    return { signer, ownerId: userId, ...await readyBalance(signer, withAccount) };
+    mark?.("decrypt"); // TEMPORARY wallet-timing (17 Dec 2026)
+    const ready = await readyBalance(signer, withAccount);
+    mark?.("horizon"); // TEMPORARY wallet-timing (17 Dec 2026)
+    return { signer, ownerId: userId, ...ready };
   }
 
   // First sign-in for this user → mint + fund + persist an encrypted wallet.
@@ -177,9 +182,10 @@ export type WalletBalanceSnapshot = {
  * `account` is the public Horizon account JSON the readiness read already
  * fetched, kept so Home's USDC line needs no second read (PR-12, [C10]).
  */
-export async function walletBalanceSnapshot(): Promise<WalletBalanceSnapshot> {
-  const ready = await resolveReadySigner(false, true);
+export async function walletBalanceSnapshot(mark?: (step: string) => void): Promise<WalletBalanceSnapshot> {
+  const ready = await resolveReadySigner(false, true, mark);
   const publicKey = ready.signer.publicKey;
+  if (ready.signer.demo) mark?.("guest"); // TEMPORARY wallet-timing (17 Dec 2026)
   return { publicKey, nativeBalance: ready.nativeBalance ?? await getTestnetNativeBalance(publicKey),
     ownerId: ready.signer.demo ? null : ready.ownerId, account: ready.signer.demo ? null : ready.account };
 }
@@ -256,7 +262,13 @@ export async function getAuthenticatedSigner(expectedOwnerId?: string): Promise<
 export async function currentWalletPublicKey(): Promise<string | null> {
   if (!supabaseAdminConfigured()) return null;
   const userId = await currentUserId();
-  if (!userId) return null;
+  return userId ? storedWalletPublicKey(userId) : null;
+}
+
+/** `userId`'s saved wallet address (its `wallets` row), read-only like currentWalletPublicKey, for a caller that has
+ *  already verified the user: null without a row or when the row cannot be read. */
+export async function storedWalletPublicKey(userId: string): Promise<string | null> {
+  if (!supabaseAdminConfigured()) return null;
   try {
     const admin = createSupabaseAdmin();
     const { data } = await admin

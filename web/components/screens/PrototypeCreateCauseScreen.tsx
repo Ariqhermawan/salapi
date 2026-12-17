@@ -35,6 +35,7 @@ import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { trackOnce } from "@/lib/analytics";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
@@ -510,7 +511,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const frame = useSyncExternalStore(noStore, () => document.querySelector<HTMLElement>(".sl-app-frame"), () => null);
   const portalHost = useSyncExternalStore(noStore, () => document.getElementById("phone-layer") ?? document.body, () => null);
   const objectUrls = useRef(new Set<string>());
-  const initializationStarted = useRef(false);
+  // Create's opening read: one Server Action per mount, applied by the effect run still mounted (lib/ui/once-per-mount).
+  const opening = useRef<OncePerMount<Awaited<ReturnType<typeof causeCreateOpen>> | null> | null>(null);
   const draftPath = (id: string, draftStep: number) => {
     const path = causeV1DraftPath(id, draftStep);
     return version === 1 ? `${path}&version=v1` : path;
@@ -522,19 +524,17 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, []);
 
   useEffect(() => {
-    if (!live || initializationStarted.current) return;
-    initializationStarted.current = true;
-    let active = true;
-    void (async () => {
-      if (!contractId) {
+    if (!live) return;
+    // One Server Action for the session, the draft and a first empty draft: three calls ran one after another.
+    return applyOncePerMount(opening, async () => contractId
+      ? await causeCreateOpen(version, contractId, requestedDraftId, initialRecurring)
+      : null, opened => {
+      if (!opened) {
         setLiveError(`Cause v${version} is not configured on this server.`);
         setSessionReady(true);
         return;
       }
-      // One Server Action for the session, the draft and a first empty draft: three calls ran one after another.
-      const opened = await causeCreateOpen(version, contractId, requestedDraftId, initialRecurring);
       const session = opened.session;
-      if (!active) return;
       if (!session.ok) {
         setLiveError(session.error);
         setSessionReady(true);
@@ -607,8 +607,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         setUnfinished(opened.unfinished ?? null);
       }
       setSessionReady(true);
-    })();
-    return () => { active = false; };
+    });
   }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router, deploymentKey, drawnDraftId]);
 
   // A guest whose session ended after the page was served goes to sign in, and comes back here.

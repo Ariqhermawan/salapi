@@ -144,7 +144,7 @@ function rating(row: unknown, campaigns: ReadonlySet<string>): Rating | null {
  * The display choice of each donor for each cause, from their confirmed Salapi donations: true when every one of them
  * shows their @username, false when any was given Anonymously. Keyed "owner|wallet|campaign".
  */
-function donorChoices(donations: unknown, displays: unknown): Map<string, boolean> {
+export function donorChoices(donations: unknown, displays: unknown): Map<string, boolean> {
   const shown = new Map<string, string>();
   for (const row of Array.isArray(displays) ? displays : []) {
     if (record(row) && row.show_username === true && typeof row.transaction_hash === "string" && typeof row.owner_id === "string")

@@ -126,6 +126,10 @@ a.organizer:active { scale: 0.98; }
 .segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:active:not(:disabled) { scale: 0.96; }
 .causeTabs { margin: 12px 0; scroll-margin-top: 104px; }
+/* Four tabs since donor comments (17 Dec 2026): equal widths while every label fits, a long label (vi "Bằng chứng", tl
+   "Mga review") takes its own width on one line instead of wrapping out of the 28 px row. */
+.causeTabs { grid-auto-columns: minmax(max-content, 1fr); }
+.causeTabs button { padding: 0 2px; white-space: nowrap; }
 .sourceSwitch { margin-bottom: 12px; }
 .feed { display: grid; gap: 4px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 /* Activity feed (prototype .ca-*): donor rows by day on a rail, organizer updates, the Details rows. */

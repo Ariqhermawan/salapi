@@ -343,6 +343,32 @@ export const CAUSE_V42_COPY = {
   "Transaction": ["Transaction", "Transaksi", "Giao dịch"],
   "Donations couldn't be loaded right now.": ["Hindi ma-load ang donations ngayon.", "Donasi belum bisa dimuat sekarang.", "Chưa tải được các khoản quyên góp lúc này."],
   "Updates couldn't be loaded right now.": ["Hindi ma-load ang updates ngayon.", "Kabar terbaru belum bisa dimuat sekarang.", "Chưa tải được cập nhật lúc này."],
+  // Donor comments (owner request, 17 Dec 2026): only donors to a cause comment, everyone reads.
+  "Comments": ["Komento", "Komentar", "Bình luận"],
+  "See all comments": ["Tingnan lahat ng komento", "Lihat semua komentar", "Xem tất cả bình luận"],
+  "Write a comment": ["Magsulat ng komento", "Tulis komentar", "Viết bình luận"],
+  "Post comment": ["I-post ang komento", "Kirim komentar", "Đăng bình luận"],
+  "Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.": [
+    "Public ang komento mo kasama ang @username at photo mo, maliban kung anonymous kang nag-donate sa fundraiser na ito. Hindi na mae-edit ang komento.",
+    "Komentarmu tampil publik dengan @username dan fotomu, kecuali kamu berdonasi anonim ke galang dana ini. Komentar tidak bisa diubah.",
+    "Bình luận của bạn hiển thị công khai kèm @username và ảnh, trừ khi bạn quyên góp ẩn danh cho mục đích này. Không thể sửa bình luận."],
+  "You've commented on each of your donations to this cause.": ["Nakapag-komento ka na sa bawat donasyon mo sa fundraiser na ito.", "Kamu sudah berkomentar untuk setiap donasimu ke galang dana ini.", "Bạn đã bình luận cho mỗi lần quyên góp vào mục đích này."],
+  "Only donors to this cause can comment.": ["Ang mga donor lang ng fundraiser na ito ang puwedeng mag-komento.", "Hanya donatur galang dana ini yang bisa berkomentar.", "Chỉ người đã quyên góp cho mục đích này mới bình luận được."],
+  "Loading comments…": ["Nilo-load ang mga komento…", "Memuat komentar…", "Đang tải bình luận…"],
+  "Comments couldn't be loaded right now.": ["Hindi ma-load ang mga komento ngayon.", "Komentar belum bisa dimuat sekarang.", "Chưa tải được bình luận lúc này."],
+  "No comments yet. Be the first.": ["Wala pang komento. Ikaw na ang mauna.", "Belum ada komentar. Jadilah yang pertama.", "Chưa có bình luận. Hãy là người đầu tiên."],
+  "No comments yet.": ["Wala pang komento.", "Belum ada komentar.", "Chưa có bình luận."],
+  "Show more comments": ["Ipakita pa ang mga komento", "Tampilkan komentar lainnya", "Xem thêm bình luận"],
+  "Remove this comment?": ["Alisin ang komentong ito?", "Hapus komentar ini?", "Xóa bình luận này?"],
+  "Remove": ["Alisin", "Hapus", "Xóa"],
+  "Cancel": ["Kanselahin", "Batal", "Hủy"],
+  "Your comment could not be removed right now. Try again.": ["Hindi maalis ang komento mo ngayon. Subukan ulit.", "Komentarmu belum bisa dihapus sekarang. Coba lagi.", "Chưa xóa được bình luận của bạn lúc này. Bạn thử lại nhé."],
+  "Sign in with the account that donated to comment.": ["Mag-sign in gamit ang account na nag-donate para makapag-komento.", "Masuk dengan akun yang berdonasi untuk berkomentar.", "Đăng nhập bằng tài khoản đã quyên góp để bình luận."],
+  "Organizers can't comment on their own cause.": ["Hindi puwedeng mag-komento ang organizer sa sarili niyang fundraiser.", "Penggalang tidak bisa berkomentar di galang dananya sendiri.", "Người tổ chức không thể bình luận trên mục đích của chính mình."],
+  "You're commenting too fast. Try again in a few minutes.": ["Masyadong mabilis ang pag-komento mo. Subukan ulit pagkalipas ng ilang minuto.", "Kamu berkomentar terlalu cepat. Coba lagi beberapa menit lagi.", "Bạn bình luận quá nhanh. Hãy thử lại sau vài phút."],
+  "Add a comment": ["Magdagdag ng komento", "Tambah komentar", "Thêm bình luận"],
+  "Comment posted.": ["Na-post ang komento.", "Komentar terkirim.", "Đã đăng bình luận."],
+  "Add a comment (optional)": ["Magdagdag ng komento (opsyonal)", "Tambah komentar (opsional)", "Thêm bình luận (không bắt buộc)"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseCopyKey = keyof typeof CAUSE_V42_COPY;
