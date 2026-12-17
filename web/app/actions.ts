@@ -91,31 +91,20 @@ function failedTransaction(result: Extract<TxResult, { ok: false }>) {
  */
 export async function walletState(options?: { networkFee?: boolean }) {
   if (isLocalPreview) return PREVIEW_WALLET;
-  // TEMPORARY (17 Dec 2026): one `wallet-timing` line per call, step names and ms since the call started only (no
-  // account, wallet or amount), to see which await keeps You's wallet part 0.3 to 1.1 s. Removed with the fix.
-  const start = Date.now();
-  const marks: Record<string, number | string> = { caller: options?.networkFee === true ? "home" : "other" };
-  const mark = (step: string) => { marks[step] ??= Date.now() - start; };
   try {
     const phase = await viewerUsdcPhase();
-    mark("phase");
     const baseReserve = options?.networkFee === true && phase !== "off" && !networkFeeSponsored() ? networkBaseReserve() : null;
-    const snapshot = await walletBalanceSnapshot(mark);
-    mark("snapshot");
+    const snapshot = await walletBalanceSnapshot();
     const { publicKey: address, nativeBalance: bal } = snapshot;
     const pesos = stroopsToPesos(bal);
     // Home's USDC (PR-12), from the same Horizon read: nothing for a guest [C25]; for a USDC user, USDC first; for
     // anyone else, the USDC line only while the wallet holds some [C10]. A wallet without USDC gets no new field.
     const usdc = await homeUsdcFields(snapshot, phase, baseReserve);
-    mark("usdc");
     return { address, pesos, pesoLabel: fmtPeso(pesos), nativeStroops: bal.toString(), ...usdc };
   } catch {
-    mark("failed");
     // Readiness/provider failures are expected retry states, not server HTTP500
     // or fabricated zero balances. Never return custody/provider diagnostics.
     return { ok: false as const, error: "Your wallet balance is unavailable." };
-  } finally {
-    globalThis.console?.info?.(`wallet-timing ${JSON.stringify(marks)}`);
   }
 }
 
