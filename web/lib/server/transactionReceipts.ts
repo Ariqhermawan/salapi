@@ -1,0 +1,251 @@
+import "server-only";
+
+// Server-side transaction receipts (Instawards Sprint 2 D4): the @username Send receipts (wallet_send_receipts) and the
+// Sprint 2 settlement pilot's receipts (sprint2_settlement_receipts), with one append-only audit trail
+// (transaction_receipt_events). See supabase/migrations/20261217130000_transaction_receipts.sql.
+//
+// Rules: a receipt is written before its envelope is submitted; its hash is never replaced; it becomes 'confirmed' only
+// when lib/transaction-receipt.ts verifies the confirmed result against the reviewed envelope and amounts; it becomes
+// 'expired' only when the envelope can no longer be included; any doubt keeps it unresolved. Nothing here signs,
+// prepares or resubmits.
+import { after } from "next/server";
+import { validConfirmationIntentId } from "@/lib/confirmation-intent";
+import { tipRouterSplit } from "@/lib/organizer-tip";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { preparedContractCallHashAs, readTransactionForReceipt, type PreparedContractCallExpectation } from "@/lib/server/stellar";
+import { USDC_TESTNET_SAC } from "@/lib/usdc";
+import {
+  envelopeExpired, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
+  type ConfirmedTransaction, type ReceiptExpectation, type ReceiptStatus,
+} from "@/lib/transaction-receipt";
+
+export const SEND_RECEIPTS = "wallet_send_receipts";
+export const SETTLEMENT_RECEIPTS = "sprint2_settlement_receipts";
+const EVENTS = "transaction_receipt_events";
+const UNRESOLVED = ["submitting", "pending"] as const;
+
+export type ReceiptSource = "send" | "settlement";
+
+/** The receipt tables are not there yet: this code reached a database before its migration (deploy order, §3.8). */
+function schemaMissing(error: unknown): boolean {
+  return !!error && typeof error === "object" && ["42P01", "PGRST205"].includes(String((error as { code?: unknown }).code));
+}
+
+type ReceiptEvent = {
+  source: ReceiptSource; intentId: string; ownerId: string; hash: string | null;
+  from: ReceiptStatus | null; to: ReceiptStatus; rpcStatus?: string | null; ledger?: number | null;
+  detail?: Record<string, unknown> | null;
+};
+
+/** Append one audit event. Best effort for observations; callers that must not continue without it check the result. */
+export async function recordReceiptEvent(event: ReceiptEvent): Promise<boolean> {
+  const { error } = await createSupabaseAdmin().from(EVENTS).insert({
+    source: event.source, intent_id: event.intentId, owner_id: event.ownerId, transaction_hash: event.hash,
+    from_status: event.from, to_status: event.to, rpc_status: event.rpcStatus ?? null,
+    ledger: event.ledger ?? null, detail: event.detail ?? null,
+  });
+  return !error;
+}
+
+export type SendSubmission = {
+  intentId: string; ownerId: string; wallet: string; asset: "XLM" | "USDC"; contractId: string;
+  method: "transfer" | "tip"; recipient: string; amountUnits: string; feeStroops: string;
+  hash: string; maxTime: number;
+};
+
+/**
+ * Record a reviewed Send before its envelope is submitted. Throws when it cannot be recorded: then nothing is sent.
+ * Returns false only while the receipt table does not exist yet (this code deployed before its migration): Send then
+ * works as it did before D4, its unknown outcome kept by hash in the browser, until the migration is applied.
+ */
+export async function recordSendSubmission(input: SendSubmission): Promise<boolean> {
+  const { error } = await createSupabaseAdmin().from(SEND_RECEIPTS).insert({
+    intent_id: input.intentId, owner_id: input.ownerId, wallet_address: input.wallet, asset: input.asset,
+    contract_id: input.contractId, method: input.method, recipient: input.recipient, amount_units: input.amountUnits,
+    fee_stroops: input.feeStroops, transaction_hash: input.hash, max_time: new Date(input.maxTime * 1000).toISOString(),
+    status: "submitting",
+  });
+  if (schemaMissing(error)) return false;
+  if (error) throw new Error("The confirmation service is unavailable. No transaction was submitted.");
+  await recordReceiptEvent({ source: "send", intentId: input.intentId, ownerId: input.ownerId, hash: input.hash, from: null, to: "submitting" });
+  return true;
+}
+
+/** What a Send must move: the whole amount from the sender, and to the recipient the whole amount (a plain transfer) or
+ *  the organizer's share computed as the tip router does (a USDC tip). */
+export function sendExpectation(row: {
+  transaction_hash: string; wallet_address: string; asset: string; contract_id: string; method: string;
+  recipient: string; amount_units: string;
+}, preparedXdr: string): ReceiptExpectation {
+  const amount = BigInt(row.amount_units);
+  if (row.method === "tip") {
+    const organizer = tipRouterSplit(amount).organizer;
+    return { hash: row.transaction_hash, source: row.wallet_address, preparedXdr,
+      credits: [{ token: USDC_TESTNET_SAC, to: row.recipient, amountUnits: (organizer > 0n ? organizer : amount).toString() }],
+      debits: [{ token: USDC_TESTNET_SAC, amountUnits: row.amount_units }] };
+  }
+  return { hash: row.transaction_hash, source: row.wallet_address, preparedXdr,
+    credits: [{ token: row.contract_id, to: row.recipient, amountUnits: row.amount_units }],
+    debits: [{ token: row.contract_id, amountUnits: row.amount_units }] };
+}
+
+export type Observation =
+  | { status: "confirmed"; rpc: "SUCCESS"; ledger: number; receipt: Record<string, unknown> }
+  | { status: "failed"; rpc: "FAILED"; ledger: number | null; receipt: Record<string, unknown> }
+  | { status: "expired"; rpc: "NOT_FOUND"; ledger: null; receipt: Record<string, unknown> }
+  | { status: "pending"; rpc: "SUCCESS" | "NOT_FOUND" | "UNREACHABLE"; ledger: number | null; detail: Record<string, unknown> };
+
+/** Read one known hash and decide what its receipt may become. Never signs or resubmits. */
+export async function observeReceipt(expected: ReceiptExpectation, maxTime: number): Promise<Observation> {
+  const response = await readTransactionForReceipt(expected.hash);
+  if (!response) return { status: "pending", rpc: "UNREACHABLE", ledger: null, detail: { reason: "rpc_unreachable" } };
+  if (response.status === "SUCCESS") {
+    const check = verifyConfirmedReceipt(response as unknown as ConfirmedTransaction, expected);
+    // A hash whose confirmed result is not the reviewed action is never shown as that action's receipt.
+    if (!check.ok) return { status: "pending", rpc: "SUCCESS", ledger: response.ledger, detail: { reason: check.reason } };
+    return { status: "confirmed", rpc: "SUCCESS", ledger: response.ledger, receipt: check.snapshot as unknown as Record<string, unknown> };
+  }
+  if (response.status === "FAILED")
+    return { status: "failed", rpc: "FAILED", ledger: response.ledger, receipt: { network: "testnet", hash: expected.hash, ledger: response.ledger,
+      closedAt: response.createdAt, feeChargedStroops: response.resultXdr.feeCharged.toString() } };
+  if (envelopeExpired({ rpcStatus: response.status, maxTime, latestLedgerCloseTime: Number(response.latestLedgerCloseTime) }))
+    return { status: "expired", rpc: "NOT_FOUND", ledger: null, receipt: { network: "testnet", hash: expected.hash,
+      maxTime, checkedLedger: response.latestLedger, checkedLedgerCloseTime: Number(response.latestLedgerCloseTime) } };
+  return { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" } };
+}
+
+/**
+ * Move one unresolved receipt to what was observed, only from the status it was read in, and record the audit event.
+ * Returns the status the row now holds.
+ */
+export async function applyObservation(source: ReceiptSource, row: {
+  intent_id: string; owner_id: string; transaction_hash: string; status: ReceiptStatus;
+}, seen: Observation): Promise<ReceiptStatus> {
+  const table = source === "send" ? SEND_RECEIPTS : SETTLEMENT_RECEIPTS;
+  if (!receiptMoveAllowed(row.status, seen.status)) return row.status;
+  if (seen.status === "pending" && row.status === "pending") {
+    await recordReceiptEvent({ source, intentId: row.intent_id, ownerId: row.owner_id, hash: row.transaction_hash,
+      from: "pending", to: "pending", rpcStatus: seen.rpc, ledger: seen.ledger, detail: seen.detail });
+    return "pending";
+  }
+  const update: Record<string, unknown> = { status: seen.status, updated_at: new Date().toISOString() };
+  if (seen.status !== "pending") update.receipt = seen.receipt;
+  const { data, error } = await createSupabaseAdmin().from(table).update(update)
+    .eq("intent_id", row.intent_id).eq("owner_id", row.owner_id).eq("transaction_hash", row.transaction_hash)
+    .eq("status", row.status).select("intent_id").maybeSingle();
+  if (error || !data) return row.status;
+  await recordReceiptEvent({ source, intentId: row.intent_id, ownerId: row.owner_id, hash: row.transaction_hash,
+    from: row.status, to: seen.status, rpcStatus: seen.rpc, ledger: seen.ledger,
+    detail: seen.status === "pending" ? seen.detail : null });
+  return seen.status;
+}
+
+export type SendReceiptRow = {
+  intent_id: string; owner_id: string; wallet_address: string; asset: string; contract_id: string; method: string;
+  recipient: string; amount_units: string; fee_stroops: string; transaction_hash: string; inner_hash: string | null;
+  max_time: string; status: ReceiptStatus; receipt: Record<string, unknown> | null; created_at: string; updated_at: string;
+};
+const SEND_FIELDS = "intent_id, owner_id, wallet_address, asset, contract_id, method, recipient, amount_units, fee_stroops, transaction_hash, inner_hash, max_time, status, receipt, created_at, updated_at";
+
+async function preparedXdrOf(intentId: string, ownerId: string): Promise<string | null> {
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents").select("transaction_xdr")
+    .eq("id", intentId).eq("owner_id", ownerId).not("consumed_at", "is", null).maybeSingle();
+  return error || typeof data?.transaction_xdr !== "string" ? null : data.transaction_xdr;
+}
+
+/** Reconcile one Send receipt. Unresolved rows are read from RPC; final rows are returned as they are. */
+export async function reconcileSendReceipt(row: SendReceiptRow): Promise<ReceiptStatus> {
+  if (row.status !== "submitting" && row.status !== "pending") return row.status;
+  const preparedXdr = await preparedXdrOf(row.intent_id, row.owner_id);
+  if (!preparedXdr) return row.status;
+  const seen = await observeReceipt(sendExpectation(row, preparedXdr), Math.floor(Date.parse(row.max_time) / 1000));
+  return applyObservation("send", row, seen);
+}
+
+/** After Confirm: what the submission answered, kept without waiting on another read. A sent envelope becomes 'pending'
+ *  (reconcile confirms it); one RPC rejected outright, or never sent, becomes 'failed'. */
+export async function recordSendSubmitResult(row: Pick<SendReceiptRow, "intent_id" | "owner_id" | "transaction_hash">,
+  result: { ok: boolean; pending?: boolean; hash?: string; innerHash?: string }): Promise<void> {
+  const sent = result.ok || result.pending === true;
+  const to: ReceiptStatus = sent ? "pending" : "failed";
+  const update: Record<string, unknown> = { status: to, updated_at: new Date().toISOString() };
+  if (typeof result.innerHash === "string" && /^[a-f0-9]{64}$/.test(result.innerHash) && result.innerHash !== row.transaction_hash)
+    update.inner_hash = result.innerHash;
+  if (!sent) update.receipt = { network: "testnet", hash: row.transaction_hash, submitted: false };
+  const { data } = await createSupabaseAdmin().from(SEND_RECEIPTS).update(update)
+    .eq("intent_id", row.intent_id).eq("owner_id", row.owner_id).eq("transaction_hash", row.transaction_hash)
+    .eq("status", "submitting").select("intent_id").maybeSingle();
+  if (data) await recordReceiptEvent({ source: "send", intentId: row.intent_id, ownerId: row.owner_id,
+    hash: row.transaction_hash, from: "submitting", to, rpcStatus: sent ? null : "ERROR" });
+}
+
+export async function readSendReceipt(intentId: string, ownerId: string, wallet: string): Promise<SendReceiptRow | null> {
+  const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
+    .eq("intent_id", intentId).eq("owner_id", ownerId).eq("wallet_address", wallet).maybeSingle();
+  return error || !data ? null : data as SendReceiptRow;
+}
+
+/** The newest unresolved Send of this wallet, so Send restores it after refresh, sign-out or another device. */
+export async function latestUnresolvedSendReceipt(ownerId: string, wallet: string): Promise<SendReceiptRow | null> {
+  const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
+    .eq("owner_id", ownerId).eq("wallet_address", wallet).in("status", [...UNRESOLVED])
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return error || !data ? null : data as SendReceiptRow;
+}
+
+/** Scheduled reconcile of the oldest unresolved Send receipts. */
+export async function reconcileUnresolvedSendReceipts(limit = 25): Promise<{ checked: number; changed: number; ok: boolean }> {
+  const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
+    .in("status", [...UNRESOLVED]).order("updated_at", { ascending: true }).limit(limit);
+  if (schemaMissing(error)) return { checked: 0, changed: 0, ok: true };
+  if (error) return { checked: 0, changed: 0, ok: false };
+  let changed = 0;
+  for (const row of (data ?? []) as SendReceiptRow[]) {
+    const now = await reconcileSendReceipt(row).catch(() => row.status);
+    if (now !== row.status) changed += 1;
+  }
+  return { checked: data?.length ?? 0, changed, ok: true };
+}
+
+/** recorded: false only while the receipt table does not exist yet (see recordSendSubmission). */
+export type StartedSendReceipt = { intentId: string; ownerId: string; wallet: string; hash: string; recorded: boolean };
+
+/**
+ * Confirm's first D4 step: compute the hash the network will know the reviewed envelope by (the fee-bump's while fees
+ * are sponsored) and record the receipt. Throws, so nothing is submitted, when either cannot be done.
+ */
+export async function beginSendReceipt(secret: string, preparedXdr: string, call: PreparedContractCallExpectation & { feeStroops: string },
+  review: { intentId: string; ownerId: string; asset: "XLM" | "USDC"; recipient: string; amountUnits: string }): Promise<StartedSendReceipt> {
+  if (call.method !== "transfer" && call.method !== "tip") throw new Error("The saved transfer details are invalid. Review the transaction again.");
+  const hash = preparedContractCallHashAs(secret, preparedXdr, call);
+  const maxTime = preparedMaxTime(preparedXdr);
+  if (maxTime === null) throw new Error("The saved transfer details are invalid. Review the transaction again.");
+  const recorded = await recordSendSubmission({ intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, asset: review.asset,
+    contractId: call.contractId, method: call.method, recipient: review.recipient, amountUnits: review.amountUnits,
+    feeStroops: call.feeStroops, hash, maxTime });
+  return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash, recorded };
+}
+
+/** Confirm's last D4 step: keep what the submission answered, then verify the receipt after the response is sent. The
+ *  scheduled reconcile (app/api/cron/transaction-receipts) repeats it for any receipt this misses. Never throws. */
+export async function finishSendReceipt(started: StartedSendReceipt,
+  result: { ok: boolean; pending?: boolean; hash?: string; innerHash?: string }): Promise<void> {
+  if (!started.recorded) return;
+  const row = { intent_id: started.intentId, owner_id: started.ownerId, transaction_hash: started.hash };
+  await recordSendSubmitResult(row, result).catch(() => undefined);
+  if (!result.ok && !result.pending) return;
+  try {
+    after(async () => {
+      const saved = await readSendReceipt(started.intentId, started.ownerId, started.wallet).catch(() => null);
+      if (saved) await reconcileSendReceipt(saved).catch(() => undefined);
+    });
+  } catch { /* outside a request (scripts, tests): the scheduled reconcile picks it up */ }
+}
+
+/** The owner's own Send receipt, reconciled now. Null when the id is not this owner's and wallet's receipt. */
+export async function checkOwnSendReceipt(receiptId: unknown, ownerId: string, wallet: string): Promise<{ status: ReceiptStatus; hash: string } | null> {
+  if (!validConfirmationIntentId(receiptId)) return null;
+  const row = await readSendReceipt(receiptId, ownerId, wallet);
+  if (!row) return null;
+  return { status: await reconcileSendReceipt(row), hash: row.transaction_hash };
+}
