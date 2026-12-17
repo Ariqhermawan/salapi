@@ -23,6 +23,8 @@ import { renderGasFeePanel } from "@/lib/admin-gas-fee";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/lib/admin-feedback-view";
 import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
+import { loadUserDevices } from "@/lib/server/userDevices";
+import { devicesByUser } from "@/lib/admin-devices";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -128,10 +130,13 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
-    const [directory, snapshot] = await Promise.all([
+    // Devices likewise: null (no table yet, or a failed read) only says the device report is unavailable.
+    const [directory, snapshot, deviceRows] = await Promise.all([
       loadAdminDirectory(),
       readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; }),
+      loadUserDevices().catch(() => null),
     ]);
+    const devices = deviceRows ? devicesByUser(deviceRows) : null;
     // Admins are always team; SALAPI_TEAM_USER_IDS adds other internal accounts.
     const users = markTeam(directory.users, new Set([...access.adminIds, ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]));
     const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
@@ -144,6 +149,7 @@ export async function GET(request: Request): Promise<Response> {
       const detail = await loadAdminUserDetail(target);
       return new Response(renderAdminDocument(`${target.email ?? target.id} · Salapi Admin`, renderAdminUserDetail({
         ...viewer, detail, isAdmin: access.adminIds.has(target.id.toLowerCase()), handles,
+        devices: devices ? devices.get(target.id.toLowerCase()) ?? [] : null,
       })), { headers: HEADERS });
     }
     const txById = snapshot ? new Map([...snapshot.latest].map(([id, row]) => [id, row.txSent])) : undefined;
@@ -155,7 +161,7 @@ export async function GET(request: Request): Promise<Response> {
       const now = new Date();
       const period = { month: query.month, from: query.from, to: query.to };
       const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }));
-      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period)), { headers: {
+      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices)), { headers: {
         ...HEADERS,
         "Content-Type": XLSX_TYPE,
         "Content-Disposition": `attachment; filename="${xlsxFilename(now, period)}"`,
@@ -167,6 +173,7 @@ export async function GET(request: Request): Promise<Response> {
     const body = renderAdminPanel({
       users, walletCount: directory.walletCount, rows, query, page, pages,
       matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
+      devices,
     });
     // The proxy's per-request CSP nonce lets the panel's one filter script run.
     return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });

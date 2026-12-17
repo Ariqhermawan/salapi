@@ -433,12 +433,14 @@ test("a new account is one Auth made moments ago, on its first sign-in", () => {
 
 // ── completeGoogleSignIn: the server action the ID-token path calls once the session is in cookies ─────────────
 function action(options: { preview?: boolean; configured?: boolean; user?: boolean; userError?: boolean; getUserThrows?: boolean; host?: string; walletFails?: boolean } = {}) {
-  const calls = { getUser: 0, finish: [] as Target[], accounts: [] as (Account | undefined)[] };
+  const calls = { getUser: 0, finish: [] as Target[], accounts: [] as (Account | undefined)[], devices: [] as unknown[][] };
   const real = postLogin({ walletFails: options.walletFails });
   const exports = {} as { completeGoogleSignIn(next: unknown): Promise<{ ok: boolean; destination?: string }> };
   runInNewContext(compile("../app/google-signin-actions.ts"), { exports, URL, require(name: string) {
-    if (name === "next/headers") return { async headers() { return new Headers(options.host ? { host: options.host } : {}); } };
+    if (name === "next/headers") return { async headers() { return new Headers({ ...(options.host ? { host: options.host } : {}), "user-agent": "Fixture Browser/1.0" }); } };
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
+    // The admin device report: the signed-in browser is recorded (after the response) for a verified user only.
+    if (name === "@/lib/server/userDevices") return { recordSignInDevice(...args: unknown[]) { calls.devices.push(args); return true; } };
     if (name === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
     if (name === "@/lib/admin-host") return adminHost;
     if (name === "@/lib/supabase/server") return { async createSupabaseServer() { return { auth: { async getUser() {
@@ -461,6 +463,7 @@ test("completeGoogleSignIn runs the callback's steps for the cookied session and
   assert.deepEqual({ ...await signedIn.completeGoogleSignIn("/send?to=ariq") }, { ok: true, destination: "/send?to=ariq" });
   assert.deepEqual(signedIn.steps, ["signup:/send?to=ariq", "wallet"], "a destination with a query is not offered a claim, so nothing is read");
   assert.equal(signedIn.calls.accounts[0]?.id, OWNER, "the verified Auth user decides whether Claim username is offered");
+  assert.deepEqual(signedIn.calls.devices, [[OWNER, "Fixture Browser/1.0"]], "the browser that signed in is recorded for the device report");
   const plainPath = action();
   assert.deepEqual({ ...await plainPath.completeGoogleSignIn("/send") }, { ok: true, destination: "/send" });
   assert.deepEqual(plainPath.steps, ["signup:/send", `username:${OWNER}`, "wallet"]);
@@ -488,6 +491,7 @@ test("completeGoogleSignIn never runs sign-up or wallet steps without a verified
     assert.deepEqual({ ...result }, { ok: false }, JSON.stringify(options));
     assert.deepEqual(h.steps, []);
     assert.equal(h.calls.finish.length, 0);
+    assert.equal(h.calls.devices.length, 0, "no device is recorded without a verified session");
   }
 });
 

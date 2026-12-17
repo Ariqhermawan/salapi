@@ -4,6 +4,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { finishSignIn, postLoginTarget, storedAuthNext, type SignedInAccount } from "@/lib/server/post-login";
+import { recordSignInDevice } from "@/lib/server/userDevices";
 
 // A first sign-in waits here while the new wallet's Testnet funding is confirmed (up to about 20 s on a slow
 // faucet), on top of the code exchange and the sign-up source steps. The platform must not cut that short.
@@ -41,6 +42,8 @@ export async function GET(request: Request) {
       if (error) return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
       // The Auth server's record of who just signed in (a new account is offered Claim username at the end).
       account = data?.user ?? null;
+      // The browser this sign-in came from, for the admin device report (after the response, never blocking).
+      recordSignInDevice(data?.user?.id, request.headers.get("user-agent"));
     } catch {
       // Provider/cookie failures must remain retryable without exposing codes.
       return redirect(`/signin?error=oauth&next=${encodeURIComponent(next)}`);
