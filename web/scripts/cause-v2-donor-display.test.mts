@@ -574,6 +574,7 @@ function store() {
       if (name === "@/lib/local-preview") return { isLocalPreview: false };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true };
+      if (name === "@/lib/server/e2eHarness") return { harnessCauseV2Activity: async () => null };
       if (name === "@/lib/server/publicAccountPhoto") return { async readPublicAccountPhotosByHandle(named: Map<string, string>) {
         photoLookups.push(new Map(named));
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
@@ -695,6 +696,9 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => viewer };
       if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
+      // Donor comments under each row (option C) read through Server Actions; here no comments and no own rows.
+      if (name === "./CauseDonorComments") return { CauseRowComment: () => null,
+        useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) };
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
@@ -851,7 +855,7 @@ test("Success shows Confirm's own receipt at once, named as on Review, while the
   const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
   await ui.confirm();
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
-  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX } });
+  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX }, anonymous: false });
   // A reload of Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
   const read = deferred<unknown>();
   const success = review({ handle: new Promise<string | null>(() => {}), step: "success", session, check: () => read.promise });

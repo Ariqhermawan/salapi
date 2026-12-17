@@ -164,7 +164,7 @@ test("Done comments on the donation it just confirmed; another, a used or an unr
 
 test("a donor comments once per confirmed donation, newest donation first; the next save is refused as used", async () => {
   const s = server({ tables: { ops: [donate(1), donate(2)] } });
-  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [] });
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [], free: [hash(2), hash(1)] });
   const first = await s.saveCauseDonorComment("v3-7", "  Thank you\nteam!  ", null, NOW);
   assert.equal(first.ok, true);
   assert.deepEqual(plain(inserts(s)[0].value), { contract_id: contract, campaign_id: "7", donor_wallet: donorWallet, owner_id: donor,
@@ -207,7 +207,7 @@ test("non-donors, guests and the organizer are refused, and only a confirmed don
   assert.equal((await s.saveCauseDonorComment("v9-7", "Hello", null, NOW)).ok, false);
   assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" } }).readCauseDonorCommentState("v3-7")), { ok: true, status: "guest", own: [] });
   assert.deepEqual(plain(await server({ tables: { ops: [donate(1)] }, creator: donorWallet }).readCauseDonorCommentState("v3-7")),
-    { ok: true, status: "organizer", own: [] });
+    { ok: true, status: "organizer", own: [], free: [] });
 });
 
 test("a comment is sanitized like a review: links, HTML, nothing visible and too long are refused before any read", async () => {
@@ -254,7 +254,7 @@ test("only the author removes a comment; it is never shown again and its donatio
   assert.equal(s.tables.comments[0].body, "Mine", "the text is never edited");
   assert.deepEqual(plain(await s.removeCauseDonorComment(commentId(1), NOW)), { ok: false }, "already removed");
   const state = await s.readCauseDonorCommentState("v3-7");
-  assert.deepEqual(plain(state), { ok: true, status: "used", own: [] });
+  assert.deepEqual(plain(state), { ok: true, status: "used", own: [], free: [] });
   assert.deepEqual(plain(await s.readCauseDonorComments("v3-7")), { ok: true, comments: [], more: false });
   const notMine = server({ account: { ok: true, ownerId: other, address: otherWallet }, tables: { comments: [written(1, "Mine")] } });
   assert.deepEqual(plain(await notMine.removeCauseDonorComment(commentId(1), NOW)), { ok: false });
@@ -277,11 +277,12 @@ test("the public read: newest first, hidden and removed left out, names by the d
   } });
   const result = await s.readCauseDonorComments("v3-7");
   assert.deepEqual(plain(result), { ok: true, more: false, comments: [
-    { id: commentId(3), by: null, photoUrl: null, text: "Anonymous gift", createdAt: at(57) },
-    { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "Named and shown", createdAt: at(59) },
+    { id: commentId(3), by: null, photoUrl: null, text: "Anonymous gift", createdAt: at(57), transactionHash: hash(3) },
+    { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "Named and shown", createdAt: at(59), transactionHash: hash(1) },
   ] });
   const json = JSON.stringify(result);
-  for (const secret of [hash(1), hash(3), donorWallet, otherWallet, donor, other]) assert.equal(json.includes(secret), false, "no hash, wallet or user id");
+  // Option C puts each comment under its donation, whose hash Donor activity already shows: a hash is public, a wallet or user id never.
+  for (const secret of [donorWallet, otherWallet, donor, other]) assert.equal(json.includes(secret), false, "no wallet or user id");
   // A donor with one Anonymous gift to this cause reads Anonymous on every comment there.
   const mixed = server({ tables: { ops: [donate(1), donate(2)], comments: [written(1, "Hi")], displays: [display(1), display(2, false)], wallets: [named] } });
   const row = await mixed.readCauseDonorComments("v3-7");
@@ -332,10 +333,10 @@ test("admins list and hide comments; hiding only sets the flag, and the author's
 });
 
 test("a streamed read is checked again on the client", () => {
-  const row = { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "ok", createdAt: "2026-12-17T00:00:00.000Z" };
+  const row = { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "ok", createdAt: "2026-12-17T00:00:00.000Z", transactionHash: hash(1) };
   assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: true, more: true, comments: [row, { ...row, id: hash(1) }, { ...row, by: "<b>x</b>" },
     { ...row, by: null }, { ...row, photoUrl: "https://evil.test/x.png" }, { ...row, photoUrl: `/api/public/account-photo/other_one?v=${PHOTO_V}` },
-    { ...row, text: "" }, { ...row, text: "x".repeat(281) }, { ...row, createdAt: "nope" }] }), { ok: true, more: true, comments: [row] });
+    { ...row, text: "" }, { ...row, text: "x".repeat(281) }, { ...row, createdAt: "nope" }, { ...row, transactionHash: "not-a-hash" }] }), { ok: true, more: true, comments: [row] });
   assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: false }), { ok: false });
   assert.deepEqual(comments.parseCauseDonorCommentsRead(null), { ok: false });
 });
@@ -361,17 +362,22 @@ test("every new word is in all four languages, and the page, Done step, story po
   const copy = CAUSE_V42_COPY as Record<string, readonly string[]>;
   const component = read("../components/cause/CauseDonorComments.tsx");
   const keys = [...component.matchAll(/\bt(?:\.text)?\("([^"]+)"/g)].map(match => match[1]);
-  assert.ok(keys.length >= 15);
+  assert.ok(keys.length >= 14);
   for (const key of [...keys, ...Object.values(comments.CAUSE_DONOR_COMMENT_ERRORS)]) {
     const row = copy[key];
     assert.ok(row && row.length === 3 && row.every(text => text.trim().length > 0), key);
   }
+  // Option C (Ariq, 17 Dec 2026): no Comments tab; comments sit under their donation in Activity, and Done and the
+  // donor's own row open the same sheet.
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(screen, /\["Activity", "Proof", "Comments", "Reviews"\]/);
-  assert.match(screen, /tab === "Comments" && <CauseDonorComments routeId=\{routeId\}/);
-  assert.match(read("../app/cause/[id]/page.tsx"), /tab === "comments" \? "Comments"/);
-  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentForm routeId=\{routeId\} transactionHash=\{tx\} className=\{styles\.successComment\} \/>/);
-  assert.match(component, /<CauseDonorCommentForm routeId=\{routeId\} autoFocus onPosted=\{posting\} onRefused=\{refused\} \/>/, "the cause page's Add a comment opens the same composer");
+  assert.match(screen, /\["Activity", "Proof", "Reviews"\] : \["Activity", "Proof"\]/);
+  assert.doesNotMatch(screen, /"Comments"|<CauseDonorComments/);
+  assert.match(screen, /causeId=\{causeStorageId\(routeId\)\} routeId=\{routeId\}/);
+  assert.match(read("../app/cause/[id]/page.tsx"), /tab === "activity" \|\| tab === "comments" \? "Activity"/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview className=\{styles\.successComment\}/);
+  const feed = read("../components/cause/CauseActivityFeed.tsx");
+  assert.match(feed, /<CauseRowComment routeId=\{routeId\} transactionHash=\{row\.transactionHash\} comment=\{comments\.byHash\.get\(row\.transactionHash\)\}/);
+  assert.match(component, /return free \? <CauseDonorCommentButton className=\{styles\.row\} routeId=\{routeId\} transactionHash=\{transactionHash\}/, "a row opens the same sheet");
   assert.doesNotMatch(component, /Only donors to this cause can comment\."\)|data-quick-donate/, "no who-can-comment line on the cause page");
   assert.match(read("../components/web/WebQuickStory.tsx"), /<CauseDonorComments key=\{cause\.id\} routeId=\{cause\.id\} preview=\{3\} \/>/);
   const route = read("../app/admin/route.ts");

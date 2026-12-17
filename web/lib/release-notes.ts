@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 134,
+    date: "2026-12-17",
+    items: {
+      en: ["Comments move to where the gift is: after you donate, Add a comment opens a short form, and on a cause each comment sits under its donation in Donor activity."],
+      tl: ["Lumipat ang mga komento kung nasaan ang regalo: pagkatapos mag-donate, bubukas ang maikling form sa Magdagdag ng komento, at sa fundraiser nasa ilalim ng donation nito ang bawat komento sa Activity ng mga donor."],
+      id: ["Komentar kini ada di tempat donasinya: setelah berdonasi, Tambah komentar membuka formulir singkat, dan di galang dana setiap komentar tampil di bawah donasinya di Aktivitas donatur."],
+      vi: ["Bình luận nằm ngay cạnh món quà: sau khi quyên góp, Thêm bình luận mở một biểu mẫu ngắn, và ở mục đích gây quỹ mỗi bình luận nằm dưới khoản quyên góp của nó trong Hoạt động quyên góp."],
+    },
+  },
+  {
     id: 133,
     date: "2026-12-17",
     items: {
