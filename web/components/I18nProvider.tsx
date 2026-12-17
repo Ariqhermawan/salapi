@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  CURRENCY_COOKIE,
   DEFAULT_LOCALE,
   LOCALE_COOKIE,
   isLocale,
@@ -19,23 +20,31 @@ import { DICTS } from "@/lib/i18n/dictionaries";
 
 // Display-currency preference, stored apart from the language. null defaults
 // to USD while existing explicit choices remain intact.
-const CURRENCY_PREF_KEY = "salapi_currency";
+const CURRENCY_PREF_KEY = CURRENCY_COOKIE;
+const YEAR = 31536000;
 
 // Primitive snapshots stay referentially stable, including during hydration.
 // Browser preferences are an external store, not a mount-time state effect.
 const SERVER_PREFERENCES = `${DEFAULT_LOCALE}:`;
+function readCookie(name: string): string | undefined {
+  try {
+    return document.cookie.split(";").map((cookie) => cookie.trim())
+      .find((cookie) => cookie.startsWith(`${name}=`))?.slice(name.length + 1);
+  } catch { return undefined; /* Cookies can be unavailable independently of storage. */ }
+}
+function writeCookie(name: string, value: string | null) {
+  try { document.cookie = `${name}=${value ?? ""}; path=/; max-age=${value ? YEAR : 0}`; } catch { /* Optional preference. */ }
+}
 function preferencesSnapshot() {
   let storedLocale: string | null = null;
   let storedCurrency: string | null = null;
-  let cookieLocale: string | undefined;
   try { storedLocale = localStorage.getItem(LOCALE_COOKIE); } catch { /* Optional preference. */ }
   try { storedCurrency = localStorage.getItem(CURRENCY_PREF_KEY); } catch { /* Optional preference. */ }
-  try {
-    cookieLocale = document.cookie.split(";").map((cookie) => cookie.trim())
-      .find((cookie) => cookie.startsWith(`${LOCALE_COOKIE}=`))?.slice(LOCALE_COOKIE.length + 1);
-  } catch { /* Cookies can be unavailable independently of storage. */ }
+  const cookieLocale = readCookie(LOCALE_COOKIE);
+  const cookieCurrency = readCookie(CURRENCY_COOKIE);
   const locale = isLocale(storedLocale) ? storedLocale : isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
-  return `${locale}:${isLocale(storedCurrency) ? storedCurrency : ""}`;
+  const currency = isLocale(storedCurrency) ? storedCurrency : storedCurrency === null && isLocale(cookieCurrency) ? cookieCurrency : "";
+  return `${locale}:${currency}`;
 }
 function subscribePreferences(notify: () => void) {
   const onStorage = (event: StorageEvent) => {
@@ -70,8 +79,11 @@ function resolve(obj: unknown, path: string): string | undefined {
     ) as string | undefined;
 }
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const snapshot = useSyncExternalStore(subscribePreferences, preferencesSnapshot, serverPreferencesSnapshot);
+/** `serverPreferences`: what the root layout read from the request's cookies (preferencesFromCookies), so the server's
+ *  HTML and hydration are already in the viewer's language and currency. Without it, English and the default currency. */
+export function I18nProvider({ children, serverPreferences }: { children: React.ReactNode; serverPreferences?: string }) {
+  const snapshot = useSyncExternalStore(subscribePreferences, preferencesSnapshot,
+    serverPreferences === undefined ? serverPreferencesSnapshot : () => serverPreferences);
   const [storedLocale, storedCurrency] = snapshot.split(":");
   // Explicit changes remain usable for this provider even if persistence fails.
   const [localeOverride, setLocaleState] = useState<Locale | null>(null);
@@ -80,11 +92,17 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const currencyPref = currencyOverride === undefined ? (isLocale(storedCurrency) ? storedCurrency : null) : currencyOverride;
 
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  // The server draws from the cookies (17 Dec 2026: an Indonesian viewer's page came in English, then switched at
+  // hydration). A choice kept only in localStorage, from before these cookies, is copied to them once.
+  useEffect(() => {
+    if ((readCookie(LOCALE_COOKIE) ?? DEFAULT_LOCALE) !== storedLocale && isLocale(storedLocale)) writeCookie(LOCALE_COOKIE, storedLocale);
+    if ((readCookie(CURRENCY_COOKIE) ?? "") !== storedCurrency) writeCookie(CURRENCY_COOKIE, isLocale(storedCurrency) ? storedCurrency : null);
+  }, [storedLocale, storedCurrency]);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
     try { localStorage.setItem(LOCALE_COOKIE, l); } catch { /* Optional preference. */ }
-    try { document.cookie = `${LOCALE_COOKIE}=${l}; path=/; max-age=31536000`; } catch { /* Optional preference. */ }
+    writeCookie(LOCALE_COOKIE, l);
   }, [setLocaleState]);
 
   const setCurrency = useCallback((c: Locale | null) => {
@@ -95,6 +113,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* storage may be unavailable */
     }
+    writeCookie(CURRENCY_COOKIE, c);
   }, [setCurrencyPrefState]);
 
   const t = useCallback(

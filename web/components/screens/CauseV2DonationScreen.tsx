@@ -48,6 +48,7 @@ import type { CauseV2Display } from "./CauseV2DetailScreen";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
+import { CauseDonorCommentForm } from "@/components/cause/CauseDonorComments";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
@@ -784,6 +785,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </figcaption>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
+          {/* Donor comments (Ariq, 17 Dec 2026: "pakai yang di layar Done"): an optional comment on this very gift, which
+              Done may skip. A save that fails leaves the gift confirmed and is tried again here; the doodle gives way to it. */}
+          <CauseDonorCommentForm routeId={routeId} transactionHash={tx} className={styles.successComment} />
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}

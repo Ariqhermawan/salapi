@@ -1,0 +1,380 @@
+// Donor comments (20261217100000_cause_donor_comments.sql): only the signed-in owner of a confirmed donation to a cause
+// comments on it, once per donation, never edited; everyone reads. The server module runs in a VM against an in-memory
+// table fake that honours filters, order, limit, range and the unique donation: no database, network or session.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as comments from "../lib/cause-donor-comments.ts";
+import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+const contract = `C${"A".repeat(55)}`;
+const donor = "00000000-0000-4000-8000-000000000001";
+const other = "00000000-0000-4000-8000-000000000002";
+const admin = "00000000-0000-4000-8000-0000000000aa";
+const donorWallet = `G${"D".repeat(55)}`;
+const otherWallet = `G${"O".repeat(55)}`;
+const organizerWallet = `G${"Z".repeat(55)}`;
+const hash = (n: number) => n.toString(16).padStart(64, "0");
+const commentId = (n: number) => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
+const NOW = Date.parse("2026-12-17T12:00:00.000Z");
+const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const PHOTO_V = "AbCdEfGh12345678";
+
+type Row = Record<string, unknown>;
+const donate = (n: number, fields: Row = {}): Row => ({ owner_id: donor, wallet_address: donorWallet, contract_id: contract, campaign_id: "7",
+  action: "donate", status: "confirmed", transaction_hash: hash(n), confirmed_at: at(100 - n),
+  payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: donorWallet }, ...fields });
+const written = (n: number, body: string, fields: Row = {}): Row => ({ comment_id: commentId(n), contract_id: contract, campaign_id: "7",
+  donor_wallet: donorWallet, owner_id: donor, transaction_hash: hash(n), body, removed_at: null, hidden_at: null, hidden_by: null,
+  created_at: at(60 - n), ...fields });
+const display = (n: number, show = true, owner = donor): Row => ({ contract_id: contract, transaction_hash: hash(n), owner_id: owner, show_username: show });
+const named = { user_id: donor, public_key: donorWallet, username: "ana_reyes" };
+
+type Tables = { ops: Row[]; comments: Row[]; displays: Row[]; wallets: Row[] };
+function server(options: { account?: Row; tables?: Partial<Tables>; fail?: string[]; creator?: string; detailFails?: boolean; preview?: boolean } = {}) {
+  const tables: Tables = { ops: [], comments: [], displays: [], wallets: [], ...options.tables };
+  const names: Record<string, keyof Tables> = { cause_campaign_v2_operations: "ops", cause_donor_comments: "comments", cause_v2_donor_display: "displays", wallets: "wallets" };
+  const writes: { table: string; kind: string; value: unknown; filters?: unknown }[] = [];
+  const reads: { table: string; filters: unknown[] }[] = [];
+  const fail = new Set(options.fail ?? []);
+  let next = 900;
+  const fake = { from(table: string) {
+    const key = names[table];
+    assert.ok(key, `unexpected table ${table}`);
+    const filters: [string, string, unknown][] = [];
+    const order: [string, boolean][] = [];
+    let limit: number | null = null;
+    let range: number[] | null = null;
+    let kind: "select" | "insert" | "update" = "select";
+    let value: Row = {};
+    const matches = (row: Row) => filters.every(([op, column, expected]) => op === "eq" ? row[column] === expected
+      : op === "in" ? (expected as unknown[]).includes(row[column])
+        : op === "is" ? (row[column] ?? null) === expected
+          : op === "notnull" ? (row[column] ?? null) !== null
+            : op === "gte" ? String(row[column]) >= String(expected)
+              : op === "lt" ? String(row[column]) < String(expected) : false);
+    const rows = () => {
+      const found = tables[key].filter(matches);
+      for (const [column, ascending] of [...order].reverse())
+        found.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (ascending ? 1 : -1));
+      const sliced = range ? found.slice(range[0], range[1] + 1) : found;
+      return limit === null ? sliced : sliced.slice(0, limit);
+    };
+    const settle = () => {
+      if (kind === "insert") {
+        writes.push({ table, kind, value });
+        if (fail.has(`${table}:insert`)) return { data: null, error: { code: "x" } };
+        if (tables[key].some(row => row.transaction_hash === value.transaction_hash)) return { data: null, error: { code: "23505" } };
+        const row = { comment_id: commentId(next++), removed_at: null, hidden_at: null, hidden_by: null, created_at: new Date(NOW).toISOString(), ...value };
+        tables[key].push(row);
+        return { data: { comment_id: row.comment_id }, error: null };
+      }
+      if (kind === "update") {
+        writes.push({ table, kind, value, filters: [...filters] });
+        const hit = tables[key].filter(matches)[0];
+        if (hit) Object.assign(hit, value);
+        return { data: hit ? { comment_id: hit.comment_id } : null, error: null };
+      }
+      reads.push({ table, filters: [...filters] });
+      if (fail.has(table)) return { data: null, error: { code: "x" } };
+      return { data: rows(), error: null };
+    };
+    const chain = {
+      select() { return chain; }, abortSignal() { return chain; },
+      order(column: string, opts: { ascending: boolean }) { order.push([column, opts.ascending]); return chain; },
+      limit(count: number) { limit = count; return chain; },
+      range(from: number, to: number) { range = [from, to]; return chain; },
+      eq(column: string, expected: unknown) { filters.push(["eq", column, expected]); return chain; },
+      in(column: string, expected: unknown[]) { filters.push(["in", column, expected]); return chain; },
+      is(column: string, expected: unknown) { filters.push(["is", column, expected]); return chain; },
+      not(column: string, op: string, expected: unknown) { assert.equal(op, "is"); assert.equal(expected, null); filters.push(["notnull", column, null]); return chain; },
+      gte(column: string, expected: unknown) { filters.push(["gte", column, expected]); return chain; },
+      lt(column: string, expected: unknown) { filters.push(["lt", column, expected]); return chain; },
+      insert(payload: Row) { kind = "insert"; value = payload; return chain; },
+      update(payload: Row) { kind = "update"; value = payload; return chain; },
+      maybeSingle: async () => settle(),
+      then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) => Promise.resolve().then(settle).then(resolve, reject),
+    };
+    return chain;
+  } };
+  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2 }, { key: "v3", contractId: contract, wasm: 2 }];
+  const detailCalls: unknown[] = [];
+  const exports = {} as typeof import("../lib/server/causeDonorComments.ts");
+  const code = ts.transpileModule(read("../lib/server/causeDonorComments.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  runInNewContext(code, { exports, AbortSignal, Date, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/lib/cause-donor-comments") return comments;
+    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
+    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+    if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => options.account ?? { ok: true, ownerId: donor, address: donorWallet } };
+    if (name === "@/lib/server/causeCampaignV2") return { publicCauseV2Detail: async (id: string, opts: { deployment: { contractId: string } }) => {
+      detailCalls.push(id);
+      return options.detailFails ? { ok: false } : { ok: true, contractId: opts.deployment.contractId, campaign: { config: { creator: options.creator ?? organizerWallet } } };
+    } };
+    if (name === "@/lib/server/causeDeployments") return {
+      causeV2Route: (value: unknown) => {
+        const match = typeof value === "string" ? /^(v[1-9])-([1-9]\d{0,19})$/.exec(value) : null;
+        const deployment = match ? deployments.find(entry => entry.key === match[1]) : null;
+        return match && deployment ? { key: match[1], id: match[2], routeId: value, deployment } : null;
+      },
+      causeDeploymentByContract: (id: unknown) => deployments.find(entry => entry.contractId === id) ?? null,
+    };
+    if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotosByHandle: async (byHandle: Map<string, string>) =>
+      new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=${PHOTO_V}`])) };
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return { ...exports, writes, reads, tables, detailCalls };
+}
+
+const inserts = (s: { writes: { kind: string; value: unknown }[] }) => s.writes.filter(write => write.kind === "insert");
+const code = (saved: comments.CauseDonorCommentSave) => saved.ok ? "ok" : saved.code;
+
+test("Done comments on the donation it just confirmed; another, a used or an unrecorded one is refused, the gift untouched", async () => {
+  const s = server({ tables: { ops: [donate(1), donate(2), donate(3, { owner_id: other, wallet_address: otherWallet,
+    payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: otherWallet } }), donate(4, { status: "pending" })] } });
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", hash(1))), { ok: true, status: "open", own: [] });
+  const saved = await s.saveCauseDonorComment("v3-7", "For the lamps.", hash(1), NOW);
+  assert.equal(saved.ok, true);
+  assert.equal((inserts(s)[0].value as Row).transaction_hash, hash(1), "the named donation, not the newest");
+  assert.equal((await s.readCauseDonorCommentState("v3-7", hash(1))).ok && (await s.readCauseDonorCommentState("v3-7", hash(1)) as { status: string }).status, "used");
+  assert.equal((await s.readCauseDonorCommentState("v3-7")).ok && (await s.readCauseDonorCommentState("v3-7") as { status: string }).status, "open", "donation 2 is still free");
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Again.", hash(1), NOW)), "used");
+  // Another donor's gift and one not confirmed in the app's records yet: "try again", never a comment on it.
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Not mine.", hash(3), NOW)), "unavailable");
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Settling.", hash(4), NOW)), "unavailable");
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", hash(4))), { ok: true, status: "open", own: [commentId(900)] });
+  for (const bad of ["xyz", hash(0xabc).toUpperCase(), 7]) {
+    assert.equal(code(await s.saveCauseDonorComment("v3-7", "Bad hash.", bad, NOW)), "not_donor");
+    assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", bad)), { ok: true, status: "not_donor", own: [] });
+  }
+  assert.equal(inserts(s).length, 1);
+  assert.ok(s.writes.every(write => write.table === "cause_donor_comments"), "nothing but the comments table is written");
+  // The organizer's own gift: no composer on Done.
+  const own = server({ creator: donorWallet, tables: { ops: [donate(1)] } });
+  assert.equal((await own.readCauseDonorCommentState("v3-7", hash(1)) as { status: string }).status, "organizer");
+  assert.equal(code(await own.saveCauseDonorComment("v3-7", "Mine.", hash(1), NOW)), "organizer");
+});
+
+test("a donor comments once per confirmed donation, newest donation first; the next save is refused as used", async () => {
+  const s = server({ tables: { ops: [donate(1), donate(2)] } });
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [] });
+  const first = await s.saveCauseDonorComment("v3-7", "  Thank you\nteam!  ", null, NOW);
+  assert.equal(first.ok, true);
+  assert.deepEqual(plain(inserts(s)[0].value), { contract_id: contract, campaign_id: "7", donor_wallet: donorWallet, owner_id: donor,
+    transaction_hash: hash(2), body: "Thank you team!" }, "the newest donation, the stored text normalized");
+  assert.equal((await s.saveCauseDonorComment("v3-7", "Second gift, second word.", null, NOW)).ok, true);
+  assert.equal((inserts(s)[1].value as Row).transaction_hash, hash(1));
+  const third = await s.saveCauseDonorComment("v3-7", "One more", null, NOW);
+  assert.deepEqual(plain(third), { ok: false, code: "used", error: comments.CAUSE_DONOR_COMMENT_ERRORS.used });
+  assert.equal(inserts(s).length, 2);
+  const state = await s.readCauseDonorCommentState("v3-7");
+  assert.equal(state.ok && state.status, "used");
+  assert.equal(state.ok && state.own.length, 2);
+});
+
+test("non-donors, guests and the organizer are refused, and only a confirmed donate from the account's own wallet counts", async () => {
+  const refused = async (input: Parameters<typeof server>[0], code: string) => {
+    const s = server(input);
+    const saved = await s.saveCauseDonorComment("v3-7", "Hello", null, NOW);
+    assert.equal(!saved.ok && saved.code, code, JSON.stringify(input));
+    assert.equal(inserts(s).length, 0);
+    return s;
+  };
+  await refused({}, "not_donor");
+  await refused({ tables: { ops: [donate(1, { status: "pending" }), donate(2, { status: "failed" })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1, { action: "rate" })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1, { owner_id: other })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1, { wallet_address: otherWallet })] } }, "not_donor", );
+  await refused({ tables: { ops: [donate(1, { payload: { kind: "cause_v2_donate", donor: otherWallet } })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1, { campaign_id: "8" })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1, { contract_id: `C${"B".repeat(55)}` })] } }, "not_donor");
+  await refused({ tables: { ops: [donate(1)] }, account: { ok: false, code: "guest" } }, "guest");
+  await refused({ tables: { ops: [donate(1)] }, account: { ok: false, code: "no_wallet" } }, "not_donor");
+  const organizer = await refused({ tables: { ops: [donate(1)] }, creator: donorWallet }, "organizer");
+  assert.deepEqual(organizer.detailCalls, ["7"]);
+  await refused({ tables: { ops: [donate(1)] }, detailFails: true }, "unavailable");
+  await refused({ tables: { ops: [donate(1)] }, fail: ["cause_donor_comments"] }, "unavailable");
+  // A non-donor is answered without reading the chain; an unknown cause is never a donation.
+  assert.deepEqual((await refused({}, "not_donor")).detailCalls, []);
+  const s = server({ tables: { ops: [donate(1)] } });
+  assert.equal((await s.saveCauseDonorComment("v9-7", "Hello", null, NOW)).ok, false);
+  assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" } }).readCauseDonorCommentState("v3-7")), { ok: true, status: "guest", own: [] });
+  assert.deepEqual(plain(await server({ tables: { ops: [donate(1)] }, creator: donorWallet }).readCauseDonorCommentState("v3-7")),
+    { ok: true, status: "organizer", own: [] });
+});
+
+test("a comment is sanitized like a review: links, HTML, nothing visible and too long are refused before any read", async () => {
+  const s = server({ tables: { ops: [donate(1)] } });
+  for (const [text, problem] of [["see www.example", "link"], ["https://evil.test", "link"], ["scam.com", "link"], ["a <b>bold</b> claim", "markup"],
+    ["​⁠", "empty"], ["   ", "empty"], ["x".repeat(281), "long"], [42, "empty"]] as const) {
+    const saved = await s.saveCauseDonorComment("v3-7", text, null, NOW);
+    assert.deepEqual(plain(saved), { ok: false, code: "invalid", error: comments.CAUSE_DONOR_COMMENT_ERRORS[problem] }, String(text));
+  }
+  assert.equal(s.reads.length, 0);
+  assert.equal(inserts(s).length, 0);
+  assert.deepEqual(comments.causeDonorCommentCheck("x".repeat(280)), { text: "x".repeat(280) });
+});
+
+test("the rate limit counts the account's stored comments: 3 in 10 minutes, 20 in 24 hours", async () => {
+  const recent = (count: number, minutesAgo: (i: number) => number) => Array.from({ length: count }, (_, i) =>
+    written(500 + i, "Earlier", { contract_id: `C${"B".repeat(55)}`, created_at: at(minutesAgo(i)) }));
+  const burst = server({ tables: { ops: [donate(1)], comments: recent(3, i => i + 1) } });
+  assert.equal((await burst.saveCauseDonorComment("v3-7", "Hi", null, NOW) as { code?: string }).code, "limited");
+  const two = server({ tables: { ops: [donate(1)], comments: recent(2, i => i + 1) } });
+  assert.equal((await two.saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true);
+  const daily = server({ tables: { ops: [donate(1)], comments: recent(20, i => 30 + i * 60) } });
+  assert.equal((await daily.saveCauseDonorComment("v3-7", "Hi", null, NOW) as { code?: string }).code, "limited");
+  const old = server({ tables: { ops: [donate(1)], comments: recent(20, i => 25 * 60 + i) } });
+  assert.equal((await old.saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true, "older than 24 hours does not count");
+  assert.equal((await server({ tables: { ops: [donate(1)], comments: recent(3, i => i + 1).map(row => ({ ...row, owner_id: other })) } })
+    .saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true, "another account's comments do not count");
+});
+
+test("a donation that took a comment a moment ago (another tab) is refused as used, never stored twice", async () => {
+  const s = server({ tables: { ops: [donate(1)] } });
+  // Both tabs read the standing before either inserts; the unique donation refuses the second.
+  const [a, b] = await Promise.all([s.saveCauseDonorComment("v3-7", "Tab one", null, NOW), s.saveCauseDonorComment("v3-7", "Tab two", null, NOW)]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
+  assert.equal(((a.ok ? b : a) as { code: string }).code, "used");
+  assert.equal(s.tables.comments.length, 1);
+  assert.equal((await server({ tables: { ops: [donate(1)] }, fail: ["cause_donor_comments:insert"] }).saveCauseDonorComment("v3-7", "x", null, NOW) as { code?: string }).code, "unavailable");
+});
+
+test("only the author removes a comment; it is never shown again and its donation takes no other", async () => {
+  const s = server({ tables: { ops: [donate(1)], comments: [written(1, "Mine")] } });
+  assert.deepEqual(plain(await s.removeCauseDonorComment(commentId(1), NOW)), { ok: true });
+  assert.equal(s.tables.comments[0].removed_at, new Date(NOW).toISOString());
+  assert.equal(s.tables.comments[0].body, "Mine", "the text is never edited");
+  assert.deepEqual(plain(await s.removeCauseDonorComment(commentId(1), NOW)), { ok: false }, "already removed");
+  const state = await s.readCauseDonorCommentState("v3-7");
+  assert.deepEqual(plain(state), { ok: true, status: "used", own: [] });
+  assert.deepEqual(plain(await s.readCauseDonorComments("v3-7")), { ok: true, comments: [], more: false });
+  const notMine = server({ account: { ok: true, ownerId: other, address: otherWallet }, tables: { comments: [written(1, "Mine")] } });
+  assert.deepEqual(plain(await notMine.removeCauseDonorComment(commentId(1), NOW)), { ok: false });
+  assert.equal(notMine.tables.comments[0].removed_at, null);
+  assert.deepEqual(plain(await s.removeCauseDonorComment("not-a-uuid", NOW)), { ok: false });
+  assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" }, tables: { comments: [written(1, "Mine")] } }).removeCauseDonorComment(commentId(1), NOW)), { ok: false });
+});
+
+test("the public read: newest first, hidden and removed left out, names by the donor's display choice, photos only for names", async () => {
+  const s = server({ tables: {
+    ops: [donate(1), donate(2), donate(3, { owner_id: other, wallet_address: otherWallet, payload: { donor: otherWallet } }), donate(9, { campaign_id: "8" })],
+    comments: [
+      written(1, "Named and shown"), written(2, "Hidden", { hidden_at: at(1) }),
+      written(3, "Anonymous gift", { owner_id: other, donor_wallet: otherWallet }),
+      written(4, "Removed", { transaction_hash: hash(2), removed_at: at(1) }),
+      written(5, "No donation", { transaction_hash: hash(5) }),
+      written(9, "Other cause", { campaign_id: "8" }),
+    ],
+    displays: [display(1), display(2), display(3, false, other)], wallets: [named],
+  } });
+  const result = await s.readCauseDonorComments("v3-7");
+  assert.deepEqual(plain(result), { ok: true, more: false, comments: [
+    { id: commentId(3), by: null, photoUrl: null, text: "Anonymous gift", createdAt: at(57) },
+    { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "Named and shown", createdAt: at(59) },
+  ] });
+  const json = JSON.stringify(result);
+  for (const secret of [hash(1), hash(3), donorWallet, otherWallet, donor, other]) assert.equal(json.includes(secret), false, "no hash, wallet or user id");
+  // A donor with one Anonymous gift to this cause reads Anonymous on every comment there.
+  const mixed = server({ tables: { ops: [donate(1), donate(2)], comments: [written(1, "Hi")], displays: [display(1), display(2, false)], wallets: [named] } });
+  const row = await mixed.readCauseDonorComments("v3-7");
+  assert.deepEqual(row.ok && row.comments.map(comment => [comment.by, comment.photoUrl]), [[null, null]]);
+  // A failed name read leaves everyone Anonymous; a failed comment or donation read is unavailable.
+  const noNames = await server({ tables: { ops: [donate(1)], comments: [written(1, "Hi")], displays: [display(1)], wallets: [named] }, fail: ["wallets"] }).readCauseDonorComments("v3-7");
+  assert.equal(noNames.ok && noNames.comments[0].by, null);
+  assert.deepEqual(plain(await server({ fail: ["cause_donor_comments"] }).readCauseDonorComments("v3-7")), { ok: false });
+  assert.deepEqual(plain(await server({ tables: { comments: [written(1, "Hi")] }, fail: ["cause_campaign_v2_operations"] }).readCauseDonorComments("v3-7")), { ok: false });
+  // A donations read that fills its cap may have missed an Anonymous gift: every commenter then reads Anonymous.
+  const many = Array.from({ length: 1000 }, (_, i) => donate(i + 1));
+  const capped = await server({ tables: { ops: many, comments: [written(1, "Hi")], displays: many.map((_, i) => display(i + 1)), wallets: [named] } }).readCauseDonorComments("v3-7");
+  assert.deepEqual(capped.ok && capped.comments.map(comment => [comment.by, comment.photoUrl]), [[null, null]]);
+  assert.deepEqual(plain(await s.readCauseDonorComments("v9-7")), { ok: true, comments: [], more: false });
+  assert.deepEqual(plain(await server({ preview: true }).readCauseDonorComments("v3-7")), { ok: false });
+});
+
+test("comments page 20 at a time with a createdAt cursor", async () => {
+  const ops = Array.from({ length: 25 }, (_, i) => donate(i + 1));
+  const rows = Array.from({ length: 25 }, (_, i) => written(i + 1, `Comment ${i + 1}`));
+  const s = server({ tables: { ops, comments: rows } });
+  const first = await s.readCauseDonorComments("v3-7");
+  assert.ok(first.ok);
+  assert.equal(first.comments.length, comments.CAUSE_DONOR_COMMENTS_PAGE);
+  assert.equal(first.more, true);
+  assert.equal(first.comments[0].text, "Comment 25");
+  const rest = await s.readCauseDonorComments("v3-7", first.comments.at(-1)!.createdAt);
+  assert.ok(rest.ok);
+  assert.deepEqual(rest.comments.map(comment => comment.text), ["Comment 5", "Comment 4", "Comment 3", "Comment 2", "Comment 1"]);
+  assert.equal(rest.more, false);
+});
+
+test("admins list and hide comments; hiding only sets the flag, and the author's removed comments are not listed", async () => {
+  const s = server({ tables: { comments: [written(1, "Shown"), written(2, "Gone", { removed_at: at(1) }), written(3, "Hidden", { hidden_at: at(2), hidden_by: admin })] } });
+  const listed = await s.listCauseDonorCommentsForModerators({});
+  assert.deepEqual(listed.ok && listed.comments.map(row => [row.text, row.routeId, row.hiddenAt !== null]), [["Hidden", "v3-7", true], ["Shown", "v3-7", false]]);
+  const hidden = await s.listCauseDonorCommentsForModerators({ state: "hidden", cause: { contractId: contract, campaignId: "7" } });
+  assert.deepEqual(hidden.ok && hidden.comments.map(row => row.text), ["Hidden"]);
+  assert.deepEqual(plain(await s.setCauseDonorCommentHidden({ commentId: commentId(1), hidden: true, actorId: admin })), { ok: true });
+  const update = s.writes.at(-1)!;
+  assert.deepEqual(Object.keys(update.value as Row).sort(), ["hidden_at", "hidden_by"]);
+  assert.equal(s.tables.comments[0].hidden_by, admin);
+  assert.equal(s.tables.comments[0].body, "Shown");
+  assert.deepEqual(plain(await s.setCauseDonorCommentHidden({ commentId: commentId(1), hidden: false, actorId: admin })), { ok: true });
+  assert.deepEqual(plain(s.writes.at(-1)!.value), { hidden_at: null, hidden_by: null });
+  assert.deepEqual(plain(await s.setCauseDonorCommentHidden({ commentId: "x", hidden: true, actorId: admin })), { ok: false });
+  assert.deepEqual(plain(await s.setCauseDonorCommentHidden({ commentId: commentId(1), hidden: true, actorId: "x" })), { ok: false });
+});
+
+test("a streamed read is checked again on the client", () => {
+  const row = { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "ok", createdAt: "2026-12-17T00:00:00.000Z" };
+  assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: true, more: true, comments: [row, { ...row, id: hash(1) }, { ...row, by: "<b>x</b>" },
+    { ...row, by: null }, { ...row, photoUrl: "https://evil.test/x.png" }, { ...row, photoUrl: `/api/public/account-photo/other_one?v=${PHOTO_V}` },
+    { ...row, text: "" }, { ...row, text: "x".repeat(281) }, { ...row, createdAt: "nope" }] }), { ok: true, more: true, comments: [row] });
+  assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: false }), { ok: false });
+  assert.deepEqual(comments.parseCauseDonorCommentsRead(null), { ok: false });
+});
+
+test("the migration is additive, service role only, and grants no edit of a comment's text", () => {
+  const sql = read("../supabase/migrations/20261217100000_cause_donor_comments.sql");
+  const body = sql.replace(/^--.*$/gm, "");
+  assert.match(body, /create table if not exists public\.cause_donor_comments/);
+  assert.doesNotMatch(body, /\b(drop table|truncate|delete from|alter table (?!public\.cause_donor_comments)|update public\.)/i, "no existing table or row is touched");
+  assert.match(body, /transaction_hash text not null unique/);
+  assert.match(body, /references public\.cause_campaign_v2_operations \(contract_id, transaction_hash\) on delete cascade/);
+  assert.match(body, /owner_id uuid not null references auth\.users \(id\) on delete cascade/);
+  assert.match(body, /char_length\(body\) between 1 and 280/);
+  assert.match(body, /alter table public\.cause_donor_comments enable row level security/);
+  assert.match(body, /revoke all on public\.cause_donor_comments from public, anon, authenticated, service_role;/);
+  assert.match(body, /grant select, insert on public\.cause_donor_comments to service_role;/);
+  assert.match(body, /grant update \(removed_at, hidden_at, hidden_by\) on public\.cause_donor_comments to service_role;/);
+  assert.doesNotMatch(body, /grant [^;]* to (anon|authenticated)/);
+  assert.match(body, /as restrictive\s+for all to anon, authenticated using \(false\) with check \(false\)/);
+});
+
+test("every new word is in all four languages, and the page, Done step, story popup and admin are wired", () => {
+  const copy = CAUSE_V42_COPY as Record<string, readonly string[]>;
+  const component = read("../components/cause/CauseDonorComments.tsx");
+  const keys = [...component.matchAll(/\bt(?:\.text)?\("([^"]+)"/g)].map(match => match[1]);
+  assert.ok(keys.length >= 15);
+  for (const key of [...keys, ...Object.values(comments.CAUSE_DONOR_COMMENT_ERRORS)]) {
+    const row = copy[key];
+    assert.ok(row && row.length === 3 && row.every(text => text.trim().length > 0), key);
+  }
+  const screen = read("../components/screens/CauseV2DetailScreen.tsx");
+  assert.match(screen, /\["Activity", "Proof", "Comments", "Reviews"\]/);
+  assert.match(screen, /tab === "Comments" && <CauseDonorComments routeId=\{routeId\}/);
+  assert.match(read("../app/cause/[id]/page.tsx"), /tab === "comments" \? "Comments"/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentForm routeId=\{routeId\} transactionHash=\{tx\} className=\{styles\.successComment\} \/>/);
+  assert.match(component, /<CauseDonorCommentForm routeId=\{routeId\} autoFocus onPosted=\{posting\} onRefused=\{refused\} \/>/, "the cause page's Add a comment opens the same composer");
+  assert.doesNotMatch(component, /Only donors to this cause can comment\."\)|data-quick-donate/, "no who-can-comment line on the cause page");
+  assert.match(read("../components/web/WebQuickStory.tsx"), /<CauseDonorComments key=\{cause\.id\} routeId=\{cause\.id\} preview=\{3\} \/>/);
+  const route = read("../app/admin/route.ts");
+  assert.match(route, /if \(params\.get\("section"\) === "cause-comments"\) \{/);
+  assert.match(route, /section !== "cause-comments"\)/);
+  assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-comments">Cause comments<\/a>/);
+  assert.match(read("../lib/admin-cause-comments-view.ts"), /<form method="post" action="\$\{adminCauseCommentsUrl\(filter\)\}">/);
+});
