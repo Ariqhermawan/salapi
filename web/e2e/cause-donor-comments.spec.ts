@@ -61,6 +61,12 @@ test("Done: an optional comment on this gift; a failed save keeps the gift confi
   await expect(page.getByTestId("cause-v2-donation-done")).toBeEnabled();
   await expect(page.getByTestId("cause-donor-comment-post")).toBeDisabled();
 
+  // A link is refused on Post with a plain reason, and nothing is sent.
+  await input.fill("Thanks! See www.example.com");
+  await page.getByTestId("cause-donor-comment-post").click();
+  await expect(page.getByTestId("cause-donor-comment-form").getByRole("alert")).toHaveText("Comments can't include links.");
+  expect(calls.filter(call => call.name === "causeDonorCommentSave")).toEqual([]);
+
   await input.fill("For the lamps, from Cebu.");
   await page.getByTestId("cause-donor-comment-post").click();
   await expect(page.getByTestId("cause-donor-comment-form").getByRole("alert")).toHaveText(unavailable.error);
@@ -111,4 +117,42 @@ test("cause page: a donor with a gift still uncommented opens the same composer 
   await expect(feed.getByTestId("cause-donor-comment-form")).toHaveCount(0);
   await expect(feed.getByTestId("cause-donor-comment-add")).toHaveCount(0);
   expect(calls.filter(call => call.name === "causeDonorCommentSave").map(call => call.args)).toEqual([["v3-90001", "Kids can study after dark now.", null]]);
+});
+
+// Done's doodle takes the room the comment leaves: drawn at three quarters of its 112 px or more, or not at all, never a
+// sliver between the comment and the bar (Orchestrator's Production check, 17 Dec 2026, a computer's handset). Measured
+// with a photo and a title as long as Production's, which the harness cause lacks.
+async function doodleOnDone(page: Page) {
+  await mockActions(page, { ...gift, causeDonorCommentState: { ok: true, status: "open", own: [] } });
+  await page.goto(`/donate/v3-90001/success?tx=${hash}`);
+  await expect(page.getByTestId("cause-donor-comment-input")).toBeVisible({ timeout: 30_000 });
+  await page.locator("#app-content [data-bare]:visible").evaluate(photo => photo.removeAttribute("data-bare"));
+  await page.getByText("to Harness cause for flow navigation").locator("visible=true")
+    .evaluate(line => { line.textContent = "to Solar lamps for a dark village lane in Central Lombok"; });
+  await page.evaluate(() => document.fonts.ready);
+  const art = () => page.locator("#app-content [data-give]").evaluateAll(rooms => rooms.filter(room => (room as HTMLElement).offsetParent)
+    .flatMap(room => [...room.querySelectorAll("img")].filter(img => getComputedStyle(img).display !== "none")
+      .map(img => ({ shown: getComputedStyle(img).visibility !== "hidden", height: Math.round(img.getBoundingClientRect().height) }))));
+  await expect.poll(art).toHaveLength(1);
+  const [doodle] = await art();
+  if (doodle.shown) expect(doodle.height, "a drawn doodle is at least 84 px tall").toBeGreaterThanOrEqual(84);
+}
+
+for (const size of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 360, height: 800 }, { width: 430, height: 932 }]) {
+  test(`Done on a ${size.width}x${size.height} phone: the doodle is drawn large enough or left out`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await doodleOnDone(page);
+  });
+}
+
+test.describe("Done on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 960 } });
+  test("in the app's handset: the doodle is drawn large enough or left out", async ({ page }) => {
+    await doodleOnDone(page);
+  });
+  test("in the web version: the doodle is drawn large enough or left out", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+    await doodleOnDone(page);
+  });
 });
