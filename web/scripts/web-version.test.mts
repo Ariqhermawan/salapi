@@ -338,7 +338,18 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading \}\);/);
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
-  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{readStory\}/);
+  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
+  // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens, as Full page does; any other page
+  // change (Back, Forward, the frame's flow) closes Quick donate and Contribute too, unless a gift is on its way
+  // (e2e/web-popup-leave.spec.ts).
+  assert.match(quick, /className=\{styles\.org\} onClick=\{openPage\} data-testid="web-quick-organizer"/);
+  assert.match(quick, /router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
+  for (const file of ["WebQuickDonate", "WebContribute"]) {
+    assert.match(read(`../components/web/${file}.tsx`), /useClosesOnPageChange\(\(\) => \{ leaving\.current = true; shut\(\); \}, locked\);/, file);
+  }
+  const leave = read("../components/web/useFrameReady.ts");
+  assert.match(leave, /const pathname = usePathname\(\);\n  const opened = useRef\(pathname\);/);
+  assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
   assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
@@ -351,7 +362,7 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
-  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
+  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 

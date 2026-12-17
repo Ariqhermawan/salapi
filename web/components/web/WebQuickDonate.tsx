@@ -23,7 +23,7 @@ import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
-import { useFrameReady } from "./useFrameReady";
+import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
 const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
@@ -149,15 +149,17 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
   const signIn = () => { leaving.current = true; shut(); router.push(`/signin?next=${encodeURIComponent(donatePath)}`); };
-  // Read full story closes the popup first, then opens the page (owner, 16 Dec 2026: the popup stayed on top for a
-  // moment while the cause page loaded).
-  const readStory = (event: MouseEvent<HTMLAnchorElement>) => {
+  // A page link in the popup (Full page, View profile) closes the popup first, then opens the page (owner, 16 Dec 2026:
+  // the popup stayed on top for a moment while the cause page loaded; 17 Dec: it stayed over the organizer's profile).
+  const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || locked()) return;
     event.preventDefault();
     leaving.current = true;
     shut();
-    router.push(homeCauseHref(cause.id));
+    router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));
   };
+  // Any other way the page changes (Back, a link a later change adds) closes it too.
+  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
 
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
@@ -196,7 +198,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
               {reading ? <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} /> : null}
               <button type="button" className={styles.storyBack} onClick={() => turn("photos")}>
                 <RiArrowLeftSLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Photos")}</button>
-              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={readStory}>{webCausesCopy(locale, "Full page")}</Link>
+              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={openPage}>{webCausesCopy(locale, "Full page")}</Link>
             </div>} />
         </article>
       </section>
@@ -221,7 +223,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
                 : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
             </span>
           </>;
-          return handle ? <Link href={`/organizer/${handle}`} className={styles.org} data-testid="web-quick-organizer">
+          return handle ? <Link href={`/organizer/${handle}`} className={styles.org} onClick={openPage} data-testid="web-quick-organizer">
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}

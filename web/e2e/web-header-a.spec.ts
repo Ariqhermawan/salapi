@@ -32,6 +32,14 @@ function header(page: Page, name: string) {
   }, name);
 }
 
+/** The header once the web layout is on screen: a screen whose web layout comes with hydration (Activity) first paints its
+ *  phone frame, so this waits for the shared column rather than reading that frame. */
+async function webHeader(page: Page, name: string) {
+  await expect(page.locator("#app-content header").first()).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await header(page, name)).column.width, { timeout: 15_000 }).toBeGreaterThan(1000);
+  return header(page, name);
+}
+
 for (const theme of ["light", "dark"]) {
   for (const [width, height, left] of [[1440, 900, 72], [1707, 898, 205.5]] as const) {
     test(`every web page starts its 48 px title at the same place (${theme}, ${width} px)`, async ({ page, baseURL }) => {
@@ -40,8 +48,7 @@ for (const theme of ["light", "dark"]) {
       await page.addInitScript(look => localStorage.setItem("salapi-theme", look), theme);
       for (const [route, name] of PAGES) {
         await page.goto(route);
-        await expect(page.locator("#app-content header").first()).toBeVisible({ timeout: 30_000 });
-        const at = await header(page, name);
+        const at = await webHeader(page, name);
         expect(at.column.left, `${name}: the shared column`).toBeCloseTo(left, 0);
         expect(at.column.width, `${name}: the shared column`).toBeCloseTo(1296, 0);
         expect(at.mid, `${name}: the title's middle`).toBeCloseTo(52, 0);
@@ -68,8 +75,7 @@ test("below 1416 px Back stays in the row, inside the window", async ({ page, ba
   await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
   for (const [route, name] of [["/", "home"], ["/vault", "vault"]] as const) {
     await page.goto(route);
-    await expect(page.locator("#app-content header").first()).toBeVisible({ timeout: 30_000 });
-    const at = await header(page, name);
+    const at = await webHeader(page, name);
     expect(at.back!.left).toBeCloseTo(at.column.left, 0);
     expect(at.mid).toBeCloseTo(52, 0);
   }
