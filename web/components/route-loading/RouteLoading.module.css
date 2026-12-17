@@ -2,6 +2,13 @@
 .cover { height: 270px; }
 .causeTitle { display: grid; gap: 10px; margin: 16px 4px; }
 .causeCard { display: grid; gap: 12px; margin-top: 12px; }
+/* The web version's cause page (components/cause/CauseSource.module.css [data-web-cause]): its cover's height, the
+   Donate bar's place in the funding card, and the Activity tab's place in its card. */
+.causeBar { margin-top: 8px; border-radius: 999px; }
+.causeTab { height: 28px; border-radius: 6px; }
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) main[data-web-cause] .cover { height: clamp(180px, calc(100vh - 624px), 520px); }
+}
 .organizerIdentity { padding-bottom: 16px; }
 .avatar { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }
 .lines { display: grid; gap: 8px; margin-top: 8px; }
