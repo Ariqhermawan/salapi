@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 134,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, a cause's card in Activity shows its whole goal line and all three tabs, nothing cut off."],
+      tl: ["Sa computer, buo nang makikita sa card ng fundraiser sa Aktibidad ang linya ng target at ang tatlong tab, walang naputol."],
+      id: ["Di komputer, kartu galang dana di Aktivitas kini menampilkan baris target dan ketiga tabnya utuh, tanpa terpotong."],
+      vi: ["Trên máy tính, thẻ mục đích gây quỹ trong Hoạt động hiện đầy đủ dòng mục tiêu và cả ba thẻ, không bị cắt."],
+    },
+  },
+  {
     id: 133,
     date: "2026-12-17",
     items: {
