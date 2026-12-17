@@ -11,7 +11,7 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending } from "@/lib/web-view";
 import WebFrameSkeleton from "./WebFrameSkeleton";
-import { useFrameReady } from "./useFrameReady";
+import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebContribute.module.css";
 
 const CONTRIBUTE_PATH = "/vault/contribute";
@@ -98,6 +98,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   const shut = () => dialog.current?.close();
   // X, Esc and a click outside: closed unless a contribution is on its way.
   const shutIfIdle = () => { if (!locked()) shut(); };
+  // The page behind changed (Back, a link): the popup goes with it, as Quick donate's does.
+  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
