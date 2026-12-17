@@ -15,7 +15,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { preparedContractCallHashAs, readTransactionForReceipt, type PreparedContractCallExpectation } from "@/lib/server/stellar";
 import { USDC_TESTNET_SAC } from "@/lib/usdc";
 import {
-  envelopeExpired, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
+  envelopeExpired, envelopeFeePayer, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
   type ConfirmedTransaction, type ReceiptExpectation, type ReceiptStatus,
 } from "@/lib/transaction-receipt";
 
@@ -107,7 +107,8 @@ export async function observeReceipt(expected: ReceiptExpectation, maxTime: numb
   }
   if (response.status === "FAILED")
     return { status: "failed", rpc: "FAILED", ledger: response.ledger, receipt: { network: "testnet", hash: expected.hash, ledger: response.ledger,
-      closedAt: response.createdAt, feeChargedStroops: response.resultXdr.feeCharged.toString() } };
+      closedAt: response.createdAt, feeChargedStroops: response.resultXdr.feeCharged.toString(),
+      feePayer: envelopeFeePayer(response.envelopeXdr) } };
   if (envelopeExpired({ rpcStatus: response.status, maxTime, latestLedgerCloseTime: Number(response.latestLedgerCloseTime) }))
     return { status: "expired", rpc: "NOT_FOUND", ledger: null, receipt: { network: "testnet", hash: expected.hash,
       maxTime, checkedLedger: response.latestLedger, checkedLedgerCloseTime: Number(response.latestLedgerCloseTime) } };
