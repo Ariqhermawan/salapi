@@ -150,7 +150,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory" };
+      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
+      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => true };
       if (dependency === "@/lib/web-activity") return { activityParty: () => "", WEB_ACTIVITY_FILTERS: {} };
       if (dependency === "@/lib/i18n/web-version") return { webCopy: (_: unknown, phrase: string) => phrase };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };

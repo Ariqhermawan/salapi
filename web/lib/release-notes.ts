@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 128,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity opens signed in with its table, month card and History already in place, so nothing jumps when your transfers load."],
+      tl: ["Sa computer, bumubukas ang Aktibidad nang naka-sign in na nasa lugar na ang talaan, ang card ng buwan at ang Kasaysayan, kaya walang tumatalon pagka-load ng iyong mga transfer."],
+      id: ["Di komputer, Aktivitas saat sudah masuk langsung tampil dengan tabel, kartu bulan, dan Riwayat di tempatnya, jadi tidak ada yang melompat saat transfermu dimuat."],
+      vi: ["Trên máy tính, Hoạt động khi đã đăng nhập mở ra với bảng, thẻ tháng và Lịch sử đã ở đúng chỗ, nên không có gì nhảy khi các giao dịch của bạn tải xong."],
+    },
+  },
+  {
     id: 127,
     date: "2026-12-17",
     items: {
