@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 133,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity's table now shows the whole @username of who you sent to or got money from: the History panel on the right is narrower."],
+      tl: ["Sa computer, buong @username na ng pinadalhan o pinanggalingan ng pera ang makikita sa table ng Aktibidad: mas makitid na ang panel na Kasaysayan sa kanan."],
+      id: ["Di komputer, tabel Aktivitas kini menampilkan @username lengkap orang yang kamu kirimi atau yang mengirimimu uang: panel Riwayat di kanan dibuat lebih sempit."],
+      vi: ["Trên máy tính, bảng Hoạt động giờ hiện đầy đủ @username của người bạn gửi hoặc nhận tiền: bảng Lịch sử bên phải đã hẹp hơn."],
+    },
+  },
+  {
     id: 132,
     date: "2026-12-17",
     items: {
