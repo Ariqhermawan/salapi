@@ -4,6 +4,7 @@
 // Excel dates, so the filter groups signups by year and month.
 import { deflateRawSync } from "node:zlib";
 import { providerLabel, wibMonth, type AdminAccountRow, type Lookup } from "./admin-users.ts";
+import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type UserDevice } from "./admin-devices.ts";
 
 type Cell = { text: string; style?: number } | { num: number; style?: number } | null;
 interface Sheet { name: string; widths: number[]; rows: Cell[][]; table?: boolean }
@@ -48,11 +49,23 @@ const failed = text("gagal dimuat");
 const fromLookup = <T>(value: Lookup<T>, ok: (value: T) => Cell, none: Cell = null): Cell =>
   value.status === "ok" ? ok(value.value) : value.status === "none" ? none : failed;
 
-/** Two sheets: one row per real account, and a summary with totals per signup month. */
-export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: ReadonlySet<string>, now: Date, period: ExportPeriod = {}): Buffer {
-  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Tx terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID"];
+/**
+ * Two sheets: one row per real account, and a summary with totals per signup month. With `devices` (by lowercase user
+ * id) each row also names its first device and the device count, and the summary adds the device breakdown; null
+ * says in the summary that device data was unavailable.
+ */
+export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: ReadonlySet<string>, now: Date, period: ExportPeriod = {},
+  devices?: ReadonlyMap<string, readonly UserDevice[]> | null): Buffer {
+  const withDevices = Boolean(devices);
+  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Tx terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID",
+    ...(withDevices ? ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"] : [])];
   const accounts: Cell[][] = rows.map(({ user, wallet, username, sentTx }) => {
     const created = Number.isFinite(Date.parse(user.created_at)) ? user.created_at : null;
+    const list = devices?.get(user.id.toLowerCase()) ?? [];
+    const first = list.length ? parseUserAgent(list[0].userAgent) : null;
+    const deviceCells: Cell[] = !withDevices ? [] : first
+      ? [text(DEVICE_KIND_LABEL[first.kind]), text(osLabel(first)), text(browserLabel(first)), num(list.length, INTEGER)]
+      : [text("belum terekam"), null, null, num(0, INTEGER)];
     return [
       num(excelWib(created), DATETIME),
       created ? num(excelMonth(wibMonth(created)), MONTH) : null,
@@ -65,6 +78,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
       num(excelWib(user.last_sign_in_at), DATETIME),
       adminIds.has(user.id.toLowerCase()) ? text("Ya") : null,
       text(user.id, MONO),
+      ...deviceCells,
     ];
   });
 
@@ -90,11 +104,31 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     [text("Bulan daftar", HEADER), text("Akun", HEADER), text("Tx terkirim", HEADER)],
     ...[...months].sort(([a], [b]) => b.localeCompare(a)).map(([month, totals]) =>
       [month ? num(excelMonth(month), MONTH) : text("Tidak diketahui"), num(totals.accounts, INTEGER), num(totals.tx, INTEGER)]),
+    ...deviceSummary(rows, devices),
   ];
   return xlsx([
-    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 12, 11, 20, 8, 38], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
+    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 12, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
     { name: "Ringkasan", widths: [28, 20, 14], rows: summary },
   ]);
+}
+
+/** The summary sheet's device rows: nothing without a device report, a note when it was unavailable, else the breakdown. */
+function deviceSummary(rows: readonly AdminAccountRow[], devices: ReadonlyMap<string, readonly UserDevice[]> | null | undefined): Cell[][] {
+  if (devices === undefined) return [];
+  if (devices === null) return [[], [text("Data perangkat", LABEL), text("belum tersedia")]];
+  const summary = summarizeDevices(rows.map(row => row.user.id), devices);
+  const block = (title: string, shares: readonly { label: string; count: number }[]): Cell[][] =>
+    [[], [text(title, HEADER), text("Akun", HEADER)], ...shares.map(share => [text(share.label), num(share.count, INTEGER)])];
+  return [
+    [],
+    [text("Akun dengan perangkat terekam", LABEL), num(summary.recorded, INTEGER)],
+    [text("Perangkat unik", LABEL), num(summary.devices, INTEGER)],
+    [text("Akun dengan >1 perangkat", LABEL), num(summary.multiDevice, INTEGER)],
+    [text("Akun terindikasi bot / otomasi", LABEL), num(summary.bots, INTEGER)],
+    ...block("Jenis perangkat", summary.byKind),
+    ...block("Sistem operasi", summary.byOs),
+    ...block("Browser", summary.byBrowser),
+  ];
 }
 
 // ---------------------------------------------------------------- writer

@@ -2,6 +2,7 @@
 import { html, type SafeHtml } from "./admin-html.ts";
 import { SEGMENT_LABEL, accountSegment, providerLabel, type AdminAccountRow, type Lookup } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
+import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, type UserDevice } from "./admin-devices.ts";
 import { formatStroops } from "./format-stroops.ts";
 import type { WalletActivityItem } from "./wallet-activity.ts";
 
@@ -24,6 +25,8 @@ export interface AdminDetailPage extends AdminViewer {
   isAdmin: boolean;
   /** Wallet → username from the latest snapshot, to name Salapi counterparties. */
   handles: ReadonlyMap<string, string>;
+  /** This account's recorded devices, first seen first; null = the device table could not be read; absent = not shown. */
+  devices?: readonly UserDevice[] | null;
 }
 
 const fmt = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", ...options });
@@ -84,6 +87,7 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
         ${address ? html`<a class="button ghost small" href="https://stellar.expert/explorer/testnet/account/${address}" target="_blank" rel="noopener noreferrer">Stellar Expert ↗</a>` : ""}</div>
       ${show(row.wallet, wallet => html`<code class="id">${wallet}</code>`, "Belum dibuat")}
     </section>
+    ${page.devices === undefined ? "" : renderDevices(page.devices)}
     <section class="panel" aria-labelledby="activity-title">
       <div class="panel-title"><div><span class="eyebrow">ON-CHAIN</span><h2 id="activity-title">Aktivitas terbaru</h2></div><span class="tag">Maks. 15 terakhir</span></div>
       ${show(activity, items => items.length ? html`<div class="table-wrap"><table class="users activity">
@@ -109,4 +113,26 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
       <div class="panel-title"><div><span class="eyebrow">SNAPSHOT HARIAN</span><h2 id="history-title">Tx terkirim per hari</h2></div></div>
       ${show(history, days => days.length ? html`<ul class="list">${[...days].reverse().map(day => html`<li><span>${DAY_SHORT.format(new Date(`${day.day}T00:00:00Z`))}</span><b>${number(day.txSent)}</b></li>`)}</ul>` : html`<p class="muted">Belum ada snapshot untuk akun ini.</p>`, "Belum ada")}
     </section>`);
+}
+
+/** Every browser the account was seen on: type, OS, browser, first and last seen, and the raw agent. No IP address. */
+function renderDevices(devices: readonly UserDevice[] | null): SafeHtml {
+  return html`<section class="panel" aria-labelledby="devices-title">
+    <div class="panel-title"><div><span class="eyebrow">PERANGKAT</span><h2 id="devices-title">Perangkat yang dipakai</h2></div>${devices ? html`<span class="tag">${number(devices.length)} perangkat</span>` : ""}</div>
+    ${!devices ? html`<p class="notice warn">Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca.</p>`
+      : !devices.length ? html`<p class="empty">Belum ada perangkat terekam. Perangkat tercatat saat akun ini masuk dengan Google, atau dari sesi Supabase Auth yang masih aktif.</p>`
+      : html`<div class="table-wrap"><table class="users devices-table">
+        <thead><tr><th>Perangkat</th><th>Sistem operasi</th><th>Browser</th><th>Pertama terlihat (WIB)</th><th>Terakhir terlihat (WIB)</th><th>Sumber</th></tr></thead>
+        <tbody>${devices.map(device => {
+          const parsed = parseUserAgent(device.userAgent);
+          return html`<tr>
+            <td data-label="Perangkat"><span class="strong${parsed.kind === "bot" ? " warn" : ""}">${DEVICE_KIND_LABEL[parsed.kind]}</span>${parsed.model ? html`<small>${parsed.model}</small>` : ""}<small><code class="agent">${device.userAgent}</code></small></td>
+            <td data-label="Sistem operasi">${osLabel(parsed)}</td>
+            <td data-label="Browser">${browserLabel(parsed)}</td>
+            <td data-label="Pertama terlihat (WIB)">${date(device.firstSeenAt, STAMP)}</td>
+            <td data-label="Terakhir terlihat (WIB)">${date(device.lastSeenAt, STAMP)}</td>
+            <td data-label="Sumber">${device.source === "sign_in" ? "Saat masuk" : "Sesi Auth"}</td>
+          </tr>`;
+        })}</tbody></table></div>`}
+  </section>`;
 }
