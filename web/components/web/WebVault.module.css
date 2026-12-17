@@ -2,12 +2,14 @@
    Shown on a computer only (globals.css [data-web-only]); Light and Dark read the app's tokens. No room of its own under
    the page: the shell already keeps 104 px under it for the dock (globals.css [data-web-wide]). */
 .page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 27vw, 420px); column-gap: clamp(20px, 2.2vw, 32px); align-items: start;
-  width: min(1400px, 100% - 80px); margin: 0 auto; padding: 16px 0 0; color: var(--sl-ink); font-family: var(--font-sans); }
-/* One screen (owner, 16 Dec 2026): the column ends where the shell's 104 px for the dock starts (16 + 100dvh - 120 + 104),
+  width: var(--web-col); margin: 0 auto; padding: 24px 0 0; color: var(--sl-ink); font-family: var(--font-sans); }
+/* One screen (owner, 16 Dec 2026): the column ends where the shell's 104 px for the dock starts (24 + 100dvh - 128 + 104),
    and the banner takes what the rows under it leave. A window too short for that scrolls, as before. */
-.main { display: flex; min-width: 0; min-height: calc(100dvh - 120px); flex-direction: column; container-type: inline-size; }
-.title { display: flex; align-items: center; gap: 12px; height: 44px; margin: 0 0 12px; }
-.title h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 36px; letter-spacing: -0.02em; }
+.main { display: flex; min-width: 0; min-height: calc(100dvh - 128px); flex-direction: column; container-type: inline-size; }
+.title { position: relative; display: flex; align-items: center; gap: 12px; height: 56px; margin: 0 0 24px; }
+.title h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -0.02em; }
+/* Back hangs in the gutter, so the title starts where every web page's title does (globals.css --web-col). */
+@media (min-width: 1416px) { .title > .back { position: absolute; top: 8px; left: -52px; } }
 .title > span { color: var(--sl-sub); font-size: 15px; }
 .back { display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); cursor: pointer; }
 .back:focus-visible, .pause:focus-visible, .pills > button:focus-visible, .group:focus-visible, .donate:focus-visible,
@@ -109,7 +111,7 @@
 
 /* The right column: the live pool card, then Activity | Progress (its list scrolls inside). It ends on the left column's
    line above the dock, so the page itself does not scroll; held in place if a short window does. */
-.side { position: sticky; top: 16px; display: flex; height: calc(100dvh - 120px); min-height: 520px; flex-direction: column; gap: 12px; }
+.side { position: sticky; top: 24px; display: flex; height: calc(100dvh - 128px); min-height: 520px; flex-direction: column; gap: 12px; }
 .side > * { flex: none; margin: 0; }
 .feedCard { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 .tabs { display: flex; gap: 2px; height: 40px; margin: 12px 12px 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
