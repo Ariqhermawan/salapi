@@ -10,6 +10,7 @@ import { INSTALL_BOOT_SCRIPT } from "@/lib/install-boot";
 import InboxBell from "@/components/InboxBell";
 import LiveBalance from "@/components/LiveBalance";
 import { I18nProvider } from "@/components/I18nProvider";
+import { CURRENCY_COOKIE, LOCALE_COOKIE, preferencesFromCookies } from "@/lib/i18n/config";
 import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
 import PrototypePreviewAside from "@/components/PrototypePreviewAside";
@@ -105,6 +106,8 @@ export default async function RootLayout({
   const { choice: themeChoice, theme } = serverTheme(jar.get(THEME_KEY)?.value);
   // No Supabase session cookie in this request: a guest, whose Home and You cards are drawn as a guest's in this HTML
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
+  // The viewer's language and currency from their cookies (components/I18nProvider.tsx), so this HTML is already in them.
+  const i18nPreferences = preferencesFromCookies(jar.get(LOCALE_COOKIE)?.value, jar.get(CURRENCY_COOKIE)?.value);
   const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   // The web version (lib/web-view.ts): drawn across a computer's window instead of the phone picture (globals.css).
@@ -124,7 +127,7 @@ export default async function RootLayout({
     process.env.VERCEL_OBSERVABILITY_ENABLED === "1";
   return (
     <html
-      lang="en"
+      lang={i18nPreferences.split(":")[0]}
       data-theme={theme}
       data-local-preview={isLocalPreview ? "true" : undefined}
       data-view={webView ? "web" : undefined}
@@ -154,7 +157,7 @@ export default async function RootLayout({
         <ErrorReporter build={appBuild()} />
         <InboxBell />
         <LiveBalance />
-        <I18nProvider>
+        <I18nProvider serverPreferences={i18nPreferences}>
           <SkipLink />
           <SessionCookieHint none={noSessionCookie}>
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
