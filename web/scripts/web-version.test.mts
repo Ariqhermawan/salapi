@@ -493,6 +493,26 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
 });
 
+// Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it once the rows came (CLS
+// 0.18). A session cookie (the root layout's hint, so the server's HTML has it) draws the table's frame while the first
+// rows load: the rail and the History waiting, the list's card under its head. A guest's page keeps its one column.
+test("web Activity: a session cookie draws the table's frame while the first rows load", () => {
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /const noSessionCookie = useNoSessionCookie\(\);/);
+  assert.match(screen, /const webWaiting = web && tab === "personal" && !isLocalPreview && loading && !webTable && supabaseConfigured\(\) && !noSessionCookie;/);
+  assert.match(screen, /data-web-activity=\{web \? webTable \|\| webWaiting \? "table" : "" : undefined\}/);
+  assert.match(screen, /: webWaiting \? <WebActivityRailWaiting \/> : null\}/);
+  assert.match(screen, /<>\{webWaiting \? webHead : null\}<SkeletonRows label=\{h\("checking"\)\} rows=\{5\} testId="activity-loading" \/><\/>/);
+  assert.match(screen, /\{webWaiting \? <aside className=\{styles\.webReceipt\} data-web-only="" aria-hidden="true"><WebActivityHistoryWaiting \/><\/aside> : null\}/);
+  const rail = read("../components/web/WebActivity.tsx");
+  assert.match(rail, /export function WebActivityRailWaiting\(\) \{[\s\S]*?<aside className=\{styles\.rail\} data-web-rail="" aria-hidden="true">/);
+  assert.match(rail, /export function WebActivityHistoryWaiting\(\) \{[\s\S]*?<section className=\{styles\.history\}>/);
+  // While the month is read, its figures' bars sit in their 28 px lines and a line holds each legend line the loaded rows
+  // have, so the card does not move when the figures come.
+  assert.match(rail, /\{waiting \? waitParts\.length \? <div className=\{styles\.monthWait\} aria-hidden="true"><i \/>\{waitParts\.map\(part => <i key=\{part\.id\} \/>\)\}<\/div> : null/);
+  assert.match(read("../components/web/WebActivity.module.css"), /\.inOut b\[data-wait\] \{ width: 72%; height: 28px; padding: 3px 0;[^}]*background-clip: content-box;/);
+});
+
 // Owner, 16 Dec 2026: a gift to a USDC cause, picked in the table, puts that cause in the right panel: the Causes card
 // (WebCauseCard, read from the same catalog), then Your gifts, the cause's live Activity, and the organizer's Proof & news,
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
@@ -644,7 +664,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.match(rail, /const waiting = Boolean\(key\) && !full && !readFailed;/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>\+\{formatUsdcList\(month\.inUnits\)\}<\/b>\}/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>−\{formatUsdcList\(month\.outUnits\)\}<\/b>\}/);
-  assert.match(rail, /\{waiting \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
+  assert.match(rail, /\{waiting \? waitParts\.length \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
   assert.match(rail, /\{month\.xlm && !waiting \?/);
 });
 

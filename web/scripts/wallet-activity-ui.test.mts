@@ -60,7 +60,7 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult; web?: boolean } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult; web?: boolean; sessionCookie?: boolean } = {}) {
   const preview = options.preview ?? false;
   let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
@@ -155,7 +155,9 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
       if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory" };
+      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
+      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => !options.sessionCookie };
       if (dependency === "@/lib/web-activity") return webActivity;
       if (dependency === "@/lib/i18n/web-version") return webVersionCopy;
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
@@ -213,6 +215,33 @@ test("initial authenticated lookup has an accessible loading state, not fake emp
   assert.doesNotMatch(text(h.tree), /Your history is in the explorer|No confirmed XLM transfers yet/);
   assert.equal(h.historyRequests.length, 0);
   h.unmount();
+});
+// Orchestrator, 17 Dec 2026: a signed-in hard load on a computer drew the guest's one column, then narrowed it (CLS 0.18).
+// A session cookie draws the table's frame while the first rows load; a guest's and a phone's page keep their own.
+test("the web version draws the table's frame while a page load with a session cookie reads its first rows", () => {
+  const frame = (h: ReturnType<typeof mount>) => ({ layout: h.tree.props["data-web-activity"],
+    waiting: nodes(h.tree).filter(node => node.type === "WebActivityRailWaiting" || node.type === "WebActivityHistoryWaiting").length,
+    head: nodes(h.tree).some(node => node.props.className === "webHead") });
+  const guest = mount({ web: true });
+  assert.equal(state(guest.tree), "loading");
+  assert.deepEqual(frame(guest), { layout: "", waiting: 0, head: false });
+  guest.unmount();
+  const phone = mount({ sessionCookie: true });
+  assert.deepEqual(frame(phone), { layout: undefined, waiting: 0, head: false });
+  phone.unmount();
+  const noSupabase = mount({ web: true, sessionCookie: true, configured: false });
+  assert.equal(noSupabase.tree.props["data-web-activity"], "");
+  noSupabase.unmount();
+  const signed = mount({ web: true, sessionCookie: true });
+  assert.equal(state(signed.tree), "loading");
+  assert.deepEqual(frame(signed), { layout: "table", waiting: 2, head: true });
+  assert.ok(nodes(signed.tree).some((node) => node.type === "SkeletonRows"));
+  signed.unmount();
+  // Once rows are here, the real rail and History take the frame's place.
+  const kept = mount({ web: true, sessionCookie: true, kept: pageResult([item()]) });
+  assert.deepEqual(frame(kept), { layout: "table", waiting: 0, head: true });
+  assert.ok(nodes(kept.tree).some((node) => node.type === "WebActivityRail"));
+  kept.unmount();
 });
 test("a soft navigation draws the kept list on the first render, never the loading skeleton", () => {
   const h = mount({ kept: pageResult([item()]) });
