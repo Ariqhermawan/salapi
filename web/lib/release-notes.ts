@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 142,
+    date: "2026-12-18",
+    items: {
+      en: ["New visitors start with a welcome: trending causes play as a photo story with live Testnet gifts, and you can donate, sign in with Google or continue as a guest. It shows once, on phone and web."],
+      tl: ["May welcome na ang mga bagong bisita: kuwento ng larawan ang mga trending na cause, may live na regalong Testnet, at puwedeng mag-donate, mag-sign in sa Google o magpatuloy bilang bisita. Isang beses lang, sa phone at web."],
+      id: ["Pengunjung baru disambut layar welcome: cause yang sedang tren diputar sebagai cerita foto dengan donasi Testnet live, lalu kamu bisa berdonasi, masuk dengan Google, atau lanjut sebagai tamu. Muncul sekali, di ponsel dan web."],
+      vi: ["Khách mới được chào bằng một màn hình: chiến dịch nổi bật phát như câu chuyện ảnh cùng quyên góp Testnet trực tiếp, và bạn có thể quyên góp, đăng nhập bằng Google hoặc tiếp tục là khách. Chỉ hiện một lần, trên điện thoại và web."],
+    },
+  },
+  {
     id: 141,
     date: "2026-12-17",
     items: {

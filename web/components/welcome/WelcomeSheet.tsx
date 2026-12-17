@@ -100,7 +100,7 @@ export default function WelcomeSheet({ cause, story: startStory, onClose, onSign
           <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet ?? ""} photoUrl={wallet ? photos.get(wallet) ?? null : null} size={40} alt="" />
           <span className={styles.orgCopy}><small>{webCopy(locale, "Organizer")}</small><strong>{name}</strong>
             {rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
-              : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}</span>
+              : <em><RiStarLine size={14} aria-hidden="true" /><span>{webCopy(locale, "No ratings yet")}</span></em>}</span>
           {handle ? <Link href={`/organizer/${handle}`} className={styles.orgLink}>{webCopy(locale, "View profile")}</Link> : null}
         </div> : null}
         <div className={styles.frame}>

@@ -750,8 +750,9 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   profileState(renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true, configured: false }))), "loading");
   // The root layout asks with each cookie's value, so a session cookie proxy.ts emptied (a refused refresh) is none
   // (lib/supabase/client.ts hasAuthCookie, tested in auth-no-verdict).
-  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    /supabaseConfigured\(\) && !hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\)/);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /const signedIn = hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\);/);
+  assert.match(layout, /const noSessionCookie = supabaseConfigured\(\) && !signedIn;/);
 });
 test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
   for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {

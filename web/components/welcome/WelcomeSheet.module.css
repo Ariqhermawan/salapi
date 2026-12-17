@@ -37,10 +37,13 @@
 .steps li[aria-current] span { background:var(--sl-primary); color:#fff; }
 .close { display:grid; place-items:center; flex:none; width:40px; height:40px; border:1px solid var(--sl-line); border-radius:50%; background:var(--sl-surface); color:var(--sl-ink); cursor:pointer; }
 .org { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
-.orgCopy { display:grid; grid-template-columns:minmax(0, max-content) minmax(0, 1fr); align-items:center; column-gap:10px; min-width:0; }
-.orgCopy small { grid-column:1 / -1; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
-.orgCopy strong { overflow:hidden; font-size:16px; font-weight:600; line-height:22px; text-overflow:ellipsis; white-space:nowrap; }
-.orgCopy em { display:inline-flex; align-items:center; gap:4px; color:var(--sl-sub); font-size:13px; font-style:normal; white-space:nowrap; }
+/* Name and rating share a line while they fit; on a narrow phone the rating moves under the name, never under the link. */
+.orgCopy { display:flex; flex:1 1 auto; flex-wrap:wrap; align-items:center; column-gap:10px; min-width:0; }
+.orgCopy small { flex:1 0 100%; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.orgCopy strong { max-width:100%; overflow:hidden; font-size:16px; font-weight:600; line-height:22px; text-overflow:ellipsis; white-space:nowrap; }
+.orgCopy em { display:inline-flex; align-items:center; gap:4px; min-width:0; color:var(--sl-sub); font-size:13px; font-style:normal; white-space:nowrap; }
+.orgCopy em > span { overflow:hidden; text-overflow:ellipsis; }
+.orgCopy em > svg { flex:none; }
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; text-decoration:none; }
 .frame { display:flex; flex-direction:column; margin:0 -14px; border-top:1px solid var(--sl-line); }
 
