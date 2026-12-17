@@ -8,13 +8,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 122,
+    id: 124,
     date: "2026-12-17",
     items: {
       en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation, shown with your @username and photo, or as Anonymous if you gave anonymously."],
       tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
       id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
       vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+    },
+  },
+  {
+    id: 123,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, every page now starts the same way: Home, Donate, Activity, You and the Disaster Vault share one width and one large title in the same place, and on Home the Salapi logo and name are just as large."],
+      tl: ["Sa computer, pare-pareho na ang simula ng bawat page: iisa ang lapad at iisa ang malaking pamagat sa iisang puwesto ng Home, Donate, Aktibidad, Ikaw at Disaster Vault, at sa Home ay kasinlaki rin ang logo at pangalan ng Salapi."],
+      id: ["Di komputer, setiap halaman kini dimulai dengan cara yang sama: Beranda, Donasi, Aktivitas, Kamu, dan Disaster Vault memakai lebar yang sama dan satu judul besar di posisi yang sama, dan di Beranda logo serta nama Salapi juga sebesar itu."],
+      vi: ["Trên máy tính, mọi trang giờ đều bắt đầu giống nhau: Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault dùng chung một độ rộng và một tiêu đề lớn ở cùng một chỗ, và ở Trang chủ, logo và tên Salapi cũng lớn như vậy."],
+    },
+  },
+  {
+    id: 122,
+    date: "2026-12-17",
+    items: {
+      en: ["You opens faster: Your giving and the causes in News, Supported and Saved arrive sooner, and when you come back they show at once while they refresh."],
+      tl: ["Mas mabilis nang bumukas ang Ikaw: mas maagang lumalabas ang Ang iyong pagbibigay at ang mga cause sa Balita, Sinuportahan at Naka-save, at pagbalik mo, agad silang lumalabas habang nire-refresh."],
+      id: ["Kamu kini terbuka lebih cepat: Donasimu dan galang dana di Kabar, Didukung, dan Disimpan tampil lebih awal, dan saat kamu kembali semuanya langsung tampil sambil diperbarui."],
+      vi: ["Bạn giờ mở nhanh hơn: Bạn đã ủng hộ và các mục trong Tin mới, Đã ủng hộ và Đã lưu hiện ra sớm hơn, và khi bạn quay lại, chúng hiện ngay trong lúc được làm mới."],
     },
   },
   {
