@@ -8,6 +8,20 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 137,
+    date: "2026-12-17",
+    items: {
+      en: ["On a laptop with a short screen, the Donate window fits whole at every step: Amount, Review and Done no longer scroll, and nothing hides under the button.",
+        "On a computer, a receipt in Activity shows its Confirmed line whole, no longer under the From card."],
+      tl: ["Sa laptop na maikli ang screen, buo nang kasya ang window ng Donate sa bawat hakbang: hindi na nag-i-scroll ang Halaga, Suriin at Tapos, at walang natatago sa ilalim ng button.",
+        "Sa computer, buo nang makikita ang linyang Kumpirmado sa resibo sa Aktibidad, hindi na natatakpan ng card na Mula sa."],
+      id: ["Di laptop berlayar pendek, jendela Donasi kini muat utuh di setiap langkah: Nominal, Cek, dan Selesai tidak lagi bergulir, dan tidak ada yang tersembunyi di bawah tombol.",
+        "Di komputer, struk di Aktivitas kini menampilkan baris Terkonfirmasi utuh, tidak lagi tertutup kartu Dari."],
+      vi: ["Trên laptop màn hình thấp, cửa sổ Quyên góp giờ vừa trọn ở mọi bước: Số tiền, Xem lại và Xong không còn phải cuộn, và không gì bị che dưới nút.",
+        "Trên máy tính, biên nhận trong Hoạt động hiện trọn dòng Đã xác nhận, không còn bị thẻ Từ che."],
+    },
+  },
+  {
     id: 136,
     date: "2026-12-17",
     items: {

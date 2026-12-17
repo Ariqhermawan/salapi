@@ -625,7 +625,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   return <>
     <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${showSending ? "sending" : step}`}
-      data-one-page={showSending ? undefined : ""}>
+      data-one-page={showSending ? undefined : ""} data-donate="">
       {step === "amount" && header(t("Donate"))}
       {step === "review" && !showSending && header(t("Review donation"), campaign.title, () => void backToAmount())}
 

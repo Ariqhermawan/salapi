@@ -174,11 +174,18 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .orgCopy em { display:inline-flex; align-items:center; gap:4px; color:var(--sl-sub); font-size:13px; font-style:normal; }
 .orgCopy em svg { color:#f6b51e; }
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; }
-.frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); }
+.frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); container:quick-frame / size; }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
 /* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
 .frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
 .frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
+/* A laptop shorter than the popup's 760 px (below 792 px; owner's QA, 16 Dec 2026, 1536 x 709): the steps, the organizer
+   and the gaps above the frame give the frame back up to 24 px, following the window's height, so the donation's own
+   steps fit it without scrolling (PrototypeDonationScreen.module.css data-donate). The popup keeps its shape. */
+@media (max-height: 791.98px) {
+  .quickFlow { gap:clamp(6px, calc(6px + 6 * (100dvh - 650px) / 142), 12px); padding-top:clamp(10px, calc(10px + 6 * (100dvh - 650px) / 142), 16px); }
+  .org { padding-block:clamp(4px, calc(4px + 6 * (100dvh - 650px) / 142), 10px); }
+}
 
 /* Quick donate for a guest: the cause stays readable, and one button opens sign-in (WebQuickDonate). */
 .guest { display:grid; align-content:center; justify-items:start; gap:12px; flex:1 1 auto; padding:24px 8px; }
@@ -243,12 +250,14 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .storyText :global(.sl-skel):last-child { width:60%; }
 
 /* Recent donations (owner's Galeri v2.6): the cause's newest confirmed gifts beside the flow, live. */
-.feed { display:grid; gap:4px; padding:12px 14px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); }
+.feed { display:grid; grid-template-columns:minmax(0, 1fr); gap:4px; padding:12px 14px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); }
 .feed header { display:flex; align-items:center; justify-content:space-between; margin-bottom:2px; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
 .feed header span { display:inline-flex; align-items:center; gap:6px; color:var(--sl-success); letter-spacing:.04em; }
 .feed header span::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; animation:feed-pulse 2.4s ease-out infinite; }
 @keyframes feed-pulse { 0% { box-shadow:0 0 0 0 currentColor; } 70%, 100% { box-shadow:0 0 0 6px transparent; } }
-.feed ol { display:grid; margin:0; padding:0; list-style:none; }
+/* One column no wider than the card: a long line (Tagalog "Nagbigay si Isang donor ng $30.00 · 1 minuto ang nakaraan")
+   ends in an ellipsis instead of pushing the time and Live past the card's edge. */
+.feed ol { display:grid; grid-template-columns:minmax(0, 1fr); margin:0; padding:0; list-style:none; }
 .feed li { display:flex; align-items:center; gap:10px; min-height:40px; font-size:14px; }
 .feed li + li { border-top:1px solid var(--sl-line); }
 .feed li > span:nth-child(2) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
