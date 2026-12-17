@@ -53,6 +53,34 @@ test("Cause v2 owner history keeps the on-chain cursor and rejects invalid order
     /history could not be verified/);
 });
 
+test("Cause v2 owner history skips causes created by a contract (smart wallet) and keeps their cursor", () => {
+  // The USDC deployment's causes #17/#18 were created by a Soroban smart wallet: creator and beneficiary are `C…`.
+  const smartWallet = "CD6GFAOH4NXBZOKEGJI5Q3DL3JL7AGJWU4YNF2TT4ZVQ3AB4H2RDWUO6";
+  const contractRow = (id: number) => {
+    const row = v2Campaign(id, smartWallet);
+    return { ...row, config: { ...row.config, beneficiary: smartWallet }, unlisted: true };
+  };
+  assert.throws(() => parseCauseV2Campaign(contractRow(18)), /organizer/);
+  const page = parseCauseV2OwnedCampaignPage([contractRow(18), contractRow(17), v2Campaign(16, ownerWallet),
+    v2Campaign(15, otherWallet)], ownerWallet, "0");
+  assert.deepEqual(page.causes.map(cause => cause.id), ["16"]);
+  assert.equal(page.nextBefore, null);
+
+  // A full page that ends on a contract-created row still hands its id on as the cursor.
+  const full = Array.from({ length: 20 }, (_, index) => index === 19 ? contractRow(1) : v2Campaign(20 - index,
+    index % 2 ? ownerWallet : otherWallet));
+  assert.equal(parseCauseV2OwnedCampaignPage(full, ownerWallet, "0").nextBefore, "1");
+  // Contract-created rows still take part in the ordering check.
+  assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), contractRow(3)], ownerWallet, "0"),
+    /history could not be verified/);
+});
+
+test("Cause v2 owner history still rejects a malformed creator", () => {
+  for (const creator of ["", "not-an-address", ownerWallet.toLowerCase(), "M" + ownerWallet.slice(1), 7])
+    assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), v2Campaign(1, creator as string)],
+      ownerWallet, "0"), /Invalid Cause v2 owner history/);
+});
+
 test("explicit Testnet waiver is prepared without Sumsub or an attestor write", async () => {
   let sumsubReads = 0;
   const mode = await selectCauseV2PayoutKycMode({
