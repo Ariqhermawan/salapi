@@ -40,7 +40,7 @@ import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
-import { homeCopy } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
 
@@ -123,9 +123,11 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
 
   return <section className={styles.causes} aria-labelledby="prototype-home-causes">
     <div className={styles.heading}>
-      <h2 id="prototype-home-causes">{copy("Causes")}</h2>
+      {/* Named as the Donate tab, which "See all" opens and lights at once: one name for one place (board
+          farreledwin/salapi#18, 17 Dec 2026). */}
+      <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>
       {causes.length > 0 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
-      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
+      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref} data-tab-link="">{copy("See all")}</Link>}
     </div>
     {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
       {/* The three pick tiles shimmer in their places while the Testnet catalog is read, in the shape three picks take:
@@ -180,7 +182,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         </div>
         {!causes.length && <div className={styles.createSlot}>
           <button type="button" className={styles.create} onClick={() => router.push("/create")}>{copy("Create cause")}</button>
-          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
+          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses} data-tab-link="">{copy("See all causes")}</Link>}
         </div>}
       </div>
     </section>}

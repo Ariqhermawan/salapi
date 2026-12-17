@@ -7,6 +7,7 @@ import { formatStroops } from "../lib/format-stroops.ts";
 import * as appTabs from "../lib/ui/app-tabs.ts";
 import * as screenSettled from "../lib/ui/screen-settled.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
+import { donateTabWord } from "../lib/i18n/revamp-home.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -69,13 +70,27 @@ test("display-only UI imports the pure formatter instead of the SDK-backed valid
 });
 
 type PageState = { connection?: { saveData?: boolean; effectiveType?: string }; readyState: string; busy: number; now: number; lastResponse: number };
+/** A tapped element: an `a` with an href and attributes, inside nothing, or a child of such a link. */
+class FakeElement {
+  readonly attrs: Record<string, string>;
+  readonly parent: FakeElement | null;
+  constructor(attrs: Record<string, string>, parent: FakeElement | null = null) { this.attrs = attrs; this.parent = parent; }
+  get href() { return new URL(this.attrs.href ?? "", "https://isolated.invalid").href; }
+  closest(selector: string): FakeElement | null {
+    const attr = /^a\[([\w-]+)\]$/.exec(selector)?.[1];
+    assert.ok(attr, `unexpected selector ${selector}`);
+    if (this.attrs.tag === "a" && attr in this.attrs) return this;
+    return this.parent ? this.parent.closest(selector) : null;
+  }
+}
+
 function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, i18n: { t(key: string): string; locale: string } = { t: (key: string) => key, locale: "en" }) {
   const initial = new URL(initialHref, "https://isolated.invalid");
   // The page the bar sits on: loaded, no busy section, last response long ago — unless a test says otherwise.
   const page: PageState = { readyState: "complete", busy: 0, now: 20_000, lastResponse: 1_000, ...pageState };
   let path = initial.pathname;
   const assigns: string[] = [];
-  const location = { pathname: path, search: initial.search, hash: initial.hash, assign: (href: string) => { assigns.push(href); } };
+  const location = { origin: "https://isolated.invalid", pathname: path, search: initial.search, hash: initial.hash, assign: (href: string) => { assigns.push(href); } };
   const pushes: string[] = [], prefetched: string[] = [];
   const replacements: string[] = [];
   const history = [initial.pathname + initial.search + initial.hash];
@@ -96,9 +111,16 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
   const effects: (() => void | (() => void))[] = [];
   const timers: (() => void)[] = [];
   const warmed: string[] = [];
+  // The window's click listeners (the bar reads a marked link's tap there).
+  const clickListeners = new Set<(event: unknown) => void>();
   const exports = {} as { default(): Element | null };
   runInNewContext(compile("../components/BottomNav.tsx"), {
-    window: { location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {} },
+    window: {
+      location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {},
+      addEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.add(run); },
+      removeEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.delete(run); },
+    },
+    Element: FakeElement,
     navigator: { get connection() { return page.connection; } },
     document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }) }) },
     performance: { now: () => page.now, getEntriesByType: () => [{ responseEnd: page.lastResponse }] },
@@ -129,7 +151,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
       };
       if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
       if (name === "@/components/I18nProvider") return { useT: () => i18n };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key };
+      if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key, donateTabWord };
       if (name === "@/lib/ui/app-tabs") return appTabs;
       if (name === "@/lib/ui/screen-settled") return screenSettled;
       // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
@@ -141,7 +163,9 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
     render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history, assigns,
     warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
     runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
-    setPath: updateLocation,
+    setPath: updateLocation, clickListeners,
+    /** A tap on a link, as the window sees it after the page's own handlers: `handled` is Next's Link taking it. */
+    click(target: FakeElement, handled = true) { for (const run of [...clickListeners]) run({ defaultPrevented: handled, target }); },
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
   };
 }
@@ -156,6 +180,8 @@ test("the /you tab is labelled Profile in each language and still goes to /you",
     const ui = mountNavigation("/app", {}, { t, locale });
     const items = ui.render()!.props.items as { id: string; label: string }[];
     assert.equal(items.find(item => item.id === "/you")?.label, word, locale);
+    // Donate keeps the word Home's section and the Donate page share (board farreledwin/salapi#18).
+    assert.equal(items.find(item => item.id === "/causes")?.label, donateTabWord(locale), locale);
     assert.ok(!["You", "Ikaw", "Kamu", "Akun", "Bạn"].includes(items.at(-1)!.label), locale);
     (ui.render()!.props.onNav as (id: string) => void)("/you");
     assert.deepEqual(ui.pushes, ["/you"], locale);
@@ -222,6 +248,39 @@ test("a tapped tab lights at once and stays lit until the path moves, then the p
   ui.setPath("/app"); // Back
   assert.equal(ui.render()!.props.active, "/app", "Once the path has moved, the old tap never lights a tab again");
   assert.match(source("../app/globals.css"), /\.sl-tabbar-tab \{[^}]*transition:background-color 150ms ease, color 150ms ease;/);
+});
+
+// Tester D4 (board farreledwin/salapi#18, 17 Dec 2026): Home's "See all" opened Donate while Home stayed lit, so it
+// felt like being sent away from Home to another feature. A link marked data-tab-link lights its tab as it is tapped.
+test("Home's See all lights Donate as it is tapped, before the Donate screen arrives", () => {
+  const ui = mountNavigation("/app?cat=Medical");
+  ui.render(); ui.runEffects();
+  assert.equal(ui.clickListeners.size, 1);
+  const seeAll = new FakeElement({ tag: "a", href: "/causes?c=Medical", "data-tab-link": "" });
+  ui.click(new FakeElement({ tag: "span" }, seeAll));
+  assert.equal(ui.render()!.props.active, "/causes", "The Donate tab lights while Home is still on screen");
+  // Its screen still has not come 2 s on: it loads as a new page, at the link's own address.
+  ui.runEffects(); ui.runTimers();
+  assert.deepEqual(ui.assigns, ["/causes?c=Medical"]);
+  ui.setPath("/causes?c=Medical");
+  assert.equal(ui.render()!.props.active, "/causes");
+  ui.setPath("/app"); // Back
+  assert.equal(ui.render()!.props.active, "/app", "Once the path has moved, the old tap never lights a tab again");
+
+  // A link without the mark, a click Next's Link left to the browser (a new tab) and a link off the site light nothing.
+  const plain = mountNavigation("/app");
+  plain.render(); plain.runEffects();
+  plain.click(new FakeElement({ tag: "a", href: "/causes" }));
+  plain.click(seeAll, false);
+  plain.click(new FakeElement({ tag: "a", href: "https://example.com/causes", "data-tab-link": "" }));
+  assert.equal(plain.render()!.props.active, "/app");
+  plain.runEffects(); plain.runTimers();
+  assert.deepEqual(plain.assigns, []);
+
+  // Screens without the bar do not listen.
+  const flow = mountNavigation("/send");
+  assert.equal(flow.render(), null); flow.runEffects();
+  assert.equal(flow.clickListeners.size, 0);
 });
 
 test("after the screen's own reads go out, the other data-free tab screens are warmed in full once", () => {

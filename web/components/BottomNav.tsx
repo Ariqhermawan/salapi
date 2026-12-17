@@ -15,8 +15,8 @@ import {
 } from "@remixicon/react";
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
-import { homeCopy } from "@/lib/i18n/revamp-home";
-import { activeTab, tabBarHidden, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
+import { activeTab, TAB_LINK_ATTR, tabBarHidden, tabLinkTarget, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
@@ -24,14 +24,6 @@ type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["pref
 
 /** A tapped tab whose screen has still not come this long after the tap loads as a new page. */
 const STALLED_TAP_MS = 2_000;
-
-/** Where the bar's word differs from the language table's word for the same English (source `TabBar.tsx`,
- *  `BAR_WORDS`). Tagalog's table turns "Donate" into "Magbigay", the Donate button's word on a cause; on the bar
- *  it stays "Donate" (the coordinator's call, 2026-11-30; Ariq: "donate, lumrah juga kek nya di semua negara"). */
-const BAR_WORDS: Record<string, Partial<Record<string, string>>> = {
-  Donate: { tl: "Donate" },
-};
-const barWord = (locale: string, en: string) => BAR_WORDS[en]?.[locale] ?? homeCopy(locale as Parameters<typeof homeCopy>[0], en);
 
 export default function BottomNav() {
   const path = usePathname();
@@ -43,8 +35,25 @@ export default function BottomNav() {
   // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
   // dropped as soon as the path or query moves, so activeTab() lights the bar again (Back to the old path included).
   const here = `${path}?${params}`;
-  const [tapped, setTapped] = useState<{ tab: string; on: string } | null>(null);
+  const [tapped, setTapped] = useState<{ tab: string; href: string; on: string } | null>(null);
   if (tapped && tapped.on !== here) setTapped(null);
+  const hereNow = useRef(here);
+  useEffect(() => { hereNow.current = here; }, [here]);
+
+  // A link marked as a move to another tab (Home's "See all" to Donate) lights that tab as it is tapped, as a tab tap
+  // does. Only a tap Next's Link took as an in-app move counts (it prevents the default; a modified click, which opens
+  // a new tab, it leaves alone). Read on the window, after the Link's own handler on the document.
+  useEffect(() => {
+    if (hidden) return;
+    const onClick = (event: MouseEvent) => {
+      if (!event.defaultPrevented || !(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>(`a[${TAB_LINK_ATTR}]`);
+      const target = link ? tabLinkTarget(link.href, window.location.origin) : null;
+      if (target) setTapped({ ...target, on: hereNow.current });
+    };
+    window.addEventListener("click", onClick);
+    return () => window.removeEventListener("click", onClick);
+  }, [hidden]);
 
   // A tap whose screen has still not come after STALLED_TAP_MS loads it as a new page, as a refresh would. Next holds a
   // tap until a prefetch of its screen that is still on the way has landed, however long that takes: the idle warm-up
@@ -54,7 +63,7 @@ export default function BottomNav() {
     if (!tapped) return;
     const timer = window.setTimeout(() => {
       const { pathname, search, hash } = window.location;
-      if (pathname + search + hash !== tapped.tab) window.location.assign(tapped.tab);
+      if (pathname + search + hash !== tapped.href) window.location.assign(tapped.href);
     }, STALLED_TAP_MS);
     return () => window.clearTimeout(timer);
   }, [tapped]);
@@ -90,7 +99,8 @@ export default function BottomNav() {
 
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
-    { id: "/causes", label: barWord(locale, "Donate"), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
+    // Donate's word is shared with Home's causes section and the Donate page's title (lib/i18n/revamp-home.ts).
+    { id: "/causes", label: donateTabWord(locale), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
     // The tab at /you is named Profile in every language (Ariq, 17 Dec 2026, tester D7); the route stays /you.
@@ -111,7 +121,7 @@ export default function BottomNav() {
         const currentTabPath = path === "/" ? "/app" : path;
         if (id !== currentTabPath || window.location.search || window.location.hash) {
           // Tapped again while its screen is on the way: the first tap's wait still counts.
-          if (tapped?.tab !== id || tapped.on !== here) setTapped({ tab: id, on: here });
+          if (tapped?.tab !== id || tapped.on !== here) setTapped({ tab: id, href: id, on: here });
           // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
           if (navigateFreshIfReady(id)) return;
           router.push(id);

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 140,
+    date: "2026-12-17",
+    items: {
+      en: ["Home's causes section is now called Donate, like the tab it opens, and \"See all\" lights the Donate tab as soon as you tap it."],
+      tl: ["Donate na ang tawag sa seksyon ng mga fundraiser sa Home, gaya ng tab na binubuksan nito, at umiilaw agad ang tab na Donate pagka-tap mo sa \"Tingnan lahat\"."],
+      id: ["Bagian galang dana di Beranda kini bernama Donasi, sama dengan tab yang dibukanya, dan tab Donasi langsung menyala begitu kamu mengetuk \"Lihat semua\"."],
+      vi: ["Mục gây quỹ ở Trang chủ giờ có tên Quyên góp, giống thẻ mà nó mở, và thẻ Quyên góp sáng lên ngay khi bạn chạm \"Xem tất cả\"."],
+    },
+  },
+  {
     id: 139,
     date: "2026-12-17",
     items: {

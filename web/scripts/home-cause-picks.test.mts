@@ -6,7 +6,7 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
 import * as homeCampaigns from "../lib/home-campaigns.ts";
 import { CAUSE_CATEGORIES } from "../lib/cause-categories.ts";
@@ -73,7 +73,7 @@ function render(causes: HomeCause[], { locale = "en", search = "", loading = fal
       // The photo frame (Opsi 3 Kolase) is measured in the browser; drawn here, it is its cover, with the photos it was given.
       if (name === "@/components/ui/CauseCollage") return { default: ({ photos, draw }: { photos: string[]; draw: (src: string, sizes: string | null) => React.ReactNode }) =>
         React.createElement("span", { "data-collage": photos.join(" ") }, draw(photos[0], null)) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CATEGORY_ASSETS };
       if (name === "./HomeCausePicks.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       throw new Error(`Unexpected HomeCausePicks dependency: ${name}`);
