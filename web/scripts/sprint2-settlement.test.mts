@@ -74,6 +74,13 @@ test("a timely quorum can release after the deadline and discloses all recipient
   assert.ok(release.lines.includes(`Beneficiary 9.5000062 USDC · ${beneficiary}`));
   assert.ok(release.lines.includes(`Organizer 0.3000001 USDC · ${organizer}`));
   assert.ok(release.lines.includes(`Salapi treasury 0.2000001 USDC · ${treasury}`));
+  // D4: the receipt must show exactly these three credits, summing to the released escrow, and nothing from the caller.
+  assert.deepEqual(JSON.parse(JSON.stringify(release.expect)), { debits: [], credits: [
+    { token: USDC_TESTNET_SAC, to: beneficiary, amountUnits: "95000062" },
+    { token: USDC_TESTNET_SAC, to: organizer, amountUnits: "3000001" },
+    { token: USDC_TESTNET_SAC, to: treasury, amountUnits: "2000001" },
+  ] });
+  assert.equal(release.expect.credits.reduce((sum: bigint, c: { amountUnits: string }) => sum + BigInt(c.amountUnits), 0n), 100000064n);
   await assert.rejects(api.settlementOperation({ kind: "refund", campaignId: "1" }, donor, deployment), /eligible/);
 });
 
@@ -86,4 +93,6 @@ test("one approval blocks release and full refund opens at the ledger deadline",
   const refund = await deadline.settlementOperation(request, donor, deployment);
   assert.equal(refund.method, "refund");
   assert.ok(refund.lines.includes(`Refund the full 10.0000064 USDC to ${donor}.`));
+  // D4: a refund credits the donor the whole recorded contribution and takes nothing from the caller.
+  assert.deepEqual(JSON.parse(JSON.stringify(refund.expect)), { credits: [{ token: USDC_TESTNET_SAC, to: donor, amountUnits: "100000064" }], debits: [] });
 });

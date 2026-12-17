@@ -4,8 +4,9 @@ import { validConfirmationIntentId } from "@/lib/confirmation-intent";
 import { formatStroops } from "@/lib/format-stroops";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { settlementConfig, settlementDeployment, settlementOperation } from "@/lib/server/sprint2Campaign";
-import { prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs,
-  submittedTransactionStatus, txLink, type TxResult } from "@/lib/server/stellar";
+import { prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs, txLink } from "@/lib/server/stellar";
+import { applyObservation, observeReceipt, recordReceiptEvent, type Observation } from "@/lib/server/transactionReceipts";
+import { preparedMaxTime, type ReceiptStatus } from "@/lib/transaction-receipt";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -38,9 +39,10 @@ export async function prepareSettlement(input: unknown) {
     const operation = await settlementOperation(input, wallet.address, deployment);
     const tx = await prepareContractCallAs(wallet.address, deployment.contractId, operation.method, operation.args);
     const expiresAt = new Date(Number(tx.maxTime) * 1000).toISOString();
+    // D4: what the action must move is fixed with the review and checked against the confirmed result.
     const { data, error } = await createSupabaseAdmin().from(TABLE).insert({
       owner_id: wallet.ownerId, wallet_address: wallet.address, contract_id: deployment.contractId,
-      action: operation.method, request: operation.request, review: operation.lines,
+      action: operation.method, request: { ...operation.request, expect: operation.expect }, review: operation.lines,
       transaction_xdr: tx.transactionXdr, fee_stroops: tx.feeStroops, expires_at: expiresAt,
     }).select("intent_id").single();
     if (error || !data) throw new Error("The preview could not save this review.");
@@ -49,20 +51,38 @@ export async function prepareSettlement(input: unknown) {
   } catch (error) { return failure(error); }
 }
 
-async function saveOutcome(ownerId: string, wallet: string, id: string, hash: string, action: string, result: TxResult) {
-  const matched = result.hash === hash;
-  const status = matched && result.ok ? "confirmed" : matched && !result.ok && !result.pending ? "failed" : "pending";
-  const resultValue = matched && result.ok && action === "create" && typeof result.value === "bigint"
-    ? result.value.toString() : null;
-  const receipt = status === "confirmed" ? { campaignId: resultValue } : null;
-  const { data, error } = await createSupabaseAdmin().from(TABLE).update({
-    status, receipt, updated_at: new Date().toISOString(),
-  }).eq("intent_id", id).eq("owner_id", ownerId).eq("wallet_address", wallet)
-    .eq("transaction_hash", hash).in("status", ["submitting", "pending"])
-    .select("intent_id").maybeSingle();
-  const saved = !error && data !== null;
-  return { ok: true as const, hash, link: txLink(hash), status: saved ? status : "pending" as const,
-    campaignId: saved ? resultValue : null };
+type SettlementRow = { intent_id: string; owner_id: string; transaction_hash: string; status: ReceiptStatus;
+  action: string; transaction_xdr: string; wallet_address: string; request: Record<string, unknown> };
+
+function expectationOf(row: SettlementRow) {
+  const expect = row.request?.expect as { credits?: unknown; debits?: unknown } | undefined;
+  if (!expect || !Array.isArray(expect.credits) || !Array.isArray(expect.debits)) return null;
+  return { hash: row.transaction_hash, source: row.wallet_address, preparedXdr: row.transaction_xdr,
+    credits: expect.credits as { token: string; to: string; amountUnits: string }[],
+    debits: expect.debits as { token: string; amountUnits: string }[] };
+}
+
+/**
+ * D4: settle one submitted receipt from what Testnet shows: 'confirmed' only when the result is the reviewed envelope
+ * and amounts, 'failed' for a failed result, 'expired' when the envelope can no longer be included, otherwise pending.
+ * Never signs or resubmits.
+ */
+async function reconcile(row: SettlementRow) {
+  const expected = expectationOf(row);
+  const maxTime = preparedMaxTime(row.transaction_xdr);
+  let status: ReceiptStatus = row.status;
+  let campaignId: string | null = null;
+  if (expected && maxTime !== null) {
+    const seen: Observation = await observeReceipt(expected, maxTime);
+    if (seen.status === "confirmed" && row.action === "create") {
+      campaignId = typeof seen.receipt.result === "string" ? seen.receipt.result : null;
+      seen.receipt = { ...seen.receipt, campaignId };
+    }
+    status = await applyObservation("settlement", row, seen);
+  }
+  const hash = row.transaction_hash;
+  return { ok: true as const, hash, link: txLink(hash), status: status === "submitting" ? "pending" as const : status,
+    campaignId: status === "confirmed" ? campaignId : null };
 }
 
 export async function confirmSettlement(idValue: unknown) {
@@ -91,8 +111,17 @@ export async function confirmSettlement(idValue: unknown) {
       .eq("contract_id", deployment.contractId).eq("status", "review").gt("expires_at", new Date().toISOString())
       .select("intent_id").maybeSingle();
     if (claimed.error || !claimed.data) throw new Error("Review the saved receipts before submitting another transaction.");
+    await recordReceiptEvent({ source: "settlement", intentId: id, ownerId: wallet.ownerId, hash, from: "review", to: "submitting" });
     const result = await submitPreparedContractCallAs(signer.secret, transactionXdr, expected);
-    return await saveOutcome(wallet.ownerId, wallet.address, id, hash, operation.method, result);
+    const row: SettlementRow = { intent_id: id, owner_id: wallet.ownerId, transaction_hash: hash, status: "submitting",
+      action: operation.method, transaction_xdr: transactionXdr, wallet_address: wallet.address, request: data.request };
+    if (!result.ok && !result.pending) {
+      // Rejected before inclusion: the envelope never reached the ledger, so the receipt is final and says so.
+      await applyObservation("settlement", row, { status: "failed", rpc: "FAILED", ledger: null,
+        receipt: { network: "testnet", hash, submitted: false } });
+      return { ok: true as const, hash, link: txLink(hash), status: "failed" as const, campaignId: null };
+    }
+    return await reconcile(row);
   } catch (error) { return failure(error); }
 }
 
@@ -102,10 +131,11 @@ export async function cancelSettlement(idValue: unknown) {
     if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
     const id = intentId(idValue);
     const wallet = await getConfirmationWallet();
-    const { error } = await createSupabaseAdmin().from(TABLE).update({ status: "cancelled", updated_at: new Date().toISOString() })
+    const { data, error } = await createSupabaseAdmin().from(TABLE).update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("intent_id", id).eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address)
-      .eq("contract_id", config.contractId).eq("status", "review");
+      .eq("contract_id", config.contractId).eq("status", "review").select("intent_id").maybeSingle();
     if (error) throw new Error("The review could not be cancelled.");
+    if (data) await recordReceiptEvent({ source: "settlement", intentId: id, ownerId: wallet.ownerId, hash: null, from: "review", to: "cancelled" });
     return { ok: true as const };
   } catch (error) { return failure(error); }
 }
@@ -121,8 +151,7 @@ export async function checkSettlementReceipt(idValue: unknown) {
     const hash = data?.transaction_hash;
     if (error || !data || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
       throw new Error("No pending receipt was found for this wallet.");
-    const result = await submittedTransactionStatus(hash);
-    return await saveOutcome(wallet.ownerId, wallet.address, id, hash, data.action as string, result);
+    return await reconcile(data as SettlementRow);
   } catch (error) { return failure(error); }
 }
 

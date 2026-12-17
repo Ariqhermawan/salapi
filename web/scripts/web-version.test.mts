@@ -281,7 +281,7 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
   assert.match(parts, /useWebStory\(photos\.length, \{ active: seen && !popup, onEdge: edge, entry: edge \? \{ visit: 0, last: startLast \} : null \}\)/);
   assert.match(parts, /<Link href=\{causeHref\(cause\.id, true\)\} className=\{styles\.reelOpen\} tabIndex=\{-1\} aria-hidden="true"/);
   // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
-  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\}>/);
+  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\} title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
   assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
@@ -544,6 +544,16 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
+  // In the 300-320 px panel the tabs take their labels' widths and the card's goal line spans under the share (17 Dec 2026).
+  assert.match(css, /\.causeTabs \{[^}]*grid-template-columns: repeat\(3, auto\);/);
+  const causeCss = read("../components/web/WebCauses.module.css");
+  assert.match(causeCss, /\.fig \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto; align-items: start; gap: 2px 12px; \}\n\.amt \{ display: contents; \}\n\.fig \.of \{ grid-column: 1 \/ -1; \}/);
+  assert.match(causeCss, /\.money \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  // Donate is never cut: Read story shortens first; a cut tab keeps its whole name as its title (17 Dec 2026).
+  assert.match(causeCss, /\.foot \{ container-type: inline-size; display: grid; grid-template-columns: minmax\(0, max-content\) minmax\(max-content, 1fr\);/);
+  assert.match(causeCss, /@container \(max-width: 260px\) \{\n  \.foot > \[data-quick-story\] \{ width: 46px; padding: 0; \}\n  \.foot > \[data-quick-story\] \.btnText \{ display: none; \}\n\}/);
+  assert.match(read("../components/web/WebCauseParts.tsx"), /title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>\n\s+<RiBookOpenLine size=\{18\} aria-hidden="true" \/><span className=\{styles\.btnText\}>/);
+  assert.match(read("../components/web/WebActivityCause.tsx"), /tabIndex=\{tab === key \? 0 : -1\} title=\{label\(key\)\}/);
   assert.match(css, /\.causeCardWait \{ height: 588px; border-radius: 24px; \}/);
 });
 

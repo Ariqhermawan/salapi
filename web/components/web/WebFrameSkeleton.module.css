@@ -21,4 +21,16 @@
 .rows > span { display:flex; align-items:center; justify-content:space-between; height:52px; }
 .rows > span + span { height:48px; border-top:1px solid var(--sl-line); }
 .skeleton .action { position:absolute; right:22px; bottom:18px; left:22px; height:52px; border-radius:26px; }
+/* Quick donate's frame under 640 px (WebHome.module.css .frameBox, a laptop under about 790 px): the donate form there
+   follows the frame's height (PrototypeDonationScreen.module.css data-donate), and so does its shape here. */
+@container quick-frame (max-height: 639.98px) {
+  .skeleton[data-kind="donate"] { gap:clamp(6px, calc(6px + 5 * (100cqh - 480px) / 160), 11px); padding-top:clamp(6px, calc(6px + 4 * (100cqh - 480px) / 160), 10px); }
+  .skeleton[data-kind="donate"] .head { height:clamp(40px, calc(40px + 4 * (100cqh - 480px) / 160), 44px); }
+  .skeleton[data-kind="donate"] .cause { padding:clamp(6px, calc(6px + 6 * (100cqh - 480px) / 160), 12px); }
+  .skeleton[data-kind="donate"] .thumb { width:clamp(48px, calc(48px + 24 * (100cqh - 480px) / 160), 72px); height:clamp(48px, calc(48px + 24 * (100cqh - 480px) / 160), 72px); }
+  .skeleton[data-kind="donate"] .amount { gap:clamp(6px, calc(6px + 12 * (100cqh - 480px) / 160), 18px); padding-block:clamp(8px, calc(8px + 14 * (100cqh - 480px) / 160), 22px) clamp(8px, calc(8px + 12 * (100cqh - 480px) / 160), 20px); }
+  .skeleton[data-kind="donate"] .figure { height:clamp(40px, calc(40px + 12 * (100cqh - 480px) / 160), 52px); }
+  .skeleton[data-kind="donate"] .chips { margin-top:clamp(6px, calc(6px + 31 * (100cqh - 480px) / 160), 37px); }
+  .skeleton[data-kind="donate"] .rows > span { height:clamp(44px, calc(44px + 8 * (100cqh - 480px) / 160), 52px); }
+}
 @media (prefers-reduced-motion: reduce) { .skeleton { transition:none; } }

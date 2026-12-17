@@ -8,13 +8,47 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 135,
+    id: 138,
     date: "2026-12-17",
     items: {
       en: ["The You tab is now called Profile, on the phone and on a computer. Everything in it stays the same, and old links to it still work."],
       tl: ["Profile na ang tawag sa tab na Ikaw, sa phone at sa computer. Pareho pa rin ang laman nito, at gumagana pa rin ang mga lumang link papunta rito."],
       id: ["Tab Akun kini bernama Profil, di HP maupun di komputer. Isinya tetap sama, dan tautan lama ke sana masih berfungsi."],
       vi: ["Thẻ Bạn giờ có tên là Hồ sơ, trên điện thoại và trên máy tính. Mọi thứ bên trong vẫn giữ nguyên, và các liên kết cũ vẫn hoạt động."],
+    },
+  },
+  {
+    id: 137,
+    date: "2026-12-17",
+    items: {
+      en: ["On a laptop with a short screen, the Donate window fits whole at every step: Amount, Review and Done no longer scroll, and nothing hides under the button.",
+        "On a computer, a receipt in Activity shows its Confirmed line whole, no longer under the From card."],
+      tl: ["Sa laptop na maikli ang screen, buo nang kasya ang window ng Donate sa bawat hakbang: hindi na nag-i-scroll ang Halaga, Suriin at Tapos, at walang natatago sa ilalim ng button.",
+        "Sa computer, buo nang makikita ang linyang Kumpirmado sa resibo sa Aktibidad, hindi na natatakpan ng card na Mula sa."],
+      id: ["Di laptop berlayar pendek, jendela Donasi kini muat utuh di setiap langkah: Nominal, Cek, dan Selesai tidak lagi bergulir, dan tidak ada yang tersembunyi di bawah tombol.",
+        "Di komputer, struk di Aktivitas kini menampilkan baris Terkonfirmasi utuh, tidak lagi tertutup kartu Dari."],
+      vi: ["Trên laptop màn hình thấp, cửa sổ Quyên góp giờ vừa trọn ở mọi bước: Số tiền, Xem lại và Xong không còn phải cuộn, và không gì bị che dưới nút.",
+        "Trên máy tính, biên nhận trong Hoạt động hiện trọn dòng Đã xác nhận, không còn bị thẻ Từ che."],
+    },
+  },
+  {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
+    },
+  },
+  {
+    id: 135,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, a cause's card in Activity shows its whole goal line and all three tabs, nothing cut off."],
+      tl: ["Sa computer, buo nang makikita sa card ng fundraiser sa Aktibidad ang linya ng target at ang tatlong tab, walang naputol."],
+      id: ["Di komputer, kartu galang dana di Aktivitas kini menampilkan baris target dan ketiga tabnya utuh, tanpa terpotong."],
+      vi: ["Trên máy tính, thẻ mục đích gây quỹ trong Hoạt động hiện đầy đủ dòng mục tiêu và cả ba thẻ, không bị cắt."],
     },
   },
   {

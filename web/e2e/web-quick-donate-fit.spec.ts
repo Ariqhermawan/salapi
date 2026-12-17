@@ -26,13 +26,13 @@ function actionNames() {
 }
 
 /** A signed-in donor in the harness (Server Actions answered here); the cause's last gifts at the per-cause cap of two. */
-async function harness(page: Page, baseURL: string, theme: string) {
+async function harness(page: Page, baseURL: string, theme: string, locale = "en", more: Record<string, unknown> = {}) {
   const now = Math.floor(Date.now() / 1000);
   await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_e2e_balance", "1000000000"],
-    ["salapi_e2e_usdc", "150000000"]].map(([name, value]) => ({ name, value, url: baseURL })));
+    ["salapi_e2e_usdc", "150000000"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
   await page.addInitScript(look => localStorage.setItem("salapi-theme", look), theme);
   const answers: Record<string, unknown> = { causeV1SignedInState: { ok: true, available: true, signedIn: true },
-    causeV2ReadPendingOperation: { ok: true, pending: null }, myHandle: "rina_p" };
+    causeV2ReadPendingOperation: { ok: true, pending: null }, myHandle: "rina_p", ...more };
   await page.route("**/*", route => {
     const request = route.request();
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
@@ -44,6 +44,44 @@ async function harness(page: Page, baseURL: string, theme: string) {
   await page.route("**/api/public/cause-campaign-v3/recent-donations*", route => route.fulfill({ json: { ok: true, page: { now: String(now), causes: [
     { id: "90001", recentDonors: [{ id: "1", amountStroops: "300000000", createdAt: String(now - 60), display: { kind: "anonymous" } },
       { id: "2", amountStroops: "70000000", createdAt: String(now - 3600), display: { kind: "anonymous" } }] }] } } }));
+}
+
+/**
+ * Opens the harness cause's Quick donate from /causes and reads the slot its donation frame takes. The frame takes the
+ * slot's whole column (the box's -16px margins) under its 1px top border; on Done the popup drops the organizer card, and
+ * the frame takes its room and the gap under it. Layout sizes, not the on-screen box: the popup still scales in.
+ */
+async function openQuickDonate(page: Page) {
+  const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
+  // The popup's click handler loads after the page: a click before it opens the cause page, so go back and click again.
+  await expect(async () => {
+    if (new URL(page.url()).pathname !== "/causes") await page.goto("/causes");
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(1_500);
+    await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
+    await expect(page.getByTestId("web-quick-donate")).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  const slot = page.getByTestId("web-quick-guest");
+  await expect(slot).toBeVisible();
+  await expect(page.getByTestId("web-quick-donate").getByTestId("web-quick-recent")).toBeVisible();
+  return slot.evaluate(element => {
+    const box = element as HTMLElement;
+    const organizer = box.parentElement!.querySelector<HTMLElement>('[data-testid="web-quick-organizer"]');
+    const gap = parseFloat(getComputedStyle(box.parentElement!).rowGap) || 0;
+    return { frame: { width: box.offsetWidth + 32, height: box.offsetHeight - 1 }, organizer: organizer ? organizer.offsetHeight + gap : 0 };
+  });
+}
+
+/** The donate route in a same-origin frame of the popup's frame size, on the same page, as the popup draws it. */
+async function donateFrame(page: Page, { width, height }: { width: number; height: number }) {
+  await page.evaluate(({ width: w, height: h }) => {
+    const element = document.createElement("iframe");
+    element.src = "/donate/v3-90001";
+    element.className = "sl-quick-frame";
+    element.dataset.fit = "";
+    element.style.cssText = `position:fixed;z-index:2147483647;top:0;left:0;width:${w}px;height:${h}px;border:0`;
+    document.body.append(element);
+  }, { width, height });
 }
 
 /** Where the Amount step's parts sit in the frame, and the top of the pinned Review bar. */
@@ -67,32 +105,10 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
     test.setTimeout(120_000);
     await harness(page, baseURL!, theme);
     await page.setViewportSize({ width, height });
-    const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
-    // The popup's click handler loads after the page: a click before it opens the cause page, so go back and click again.
-    await expect(async () => {
-      if (new URL(page.url()).pathname !== "/causes") await page.goto("/causes");
-      await page.waitForLoadState("load");
-      await page.waitForTimeout(1_500);
-      await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
-      await expect(page.getByTestId("web-quick-donate")).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 60_000 });
-    const slot = page.getByTestId("web-quick-guest");
-    await expect(slot).toBeVisible();
-    await expect(page.getByTestId("web-quick-donate").getByTestId("web-quick-recent")).toBeVisible();
-    // The frame takes the slot's whole column (the box's -16px margins) under its 1px top border. Layout sizes, not the
-    // on-screen box: the popup still scales in while it opens.
-    const frame = await slot.evaluate(element => ({ width: (element as HTMLElement).offsetWidth + 32, height: (element as HTMLElement).offsetHeight - 1 }));
+    const { frame } = await openQuickDonate(page);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
-
-    await page.evaluate(({ width: w, height: h }) => {
-      const element = document.createElement("iframe");
-      element.src = "/donate/v3-90001";
-      element.className = "sl-quick-frame";
-      element.dataset.fit = "";
-      element.style.cssText = `position:fixed;z-index:2147483647;top:0;left:0;width:${w}px;height:${h}px;border:0`;
-      document.body.append(element);
-    }, frame);
+    await donateFrame(page, frame);
     const donate = page.frameLocator("iframe[data-fit]");
     await expect(donate.getByTestId("cause-v2-donation-amount")).toBeVisible();
     await expect(donate.locator("section", { hasText: /^Pay from/ })).toContainText("$15.00");
@@ -109,5 +125,88 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
       expect(at.chips.bottom, `${state}: chips above Review`).toBeLessThanOrEqual(at.review.top);
       expect(at.payFrom.bottom, `${state}: Pay from above Review`).toBeLessThanOrEqual(at.review.top);
     }
+  });
+}
+
+// Owner's QA, 16 Dec 2026 (Loom, Edge at 1920 × 1080 and 125%: a 1536 × 709 window): on a short laptop the popup's
+// donation scrolled at every step: $0 cut at the top of Amount, and Review's rows and Donate anonymously under Confirm.
+// From 650 to 760 px tall, Amount (a two-line title, its error line, the balance line with Add money), Review and Thank
+// you (with the cover photo's room) each fit the frame whole: nothing scrolls, and nothing sits under the pinned bar.
+// Tagalog, the longest language, at the shortest height.
+const SHORT = [[1536, 709, "en"], [1366, 657, "en"], [1536, 650, "tl"], [1536, 760, "en"]] as const;
+const HASH = "d".repeat(64);
+const PREVIEW = { ok: true, intentId: "intent-fit-1", campaignId: "90001", routeId: "v3-90001",
+  contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", title: "Harness cause for flow navigation", asset: "USDC",
+  amountUsd: "10.00", amountStroops: "100000000", netStroops: "93000000", vaultFeeStroops: "1000000", salapiFeeStroops: "1000000",
+  organizerFeeStroops: "5000000", feeStroops: "100000", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+const SPLIT = { grossStroops: "100000000", vaultFeeStroops: "1000000", salapiFeeStroops: "1000000", organizerFeeStroops: "5000000", netStroops: "93000000" };
+const GIFT = { causeV2PrepareDonation: PREVIEW, causeV2CancelDonation: { ok: true },
+  causeV2ConfirmDonation: { ok: true, campaignId: "90001", title: PREVIEW.title, action: "donate", amountUsd: "10.00", asset: "USDC", ...SPLIT,
+    transactionHash: HASH, transactionLink: `https://stellar.expert/explorer/testnet/tx/${HASH}`, hash: HASH, link: `https://stellar.expert/explorer/testnet/tx/${HASH}` },
+  causeV2CheckOperation: { ok: true, routeId: "v3-90001", hash: HASH, link: `https://stellar.expert/explorer/testnet/tx/${HASH}`,
+    receipt: { campaignId: "90001", action: "donate", transactionHash: HASH, amountUsd: "10.00", asset: "USDC", ...SPLIT } } };
+
+/** The frame's scroller (the app's main), its pinned bar's top, and the lowest part of the step above that bar. */
+function fit(page: Page) {
+  return page.evaluate(() => {
+    const doc = document.querySelector<HTMLIFrameElement>("iframe[data-fit]")!.contentDocument!;
+    const main = doc.querySelector("main.sl-main")!;
+    const button = doc.querySelector('[data-testid="cause-v2-review-donation"], [data-testid="cause-v2-confirm-donation"], [data-testid="cause-v2-donation-done"]')!;
+    const screen = doc.querySelector('[data-testid^="cause-v2-donate-"]')!;
+    const parts = [...screen.querySelectorAll(":scope > *, :scope > * > *")].filter(part => !part.closest("header") && part.getBoundingClientRect().height > 0);
+    return { scroll: main.scrollHeight, client: main.clientHeight, top: main.scrollTop, bar: button.parentElement!.getBoundingClientRect().top,
+      bottom: Math.max(...parts.map(part => part.getBoundingClientRect().bottom)) };
+  });
+}
+
+for (const [width, height, locale] of SHORT) {
+  test(`Quick donate fits a ${width} × ${height} laptop at every step, with nothing under the pinned bar (${locale})`, async ({ page, baseURL }) => {
+    test.setTimeout(180_000);
+    await harness(page, baseURL!, "light", locale, GIFT);
+    await page.setViewportSize({ width, height });
+    const { frame, organizer } = await openQuickDonate(page);
+    // Recent donations stays inside its card: in Tagalog its lines pushed the time and Live past the card's right edge.
+    const feed = await page.getByTestId("web-quick-donate").getByTestId("web-quick-recent").evaluate(card => {
+      const edge = card.getBoundingClientRect().right;
+      return [...card.querySelectorAll("header span, time")].map(part => edge - part.getBoundingClientRect().right);
+    });
+    for (const room of feed) expect(room, "Recent donations: a line runs past the card").toBeGreaterThanOrEqual(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
+    await donateFrame(page, frame);
+
+    const donate = page.frameLocator("iframe[data-fit]");
+    const amount = donate.getByTestId("cause-v2-donation-amount");
+    await expect(amount).toBeVisible();
+    await expect(donate.getByTestId("cause-v2-review-donation")).toBeVisible();
+    await expect(donate.locator("section").filter({ hasText: "$15.00" }).last()).toBeVisible();
+    await donate.locator(".sl-cause-title").evaluate((title, text) => { title.textContent = text; }, TWO_LINES);
+    const check = async (state: string) => {
+      const at = await fit(page);
+      expect(at.scroll, `${state}: the frame scrolls (${at.scroll} px in ${at.client})`).toBeLessThanOrEqual(at.client);
+      expect(at.top, `${state}: scrolled`).toBe(0);
+      expect(at.bottom, `${state}: a part sits under the pinned bar`).toBeLessThanOrEqual(at.bar);
+    };
+    await check("Amount");
+    await amount.fill("0.5");
+    await expect(donate.locator('[role="status"]').filter({ hasText: /\$1/ })).toBeVisible();
+    await check("Amount with its error line");
+    await amount.fill("60");
+    await expect(donate.getByTestId("cause-v2-review-donation")).toBeDisabled();
+    await check("Amount over the balance, with Add money");
+
+    await amount.fill("10");
+    await donate.getByTestId("cause-v2-review-donation").click();
+    await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
+    await expect(donate.getByTestId("cause-v2-show-username")).toBeVisible();
+    await check("Review");
+
+    // Thank you: the popup drops the organizer card, so the frame grows by its room. The harness cause has no cover;
+    // a real one has, so the gift card keeps the photo's room.
+    await page.locator("iframe[data-fit]").evaluate((element, grow) => { (element as HTMLElement).style.height = `${(element as HTMLElement).offsetHeight + grow}px`; }, organizer);
+    await donate.getByTestId("cause-v2-confirm-donation").click();
+    await expect(donate.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
+    await donate.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
+    await check("Thank you");
   });
 }
