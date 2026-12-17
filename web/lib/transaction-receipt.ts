@@ -26,6 +26,8 @@ export type ReceiptSnapshot = {
   closedAt: number;
   applicationOrder: number;
   feeChargedStroops: string;
+  /** Who was charged that fee: the fee-bump's fee source (a sponsor), or the wallet itself when there was no fee bump. */
+  feePayer: string;
   contractId: string;
   method: string;
   /** The call's integer return value as text (a created campaign's id), when it returned one. */
@@ -173,9 +175,18 @@ export function verifyConfirmedReceipt(response: ConfirmedTransaction | null, ex
       network: "testnet", hash: expected.hash,
       innerHash: outer instanceof FeeBumpTransaction ? Buffer.from(inner.hash()).toString("hex") : null,
       ledger: response.ledger, closedAt: response.createdAt, applicationOrder: response.applicationOrder,
-      feeChargedStroops: fee, contractId: call.contractId, method: call.method, result, transfers,
+      feeChargedStroops: fee, feePayer: outer instanceof FeeBumpTransaction ? outer.feeSource : inner.source, contractId: call.contractId, method: call.method, result, transfers,
     } };
   } catch { return { ok: false, reason: "invalid_result" }; }
+}
+
+/** Who a submitted envelope charged its fee to: the fee-bump's fee source, else the transaction's source; null if unreadable. */
+export function envelopeFeePayer(envelopeXdr: { toXdr(format: "base64"): string } | undefined): string | null {
+  try {
+    if (!envelopeXdr) return null;
+    const outer = TransactionBuilder.fromXDR(envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    return outer instanceof FeeBumpTransaction ? outer.feeSource : outer.source;
+  } catch { return null; }
 }
 
 /**

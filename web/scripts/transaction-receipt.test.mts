@@ -4,9 +4,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Account, Address, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, FeeBumpTransaction, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
-  envelopeExpired, preparedInvocation, preparedMaxTime, receiptMoveAllowed, transferEvents, verifyConfirmedReceipt,
+  envelopeExpired, envelopeFeePayer, preparedInvocation, preparedMaxTime, receiptMoveAllowed, transferEvents, verifyConfirmedReceipt,
   type ConfirmedTransaction, type ReceiptExpectation,
 } from "../lib/transaction-receipt.ts";
 
@@ -55,7 +55,17 @@ test("a confirmed result that is the reviewed envelope and amounts becomes a rec
     if (c.raw.feeBump) assert.match(snapshot.innerHash ?? "", /^[a-f0-9]{64}$/);
     else assert.equal(snapshot.innerHash, null);
     assert.notEqual(snapshot.innerHash, snapshot.hash);
+    // The fee is charged to the fee-bump's fee source (a sponsor), else to the wallet itself.
+    const outer = TransactionBuilder.fromXDR(c.raw.envelopeXdr, Networks.TESTNET);
+    if (c.raw.feeBump) {
+      assert.ok(outer instanceof FeeBumpTransaction);
+      assert.equal(snapshot.feePayer, outer.feeSource);
+      assert.notEqual(snapshot.feePayer, c.source);
+    } else assert.equal(snapshot.feePayer, c.source);
+    assert.equal(envelopeFeePayer(response(c).envelopeXdr), snapshot.feePayer);
   }
+  assert.equal(envelopeFeePayer(undefined), null);
+  assert.equal(envelopeFeePayer({ toXdr: () => "not xdr" }), null);
 });
 
 test("unrelated or forged hashes are rejected", () => {

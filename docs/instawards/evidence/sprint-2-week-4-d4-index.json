@@ -23,15 +23,50 @@
     "capturedAt": "2026-12-17T08:53:00.910Z"
   },
   "hosted": {
-    "status": "pending",
-    "reason": "Needs the migration applied to Production and signed-in hosted accounts.",
+    "status": "partial",
+    "reason": "The receipts migration is in Production since 17 Dec 2026. The other runs need a second signed-in account and, for the pilot, 20261209123000_sprint2_settlement_receipts.sql in Production.",
     "runs": [
-      { "id": "send-a-to-b", "status": "pending" },
-      { "id": "send-b-to-a", "status": "pending" },
-      { "id": "confirm-and-cancel", "status": "pending" },
-      { "id": "pilot-three-way-release", "status": "pending" },
-      { "id": "pilot-eligible-refund", "status": "pending" }
+      {
+        "id": "send-a-to-b",
+        "status": "done",
+        "environment": "production",
+        "network": "testnet",
+        "asset": "USDC",
+        "receiptStatus": "confirmed",
+        "hash": "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04",
+        "innerHash": "01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde",
+        "ledger": 6301708,
+        "amountUnits": "10000000",
+        "maxFeeStroops": "12168",
+        "feeChargedStroops": "7372",
+        "feePayer": "sponsor (fee bump), from Horizon",
+        "checkedWith": [
+          "owner /api/receipts/export",
+          "Horizon Testnet transaction and operations"
+        ]
+      },
+      {
+        "id": "send-b-to-a",
+        "status": "pending"
+      },
+      {
+        "id": "confirm-and-cancel",
+        "status": "pending"
+      },
+      {
+        "id": "pilot-three-way-release",
+        "status": "pending"
+      },
+      {
+        "id": "pilot-eligible-refund",
+        "status": "pending"
+      }
     ]
   },
-  "excluded": ["secrets", "tokens", "session data", "mappings from wallets or accounts to real identities"]
+  "excluded": [
+    "secrets",
+    "tokens",
+    "session data",
+    "mappings from wallets or accounts to real identities"
+  ]
 }

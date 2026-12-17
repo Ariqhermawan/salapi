@@ -6,14 +6,15 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "../lib/admin-host.ts";
-import { csvCell, receiptLabel, receiptSummary, receiptsCsv, type ReceiptExportRow } from "../lib/receipt-export.ts";
+import { csvCell, receiptFee, receiptLabel, receiptSummary, receiptsCsv, type ReceiptExportRow } from "../lib/receipt-export.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const teammate = "00000000-0000-4000-8000-0000000000aa";
 const wallet = "G" + "A".repeat(55);
 const row = (change: Partial<ReceiptExportRow> = {}): ReceiptExportRow => ({
   source: "send", receiptId: "11111111-1111-4111-8111-111111111111", ownerId: owner, status: "confirmed", action: "send",
-  asset: "USDC", wallet, recipient: "G" + "B".repeat(55), amountUnits: "10000000", feeStroops: "100",
+  asset: "USDC", wallet, recipient: "G" + "B".repeat(55), amountUnits: "10000000", maxFeeStroops: "100",
+  feeChargedStroops: "90", feePayer: wallet,
   transactionHash: "a".repeat(64), innerHash: "", ledger: "123", createdAt: "2026-12-17T08:00:00.000Z",
   updatedAt: "2026-12-17T08:00:05.000Z", ...change,
 });
@@ -30,7 +31,8 @@ test("the owner's CSV has no account column; the admin's names the account; labe
   const rows = [row(), row({ ownerId: teammate, receiptId: "22222222-2222-4222-8222-222222222222", status: "pending", ledger: "" })];
   const own = receiptsCsv([rows[0]], { environment: "production", team, admin: false }).split("\r\n");
   assert.equal(own[0], ["source", "receipt_id", "status", "network", "environment", "label", "action", "asset", "wallet", "recipient",
-    "amount_units", "fee_stroops", "transaction_hash", "inner_hash", "ledger", "created_at", "updated_at"].map(csvCell).join(","));
+    "amount_units", "max_fee_stroops", "fee_charged_stroops", "fee_payer", "transaction_hash", "inner_hash", "ledger", "created_at",
+    "updated_at"].map(csvCell).join(","));
   assert.doesNotMatch(own.join("\n"), new RegExp(owner));
   assert.match(own[1], /^"send","11111111-1111-4111-8111-111111111111","confirmed","testnet","production","participant",/);
   const all = receiptsCsv(rows, { environment: "preview", team, admin: true }).split("\r\n");
@@ -40,6 +42,27 @@ test("the owner's CSV has no account column; the admin's names the account; labe
   // A row's own fields can never set the label, the network or the environment.
   const forged = receiptsCsv([row({ action: "=1+1", recipient: "@evil" })], { environment: "production", team, admin: false });
   assert.match(forged, /"'=1\+1"/); assert.match(forged, /"'@evil"/); assert.match(forged, /"testnet","production","participant"/);
+});
+
+test("fees are what the chain charged and who it charged, never the reviewed ceiling posing as the fee paid", () => {
+  const sponsor = "G" + "S".repeat(55);
+  // A sponsored Send: the wallet reviewed a ceiling of 12168 stroops, the chain charged 7372 to the fee-bump's sponsor.
+  assert.deepEqual(receiptFee({ feeChargedStroops: "7372", feePayer: sponsor, innerHash: "b".repeat(64) }, wallet),
+    { feeChargedStroops: "7372", feePayer: sponsor });
+  // Saved before the payer was recorded: without a fee bump the wallet paid; with one, the payer is left blank, not guessed.
+  assert.deepEqual(receiptFee({ feeChargedStroops: "100", innerHash: null }, wallet), { feeChargedStroops: "100", feePayer: wallet });
+  assert.deepEqual(receiptFee({ feeChargedStroops: "7372", innerHash: "b".repeat(64) }, wallet), { feeChargedStroops: "7372", feePayer: "" });
+  // Not settled on chain yet, or unreadable: no fee and no payer.
+  for (const receipt of [null, undefined, {}, { submitted: true }, { feeChargedStroops: 7372 }, { feeChargedStroops: "-1" },
+    { feeChargedStroops: "1.5" }, { feeChargedStroops: "=1+1", feePayer: sponsor }])
+    assert.deepEqual(receiptFee(receipt, wallet), { feeChargedStroops: "", feePayer: "" }, JSON.stringify(receipt));
+  assert.deepEqual(receiptFee({ feeChargedStroops: "7372", feePayer: "@evil", innerHash: "b".repeat(64) }, wallet), { feeChargedStroops: "7372", feePayer: "" });
+  const csv = receiptsCsv([row({ maxFeeStroops: "12168", feeChargedStroops: "7372", feePayer: sponsor, innerHash: "b".repeat(64) })],
+    { environment: "production", team: new Set(), admin: false }).split("\r\n");
+  const header = JSON.parse(`[${csv[0]}]`) as string[], cells = JSON.parse(`[${csv[1]}]`) as string[];
+  const at = (column: string) => cells[header.indexOf(column)];
+  assert.deepEqual([at("max_fee_stroops"), at("fee_charged_stroops"), at("fee_payer")], ["12168", "7372", sponsor]);
+  assert.equal(header.includes("fee_stroops"), false);
 });
 
 test("the summary counts wallets and accounts, never people", () => {

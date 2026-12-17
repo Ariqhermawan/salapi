@@ -3,7 +3,7 @@ import "server-only";
 // D4 restricted receipt reports: reads the Send and settlement-pilot receipts for one owner, or for every owner when an
 // admin asks (the routes check who is asking). Shaping and CSV safety live in lib/receipt-export.ts.
 import { parseAdminIds } from "@/lib/admin-users";
-import type { ReceiptExportRow } from "@/lib/receipt-export";
+import { receiptFee, type ReceiptExportRow } from "@/lib/receipt-export";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SEND_RECEIPTS, SETTLEMENT_RECEIPTS } from "@/lib/server/transactionReceipts";
 
@@ -51,7 +51,8 @@ export async function readReceiptRows(scope: { ownerId: string; wallet: string }
   const rows: ReceiptExportRow[] = (sent.data ?? []).map(row => ({
     source: "send", receiptId: text(row.intent_id), ownerId: text(row.owner_id), status: text(row.status),
     action: row.method === "tip" ? "tip" : "send", asset: text(row.asset), wallet: text(row.wallet_address),
-    recipient: text(row.recipient), amountUnits: text(row.amount_units), feeStroops: text(row.fee_stroops),
+    recipient: text(row.recipient), amountUnits: text(row.amount_units), maxFeeStroops: text(row.fee_stroops),
+    ...receiptFee(row.receipt, text(row.wallet_address)),
     transactionHash: text(row.transaction_hash), innerHash: text(row.inner_hash), ledger: ledgerOf(row.receipt),
     createdAt: text(row.created_at), updatedAt: text(row.updated_at),
   }));
@@ -60,7 +61,8 @@ export async function readReceiptRows(scope: { ownerId: string; wallet: string }
     rows.push({
       source: "settlement", receiptId: text(row.intent_id), ownerId: text(row.owner_id), status: text(row.status),
       action: text(row.action), asset: "USDC", wallet: text(row.wallet_address), recipient: "",
-      amountUnits: pilotUnits(row.request), feeStroops: text(row.fee_stroops), transactionHash: text(row.transaction_hash),
+      amountUnits: pilotUnits(row.request), maxFeeStroops: text(row.fee_stroops),
+      ...receiptFee(row.receipt, text(row.wallet_address)), transactionHash: text(row.transaction_hash),
       innerHash: "", ledger: ledgerOf(row.receipt), createdAt: text(row.created_at), updatedAt: text(row.updated_at),
     });
   }
