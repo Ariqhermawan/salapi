@@ -65,7 +65,7 @@ export function renderCauseCommentsQueue(viewer: AdminViewer, input: {
           <tbody>${rows.map(comment => html`<tr>
             <td data-label="Written">${when(comment.createdAt)}</td>
             <td data-label="Cause">${comment.routeId
-              ? html`<a href="${viewer.appUrl}/cause/${comment.routeId}?tab=comments" target="_blank" rel="noopener noreferrer"><strong>${comment.routeId}</strong></a>`
+              ? html`<a href="${viewer.appUrl}/cause/${comment.routeId}?tab=activity" target="_blank" rel="noopener noreferrer"><strong>${comment.routeId}</strong></a>`
               : html`<strong>${comment.campaignId}</strong>`}
               <small>${short(comment.donorWallet)} · ${short(comment.contractId)}</small></td>
             <td data-label="Comment"><p class="report-details">${comment.text}</p></td>

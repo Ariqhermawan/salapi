@@ -13,6 +13,7 @@ import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
+import { CauseRowComment, useCauseRowComments } from "./CauseDonorComments";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
 
@@ -25,9 +26,11 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
+  /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
+  routeId?: string;
   /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
   donorCount: number;
   activity: CauseV2Activity;
@@ -50,6 +53,7 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
   const [justDonated, setJustDonated] = useState<CauseV2ActivityDonation | null>(null);
   const router = useRouter();
+  const comments = useCauseRowComments(routeId);
   // After Done or Back from a donation, this page can be the router's copy from before it ("No donations yet"). The
   // donation this tab just confirmed (lib/cause-v2-just-donated) is listed at once, as the donor chose to appear, and
   // the page is read again from the server, whose rows then replace it. Taken once; a frame later, so a remount in
@@ -120,6 +124,9 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
                 <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(row)}>
                   {t("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
               </p>
+              {routeId && <CauseRowComment routeId={routeId} transactionHash={row.transactionHash} comment={comments.byHash.get(row.transactionHash)}
+                mine={comments.standing.own.includes(comments.byHash.get(row.transactionHash)?.id ?? "")} free={comments.standing.free.includes(row.transactionHash)}
+                who={{ handle: row.donor?.slice(1) ?? null, photoUrl: row.donorPhotoUrl, anonymous: !row.donor }} onChange={() => void comments.reload()} />}
             </div>
           </article>)}
         </div>

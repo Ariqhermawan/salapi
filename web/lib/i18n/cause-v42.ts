@@ -347,7 +347,6 @@ export const CAUSE_V42_COPY = {
   "Comments": ["Komento", "Komentar", "Bình luận"],
   "See all comments": ["Tingnan lahat ng komento", "Lihat semua komentar", "Xem tất cả bình luận"],
   "Write a comment": ["Magsulat ng komento", "Tulis komentar", "Viết bình luận"],
-  "Post comment": ["I-post ang komento", "Kirim komentar", "Đăng bình luận"],
   "Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.": [
     "Public ang komento mo kasama ang @username at photo mo, maliban kung anonymous kang nag-donate sa fundraiser na ito. Hindi na mae-edit ang komento.",
     "Komentarmu tampil publik dengan @username dan fotomu, kecuali kamu berdonasi anonim ke galang dana ini. Komentar tidak bisa diubah.",
@@ -355,11 +354,6 @@ export const CAUSE_V42_COPY = {
   "You've commented on each of your donations to this cause.": ["Nakapag-komento ka na sa bawat donasyon mo sa fundraiser na ito.", "Kamu sudah berkomentar untuk setiap donasimu ke galang dana ini.", "Bạn đã bình luận cho mỗi lần quyên góp vào mục đích này."],
   "Comments are for donations of at least 1 USDC.": ["Para sa mga donation na hindi bababa sa 1 USDC ang mga komento.", "Komentar hanya untuk donasi minimal 1 USDC.", "Bình luận chỉ dành cho khoản quyên góp từ 1 USDC trở lên."],
   "Only donors to this cause can comment.": ["Ang mga donor lang ng fundraiser na ito ang puwedeng mag-komento.", "Hanya donatur galang dana ini yang bisa berkomentar.", "Chỉ người đã quyên góp cho mục đích này mới bình luận được."],
-  "Loading comments…": ["Nilo-load ang mga komento…", "Memuat komentar…", "Đang tải bình luận…"],
-  "Comments couldn't be loaded right now.": ["Hindi ma-load ang mga komento ngayon.", "Komentar belum bisa dimuat sekarang.", "Chưa tải được bình luận lúc này."],
-  "No comments yet. Be the first.": ["Wala pang komento. Ikaw na ang mauna.", "Belum ada komentar. Jadilah yang pertama.", "Chưa có bình luận. Hãy là người đầu tiên."],
-  "No comments yet.": ["Wala pang komento.", "Belum ada komentar.", "Chưa có bình luận."],
-  "Show more comments": ["Ipakita pa ang mga komento", "Tampilkan komentar lainnya", "Xem thêm bình luận"],
   "Remove this comment?": ["Alisin ang komentong ito?", "Hapus komentar ini?", "Xóa bình luận này?"],
   "Remove": ["Alisin", "Hapus", "Xóa"],
   "Cancel": ["Kanselahin", "Batal", "Hủy"],
@@ -369,7 +363,13 @@ export const CAUSE_V42_COPY = {
   "You're commenting too fast. Try again in a few minutes.": ["Masyadong mabilis ang pag-komento mo. Subukan ulit pagkalipas ng ilang minuto.", "Kamu berkomentar terlalu cepat. Coba lagi beberapa menit lagi.", "Bạn bình luận quá nhanh. Hãy thử lại sau vài phút."],
   "Add a comment": ["Magdagdag ng komento", "Tambah komentar", "Thêm bình luận"],
   "Comment posted.": ["Na-post ang komento.", "Komentar terkirim.", "Đã đăng bình luận."],
-  "Add a comment (optional)": ["Magdagdag ng komento (opsyonal)", "Tambah komentar (opsional)", "Thêm bình luận (không bắt buộc)"],
+  // Option C (Ariq, 17 Dec 2026): Add a comment opens a sheet; the comment then shows under the gift and its donation.
+  "Say something to the organizer and donors": ["Mag-iwan ng mensahe para sa organizer at mga donor", "Tulis sesuatu untuk penggalang dana dan para donatur", "Gửi đôi lời đến người tổ chức và các nhà hảo tâm"],
+  "Public with your @username · Can't be edited": ["Public kasama ang @username mo · Hindi na mae-edit", "Tampil publik dengan @username-mu · Tidak bisa diubah", "Công khai kèm @username của bạn · Không thể sửa"],
+  "Shown as Anonymous · Can't be edited": ["Ipapakita bilang Anonymous · Hindi na mae-edit", "Tampil sebagai Anonim · Tidak bisa diubah", "Hiển thị là Ẩn danh · Không thể sửa"],
+  "Your comment": ["Ang komento mo", "Komentarmu", "Bình luận của bạn"],
+  "Post": ["I-post", "Kirim", "Đăng"],
+  "Posting…": ["Ipino-post…", "Mengirim…", "Đang đăng…"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseCopyKey = keyof typeof CAUSE_V42_COPY;
