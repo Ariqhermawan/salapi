@@ -386,7 +386,7 @@ test("Home header: wordmark, bell and the photo that opens the settings panel", 
 test("You: the profile page, and its menu opens the settings panel", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await expect(page.getByRole("heading", { name: "You", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Profile", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("button", { name: /Install Salapi/ })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20000 }).toBe(true);
   const menu = page.getByRole("button", { name: "Settings", exact: true });
@@ -397,6 +397,25 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(menu).toBeFocused();
+});
+
+// 17 Dec 2026: on a 360 px phone in Tagalog the guest card's title showed as "Guest a…" beside "Mag-sign in". A guest's
+// title is words, so it wraps and is read whole.
+test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
+  for (const [locale, words] of [["tl", "Guest account"], ["en", "Guest account"], ["id", "Akun tamu"], ["vi", "Tài khoản khách"]]) {
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: "salapi_locale", value: locale, url: origin }]);
+    const page = await context.newPage();
+    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const title = page.locator("#app-content").getByText(words, { exact: true });
+    await expect(title, locale).toBeVisible({ timeout: 20000 });
+    const fit = await title.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(fit.scroll, `${locale}: the whole title fits its box`).toBeLessThanOrEqual(fit.client + 1);
+    expect(fit.ellipsis, locale).not.toBe("ellipsis");
+    await context.close();
+  }
 });
 
 // Owner, 17 Dec 2026: Arisan and Social feed (both Coming soon) are gone; the Disaster Vault fills the row and opens /vault.

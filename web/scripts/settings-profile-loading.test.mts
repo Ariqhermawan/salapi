@@ -361,7 +361,8 @@ for (const locale of LOCALES) {
     await flush(); const html = h.render();
     profileState(html, "ready", locale);
     const c = accountCopy(locale);
-    assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
+    // A guest's title is marked so the Profile card lets it wrap instead of cutting it (17 Dec 2026: "Guest a…" in Tagalog).
+    assert.ok(html.includes(`class="profileName" data-guest-name="">${c.guestAccount}</span>`));
     assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
     assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
     assert.ok(!html.includes(`data-avatar-name="${c.guestAccount}"`));

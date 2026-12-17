@@ -69,16 +69,17 @@ test("unread is newest first and at most five; reading marks the newest", () => 
   assert.equal(s.map.get(SEEN_KEY), "7");
 });
 
-test("every new phrase has three non-empty translations, and the hint names each language's You tab and row", () => {
-  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in You > What's new.", "Got it", "Close"] as const;
+test("every new phrase has three non-empty translations, and the hint names each language's Profile tab and row", () => {
+  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in Profile > What's new.", "Got it", "Close"] as const;
   for (const phrase of phrases) {
     const row = SHELL_COPY[phrase];
     assert.equal(row.length, 3, phrase);
     row.forEach(text => assert.ok(text.trim(), phrase));
   }
-  const [tl, id, vi] = SHELL_COPY["You can read this again in You > What's new."];
+  const [tl, id, vi] = SHELL_COPY["You can read this again in Profile > What's new."];
   const [rowTl, rowId, rowVi] = SHELL_COPY["What's new"];
-  assert.ok(tl.includes(`Ikaw > ${rowTl}`) && id.includes(`Akun > ${rowId}`) && vi.includes(`Bạn > ${rowVi}`));
+  // The tab is Profile since 17 Dec 2026 (Ariq): the hint uses the bar's own word in each language.
+  assert.ok(tl.includes(`Profile > ${rowTl}`) && id.includes(`Profil > ${rowId}`) && vi.includes(`Hồ sơ > ${rowVi}`));
 });
 
 test("wiring: one reader of justUpdated sets the mark, Home hosts the sheet, You keeps the history", () => {

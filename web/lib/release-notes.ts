@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 139,
+    date: "2026-12-17",
+    items: {
+      en: ["The You tab is now called Profile, on the phone and on a computer. Everything in it stays the same, and old links to it still work."],
+      tl: ["Profile na ang tawag sa tab na Ikaw, sa phone at sa computer. Pareho pa rin ang laman nito, at gumagana pa rin ang mga lumang link papunta rito."],
+      id: ["Tab Akun kini bernama Profil, di HP maupun di komputer. Isinya tetap sama, dan tautan lama ke sana masih berfungsi."],
+      vi: ["Thẻ Bạn giờ có tên là Hồ sơ, trên điện thoại và trên máy tính. Mọi thứ bên trong vẫn giữ nguyên, và các liên kết cũ vẫn hoạt động."],
+    },
+  },
+  {
     id: 138,
     date: "2026-12-17",
     items: {

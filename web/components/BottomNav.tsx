@@ -30,8 +30,6 @@ const STALLED_TAP_MS = 2_000;
  *  it stays "Donate" (the coordinator's call, 2026-11-30; Ariq: "donate, lumrah juga kek nya di semua negara"). */
 const BAR_WORDS: Record<string, Partial<Record<string, string>>> = {
   Donate: { tl: "Donate" },
-  // The source's Indonesian table names the You tab "Akun" (id.ts); the app's "Kamu" is the pronoun, kept elsewhere.
-  You: { id: "Akun" },
 };
 const barWord = (locale: string, en: string) => BAR_WORDS[en]?.[locale] ?? homeCopy(locale as Parameters<typeof homeCopy>[0], en);
 
@@ -95,7 +93,8 @@ export default function BottomNav() {
     { id: "/causes", label: barWord(locale, "Donate"), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
-    { id: "/you", label: BAR_WORDS.You[locale] ?? t("common.you"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
+    // The tab at /you is named Profile in every language (Ariq, 17 Dec 2026, tester D7); the route stays /you.
+    { id: "/you", label: t("nav.profile"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
   ];
 
   // A pushed screen keeps its parent tab lit (source `App.tsx`, `active`): Learn and Notifications light Home,

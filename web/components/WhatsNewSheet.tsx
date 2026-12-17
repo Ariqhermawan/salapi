@@ -28,7 +28,7 @@ export function WhatsNewSheet({ open, notes, onClose }: { open: boolean; notes: 
           {(note.items[locale] ?? note.items.en).map(item => <li key={item}>{item}</li>)}
         </ul>
       </section>)}
-      <p className={styles.hint}>{shellCopy(locale, "You can read this again in You > What's new.")}</p>
+      <p className={styles.hint}>{shellCopy(locale, "You can read this again in Profile > What's new.")}</p>
     </div>
     <div className={styles.actions}><Btn onClick={onClose}>{shellCopy(locale, "Got it")}</Btn></div>
   </BottomSheet>;

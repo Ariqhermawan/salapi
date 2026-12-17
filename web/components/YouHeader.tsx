@@ -13,7 +13,7 @@ export default function YouHeader() {
   const { t, locale } = useT();
   const [open, setOpen] = useState(false);
   return <header className={styles.top}>
-    <h1>{t("settings.you")}</h1>
+    <h1>{t("nav.profile")}</h1>
     <button type="button" className={styles.menu} aria-label={youCopy(locale, "Settings")} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => setOpen(true)} data-testid="you-menu"><RiMenuLine size={22} aria-hidden="true" /></button>
     <SettingsPanel open={open} onClose={() => setOpen(false)} title={youCopy(locale, "Settings")} closeLabel={youCopy(locale, "Close")} />
