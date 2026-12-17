@@ -34,11 +34,12 @@ export type CauseDonorComment = {
 };
 export type CauseDonorCommentsRead = { ok: true; comments: CauseDonorComment[]; more: boolean } | { ok: false };
 
-/** Who the viewer is to this cause's comments: `open` may post (a confirmed donation still without a comment). */
-export type CauseDonorCommentStatus = "guest" | "not_donor" | "organizer" | "used" | "open";
+/** Who the viewer is to this cause's comments: `open` may post (a confirmed donation of at least 1 USDC still without a
+ *  comment); `small` gave only smaller donations (Ariq, 17 Dec 2026: "Minimal 1 USDC"). */
+export type CauseDonorCommentStatus = "guest" | "not_donor" | "organizer" | "small" | "used" | "open";
 export type CauseDonorCommentState = { ok: true; status: CauseDonorCommentStatus; own: string[] } | { ok: false };
 
-export type CauseDonorCommentSaveCode = "invalid" | "guest" | "not_donor" | "organizer" | "used" | "limited" | "unavailable";
+export type CauseDonorCommentSaveCode = "invalid" | "guest" | "not_donor" | "organizer" | "small" | "used" | "limited" | "unavailable";
 export type CauseDonorCommentSave = { ok: true; id: string } | { ok: false; code: CauseDonorCommentSaveCode; error: string };
 
 /** English messages (the key of the cause page dictionary, lib/i18n/cause-v42.ts). */
@@ -51,6 +52,7 @@ export const CAUSE_DONOR_COMMENT_ERRORS: Record<CauseDonorCommentSaveCode | "emp
   guest: "Sign in with the account that donated to comment.",
   not_donor: "Only donors to this cause can comment.",
   organizer: "Organizers can't comment on their own cause.",
+  small: "Comments are for donations of at least 1 USDC.",
   used: "You've commented on each of your donations to this cause.",
   limited: "You're commenting too fast. Try again in a few minutes.",
   unavailable: "Your comment could not be saved right now. Try again.",

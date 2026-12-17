@@ -193,6 +193,10 @@
    shrinks it, down to nothing, before anything else. The drawing sits in the middle of that room, whole at any height. */
 .successDoodle { position: relative; width: 100%; pointer-events: none; }
 .successDoodle > img { position: absolute; inset: 0; width: min(200px, 60%); height: auto; max-height: 100%; margin: auto; object-fit: contain; opacity: 0.32; }
+/* Since Done carries the optional comment (17 Dec 2026) that room can be a sliver: below 84 px, three quarters of the
+   drawing's 112 px, the drawing is left out rather than squeezed small between the comment and the bar. */
+.successDoodle { container-type: size; }
+@container (max-height: 83.98px) { .successDoodle > img { visibility: hidden; } }
 .successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
 :global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
 /* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */

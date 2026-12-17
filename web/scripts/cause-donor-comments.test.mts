@@ -27,7 +27,8 @@ const PHOTO_V = "AbCdEfGh12345678";
 type Row = Record<string, unknown>;
 const donate = (n: number, fields: Row = {}): Row => ({ owner_id: donor, wallet_address: donorWallet, contract_id: contract, campaign_id: "7",
   action: "donate", status: "confirmed", transaction_hash: hash(n), confirmed_at: at(100 - n),
-  payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: donorWallet }, ...fields });
+  payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: donorWallet },
+  amount_stroops: "100000000", receipt: { grossStroops: "100000000", amountUsd: "10.00" }, ...fields });
 const written = (n: number, body: string, fields: Row = {}): Row => ({ comment_id: commentId(n), contract_id: contract, campaign_id: "7",
   donor_wallet: donorWallet, owner_id: donor, transaction_hash: hash(n), body, removed_at: null, hidden_at: null, hidden_by: null,
   created_at: at(60 - n), ...fields });
@@ -101,13 +102,14 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
     };
     return chain;
   } };
-  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2 }, { key: "v3", contractId: contract, wasm: 2 }];
+  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2, asset: "XLM" }, { key: "v3", contractId: contract, wasm: 2, asset: "USDC" }];
   const detailCalls: unknown[] = [];
   const exports = {} as typeof import("../lib/server/causeDonorComments.ts");
   const code = ts.transpileModule(read("../lib/server/causeDonorComments.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, require(name: string) {
+  runInNewContext(code, { exports, AbortSignal, Date, BigInt, require(name: string) {
     if (name === "server-only") return {};
     if (name === "@/lib/cause-donor-comments") return comments;
+    if (name === "@/lib/cause-trending") return { TRENDING_MIN_DONOR_GROSS: 10_000_000n };
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
     if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
     if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
@@ -377,4 +379,43 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.match(route, /section !== "cause-comments"\)/);
   assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-comments">Cause comments<\/a>/);
   assert.match(read("../lib/admin-cause-comments-view.ts"), /<form method="post" action="\$\{adminCauseCommentsUrl\(filter\)\}">/);
+});
+
+test("only a donation of at least 1 USDC gives a comment (Ariq, 17 Dec 2026), checked by the server on every path", async () => {
+  const usdc = (n: number, gross: string, fields: Row = {}) => donate(n, { amount_stroops: gross, receipt: { grossStroops: gross, amountUsd: "1.00" }, ...fields });
+  // Exactly 1 USDC (10,000,000 stroops) counts; 0.9999999 USDC does not.
+  const exact = server({ tables: { ops: [usdc(1, "10000000")] } });
+  assert.equal(((await exact.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "open");
+  assert.equal(code(await exact.saveCauseDonorComment("v3-7", "Exactly one.", hash(1), NOW)), "ok");
+  const short = server({ tables: { ops: [usdc(1, "9999999")] } });
+  assert.equal(((await short.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "small", "Done shows no composer");
+  assert.equal(((await short.readCauseDonorCommentState("v3-7")) as { status: string }).status, "small", "no Add a comment");
+  // The action called directly, with or without the donation, is refused and writes nothing.
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", hash(1), NOW)), "small");
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", null, NOW)), "small");
+  assert.equal(inserts(short).length, 0);
+  // 0.99 USDC newest, 1 USDC older: the cause page takes the older one, and Done on the small one is refused.
+  const mixed = server({ tables: { ops: [usdc(1, "9900000"), usdc(2, "10000000")] } });
+  assert.equal(((await mixed.readCauseDonorCommentState("v3-7")) as { status: string }).status, "open");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "Small one.", hash(1), NOW)), "small");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "From the page.", null, NOW)), "ok");
+  assert.equal((inserts(mixed)[0].value as Row).transaction_hash, hash(2));
+  // Without a receipt the stored amount stands in; with neither, it does not count.
+  assert.equal(((await server({ tables: { ops: [donate(1, { receipt: null, amount_stroops: "10000000" })] } })
+    .readCauseDonorCommentState("v3-7")) as { status: string }).status, "open");
+  assert.equal(((await server({ tables: { ops: [donate(1, { receipt: null, amount_stroops: null })] } })
+    .readCauseDonorCommentState("v3-7")) as { status: string }).status, "small");
+});
+
+test("an archived XLM (v2) gift counts by the USD it was worth: from $1.00, and one stored without that value still counts", async () => {
+  const v2 = `C${"B".repeat(55)}`;
+  const xlm = (n: number, receipt: Row | null) => donate(n, { contract_id: v2, amount_stroops: "50000000", receipt });
+  const state = async (receipt: Row | null) => ((await server({ tables: { ops: [xlm(1, receipt)] } })
+    .readCauseDonorCommentState("v2-7")) as { status: string }).status;
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "1.00" }), "open");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "1" }), "open");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "0.99" }), "small");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "0.9" }), "small");
+  assert.equal(await state({ grossStroops: "50000000" }), "open");
+  assert.equal(await state(null), "open");
 });

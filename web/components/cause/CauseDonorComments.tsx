@@ -15,7 +15,7 @@ import styles from "./CauseDonorComments.module.css";
 
 type List = { comments: CauseDonorComment[]; more: boolean };
 /** Save outcomes after which this donor's standing has changed: the cause page reads it again (Add a comment may go). */
-const RESTATE = new Set(["guest", "not_donor", "organizer", "used"]);
+const RESTATE = new Set(["guest", "not_donor", "organizer", "small", "used"]);
 
 /**
  * The one comment composer (owner, 17 Dec 2026): on a donation's Done step, optional, for the donation just confirmed
