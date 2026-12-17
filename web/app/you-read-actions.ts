@@ -64,22 +64,11 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
   // which took 0.3 to 1.1 s from sin1. Without a saved wallet (a guest, or a first sign-in still setting it up),
   // walletState as before.
   const address = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null);
-  // TEMPORARY (17 Dec 2026): one `you-parts-timing` line per You read, step names and ms since the action started only
-  // (no account, wallet or count), to record the wallet and counts parts after this fix. Removed once read.
-  const start = Date.now();
-  const marks: Record<string, number | string> = {};
-  const timed = <T,>(step: string, part: Promise<T>) => { void part.then(() => { marks[step] ??= Date.now() - start; }); return part; };
-  timed("owner", owner); timed("address", address);
-  const wallet = timed("wallet", address.then((saved): WalletResult | Promise<WalletResult> => {
-    marks.walletPath = saved ? "saved" : "walletState";
-    return saved ? { address: saved } : walletState();
-  }).catch((): WalletResult => WALLET_UNAVAILABLE));
-  const counts = timed("counts", accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null })));
-  void Promise.all([wallet, counts]).then(() => globalThis.console?.info?.(`you-parts-timing ${JSON.stringify(marks)}`));
   return {
     handle: settingsHandle().catch((): HandleResult => ({ ok: false })),
-    wallet,
-    counts,
+    wallet: address.then((saved): WalletResult | Promise<WalletResult> => saved ? { address: saved } : walletState())
+      .catch((): WalletResult => WALLET_UNAVAILABLE),
+    counts: accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null })),
     profile,
     tabs: wantTabs ? youTabs(profile, savedList).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
   };
