@@ -92,8 +92,11 @@ export async function publicCauseV2Detail(idValue: unknown, options: { allowUnli
     const id = parseCauseV1Id(idValue);
     if (id === null) throw new Error("Invalid cause ID.");
     const deployment = options.deployment === undefined ? xlmCauseV2() : options.deployment;
-    const contractId = await verifiedCauseDeployment(deployment);
-    const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
+    // The campaign is read alongside the deployment check, not after it (one Stellar round, ~300 ms, instead of two
+    // whenever the check is not memoized); it is only used once the check passes for that same contract.
+    const [contractId, raw] = await Promise.all([verifiedCauseDeployment(deployment),
+      deployment?.contractId ? readContract(deployment.contractId, "campaign", [sc.u64(id)]) : null]);
+    const campaign = parseCauseV2Campaign(raw);
     if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
       || campaign.unlisted && !options.allowUnlisted) return unavailable;
     return { ok: true as const, contractId, campaign };

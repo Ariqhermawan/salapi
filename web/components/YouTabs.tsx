@@ -59,7 +59,7 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
     : item.kind === "proof" ? c("Posted proof for stage {n}", { n: item.stage ?? 1 })
       : item.cause.asset === "USDC" ? c("Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
   return <article className={styles.card} data-news-kind={item.kind}>
-    <Link className={styles.banner} href={causeHref(cause.route)}>
+    <Link className={styles.banner} href={causeHref(cause.route)} prefetch={false}>
       <Thumb cause={cause} />
       <span className={styles.bannerCopy}><small>{c("Cause you support")}</small><strong>{title}</strong></span>
       <RiArrowRightSLine size={20} aria-hidden="true" />
@@ -89,7 +89,8 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
 export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: YouCause; sub: ReactNode; end?: ReactNode }>; openLabel: string; locale: Locale }) {
   return <ul className={styles.rows}>
     {rows.map(({ cause, sub, end }) => <li key={cause.route} className={end ? styles.withEnd : undefined}>
-      <Link className={styles.row} href={causeHref(cause.route)} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${openLabel}`}>
+      {/* No prefetch: up to 24 rows each fetched every cause page twice as You opened, for a tap that may never come. */}
+      <Link className={styles.row} href={causeHref(cause.route)} prefetch={false} aria-label={`${seedCauseTitle({ routeId: cause.route }, cause.title, locale)}. ${openLabel}`}>
         <Thumb cause={cause} />
         <span className={styles.rowCopy}><strong>{seedCauseTitle({ routeId: cause.route }, cause.title, locale)}</strong><small>{sub}</small></span>
         {end ? null : <RiArrowRightSLine size={20} aria-hidden="true" />}
@@ -210,7 +211,7 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
       {bar(done, all.length, head)}
       {rows.length ? <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} /> : none(done, all.length)}
       {read && supported && supported.length > YOU_TAB_CAUSES ? <p className={styles.note}>{c("Showing your {count} most recent.", { count: YOU_TAB_CAUSES })}</p> : null}
-      {read && supported && Math.min(supported.length, YOU_TAB_CAUSES) > all.length
+      {read && !read.kept && supported && Math.min(supported.length, YOU_TAB_CAUSES) > all.length
         ? <p className={styles.note}>{c("{count} earlier causes can't be shown here.", { count: Math.min(supported.length, YOU_TAB_CAUSES) - all.length })}</p> : null}
     </>;
   } else {

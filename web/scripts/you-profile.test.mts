@@ -232,3 +232,24 @@ test("the public profile is You's blue card: counts (Following a count only), jo
   assert.match(screen, /<strong>\{yc\("Public view"\)\}<\/strong>/);
   assert.ok(YOU_COPY["Only what you switched on shows. Gift amounts never do."]);
 });
+
+test("You's reads wait on Stellar once, not three times one after another (17 Dec 2026: You took ~2 s)", () => {
+  const causes = readFileSync(new URL("../lib/server/youCauses.ts", import.meta.url), "utf8");
+  // The deployment check, the campaigns and their rows in one Promise.all; never the check first.
+  assert.match(causes, /await Promise\.all\(\[\n\s+verifiedCauseDeployment\(deployment\),\n\s+Promise\.all\(ids\.map\(id => publicCauseV2Detail/);
+  assert.doesNotMatch(causes, /const contractId = await verifiedCauseDeployment/);
+  // The organizers' @usernames start from the published rows, alongside the campaigns, not after them.
+  assert.match(causes, /rows\.then\(found => found\.forEach\(row => \{ const wallet = organizerWallet\(row\.metadataJson\); if \(wallet\) void usernameOf\(wallet\); \}\)/);
+  const detail = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
+  assert.match(detail, /const \[contractId, raw\] = await Promise\.all\(\[verifiedCauseDeployment\(deployment\),\n\s+deployment\?\.contractId \? readContract\(deployment\.contractId, "campaign"/);
+  const profile = readFileSync(new URL("../lib/server/youProfile.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(profile, /const wallet = await admin\.from\("wallets"\)/, "the gifts never wait for the wallet row");
+  // What You last showed fills the tabs while they are read again; its note about unreadable causes waits for the fresh read.
+  const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /kept\?\.tabs\?\.ok \? \{ \.\.\.kept\.tabs, kept: true \} : null/);
+  assert.match(screen, /if \(value\?\.ok\) \{ fresh\.tabs = value; keep\(\); \}/);
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /read && !read\.kept && supported && Math\.min/);
+  // No prefetch per row: You fetched every cause page twice as it opened.
+  assert.equal(tabs.match(/href=\{causeHref\(cause\.route\)\} prefetch=\{false\}/g)?.length, 2);
+});

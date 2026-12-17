@@ -138,7 +138,9 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 }
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
-type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null };
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null;
+  /** The News, Supported and Saved tabs last read (public cause cards and News; amounts come from `profile`). */
+  tabs?: YouTabsResult };
 /** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
  *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
  *  first render agree, and the effect below fills it. */
@@ -196,14 +198,15 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
   const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
   const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
-  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading.
-  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : null);
+  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading. What You last
+  // showed this account fills them at once, as the profile above, while they are read again.
+  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : kept?.tabs?.ok ? { ...kept.tabs, kept: true } : null);
 
   useEffect(() => {
     let active = true;
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
-    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false };
+    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false, tabs: false };
     const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
@@ -222,14 +225,17 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         if (!arrived.wallet) setAddr(kept.address);
         if (!arrived.counts) setOwnedCounts(kept.counts);
         if (!arrived.profile && kept.profile) { setYouProfile(kept.profile); setYouProfileRead("ready"); }
+        if (profileView && !arrived.tabs && kept.tabs?.ok) setYouTabs({ ...kept.tabs, kept: true });
         if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
       // arrives on its own, so the @username does not wait for the wallet or the counts.
       const overview = youOverview({ tabs: profileView });
       if (profileView) overview.then(read => read.tabs).then(value => {
-        if (active && !signOutInFlight.current) setYouTabs(value ?? { ok: false });
-      }).catch(() => { if (active && !signOutInFlight.current) setYouTabs({ ok: false }); });
+        if (!active || signOutInFlight.current) return;
+        arrived.tabs = true; setYouTabs(value ?? { ok: false });
+        if (value?.ok) { fresh.tabs = value; keep(); }
+      }).catch(() => { if (active && !signOutInFlight.current) { arrived.tabs = true; setYouTabs({ ok: false }); } });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();

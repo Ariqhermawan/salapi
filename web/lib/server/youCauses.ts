@@ -22,13 +22,19 @@ import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 const timeout = () => AbortSignal.timeout(4_000);
 type Read = { cause: YouCause; activity: ActivityCause; contractId: string };
 
-async function causeSet(key: "v2" | "v3", ids: string[]): Promise<Read[]> {
+/** `usernameOf` is asked for each organizer a published row names as soon as the rows arrive, so the @usernames are read
+ *  on Stellar alongside the causes, not after them (one round, ~300 ms, instead of two); a name is only shown for the
+ *  organizer the cause's on-chain record confirms (causeReads). */
+async function causeSet(key: "v2" | "v3", ids: string[], usernameOf: (wallet: string) => Promise<string | null>): Promise<Read[]> {
   const deployment = causeDeployment(key);
   if (!ids.length || !deployment?.contractId) return [];
-  const contractId = await verifiedCauseDeployment(deployment);
-  const [details, published] = await Promise.all([
+  const rows = readPublishedCausesByCampaign(deployment.contractId, ids);
+  rows.then(found => found.forEach(row => { const wallet = organizerWallet(row.metadataJson); if (wallet) void usernameOf(wallet); }), () => undefined);
+  // The deployment check, the campaigns and their rows at once; nothing is kept unless the check passes.
+  const [contractId, details, published] = await Promise.all([
+    verifiedCauseDeployment(deployment),
     Promise.all(ids.map(id => publicCauseV2Detail(id, { deployment }))),
-    readPublishedCausesByCampaign(contractId, ids),
+    rows,
   ]);
   const stored = new Map(published.map(row => [row.campaignId, row]));
   return details.flatMap(detail => {
@@ -55,11 +61,27 @@ async function causeV1Set(ids: string[]): Promise<YouCause[]> {
     organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername ?? null }, done: causeDone(cause.state) })));
 }
 
-async function handles(wallets: string[]): Promise<Map<string, string>> {
-  const names = await Promise.all(wallets.map(wallet =>
-    readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]).catch(() => null)));
-  return new Map(wallets.flatMap((wallet, index) => typeof names[index] === "string" && /^[a-z0-9_]{3,32}$/.test(names[index] as string)
-    ? [[wallet, names[index] as string] as const] : []));
+/** The organizer wallet a published row's metadata names: only a hint for reading its @username early. */
+function organizerWallet(metadataJson: string): string | null {
+  try {
+    const organizer = (JSON.parse(metadataJson) as { organizer?: { wallet?: unknown } }).organizer;
+    return typeof organizer?.wallet === "string" ? organizer.wallet : null;
+  } catch { return null; }
+}
+
+/** One registry read per organizer wallet for this request; a failed read is no @username, never a failed tab. */
+function usernames(): (wallet: string) => Promise<string | null> {
+  const reads = new Map<string, Promise<string | null>>();
+  return wallet => {
+    let read = reads.get(wallet);
+    if (!read) {
+      // Async, so a wallet sc.addr rejects is no @username too, never a throw out of here.
+      const lookup = async () => readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]);
+      read = lookup().then(value => typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null, () => null);
+      reads.set(wallet, read);
+    }
+    return read;
+  };
 }
 
 /** The supported causes' News, newest first; null when a read fails, so the tab says so instead of a short list. */
@@ -96,10 +118,13 @@ async function news(reads: Read[]): Promise<OrganizerActivityItem[] | null> {
 /** The causes behind these route ids (checked ones, lib/you-causes.ts), with their organizers' @usernames. */
 async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: YouCause[] }> {
   const ids = (key: string) => routes.filter(route => route.startsWith(`${key}-`)).map(route => route.slice(key.length + 1));
-  const [v2, v3, v1] = await Promise.all([causeSet("v2", ids("v2")), causeSet("v3", ids("v3")), causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
+  const usernameOf = usernames();
+  const [v2, v3, v1] = await Promise.all([causeSet("v2", ids("v2"), usernameOf), causeSet("v3", ids("v3"), usernameOf),
+    causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
   const reads = [...v2, ...v3];
-  const names = await handles([...new Set(reads.map(read => read.cause.organizer.wallet))]);
-  return { reads, causes: [...reads.map(read => ({ ...read.cause, organizer: { ...read.cause.organizer, handle: names.get(read.cause.organizer.wallet) ?? null } })), ...v1] };
+  // Already in flight for every organizer a row named; a confirmed organizer no row named is read now.
+  const handles = await Promise.all(reads.map(read => usernameOf(read.cause.organizer.wallet)));
+  return { reads, causes: [...reads.map((read, index) => ({ ...read.cause, organizer: { ...read.cause.organizer, handle: handles[index] } })), ...v1] };
 }
 
 /** `supported` and `saved`: route ids, newest first (lib/you-causes.ts youCauseRoutes checks them). */
