@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as causeV1Route from "../lib/cause-v1-route.ts";
+import * as youCauses from "../lib/you-causes.ts";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
@@ -234,12 +238,6 @@ test("the public profile is You's blue card: counts (Following a count only), jo
 });
 
 test("You's reads wait on Stellar once, not three times one after another (17 Dec 2026: You took ~2 s)", () => {
-  const causes = readFileSync(new URL("../lib/server/youCauses.ts", import.meta.url), "utf8");
-  // The deployment check, the campaigns and their rows in one Promise.all; never the check first.
-  assert.match(causes, /await Promise\.all\(\[\n\s+verifiedCauseDeployment\(deployment\),\n\s+Promise\.all\(ids\.map\(id => publicCauseV2Detail/);
-  assert.doesNotMatch(causes, /const contractId = await verifiedCauseDeployment/);
-  // The organizers' @usernames start from the published rows, alongside the campaigns, not after them.
-  assert.match(causes, /rows\.then\(found => found\.forEach\(row => \{ const wallet = organizerWallet\(row\.metadataJson\); if \(wallet\) void usernameOf\(wallet\); \}\)/);
   const detail = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
   assert.match(detail, /const \[contractId, raw\] = await Promise\.all\(\[verifiedCauseDeployment\(deployment\),\n\s+deployment\?\.contractId \? readContract\(deployment\.contractId, "campaign"/);
   const profile = readFileSync(new URL("../lib/server/youProfile.ts", import.meta.url), "utf8");
@@ -252,4 +250,80 @@ test("You's reads wait on Stellar once, not three times one after another (17 De
   assert.match(tabs, /read && !read\.kept && supported && Math\.min/);
   // No prefetch per row: You fetched every cause page twice as it opened.
   assert.equal(tabs.match(/href=\{causeHref\(cause\.route\)\} prefetch=\{false\}/g)?.length, 2);
+});
+
+/** A value made in the test's VM context, as this realm's plain data (deepEqual compares prototypes). */
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+const compileTs = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+/** lib/server/youCauses.ts with Stellar, Supabase and the shared snapshot replaced; `campaign` answers per cause id. */
+function youCausesWith(campaign: (id: string) => Promise<unknown>, creator: (id: string) => string = () => "GORG") {
+  const calls: string[] = [];
+  const snapshots: Array<{ key: string[]; args: unknown[]; answer: unknown }> = [];
+  const exports = {} as { readYouCauses(supported: string[], saved: string[]): Promise<{ ok: boolean; causes?: Array<{ route: string; organizer: { wallet: string; handle: string | null } }> }> };
+  runInNewContext(compileTs("../lib/server/youCauses.ts"), { exports, Promise, JSON, AbortSignal, URL, Map, Set, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/lib/organizer-activity") return { ORGANIZER_ACTIVITY_LIMIT: 20, organizerActivityItems: () => [] };
+    if (name === "@/lib/local-preview") return { isLocalPreview: false };
+    if (name === "@/lib/cause-v1-route") return causeV1Route;
+    if (name === "@/lib/you-causes") return youCauses;
+    if (name === "@/lib/server/causeCampaignV2") return {
+      checkedCauseV2Campaign: (id: bigint) => { calls.push(`campaign ${id}`); return campaign(String(id)); },
+      projectCauseV2CatalogCause: (_campaign: unknown, row: { campaignId: string }) => ({ id: row.campaignId, title: `Cause ${row.campaignId}`,
+        coverSrc: null, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) };
+    if (name === "@/lib/server/causeDeployments") return { causeDeployment: (key: string) => ({ key, contractId: `C${key.toUpperCase()}`, asset: key === "v3" ? "USDC" : "XLM" }) };
+    if (name === "@/lib/server/causeV1Drafts") return { readPublishedCausesByCampaign: async (contractId: string, ids: string[]) => {
+      calls.push(`rows ${contractId} ${ids.join(",")}`);
+      return ids.map(id => ({ campaignId: id, metadataJson: JSON.stringify({ organizer: { wallet: "GORG" } }) }));
+    } };
+    if (name === "@/lib/server/earlierCauseRows") return { publicEarlierCauseRows: async () => ({ ok: true, sets: [] }) };
+    if (name === "@/lib/server/publicCatalogSnapshot") return { publicCatalogSnapshot: (key: string[], read: (...args: unknown[]) => Promise<unknown>) =>
+      async (...args: unknown[]) => { const answer = await read(...args); snapshots.push({ key, args, answer }); return answer; } };
+    if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "CREG" }, sc: { addr: (wallet: string) => wallet },
+      readContract: async (_contract: string, method: string, [wallet]: string[]) => { calls.push(`${method} ${wallet}`); return "organizer"; } };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => { throw new Error("no Supabase here"); } };
+    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "", supabaseAdminConfigured: () => false };
+    if (name === "@/lib/server/youTiming") return { youStep: () => undefined };
+    throw new Error(`Unexpected dependency: ${name}`);
+  } });
+  return { exports, calls, snapshots };
+}
+
+test("You's causes come from a shared snapshot per cause, so a first visit need not wait on Stellar (17 Dec 2026)", async () => {
+  const shown = { ok: true, contractId: "CV3", campaign: { stages: [{ funded: "5000000" }, { funded: "0" }] } };
+  const { exports, calls, snapshots } = youCausesWith(async id => {
+    // Stellar takes a while; the @username read must already be under way by then.
+    await new Promise(done => setTimeout(done, 5));
+    calls.push(`answered ${id}`);
+    if (id === "2") return null; // Stellar answered: a cause You does not show (unlisted, another token, a record that does not parse)
+    if (id === "3") throw new Error("Stellar did not answer");
+    return shown;
+  });
+  const result = await exports.readYouCauses(["v3-1", "v3-2", "v3-3"], []);
+  assert.equal(result.ok, true);
+  assert.deepEqual(plain(result.causes?.map(cause => [cause.route, cause.organizer.handle])), [["v3-1", "organizer"]]);
+  // Each cause is its own entry, keyed by its contract (the data cache outlives deployments); public data only.
+  assert.deepEqual(snapshots.map(entry => [entry.key.join(":"), entry.args.join(":")]).sort(),
+    [["you-cause-card:1", "v3:CV3:1"], ["you-cause-card:1", "v3:CV3:2"], ["you-cause-card:1", "v3:CV3:3"]]);
+  const answer = (id: string) => snapshots.find(entry => entry.args[2] === id)?.answer as { ok: boolean; card?: unknown };
+  // "Not shown" is a kept answer; "not read" is not (publicCatalogSnapshot keeps ok answers only).
+  assert.deepEqual(plain(answer("2")), { ok: true, card: null });
+  assert.deepEqual(plain(answer("3")), { ok: false });
+  // The News reader gets each stage's on-chain funded amount from the same card.
+  assert.deepEqual(plain((answer("1").card as { activity: { stageFunded: string[] } }).activity.stageFunded), ["5000000", "0"]);
+  // The @username is read alongside the campaign, from the row's organizer, not after it.
+  assert.ok(calls.indexOf("username_of GORG") > -1 && calls.indexOf("username_of GORG") < calls.indexOf("answered 1"), calls.join(" | "));
+});
+
+test("a cause card names an organizer only when the on-chain record confirms them", async () => {
+  // The published row names GORG, but Stellar says GREAL created it: GREAL's @username is read, never GORG's shown.
+  const { exports, calls } = youCausesWith(async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }), () => "GREAL");
+  const result = await exports.readYouCauses(["v3-7"], []);
+  assert.deepEqual(plain(result.causes?.map(cause => cause.organizer)), [{ wallet: "GREAL", handle: "organizer" }]);
+  assert.ok(calls.includes("username_of GREAL"));
+  // A failed snapshot read is a cause left out, never a failed tab.
+  const failing = youCausesWith(async () => { throw new Error("down"); });
+  assert.deepEqual(plain(await failing.exports.readYouCauses(["v3-1"], [])), { ok: true, causes: [], saved: [], news: [] });
 });
