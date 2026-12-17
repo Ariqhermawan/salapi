@@ -32,6 +32,15 @@ const isStatus = (value: unknown): value is KycStatus =>
 const STATUS_LABEL: Record<KycStatus, "statusNotStarted" | "statusPending" | "statusApproved" | "statusRetry" | "statusRejected"> = {
   not_started: "statusNotStarted", pending: "statusPending", approved: "statusApproved", retry: "statusRetry", rejected: "statusRejected",
 };
+// Didit live (local only, `NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`): the check is real, so the Sandbox wording would be untrue.
+const DIDIT_LIVE = process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live";
+const DIDIT_LIVE_APPROVED: Record<string, string> = { en: "Identity check passed", tl: "Pasado ang identity check", id: "Pemeriksaan identitas lolos", vi: "Đã qua kiểm tra danh tính" };
+const DIDIT_LIVE_NOTE: Record<string, string> = {
+  en: "Didit checks your real ID and selfie. Salapi still runs on Stellar Testnet, so a pass does not raise your level yet.",
+  tl: "Sinusuri ng Didit ang totoong ID at selfie mo. Nasa Stellar Testnet pa rin ang Salapi, kaya hindi pa nito tinataasan ang level mo.",
+  id: "Didit memeriksa kartu identitas dan selfie aslimu. Salapi masih berjalan di Stellar Testnet, jadi hasil lolos belum menaikkan level kamu.",
+  vi: "Didit kiểm tra giấy tờ và ảnh selfie thật của bạn. Salapi vẫn chạy trên Stellar Testnet nên kết quả đạt chưa nâng cấp tài khoản của bạn.",
+};
 const STATUS_TONE: Record<KycStatus, "neutral" | "warn" | "success"> = {
   not_started: "neutral", pending: "warn", approved: "success", retry: "warn", rejected: "neutral",
 };
@@ -53,7 +62,7 @@ export default function LimitsScreen() {
         return;
       }
       const responses = await Promise.all(APPLICANT_TYPES.map(type =>
-        fetch(`/api/verification/sumsub/status?applicantType=${type}`, { cache: "no-store", signal })
+        fetch(`/api/verification/${process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub"}/status?applicantType=${type}`, { cache: "no-store", signal })
           .then(async response => ({ response, body: await response.json().catch(() => null) as { ok?: boolean; status?: unknown } | null }))));
       if (signal?.aborted) return;
       if (responses.some(({ response }) => response.status === 401)) { setView({ kind: "guest" }); return; }
@@ -77,7 +86,7 @@ export default function LimitsScreen() {
   const signIn = () => router.push(`/signin?next=${encodeURIComponent("/you/tiers")}`);
 
   const statusChip = view.kind === "ready"
-    ? <Chip kind={STATUS_TONE[view.status]}>{c[STATUS_LABEL[view.status]]}</Chip>
+    ? <Chip kind={STATUS_TONE[view.status]}>{DIDIT_LIVE && view.status === "approved" ? DIDIT_LIVE_APPROVED[locale] ?? DIDIT_LIVE_APPROVED.en : c[STATUS_LABEL[view.status]]}</Chip>
     : <Chip kind="neutral">{view.kind === "loading" ? c.statusChecking : c.statusUnavailable}</Chip>;
 
   const levels: { name: string; rows: [string, string][] }[] = [
@@ -105,7 +114,7 @@ export default function LimitsScreen() {
             {view.kind === "unavailable" ? (
               <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>
             ) : null}
-            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{c.sandboxNote}</p>
+            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{process.env.NEXT_PUBLIC_KYC_PROVIDER !== "didit" ? c.sandboxNote : DIDIT_LIVE ? DIDIT_LIVE_NOTE[locale] ?? DIDIT_LIVE_NOTE.en : c.sandboxNote.replaceAll("Sumsub", "Didit")}</p>
           </Card>
         )}
 

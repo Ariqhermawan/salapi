@@ -24,6 +24,28 @@ type Status = "not_started" | "pending" | "approved" | "retry" | "rejected";
 type CheckId = "identity" | "selfie" | "registration" | "representative";
 type Failure = "auth" | "unavailable" | "not_configured";
 
+// Sumsub unless `NEXT_PUBLIC_KYC_PROVIDER=didit` (local Didit Sandbox, see `lib/kyc-provider.ts`). Next inlines it.
+const PROVIDER: "sumsub" | "didit" = process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub";
+// Didit live (`NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`, local only): Didit reviews a real ID and selfie, so the Sandbox lines
+// would be untrue. Salapi itself stays on Stellar Testnet, so nothing here claims a tier change or real money.
+const DIDIT_LIVE = PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live";
+const LOCALE_INDEX = { en: 0, tl: 1, id: 2, vi: 3 } as const;
+const DIDIT_LIVE_COPY: Partial<Record<AccountCopyKey, readonly [string, string, string, string]>> = {
+  sumsubSandbox: ["Didit · live check", "Didit · live check", "Didit · pemeriksaan sungguhan", "Didit · kiểm tra thật"],
+  kycSandboxConnected: ["LIVE CHECK", "LIVE CHECK", "PEMERIKSAAN SUNGGUHAN", "KIỂM TRA THẬT"],
+  kycNotConfigured: ["Didit live checks are not configured for this environment yet.", "Hindi pa naka-set up ang Didit live check sa environment na ito.", "Pemeriksaan Didit sungguhan belum diatur untuk environment ini.", "Kiểm tra Didit thật chưa được thiết lập cho môi trường này."],
+  kycSandboxWarning: ["Didit reviews your real ID and selfie. Salapi still runs on Stellar Testnet, so a pass does not change your account tier.", "Sinusuri ng Didit ang totoong ID at selfie mo. Nasa Stellar Testnet pa rin ang Salapi, kaya hindi nito binabago ang account tier mo.", "Didit memeriksa kartu identitas dan selfie aslimu. Salapi masih berjalan di Stellar Testnet, jadi hasil lolos tidak mengubah level akunmu.", "Didit kiểm tra giấy tờ và ảnh selfie thật của bạn. Salapi vẫn chạy trên Stellar Testnet nên kết quả đạt không thay đổi cấp tài khoản của bạn."],
+  kycSandboxFooter: ["Live identity check · Salapi runs on Stellar Testnet. No real money moves.", "Live identity check · Nasa Stellar Testnet ang Salapi. Walang totoong pera na gumagalaw.", "Pemeriksaan identitas sungguhan · Salapi berjalan di Stellar Testnet. Tidak ada uang sungguhan yang berpindah.", "Kiểm tra danh tính thật · Salapi chạy trên Stellar Testnet. Không có tiền thật được chuyển."],
+  kycSandboxApproved: ["Identity check approved", "Approved ang identity check", "Pemeriksaan identitas disetujui", "Kiểm tra danh tính đã được duyệt"],
+  kycSandboxResult: ["Didit approved your ID and selfie. Salapi runs on Stellar Testnet, so this does not change your account tier or move real money.", "In-approve ng Didit ang ID at selfie mo. Nasa Stellar Testnet ang Salapi, kaya hindi nito binabago ang account tier mo o naglilipat ng totoong pera.", "Didit menyetujui kartu identitas dan selfie-mu. Salapi berjalan di Stellar Testnet, jadi ini tidak mengubah level akunmu atau memindahkan uang sungguhan.", "Didit đã duyệt giấy tờ và ảnh selfie của bạn. Salapi chạy trên Stellar Testnet nên việc này không thay đổi cấp tài khoản hay chuyển tiền thật."],
+  kycRejectedBody: ["Didit did not approve this check. Contact support if you think this is an error.", "Hindi in-approve ng Didit ang check na ito. Mag-message sa support kung sa tingin mo ay mali ito.", "Didit tidak menyetujui pemeriksaan ini. Hubungi dukungan kalau menurutmu ini keliru.", "Didit không duyệt lần kiểm tra này. Liên hệ hỗ trợ nếu bạn cho rằng đây là nhầm lẫn."],
+  identityDocumentBody: ["A government-issued ID, photographed in the Didit step.", "Government-issued ID, kukunan sa Didit step.", "Kartu identitas resmi, difoto di langkah Didit.", "Giấy tờ tùy thân do nhà nước cấp, chụp ở bước Didit."],
+  selfieBody: ["A face match in the Didit step.", "Face match sa Didit step.", "Pencocokan wajah di langkah Didit.", "Đối chiếu khuôn mặt ở bước Didit."],
+  registrationBody: ["A registration document, photographed in the Didit step.", "Registration document, kukunan sa Didit step.", "Dokumen pendaftaran, difoto di langkah Didit.", "Giấy đăng ký, chụp ở bước Didit."],
+  representativeBody: ["A check of the person who signs, in the Didit step.", "Check sa taong pipirma, sa Didit step.", "Pengecekan orang yang tanda tangan, di langkah Didit.", "Kiểm tra người ký, ở bước Didit."],
+};
+const DIDIT_ORIGIN = "https://verify.didit.me";
+
 const PAINTS = /^(IMG|svg|INPUT|TEXTAREA|BUTTON|SELECT|VIDEO|CANVAS)$/;
 
 function visibleSpans(screen: HTMLElement, self: HTMLElement): [number, number][] {
@@ -73,6 +95,13 @@ async function hasSession(): Promise<boolean> {
   return hasAuthCookie();
 }
 
+/** This screen's path and query for Didit's callback, without the markers of an earlier return. */
+function diditReturnPath(): string {
+  const here = new URL(window.location.href);
+  for (const name of ["didit", "applicantType", "verificationSessionId", "status"]) here.searchParams.delete(name);
+  return `${here.pathname}${here.search}`;
+}
+
 export default function KycTierScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -80,16 +109,31 @@ export default function KycTierScreen() {
   const goBack = useGoBack("/you/tiers");
   const exitFlow = useExitFlow();
   const { locale } = useT();
-  const c = accountCopy(locale);
-  const p = accountParityCopy(locale);
+  // The provider's name is the same in all four languages, so the Didit copy is the Sumsub copy with the name swapped.
+  const c = useMemo(() => {
+    const copy = accountCopy(locale);
+    if (PROVIDER !== "didit") return copy;
+    const didit = Object.fromEntries(Object.entries(copy).map(([key, text]) => [key, typeof text === "string" ? text.replaceAll("Sumsub", "Didit") : text])) as typeof copy;
+    if (!DIDIT_LIVE) return didit;
+    const index = LOCALE_INDEX[locale as keyof typeof LOCALE_INDEX] ?? 0;
+    return { ...didit, ...Object.fromEntries(Object.entries(DIDIT_LIVE_COPY).map(([key, texts]) => [key, texts![index]])) } as typeof copy;
+  }, [locale]);
+  const p = useMemo(() => {
+    const copy = accountParityCopy(locale);
+    return PROVIDER === "didit"
+      ? Object.fromEntries(Object.entries(copy).map(([key, text]) => [key, typeof text === "string" ? text.replaceAll("Sumsub", "Didit") : text])) as typeof copy
+      : copy;
+  }, [locale]);
   const draftReturn = causeV1DraftReturnPath(searchParams.get("returnTo"));
   // Opened from Limits, a cause's payout or its claim, the check ends back there (source Verify63, comment 63).
   const flowReturn = draftReturn ? null : kycFlowReturnPath(searchParams.get("returnTo"));
   const returnTo = draftReturn ?? flowReturn;
+  // Back from Didit's hosted page (a redirect, not a frame): resume at the hand-off and read the result.
+  const diditReturn = PROVIDER === "didit" && searchParams.get("didit") === "return";
   const doodleRef = useRef<HTMLSpanElement>(null);
-  const [kind, setKind] = useState<ApplicantKind>("individual");
-  const [acknowledged, setAcknowledged] = useState<CheckId[]>([]);
-  const [stage, setStage] = useState<"prepare" | "handoff">("prepare");
+  const [kind, setKind] = useState<ApplicantKind>(diditReturn && searchParams.get("applicantType") === "company" ? "company" : "individual");
+  const [acknowledged, setAcknowledged] = useState<CheckId[]>(() => diditReturn ? [...checksByKind[searchParams.get("applicantType") === "company" ? "company" : "individual"]] : []);
+  const [stage, setStage] = useState<"prepare" | "handoff">(diditReturn ? "handoff" : "prepare");
   const [status, setStatus] = useState<Status | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -97,7 +141,7 @@ export default function KycTierScreen() {
   const [starting, setStarting] = useState(false);
   const [accessToken, setAccessToken] = useState("");
   const [sdkKey, setSdkKey] = useState(0);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(diditReturn);
   const [sdkError, setSdkError] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
@@ -112,7 +156,7 @@ export default function KycTierScreen() {
     try {
       // No session on this device: the guest state, without a status call that can only answer 401.
       if (!await hasSession()) { setFailure("auth"); return null; }
-      const response = await fetch(`/api/verification/sumsub/status?applicantType=${applicantType}`, {
+      const response = await fetch(`/api/verification/${PROVIDER}/status?applicantType=${applicantType}`, {
         cache: "no-store",
         signal,
       });
@@ -144,7 +188,7 @@ export default function KycTierScreen() {
     let polls = 0;
     const timer = window.setInterval(() => {
       polls += 1;
-      if (polls > 24) {
+      if (polls > (PROVIDER === "didit" ? 120 : 24)) {
         window.clearInterval(timer);
         return;
       }
@@ -217,20 +261,24 @@ export default function KycTierScreen() {
     };
   }, []);
 
+  // Sumsub answers a WebSDK access token, framed below; Didit a hosted session link the browser is sent to.
   const requestAccessToken = useCallback(async (applicantType: ApplicantKind) => {
-    const response = await fetch("/api/verification/sumsub/access-token", {
+    const didit = PROVIDER === "didit";
+    const response = await fetch(didit ? "/api/verification/didit/session" : "/api/verification/sumsub/access-token", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       cache: "no-store",
-      body: JSON.stringify({ applicantType }),
+      body: JSON.stringify(didit ? { applicantType, language: locale, returnPath: diditReturnPath() } : { applicantType }),
     });
-    const body = await response.json().catch(() => null) as { ok?: boolean; accessToken?: unknown } | null;
-    if (!response.ok || !body?.ok || typeof body.accessToken !== "string" || body.accessToken.length === 0) {
+    const body = await response.json().catch(() => null) as { ok?: boolean; accessToken?: unknown; url?: unknown } | null;
+    const handle = didit ? body?.url : body?.accessToken;
+    const valid = typeof handle === "string" && handle.length > 0 && (!didit || handle.startsWith(`${DIDIT_ORIGIN}/`));
+    if (!response.ok || !body?.ok || !valid) {
       const reason: Failure = response.status === 401 ? "auth" : response.status === 503 ? "not_configured" : "unavailable";
-      throw Object.assign(new Error("Sumsub Sandbox session unavailable"), { reason });
+      throw Object.assign(new Error("KYC Sandbox session unavailable"), { reason });
     }
-    return body.accessToken;
-  }, []);
+    return handle;
+  }, [locale]);
 
   const startVerification = useCallback(async () => {
     if (starting) return;
@@ -239,16 +287,29 @@ export default function KycTierScreen() {
     setSdkError(false);
     try {
       const token = await requestAccessToken(kind);
+      if (PROVIDER === "didit") {
+        // A full-page redirect: Didit's own page owns the camera, and its callback brings the browser back here.
+        window.location.assign(token);
+        return;
+      }
       setAccessToken(token);
       setSdkKey((key) => key + 1);
+      setStarting(false);
     } catch (error) {
       const reason = error && typeof error === "object" && "reason" in error
         ? error.reason : "unavailable";
       setStartError(reason === "auth" || reason === "not_configured" ? reason : "unavailable");
-    } finally {
       setStarting(false);
     }
   }, [kind, requestAccessToken, starting]);
+
+  // Back from Didit with the browser's Back button, the page can come from the back-forward cache mid-"Connecting".
+  useEffect(() => {
+    if (PROVIDER !== "didit") return;
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) setStarting(false); };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
 
   const expirationHandler = useCallback(() => requestAccessToken(kind), [kind, requestAccessToken]);
   const onMessage: MessageHandler = useCallback((type) => {
@@ -350,11 +411,11 @@ export default function KycTierScreen() {
       <section className={styles.handoff} aria-label={c.connectionStatus}>
         <div>
           <h2>{c.sumsubHandoff}</h2>
-          <span className={styles.notConnected}>{accessToken ? c.kycSandboxConnected : c.notConnected}</span>
+          <span className={styles.notConnected}>{accessToken || diditReturn ? c.kycSandboxConnected : c.notConnected}</span>
           <p>{c.kycDocumentDisclosure}</p>
         </div>
       </section>
-      {accessToken ? <div className={styles.sdkFrame} aria-label={c.sumsubHandoff}>
+      {accessToken && PROVIDER === "sumsub" ? <div className={styles.sdkFrame} aria-label={c.sumsubHandoff}>
         <SumsubWebSdk
           key={sdkKey}
           accessToken={accessToken}
@@ -366,7 +427,7 @@ export default function KycTierScreen() {
           className={styles.sdk}
         />
       </div> : null}
-      {accessToken ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
+      {accessToken || diditReturn ? <button type="button" className={styles.secondary} disabled={statusLoading} onClick={() => void readStatus(kind)}>{statusLoading ? c.loading : c.kycRefresh}</button> : null}
       <p className={styles.sandboxNote}>{c.kycSandboxWarning}</p>
       {!accessToken ? <button type="button" className={styles.primary} disabled={starting} onClick={() => void startVerification()}>
         {starting ? c.kycConnecting : c.kycOpenSumsub}
