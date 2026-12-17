@@ -26,7 +26,8 @@ const NOW = Date.parse("2026-12-04T12:00:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 
 type Row = Record<string, unknown>;
-const rate = (n: number, fields: Row = {}): Row => ({ owner_id: rater, wallet_address: raterWallet, contract_id: contract, campaign_id: "7",
+const opId = (n: number) => `00000000-0000-4000-a000-${n.toString(16).padStart(12, "0")}`;
+const rate = (n: number, fields: Row = {}): Row => ({ operation_id: opId(n), owner_id: rater, wallet_address: raterWallet, contract_id: contract, campaign_id: "7",
   action: "rate", status: "confirmed", transaction_hash: hash(n), confirmed_at: at(n),
   payload: { kind: "cause_v2_rate", campaignId: "7", stageIndex: 0, donor: raterWallet, stars: 5 }, ...fields });
 const donate = (n: number, fields: Row = {}): Row => ({ owner_id: rater, wallet_address: raterWallet, contract_id: contract, campaign_id: "7",
@@ -120,7 +121,7 @@ test("a streamed read is checked again on the client", () => {
 });
 
 type Tables = { ops: Row[]; reviews: Row[]; displays: Row[]; wallets: Row[] };
-function server(options: { account?: Row; tables?: Partial<Tables>; fail?: string[]; insertError?: Row; pinned?: Row[]; preview?: boolean } = {}) {
+function server(options: { account?: Row; tables?: Partial<Tables>; fail?: string[]; insertError?: Row; pinned?: Row[]; preview?: boolean; photoFails?: boolean } = {}) {
   const tables: Tables = { ops: [], reviews: [], displays: [], wallets: [], ...options.tables };
   const names: Record<string, keyof Tables> = { cause_campaign_v2_operations: "ops", cause_v2_reviews: "reviews", cause_v2_donor_display: "displays", wallets: "wallets" };
   const writes: { table: string; kind: string; value: unknown; filters?: unknown }[] = [];
@@ -184,6 +185,10 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
     if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
     if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+    if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotos: async (wallets: string[]) => {
+      if (options.photoFails) throw new Error("photo read failed");
+      return { complete: true, photos: new Map(wallets.filter(wallet => wallet === raterWallet).map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=1`])) };
+    } };
     if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => options.account ?? { ok: true, ownerId: rater, address: raterWallet } };
     if (name === "@/lib/server/causeDeployments") return {
       pinnedCauseV2ContractIds: () => deployments.map(entry => entry.contractId),
@@ -266,10 +271,50 @@ test("the public read lists only comments, newest first and within its limit, fa
   // The cause page reads nothing for a cause without on-chain ratings.
   assert.deepEqual(plain(await server({ fail: ["cause_v2_reviews"] }).publicCauseV2Reviews(contract, { id: "7", stages: [{ ratingsCount: 0 }] } as never)),
     { ok: true, reviews: [] });
-  const organizer = await server({ tables: { ...tables, displays: [] } }).readOrganizerV2Reviews(contract, ["7"]);
-  assert.deepEqual(plain(organizer)?.map(row => [row.id, row.causeId, row.by, row.text]), [[reviewId(1), "7", "Anonymous", "Clear receipts"],
-    [reviewId(3), "7", "Anonymous", "Slow but done"]]);
+});
+
+test("the organizer profile lists every confirmed rating: its comment when there is one, the rater by the comment's rule", async () => {
+  const stage2 = { payload: { kind: "cause_v2_rate", campaignId: "7", stageIndex: 1, donor: raterWallet, stars: 5 } };
+  const otherRate = { owner_id: other, wallet_address: otherWallet, payload: { kind: "cause_v2_rate", campaignId: "7", stageIndex: 0, donor: otherWallet, stars: 2 } };
+  const tables = { ops: [rate(1), rate(2, otherRate), rate(3, stage2), rate(4, { status: "pending" }), donate(1)],
+    reviews: [comment(1, "Clear receipts"), comment(2, "Rude", { owner_id: other, rater_wallet: otherWallet, hidden_at: "2026-12-04T11:00:00Z" })],
+    displays: [display(1)], wallets: [named] };
+  const h = server({ tables });
+  const rows = plain(await h.readOrganizerV2Reviews(contract, ["7"], "v3"));
+  // Newest rating first. Rating 2's comment was hidden, so it lists as a rating without one; rating 3 never had one.
+  // The other donor made no gift the app recorded, so they stay Anonymous, with no photo.
+  assert.deepEqual(rows, [
+    { id: reviewId(1), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "Clear receipts", stage: 1, createdAt: at(1),
+      photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
+    { id: opId(2), causeId: "7", version: "v3", by: "Anonymous", stars: 2, text: "", stage: 1, createdAt: at(2), photoUrl: null },
+    { id: opId(3), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "", stage: 2, createdAt: at(3),
+      photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
+  ]);
+  assert.equal(JSON.stringify(rows).includes(hash(2)) || JSON.stringify(rows).includes(otherWallet), false, "no hash or wallet leaves the server");
+  const first = h.reads.find(item => item.table === "cause_campaign_v2_operations")!;
+  assert.deepEqual(plain(first.order), [["confirmed_at", false]]);
+  assert.equal(first.limit, h.ORGANIZER_RATINGS_LIMIT);
+  assert.deepEqual(plain(first.filters), [["eq", "contract_id", contract], ["in", "campaign_id", ["7"]], ["eq", "action", "rate"], ["eq", "status", "confirmed"]]);
+  // A donor who gave to this cause Anonymously stays Anonymous, star-only or not.
+  const anonymous = plain(await server({ tables: { ...tables, displays: [display(1, false)] } }).readOrganizerV2Reviews(contract, ["7"]));
+  assert.ok(anonymous?.every(row => row.by === "Anonymous" && row.photoUrl === null));
+  // A gift read cut at its limit names nobody: the Anonymous gift it dropped would otherwise name its donor.
+  const gifts = Array.from({ length: h.RATER_DONATIONS_LIMIT }, (_, n) => donate(2 + n));
+  const cut = server({ tables: { ...tables, ops: [...tables.ops, ...gifts], displays: [display(1), ...gifts.map((_, n) => display(2 + n))] } });
+  const cutRows = plain(await cut.readOrganizerV2Reviews(contract, ["7"]));
+  assert.ok(cutRows?.length === 3 && cutRows.every(row => row.by === "Anonymous" && row.photoUrl === null));
+  assert.equal(cut.reads.find(item => item.table === "cause_campaign_v2_operations" && JSON.stringify(item.filters).includes("\"donate\""))?.limit,
+    h.RATER_DONATIONS_LIMIT + 1);
+  assert.equal(plain(await server({ tables: { ...tables, ops: [...tables.ops, ...gifts.slice(1)], displays: [display(1), ...gifts.map((_, n) => display(2 + n))] } })
+    .readOrganizerV2Reviews(contract, ["7"]))?.[0].by, "@ana_reyes", "at the limit, the read is whole and names as before");
+  assert.equal(plain(await server({ tables, photoFails: true }).readOrganizerV2Reviews(contract, ["7"]))?.[0].photoUrl, null, "photos are best effort");
   assert.equal(await server({ tables, fail: ["cause_v2_reviews"] }).readOrganizerV2Reviews(contract, ["7"]), null);
+  assert.equal(await server({ tables, fail: ["cause_campaign_v2_operations"] }).readOrganizerV2Reviews(contract, ["7"]), null);
+  assert.equal(await server({ tables, preview: true }).readOrganizerV2Reviews(contract, ["7"]), null);
+  assert.deepEqual(plain(await server({ tables }).readOrganizerV2Reviews(contract, [])), []);
+  assert.equal(await server({ tables }).readOrganizerV2Reviews(null, ["7"]), null);
+  // A rating row without its operation id is dropped, never listed under its transaction hash.
+  assert.deepEqual(reviews.causeV2RatingRows({ campaignIds: ["7"], ratings: [rate(5, { operation_id: hash(5) })], reviews: [] }), []);
 });
 
 test("moderators page through reviews, filter by cause and state, link by route prefix, and hide by the flag only", async () => {
@@ -350,7 +395,7 @@ test("the rating sheet takes an optional comment, stores it only after the ratin
   assert.match(screen, /\{review\.by \?\? t\("Anonymous"\)\}/);
   assert.match(read("../app/cause/[id]/page.tsx"), /publicCauseV2Reviews\(result\.contractId, result\.campaign\)\.catch\(\(\) => CAUSE_V2_REVIEWS_UNAVAILABLE\)/);
   assert.match(read("../components/screens/CauseV2DetailRoute.tsx"), /reviews=\{reviews\}/);
-  const hint = "Your comment is public with your stars. It shows your @username unless you gave to this cause anonymously. Comments can't be edited.";
+  const hint = "Your stars and comment are public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.";
   assert.ok(screen.includes(`t("${hint}")`));
   for (const key of ["Tell other donors more", "Tell other donors more (optional)", "Save comment", "Comments can't include links.",
     "Comments can't include HTML.", "Comments can be up to 280 characters.", "Comments need visible text.", hint,
@@ -363,29 +408,40 @@ test("the rating sheet takes an optional comment, stores it only after the ratin
   assert.equal(CAUSE_V42_COPY["Tell other donors more (optional)"][1], "Ceritakan lebih banyak ke donatur lain (opsional)", "the prototype's own Indonesian");
 });
 
-test("the organizer profile lists written comments and keeps the on-chain line for ratings without one", () => {
+test("the organizer profile lists each rating with its rater, and keeps the on-chain line for ratings it cannot list", () => {
   const screen = read("../components/screens/OrganizerProfileScreen.tsx");
-  assert.match(screen, /const v2Reviews: OrganizerReview\[\] \| null = profile && Array\.isArray\(profile\.v2Reviews\) \? profile\.v2Reviews : null;/);
-  // Comment rows count only against v2 causes; a v3 cause keeps the whole on-chain line under its own route [C11].
-  assert.match(screen, /const comments = \(cause: OrganizerCause\) => cause\.version === "v2" \? v2Rows\.get\(cause\.id\) \?\? 0 : 0;/);
-  assert.match(screen, /cause\.version !== "v1" && cause\.ratings\.count > comments\(cause\)/);
+  // Every rating row: Cause v1, then each v2 and v3 row under its own route; v3 is never folded into the summary line.
+  assert.match(screen, /\.\.\.\(v2Reviews \?\? \[\]\)\.map\(review => ratingRow\(review, review\.version \?\? "v2"\)\)/);
+  assert.match(screen, /href: version === "v1" \? causeV1DetailPath\(review\.causeId, \{ tab: "reviews" \}\) : `\/cause\/\$\{route\}\?tab=reviews`/);
+  assert.match(screen, /const rest = cause\.ratings\.count - \(listed\.get\(route\) \?\? 0\);/);
   assert.match(screen, /c\(rest === 1 \? "\{count\} more confirmed donor rating" : "\{count\} more confirmed donor ratings", \{ count: rest \}\)/);
-  assert.match(screen, /`\/cause\/v2-\$\{item\.review\.causeId\}\?tab=reviews`/);
-  assert.match(screen, /route: `\$\{cause\.version\}-\$\{cause\.id\}`/);
-  assert.match(screen, /`\/cause\/\$\{route\}\?tab=reviews`/);
-  assert.match(screen, /item\.review\.by === "Anonymous" \? c\("Anonymous"\) : item\.review\.by/);
+  // The rater: photo and @handle (linked to their profile), or the Anonymous mark with no name or photo.
+  assert.match(screen, /\{row\.by \? <AccountAvatar name=\{row\.by\.slice\(1\)\.replaceAll\("_", " "\)\} photoUrl=\{row\.photoUrl\} size=\{32\} alt="" \/>/);
+  assert.match(screen, /: row\.by \?\? c\("Anonymous"\)/);
+  assert.match(screen, /\{row\.text && <p>\{row\.text\}<\/p>\}/);
+  assert.match(screen, /<time dateTime=\{row\.at \?\? undefined\}>\{date\}<\/time>/);
+  // Its links open the cause's Reviews tab, never Quick donate; Rating in the figures jumps here.
+  assert.match(screen, /<section className=\{styles\.reviews\} aria-label=\{c\("Reviews"\)\} data-full-story="" data-testid="organizer-reviews">/);
+  assert.match(screen, /aria-label=\{`\$\{c\("Rating"\)\} · \$\{c\("Read reviews"\)\}`\} onClick=\{showReviews\}/);
+  // "None" only for a rating that was read and is empty; a partial profile (rating null) shows "—" beside its notice.
+  assert.match(screen, /: rating \? c\("None"\) : loading \? <SkeletonLine width=\{48\} height=\{24\} center \/> : "—"\}<\/dd>/);
+  // Sample ratings only in the local preview; the loading row has a rating row's shape.
+  assert.match(screen, /const ratingRows: RatingRow\[\] = preview \? previewRatingRows\(causes\) : \[/);
+  assert.match(screen, /<article className=\{styles\.ratingRow\} aria-hidden="true">/);
   for (const key of ["{count} more confirmed donor rating", "{count} more confirmed donor ratings"] as const)
     assert.ok(ORGANIZER_PROFILE_COPY[key].every(text => text.includes("{count}")), key);
+  assert.ok(ORGANIZER_PROFILE_COPY["{stars} of 5 stars"].every(text => text.includes("{stars}")));
 });
 
 test("Privacy says exactly what follows and review comments make public, in every language", () => {
   const legal = read("../lib/i18n/legal.ts");
   for (const text of ["Only the number of followers is public", "Bilang lang ng followers ang public", "Hanya jumlah pengikut yang tampil publik",
     "Chỉ có số lượng người theo dõi được hiển thị công khai",
-    "a rating without a comment is only counted in the cause's totals",
+    "your rating is public on the organizer's profile: your stars, the cause and the date",
     "unless you gave to that cause anonymously (or have no username), in which case they show as Anonymous, with no name or photo",
-    "ang rating na walang comment ay kasama lang sa kabuuang rating", "penilaian tanpa komentar hanya dihitung dalam total galang dana",
-    "đánh giá không kèm bình luận chỉ được tính vào tổng", "A comment can't be edited, and Salapi can hide one that breaks the rules."])
+    "public ang rating mo sa profile ng organizer", "penilaianmu tampil publik di profil penggalang",
+    "đánh giá của bạn công khai trên hồ sơ người tổ chức", "A comment can't be edited, and Salapi can hide one that breaks the rules."])
     assert.ok(legal.includes(text), text);
   assert.doesNotMatch(legal, /under the same name your donation to that cause shows/);
+  assert.doesNotMatch(legal, /a rating without a comment is only counted/, "every rating now lists on the organizer's profile");
 });

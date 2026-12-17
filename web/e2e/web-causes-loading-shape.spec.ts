@@ -39,7 +39,7 @@ for (const theme of ["light", "dark"]) {
     await expect(loading).toBeVisible();
     await expect(loading).toHaveAttribute("role", "status");
     await expect(loading).toContainText("Loading Testnet causes…");
-    await expect(page.getByTestId("web-causes-hl-tab").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('section[aria-labelledby="web-causes-highlights"] article')).toBeVisible({ timeout: 30_000 });
     await expect(loading).toHaveCount(0);
     await page.waitForTimeout(400);
     const tops = await page.evaluate(() => (window as unknown as { tops: number[] }).tops);
@@ -47,3 +47,21 @@ for (const theme of ["light", "dark"]) {
     expect(Math.max(...tops) - Math.min(...tops), "the columns stay where the loading shape put them").toBeLessThanOrEqual(1);
   });
 }
+
+test("the numbers panel's cells hold still when the landing figures come after the causes", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  let answer = () => {};
+  const held = new Promise<void>(done => { answer = done; });
+  await page.route("**/api/public/landing-stats*", async route => { await held; await route.fulfill({ json: { stats: { donors: 54, organizers: 13 } } }); });
+  await page.goto("/causes");
+  const panel = page.getByRole("region", { name: "Causes in numbers" });
+  await expect(panel.locator("dl > div")).toHaveCount(4, { timeout: 30_000 });
+  const lefts = () => panel.locator("dl > div").evaluateAll(cells => cells.map(cell => Math.round(cell.getBoundingClientRect().left)));
+  const before = await lefts();
+  answer();
+  await expect(panel).toContainText("54");
+  await expect(panel).toContainText("13");
+  expect(await lefts(), "Donors and Registered organizers fill their cells; the others stay put").toEqual(before);
+});

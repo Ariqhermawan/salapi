@@ -437,7 +437,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     <textarea className={styles.rtText} aria-label={t("Tell other donors more")} aria-describedby={`rating-comment-${campaign.id}`}
       placeholder={t("Tell other donors more (optional)")} value={ratingComment} maxLength={CAUSE_V2_REVIEW_MAX} disabled={ratingBusy}
       onChange={event => { setRatingComment(event.target.value); setRatingError(""); }} />
-    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your comment is public with your stars. It shows your @username unless you gave to this cause anonymously. Comments can't be edited.")}</p>
+    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your stars and comment are public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")}</p>
   </>;
   const stageRatingLines = campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
     <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>

@@ -125,17 +125,15 @@ async function readProfile(wallet: string) {
   return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded };
 }
 
-/** The profile's written reviews: Cause v1 rows and Cause v2 comments, for rated causes only. A failed read is null
- *  (the profile then keeps the on-chain totals). */
+/** The profile's ratings: Cause v1 rows, and every app-confirmed rating of the Cause v2 (XLM) and v3 (USDC) causes with
+ *  its comment, for rated causes only. A failed read is null (the profile then keeps the on-chain totals). */
 async function readProfileReviews(causes: OrganizerCause[]): Promise<ProfileReviews> {
   const rated = (version: OrganizerCause["version"]) => causes.filter(cause => cause.version === version && cause.ratings.count).map(cause => cause.id);
-  // v2 rows read the deployment the "v2" causes were verified on.
-  const v2ContractId = organizerDeployments().find(deployment => deployment.key === "v2")?.contractId ?? null;
-  const [reviews, v2Reviews] = await Promise.all([
-    readOrganizerV1Reviews(rated("v1")).catch(() => null),
-    readOrganizerV2Reviews(v2ContractId, rated("v2")).catch(() => null),
-  ]);
-  return { reviews, v2Reviews };
+  // Each version's rows read the deployment its causes were verified on.
+  const contractOf = (key: "v2" | "v3") => organizerDeployments().find(deployment => deployment.key === key)?.contractId ?? null;
+  const read = (key: "v2" | "v3") => rated(key).length ? readOrganizerV2Reviews(contractOf(key), rated(key), key).catch(() => null) : Promise.resolve([]);
+  const [reviews, v2, v3] = await Promise.all([readOrganizerV1Reviews(rated("v1")).catch(() => null), read("v2"), read("v3")]);
+  return { reviews, v2Reviews: v2 && v3 ? [...v2, ...v3] : null };
 }
 
 /** Shared for 30 s per organizer and set of rated causes; a failed read is not kept. */
