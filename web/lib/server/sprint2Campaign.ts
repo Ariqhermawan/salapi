@@ -7,6 +7,15 @@ import { readContract, sc } from "@/lib/server/stellar";
 import { settlementPreviewAllowed, settlementSplit, SPRINT2_CAMPAIGN_VERSION, validSettlementFees } from "@/lib/sprint2-settlement";
 import { USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 
+/** D4: what an action must move, fixed at review time and checked against the confirmed Testnet result
+ *  (lib/transaction-receipt.ts). Integer USDC units as text. */
+export type SettlementExpectation = {
+  credits: Array<{ token: string; to: string; amountUnits: string }>;
+  debits: Array<{ token: string; amountUnits: string }>;
+};
+const NOTHING_MOVES: SettlementExpectation = { credits: [], debits: [] };
+const credit = (token: string, to: string, units: bigint) => units > 0n ? [{ token, to, amountUnits: units.toString() }] : [];
+
 export type SettlementDeployment = {
   contractId: string;
   token: string;
@@ -91,7 +100,7 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       creator_cut_bps: sc.u32(organizerBps), funding_deadline: sc.u64(funding),
       review_deadline: sc.u64(review), approvers: approvers.map(sc.addr),
     }), sc.str(title)];
-    return { method, args, request, lines: [
+    return { method, args, request, expect: NOTHING_MOVES, lines: [
       `Create “${title}” with Circle USDC on Stellar Testnet.`,
       `Organizer ${share(organizerBps)} · ${wallet}`, `Salapi ${share(platformBps)} · ${treasury}`,
       `Beneficiary receives the remainder · ${beneficiary}`,
@@ -112,7 +121,8 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       if (units === null || units <= 0n) throw new Error("Enter a positive USDC amount with up to seven decimals.");
       if (c.state[0] !== "Funding" || clock >= c.config.funding_deadline) throw new Error("Campaign funding is closed.");
       return { method, args: [chainId, sc.addr(wallet), sc.i128(units)],
-        request: { ...request, amount: usdcUnitsToAmount(units) }, lines: [
+        request: { ...request, amount: usdcUnitsToAmount(units) },
+        expect: { credits: credit(token, contractId, units), debits: [{ token, amountUnits: units.toString() }] }, lines: [
           header, `Donate ${amount(units)} to escrow.`,
           `On release, organizer ${share(c.config.creator_cut_bps)} · ${c.config.creator}`,
           `Salapi ${share(platformBps)} · ${treasury}`, `Beneficiary receives the remainder · ${c.config.beneficiary}`,
@@ -124,20 +134,22 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       if (wallet !== c.config.creator || c.state[0] !== "Funding" || c.proof_hash
         || clock < c.config.funding_deadline || clock >= reviewEnd) throw new Error("This wallet cannot submit proof now.");
       return { method, args: [chainId, campaignStruct({ hash: sc.bytes(Buffer.from(hash, "hex")), url: sc.str(url) })],
-        request: { ...request, hash, url }, lines: [header, `Submit proof ${hash}`, url] };
+        request: { ...request, hash, url }, expect: NOTHING_MOVES, lines: [header, `Submit proof ${hash}`, url] };
     }
     case "approve": {
       if (c.state[0] !== "PendingProof" || !c.proof_hash || clock >= reviewEnd
         || !c.config.approvers.includes(wallet) || c.approvals.includes(wallet)) throw new Error("This wallet cannot approve the current proof.");
       const hash = Buffer.from(c.proof_hash).toString("hex");
-      return { method, args: [chainId, sc.addr(wallet), sc.bytes(c.proof_hash)], request,
+      return { method, args: [chainId, sc.addr(wallet), sc.bytes(c.proof_hash)], request, expect: NOTHING_MOVES,
         lines: [header, `Approve proof ${hash} as ${wallet}.`] };
     }
     case "release": {
       if (c.state[0] !== "PendingProof" || !c.proof_hash || c.approvals.length < 2 || c.escrow <= 0n)
         throw new Error("A funded campaign needs two approvals on the same proof before release.");
       const split = settlementSplit(c.escrow, c.config.creator_cut_bps, platformBps, capBps);
-      return { method, args: [chainId], request, lines: [
+      return { method, args: [chainId], request, expect: { debits: [], credits: [
+        ...credit(token, c.config.beneficiary, split.beneficiary), ...credit(token, c.config.creator, split.organizer),
+        ...credit(token, treasury, split.platform)] }, lines: [
         header, `Release ${amount(c.escrow)} approved for proof ${Buffer.from(c.proof_hash).toString("hex")}.`,
         `Beneficiary ${amount(split.beneficiary)} · ${c.config.beneficiary}`,
         `Organizer ${amount(split.organizer)} · ${c.config.creator}`,
@@ -151,7 +163,8 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
         { amount?: unknown; refunded?: unknown } | null;
       if (!contribution || !validUnits(contribution.amount) || contribution.amount === 0n || contribution.amount > c.escrow
         || contribution.refunded !== false) throw new Error("This wallet has no refundable contribution.");
-      return { method, args: [chainId, sc.addr(wallet)], request, lines: [
+      return { method, args: [chainId, sc.addr(wallet)], request,
+        expect: { credits: credit(token, wallet, contribution.amount), debits: [] }, lines: [
         header, `Refund the full ${amount(contribution.amount)} to ${wallet}.`, "Organizer and Salapi allocations are 0 USDC.",
       ] };
     }

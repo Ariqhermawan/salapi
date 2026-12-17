@@ -76,10 +76,21 @@ const KINDS: Record<string, RegExp> = {
   eventsGrant: new RegExp(`^grant select, insert on ${EVENTS} to service_role$`),
   eventsDropPolicy: new RegExp(`^drop policy if exists "transaction_receipt_events_no_client_access" on ${EVENTS}$`),
   eventsRestrictive: new RegExp(`^create policy "transaction_receipt_events_no_client_access" on ${EVENTS} as restrictive for all to anon, authenticated using \\(false\\) with check \\(false\\)$`),
+  settlementExpired: /^do \$\$.*\$\$$/,
 };
 const SEQUENCE = ["begin", "createSends", "sendsOwnerIndex", "sendsUnresolvedIndex", "createEvents", "eventsIndex",
   "sendsRls", "sendsRevoke", "sendsGrant", "sendsDropPolicy", "sendsRestrictive",
-  "eventsRls", "eventsRevoke", "eventsGrant", "eventsDropPolicy", "eventsRestrictive", "commit"];
+  "eventsRls", "eventsRevoke", "eventsGrant", "eventsDropPolicy", "eventsRestrictive", "settlementExpired", "commit"];
+/** The one block that touches an existing table: it only widens the pilot's status check, and only where it exists. */
+const SETTLEMENT_BLOCK = normalize(`do $$
+begin
+  if to_regclass('public.sprint2_settlement_receipts') is not null then
+    alter table public.sprint2_settlement_receipts drop constraint if exists sprint2_settlement_receipts_status_check;
+    alter table public.sprint2_settlement_receipts add constraint sprint2_settlement_receipts_status_check
+      check (status in ('review', 'cancelled', 'submitting', 'pending', 'confirmed', 'failed', 'expired'));
+  end if;
+end
+$$`);
 const kindOf = (statement: string) => {
   const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].test(statement));
   assert.equal(kinds.length, 1, `exactly one allowed kind: ${statement.slice(0, 160)}`);
@@ -108,12 +119,19 @@ test("the file is a tracked migration with its own version, sorted after every e
 test("additive only: every statement is on the allowlist, in order, and nothing existing is touched", () => {
   const statements = statementsOf(read(RECEIPTS));
   assert.deepEqual(statements.map(kindOf), SEQUENCE);
-  for (const statement of statements) for (const pattern of DESTRUCTIVE)
+  for (const statement of statements.filter(statement => statement !== SETTLEMENT_BLOCK)) for (const pattern of DESTRUCTIVE)
     assert.doesNotMatch(statement, pattern, statement.slice(0, 160));
-  // Existing tables are only referenced by foreign keys, never altered, indexed or granted on.
-  for (const statement of statements.filter(statement => /wallet_confirmation_intents|sprint2_settlement_receipts/.test(statement)))
+  // wallet_confirmation_intents is only referenced by a foreign key; the pilot table only gets the widened check.
+  for (const statement of statements.filter(statement => /wallet_confirmation_intents/.test(statement)))
     assert.equal(kindOf(statement), "createSends");
-  assert.doesNotMatch(statements.join("\n"), /sprint2_settlement_receipts/);
+  assert.deepEqual(statements.filter(statement => /sprint2_settlement_receipts/.test(statement)), [SETTLEMENT_BLOCK]);
+});
+
+test("the pilot's status check only gains 'expired', keeps every earlier status, and is skipped where the table is absent", () => {
+  assert.match(SETTLEMENT_BLOCK, /^do \$\$ begin if to_regclass\('public\.sprint2_settlement_receipts'\) is not null then /);
+  for (const status of ["review", "cancelled", "submitting", "pending", "confirmed", "failed", "expired"])
+    assert.ok(SETTLEMENT_BLOCK.includes(`'${status}'`), status);
+  assert.doesNotMatch(SETTLEMENT_BLOCK, /\b(delete|update|insert|truncate|drop table|drop column|execute)\b/i);
 });
 
 test("a Send receipt is tied to its reviewed intent, records the exact envelope and amounts, and never confirms without a snapshot", () => {
@@ -130,14 +148,14 @@ test("a Send receipt is tied to its reviewed intent, records the exact envelope 
     amount_units text not null check (amount_units ~ '^[1-9][0-9]{0,38}$'),
     fee_stroops text not null check (fee_stroops ~ '^[1-9][0-9]{0,15}$'),
     transaction_hash text not null unique check (transaction_hash ~ '^[a-f0-9]{64}$'),
-    fee_bump_hash text unique check (fee_bump_hash ~ '^[a-f0-9]{64}$'),
+    inner_hash text unique check (inner_hash ~ '^[a-f0-9]{64}$'),
     max_time timestamptz not null,
     status text not null default 'submitting' check (status in ('submitting', 'pending', 'confirmed', 'failed', 'expired')),
     receipt jsonb check (receipt is null or (jsonb_typeof(receipt) = 'object' and octet_length(receipt::text) <= 16384)),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     check (wallet_address <> recipient),
-    check (fee_bump_hash is null or fee_bump_hash <> transaction_hash),
+    check (inner_hash is null or inner_hash <> transaction_hash),
     check (status <> 'confirmed' or receipt is not null)
   )`));
   // One receipt per reviewed intent and per envelope: a repeated Confirm or a duplicate delivery cannot add a second.
@@ -192,4 +210,5 @@ test("the migration carries its rollback (down) notes as comments, never as SQL 
   assert.match(notes, /drop table if exists public\.transaction_receipt_events;/);
   assert.match(notes, /drop table if exists public\.wallet_send_receipts;/);
   assert.doesNotMatch(statementsOf(sql).join("\n"), /\bdrop table\b/);
+  assert.ok(sql.indexOf("\nbegin;") < sql.indexOf("do $$"), "the pilot block runs inside the transaction");
 });
