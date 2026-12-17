@@ -33,6 +33,7 @@ function mountProvider(preview = false) {
   const timeouts = new Map<number, { callback: () => void; delay: number }>();
   const intervals = new Map<number, { callback: () => void; delay: number }>();
   const listeners = new Set<() => void>();
+  let transitions = 0;
   const requests: { url: string; options: RequestInit; resolve: (response: { ok: boolean; json: () => Promise<unknown> }) => void; reject: (reason: unknown) => void }[] = [];
   const exported = {} as { MarketPricesProvider(props: { children: unknown }): Element };
   runInNewContext(providerCode, { exports: exported, Promise, AbortController, Date: { now: () => now },
@@ -50,6 +51,7 @@ function mountProvider(preview = false) {
         useRef(initial: unknown) { const i = cursor++; if (!(i in slots)) slots[i] = { current: initial }; return slots[i]; },
         useCallback: (value: unknown) => value, useMemo: (fn: () => unknown) => fn(),
         useEffect(fn: () => void | (() => void), deps: unknown[]) { const i = cursor++; if (!(i in slots)) { slots[i] = deps; effects.push(fn); } },
+        startTransition(fn: () => void) { transitions++; fn(); },
       };
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -59,7 +61,7 @@ function mountProvider(preview = false) {
   function value() { return tree.props.value as { prices: MarketPriceResult; loading: boolean; refresh: (forceRefresh?: boolean) => Promise<void> }; }
   async function flush() { for (let i = 0; i < 10; i++) await Promise.resolve(); render(); }
   render(); for (const effect of effects.splice(0)) { const clean = effect(); if (clean) cleanups.push(clean); }
-  return { value, requests, timeouts, intervals, listeners, flush,
+  return { value, requests, timeouts, intervals, listeners, flush, transitions: () => transitions,
     start() { for (const [id, task] of [...timeouts]) if (task.delay === 0) { timeouts.delete(id); task.callback(); } render(); },
     tick(delay: number) { for (const timer of intervals.values()) if (timer.delay === delay) timer.callback(); render(); },
     advance(ms: number) { now += ms; }, now: () => now,
@@ -82,8 +84,12 @@ test("one provider deduplicates concurrent consumer refreshes and publishes fres
   const a = h.value().refresh(), b = h.value().refresh();
   assert.equal(a, b); assert.equal(h.requests.length, 1);
   assert.equal(h.requests[0].options.credentials, "same-origin");
+  const before = h.transitions();
   h.resolve(0, quote(h.now())); await h.flush();
   assert.equal(h.value().prices.status, "fresh"); assert.equal(h.value().loading, false);
+  // The quote and the end of loading are transitions: an urgent change of this root context reaching a part of a page
+  // whose code is still loading made React swap that part's server HTML for its loading frame (17 Dec 2026).
+  assert.ok(h.transitions() >= before + 2, "the quote lands in a transition");
   assert.equal(h.listeners.size, 1); h.unmount(); assert.equal(h.listeners.size, 0); assert.equal(h.intervals.size, 0);
 });
 
