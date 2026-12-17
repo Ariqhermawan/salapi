@@ -535,7 +535,7 @@ function SavedElsewhereCard({ id, title, live, busy, onRemove }: { id: string; t
 }
 
 const TOGGLE_TOAST: Partial<Record<SavedCauseToggle, string>> = {
-  saved: "Saved. It is in You, Saved causes",
+  saved: "Saved. It is in Profile, Saved causes",
   removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.",
   unverified: "Verify your account email to save causes.",

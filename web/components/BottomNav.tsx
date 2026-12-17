@@ -25,13 +25,6 @@ type TabPrefetchKind = NonNullable<Parameters<ReturnType<typeof useRouter>["pref
 /** A tapped tab whose screen has still not come this long after the tap loads as a new page. */
 const STALLED_TAP_MS = 2_000;
 
-/** Where the bar's word differs from the language table's word for the same English (source `TabBar.tsx`,
- *  `BAR_WORDS`). Donate's word is `donateTabWord`, shared with Home's causes section and the Donate page's title. */
-const BAR_WORDS: Record<string, Partial<Record<string, string>>> = {
-  // The source's Indonesian table names the You tab "Akun" (id.ts); the app's "Kamu" is the pronoun, kept elsewhere.
-  You: { id: "Akun" },
-};
-
 export default function BottomNav() {
   const path = usePathname();
   const params = useSearchParams();
@@ -106,10 +99,12 @@ export default function BottomNav() {
 
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
+    // Donate's word is shared with Home's causes section and the Donate page's title (lib/i18n/revamp-home.ts).
     { id: "/causes", label: donateTabWord(locale), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
     { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
-    { id: "/you", label: BAR_WORDS.You[locale] ?? t("common.you"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
+    // The tab at /you is named Profile in every language (Ariq, 17 Dec 2026, tester D7); the route stays /you.
+    { id: "/you", label: t("nav.profile"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
   ];
 
   // A pushed screen keeps its parent tab lit (source `App.tsx`, `active`): Learn and Notifications light Home,

@@ -124,9 +124,9 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "You", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Profile", exact: true }).click();
   await expect(page).toHaveURL(/\/you$/);
-  await expect(page.getByRole("heading", { name: "You", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.locator(homeSelector)).toHaveCount(1);
@@ -199,4 +199,27 @@ test("App Back does not traverse an untrusted external predecessor", async ({ pa
   await expect(page).toHaveURL(/\/learn$/);
   await page.goBack();
   await expect(page).toHaveURL("about:blank#qa-other-origin");
+});
+
+// Ariq, 17 Dec 2026 (tester D7): the You tab is Profile, in the dock and the page title, in every language. /you stays
+// the address and /profile opens it too.
+test("the Profile tab: /profile opens /you, and the dock and title name it in the reader's language", async ({ page, browser, baseURL }) => {
+  await page.goto("/profile", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await expect(page).toHaveURL(/\/you$/);
+  const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
+  await expect(page.getByRole("heading", { name: "Profile", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(nav.getByRole("button", { name: "Profile", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "You", exact: true })).toHaveCount(0);
+  await expect(page).toHaveTitle(/^Profile · Salapi$/);
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
+  for (const [locale, word] of [["id", "Profil"], ["vi", "Hồ sơ"], ["tl", "Profile"]] as const) {
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: origin }]);
+    const phone = await context.newPage();
+    await phone.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await expect(phone.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
+    await expect(phone.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: word, exact: true }), locale).toBeVisible();
+    await context.close();
+  }
 });

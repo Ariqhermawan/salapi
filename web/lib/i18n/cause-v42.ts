@@ -9,7 +9,7 @@ export const CAUSE_V42_COPY = {
   "Sign-in status could not be verified. Try opening the report again.": ["Hindi ma-verify kung naka-sign in ka. Buksan ulit ang report.", "Status login-mu belum bisa dicek. Coba buka laporannya lagi.", "Chưa xác minh được trạng thái đăng nhập. Bạn mở lại báo cáo nhé."],
   "The report form could not be opened.": ["Hindi mabuksan ang report form.", "Formulir laporan gagal dibuka.", "Không mở được biểu mẫu báo cáo."],
   "Removed from saved": ["Tinanggal sa saved", "Dihapus dari Tersimpan", "Đã bỏ khỏi mục đã lưu"],
-  "Saved. It is in You, Saved causes": ["Na-save na. Makikita ito sa Ikaw, Saved na fundraiser", "Tersimpan. Cek di Kamu, Galang dana tersimpan", "Đã lưu. Xem tại Bạn, Mục đích đã lưu"],
+  "Saved. It is in Profile, Saved causes": ["Na-save na. Makikita ito sa Profile, Saved na fundraiser", "Tersimpan. Cek di Profil, Galang dana tersimpan", "Đã lưu. Xem tại Hồ sơ, Mục đích đã lưu"],
   "Saved causes could not be updated. Try again.": ["Hindi ma-update ang saved na fundraiser. Subukan ulit.", "Galang dana tersimpan gagal diperbarui. Coba lagi, ya.", "Chưa cập nhật được mục đích đã lưu. Bạn thử lại nhé."],
   "Verify your account email to save causes.": ["I-verify muna ang email mo para makapag-save ng fundraiser.", "Verifikasi email akunmu dulu untuk menyimpan galang dana.", "Xác minh email tài khoản để lưu mục đích nhé."],
   "Your rating is still confirming on Stellar. Check its status before rating again.": ["Kino-confirm pa sa Stellar ang rating mo. I-check muna ang status bago mag-rate ulit.", "Penilaianmu masih dikonfirmasi di Stellar. Cek statusnya dulu sebelum menilai lagi.", "Đánh giá của bạn vẫn đang chờ xác nhận trên Stellar. Kiểm tra trạng thái trước khi đánh giá lại nhé."],

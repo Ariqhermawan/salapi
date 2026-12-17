@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 139,
+    id: 140,
     date: "2026-12-17",
     items: {
       en: ["Home's causes section is now called Donate, like the tab it opens, and \"See all\" lights the Donate tab as soon as you tap it."],
       tl: ["Donate na ang tawag sa seksyon ng mga fundraiser sa Home, gaya ng tab na binubuksan nito, at umiilaw agad ang tab na Donate pagka-tap mo sa \"Tingnan lahat\"."],
       id: ["Bagian galang dana di Beranda kini bernama Donasi, sama dengan tab yang dibukanya, dan tab Donasi langsung menyala begitu kamu mengetuk \"Lihat semua\"."],
       vi: ["Mục gây quỹ ở Trang chủ giờ có tên Quyên góp, giống thẻ mà nó mở, và thẻ Quyên góp sáng lên ngay khi bạn chạm \"Xem tất cả\"."],
+    },
+  },
+  {
+    id: 139,
+    date: "2026-12-17",
+    items: {
+      en: ["The You tab is now called Profile, on the phone and on a computer. Everything in it stays the same, and old links to it still work."],
+      tl: ["Profile na ang tawag sa tab na Ikaw, sa phone at sa computer. Pareho pa rin ang laman nito, at gumagana pa rin ang mga lumang link papunta rito."],
+      id: ["Tab Akun kini bernama Profil, di HP maupun di komputer. Isinya tetap sama, dan tautan lama ke sana masih berfungsi."],
+      vi: ["Thẻ Bạn giờ có tên là Hồ sơ, trên điện thoại và trên máy tính. Mọi thứ bên trong vẫn giữ nguyên, và các liên kết cũ vẫn hoạt động."],
     },
   },
   {
