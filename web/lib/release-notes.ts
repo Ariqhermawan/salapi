@@ -8,13 +8,43 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 129,
+    id: 131,
     date: "2026-12-17",
     items: {
       en: ["A page opened from a link or a refresh now comes in your chosen language and currency at once, without English or dollars showing for a moment first."],
       tl: ["Ang page na binuksan mula sa link o pag-refresh ay agad nang nasa wika at currency na pinili mo, nang hindi muna sandaling lumalabas ang English o dolyar."],
       id: ["Halaman yang dibuka dari tautan atau dimuat ulang kini langsung tampil dalam bahasa dan mata uang pilihanmu, tanpa bahasa Inggris atau dolar sempat muncul lebih dulu."],
       vi: ["Trang mở từ một liên kết hoặc khi tải lại giờ hiện ngay bằng ngôn ngữ và tiền tệ bạn chọn, không còn thoáng hiện tiếng Anh hay đô la trước."],
+    },
+  },
+  {
+    id: 130,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity opens signed in with its table, month card and History already in place, so nothing jumps when your transfers load."],
+      tl: ["Sa computer, bumubukas ang Aktibidad nang naka-sign in na nasa lugar na ang talaan, ang card ng buwan at ang Kasaysayan, kaya walang tumatalon pagka-load ng iyong mga transfer."],
+      id: ["Di komputer, Aktivitas saat sudah masuk langsung tampil dengan tabel, kartu bulan, dan Riwayat di tempatnya, jadi tidak ada yang melompat saat transfermu dimuat."],
+      vi: ["Trên máy tính, Hoạt động khi đã đăng nhập mở ra với bảng, thẻ tháng và Lịch sử đã ở đúng chỗ, nên không có gì nhảy khi các giao dịch của bạn tải xong."],
+    },
+  },
+  {
+    id: 129,
+    date: "2026-12-17",
+    items: {
+      en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation, shown with your @username and photo, or as Anonymous if you gave anonymously."],
+      tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
+      id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
+      vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+    },
+  },
+  {
+    id: 128,
+    date: "2026-12-17",
+    items: {
+      en: ["On You, Your causes now shows how many causes you have started (or None yet), and your wallet address appears sooner."],
+      tl: ["Sa Ikaw, makikita na sa Mga fundraiser mo kung ilang fundraiser ang sinimulan mo (o Wala pa), at mas mabilis nang lumalabas ang wallet address mo."],
+      id: ["Di Kamu, Galang dana kamu kini menampilkan jumlah galang dana yang sudah kamu buat (atau Belum ada), dan alamat wallet kamu tampil lebih cepat."],
+      vi: ["Ở mục Bạn, Mục đích gây quỹ của bạn giờ hiện số mục đích bạn đã tạo (hoặc Chưa có), và địa chỉ ví của bạn hiện ra nhanh hơn."],
     },
   },
   {

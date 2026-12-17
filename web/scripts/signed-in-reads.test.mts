@@ -71,45 +71,120 @@ test("an account read fires once per page load: the same owner's repeated Auth e
   assert.equal(h.render().status, "guest");
 });
 
-test("You reads everything in ONE Server Action, every part started at once, each part arriving on its own", async () => {
+const walletA = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57";
+type YouOverviewExports = { youOverview(options?: unknown): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown>; tabs: Promise<unknown> }> };
+function youOverviewHarness() {
   const started: string[] = [];
   const parts = { handle: deferred<unknown>(), wallet: deferred<unknown>(), owner: deferred<string | null>(), saved: deferred<unknown>(),
-    v1: deferred<unknown>(), v2: deferred<unknown>(), v3: deferred<unknown>(), profile: deferred<unknown>() };
+    address: deferred<string | null>(), count: deferred<number | null>(), profile: deferred<unknown>() };
   const call = (name: keyof typeof parts) => { started.push(name); return parts[name].promise; };
-  const exports = {} as { youOverview(options?: unknown): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown>; tabs: Promise<unknown> }> };
+  const exports = {} as YouOverviewExports;
+  // The owned-cause Stellar reads (./cause-v1-actions, ./cause-v2-actions) are not in this map: requiring them throws.
   runInNewContext(compile("../app/you-read-actions.ts"), { exports, Promise, require(name: string) {
     if (name === "./actions") return { walletState: () => call("wallet") };
     if (name === "./account-actions") return { settingsHandle: () => call("handle") };
     if (name === "./cause-saved-actions") return { readAccountSavedCauses: (owner: string) => { assert.equal(owner, ownerA); return call("saved"); } };
-    if (name === "./cause-v1-actions") return { causeV1ReadOwnedCauses: () => call("v1") };
-    if (name === "./cause-v2-actions") return { causeV2ReadOwnedCauses: (_: string, key = "v2") => call(key === "v3" ? "v3" : "v2") };
-    if (name === "@/lib/server/userWallet") return { currentUserId: () => call("owner") };
+    if (name === "@/lib/server/ownedCauseCount") return { readOwnedCauseCount: (owner: string, wallet: string) => {
+      assert.equal(owner, ownerA); assert.equal(wallet, walletA); return call("count"); } };
+    if (name === "@/lib/server/userWallet") return { currentUserId: () => call("owner"),
+      storedWalletPublicKey: (owner: string) => { assert.equal(owner, ownerA); return call("address"); } };
     if (name === "@/lib/server/youProfile") return { readYouProfile: () => call("profile") };
-    if (name === "@/lib/server/youTiming") return { timeYouRead: (read: () => unknown) => read(), youStep: () => undefined };
     if (name === "@/lib/server/youCauses") return { readYouCauses: () => { started.push("causes"); return Promise.resolve({ ok: false }); } };
     if (name === "@/lib/you-causes") return { YOU_TAB_CAUSES: 12, supportedCauses: () => [], youCauseRoutes: (value: unknown) => value };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
+  return { started, parts, exports };
+}
+
+test("You reads everything in ONE Server Action, every part started at once, each part arriving on its own", async () => {
+  const { started, parts, exports } = youOverviewHarness();
   const overview = await exports.youOverview();
-  // Nothing waits for anything else (the saved list needs only the verified owner).
-  assert.deepEqual(started.sort(), ["handle", "owner", "profile", "v1", "v2", "v3", "wallet"]);
+  // Nothing waits for anything else but the verified owner (the saved list and the saved wallet address need it).
+  assert.deepEqual(started.slice().sort(), ["handle", "owner", "profile"]);
   parts.handle.resolve({ ok: true, handle: "ariq" });
   assert.deepEqual(await overview.handle, { ok: true, handle: "ariq" }, "the @username does not wait for the wallet or the counts");
   let counted: unknown = null; void overview.counts.then(value => { counted = value; });
-  parts.owner.resolve(ownerA); await flush(); assert.ok(started.includes("saved")); assert.equal(counted, null);
-  parts.saved.resolve({ ok: true, causeIds: ["v3-1", "v3-2"] });
-  const page = (count: number) => ({ ok: true, causes: Array.from({ length: count }), nextBefore: null });
-  parts.v1.resolve(page(1)); parts.v2.resolve(page(0)); parts.v3.resolve(page(2));
+  parts.owner.resolve(ownerA); await flush();
+  assert.ok(started.includes("saved") && started.includes("address")); assert.equal(counted, null);
+  // You shows the wallet's address, never its balance: a signed-in account's is its saved address, with no walletState
+  // (Horizon) read.
+  parts.address.resolve(walletA);
+  assert.deepEqual(plain(await overview.wallet), { address: walletA });
+  assert.ok(!started.includes("wallet"));
+  // "Your causes" comes from the account's launch rows for its own wallet, never from Stellar.
+  parts.saved.resolve({ ok: true, causeIds: ["v3-1", "v3-2"] }); await flush();
+  assert.ok(started.includes("count")); assert.equal(counted, null);
+  parts.count.resolve(3);
   assert.deepEqual(plain(await overview.counts), { ownerId: ownerA, causes: 3, saved: 2 });
-  // A partial history shows no number rather than a wrong one, and a failed part never rejects.
-  parts.wallet.resolve({ ok: false, error: "Your wallet balance is unavailable." });
-  assert.deepEqual(await overview.wallet, { ok: false, error: "Your wallet balance is unavailable." });
   // The profile part (socials, follows, giving) arrives on its own too; a guest gets null.
   parts.profile.resolve(null);
   assert.equal(await overview.profile, null);
   // News, Supported and Saved are asked only by You's profile view, so Settings and the panel never read them.
   assert.equal(await overview.tabs, null);
   assert.ok(!started.includes("causes"));
+});
+
+test("You without a saved wallet address reads walletState as before, and an unknown causes count shows no number", async () => {
+  const guest = youOverviewHarness();
+  const guestOverview = await guest.exports.youOverview();
+  guest.parts.owner.resolve(null); await flush();
+  assert.ok(guest.started.includes("wallet") && !guest.started.includes("address") && !guest.started.includes("count"));
+  guest.parts.wallet.resolve({ ok: false, error: "Your wallet balance is unavailable." });
+  assert.deepEqual(await guestOverview.wallet, { ok: false, error: "Your wallet balance is unavailable." });
+  assert.deepEqual(plain(await guestOverview.counts), { ownerId: null, causes: null, saved: null });
+
+  // A signed-in account whose wallet row is not there yet (or not readable) gets walletState too, and no causes count.
+  const unsaved = youOverviewHarness();
+  const unsavedOverview = await unsaved.exports.youOverview();
+  unsaved.parts.owner.resolve(ownerA); await flush();
+  unsaved.parts.address.resolve(null); unsaved.parts.saved.resolve({ ok: true, causeIds: [] }); await flush();
+  assert.ok(unsaved.started.includes("wallet") && !unsaved.started.includes("count"));
+  unsaved.parts.wallet.resolve({ address: walletA, pesos: 1 });
+  assert.deepEqual(plain(await unsavedOverview.wallet), { address: walletA, pesos: 1 });
+  assert.deepEqual(plain(await unsavedOverview.counts), { ownerId: ownerA, causes: null, saved: 0 });
+});
+
+test("the causes count is the account's confirmed launches on the pinned deployments, and null rather than a guess", async () => {
+  type Result = { data: unknown; error: unknown };
+  function counter(results: Record<string, Result>, deployments = [
+    { draftsTable: "cause_campaign_v1_drafts", contractId: "CV1" }, { draftsTable: "cause_campaign_v2_drafts", contractId: "CV2" },
+    { draftsTable: "cause_campaign_v2_drafts", contractId: "CV3" },
+  ]) {
+    const queries: Record<string, unknown[][]> = {};
+    const admin = { from(table: string) {
+      const calls: unknown[][] = queries[table] = [];
+      const builder = {
+        select: (...args: unknown[]) => { calls.push(["select", ...args]); return builder; },
+        eq: (...args: unknown[]) => { calls.push(["eq", ...args]); return builder; },
+        in: (...args: unknown[]) => { calls.push(["in", ...args]); return builder; },
+        limit: (...args: unknown[]) => { calls.push(["limit", ...args]); return builder; },
+        abortSignal: () => Promise.resolve(results[table]),
+      };
+      return builder;
+    } };
+    const exports = {} as { readOwnedCauseCount(owner: string, wallet: string): Promise<number | null> };
+    runInNewContext(compile("../lib/server/ownedCauseCount.ts"), { exports, Promise, AbortSignal, require(name: string) {
+      if (name === "server-only") return {};
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
+      if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+      if (name === "@/lib/server/causeDeployments") return { pinnedCauseDeployments: () => deployments };
+      throw new Error(`Unexpected dependency: ${name}`);
+    } });
+    return { count: () => exports.readOwnedCauseCount(ownerA, walletA), queries };
+  }
+  const published = (n: number) => ({ data: Array.from({ length: n }, () => ({ status: "published" })), error: null });
+  const both = counter({ cause_campaign_v1_drafts: published(1), cause_campaign_v2_drafts: published(2) });
+  assert.equal(await both.count(), 3);
+  assert.deepEqual(plain(both.queries.cause_campaign_v2_drafts), [["select", "status"], ["eq", "owner_id", ownerA],
+    ["eq", "creator_wallet", walletA], ["in", "contract_id", ["CV2", "CV3"]], ["in", "status", ["submitted", "published"]], ["limit", 500]]);
+  assert.deepEqual(plain(both.queries.cause_campaign_v1_drafts)[3], ["in", "contract_id", ["CV1"]]);
+  // A launch sent but not yet confirmed may or may not be on Stellar: no number until it is settled.
+  assert.equal(await counter({ cause_campaign_v1_drafts: published(0),
+    cause_campaign_v2_drafts: { data: [{ status: "published" }, { status: "submitted" }], error: null } }).count(), null);
+  assert.equal(await counter({ cause_campaign_v1_drafts: { data: null, error: { message: "down" } }, cause_campaign_v2_drafts: published(2) }).count(), null);
+  assert.equal(await counter({ cause_campaign_v1_drafts: published(0), cause_campaign_v2_drafts: published(500) }).count(), null);
+  assert.equal(await counter({ cause_campaign_v1_drafts: published(0), cause_campaign_v2_drafts: published(0) }).count(), 0);
+  assert.equal(await counter({}, []).count(), null);
 });
 
 test("You's screen calls only that one Server Action, and shows counts only for the account the photo read verified", () => {

@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { RiArrowRightLine, RiBuilding2Line, RiCalendarLine, RiGroupLine, RiHandHeartLine, RiHeart3Fill, RiMapPinLine,
   RiStarFill, RiStarLine, RiUserHeartLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -100,7 +101,10 @@ export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause
     </div>,
   ];
   // Each part rises in after the one before it (WebHome.module.css .storyIn).
-  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}</div>;
+  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
+    {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
+        (or still loading) leaves no empty row in the grid. */}
+    {/^v[23]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
 }
 
 /** Recent donations to this cause (owner's Galeri v2.6): the confirmed gifts the LIVE strip reads, newest first, read
