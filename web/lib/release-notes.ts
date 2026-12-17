@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 136,
+    id: 137,
     date: "2026-12-17",
     items: {
       en: ["On a laptop with a short screen, the Donate window fits whole at every step: Amount, Review and Done no longer scroll, and nothing hides under the button.",
@@ -19,6 +19,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Di komputer, struk di Aktivitas kini menampilkan baris Terkonfirmasi utuh, tidak lagi tertutup kartu Dari."],
       vi: ["Trên laptop màn hình thấp, cửa sổ Quyên góp giờ vừa trọn ở mọi bước: Số tiền, Xem lại và Xong không còn phải cuộn, và không gì bị che dưới nút.",
         "Trên máy tính, biên nhận trong Hoạt động hiện trọn dòng Đã xác nhận, không còn bị thẻ Từ che."],
+    },
+  },
+  {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
     },
   },
   {

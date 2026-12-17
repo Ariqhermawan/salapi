@@ -95,7 +95,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
         {!unknown && <p className={styles.writer}><Face who={who} size={32} /><b>{named ? `@${who.handle}` : t("Anonymous")}</b></p>}
         <textarea className={styles.field} aria-label={t("Write a comment")} placeholder={t("Say something to the organizer and donors")}
           value={text} maxLength={CAUSE_DONOR_COMMENT_MAX} rows={4} readOnly={busy} aria-busy={busy || undefined}
-          onChange={event => { setText(event.target.value); setError(""); }} data-testid="cause-donor-comment-input" />
+          onChange={event => { setText(event.target.value); setError(""); }} data-autofocus="" data-testid="cause-donor-comment-input" />
         {error && <p className={styles.error} role="alert">{error}</p>}
         <p className={styles.meta}><span>{privacy}</span>
           <span className={styles.count} aria-hidden="true"><NumberFlow value={text.length} />/{CAUSE_DONOR_COMMENT_MAX}</span></p>
