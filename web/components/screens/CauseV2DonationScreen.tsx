@@ -784,6 +784,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </figcaption>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
+          {/* Donor comments (Ariq, 17 Dec 2026): this gift lets its donor comment once; the doodle below gives way to the line. */}
+          <button type="button" className={styles.txLink} data-testid="cause-v2-donation-comment"
+            onClick={() => exitFlow({ ...FLOW_EXITS.donate(routeId), dest: `/cause/${routeId}?tab=comments` }, { refresh: true })}>{t("Add a comment")}</button>
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}
