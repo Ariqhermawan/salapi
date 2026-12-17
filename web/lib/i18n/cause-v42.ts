@@ -353,6 +353,7 @@ export const CAUSE_V42_COPY = {
     "Komentarmu tampil publik dengan @username dan fotomu, kecuali kamu berdonasi anonim ke galang dana ini. Komentar tidak bisa diubah.",
     "Bình luận của bạn hiển thị công khai kèm @username và ảnh, trừ khi bạn quyên góp ẩn danh cho mục đích này. Không thể sửa bình luận."],
   "You've commented on each of your donations to this cause.": ["Nakapag-komento ka na sa bawat donasyon mo sa fundraiser na ito.", "Kamu sudah berkomentar untuk setiap donasimu ke galang dana ini.", "Bạn đã bình luận cho mỗi lần quyên góp vào mục đích này."],
+  "Comments are for donations of at least 1 USDC.": ["Para sa mga donation na hindi bababa sa 1 USDC ang mga komento.", "Komentar hanya untuk donasi minimal 1 USDC.", "Bình luận chỉ dành cho khoản quyên góp từ 1 USDC trở lên."],
   "Only donors to this cause can comment.": ["Ang mga donor lang ng fundraiser na ito ang puwedeng mag-komento.", "Hanya donatur galang dana ini yang bisa berkomentar.", "Chỉ người đã quyên góp cho mục đích này mới bình luận được."],
   "Loading comments…": ["Nilo-load ang mga komento…", "Memuat komentar…", "Đang tải bình luận…"],
   "Comments couldn't be loaded right now.": ["Hindi ma-load ang mga komento ngayon.", "Komentar belum bisa dimuat sekarang.", "Chưa tải được bình luận lúc này."],

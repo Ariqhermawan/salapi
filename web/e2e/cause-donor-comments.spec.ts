@@ -83,13 +83,16 @@ test("Done: an optional comment on this gift; a failed save keeps the gift confi
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
 });
 
-test("Done: no composer for a gift that already has a comment", async ({ page }) => {
-  await mockActions(page, { ...gift, causeDonorCommentState: { ok: true, status: "used", own: [comment.id] } });
-  await page.goto(`/donate/v3-90001/success?tx=${hash}`);
-  await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible();
-  await expect(page.getByTestId("cause-donor-comment-form")).toHaveCount(0);
-});
+// A gift that already has a comment, or one under 1 USDC (Ariq, 17 Dec 2026: "Minimal 1 USDC"), shows no composer.
+for (const status of ["used", "small"]) {
+  test(`Done: no composer for a gift the server reads as ${status}`, async ({ page }) => {
+    await mockActions(page, { ...gift, causeDonorCommentState: { ok: true, status, own: status === "used" ? [comment.id] : [] } });
+    await page.goto(`/donate/v3-90001/success?tx=${hash}`);
+    await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible();
+    await expect(page.getByTestId("cause-donor-comment-form")).toHaveCount(0);
+  });
+}
 
 test("cause page: a guest reads comments with no composer and no line about who can comment", async ({ page }) => {
   await mockActions(page, { causeDonorComments: { ok: true, comments: [comment], more: false }, causeDonorCommentState: { ok: true, status: "guest", own: [] } });

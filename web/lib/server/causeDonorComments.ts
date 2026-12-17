@@ -5,6 +5,7 @@ import {
   causeDonorCommentRows, type CauseDonorCommentSave, type CauseDonorCommentSaveCode, type CauseDonorCommentsRead,
   type CauseDonorCommentState, type CauseDonorCommentStatus,
 } from "@/lib/cause-donor-comments";
+import { TRENDING_MIN_DONOR_GROSS } from "@/lib/cause-trending";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
@@ -105,12 +106,29 @@ export async function readCauseDonorComments(routeIdValue: unknown, beforeValue:
 }
 
 /**
- * The viewer's standing on one cause: their confirmed donations from their current wallet, the ones still without a
- * comment (newest first), their own shown comments, and whether they run the cause. Null when it could not be read.
+ * Ariq, 17 Dec 2026 ("Minimal 1 USDC"): only a donation of at least 1 USDC gives a comment, Trending's threshold
+ * (lib/cause-trending.ts), compared in stroops on the gross the donor sent. An archived XLM (v2) gift counts by the USD
+ * it was worth when given (its receipt's amountUsd, in cents); one stored without that value keeps counting.
  */
-async function standing(admin: Admin, cause: Cause, account: Account): Promise<{ status: CauseDonorCommentStatus; given: string[]; free: string[]; own: string[] } | null> {
+function largeEnough(row: Record<string, unknown>, asset: "XLM" | "USDC"): boolean {
+  const receipt = record(row.receipt) ? row.receipt : {};
+  if (asset === "USDC") {
+    const gross = typeof receipt.grossStroops === "string" ? receipt.grossStroops : row.amount_stroops;
+    return typeof gross === "string" && /^\d{1,39}$/.test(gross) && BigInt(gross) >= TRENDING_MIN_DONOR_GROSS;
+  }
+  const usd = typeof receipt.amountUsd === "string" ? /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(receipt.amountUsd) : null;
+  return !usd || Number(usd[1]) * 100 + Number((usd[2] ?? "").padEnd(2, "0")) >= 100;
+}
+
+/**
+ * The viewer's standing on one cause: their confirmed donations from their current wallet (`given` those of at least
+ * 1 USDC, `small` the rest), the large enough ones still without a comment (newest first), their own shown comments,
+ * and whether they run the cause. Null when it could not be read.
+ */
+async function standing(admin: Admin, cause: Cause, account: Account)
+  : Promise<{ status: CauseDonorCommentStatus; given: string[]; free: string[]; small: string[]; own: string[] } | null> {
   const [donations, comments] = await Promise.all([
-    admin.from(OPERATIONS).select("transaction_hash,wallet_address,campaign_id,action,status,payload,confirmed_at")
+    admin.from(OPERATIONS).select("transaction_hash,wallet_address,campaign_id,action,status,payload,amount_stroops,receipt,confirmed_at")
       .eq("contract_id", cause.contractId).eq("campaign_id", cause.campaignId).eq("owner_id", account.ownerId)
       .eq("action", "donate").eq("status", "confirmed").order("confirmed_at", { ascending: false }).limit(200).abortSignal(timeout()),
     admin.from(COMMENTS).select("comment_id,transaction_hash,removed_at,hidden_at")
@@ -120,16 +138,19 @@ async function standing(admin: Admin, cause: Cause, account: Account): Promise<{
   const written = comments.data as unknown[];
   const used = new Set(strings(written.map(row => record(row) ? row.transaction_hash : null)));
   const own = strings(written.map(row => record(row) && row.removed_at == null && row.hidden_at == null ? row.comment_id : null));
-  const mine = strings((donations.data as unknown[]).map(row => record(row) && row.action === "donate" && row.status === "confirmed"
-    && row.wallet_address === account.address && row.campaign_id === cause.campaignId && typeof row.transaction_hash === "string"
-    && HASH.test(row.transaction_hash) && record(row.payload) && row.payload.donor === account.address ? row.transaction_hash : null));
-  if (!mine.length) return { status: "not_donor", given: [], free: [], own };
+  const rows = (donations.data as unknown[]).filter((row): row is Record<string, unknown> => record(row) && row.action === "donate"
+    && row.status === "confirmed" && row.wallet_address === account.address && row.campaign_id === cause.campaignId
+    && typeof row.transaction_hash === "string" && HASH.test(row.transaction_hash) && record(row.payload) && row.payload.donor === account.address);
+  const mine = strings(rows.map(row => row.transaction_hash));
+  if (!mine.length) return { status: "not_donor", given: [], free: [], small: [], own };
   // The cause's organizer never comments as a donor on it (read on Stellar only for someone who gave).
   const detail = await publicCauseV2Detail(cause.campaignId, { allowUnlisted: true, deployment: cause.deployment });
   if (!detail.ok || detail.contractId !== cause.contractId) return null;
-  if (detail.campaign.config.creator === account.address) return { status: "organizer", given: mine, free: [], own };
-  const free = mine.filter(hash => !used.has(hash));
-  return { status: free.length ? "open" : "used", given: mine, free, own };
+  if (detail.campaign.config.creator === account.address) return { status: "organizer", given: mine, free: [], small: [], own };
+  const given = strings(rows.filter(row => largeEnough(row, cause.deployment.asset)).map(row => row.transaction_hash));
+  const small = mine.filter(hash => !given.includes(hash));
+  const free = given.filter(hash => !used.has(hash));
+  return { status: free.length ? "open" : given.length ? "used" : "small", given, free, small, own };
 }
 
 /** Whether the signed-in viewer may comment on this cause, and which shown comments are theirs (to remove). */
@@ -146,7 +167,8 @@ export async function readCauseDonorCommentState(routeIdValue: unknown, transact
     if (!found) return { ok: false };
     // Done names the donation it just confirmed: open unless it already has a comment (or this is the organizer). One
     // not in the app's records yet stays open, and saving it answers "try again" until it is.
-    if (wanted && found.status !== "organizer") return { ok: true, status: found.given.includes(wanted) && !found.free.includes(wanted) ? "used" : "open", own: found.own };
+    if (wanted && found.status !== "organizer") return { ok: true, own: found.own,
+      status: found.small.includes(wanted) ? "small" : found.given.includes(wanted) && !found.free.includes(wanted) ? "used" : "open" };
     return { ok: true, status: found.status, own: found.own };
   } catch { return { ok: false }; }
 }
@@ -176,8 +198,8 @@ export async function saveCauseDonorComment(routeIdValue: unknown, textValue: un
     if (!found) return failure("unavailable");
     if (found.status === "organizer") return failure("organizer");
     const donation = wanted === null ? found.free[0] : found.free.find(hash => hash === wanted);
-    if (!donation) return failure(wanted === null ? found.status === "used" ? "used" : "not_donor"
-      : found.given.includes(wanted) ? "used" : "unavailable");
+    if (!donation) return failure(wanted === null ? found.status === "used" || found.status === "small" ? found.status : "not_donor"
+      : found.small.includes(wanted) ? "small" : found.given.includes(wanted) ? "used" : "unavailable");
     const recent = await admin.from(COMMENTS).select("created_at").eq("owner_id", account.ownerId)
       .gte("created_at", new Date(now - CAUSE_DONOR_COMMENT_DAILY.ms).toISOString())
       .order("created_at", { ascending: false }).limit(CAUSE_DONOR_COMMENT_DAILY.count).abortSignal(timeout());
