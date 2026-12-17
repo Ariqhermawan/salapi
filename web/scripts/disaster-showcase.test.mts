@@ -152,3 +152,18 @@ test("a pasted news link: the brand-like publisher name first, the date in WIB, 
   const holder = Buffer.alloc(22); holder.writeUInt16LE(1, 2); holder.writeUInt16LE(1, 4); holder.writeUInt32LE(png.length, 14); holder.writeUInt32LE(22, 18);
   assert.deepEqual(fromIco(Buffer.concat([holder, png]))?.png, png);
 });
+
+test("an aid group's two cards keep their own padding whatever order the CSS loads in (one page at 360x640)", () => {
+  // They wear the cause page's .card (20 px padding, CauseSource.module.css). A rule of the same weight only won while
+  // its file happened to load later; a production build that loaded CauseSource last drew the cards 20 px padded and
+  // the page scrolled at 360x640 in tl and id (CI, 17 Dec 2026). section.x outweighs .card in any order.
+  const tsx = readFileSync(new URL("../components/vault/AidGroupScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/vault/AidGroupScreen.module.css", import.meta.url), "utf8");
+  assert.match(tsx, /<section className=\{`\$\{cause\.card\} \$\{styles\.details\}`\}/);
+  assert.match(tsx, /<section className=\{`\$\{cause\.card\} \$\{styles\.got\}`\}/);
+  assert.match(css, /^section\.details \{[^}]*padding: 12px; \}/m);
+  assert.match(css, /^section\.got \{[^}]*padding: 10px 14px; \}/m);
+  assert.match(css, /^  section\.details \{ margin-top: 10px; padding: 10px 12px; \}/m);
+  assert.match(css, /^  section\.got \{ margin-top: 10px; padding: 8px 12px; \}/m);
+  assert.doesNotMatch(css, /^\s*\.(details|got) \{/m, "no same-weight rule left to lose to .card");
+});

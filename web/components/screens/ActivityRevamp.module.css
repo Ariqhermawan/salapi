@@ -933,7 +933,7 @@
    end above it. Public proof keeps one column. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-rail: 0px; --act-side: 0px; --act-gap: 0px; }
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 420px; --act-gap: 24px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 320px; --act-gap: 24px; }
   :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); row-gap: 24px; width: var(--web-col); height: 100dvh; margin: 0 auto; padding: 24px 0 20px; overflow: hidden; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; display: flex; align-items: center; height: 56px; padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
@@ -1008,9 +1008,13 @@
 :global([data-theme="dark"]) .webRow[data-art="grant"] .webArt { background-image: url("/activity-art/grant-dark.webp"); }
 :global([data-theme="dark"]) .webRow[data-art="tip"] .webArt { background-image: url("/activity-art/tip-dark.webp"); }
 @media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 360px; --act-gap: 16px; }
+  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 300px; --act-gap: 16px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 124px; }
+}
+/* History stays narrow (owner, 17 Dec 2026: the table's "To or from" must show the whole @username, at least 16
+   characters): under 1500 px the doodles and covers shrink before a name is cut. */
+@media (min-width: 1024px) and (max-width: 1499px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { width: 92px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 100px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 56px; }

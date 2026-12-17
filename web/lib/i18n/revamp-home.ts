@@ -163,6 +163,14 @@ export function homeCopy(locale: Locale | undefined, phrase: string): string {
   return row ? locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase : phrase;
 }
 
+/** The Donate tab's word. Home's causes section, the Donate page's title and the tab bar all use it, so "See all"
+ *  reads as a move to the Donate tab, not to another feature (tester D4, board farreledwin/salapi#18, 17 Dec 2026).
+ *  Tagalog's table turns "Donate" into "Mag-donate", the Donate button's word on a cause; the tab says "Donate"
+ *  (the coordinator's call, 30 Nov 2026; Ariq: "donate, lumrah juga kek nya di semua negara"). */
+export function donateTabWord(locale: Locale | undefined): string {
+  return locale === "tl" ? "Donate" : homeCopy(locale, "Donate");
+}
+
 /** A counted phrase. English picks the singular or plural row; the other languages keep one form. */
 export function homeCount(locale: Locale | undefined, count: number, one: string, many: string): string {
   return homeCopy(locale, count === 1 ? one : many).replace("{count}", String(count));

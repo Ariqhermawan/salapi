@@ -49,6 +49,7 @@ import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendCon
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
+import { beginSendReceipt, checkOwnSendReceipt, finishSendReceipt, latestUnresolvedSendReceipt } from "@/lib/server/transactionReceipts";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -487,7 +488,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
 type UsernameSendConfirmResult =
   | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null; routed?: boolean }
   | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null; routed?: boolean }
-  | { ok: false; pending: true; hash: string; link: string; error: string }
+  | { ok: false; pending: true; hash: string; link: string; error: string; receiptId: string | null }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
 
@@ -525,10 +526,15 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
       return { ok: false as const, error: "Your signed-in wallet changed. Review the transaction again." };
     const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(saved.amount)];
     const call = saved.asset === "USDC" ? sendCall(saved.payload) : { contractId: sendAssetSac(saved.asset), method: "transfer" as const };
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
-      source: payload.sender, contractId: call.contractId, method: call.method, args: expectedArgs,
-      feeStroops: intent.feeStroops,
-    });
+    const expectedCall = { source: payload.sender, contractId: call.contractId, method: call.method, args: expectedArgs,
+      feeStroops: intent.feeStroops };
+    // D4: the receipt (the hash the network will know this envelope by) is saved before anything is sent, so a lost
+    // response, a closed tab, a sign-out or a restart can still be reconciled. No receipt, no submission.
+    const receipt = await beginSendReceipt(signer.secret, intent.transactionXdr, expectedCall, {
+      intentId: intent.id, ownerId: intent.ownerId, asset: saved.asset, recipient: payload.recipient,
+      amountUnits: saved.amount.toString() });
+    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expectedCall);
+    await finishSendReceipt(receipt, result);
     if (result.ok) {
       // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
       // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
@@ -548,7 +554,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
         : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
     }
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
-      link: txLink(result.hash), error: result.error };
+      link: txLink(result.hash), error: result.error, receiptId: receipt.recorded ? intent.id : null };
     if (saved.asset === "USDC") {
       // Both of this wallet's lines and the recipient's are read again: the answer names the USDC limit, the XLM fee or
       // whose trustline it is, in words; when they cannot be read, the result codes still answer typed.
@@ -585,6 +591,37 @@ export async function checkSubmittedTransaction(hash: string) {
 /** Compatibility name for Send; all reconciliation shares the same guard. */
 export async function checkSubmittedTransfer(hash: string) {
   return checkSubmittedTransaction(hash);
+}
+
+/**
+ * D4: the signed-in owner's own Send receipt, reconciled by its saved review id (never by a hash the browser sends).
+ * Confirmed only when the Testnet result is the reviewed envelope and amounts; never signs or resubmits.
+ */
+export async function checkSendReceipt(receiptId: unknown) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot query submitted transactions." };
+  try {
+    const wallet = await getConfirmationWallet();
+    const own = await checkOwnSendReceipt(receiptId, wallet.ownerId, wallet.address);
+    if (!own) return { ok: false as const, error: "No pending receipt was found for this wallet." };
+    const { status, hash } = own;
+    if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
+    if (status === "submitting" || status === "pending")
+      return { ok: false as const, pending: true as const, hash, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+    if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
+    return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
+  } catch {
+    return { ok: false as const, pending: true as const, hash: null, error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." };
+  }
+}
+
+/** D4: this wallet's newest unresolved Send, so Send restores it after a refresh, sign-out, restart or another device. */
+export async function unresolvedSendReceipt(): Promise<{ receiptId: string; hash: string } | null> {
+  if (isLocalPreview) return null;
+  try {
+    const wallet = await getConfirmationWallet();
+    const row = await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address);
+    return row ? { receiptId: row.intent_id, hash: row.transaction_hash } : null;
+  } catch { return null; }
 }
 
 // ── Paluwagan (arisan) ────────────────────────────────────────────

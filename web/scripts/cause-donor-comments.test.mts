@@ -27,7 +27,8 @@ const PHOTO_V = "AbCdEfGh12345678";
 type Row = Record<string, unknown>;
 const donate = (n: number, fields: Row = {}): Row => ({ owner_id: donor, wallet_address: donorWallet, contract_id: contract, campaign_id: "7",
   action: "donate", status: "confirmed", transaction_hash: hash(n), confirmed_at: at(100 - n),
-  payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: donorWallet }, ...fields });
+  payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: donorWallet },
+  amount_stroops: "100000000", receipt: { grossStroops: "100000000", amountUsd: "10.00" }, ...fields });
 const written = (n: number, body: string, fields: Row = {}): Row => ({ comment_id: commentId(n), contract_id: contract, campaign_id: "7",
   donor_wallet: donorWallet, owner_id: donor, transaction_hash: hash(n), body, removed_at: null, hidden_at: null, hidden_by: null,
   created_at: at(60 - n), ...fields });
@@ -101,13 +102,14 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
     };
     return chain;
   } };
-  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2 }, { key: "v3", contractId: contract, wasm: 2 }];
+  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2, asset: "XLM" }, { key: "v3", contractId: contract, wasm: 2, asset: "USDC" }];
   const detailCalls: unknown[] = [];
   const exports = {} as typeof import("../lib/server/causeDonorComments.ts");
   const code = ts.transpileModule(read("../lib/server/causeDonorComments.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, require(name: string) {
+  runInNewContext(code, { exports, AbortSignal, Date, BigInt, require(name: string) {
     if (name === "server-only") return {};
     if (name === "@/lib/cause-donor-comments") return comments;
+    if (name === "@/lib/cause-trending") return { TRENDING_MIN_DONOR_GROSS: 10_000_000n };
     if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
     if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
     if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
@@ -162,7 +164,7 @@ test("Done comments on the donation it just confirmed; another, a used or an unr
 
 test("a donor comments once per confirmed donation, newest donation first; the next save is refused as used", async () => {
   const s = server({ tables: { ops: [donate(1), donate(2)] } });
-  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [] });
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [], free: [hash(2), hash(1)] });
   const first = await s.saveCauseDonorComment("v3-7", "  Thank you\nteam!  ", null, NOW);
   assert.equal(first.ok, true);
   assert.deepEqual(plain(inserts(s)[0].value), { contract_id: contract, campaign_id: "7", donor_wallet: donorWallet, owner_id: donor,
@@ -205,7 +207,7 @@ test("non-donors, guests and the organizer are refused, and only a confirmed don
   assert.equal((await s.saveCauseDonorComment("v9-7", "Hello", null, NOW)).ok, false);
   assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" } }).readCauseDonorCommentState("v3-7")), { ok: true, status: "guest", own: [] });
   assert.deepEqual(plain(await server({ tables: { ops: [donate(1)] }, creator: donorWallet }).readCauseDonorCommentState("v3-7")),
-    { ok: true, status: "organizer", own: [] });
+    { ok: true, status: "organizer", own: [], free: [] });
 });
 
 test("a comment is sanitized like a review: links, HTML, nothing visible and too long are refused before any read", async () => {
@@ -252,7 +254,7 @@ test("only the author removes a comment; it is never shown again and its donatio
   assert.equal(s.tables.comments[0].body, "Mine", "the text is never edited");
   assert.deepEqual(plain(await s.removeCauseDonorComment(commentId(1), NOW)), { ok: false }, "already removed");
   const state = await s.readCauseDonorCommentState("v3-7");
-  assert.deepEqual(plain(state), { ok: true, status: "used", own: [] });
+  assert.deepEqual(plain(state), { ok: true, status: "used", own: [], free: [] });
   assert.deepEqual(plain(await s.readCauseDonorComments("v3-7")), { ok: true, comments: [], more: false });
   const notMine = server({ account: { ok: true, ownerId: other, address: otherWallet }, tables: { comments: [written(1, "Mine")] } });
   assert.deepEqual(plain(await notMine.removeCauseDonorComment(commentId(1), NOW)), { ok: false });
@@ -275,11 +277,12 @@ test("the public read: newest first, hidden and removed left out, names by the d
   } });
   const result = await s.readCauseDonorComments("v3-7");
   assert.deepEqual(plain(result), { ok: true, more: false, comments: [
-    { id: commentId(3), by: null, photoUrl: null, text: "Anonymous gift", createdAt: at(57) },
-    { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "Named and shown", createdAt: at(59) },
+    { id: commentId(3), by: null, photoUrl: null, text: "Anonymous gift", createdAt: at(57), transactionHash: hash(3) },
+    { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "Named and shown", createdAt: at(59), transactionHash: hash(1) },
   ] });
   const json = JSON.stringify(result);
-  for (const secret of [hash(1), hash(3), donorWallet, otherWallet, donor, other]) assert.equal(json.includes(secret), false, "no hash, wallet or user id");
+  // Option C puts each comment under its donation, whose hash Donor activity already shows: a hash is public, a wallet or user id never.
+  for (const secret of [donorWallet, otherWallet, donor, other]) assert.equal(json.includes(secret), false, "no wallet or user id");
   // A donor with one Anonymous gift to this cause reads Anonymous on every comment there.
   const mixed = server({ tables: { ops: [donate(1), donate(2)], comments: [written(1, "Hi")], displays: [display(1), display(2, false)], wallets: [named] } });
   const row = await mixed.readCauseDonorComments("v3-7");
@@ -330,10 +333,10 @@ test("admins list and hide comments; hiding only sets the flag, and the author's
 });
 
 test("a streamed read is checked again on the client", () => {
-  const row = { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "ok", createdAt: "2026-12-17T00:00:00.000Z" };
+  const row = { id: commentId(1), by: "@ana_reyes", photoUrl: `/api/public/account-photo/ana_reyes?v=${PHOTO_V}`, text: "ok", createdAt: "2026-12-17T00:00:00.000Z", transactionHash: hash(1) };
   assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: true, more: true, comments: [row, { ...row, id: hash(1) }, { ...row, by: "<b>x</b>" },
     { ...row, by: null }, { ...row, photoUrl: "https://evil.test/x.png" }, { ...row, photoUrl: `/api/public/account-photo/other_one?v=${PHOTO_V}` },
-    { ...row, text: "" }, { ...row, text: "x".repeat(281) }, { ...row, createdAt: "nope" }] }), { ok: true, more: true, comments: [row] });
+    { ...row, text: "" }, { ...row, text: "x".repeat(281) }, { ...row, createdAt: "nope" }, { ...row, transactionHash: "not-a-hash" }] }), { ok: true, more: true, comments: [row] });
   assert.deepEqual(comments.parseCauseDonorCommentsRead({ ok: false }), { ok: false });
   assert.deepEqual(comments.parseCauseDonorCommentsRead(null), { ok: false });
 });
@@ -359,17 +362,22 @@ test("every new word is in all four languages, and the page, Done step, story po
   const copy = CAUSE_V42_COPY as Record<string, readonly string[]>;
   const component = read("../components/cause/CauseDonorComments.tsx");
   const keys = [...component.matchAll(/\bt(?:\.text)?\("([^"]+)"/g)].map(match => match[1]);
-  assert.ok(keys.length >= 15);
+  assert.ok(keys.length >= 14);
   for (const key of [...keys, ...Object.values(comments.CAUSE_DONOR_COMMENT_ERRORS)]) {
     const row = copy[key];
     assert.ok(row && row.length === 3 && row.every(text => text.trim().length > 0), key);
   }
+  // Option C (Ariq, 17 Dec 2026): no Comments tab; comments sit under their donation in Activity, and Done and the
+  // donor's own row open the same sheet.
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(screen, /\["Activity", "Proof", "Comments", "Reviews"\]/);
-  assert.match(screen, /tab === "Comments" && <CauseDonorComments routeId=\{routeId\}/);
-  assert.match(read("../app/cause/[id]/page.tsx"), /tab === "comments" \? "Comments"/);
-  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentForm routeId=\{routeId\} transactionHash=\{tx\} className=\{styles\.successComment\} \/>/);
-  assert.match(component, /<CauseDonorCommentForm routeId=\{routeId\} autoFocus onPosted=\{posting\} onRefused=\{refused\} \/>/, "the cause page's Add a comment opens the same composer");
+  assert.match(screen, /\["Activity", "Proof", "Reviews"\] : \["Activity", "Proof"\]/);
+  assert.doesNotMatch(screen, /"Comments"|<CauseDonorComments/);
+  assert.match(screen, /causeId=\{causeStorageId\(routeId\)\} routeId=\{routeId\}/);
+  assert.match(read("../app/cause/[id]/page.tsx"), /tab === "activity" \|\| tab === "comments" \? "Activity"/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview className=\{styles\.successComment\}/);
+  const feed = read("../components/cause/CauseActivityFeed.tsx");
+  assert.match(feed, /<CauseRowComment routeId=\{routeId\} transactionHash=\{row\.transactionHash\} comment=\{comments\.byHash\.get\(row\.transactionHash\)\}/);
+  assert.match(component, /return free \? <CauseDonorCommentButton className=\{styles\.row\} routeId=\{routeId\} transactionHash=\{transactionHash\}/, "a row opens the same sheet");
   assert.doesNotMatch(component, /Only donors to this cause can comment\."\)|data-quick-donate/, "no who-can-comment line on the cause page");
   assert.match(read("../components/web/WebQuickStory.tsx"), /<CauseDonorComments key=\{cause\.id\} routeId=\{cause\.id\} preview=\{3\} \/>/);
   const route = read("../app/admin/route.ts");
@@ -377,4 +385,43 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.match(route, /section !== "cause-comments"\)/);
   assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-comments">Cause comments<\/a>/);
   assert.match(read("../lib/admin-cause-comments-view.ts"), /<form method="post" action="\$\{adminCauseCommentsUrl\(filter\)\}">/);
+});
+
+test("only a donation of at least 1 USDC gives a comment (Ariq, 17 Dec 2026), checked by the server on every path", async () => {
+  const usdc = (n: number, gross: string, fields: Row = {}) => donate(n, { amount_stroops: gross, receipt: { grossStroops: gross, amountUsd: "1.00" }, ...fields });
+  // Exactly 1 USDC (10,000,000 stroops) counts; 0.9999999 USDC does not.
+  const exact = server({ tables: { ops: [usdc(1, "10000000")] } });
+  assert.equal(((await exact.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "open");
+  assert.equal(code(await exact.saveCauseDonorComment("v3-7", "Exactly one.", hash(1), NOW)), "ok");
+  const short = server({ tables: { ops: [usdc(1, "9999999")] } });
+  assert.equal(((await short.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "small", "Done shows no composer");
+  assert.equal(((await short.readCauseDonorCommentState("v3-7")) as { status: string }).status, "small", "no Add a comment");
+  // The action called directly, with or without the donation, is refused and writes nothing.
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", hash(1), NOW)), "small");
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", null, NOW)), "small");
+  assert.equal(inserts(short).length, 0);
+  // 0.99 USDC newest, 1 USDC older: the cause page takes the older one, and Done on the small one is refused.
+  const mixed = server({ tables: { ops: [usdc(1, "9900000"), usdc(2, "10000000")] } });
+  assert.equal(((await mixed.readCauseDonorCommentState("v3-7")) as { status: string }).status, "open");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "Small one.", hash(1), NOW)), "small");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "From the page.", null, NOW)), "ok");
+  assert.equal((inserts(mixed)[0].value as Row).transaction_hash, hash(2));
+  // Without a receipt the stored amount stands in; with neither, it does not count.
+  assert.equal(((await server({ tables: { ops: [donate(1, { receipt: null, amount_stroops: "10000000" })] } })
+    .readCauseDonorCommentState("v3-7")) as { status: string }).status, "open");
+  assert.equal(((await server({ tables: { ops: [donate(1, { receipt: null, amount_stroops: null })] } })
+    .readCauseDonorCommentState("v3-7")) as { status: string }).status, "small");
+});
+
+test("an archived XLM (v2) gift counts by the USD it was worth: from $1.00, and one stored without that value still counts", async () => {
+  const v2 = `C${"B".repeat(55)}`;
+  const xlm = (n: number, receipt: Row | null) => donate(n, { contract_id: v2, amount_stroops: "50000000", receipt });
+  const state = async (receipt: Row | null) => ((await server({ tables: { ops: [xlm(1, receipt)] } })
+    .readCauseDonorCommentState("v2-7")) as { status: string }).status;
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "1.00" }), "open");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "1" }), "open");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "0.99" }), "small");
+  assert.equal(await state({ grossStroops: "50000000", amountUsd: "0.9" }), "small");
+  assert.equal(await state({ grossStroops: "50000000" }), "open");
+  assert.equal(await state(null), "open");
 });

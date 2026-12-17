@@ -108,7 +108,7 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     {cause ? <div className={styles.causeCard}><WebCauseCard cause={cause} /></div> : head}
     <div className={styles.causeTabs} role="tablist" aria-label={cause?.title ?? webCopy(locale, "History")}>
       {TABS.map((key, index) => <button key={key} type="button" role="tab" id={`web-cause-tab-${key}`} aria-selected={tab === key}
-        aria-controls="web-cause-pane" tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)} onKeyDown={event => step(event, index)}>{label(key)}</button>)}
+        aria-controls="web-cause-pane" tabIndex={tab === key ? 0 : -1} title={label(key)} onClick={() => setTab(key)} onKeyDown={event => step(event, index)}>{label(key)}</button>)}
     </div>
     <div className={styles.causePane} role="tabpanel" id="web-cause-pane" aria-labelledby={`web-cause-tab-${tab}`} tabIndex={0}>
       {tab === "gifts" ? gifts

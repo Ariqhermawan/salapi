@@ -103,6 +103,9 @@ jobs:
       - name: Sprint 2 USDC settlement boundaries
         run: npm run test:sprint2-settlement
 
+      - name: Sprint 2 D4 transaction receipt schema and audit trail
+        run: npm run test:sprint2-receipts
+
       - name: D4 organizer media ownership, validation and isolated UI
         run: npm run test:campaign-media
 

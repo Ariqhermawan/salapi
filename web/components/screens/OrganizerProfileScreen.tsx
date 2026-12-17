@@ -90,7 +90,7 @@ const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>>
 /** Browser storage, or null where the browser blocks it (the old per-device follow flag lives there). */
 const localStore = () => { try { return window.localStorage; } catch { return null; } };
 const SAVE_TOAST: Partial<Record<SavedCauseToggle, OrganizerProfilePhrase>> = {
-  saved: "Saved. It is in You, Saved causes", removed: "Removed from saved",
+  saved: "Saved. It is in Profile, Saved causes", removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.", unverified: "Verify your account email to save causes.",
 };
 // Total raised as the prototype writes it (`usd(raised)`: "$3,872.53"), converted once from the summed stroops at

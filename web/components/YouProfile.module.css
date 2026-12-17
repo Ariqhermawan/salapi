@@ -93,6 +93,9 @@
 .main.main { gap: 14px; }
 .copy.copy { display: flex; flex-wrap: wrap; align-items: center; }
 .copy.copy > :first-child { flex: 0 0 100%; overflow: hidden; font-size: 20px; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
+/* A guest's title is words, not an @username: it wraps instead of cutting (17 Dec 2026: Tagalog's "Guest account" showed
+   as "Guest a…" beside "Mag-sign in" on a 360 px phone). */
+.copy.copy > [data-guest-name] { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: normal; }
 /* Wallet · Joined: one line; Joined gives way (ellipsis) on a narrow phone instead of wrapping. */
 .meta { display: flex; flex: 0 0 100%; align-items: center; gap: 6px; min-width: 0; height: 22px; white-space: nowrap; }
 .meta > * { margin-top: 0 !important; }

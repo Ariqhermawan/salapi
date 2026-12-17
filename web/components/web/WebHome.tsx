@@ -243,7 +243,7 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
       <div className={styles.weekHead}>
         <h2 id="web-week-title">{webCopy(locale, "This week on Salapi")}</h2>
-        <Link href="/causes">{homeCopy(locale, "See all")}</Link>
+        <Link href="/causes" data-tab-link="">{homeCopy(locale, "See all")}</Link>
       </div>
       <ol className={styles.weekList}>
         {week.map((cause, index) => {

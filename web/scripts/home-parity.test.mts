@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { parse } from "postcss";
 
@@ -25,6 +25,29 @@ test("home copy covers four languages and keeps currency separate from language"
   assert.match(home, /PrototypeHomeScreen/);
   assert.match(screen, /homeCopy\(locale, phrase\)/);
   assert.doesNotMatch(screen, /homeCopy\(currency/);
+});
+
+// Tester D4 (board farreledwin/salapi#18, 17 Dec 2026): Home called its section "Causes", its "See all" opened the
+// Donate tab, and the page there said "Causes" on the web. One name for one place: Home's section, the Donate page's
+// title and the tab bar all say the Donate tab's word, and every "See all" to it lights the tab as it is tapped.
+test("Home's section, the Donate page and the tab bar share the Donate tab's word", () => {
+  assert.deepEqual(Object.fromEntries(LOCALES.map(locale => [locale, donateTabWord(locale)])),
+    { en: "Donate", tl: "Donate", id: "Donasi", vi: "Quyên góp" });
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const picks = read("../components/HomeCausePicks.tsx");
+  const sample = read("../components/screens/PrototypeHomeScreen.tsx");
+  for (const [name, code] of [["HomeCausePicks", picks], ["PrototypeHomeScreen", sample]]) {
+    assert.match(code, /<h2 id="prototype-home-causes">\{donateTabWord\(locale\)\}<\/h2>/, `${name}: the section takes the tab's word`);
+    assert.doesNotMatch(code, /copy\("Causes"\)/, `${name}: no "Causes" heading is left`);
+  }
+  assert.match(picks, /<Link prefetch=\{false\} href=\{browseHref\} data-tab-link="">\{copy\("See all"\)\}<\/Link>/);
+  assert.match(picks, /href="\/causes" className=\{styles\.seeAllCauses\} data-tab-link="">/);
+  assert.match(sample, /<Link prefetch=\{false\} href="\/causes" data-tab-link="">\{copy\("See all"\)\}<\/Link>/);
+  assert.match(read("../components/web/WebHome.tsx"), /<Link href="\/causes" data-tab-link="">\{homeCopy\(locale, "See all"\)\}<\/Link>/);
+  assert.match(read("../components/web/WebCauses.tsx"), /<h1>\{donateTabWord\(locale\)\}<\/h1>/);
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"),
+    /const title = savedOnly \? copy\("Saved causes"\) : headerCategory \? copy\(headerCategory\) : donateTabWord\(locale\);/);
+  assert.match(read("../components/BottomNav.tsx"), /\{ id: "\/causes", label: donateTabWord\(locale\),/);
 });
 
 test("cause labels match the prototype's wording across all home locales", () => {

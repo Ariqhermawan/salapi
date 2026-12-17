@@ -387,8 +387,10 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   /** The recipient's USDC line on each Horizon read (null: 404, the account never existed). */
   recipientSequence?: RecipientLine[];
   /** Organizer tips: the row write fails (a missing table or a database error). */
-  tipRecordFails?: boolean } = {}) {
-  const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null,
+  tipRecordFails?: boolean;
+  /** D4: the Send receipt cannot be recorded (a database error), or its table is not there yet (before the migration). */
+  receiptFails?: boolean; receiptTableMissing?: boolean } = {}) {
+  const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null, receipts: [] as unknown[][],
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
     invocations: [] as { contract: string; method: string; args: unknown[] }[], spendingReads: 0,
@@ -505,6 +507,14 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/spend-check": spendCheck,
     // Home's USDC fields (walletState, PR-12); no action here reads Home's balance.
     "@/lib/server/homeUsdcBalance": { homeUsdcFields: async () => { throw Error("Unexpected Home balance read"); }, viewerUsdcPhase: async () => { throw Error("Unexpected Home phase read"); } },
+    "@/lib/server/transactionReceipts": {
+      async beginSendReceipt(_secret: string, transactionXdr: string, call: { source: string; method: string }, review: { intentId: string; ownerId: string }) {
+        calls.receipts.push(["begin", calls.preparedSubmissions, transactionXdr, call.method, review.intentId]);
+        if (options.receiptFails) throw Error("The confirmation service is unavailable. No transaction was submitted.");
+        return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash, recorded: !options.receiptTableMissing };
+      },
+      async finishSendReceipt(started: { hash: string }, result: { ok: boolean; pending?: boolean }) { calls.receipts.push(["finish", calls.preparedSubmissions, started.hash, result.ok, result.pending ?? false]); },
+      async checkOwnSendReceipt() { return null; }, async latestUnresolvedSendReceipt() { return null; } },
     "@/lib/server/organizerTips": { async recordOrganizerTip(input: unknown) { calls.tipRecords.push(input); if (options.tipRecordFails) throw Error("relation \"organizer_tips\" does not exist"); return { id: confirmationId }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
@@ -1027,14 +1037,14 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).join("");
   return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
 }
-function sendSetup(options: { storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean } = {}) {
+function sendSetup(options: { storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
   const storage = options.storage ?? new Map<string, string>(); const preview = options.preview ?? false;
   const quoteAt = Math.floor(Date.now() / 1000);
   const freshQuote = { status: "fresh", source: "CoinGecko", fetchedAt: quoteAt, assets: {
     xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: quoteAt },
     usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: quoteAt },
   } };
-  const calls = { transfers: 0, statuses: 0, writes: 0, localRecords: 0 }; const state: unknown[] = []; const effects: (() => void)[] = []; const transitions: Promise<unknown>[] = []; let cursor = 0;
+  const calls = { transfers: 0, statuses: 0, writes: 0, localRecords: 0, restores: 0, receiptChecks: [] as unknown[] }; const state: unknown[] = []; const effects: (() => void)[] = []; const transitions: Promise<unknown>[] = []; let cursor = 0;
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
   const component = moduleFrom<{ default(props: { initialTo: string }): Element }>(sendCode, {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
@@ -1068,6 +1078,9 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       confirmUsernameSend: async () => { calls.transfers++; if (options.transfer === "throw") throw Error("Isolated lost action response"); return options.transfer ?? { ok: false, pending: true, hash, error: "Isolated unknown" }; },
       cancelUsernameSend: async () => ({ ok: true }),
       checkSubmittedTransfer: async (value: string) => { calls.statuses++; assert.equal(value, hash); if (options.status === "throw") throw Error("Isolated read error"); return options.status ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
+      // D4: a server receipt to restore only when a case names one; a pending result without a receiptId checks by hash.
+      unresolvedSendReceipt: async () => { calls.restores++; return options.serverReceipt ?? null; },
+      checkSendReceipt: async (id: unknown) => { calls.receiptChecks.push(id); return options.receiptStatus ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
     },
   }, { AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
     // The verified prefix list knows the typed recipient exactly, as Review needs (Send46.tsx: a known person).
@@ -1101,6 +1114,73 @@ test("unknown Send persists only a hash, blocks retained confirm handlers, and s
   await screen.invoke(confirm); assert.equal(screen.calls.transfers, 1);
   const restored = sendSetup({ storage: screen.storage }); assert.ok(restored.button("Check submitted transaction"));
   assert.equal(restored.button("Review transfer"), undefined); assert.equal(restored.calls.transfers, 0);
+});
+test("D4: Confirm records the Send receipt for the reviewed envelope before submitting, and its outcome after", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 37)).publicKey();
+  const { api, calls } = actionsSetup({ recipient });
+  assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+  const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  // Recorded with zero submissions so far, for the same prepared envelope that is then submitted once.
+  assert.deepEqual(calls.receipts[0], ["begin", 0, "isolated-prepared-xdr", "transfer", "11111111-1111-4111-8111-111111111111"]);
+  assert.deepEqual(calls.receipts[1], ["finish", 1, hash, false, true]);
+  assert.equal(calls.preparedSubmissions, 1);
+  // A pending answer names its receipt, so Send can check it by receipt after a refresh, sign-out or restart.
+  assert.equal(result.pending, true); assert.equal((result as Record<string, unknown>).receiptId, "11111111-1111-4111-8111-111111111111");
+});
+test("D4: before the receipt migration, a pending Send names no receipt and is checked by hash as before", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 39)).publicKey();
+  const { api, calls } = actionsSetup({ recipient, receiptTableMissing: true });
+  assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+  const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111") as Record<string, unknown>;
+  assert.equal(result.pending, true); assert.equal(result.receiptId, null); assert.equal(calls.preparedSubmissions, 1);
+});
+test("D4: when the Send receipt cannot be recorded, nothing is submitted", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 38)).publicKey();
+  const { api, calls } = actionsSetup({ recipient, receiptFails: true });
+  assert.equal((await api.prepareUsernameSend("jamamam", "100", recipient)).ok, true);
+  const result = await api.confirmUsernameSend("11111111-1111-4111-8111-111111111111");
+  assert.equal(result.ok, false); assert.equal(calls.preparedSubmissions, 0);
+  // The receipt's own sentence, or (an Error from another realm, as in this VM) the generic one: never a success.
+  assert.match(String(result.error), /^(The confirmation service is unavailable\. No transaction was submitted\.|Your transfer could not be confirmed\.)$/);
+  assert.equal(calls.receipts.length, 1);
+});
+const receiptId = "22222222-2222-4222-8222-222222222222";
+test("D4: a pending Send keeps its server receipt id with the hash, and the check reads that receipt, never by hash", async () => {
+  const screen = sendSetup({ transfer: { ok: false, pending: true, hash, error: "Isolated unknown", receiptId } as Result });
+  screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
+  assert.equal(screen.storage.get(unresolvedKey), `${hash}:${receiptId}`);
+  const restored = sendSetup({ storage: screen.storage });
+  await restored.click("Check submitted transaction");
+  assert.deepEqual(restored.calls.receiptChecks, [receiptId]); assert.equal(restored.calls.statuses, 0); assert.equal(restored.calls.transfers, 0);
+  assert.ok(restored.button("Check submitted transaction")); assert.equal(restored.button("Review transfer"), undefined);
+});
+test("D4: an unresolved Send from another tab, a sign-out or another device is restored from its server receipt", async () => {
+  const screen = sendSetup({ serverReceipt: { receiptId, hash } }); await screen.settle();
+  assert.equal(screen.calls.restores, 1); assert.equal(screen.storage.get(unresolvedKey), `${hash}:${receiptId}`);
+  assert.ok(screen.button("Check submitted transaction")); assert.equal(screen.button("Review transfer"), undefined);
+  // A browser that kept only the "unknown" marker (a lost response) gets the hash and receipt back from the server too.
+  const lost = sendSetup({ storage: new Map([[unresolvedKey, "unknown"]]), serverReceipt: { receiptId, hash } }); await lost.settle();
+  assert.equal(lost.storage.get(unresolvedKey), `${hash}:${receiptId}`); assert.ok(lost.button("Check submitted transaction"));
+  // Nothing unresolved on the server: the form stays as it was.
+  const clean = sendSetup(); await clean.settle(); assert.equal(clean.calls.restores, 1); assert.equal(clean.storage.has(unresolvedKey), false);
+  // A malformed answer (an error object, a bad hash or receipt id) never locks the form.
+  for (const bad of [{ receiptId: "not-a-receipt", hash }, { receiptId, hash: "zz" }, { ok: false, error: "x" } as never]) {
+    const screen = sendSetup({ serverReceipt: bad }); await screen.settle();
+    assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer"));
+  }
+});
+test("D4: a receipt that expired before reaching Testnet clears the lock and says nothing was sent", async () => {
+  const screen = sendSetup({ storage: new Map([[unresolvedKey, `${hash}:${receiptId}`]]), receiptStatus: { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." } as Result });
+  await screen.click("Check submitted transaction");
+  assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer"));
+  assert.match(text(screen.tree), /expired before it reached Testnet\. Nothing was sent/);
+  assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false); assert.equal(screen.calls.transfers, 0);
+});
+test("D4: a receipt confirmed against the review shows the status-only receipt, still without a new transfer", async () => {
+  const screen = sendSetup({ storage: new Map([[unresolvedKey, `${hash}:${receiptId}`]]), receiptStatus: { ok: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result });
+  await screen.click("Check submitted transaction");
+  assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(nodes(screen.tree).find(n => n.type === "WalletReceipt"));
+  assert.match(text(screen.tree), /No new transfer was submitted by this check/); assert.equal(screen.calls.transfers, 0);
 });
 test("status checks never transfer and unknown or unavailable results keep Send locked", async () => {
   for (const status of [undefined, "throw" as const]) {

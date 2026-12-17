@@ -48,7 +48,7 @@ import type { CauseV2Display } from "./CauseV2DetailScreen";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
-import { CauseDonorCommentForm } from "@/components/cause/CauseDonorComments";
+import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
@@ -190,6 +190,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // (cause-v2-actions). Claiming a username from Review never ticks or unticks the box.
   const [anonymous, setAnonymous] = useState(false);
   const showName = !anonymous && !!handle;
+  // How the confirmed gift shows the donor, for Done's comment sheet: null when this page cannot know (a reload).
+  const [gaveAnonymously, setGaveAnonymously] = useState<boolean | null>(null);
   // "Claim a username" opens the claim form in a sheet over Review, so the reviewed amount is kept.
   const [claiming, setClaiming] = useState(false);
   // A registration sent from the sheet moves the account's Stellar sequence, so the reviewed transaction is prepared
@@ -394,6 +396,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       if (kept && confirmed) {
         showConfirmed(confirmed);
         if (kept.handle) { setHandle(current => current ?? kept.handle); setHandleChecked(true); }
+        setGaveAnonymously(kept.anonymous);
       }
       setFromConfirm(!!confirmed);
     });
@@ -481,7 +484,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     expectConversion(hash, "donate");
     // Confirm's own receipt, for Success to show at once (only for this account, cause and hash).
     if (confirmed && owner.current) {
-      try { sessionStorage.setItem(causeV2ReceiptKey(hash), JSON.stringify({ ownerId: owner.current, routeId, handle, receipt: confirmed })); }
+      try { sessionStorage.setItem(causeV2ReceiptKey(hash), JSON.stringify({ ownerId: owner.current, routeId, handle, receipt: confirmed, anonymous: !showName })); }
       catch { /* Success reads the status instead. */ }
     }
     try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The hash is now the recovery key. */ }
@@ -490,6 +493,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       if (owner.current) rememberCauseV2Donation(sessionStorage, { ownerId: owner.current, campaignId: storageId, transactionHash: hash,
         donor: showName ? `@${handle}` : null, grossStroops: preview?.amountStroops ?? "", amountUsd: preview?.amountUsd ?? null });
     } catch { /* Storage blocked: the cause page's server read still lists it. */ }
+    setGaveAnonymously(!showName);
     // Success opens here: Confirm's receipt shows at once and the receipt kept above is read as the success route
     // would (a quiet status read follows); without one it checks the status. The address follows.
     const shown = confirmed && owner.current ? readReceipt(confirmed, campaign.id, hash) : null;
@@ -621,7 +625,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   return <>
     <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${showSending ? "sending" : step}`}
-      data-one-page={showSending ? undefined : ""}>
+      data-one-page={showSending ? undefined : ""} data-donate="">
       {step === "amount" && header(t("Donate"))}
       {step === "review" && !showSending && header(t("Review donation"), campaign.title, () => void backToAmount())}
 
@@ -785,9 +789,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </figcaption>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
-          {/* Donor comments (Ariq, 17 Dec 2026: "pakai yang di layar Done"): an optional comment on this very gift, which
-              Done may skip. A save that fails leaves the gift confirmed and is tried again here; the doodle gives way to it. */}
-          <CauseDonorCommentForm routeId={routeId} transactionHash={tx} className={styles.successComment} />
+          {/* Donor comments (Ariq, 17 Dec 2026, option C): Add a comment on this very gift opens a sheet; posted, the comment
+              shows here under the gift. Done may skip it, and a save that fails leaves the gift confirmed. */}
+          <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview className={styles.successComment}
+            who={{ handle, photoUrl: ownPhoto, anonymous: gaveAnonymously ?? undefined }} />
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}

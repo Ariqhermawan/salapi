@@ -193,6 +193,10 @@
    shrinks it, down to nothing, before anything else. The drawing sits in the middle of that room, whole at any height. */
 .successDoodle { position: relative; width: 100%; pointer-events: none; }
 .successDoodle > img { position: absolute; inset: 0; width: min(200px, 60%); height: auto; max-height: 100%; margin: auto; object-fit: contain; opacity: 0.32; }
+/* Since Done carries the optional comment (17 Dec 2026) that room can be a sliver: below 84 px, three quarters of the
+   drawing's 112 px, the drawing is left out rather than squeezed small between the comment and the bar. */
+.successDoodle { container-type: size; }
+@container (max-height: 83.98px) { .successDoodle > img { visibility: hidden; } }
 .successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
 :global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
 /* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */
@@ -201,8 +205,9 @@
 .success > .txLink { --n: 2; }
 .success > .successDoodle { --n: 4; }
 /* Done's optional donor comment (17 Dec 2026), the width of the gift card, under the transaction link. */
-.successComment { display: grid; gap: 4px; width: 100%; margin-top: 8px; text-align: left; --n: 3; }
-.success > p.successComment { width: auto; max-width: none; justify-content: center; }
+.successComment { display: grid; justify-items: center; width: 100%; margin-top: 8px; --n: 3; }
+.successComment > * { width: 100%; }
+.successComment > button { width: auto; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
 @media (prefers-reduced-motion: reduce) {
   .badgeCore path { stroke-dashoffset: 0; }
@@ -304,3 +309,52 @@
   .giftPhoto:not([data-bare]) { height: 136px; }
 }
 @media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) .giftPhoto:not([data-bare]) { height: 164px; } }
+
+/* A frame shorter than a phone: the web version's Quick donate popup (components/web/WebQuickDonate.tsx) draws this
+   screen in a 440 px frame that is 480-640 px tall on a laptop 650-815 px high (owner's QA, 16 Dec 2026: at 1536 x 709
+   Amount scrolled and Review hid "Donate anonymously" under Confirm). Below 640 px every step keeps its content and the
+   bar's room, and the spacing, photos and big figures follow the height (100dvh is the frame's): each value is its
+   640 px size at 640 px and its smallest at 480 px, so a phone 640 px or taller (360 x 740, 390 x 844, 430 x 932) draws
+   exactly as before. Only the Cause donate screen (data-donate) takes it. */
+@media (max-height: 639.98px) and (max-width: 639px) {
+  .screen[data-donate] .header { min-height: clamp(40px, calc(40px + 8 * (100dvh - 480px) / 160), 48px); }
+  .screen[data-donate] .causeCard { padding: clamp(6px, calc(6px + 4 * (100dvh - 480px) / 160), 10px); }
+  .screen[data-donate] .causeCard > img, .screen[data-donate] .coverBlank { width: clamp(48px, calc(48px + 24 * (100dvh - 480px) / 160), 72px); height: clamp(48px, calc(48px + 24 * (100dvh - 480px) / 160), 72px); }
+  .screen[data-donate] .amountCard { padding-block: clamp(8px, calc(8px + 12 * (100dvh - 480px) / 160), 20px); }
+  .screen[data-donate] .amountCard label { line-height: clamp(20px, calc(20px + 4 * (100dvh - 480px) / 160), 24px); }
+  .screen[data-donate] .amountInput { min-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); margin-block: clamp(0px, calc(0px + 8 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountInput > span { font-size: clamp(28px, calc(28px + 8 * (100dvh - 480px) / 160), 36px); line-height: clamp(36px, calc(36px + 8 * (100dvh - 480px) / 160), 44px); }
+  .screen[data-donate] .amountInput input { font-size: clamp(40px, calc(40px + 16 * (100dvh - 480px) / 160), 56px); line-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); }
+  /* The XLM estimate's line, empty for a USDC cause, keeps no room: the error line and Add money take it. */
+  .screen[data-donate] .amountCard > p:empty { min-height: 0; }
+  .screen[data-donate][data-one-page]:not(.review, .successScreen) { gap: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountCard > .error { margin-top: clamp(2px, calc(2px + 6 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountCard > .v1Link { margin-top: clamp(0px, calc(0px + 4 * (100dvh - 480px) / 160), 4px); line-height: clamp(20px, calc(20px + 4 * (100dvh - 480px) / 160), 24px); }
+  .screen[data-donate] .presets { margin-top: clamp(6px, calc(6px + 10 * (100dvh - 480px) / 160), 16px); }
+  .screen[data-donate] .payFrom { min-height: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); }
+  .review[data-donate] .header { margin-bottom: clamp(2px, calc(2px + 10 * (100dvh - 480px) / 160), 12px); }
+  .review[data-donate] .total strong { font-size: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); line-height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); }
+  .review[data-donate] .groupLabel { margin: clamp(0px, calc(0px + 2 * (100dvh - 480px) / 160), 2px) 4px; }
+  .review[data-donate] .breakdown { padding-block: clamp(0px, calc(0px + 2 * (100dvh - 480px) / 160), 2px); }
+  .review[data-donate] .row { padding-block: clamp(1px, calc(1px + 2 * (100dvh - 480px) / 160), 3px); }
+  .review[data-donate] .rowIcon, .review[data-donate] .person { width: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); }
+  .review[data-donate] .person [data-account-avatar], .review[data-donate] .person [data-account-avatar] > * { width: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px) !important; height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px) !important; }
+  .review[data-donate] .header h1 { line-height: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); }
+  .review[data-donate] .headerText p { line-height: clamp(18px, calc(18px + 2 * (100dvh - 480px) / 160), 20px); }
+  .review[data-donate] .rowMain strong, .review[data-donate] .value { line-height: clamp(18px, calc(18px + 2 * (100dvh - 480px) / 160), 20px); }
+  .review[data-donate] .rowMain small { line-height: clamp(15px, calc(15px + 1 * (100dvh - 480px) / 160), 16px); }
+  .screen.review[data-donate] { padding-bottom: calc(clamp(80px, calc(80px + 8 * (100dvh - 480px) / 160), 88px) + env(safe-area-inset-bottom)); }
+  .review[data-donate] .showName { padding-block: clamp(2px, calc(2px + 3 * (100dvh - 480px) / 160), 5px); }
+  .review[data-donate] .total span, .review[data-donate] .groupLabel { line-height: clamp(16px, calc(16px + 2 * (100dvh - 480px) / 160), 18px); }
+  .review[data-donate] .showName small { line-height: clamp(15px, calc(15px + 1 * (100dvh - 480px) / 160), 16px); }
+  .review[data-donate] .breakdown + .breakdown, .review[data-donate] .causeReceives, .review[data-donate] .showName { margin-top: clamp(2px, calc(2px + 2 * (100dvh - 480px) / 160), 4px); }
+  .review[data-donate] .escrowNote { margin-top: clamp(2px, calc(2px + 2 * (100dvh - 480px) / 160), 4px); }
+  .screen.successScreen[data-donate] { padding-bottom: clamp(80px, calc(80px + 8 * (100dvh - 480px) / 160), 88px); }
+  .successScreen[data-donate] > .success { padding-top: clamp(0px, calc(0px + 8 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .badge { width: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); height: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); margin-bottom: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .success > p { margin-top: clamp(0px, calc(0px + 4 * (100dvh - 480px) / 160), 4px); }
+  .successScreen[data-donate] .gift { margin-top: clamp(6px, calc(6px + 6 * (100dvh - 480px) / 160), 12px); }
+  .successScreen[data-donate] .giftPhoto:not([data-bare]) { height: clamp(56px, calc(56px + 32 * (100dvh - 480px) / 160), 88px); }
+  .successScreen[data-donate] .successComment { margin-top: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .giftBody > .giftAmount { font-size: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); line-height: clamp(30px, calc(30px + 6 * (100dvh - 480px) / 160), 36px); }
+}

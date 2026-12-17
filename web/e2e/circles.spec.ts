@@ -136,7 +136,7 @@ test("Production closes every Circles example route, including unknown slugs, in
   }
   await page.goto("/circles/tino-relief", { waitUntil: "domcontentloaded", timeout: 45000 });
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
   // Static catalog art is served from public/circles and must not redirect.
   for (const asset of ["/circles/generated/tino-relief.png", "/circles/face-1.png", "/circles/disaster.jpg"]) {
     const response = await request.get(asset, { maxRedirects: 0 });

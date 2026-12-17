@@ -9,7 +9,7 @@ export const CAUSES_CATALOG_COPY = {
   "Saved causes": ["Mga naka-save na fundraiser", "Galang dana tersimpan", "Mục đích đã lưu"],
   "No saved causes": ["Wala pang naka-save na fundraiser", "Belum ada galang dana tersimpan", "Chưa có mục đích nào được lưu"],
   "Tap the bookmark on a cause to keep it here.": ["I-tap ang bookmark sa fundraiser para ma-save ito rito.", "Ketuk ikon simpan di galang dana supaya muncul di sini.", "Nhấn biểu tượng lưu trên một mục đích để xem lại tại đây."],
-  "Saved. It is in You, Saved causes": ["Na-save! Makikita ito sa Ikaw › Mga naka-save na fundraiser", "Tersimpan! Cek di Akun › Galang dana tersimpan", "Đã lưu! Xem trong Bạn › Mục đích đã lưu"],
+  "Saved. It is in Profile, Saved causes": ["Na-save! Makikita ito sa Profile › Mga naka-save na fundraiser", "Tersimpan! Cek di Profil › Galang dana tersimpan", "Đã lưu! Xem trong Hồ sơ › Mục đích đã lưu"],
   "Removed from saved": ["Inalis na sa naka-save", "Dihapus dari daftar simpanan", "Đã bỏ lưu"],
   "Save {title}": ["I-save ang {title}", "Simpan {title}", "Lưu {title}"],
   "Remove {title} from saved causes": ["Alisin ang {title} sa naka-save", "Hapus {title} dari daftar simpanan", "Bỏ lưu {title}"],

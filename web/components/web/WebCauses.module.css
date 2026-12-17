@@ -122,9 +122,12 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .org small svg { display: inline; margin: 0 3px 0 1px; color: var(--sl-away); vertical-align: -2px; }
 
 /* Money: raised (rolling), "raised of …" or "+$X just now", the share, the bar, donors */
-.money { display: grid; gap: 12px; margin-top: auto; padding: 16px; border-radius: 18px; background: var(--sl-surface-alt); }
-.fig { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.amt { display: grid; gap: 2px; min-width: 0; }
+.money { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: auto; padding: 16px; border-radius: 18px; background: var(--sl-surface-alt); }
+/* The amount and its share sit on one row; "raised of …" takes the card's whole width under both, so a narrow card
+   (Activity's 300-320 px History, 17 Dec 2026) still reads the goal and its asset. */
+.fig { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px 12px; }
+.amt { display: contents; }
+.fig .of { grid-column: 1 / -1; }
 .big { font-size: 30px; font-weight: 600; line-height: 34px; letter-spacing: -.02em; white-space: nowrap; font-variant-numeric: tabular-nums; transition: color .4s; }
 .of { position: relative; display: block; height: 20px; overflow: hidden; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .ofWas, .ofGift { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: transform .45s var(--ease), opacity .45s; }
@@ -132,12 +135,19 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .money[data-gift] .ofWas { opacity: 0; transform: translateY(-100%); }
 .money[data-gift] .ofGift { opacity: 1; transform: none; }
 .money[data-gift] .big { color: var(--sl-success-ink); }
-.share { flex: none; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.share { grid-column: 2; grid-row: 1; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { position: relative; display: block; height: 8px; overflow: hidden; border-radius: 999px; background: var(--sl-fill); }
 .bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--sl-grad-top), var(--sl-grad-bottom)); transition: translate 1.3s var(--ease); }
 .reach { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sl-sub); font-size: 14px; }
 .reach > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; margin-top: 4px; }
+/* Donate never gives way (17 Dec 2026, Activity's 300-320 px History): it is at least its label's width, and Read
+   story shortens first; in a card that narrow it is its book icon alone (its name stays as aria-label and title). */
+.foot { container-type: inline-size; display: grid; grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr); gap: 10px; margin-top: 4px; }
+.btnText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 260px) {
+  .foot > [data-quick-story] { width: 46px; padding: 0; }
+  .foot > [data-quick-story] .btnText { display: none; }
+}
 .cardBody h3 a, .hlCopy h3 a { color: inherit; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .4s var(--ease); }
 .cardBody h3 a:hover, .hlCopy h3 a:hover { background-size: 100% 1px; }
 .cardBody h3 a:focus-visible, .hlCopy h3 a:focus-visible { border-radius: 4px; outline: 2px solid var(--sl-primary); outline-offset: 2px; }

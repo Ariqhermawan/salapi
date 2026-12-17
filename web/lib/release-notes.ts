@@ -8,6 +8,90 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 140,
+    date: "2026-12-17",
+    items: {
+      en: ["Home's causes section is now called Donate, like the tab it opens, and \"See all\" lights the Donate tab as soon as you tap it."],
+      tl: ["Donate na ang tawag sa seksyon ng mga fundraiser sa Home, gaya ng tab na binubuksan nito, at umiilaw agad ang tab na Donate pagka-tap mo sa \"Tingnan lahat\"."],
+      id: ["Bagian galang dana di Beranda kini bernama Donasi, sama dengan tab yang dibukanya, dan tab Donasi langsung menyala begitu kamu mengetuk \"Lihat semua\"."],
+      vi: ["Mục gây quỹ ở Trang chủ giờ có tên Quyên góp, giống thẻ mà nó mở, và thẻ Quyên góp sáng lên ngay khi bạn chạm \"Xem tất cả\"."],
+    },
+  },
+  {
+    id: 139,
+    date: "2026-12-17",
+    items: {
+      en: ["The You tab is now called Profile, on the phone and on a computer. Everything in it stays the same, and old links to it still work."],
+      tl: ["Profile na ang tawag sa tab na Ikaw, sa phone at sa computer. Pareho pa rin ang laman nito, at gumagana pa rin ang mga lumang link papunta rito."],
+      id: ["Tab Akun kini bernama Profil, di HP maupun di komputer. Isinya tetap sama, dan tautan lama ke sana masih berfungsi."],
+      vi: ["Thẻ Bạn giờ có tên là Hồ sơ, trên điện thoại và trên máy tính. Mọi thứ bên trong vẫn giữ nguyên, và các liên kết cũ vẫn hoạt động."],
+    },
+  },
+  {
+    id: 138,
+    date: "2026-12-17",
+    items: {
+      en: ["On a phone, each cause card on Home now shows who runs it and how much it has raised of its goal, like \"$82.32 raised of $1,500.00\", and a long title gets more lines."],
+      tl: ["Sa phone, makikita na sa bawat card ng fundraiser sa Home kung sino ang nagpapatakbo nito at kung magkano na ang nalikom sa target, gaya ng \"$82.32 nalikom sa $1,500.00\", at mas maraming linya para sa mahabang pamagat."],
+      id: ["Di HP, setiap kartu galang dana di Beranda kini menampilkan siapa penggalangnya dan berapa yang sudah terkumpul dari targetnya, misalnya \"$82.32 terkumpul dari $1,500.00\", dan judul yang panjang mendapat lebih banyak baris."],
+      vi: ["Trên điện thoại, mỗi thẻ mục đích gây quỹ ở Trang chủ giờ hiện người tổ chức và số tiền đã quyên góp so với mục tiêu, như \"$82.32 trên $1,500.00\", và tiêu đề dài được hiện thêm dòng."],
+    },
+  },
+  {
+    id: 137,
+    date: "2026-12-17",
+    items: {
+      en: ["On a laptop with a short screen, the Donate window fits whole at every step: Amount, Review and Done no longer scroll, and nothing hides under the button.",
+        "On a computer, a receipt in Activity shows its Confirmed line whole, no longer under the From card."],
+      tl: ["Sa laptop na maikli ang screen, buo nang kasya ang window ng Donate sa bawat hakbang: hindi na nag-i-scroll ang Halaga, Suriin at Tapos, at walang natatago sa ilalim ng button.",
+        "Sa computer, buo nang makikita ang linyang Kumpirmado sa resibo sa Aktibidad, hindi na natatakpan ng card na Mula sa."],
+      id: ["Di laptop berlayar pendek, jendela Donasi kini muat utuh di setiap langkah: Nominal, Cek, dan Selesai tidak lagi bergulir, dan tidak ada yang tersembunyi di bawah tombol.",
+        "Di komputer, struk di Aktivitas kini menampilkan baris Terkonfirmasi utuh, tidak lagi tertutup kartu Dari."],
+      vi: ["Trên laptop màn hình thấp, cửa sổ Quyên góp giờ vừa trọn ở mọi bước: Số tiền, Xem lại và Xong không còn phải cuộn, và không gì bị che dưới nút.",
+        "Trên máy tính, biên nhận trong Hoạt động hiện trọn dòng Đã xác nhận, không còn bị thẻ Từ che."],
+    },
+  },
+  {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
+    },
+  },
+  {
+    id: 135,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, a cause's card in Activity shows its whole goal line and all three tabs, nothing cut off."],
+      tl: ["Sa computer, buo nang makikita sa card ng fundraiser sa Aktibidad ang linya ng target at ang tatlong tab, walang naputol."],
+      id: ["Di komputer, kartu galang dana di Aktivitas kini menampilkan baris target dan ketiga tabnya utuh, tanpa terpotong."],
+      vi: ["Trên máy tính, thẻ mục đích gây quỹ trong Hoạt động hiện đầy đủ dòng mục tiêu và cả ba thẻ, không bị cắt."],
+    },
+  },
+  {
+    id: 134,
+    date: "2026-12-17",
+    items: {
+      en: ["Comments move to where the gift is: after you donate, Add a comment opens a short form, and on a cause each comment sits under its donation in Donor activity."],
+      tl: ["Lumipat ang mga komento kung nasaan ang regalo: pagkatapos mag-donate, bubukas ang maikling form sa Magdagdag ng komento, at sa fundraiser nasa ilalim ng donation nito ang bawat komento sa Activity ng mga donor."],
+      id: ["Komentar kini ada di tempat donasinya: setelah berdonasi, Tambah komentar membuka formulir singkat, dan di galang dana setiap komentar tampil di bawah donasinya di Aktivitas donatur."],
+      vi: ["Bình luận nằm ngay cạnh món quà: sau khi quyên góp, Thêm bình luận mở một biểu mẫu ngắn, và ở mục đích gây quỹ mỗi bình luận nằm dưới khoản quyên góp của nó trong Hoạt động quyên góp."],
+    },
+  },
+  {
+    id: 133,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity's table now shows the whole @username of who you sent to or got money from: the History panel on the right is narrower."],
+      tl: ["Sa computer, buong @username na ng pinadalhan o pinanggalingan ng pera ang makikita sa table ng Aktibidad: mas makitid na ang panel na Kasaysayan sa kanan."],
+      id: ["Di komputer, tabel Aktivitas kini menampilkan @username lengkap orang yang kamu kirimi atau yang mengirimimu uang: panel Riwayat di kanan dibuat lebih sempit."],
+      vi: ["Trên máy tính, bảng Hoạt động giờ hiện đầy đủ @username của người bạn gửi hoặc nhận tiền: bảng Lịch sử bên phải đã hẹp hơn."],
+    },
+  },
+  {
     id: 132,
     date: "2026-12-17",
     items: {
@@ -41,10 +125,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 129,
     date: "2026-12-17",
     items: {
-      en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation, shown with your @username and photo, or as Anonymous if you gave anonymously."],
-      tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
-      id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
-      vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+      en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation of at least 1 USDC, shown with your @username and photo, or as Anonymous if you gave anonymously."],
+      tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation na hindi bababa sa 1 USDC, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
+      id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi minimal 1 USDC, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
+      vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp từ 1 USDC trở lên được một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
     },
   },
   {

@@ -32,7 +32,15 @@ import CausePeek from "@/components/CausePeek";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
-import { homeCopy } from "@/lib/i18n/revamp-home";
+import AccountAvatar from "@/components/AccountAvatar";
+import { useMarketPrices } from "@/components/MarketPricesProvider";
+import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
+import { validateMarketPrices } from "@/lib/market-prices";
+import { causePeekAmounts } from "@/lib/ui/cause-amounts";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
+import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
 
@@ -96,6 +104,14 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
   }, [pathname]);
   // Focus comes back to the card that opened it.
   const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek}"]`);
+  // Each card names who runs the cause and what it has raised of its goal, as the Causes cards do (board
+  // farreledwin/salapi#15, 17 Dec 2026: a title and a percentage alone read as untrustworthy). The figures are the
+  // peek's own (Home's one money format). Home's first load never asks for organizer photos (e2e
+  // public-account-photo.spec.ts): a card shows the photo this tab already read (the peek, Causes), else initials.
+  const { prices: marketPrices } = useMarketPrices();
+  const checkedPrices = validateMarketPrices(marketPrices);
+  const dollarsOnly = useCatalogDollarsOnly();
+  const photos = usePublicAccountPhotos(picks.map(({ cause }) => cause.organizer?.wallet), false);
 
   function changeCategory(next: string) {
     const params = new URLSearchParams(search);
@@ -107,9 +123,11 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
 
   return <section className={styles.causes} aria-labelledby="prototype-home-causes">
     <div className={styles.heading}>
-      <h2 id="prototype-home-causes">{copy("Causes")}</h2>
+      {/* Named as the Donate tab, which "See all" opens and lights at once: one name for one place (board
+          farreledwin/salapi#18, 17 Dec 2026). */}
+      <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>
       {causes.length > 0 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
-      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref}>{copy("See all")}</Link>}
+      {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref} data-tab-link="">{copy("See all")}</Link>}
     </div>
     {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
       {/* The three pick tiles shimmer in their places while the Testnet catalog is read, in the shape three picks take:
@@ -138,16 +156,18 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
                 sizes={sizes ?? (index === 0 ? "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" : "(max-width: 639px) 50vw, (pointer: coarse) 50vw, 195px")} minWidth={256} />} />
             <span className={styles.shade} aria-hidden="true" />
           </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
-          <span className={styles.tag}><Icon size={14} aria-hidden="true" />{copy(label)}</span>
-          <span className={styles.body}>
-            {/* The title takes the room left between the tag and the bar, in whole lines (CSS); the bar and its figure
-                keep theirs, so they are never cut off. */}
-            <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
-            <span className={styles.foot}>
-              <span className={styles.progress} role="img" aria-label={copy("{percent} of goal").replace("{percent}", progressLabel)}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></span>
-              {/* A re-read that moves the total rolls the figure and slides the bar with it (owner, 10 Dec 2026); the first
-                  value, kept or read, is drawn still. */}
-              <span aria-hidden="true"><MoneyFlow value={progressLabel} /></span>
+          <span className={styles.inner}>
+            <span className={styles.top}>
+              {/* A narrow card keeps the tag's icon and speaks its name (CSS); the organizer keeps the room. */}
+              <span className={styles.tag}><Icon size={14} aria-hidden="true" /><span className={styles.tagLabel}>{copy(label)}</span></span>
+              {cause.organizer && <PickOrganizer organizer={cause.organizer} photoUrl={photos.get(cause.organizer.wallet) ?? null} />}
+            </span>
+            <span className={styles.body}>
+              {/* The title takes the room left between the top row and the figures, in whole lines (CSS); the bar and the
+                  figures keep theirs, so they are never cut off. */}
+              <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
+              <PickFunding progress={progress} progressLabel={progressLabel}
+                amounts={causePeekAmounts(cause, checkedPrices.status === "unavailable" ? null : checkedPrices, dollarsOnly)} />
             </span>
           </span>
         </button>;
@@ -162,12 +182,45 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         </div>
         {!causes.length && <div className={styles.createSlot}>
           <button type="button" className={styles.create} onClick={() => router.push("/create")}>{copy("Create cause")}</button>
-          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses}>{copy("See all causes")}</Link>}
+          {!noneListed && <Link prefetch={false} href="/causes" className={styles.seeAllCauses} data-tab-link="">{copy("See all causes")}</Link>}
         </div>}
       </div>
     </section>}
     <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
+}
+
+/** Who runs the cause, as the Causes cards name them: their photo (when this tab has read it) or initials, the @username (or the
+ *  short wallet when they have none) and, where the card is wide enough, the place. */
+function PickOrganizer({ organizer, photoUrl }: { organizer: NonNullable<HomeCause["organizer"]>; photoUrl: string | null }) {
+  const name = organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}`;
+  return <span className={styles.organizer} data-testid="home-cause-pick-organizer">
+    {/* The initials repeat the name beside them: only the name is spoken. */}
+    <span className={styles.avatar} aria-hidden="true"><AccountAvatar name={organizer.handle?.replaceAll("_", " ") ?? organizer.wallet} photoUrl={photoUrl} size={16} alt="" /></span>
+    <span className={styles.handle}>{name}</span>
+    {organizer.place && <span className={styles.place}><span aria-hidden="true"> · </span>{organizer.place}</span>}
+  </span>;
+}
+
+/** The bar (its share is its spoken name) and what the cause has raised of its goal ("$82.32 raised of $1,500.00"), in the Home peek's
+ *  figures. The raised figure rolls (MoneyFlow) only when a re-read changes it: the first value, kept or read, is drawn
+ *  still. An earlier XLM cause with no usable quote says "Value unavailable" and the goal alone, as the Causes cards do. */
+function PickFunding({ progress, progressLabel, amounts }: {
+  progress: number; progressLabel: string; amounts: ReturnType<typeof causePeekAmounts>;
+}) {
+  const { locale } = useT();
+  const xlm = amounts.unit === "XLM";
+  const raised = amounts.raised === null ? null : xlm ? `${amounts.raised} XLM` : amounts.raised;
+  // The goal figure never breaks across lines ("10.00 XLM", "≈ $5.00"); the words around it may, on a narrow card.
+  const goal = amounts.goal === null ? null : (xlm ? `${amounts.goal} XLM` : amounts.goal).replaceAll(" ", "\u00a0");
+  const line = raised === null ? goal && causesCopy(locale, "Goal {goal}").replace("{goal}", () => goal)
+    : goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", () => goal) : causesCopy(locale, "raised");
+  return <span className={styles.foot}>
+    <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", progressLabel)}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></span>
+    {/* A re-read that moves the total rolls the figure and slides the bar with it (owner, 10 Dec 2026). */}
+    <b className={styles.raised} data-unavailable={raised === null || undefined}>{raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyFlow value={raised} />}</b>
+    {line && <span className={styles.goal}>{line}</span>}
+  </span>;
 }
 
 const CATEGORY_ICONS = {

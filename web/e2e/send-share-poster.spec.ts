@@ -47,6 +47,8 @@ async function sendAndOpenShare(page: Page, inviteCode: string | null) {
     const args = JSON.parse(request.postData() ?? "[]") as unknown[];
     let result: unknown = null;
     if (name === "myHandle") result = "ariqhermawan";
+    // D4: Send asks on mount for an unresolved server receipt; none in these fixtures.
+    else if (name === "unresolvedSendReceipt") result = null;
     else if (name === "lookupRecipient") result = { ok: true, username: "imam", address: recipientAddress };
     else if (name === "prepareUsernameSend") result = {
       ok: true, intentId, sender: senderAddress, username: "imam", recipient: recipientAddress,

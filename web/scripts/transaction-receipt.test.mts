@@ -1,0 +1,134 @@
+// Sprint 2 D4 receipt verification (lib/transaction-receipt.ts), against two real Protocol 30 Testnet results frozen in
+// transaction-receipts-testnet.golden.json (public third-party Circle USDC SAC transfers, read-only RPC; one plain, one
+// fee-bumped). No network is touched here.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Account, Address, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import {
+  envelopeExpired, preparedInvocation, preparedMaxTime, receiptMoveAllowed, transferEvents, verifyConfirmedReceipt,
+  type ConfirmedTransaction, type ReceiptExpectation,
+} from "../lib/transaction-receipt.ts";
+
+type RawCase = { source: string; to: string; amountUnits: string; preparedXdr: string; raw: {
+  status: string; txHash: string; ledger: number; createdAt: string | number; applicationOrder: number; feeBump: boolean;
+  envelopeXdr: string; resultXdr: string; events: { contractEventsXdr: string[][] };
+} };
+const golden = JSON.parse(readFileSync(new URL("./transaction-receipts-testnet.golden.json", import.meta.url), "utf8")) as
+  { protocolVersion: number; usdcSac: string; plain: RawCase; feeBump: RawCase };
+const USDC = golden.usdcSac;
+
+function response(c: RawCase): ConfirmedTransaction {
+  return {
+    status: c.raw.status, txHash: c.raw.txHash, ledger: c.raw.ledger, createdAt: Number(c.raw.createdAt),
+    applicationOrder: c.raw.applicationOrder, feeBump: c.raw.feeBump,
+    envelopeXdr: xdr.TransactionEnvelope.fromXdr(c.raw.envelopeXdr, "base64"),
+    resultXdr: xdr.TransactionResult.fromXdr(c.raw.resultXdr, "base64"),
+    events: { contractEventsXdr: c.raw.events.contractEventsXdr.map(group => group.map(event => xdr.ContractEvent.fromXdr(event, "base64"))) },
+  } as unknown as ConfirmedTransaction;
+}
+function expectation(c: RawCase, change: Partial<ReceiptExpectation> = {}): ReceiptExpectation {
+  return { hash: c.raw.txHash, source: c.source, preparedXdr: c.preparedXdr,
+    credits: [{ token: USDC, to: c.to, amountUnits: c.amountUnits }], debits: [{ token: USDC, amountUnits: c.amountUnits }], ...change };
+}
+
+test("the frozen results are real Protocol 30 Testnet transfers, one plain and one fee-bumped", () => {
+  assert.equal(golden.protocolVersion, 30);
+  assert.equal(golden.plain.raw.feeBump, false);
+  assert.equal(golden.feeBump.raw.feeBump, true);
+});
+
+test("a confirmed result that is the reviewed envelope and amounts becomes a receipt snapshot", () => {
+  for (const c of [golden.plain, golden.feeBump]) {
+    const check = verifyConfirmedReceipt(response(c), expectation(c));
+    assert.ok(check.ok, JSON.stringify(check));
+    const snapshot = check.snapshot;
+    assert.equal(snapshot.network, "testnet");
+    assert.equal(snapshot.hash, c.raw.txHash);
+    assert.equal(snapshot.ledger, c.raw.ledger);
+    assert.equal(snapshot.contractId, USDC);
+    assert.equal(snapshot.method, "transfer");
+    assert.match(snapshot.feeChargedStroops, /^[1-9]\d*$/);
+    assert.deepEqual(snapshot.transfers.map(t => [t.token, t.from, t.to, t.amountUnits]), [[USDC, c.source, c.to, c.amountUnits]]);
+    assert.equal(snapshot.transfers[0].id, `${c.raw.txHash}:0:0`);
+    // The fee-bump's receipt names the participant-signed inner transaction too.
+    if (c.raw.feeBump) assert.match(snapshot.innerHash ?? "", /^[a-f0-9]{64}$/);
+    else assert.equal(snapshot.innerHash, null);
+    assert.notEqual(snapshot.innerHash, snapshot.hash);
+  }
+});
+
+test("unrelated or forged hashes are rejected", () => {
+  const c = golden.plain;
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, { hash: golden.feeBump.raw.txHash })), { ok: false, reason: "hash_mismatch" });
+  // RPC claiming our hash for another envelope: the envelope's own Testnet hash does not match.
+  const swapped = { ...response(golden.feeBump), txHash: c.raw.txHash };
+  assert.deepEqual(verifyConfirmedReceipt(swapped, expectation(c)), { ok: false, reason: "network_or_hash_mismatch" });
+  assert.deepEqual(verifyConfirmedReceipt(null, expectation(c)), { ok: false, reason: "not_confirmed" });
+  assert.deepEqual(verifyConfirmedReceipt({ ...response(c), status: "FAILED" }, expectation(c)), { ok: false, reason: "not_confirmed" });
+});
+
+test("a changed actor, action or amount is rejected", () => {
+  const c = golden.plain;
+  // Another wallet's review.
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, { source: golden.feeBump.source })), { ok: false, reason: "invalid_review" });
+  // The same source and contract, but a reviewed amount one unit higher.
+  const reviewed = new TransactionBuilder(new Account(c.source, "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.invokeContractFunction({ contract: USDC, function: "transfer", args: [
+      new Address(c.source).toScVal(), new Address(c.to).toScVal(), nativeToScVal(BigInt(c.amountUnits) + 1n, { type: "i128" }),
+    ] })).setTimeout(120).build();
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, { preparedXdr: reviewed.toXDR() })), { ok: false, reason: "action_mismatch" });
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, {
+    credits: [{ token: USDC, to: c.to, amountUnits: (BigInt(c.amountUnits) - 1n).toString() }] })), { ok: false, reason: "amount_mismatch" });
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, {
+    credits: [{ token: USDC, to: c.source, amountUnits: c.amountUnits }] })), { ok: false, reason: "amount_mismatch" });
+  // Anything leaving the source that the review did not name.
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, { credits: [], debits: [] })), { ok: false, reason: "unexpected_transfer" });
+  // The debit must be exact too.
+  assert.deepEqual(verifyConfirmedReceipt(response(c), expectation(c, {
+    debits: [{ token: USDC, amountUnits: (BigInt(c.amountUnits) * 2n).toString() }] })), { ok: false, reason: "amount_mismatch" });
+});
+
+test("identical transfer events keep distinct identities and both count in totals", () => {
+  const c = golden.plain;
+  const event = xdr.ContractEvent.fromXdr(c.raw.events.contractEventsXdr[0][0], "base64");
+  const twice = transferEvents(c.raw.txHash, [[event, event]]);
+  assert.ok(twice);
+  assert.deepEqual(twice.map(t => t.id), [`${c.raw.txHash}:0:0`, `${c.raw.txHash}:0:1`]);
+  assert.equal(new Set(twice.map(t => t.id)).size, 2);
+  // A duplicated event doubles what moved, so the reviewed single amount no longer matches.
+  const doubled = { ...response(c), events: { contractEventsXdr: [[event, event]] } };
+  assert.deepEqual(verifyConfirmedReceipt(doubled, expectation(c)), { ok: false, reason: "amount_mismatch" });
+  assert.equal(transferEvents("not-a-hash", [[event]]), null);
+});
+
+test("an envelope expires only when RPC cannot find it and a closed ledger is past its upper time bound", () => {
+  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 1001 }), true);
+  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 1000 }), false);
+  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 999 }), false);
+  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: null }), false);
+  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 0, latestLedgerCloseTime: 5 }), false);
+  assert.equal(envelopeExpired({ rpcStatus: "SUCCESS", maxTime: 1000, latestLedgerCloseTime: 2000 }), false);
+  assert.equal(envelopeExpired({ rpcStatus: "UNREACHABLE", maxTime: 1000, latestLedgerCloseTime: 2000 }), false);
+});
+
+test("the reviewed call and time bound are read from the saved prepared envelope", () => {
+  const source = Keypair.random().publicKey();
+  const tx = new TransactionBuilder(new Account(source, "7"), { fee: "100", networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime: 1_900_000_000 } })
+    .addOperation(Operation.invokeContractFunction({ contract: USDC, function: "transfer", args: [] })).build();
+  assert.equal(preparedMaxTime(tx.toXDR()), 1_900_000_000);
+  assert.deepEqual(preparedInvocation(tx.toXDR(), source), { contractId: USDC, method: "transfer", args: [] });
+  assert.equal(preparedInvocation(tx.toXDR(), Keypair.random().publicKey()), null);
+  assert.equal(preparedInvocation("not xdr", source), null);
+  assert.equal(preparedMaxTime("not xdr"), null);
+});
+
+test("confirmed, failed and expired receipts are final; review only moves to cancel or submit", () => {
+  for (const final of ["confirmed", "failed", "expired", "cancelled"] as const)
+    for (const to of ["pending", "confirmed", "failed", "expired", "submitting"] as const) assert.equal(receiptMoveAllowed(final, to), false, `${final}->${to}`);
+  assert.equal(receiptMoveAllowed("submitting", "pending"), true);
+  assert.equal(receiptMoveAllowed("pending", "confirmed"), true);
+  assert.equal(receiptMoveAllowed("pending", "expired"), true);
+  assert.equal(receiptMoveAllowed("review", "confirmed"), false);
+  assert.equal(receiptMoveAllowed("review", "submitting"), true);
+});

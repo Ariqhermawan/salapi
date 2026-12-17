@@ -33,7 +33,6 @@ import {
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
-import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
@@ -66,7 +65,7 @@ const REVIEW_FINAL = {
   guest: "Sign in with the account that rated to add a comment.",
 } as const;
 
-type Tab = "Activity" | "Proof" | "Comments" | "Reviews";
+type Tab = "Activity" | "Proof" | "Reviews";
 export type CauseV2Display = {
   place: string; coverSrc: string; story?: string;
   /** Beneficiary proof from Create step 2: published public photos (JPEG) and at most one video. */
@@ -312,7 +311,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(savedId);
-    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    if (result === "saved") toast.show(t("Saved. It is in Profile, Saved causes"));
     else if (result === "removed") toast.show(t("Removed from saved"));
     else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
     else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
@@ -431,8 +430,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
   const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
-  // Comments (owner request, 17 Dec 2026): donors to this cause comment, everyone reads (components/cause/CauseDonorComments).
-  const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Comments", "Reviews"] : ["Activity", "Proof", "Comments"];
+  // Donor comments sit under their donation in Activity (Ariq, 17 Dec 2026, option C: no Comments tab).
+  const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
   const commentBox = <>
     <textarea className={styles.rtText} aria-label={t("Tell other donors more")} aria-describedby={`rating-comment-${campaign.id}`}
       placeholder={t("Tell other donors more (optional)")} value={ratingComment} maxLength={CAUSE_V2_REVIEW_MAX} disabled={ratingBusy}
@@ -611,7 +610,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -666,7 +665,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
 
-      {tab === "Comments" && <CauseDonorComments routeId={routeId} className={styles.card} />}
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>
