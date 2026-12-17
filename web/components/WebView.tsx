@@ -26,9 +26,12 @@ function watchComputer(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-/** Whether the web layout is the one on screen: the web version on a computer (false on the server and on a phone). */
+/** Whether the web layout is the one on screen: the web version on a computer. The server cannot see the window, so it
+ *  takes the web version's cookie for a computer (/web is opened from one): a hard load draws the web layout at once
+ *  instead of the phone frame first (Activity jumped 0.33 CLS when its JS came, 17 Dec 2026). A narrow window or a touch
+ *  screen with the cookie draws the phone layout once it hydrates; without the cookie nothing changes. */
 export function useWebLayoutShown(): boolean {
-  const computer = useSyncExternalStore(watchComputer, () => matchMedia(COMPUTER).matches, () => false);
+  const computer = useSyncExternalStore(watchComputer, () => matchMedia(COMPUTER).matches, () => true);
   return useWebView() && computer;
 }
 

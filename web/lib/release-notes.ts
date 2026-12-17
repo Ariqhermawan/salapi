@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 126,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, opening Activity, a cause or Create cause straight from a link now shows the full-width page at once, without the phone-sized page flashing first."],
+      tl: ["Sa computer, kapag binuksan mo ang Aktibidad, isang layunin o Gumawa ng fundraiser mula sa link, agad nang lumalabas ang buong-lapad na page, nang hindi muna sumisilip ang page na kasinlaki ng phone."],
+      id: ["Di komputer, membuka Aktivitas, sebuah galang dana, atau Buat galang dana langsung dari tautan kini langsung menampilkan halaman selebar layar, tanpa halaman seukuran ponsel muncul sekilas lebih dulu."],
+      vi: ["Trên máy tính, khi mở Hoạt động, một chiến dịch hoặc Tạo mục đích từ một liên kết, trang toàn chiều rộng giờ hiện ra ngay, không còn trang cỡ điện thoại thoáng hiện trước."],
+    },
+  },
+  {
     id: 125,
     date: "2026-12-17",
     items: {
