@@ -404,6 +404,9 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
 test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ page, context, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   for (const [locale, words] of [["tl", "Guest account"], ["en", "Guest account"], ["id", "Akun tamu"], ["vi", "Tài khoản khách"]]) {
+    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    await page.evaluate(() => localStorage.clear());
+    await context.clearCookies({ name: "salapi_locale" });
     await context.addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL ?? "http://localhost:4747").origin }]);
     await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
     const title = page.locator("#app-content").getByText(words, { exact: true });

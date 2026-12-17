@@ -212,6 +212,9 @@ test("the Profile tab: /profile opens /you, and the dock and title name it in th
   await expect(nav.getByRole("button", { name: "You", exact: true })).toHaveCount(0);
   await expect(page).toHaveTitle(/^Profile · Salapi$/);
   for (const [locale, word] of [["id", "Profil"], ["vi", "Hồ sơ"], ["tl", "Profile"]] as const) {
+    // A fresh choice each time: the app keeps the language it last read, so drop the old one first.
+    await page.evaluate(() => localStorage.clear());
+    await context.clearCookies({ name: LOCALE_COOKIE });
     await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: new URL(baseURL ?? "http://localhost:4747").origin }]);
     await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
     await expect(page.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
