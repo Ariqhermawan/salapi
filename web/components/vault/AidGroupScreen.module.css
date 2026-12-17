@@ -6,7 +6,9 @@
 .head h2 { margin: 0; color: var(--sl-ink); font: 700 21px/26px var(--font-sans); letter-spacing: -0.015em; }
 .for { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .about { margin: 14px 0 0; color: var(--sl-ink); font: 400 15px/21px var(--font-sans); }
-.details { display: grid; gap: 10px; margin-top: 14px; padding: 12px; }
+/* The two cards wear the cause page's card (CauseSource.module.css .card, 20 px padding) and set their own padding: as
+   section.x they win whatever order the two CSS files load in (a production build orders chunks by the import graph). */
+section.details { display: grid; gap: 10px; margin-top: 14px; padding: 12px; }
 .details ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .details li { display: flex; align-items: flex-start; gap: 10px; }
 .details li > svg { flex: none; margin-top: 7px; color: var(--sl-sub); }
@@ -28,7 +30,7 @@
 .go { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 13px; font-weight: 600; }
 @container (max-height: 64px) { .mapTile { display: none; } }
 .details a:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
-.got { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; }
+section.got { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; }
 .got > span { display: flex; flex-direction: column; }
 .got small { color: var(--sl-sub); font-size: 13px; }
 .got strong { color: var(--sl-ink); font-size: 17px; font-weight: 600; }
@@ -40,11 +42,11 @@
   .head > span { gap: 4px; }
   .head h2 { font-size: 19px; line-height: 24px; }
   .about { margin-top: 10px; font-size: 14px; line-height: 19px; }
-  .details { margin-top: 10px; padding: 10px 12px; }
+  section.details { margin-top: 10px; padding: 10px 12px; }
   .details ul { gap: 8px; }
   .details li > svg { margin-top: 1px; }
   .details li > span > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .got { margin-top: 10px; padding: 8px 12px; }
+  section.got { margin-top: 10px; padding: 8px 12px; }
   .got strong { font-size: 15px; }
   .foot { margin-top: 10px; font-size: 12px; line-height: 16px; }
 }
