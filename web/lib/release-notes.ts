@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
+    },
+  },
+  {
     id: 135,
     date: "2026-12-17",
     items: {

@@ -232,6 +232,22 @@ a.organizer:active { scale: 0.98; }
 .sheetLayer[data-open='false'] .sheetOverlay { opacity: 0; transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sheetLayer[data-open='false'] .sheet { transform: translateY(100%); transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
+.sheetClose { display: none; }
+/* The web version (Ariq, 17 Dec 2026: "Ya, jadikan popup"): on a computer a cause sheet opens as a card in the middle of
+   the window, as the app's other web popups do (AccountKit), with the web Donate popup's close button. Phones, tablets
+   and the phone frame never match. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .sheetLayer { align-items: center; justify-content: center; }
+  :global(html[data-view="web"]) .sheet { width: min(480px, 100% - 48px); max-height: min(720px, 100% - 96px); padding: 24px; border: 1px solid var(--sl-line); border-radius: 24px; box-shadow: var(--sl-card-shadow); animation: none; transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1), opacity 300ms cubic-bezier(0.32, 0.72, 0, 1); }
+  :global(html[data-view="web"]) .sheetLayer[data-open="false"] .sheet { transform: translateY(24px); opacity: 0; }
+  :global(html[data-view="web"]) .sheetHandle { display: none; }
+  :global(html[data-view="web"]) .sheetTitle { padding-right: 48px; }
+  :global(html[data-view="web"]) .sheetClose { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--sl-line); border-radius: 50%; background: var(--sl-surface); color: var(--sl-ink); cursor: pointer; }
+  @starting-style { :global(html[data-view="web"]) .sheetLayer[data-open="true"] .sheet { transform: translateY(24px); opacity: 0; } }
+}
+@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  :global(html[data-view="web"]) .sheet { transition: none; }
+}
 @keyframes sheet-fade { from { opacity: 0; } }
 
 /* ---- Rating sheet ---- */
