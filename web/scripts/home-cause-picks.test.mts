@@ -164,7 +164,7 @@ test("a pick card keeps its bar and figures inside the card: the title takes the
   // A re-read that moves the total rolls the figure (MoneyFlow) and slides the bar with it, as a transform (owner, 10 Dec 2026).
   assert.match(cards[2], /<span class="progress" role="img" aria-label="78\.89% of goal"><span style="translate:-21\.11% 0"><\/span><\/span>/);
   // An earlier XLM cause before the dollars phase reads as the Home peek does: XLM on both sides.
-  assert.match(cards[2], /<b class="raised">78\.89 XLM<\/b><span class="goal">raised of 100\.00 XLM<\/span><\/span>/);
+  assert.match(cards[2], /<b class="raised">78\.89 XLM<\/b><span class="goal"><span class="goalLong">raised of 100\.00 XLM<\/span><span class="goalShort">of 100\.00 XLM<\/span><\/span><\/span>/);
   assert.match(read("../components/HomeCausePicks.tsx"), /\{raised === null \? VALUE_UNAVAILABLE\[locale\] : <MoneyFlow value=\{raised\} \/>\}/);
   assert.match(css, /^\.progress > span \{[^}]*transition: translate 900ms cubic-bezier\(0\.32, 0\.72, 0, 1\); \}/m);
   // The card packs from its foot, so a card too short for everything gives up its top row, not its figures. The card is
@@ -227,16 +227,16 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
   assert.deepEqual(Object.keys(cards).sort(), ["v3-14", "v3-15", "v3-17"]);
   // The organizer: photo (one this tab already read; Home's first load never asks for one), @username and place.
   assert.match(cards["v3-14"], /<span class="organizer" data-testid="home-cause-pick-organizer"><span class="avatar" aria-hidden="true"><span data-account-avatar="" data-name="adityapratama" data-photo="https:\/\/media\.example\/a\.jpg" data-size="16"><\/span><\/span><span class="handle">@adityapratama<\/span><span class="place"><span aria-hidden="true"> · <\/span>Central Lombok, West Nusa Tenggara, Indonesia<\/span><\/span>/);
-  assert.match(cards["v3-14"], /<b class="raised">\$467\.46<\/b><span class="goal">raised of \$1,450\.00<\/span>/);
+  assert.match(cards["v3-14"], /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">raised of \$1,450\.00<\/span><span class="goalShort">of \$1,450\.00<\/span><\/span>/);
   // No @username: the short wallet, as the peek's organizer row names them; initials without a photo; no place.
   assert.match(cards["v3-17"], /data-photo=""[^>]*><\/span><\/span><span class="handle">@?GBBBBB…BBBB<\/span><\/span>/);
-  assert.match(cards["v3-17"], /<b class="raised">\$242\.82<\/b><span class="goal">raised of \$1,440\.00<\/span>/);
+  assert.match(cards["v3-17"], /<b class="raised">\$242\.82<\/b><span class="goal"><span class="goalLong">raised of \$1,440\.00<\/span><span class="goalShort">of \$1,440\.00<\/span><\/span>/);
   // A row without organizer fields keeps its tag alone, never an empty pill.
   assert.doesNotMatch(cards["v3-15"], /class="organizer"/);
-  assert.match(cards["v3-15"], /<b class="raised">\$528\.00<\/b><span class="goal">raised of \$660\.00<\/span>/);
+  assert.match(cards["v3-15"], /<b class="raised">\$528\.00<\/b><span class="goal"><span class="goalLong">raised of \$660\.00<\/span><span class="goalShort">of \$660\.00<\/span><\/span>/);
   // In every language the words around the figures are the Causes cards' own.
   assert.match(read("../components/HomeCausePicks.tsx"), /usePublicAccountPhotos\(picks\.map\(\(\{ cause \}\) => cause\.organizer\?\.wallet\), false\)/);
-  assert.match(render(usdc, { locale: "id" }), /<b class="raised">\$467\.46<\/b><span class="goal">terkumpul dari \$1,450\.00<\/span>/);
+  assert.match(render(usdc, { locale: "id" }), /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">terkumpul dari \$1,450\.00<\/span><span class="goalShort">dari \$1,450\.00<\/span><\/span>/);
   // An earlier XLM cause once lists read in dollars, with no usable quote: "Value unavailable", never a made-up figure.
   const legacy = render([cause("9", "Clinic transport", { recentDonorCount: 9 })], { dollarsOnly: true });
   assert.match(legacy, /<b class="raised" data-unavailable="true">Value unavailable<\/b><\/span>/);

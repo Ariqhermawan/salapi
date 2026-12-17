@@ -138,6 +138,16 @@ button { font: inherit; color: inherit; }
 @keyframes lp-veil-rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes lp-veil-sink { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes lp-veil-pass { from { transform: translateY(-260px); } 70%, to { transform: translateY(868px); } }
+/* Try the App's veil is its light stage (owner, 17 Dec 2026: night blue, then a sudden light page read as a flash), so
+   the page fades into the colour it opens in, and back. */
+#lp-veil[data-tone="light"] { background: var(--stage); }
+#lp-veil[data-tone="light"] .lp-veil-line { stroke: rgb(37 71 208 / 0.42); }
+#lp-veil[data-tone="light"] .lp-veil-glass { fill: rgb(37 71 208 / 0.03); }
+#lp-veil[data-tone="light"] .lp-veil-island { fill: rgb(37 71 208 / 0.14); }
+#lp-veil[data-tone="light"] .lp-veil-block { fill: rgb(37 71 208 / 0.06); }
+#lp-veil[data-tone="light"] .lp-veil-block .lp-veil-fine { fill: rgb(37 71 208 / 0.1); }
+#lp-veil[data-tone="light"] stop { stop-color: #2547d0; }
+#lp-veil[data-tone="light"] .lp-veil-text { color: rgb(37 71 208 / 0.8); }
 .lp-veil-text {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   color: rgb(213 226 255 / 0.8); font: 500 16px/24px var(--font-sans); letter-spacing: -0.011em;

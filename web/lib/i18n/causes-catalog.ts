@@ -39,6 +39,7 @@ export const CAUSES_CATALOG_COPY = {
   "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   // The prototype's card line (translate.ts: "raised of 1,540.00" → "terkumpul dari 1,540.00", "nalikom sa 1,540.00").
   "raised of {goal}": ["nalikom sa {goal}", "terkumpul dari {goal}", "trên {goal}"],
+  "of {goal}": ["sa {goal}", "dari {goal}", "trên {goal}"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
   // For you on Causes (owner decision 14 Dec 2026): the tab, and why each card is there.

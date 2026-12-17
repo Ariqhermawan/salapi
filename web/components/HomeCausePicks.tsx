@@ -215,11 +215,13 @@ function PickFunding({ progress, progressLabel, amounts }: {
   const goal = amounts.goal === null ? null : (xlm ? `${amounts.goal} XLM` : amounts.goal).replaceAll(" ", "\u00a0");
   const line = raised === null ? goal && causesCopy(locale, "Goal {goal}").replace("{goal}", () => goal)
     : goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", () => goal) : causesCopy(locale, "raised");
+  // A narrow card says it shorter, "$345.72 of $1,440.00" on one row, so its photo keeps its room.
+  const short = raised !== null && goal ? causesCopy(locale, "of {goal}").replace("{goal}", () => goal) : null;
   return <span className={styles.foot}>
     <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", progressLabel)}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></span>
     {/* A re-read that moves the total rolls the figure and slides the bar with it (owner, 10 Dec 2026). */}
     <b className={styles.raised} data-unavailable={raised === null || undefined}>{raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyFlow value={raised} />}</b>
-    {line && <span className={styles.goal}>{line}</span>}
+    {line && <span className={styles.goal}><span className={styles.goalLong}>{line}</span>{short && <span className={styles.goalShort}>{short}</span>}</span>}
   </span>;
 }
 
