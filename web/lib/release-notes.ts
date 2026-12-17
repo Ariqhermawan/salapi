@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 127,
+    id: 128,
     date: "2026-12-17",
     items: {
       en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation, shown with your @username and photo, or as Anonymous if you gave anonymously."],
       tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
       id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
       vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+    },
+  },
+  {
+    id: 127,
+    date: "2026-12-17",
+    items: {
+      en: ["A cause page and Contribute to the Disaster Vault no longer flicker back to a loading screen right after they appear. On a computer, a cause page also shows its two columns while it loads."],
+      tl: ["Hindi na kumikislap pabalik sa loading screen ang page ng isang layunin at ang Mag-ambag sa Disaster Vault pagkalabas nila. Sa computer, makikita na rin ang dalawang column ng page ng layunin habang naglo-load."],
+      id: ["Halaman galang dana dan Kontribusi ke Disaster Vault tidak lagi berkedip kembali ke layar memuat sesaat setelah tampil. Di komputer, halaman galang dana juga sudah menampilkan dua kolomnya saat memuat."],
+      vi: ["Trang của một chiến dịch và Đóng góp vào Disaster Vault không còn nháy về màn hình đang tải ngay sau khi hiện. Trên máy tính, trang chiến dịch cũng hiện hai cột ngay trong lúc tải."],
     },
   },
   {

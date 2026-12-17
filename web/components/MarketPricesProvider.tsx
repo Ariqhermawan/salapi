@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { isLocalPreview } from "@/lib/local-preview";
 import { QUOTE_REFRESH_MS, isSupersededQuote, quoteRenewInMs, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 
@@ -16,8 +16,13 @@ const RENEW_RETRY_MS = 10_000;
 
 /** One public quote request and one visibility listener for all wallet widgets. */
 export function MarketPricesProvider({ children }: { children: React.ReactNode }) {
-  const [prices, setPrices] = useState<MarketPriceResult>(unavailable);
-  const [loading, setLoading] = useState(!isLocalPreview);
+  const [prices, setPricesNow] = useState<MarketPriceResult>(unavailable);
+  const [loading, setLoadingNow] = useState(!isLocalPreview);
+  // A quote is a transition: this context sits above every page, and an urgent change reaching a part of a page whose
+  // code is still loading makes React drop that part's server HTML and show its loading frame again until the code
+  // comes (17 Dec 2026: a cause page's skeleton came back over the drawn page on a hard load). A transition waits.
+  const setPrices = useCallback((next: MarketPriceResult) => startTransition(() => setPricesNow(next)), []);
+  const setLoading = useCallback((next: boolean) => startTransition(() => setLoadingNow(next)), []);
   const currentPrices = useRef(prices);
   const inFlight = useRef<Promise<void> | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -79,7 +84,7 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
     })();
     inFlight.current = task;
     return task;
-  }, []);
+  }, [setLoading, setPrices]);
 
   const refresh = useCallback((forceRefresh = false): Promise<void> => {
     const pending = inFlight.current;
@@ -104,7 +109,7 @@ export function MarketPricesProvider({ children }: { children: React.ReactNode }
     // no more often than every 10 s, makes at most one uncached read a minute and backs off a minute after a failure.
     const due = aged.status === "stale" || (aged.status === "fresh" && quoteRenewInMs(aged, now) <= 0);
     if (due && !document.hidden && now - lastRequestAt.current >= RENEW_RETRY_MS) void refresh();
-  }, [refresh]);
+  }, [refresh, setPrices]);
 
   useEffect(() => {
     mounted.current = true;
