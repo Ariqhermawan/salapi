@@ -28,7 +28,8 @@ async function setupFixture(page: Page, locale: Locale = "en") {
     if (request.method() === "POST" && name === "initializeWallet" && request.postData() === "[]") {
       calls.setup++;
       value = await new Promise<SetupResult>(resolve => responses.push(resolve));
-    } else if (continuationReads && name === "myHandle") {
+    } else if (continuationReads && (name === "myHandle" || name === "unresolvedSendReceipt")) {
+      // Send's own reads once setup goes on to /send (D4: an unresolved server receipt; none here).
       calls.reads.push(name); value = null;
     } else if (continuationReads && name === "campaignState") {
       calls.reads.push(name); value = { ok: true, viewer: null, now: "1791244800", campaigns: [], contractId: null };
