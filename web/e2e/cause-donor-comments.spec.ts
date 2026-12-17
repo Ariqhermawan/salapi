@@ -190,3 +190,42 @@ test.describe("Done on a computer", () => {
     await doodleOnDone(page);
   });
 });
+
+// Ariq, 17 Dec 2026 ("Ya, jadikan popup"): on the web version Add a comment opens a popup card under 600 px wide in the
+// middle of the window (Esc, the backdrop and X close it, focus back on the button); a phone keeps the bottom sheet.
+const commenter = { causeDonorComments: { ok: true, comments: [comment], more: false },
+  causeDonorCommentState: { ok: true, status: "open", own: [], free: ["e".repeat(64)] } };
+
+test("Add a comment on a phone stays a bottom sheet the width of the screen", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
+  await mockActions(page, commenter);
+  const rows = await openActivity(page);
+  await rows.nth(2).getByTestId("cause-donor-comment-add").click();
+  const box = await page.getByRole("dialog", { name: "Add a comment" }).boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(380);
+  await expect(page.getByTestId("cause-donor-comment-input")).toBeFocused();
+});
+
+test.describe("Add a comment on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1707, height: 960 } });
+  test("the web version opens a popup under 600 px that Esc, the backdrop and X close, focus back on the button", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1707, height: 960 });
+    await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }, { name: "salapi_view", value: "web", url: baseURL! }]);
+    await mockActions(page, commenter);
+    const rows = await openActivity(page);
+    const add = rows.nth(2).getByTestId("cause-donor-comment-add");
+    const dialog = page.getByRole("dialog", { name: "Add a comment" });
+    for (const close of ["Escape", "backdrop", "X"]) {
+      await add.click();
+      await expect(page.getByTestId("cause-donor-comment-input")).toBeFocused();
+      const box = (await dialog.boundingBox())!;
+      expect(box.width, "a card, not a bar across the window").toBeLessThan(600);
+      expect(Math.abs(box.x + box.width / 2 - 1707 / 2), "in the middle of the window").toBeLessThan(40);
+      if (close === "Escape") await page.keyboard.press("Escape");
+      else if (close === "backdrop") await page.mouse.click(40, 40);
+      else await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(page.getByTestId("cause-donor-comment-form")).toHaveCount(0);
+      await expect(add).toBeFocused();
+    }
+  });
+});
