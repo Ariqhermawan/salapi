@@ -90,7 +90,8 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
   useEffect(() => {
     if (!open) return;
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const frame = window.requestAnimationFrame(() => sheet.current?.focus({ preventScroll: true }));
+    // Focus goes to the field the sheet names with data-autofocus (the comment sheet's text), or else the sheet itself.
+    const frame = window.requestAnimationFrame(() => (sheet.current?.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.current)?.focus({ preventScroll: true }));
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || (event.key !== "Escape" && event.key !== "Tab")) return;
       const sheets = document.querySelectorAll("[data-cause-sheet]");
@@ -121,6 +122,8 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
     <button type="button" className={styles.sheetOverlay} aria-label={closeLabel} tabIndex={open ? 0 : -1} onClick={onClose} />
     <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={content.title} aria-hidden={!open} tabIndex={-1}>
       <div className={styles.sheetHandle} aria-hidden="true" />
+      {/* The web popup's close button (shown only on the web version, as the web Donate popup has). */}
+      <button type="button" className={styles.sheetClose} aria-label={closeLabel} tabIndex={open ? 0 : -1} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
       <h2 className={bare ? styles.srOnly : styles.sheetTitle}>{content.title}</h2>
       {content.children}
     </div>

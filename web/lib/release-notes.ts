@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 136,
+    id: 137,
     date: "2026-12-17",
     items: {
       en: ["On a phone, each cause card on Home now shows who runs it and how much it has raised of its goal, like \"$82.32 raised of $1,500.00\", and a long title gets more lines."],
       tl: ["Sa phone, makikita na sa bawat card ng fundraiser sa Home kung sino ang nagpapatakbo nito at kung magkano na ang nalikom sa target, gaya ng \"$82.32 nalikom sa $1,500.00\", at mas maraming linya para sa mahabang pamagat."],
       id: ["Di HP, setiap kartu galang dana di Beranda kini menampilkan siapa penggalangnya dan berapa yang sudah terkumpul dari targetnya, misalnya \"$82.32 terkumpul dari $1,500.00\", dan judul yang panjang mendapat lebih banyak baris."],
       vi: ["Trên điện thoại, mỗi thẻ mục đích gây quỹ ở Trang chủ giờ hiện người tổ chức và số tiền đã quyên góp so với mục tiêu, như \"$82.32 trên $1,500.00\", và tiêu đề dài được hiện thêm dòng."],
+    },
+  },
+  {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
     },
   },
   {
