@@ -79,8 +79,8 @@ class FakeElement {
   closest(selector: string): FakeElement | null {
     const attr = /^a\[([\w-]+)\]$/.exec(selector)?.[1];
     assert.ok(attr, `unexpected selector ${selector}`);
-    for (let node: FakeElement | null = this; node; node = node.parent) if (node.attrs.tag === "a" && attr in node.attrs) return node;
-    return null;
+    if (this.attrs.tag === "a" && attr in this.attrs) return this;
+    return this.parent ? this.parent.closest(selector) : null;
   }
 }
 
