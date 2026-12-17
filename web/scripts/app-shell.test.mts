@@ -97,8 +97,9 @@ test("Create's web version is one window: the form card with its buttons in it, 
   // The page is the window; a long step scrolls inside its card.
   assert.match(css, /\.screen\[data-web-create\] \{[^}]*height:100dvh;[^}]*overflow:hidden; \}/);
   assert.match(css, /\.screen\[data-web-create\] \.stepBody \{[^}]*overflow-y:auto;/);
-  // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens.
-  assert.match(screen, /dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\), \{ ssr: false \}\)/);
+  // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens. The server
+  // draws it with the form, so a hard load does not grow it in once the JS comes (17 Dec 2026).
+  assert.match(screen, /const WebCreatePreview = dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\)\);/);
   assert.match(screen, /\{actionsInCard && <WebCreatePreview /);
   const preview = read("../components/web/WebCreatePreview.tsx");
   assert.match(preview, /import \{ WebCauseCard \} from "@\/components\/web\/WebCauseParts";/);

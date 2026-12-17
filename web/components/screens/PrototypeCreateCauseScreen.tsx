@@ -46,8 +46,9 @@ import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
-/** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version. */
-const WebCreatePreview = dynamic(() => import("@/components/web/WebCreatePreview"), { ssr: false });
+/** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
+ *  drawn by the server with the form, so a hard load does not grow the preview in once the JS comes (17 Dec 2026). */
+const WebCreatePreview = dynamic(() => import("@/components/web/WebCreatePreview"));
 
 const CATEGORIES = ["Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals", "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
 /** Source CategoryIcon: the drawn art where a category has it, the Remix line icon otherwise. */
