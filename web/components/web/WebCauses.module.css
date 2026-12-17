@@ -65,8 +65,8 @@
 .railArt svg, .railArt img { width: 28px; height: 28px; }
 .railArt > svg { width: 22px; height: 22px; }
 .railArt > svg[data-kind="trending"] { color: var(--trend); }
-.railArt > svg[data-kind="new"] { color: var(--fresh); }
-.railArt > svg[data-kind="almost"], .railArt > svg[data-kind="closest"] { color: var(--near); }
+.railArt > svg[data-kind="new"], .chapterArt > svg[data-kind="new"] { color: var(--fresh); }
+.railArt > svg[data-kind="almost"], .railArt > svg[data-kind="closest"], .chapterArt > svg[data-kind="almost"], .chapterArt > svg[data-kind="closest"] { color: var(--near); }
 .knob { position: absolute; top: 0; right: 0; left: 0; height: 44px; border-radius: 12px; background: var(--sl-primary-10); transition: transform .55s var(--spring), height .55s var(--spring); }
 
 .list { display: grid; gap: 40px; min-width: 0; }
@@ -169,11 +169,6 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .hl[data-big] { grid-column: 1 / -1; }
 .hlHead { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 12px 14px 12px 16px; border-bottom: 1px solid color-mix(in oklab, var(--k) 16%, var(--sl-surface)); background: color-mix(in oklab, var(--k) 9%, var(--sl-surface)); }
 /* Highlights' kinds as tabs in the card's header: the one shown is its full pill, the others its outline. */
-.hlTabs { display: flex; gap: 6px; }
-.hlTabs button { padding: 0; border: 0; border-radius: 999px; background: none; font: inherit; cursor: pointer; }
-.hlTabs button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
-.hlTabs button[aria-selected="false"] .badge { background: var(--sl-surface); color: var(--sl-sub); box-shadow: inset 0 0 0 1px var(--sl-line); transition: color .2s, box-shadow .2s; }
-.hlTabs button[aria-selected="false"]:hover .badge { color: var(--sl-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--badge) 50%, var(--sl-line)); }
 .sub { min-width: 0; overflow: hidden; color: var(--sl-sub); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 480px) { .hlHead .sub { display: none; } }
 .spot { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; white-space: nowrap; }

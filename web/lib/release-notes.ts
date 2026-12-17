@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 121,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Causes leads with Trending as its Highlights card. New and Closest to goal follow For you as chapters with the same cards and Explore, and Closest to goal shows what each cause still needs."],
+      tl: ["Sa computer, Patok na ang Mga tampok na card sa Causes. Kasunod ng Para sa'yo ang Bago at Pinakamalapit sa target bilang mga kabanata na may parehong mga card at Tingnan, at ipinapakita ng Pinakamalapit sa target kung magkano pa ang kailangan ng bawat cause."],
+      id: ["Di komputer, kartu Sorotan di halaman Galang dana kini menampilkan Lagi ramai. Baru dan Paling dekat target menyusul Untukmu sebagai bagian dengan kartu yang sama dan tombol Jelajahi, dan Paling dekat target menunjukkan sisa dana yang masih dibutuhkan tiap galang dana."],
+      vi: ["Trên máy tính, thẻ Nổi bật ở trang Chiến dịch giờ chỉ hiện Đang thịnh hành. Mới và Gần mục tiêu nhất nối tiếp Dành cho bạn thành các mục với cùng kiểu thẻ và nút Khám phá, và Gần mục tiêu nhất cho biết mỗi chiến dịch còn cần bao nhiêu."],
+    },
+  },
+  {
     id: 120,
     date: "2026-12-17",
     items: {
