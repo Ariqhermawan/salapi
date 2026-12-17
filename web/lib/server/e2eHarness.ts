@@ -34,8 +34,8 @@ export function causeV2HarnessEnabled() {
  * donation, and a second named one (hashes c…, d…, e…), so specs can show comments under their donation rows. Null in
  * production and without the cookie: the page reads activity as usual.
  */
-export async function harnessCauseV2Activity(): Promise<CauseV2Activity | null> {
-  if (!causeV2HarnessEnabled()) return null;
+export async function harnessCauseV2Activity(contractId: string): Promise<CauseV2Activity | null> {
+  if (!causeV2HarnessEnabled() || !Object.values(HARNESS_CONTRACT).includes(contractId)) return null;
   const { cookies } = await import("next/headers");
   if ((await cookies()).get("salapi_e2e_activity")?.value !== "1") return null;
   const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
