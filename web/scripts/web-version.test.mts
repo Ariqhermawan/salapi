@@ -491,6 +491,11 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
   const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+  // History stays narrow so "To or from" shows a whole @username (owner, 17 Dec 2026); under 1500 px the doodles shrink first.
+  assert.match(css, /\{ --act-rail: 300px; --act-side: 320px; --act-gap: 24px; \}/);
+  assert.match(css, /\{ --act-rail: 248px; --act-side: 300px; --act-gap: 16px; \}/);
+  const mid = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1499px) and (pointer: fine)"));
+  assert.match(mid.slice(0, mid.indexOf("\n}\n")), /\.webRow:is\(\[data-art\], \[data-cover\]\) \.webWho \{ padding-right: 56px; \}/);
 });
 
 // Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it once the rows came (CLS
