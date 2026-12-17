@@ -49,7 +49,7 @@
       const play = carry[2] === 'out' ? 'out' : 'in';
       if (Date.now() - since > 5000) since = 0;
       document.body.insertAdjacentHTML('afterbegin',
-        '<div id="lp-veil" data-state="on" data-play="' + (since ? play : 'late') + '"' +
+        '<div id="lp-veil" data-state="on"' + (document.documentElement.dataset.lp === 'app' ? ' data-tone="light"' : '') + ' data-play="' + (since ? play : 'late') + '"' +
         (since ? ' data-since="' + since + '" data-floor="' + floor + '" style="--t:-' + (Date.now() - since) + 'ms;--floor:' + floor + 'ms"' : '') +
         ' role="status">' + art() + '</div>');
 

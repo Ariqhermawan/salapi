@@ -195,3 +195,17 @@
 @container (max-width: 75px) { .categorySlot[data-look="chip"] .categoryButton > svg:last-child { display: none; } }
 /* While the catalog loads, the pick tiles' own places shimmer (globals .sl-skel; still under reduced motion). */
 .tileSkeleton { display: block; min-height: 0; border: 1px solid var(--sl-line); border-radius: 16px; }
+/* A narrow pick keeps its photo (owner, 17 Dec 2026: on a 390×844 phone and the landing's handset the title's three lines
+   and two rows of figures covered it): at most two title lines, then "$345.72 of $1,440.00" on one row over a thin bar.
+   Last in the file, so it holds over every fit above. */
+.goalShort { display: none; }
+@container pick (max-width: 239.98px) {
+  /* Every fit above gives two lines below 48 px; from there it would give three or four. */
+  @container (min-height: 48px) { .body .title { -webkit-line-clamp: 2; line-clamp: 2; } }
+  /* The goal's words move under the figure, whole, only where the one row has no room for them. */
+  .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; }
+  .foot > .progress { order: 1; flex: 1 0 100%; }
+  .goal:has(.goalShort) .goalLong { display: none; }
+  .goalShort { display: inline; }
+  .progress { height: 4px; }
+}

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 141,
+    date: "2026-12-17",
+    items: {
+      en: ["The two small cause cards on Home show more of their photo: a two-line title and the amount raised on one line. On a computer, Try the App fades into its light page with no dark flash."],
+      tl: ["Mas kita ang larawan sa dalawang maliit na card ng cause sa Home: dalawang linya ang pamagat at isang linya ang nalikom. Sa computer, maayos nang lumilipat ang Try the App sa maliwanag nitong pahina, walang madilim na kislap."],
+      id: ["Dua kartu cause kecil di Beranda kini lebih memperlihatkan fotonya: judul dua baris dan dana terkumpul dalam satu baris. Di komputer, Try the App kini memudar ke halamannya yang terang tanpa kedipan gelap."],
+      vi: ["Hai thẻ chiến dịch nhỏ trên Trang chủ hiện rõ ảnh hơn: tiêu đề hai dòng và số tiền đã quyên góp trên một dòng. Trên máy tính, Try the App chuyển mượt sang trang sáng, không còn nháy tối."],
+    },
+  },
+  {
     id: 140,
     date: "2026-12-17",
     items: {

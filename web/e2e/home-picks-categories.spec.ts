@@ -69,6 +69,7 @@ function cardGeometry(page: Page) {
 const viewports = [
   { width: 320, height: 568 }, { width: 320, height: 740 }, { width: 375, height: 667 }, { width: 375, height: 812 },
   { width: 393, height: 659 }, { width: 393, height: 852 },
+  { width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const looks = [
   ...viewports.flatMap(viewport => (["en", "id"] as const).map(locale => ({ viewport, locale, theme: "light" }))),
@@ -111,6 +112,11 @@ for (const { viewport, locale, theme } of looks) {
         expect(Math.round(lines)).toBeLessThanOrEqual(fit === "short" ? 3 : 4);
         expect(card.title.bottom).toBeLessThanOrEqual(Math.min(card.bar!.top, card.figure!.top) + 0.5);
         expect(card.title.top).toBeGreaterThanOrEqual(card.tag!.bottom - 0.5);
+        // 17 Dec 2026 (owner, a 390×844 phone): a narrow card's words leave its photo room on a tall phone.
+        if (card.inner.width < 240 && viewport.height >= 740) {
+          expect(Math.round(lines), `${card.kind}: narrow title lines`).toBeLessThanOrEqual(2);
+          expect((inner.bottom - card.title.top) / (inner.bottom - inner.top), `${card.kind}: words over the photo`).toBeLessThanOrEqual(0.65);
+        }
       }
     }
     // The wide Trending card has room for its title on a tall phone.
