@@ -174,7 +174,7 @@ test("Home's Category picker shows every category, scrolls above the tab bar, an
   await picker.getByRole("radio", { name: "Housing" }).click();
   await expect(page).toHaveURL(/\/app\?cat=Housing$/);
   await expect(page.getByTestId("home-cause-pick")).toHaveCount(0);
-  const causes = page.getByRole("region", { name: "Causes", exact: true });
+  const causes = page.getByRole("region", { name: "Donate", exact: true });
   await expect(causes.getByRole("heading", { name: "No picks in this category." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Category: Housing. Change" })).toBeVisible();
   await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes?c=Housing");

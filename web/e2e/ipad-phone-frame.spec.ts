@@ -105,7 +105,7 @@ for (const name of IPADS) {
         await page.goto("/landing?view=app#/causes", { waitUntil: "domcontentloaded" });
         await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
         await expect(page.locator(".lp-bar")).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+        await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
       });
 
       test("the app opened by itself fills the window, with no phone frame and no side panel", async ({ page }) => {

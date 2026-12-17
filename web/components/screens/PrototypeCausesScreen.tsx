@@ -18,7 +18,7 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import CauseCollage from "@/components/ui/CauseCollage";
 import { COLLAGE_MAX } from "@/lib/cause-collage";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
-import { homeCount } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
@@ -655,7 +655,8 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const offCatalog = useOffCatalogTitles(saved.filter(id => !catalog.some(item => item.id === id)), live && savedOnly && ready && savedReady);
   const savedEmpty = savedReady && savedCauses.length === 0 && offCatalog.length === 0;
   const headerCategory = pageCategory ?? pendingCategory;
-  const title = savedOnly ? copy("Saved causes") : copy(headerCategory || "Causes");
+  // The main list is the Donate tab's page and takes the tab's word, as Home's section does (board farreledwin/salapi#18).
+  const title = savedOnly ? copy("Saved causes") : headerCategory ? copy(headerCategory) : donateTabWord(locale);
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).

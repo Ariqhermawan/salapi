@@ -91,7 +91,7 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
   } }));
   await page.locator(`${homeSelector} section[aria-labelledby="prototype-home-causes"]`).getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true })).toBeVisible();
 
@@ -100,7 +100,7 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
   // The fictional examples catalog closed in production on 2 Dec 2026; its tab now opens the live catalog.
   await page.getByRole("navigation", { name: "Cause discovery", exact: true }).getByRole("link", { name: "Current causes", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
 });
 
 test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", async ({ page }) => {
@@ -108,7 +108,7 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
   await nav.getByRole("button", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
