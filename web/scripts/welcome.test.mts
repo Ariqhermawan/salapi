@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
+  welcomeSeenCookie,
+} from "../lib/welcome.ts";
+import { WELCOME_COPY, welcomeCopy, WELCOME_TITLE } from "../lib/i18n/welcome.ts";
+import type { HomeCause, HomePublicDonation } from "../lib/home-campaigns.ts";
+
+// The guest welcome, Welcome A v2 (Ariq, 18 Dec 2026; docs/product/plan-v42.md, handoff WELCOME-A-V2): who sees it,
+// which causes it tells, which live gifts it toasts, and its copy in the four languages. E2E: e2e/welcome.spec.ts.
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const NOW = 1_800_000_000;
+const DAY = 86_400;
+function cause(id: string, fields: Partial<HomeCause> = {}): HomeCause {
+  return { id, title: `Cause ${id}`, category: "Community", coverSrc: null, createdAt: String(NOW - 40 * DAY), fundingDeadline: String(NOW + DAY),
+    goal: "1000000000", netTotal: "100000000", recentDonorCount: 0, ...fields };
+}
+const gift = (id: string, createdAt: number): HomePublicDonation => ({ id, amountStroops: "50000000", createdAt: String(createdAt), display: { kind: "anonymous" } });
+
+test("the welcome shows only to a guest who has not seen it, in a top-level window, where sign-in exists", () => {
+  const guest = { seen: undefined, signedIn: false, frame: "document", enabled: true };
+  assert.equal(welcomeDue(guest), true);
+  assert.equal(welcomeDue({ ...guest, frame: null }), true);
+  assert.equal(welcomeDue({ ...guest, seen: "1" }), false, "seen once, never again");
+  assert.equal(welcomeDue({ ...guest, seen: "0" }), true);
+  assert.equal(welcomeDue({ ...guest, signedIn: true }), false, "a Supabase session never gets it");
+  assert.equal(welcomeDue({ ...guest, frame: "iframe" }), false, "the landing's Try the App frame never gets it");
+  assert.equal(welcomeDue({ ...guest, enabled: false }), false, "no sign-in to offer, no welcome");
+});
+
+test("only Home's door shows it; a direct link neither shows it nor marks it seen", () => {
+  for (const path of ["/", "/app"]) assert.equal(isWelcomeEntry(path), true);
+  for (const path of ["/causes", "/cause/v3-14", "/signin", "/r/ABC", "/app/", "/vault", "", null, undefined]) assert.equal(isWelcomeEntry(path), false);
+  const provider = read("../components/welcome/WelcomeProvider.tsx");
+  // Seen is written only by the welcome's own buttons (dismiss), never on a page load.
+  assert.equal(provider.match(/document\.cookie = /g)?.length, 1);
+  assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\(/);
+});
+
+test("the seen cookie lasts a year, for the whole site, first-party", () => {
+  assert.equal(WELCOME_COOKIE, "salapi_welcome");
+  assert.equal(WELCOME_MAX_AGE, 31_536_000);
+  assert.equal(welcomeSeenCookie(true), "salapi_welcome=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
+  assert.equal(welcomeSeenCookie(false), "salapi_welcome=1; Path=/; Max-Age=31536000; SameSite=Lax");
+  // The root layout decides before the first paint, from the cookie, the auth cookie and Sec-Fetch-Dest.
+  const layout = read("../app/layout.tsx");
+  assert.match(layout, /welcomeDue\(\{ seen: jar\.get\(WELCOME_COOKIE\)\?\.value, signedIn,/);
+  assert.match(layout, /frame: requestHeaders\.get\("sec-fetch-dest"\)/);
+});
+
+test("the welcome tells Home's Trending causes, in Trending's order, and falls back to the open causes", () => {
+  const catalog = { now: String(NOW), causes: [
+    cause("v3-1", { recentDonorCount: 3 }),
+    cause("v3-2", { recentDonorCount: 9 }),
+    cause("v3-3", { recentDonorCount: 1 }),
+    cause("v3-4", { recentDonorCount: 12, paused: true }),
+    cause("v3-5", { recentDonorCount: 20, netTotal: "1000000000" }),
+  ] };
+  assert.deepEqual(welcomeCauses(catalog).map(item => item.id), ["v3-2", "v3-1"], "open Trending causes only, most donors first");
+  const quiet = { now: String(NOW), causes: [cause("v3-7"), cause("v3-8"), cause("v3-9", { fundingDeadline: String(NOW - 1) })] };
+  assert.deepEqual(welcomeCauses(quiet).map(item => item.id), ["v3-7", "v3-8"], "no Trending cause: the open ones (default to confirm)");
+  assert.deepEqual(welcomeCauses({ now: String(NOW), causes: [] }), []);
+  const many = { now: String(NOW), causes: Array.from({ length: 12 }, (_, index) => cause(`v3-${index + 1}`, { recentDonorCount: 3 + index })) };
+  assert.equal(welcomeCauses(many).length, 8, "at most as many as Home's LIVE strip reads");
+});
+
+test("a live gift toasts once, oldest first; gifts already there when the welcome opened never toast", () => {
+  const causes = [cause("v3-1"), cause("v3-2")];
+  const first = new Map([["v3-1", [gift("1", NOW - 600)]]]);
+  const seen = welcomeGiftIds(first);
+  assert.deepEqual(freshWelcomeGifts(seen, first, causes), []);
+  // Each cause counts its own donations: cause 2's donation 1 is a new gift, not cause 1's again.
+  const next = new Map([["v3-1", [gift("2", NOW - 10), gift("1", NOW - 600)]], ["v3-2", [gift("1", NOW - 20)]]]);
+  assert.deepEqual(freshWelcomeGifts(seen, next, causes).map(item => `${item.cause.id}:${item.donation.id}`), ["v3-2:1", "v3-1:2"]);
+  for (const key of welcomeGiftIds(next)) seen.add(key);
+  assert.deepEqual(freshWelcomeGifts(seen, next, causes), []);
+  // A cause the welcome does not tell is never toasted.
+  assert.deepEqual(freshWelcomeGifts(new Set(), next, [causes[0]]).map(item => item.cause.id), ["v3-1", "v3-1"]);
+});
+
+test("the guest's amounts are the handoff's chips, and the guest path prepares and sends nothing", () => {
+  assert.deepEqual([...WELCOME_AMOUNTS], [2, 5, 10, 20]);
+  for (const file of ["../components/welcome/Welcome.tsx", "../components/welcome/WelcomeSheet.tsx", "../components/web/GuestDonate.tsx"]) {
+    assert.doesNotMatch(read(file), /from "@\/(app|lib\/server|lib\/wallet)|"use server"|submitTransaction|signTransaction/, file);
+  }
+});
+
+test("every welcome phrase has Tagalog, Indonesian and Vietnamese, with the same placeholders, and no QA", () => {
+  for (const [english, row] of Object.entries(WELCOME_COPY)) {
+    assert.equal(row.length, 3, english);
+    const holes = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort().join(",");
+    for (const text of row) {
+      assert.ok(text.trim(), english);
+      assert.equal(holes(text), holes(english), `${english} → ${text}`);
+      assert.doesNotMatch(text, /\bQA\b/);
+    }
+  }
+  assert.equal(welcomeCopy("id", "Sign in to donate {amount}", { amount: "$5" }), "Masuk untuk berdonasi $5");
+  assert.equal(welcomeCopy("en", "{name} just gave {amount}", { name: "@ana", amount: "$2" }), "@ana just gave $2");
+  // The two-line title reads as its full sentence in each language.
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const sentence = WELCOME_TITLE[locale].map(([quiet, rest]) => quiet + rest).join(" ");
+    assert.equal(sentence, welcomeCopy(locale, "Community giving, traced on-chain."), locale);
+  }
+});

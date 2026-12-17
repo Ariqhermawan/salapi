@@ -23,6 +23,8 @@ import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import PrototypeHomeScreen, { type HomeWebParts, type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
+import Welcome from "@/components/welcome/Welcome";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import WebHome from "@/components/web/WebHome";
 import { useWebView } from "@/components/WebView";
 
@@ -62,6 +64,7 @@ function LiveHome() {
   // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
   // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
   const noSessionCookie = useNoSessionCookie();
+  const welcome = useWelcome();
   const guest = noSessionCookie || photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const dollarsOnly = useCatalogDollarsOnly();
   const [initialWallet] = useState(() => keptWallet(knownOwner()));
@@ -294,7 +297,7 @@ function LiveHome() {
 
   const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault}
     causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} waiting={catalog.status === "loading"} /> : undefined;
-  return <PrototypeHomeScreen web={web} liveData={{
+  const home = <PrototypeHomeScreen web={web} liveData={{
     guest,
     handle: handle ?? null,
     handlePending: handle === undefined,
@@ -314,4 +317,7 @@ function LiveHome() {
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
   }} />;
+  // The guest welcome over Home's door, once (components/welcome; the root layout decides it before the first paint).
+  // Home reads under it as usual, so Continue as guest shows Home already drawn.
+  return welcome.open ? <><Welcome catalog={catalog.status === "loading" ? null : catalog} />{home}</> : home;
 }

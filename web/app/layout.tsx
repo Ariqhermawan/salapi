@@ -45,6 +45,9 @@ import ThirdPartyAnalytics from "@/components/ThirdPartyAnalytics";
 import { ANALYTICS } from "@/lib/analytics";
 import { WebViewProvider } from "@/components/WebView";
 import { isWebView, WEB_VIEW_COOKIE } from "@/lib/web-view";
+import { WelcomeProvider } from "@/components/welcome/WelcomeProvider";
+import { WELCOME_COOKIE, welcomeDue } from "@/lib/welcome";
+import { harnessWelcome } from "@/lib/server/e2eHarness";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
@@ -108,8 +111,15 @@ export default async function RootLayout({
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
   // The viewer's language and currency from their cookies (components/I18nProvider.tsx), so this HTML is already in them.
   const i18nPreferences = preferencesFromCookies(jar.get(LOCALE_COOKIE)?.value, jar.get(CURRENCY_COOKIE)?.value);
-  const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const signedIn = hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
+  const noSessionCookie = supabaseConfigured() && !signedIn;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  // The guest welcome (Ariq, 18 Dec 2026; lib/welcome.ts): a guest who has not seen it, in a top-level window. Decided
+  // here from the cookies and the frame header, so the first paint already shows it or not. A build without sign-in shows
+  // it only when a harness spec asks (lib/server/e2eHarness.ts harnessWelcome).
+  const welcome = welcomeDue({ seen: jar.get(WELCOME_COOKIE)?.value, signedIn, frame: requestHeaders.get("sec-fetch-dest"),
+    enabled: supabaseConfigured() || await harnessWelcome() });
   // The web version (lib/web-view.ts): drawn across a computer's window instead of the phone picture (globals.css).
   const webView = isWebView(jar.get(WEB_VIEW_COOKIE)?.value);
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
@@ -164,6 +174,7 @@ export default async function RootLayout({
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
           <WebViewProvider web={webView}>
+          <WelcomeProvider due={welcome}>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">
@@ -196,6 +207,7 @@ export default async function RootLayout({
             </div>
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
+          </WelcomeProvider>
           </WebViewProvider>
           </MarketPricesProvider>
           </XlmDisplayProvider>

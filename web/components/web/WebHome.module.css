@@ -273,3 +273,15 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
   .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory, .frameBox[data-ready] .frame { transition:none; }
   .quickCause[data-mode="story"] .storyIn > div, .feed li[data-new], .feed header span::before { animation:none; }
 }
+
+/* Recent donations in the story too, right under its figures (Welcome A v2, 18 Dec 2026). */
+.storyRecent { display:grid; }
+.storyRecent > .feed { width:auto; margin:0; }
+/* The welcome's phone sheet (components/welcome/WelcomeSheet.tsx): the same story, one column (mockup .ph .wqin). */
+.sheetCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.sheetStory .storyIn { gap:14px; padding:14px 14px 20px; }
+.sheetStory .storyIn h2 { font-size:22px; }
+.sheetStory .storyPair { grid-template-columns:minmax(0, 1fr); grid-template-areas:"l1" "by" "l2" "rc" "ab"; }
+.sheetStory .storyTo { display:none; }
+.sheetStory .storyFig b { font-size:28px; line-height:32px; }
+.sheetStory .storyText { font-size:15px; }

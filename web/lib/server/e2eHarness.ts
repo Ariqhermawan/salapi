@@ -58,6 +58,16 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
 }
 
 /**
+ * The guest welcome (lib/welcome.ts) where no sign-in exists (the CI E2E server has no Supabase), only while a harness
+ * spec sets the `salapi_e2e_welcome=1` cookie, so every other spec opens Home as before. False in production.
+ */
+export async function harnessWelcome(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_welcome")?.value === "1";
+}
+
+/**
  * The 100 USDC grant mode a harness spec asks for with the `salapi_e2e_grant=signup` cookie, for what Home's guest card
  * says only (lib/server/homeUsdcBalance.ts guestUsdcGrantOffer). It never starts, builds or reconciles a grant: those
  * read usdcGrantMode() alone. Null in production, and whenever the cookie is absent.
