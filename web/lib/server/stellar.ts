@@ -685,6 +685,14 @@ function confirmedTransaction(hash: string, result: rpc.Api.GetTransactionRespon
   return unconfirmedTransaction(hash);
 }
 
+/** The raw RPC answer for one known envelope, for receipt verification (lib/transaction-receipt.ts). Never signs,
+ *  prepares or resubmits. Null when RPC cannot be reached, which callers keep as unresolved. */
+export async function readTransactionForReceipt(hash: string): Promise<rpc.Api.GetTransactionResponse | null> {
+  if (isLocalPreview || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return null;
+  try { return await server().getTransaction(hash); }
+  catch { return null; }
+}
+
 /** Reconcile one known envelope. This never signs, prepares, or resubmits. */
 export async function submittedTransactionStatus(hash: string): Promise<TxResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot query submitted transactions." };
