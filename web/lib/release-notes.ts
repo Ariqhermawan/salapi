@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 125,
+    id: 126,
     date: "2026-12-17",
     items: {
       en: ["On a computer, opening Activity, a cause or Create cause straight from a link now shows the full-width page at once, without the phone-sized page flashing first."],
       tl: ["Sa computer, kapag binuksan mo ang Aktibidad, isang layunin o Gumawa ng fundraiser mula sa link, agad nang lumalabas ang buong-lapad na page, nang hindi muna sumisilip ang page na kasinlaki ng phone."],
       id: ["Di komputer, membuka Aktivitas, sebuah galang dana, atau Buat galang dana langsung dari tautan kini langsung menampilkan halaman selebar layar, tanpa halaman seukuran ponsel muncul sekilas lebih dulu."],
       vi: ["Trên máy tính, khi mở Hoạt động, một chiến dịch hoặc Tạo mục đích từ một liên kết, trang toàn chiều rộng giờ hiện ra ngay, không còn trang cỡ điện thoại thoáng hiện trước."],
+    },
+  },
+  {
+    id: 125,
+    date: "2026-12-17",
+    items: {
+      en: ["An organizer's profile now lists every rating: who gave it, the stars, their comment, the cause and the date. Tap Rating to jump to the list. A donor who gave anonymously stays Anonymous."],
+      tl: ["Nakalista na sa profile ng organizer ang bawat rating: kung sino ang nagbigay, ang stars, ang comment nila, ang fundraiser at ang petsa. I-tap ang Rating para pumunta sa listahan. Mananatiling Anonimo ang donor na nag-donate nang anonymous."],
+      id: ["Profil penggalang kini menampilkan setiap rating: siapa yang memberi, bintangnya, komentarnya, galang dananya, dan tanggalnya. Ketuk Rating untuk langsung ke daftarnya. Donatur yang berdonasi secara anonim tetap tampil Anonim."],
+      vi: ["Hồ sơ người tổ chức giờ liệt kê từng đánh giá: ai đánh giá, số sao, bình luận, mục đích và ngày. Chạm Đánh giá để đến danh sách. Người quyên góp ẩn danh vẫn hiện là Ẩn danh."],
     },
   },
   {
