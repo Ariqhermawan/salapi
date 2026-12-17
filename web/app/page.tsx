@@ -293,7 +293,7 @@ function LiveHome() {
   }, [guest, photo.status, photo.profile]);
 
   const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault}
-    causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} /> : undefined;
+    causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} waiting={catalog.status === "loading"} /> : undefined;
   return <PrototypeHomeScreen web={web} liveData={{
     guest,
     handle: handle ?? null,

@@ -193,8 +193,11 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
       </div>}
     </li>)}
   </ol>;
+  // Until the cause's card is read, its place alone (17 Dec 2026: the card replaced the History's head over the tabs and
+  // the list, which then dropped 446 px on a signed-in hard load). Nothing is under it, so nothing moves when it fills.
+  const wait = <div className={styles.causeCard} aria-hidden="true"><div className={`${styles.causeCardWait} sl-skel`} /></div>;
   return <section className={styles.history} data-cause={cause ? "" : undefined} aria-label={`${w("History")}: ${name}`}>
-    {cause ? <Suspense fallback={<>{head}{gifts}</>}><WebActivityCause causeId={cause} head={head} gifts={gifts} /></Suspense>
+    {cause ? <Suspense fallback={wait}><WebActivityCause causeId={cause} head={head} gifts={gifts} wait={wait} /></Suspense>
       : <><h2 className={styles.historyTitle}>{w("History")}</h2>{head}{gifts}</>}
   </section>;
 }
