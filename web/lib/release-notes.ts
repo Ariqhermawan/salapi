@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 127,
+    date: "2026-12-17",
+    items: {
+      en: ["A cause page and Contribute to the Disaster Vault no longer flicker back to a loading screen right after they appear. On a computer, a cause page also shows its two columns while it loads."],
+      tl: ["Hindi na kumikislap pabalik sa loading screen ang page ng isang layunin at ang Mag-ambag sa Disaster Vault pagkalabas nila. Sa computer, makikita na rin ang dalawang column ng page ng layunin habang naglo-load."],
+      id: ["Halaman galang dana dan Kontribusi ke Disaster Vault tidak lagi berkedip kembali ke layar memuat sesaat setelah tampil. Di komputer, halaman galang dana juga sudah menampilkan dua kolomnya saat memuat."],
+      vi: ["Trang của một chiến dịch và Đóng góp vào Disaster Vault không còn nháy về màn hình đang tải ngay sau khi hiện. Trên máy tính, trang chiến dịch cũng hiện hai cột ngay trong lúc tải."],
+    },
+  },
+  {
     id: 126,
     date: "2026-12-17",
     items: {

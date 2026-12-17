@@ -7,6 +7,7 @@ import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import cause from "@/components/cause/CauseSource.module.css";
+import organizer from "@/components/ui/CauseOrganizerRow.module.css";
 import styles from "./RouteLoading.module.css";
 
 /** A cause page while its verified Stellar record is read: the floating bar (Back works), the cover, title and funding
@@ -26,6 +27,9 @@ export default function CauseDetailLoading() {
     <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>
     <div className={cause.hero} aria-hidden="true"><div className={`${styles.cover} sl-skel`} /></div>
     <div className={styles.causeTitle} aria-hidden="true"><SkeletonLine width="88%" height={24} /><SkeletonLine width="56%" height={24} /></div>
+    {webLayout && <div className={organizer.row} aria-hidden="true">
+      <span className={`${styles.organizerMark} sl-skel`} /><span className={`${organizer.copy} ${styles.organizerText}`}><strong><SkeletonLine width={120} /></strong><small><SkeletonLine width={80} /></small></span>
+    </div>}
     <WebColumn className={cause.webAside}>
       <section className={`${cause.card} ${cause.funding} ${styles.causeCard}`} aria-hidden="true">
         <SkeletonLine width="48%" height={28} /><SkeletonLine width="30%" /><SkeletonLine height={8} /><SkeletonLine width="40%" />

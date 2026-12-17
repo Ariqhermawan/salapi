@@ -6,6 +6,9 @@
    Donate bar's place in the funding card, and the Activity tab's place in its card. */
 .causeBar { margin-top: 8px; border-radius: 999px; }
 .causeTab { height: 28px; border-radius: 6px; }
+.organizerMark { display: block; width: 40px; height: 40px; flex: none; border-radius: 50%; }
+/* Each shimmer sits in its text line's height (CauseOrganizerRow's name and place), so the row is the page's height. */
+.organizerText > * { display: flex; align-items: center; height: 1lh; }
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) main[data-web-cause] .cover { height: clamp(180px, calc(100vh - 624px), 520px); }
 }
