@@ -480,21 +480,30 @@ async function verifiedOwnedPage(deployment: Parameters<typeof verifiedCauseDepl
  * deployment: `v2` (XLM, the default, as before) or `v3` (USDC, PR-08), so "Your causes" lists both [§1.3].
  */
 export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0", keyValue: unknown = "v2") {
+  // TEMPORARY owned-timing (17 Dec 2026): step names and ms since the call started only. Removed with the fix.
+  const start = Date.now();
+  const marks: Record<string, number | string> = { key: keyValue === "v3" ? "v3" : "v2" };
+  const mark = (step: string) => { marks[step] ??= Date.now() - start; };
   try {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
       || BigInt(beforeValue) > MAX_U64 || (keyValue !== "v2" && keyValue !== "v3")) throw new Error("Cause history is unavailable.");
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
+    mark("wallet");
     if (keyValue === "v3") {
       const usdc = causeDeployment("v3");
       if (!usdc?.contractId || !(await ownerHasUsdcCauses(wallet, usdc.contractId)))
         return { ok: true as const, causes: [] as CauseV2Campaign[], nextBefore: null };
+      mark("usdc-check");
       const usdcPage = await verifiedOwnedPage(usdc, beforeValue);
+      mark("chain");
       return { ok: true as const, ...parseCauseV2OwnedCampaignPage(usdcPage, wallet.address, beforeValue) };
     }
     // The organizer's Cause v2 (XLM) causes.
     const rawValue = await verifiedOwnedPage(requireCauseDeployment("v2"), beforeValue);
+    mark("chain");
     return { ok: true as const, ...parseCauseV2OwnedCampaignPage(rawValue, wallet.address, beforeValue) };
-  } catch (error) { return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
+  } catch (error) { mark("failed"); return { ...fail(error), guest: (error as { code?: unknown } | null)?.code === "guest" }; }
+  finally { globalThis.console?.info?.(`owned-timing ${JSON.stringify(marks)}`); }
 }
 
 export async function causeV2IsOrganizer(routeIdValue: unknown) {
