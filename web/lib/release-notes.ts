@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 122,
+    date: "2026-12-17",
+    items: {
+      en: ["You opens faster: Your giving and the causes in News, Supported and Saved arrive sooner, and when you come back they show at once while they refresh."],
+      tl: ["Mas mabilis nang bumukas ang Ikaw: mas maagang lumalabas ang Ang iyong pagbibigay at ang mga cause sa Balita, Sinuportahan at Naka-save, at pagbalik mo, agad silang lumalabas habang nire-refresh."],
+      id: ["Kamu kini terbuka lebih cepat: Donasimu dan galang dana di Kabar, Didukung, dan Disimpan tampil lebih awal, dan saat kamu kembali semuanya langsung tampil sambil diperbarui."],
+      vi: ["Bạn giờ mở nhanh hơn: Bạn đã ủng hộ và các mục trong Tin mới, Đã ủng hộ và Đã lưu hiện ra sớm hơn, và khi bạn quay lại, chúng hiện ngay trong lúc được làm mới."],
+    },
+  },
+  {
     id: 121,
     date: "2026-12-17",
     items: {
