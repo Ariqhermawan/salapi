@@ -101,10 +101,13 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && tab && <section className=\{styles\.highlights\}/);
-  // One card, its kinds as tabs (owner, 17 Dec 2026), and the same kinds in Browse with what each tab walks.
+  assert.match(page, /\{!searching && lead && <section className=\{styles\.highlights\}/);
+  // Trending as the one Highlights card; New and Closest to goal as chapters after For you, with For you's cards
+  // (owner, 17 Dec 2026), and the same kinds in Browse with what each one holds.
   assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
-  assert.match(page, /role="tab" id=\{`web-causes-tab-\$\{kind\}`\} aria-selected=\{kind === tab\.kind\}/);
+  assert.match(page, /const \[lead, \.\.\.kindChapters\] = slots;/);
+  assert.match(page, /chapter\(FOR_YOU,[\s\S]*?kindChapters\.map\([\s\S]*?rows\.map\(\(\{ category/);
+  assert.doesNotMatch(page, /role="tab"/);
   assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
@@ -324,7 +327,7 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
   assert.match(web, /\.\.\.forYouRows\.length \? \[\{ key: FOR_YOU, label: causesCopy\(locale, "For you"\)/);
   assert.match(web, /\{!searching && forYouRows\.length > 0 && chapter\(FOR_YOU, causesCopy\(locale, "For you"\)/);
   assert.ok(web.indexOf("chapter(FOR_YOU") < web.indexOf("rows.map(({ category, causes: list }) => chapter("));
-  assert.match(read("../components/web/WebCauseParts.tsx"), /\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
+  assert.match(read("../components/web/WebCauseParts.tsx"), /\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : toGo \? <WhyLine kind="closest" cause=\{cause\} \/> : null\}/);
 });
 
 
@@ -949,7 +952,9 @@ test("web Donate keeps its shape while the causes load: numbers, rail and Highli
   assert.match(causes, /\{waiting \? <div className=\{styles\.rail\} aria-hidden="true">.*Array\.from\(\{ length: 11 \}/s);
   // The panel's own blue under the shimmer, and the global .sl-skel shimmer (reduced motion stops it there).
   assert.match(causesCss, /\.statSkel \{ --sl-skel: rgb\(255 255 255 \/ \.12\); --sl-skel-shine: rgb\(255 255 255 \/ \.26\);/);
-  assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 4);
+  assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 5, "the loading shape's four, and a landing figure still on its way");
+  // A landing figure that comes after the causes fills its shimmering cell instead of sliding the others.
+  assert.match(causes, /value === undefined \? <i className=\{`\$\{styles\.statSkel\} sl-skel`\} aria-hidden="true" \/>/);
 });
 
 // Header option A (owner, 17 Dec 2026: "A dan si salapi dan logo nya juga sama besar nya"): every web page shares one
