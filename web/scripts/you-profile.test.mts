@@ -295,7 +295,6 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
       readContract: async (_contract: string, method: string, [wallet]: string[]) => { calls.push(`${method} ${wallet}`); return username(wallet); } };
     if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: (table: string) => query(table === "cause_campaign_v2_operations" ? releases : []) }) };
     if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://store.example", supabaseAdminConfigured: () => true };
-    if (name === "@/lib/server/youTiming") return { youStep: () => undefined };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
   return { exports, calls, snapshots, feeds };

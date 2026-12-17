@@ -85,7 +85,6 @@ test("You reads everything in ONE Server Action, every part started at once, eac
     if (name === "./cause-v2-actions") return { causeV2ReadOwnedCauses: (_: string, key = "v2") => call(key === "v3" ? "v3" : "v2") };
     if (name === "@/lib/server/userWallet") return { currentUserId: () => call("owner") };
     if (name === "@/lib/server/youProfile") return { readYouProfile: () => call("profile") };
-    if (name === "@/lib/server/youTiming") return { timeYouRead: (read: () => unknown) => read(), youStep: () => undefined };
     if (name === "@/lib/server/youCauses") return { readYouCauses: () => { started.push("causes"); return Promise.resolve({ ok: false }); } };
     if (name === "@/lib/you-causes") return { YOU_TAB_CAUSES: 12, supportedCauses: () => [], youCauseRoutes: (value: unknown) => value };
     throw new Error(`Unexpected dependency: ${name}`);
