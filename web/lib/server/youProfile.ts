@@ -8,6 +8,7 @@ import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { parseOrganizerSocials } from "@/lib/organizer-socials";
 import { givingSummary, storedGift, storedTip, type GivingSummary, type YouGift, type YouProfile, type YouTip } from "@/lib/you-profile";
 import { nextShownCauses, publicSupports, shownCauseRoutes } from "@/lib/you-causes";
+import { youStep } from "@/lib/server/youTiming";
 
 /*
  * You as a profile (board Y1v2): socials, follow counts and the account's own confirmed gifts and tips, all for the
@@ -51,6 +52,7 @@ async function signedInUser(): Promise<User | null> {
 /** The signed-in account's profile parts; null for a guest or when Auth cannot be read. */
 export async function readYouProfile(): Promise<YouProfile | null> {
   const user = await signedInUser();
+  youStep("profile-user");
   if (!user || !supabaseAdminConfigured()) return null;
   const admin = createSupabaseAdmin();
   // Only the follower count needs the wallet row; the gifts, tips and following do not wait for it (one round trip less
@@ -64,7 +66,7 @@ export async function readYouProfile(): Promise<YouProfile | null> {
   const [followerCount, following, gifts, tips] = await Promise.all([
     followers.catch(() => null),
     count(admin.from("organizer_follows").select("organizer_wallet", { count: "exact", head: true }).eq("follower_id", user.id).abortSignal(timeout())),
-    ownerGifts(admin, user.id).catch(() => null),
+    ownerGifts(admin, user.id).catch(() => null).then(gifts => { youStep("profile-gifts"); return gifts; }),
     ownerTips(admin, user.id).catch(() => null),
   ]);
   return { ownerId: user.id, socials: parseOrganizerSocials(user.app_metadata?.salapi_socials),
