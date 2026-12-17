@@ -9,6 +9,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readPublicAccountPhotosByHandle } from "@/lib/server/publicAccountPhoto";
+import { harnessCauseV2Activity } from "@/lib/server/e2eHarness";
 
 /*
  * Cause v2 Activity, read and opt-in write (tables from 20261203110000_cause_v2_activity.sql).
@@ -94,6 +95,9 @@ export async function publicCauseV2Updates(contractId: string, campaign: Pick<Ca
 
 /** Everything the Activity tab shows, read beside the verified campaign. Never throws. */
 export async function publicCauseV2Activity(contractId: string, campaign: Pick<CauseV2Campaign, "id" | "config">): Promise<CauseV2Activity> {
+  // The dev/CI harness cause's fixture donations, when a spec asks for them (null in production).
+  const fixture = await harnessCauseV2Activity(contractId);
+  if (fixture) return fixture;
   if (isLocalPreview || !supabaseAdminConfigured()) return CAUSE_V2_ACTIVITY_EMPTY;
   const [donations, updates] = await Promise.all([publicCauseV2Donations(contractId, campaign.id), publicCauseV2Updates(contractId, campaign)]);
   return { donations: donations.donations, donationsAvailable: donations.ok, updates: updates.updates, updatesAvailable: updates.ok };

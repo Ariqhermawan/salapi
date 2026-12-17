@@ -53,8 +53,10 @@ export function readCauseV2SavedReceipt(value: string | null, page: { ownerId: s
   try {
     const row: unknown = JSON.parse(value);
     if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-    const saved = row as { ownerId?: unknown; routeId?: unknown; handle?: unknown; receipt?: unknown };
+    const saved = row as { ownerId?: unknown; routeId?: unknown; handle?: unknown; receipt?: unknown; anonymous?: unknown };
     if (saved.ownerId !== page.ownerId || saved.routeId !== page.routeId) return null;
-    return { receipt: saved.receipt, handle: typeof saved.handle === "string" && saved.handle ? saved.handle : null };
+    return { receipt: saved.receipt, handle: typeof saved.handle === "string" && saved.handle ? saved.handle : null,
+      // How the donor chose to appear (Done's comment sheet says so); unknown for a receipt saved before it was kept.
+      anonymous: typeof saved.anonymous === "boolean" ? saved.anonymous : null };
   } catch { return null; }
 }

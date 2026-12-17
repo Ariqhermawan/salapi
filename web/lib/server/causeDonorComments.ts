@@ -169,7 +169,7 @@ export async function readCauseDonorCommentState(routeIdValue: unknown, transact
     // not in the app's records yet stays open, and saving it answers "try again" until it is.
     if (wanted && found.status !== "organizer") return { ok: true, own: found.own,
       status: found.small.includes(wanted) ? "small" : found.given.includes(wanted) && !found.free.includes(wanted) ? "used" : "open" };
-    return { ok: true, status: found.status, own: found.own };
+    return { ok: true, status: found.status, own: found.own, free: found.free };
   } catch { return { ok: false }; }
 }
 
