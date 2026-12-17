@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 121,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, View profile in Quick donate now closes the popup and opens the organizer's profile. Opening another page, or pressing Back or Forward, closes Quick donate and Contribute too."],
+      tl: ["Sa computer, isinasara na ng Tingnan ang profile sa Mabilis na donasyon ang popup at binubuksan ang profile ng organizer. Nagsasara na rin ang Mabilis na donasyon at Mag-ambag kapag nagbukas ka ng ibang page o pumindot ng Back o Forward."],
+      id: ["Di komputer, Lihat profil di Donasi cepat kini menutup popup lalu membuka profil penggalang dana. Membuka halaman lain, atau menekan Kembali atau Maju, kini juga menutup Donasi cepat dan Kontribusi."],
+      vi: ["Trên máy tính, Xem hồ sơ trong Quyên góp nhanh giờ đóng cửa sổ và mở hồ sơ người gây quỹ. Mở trang khác, hoặc nhấn Quay lại hay Tiến tới, cũng đóng Quyên góp nhanh và Đóng góp."],
+    },
+  },
+  {
     id: 120,
     date: "2026-12-17",
     items: {
