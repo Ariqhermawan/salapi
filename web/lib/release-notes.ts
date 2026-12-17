@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 138,
+    date: "2026-12-17",
+    items: {
+      en: ["On a phone, each cause card on Home now shows who runs it and how much it has raised of its goal, like \"$82.32 raised of $1,500.00\", and a long title gets more lines."],
+      tl: ["Sa phone, makikita na sa bawat card ng fundraiser sa Home kung sino ang nagpapatakbo nito at kung magkano na ang nalikom sa target, gaya ng \"$82.32 nalikom sa $1,500.00\", at mas maraming linya para sa mahabang pamagat."],
+      id: ["Di HP, setiap kartu galang dana di Beranda kini menampilkan siapa penggalangnya dan berapa yang sudah terkumpul dari targetnya, misalnya \"$82.32 terkumpul dari $1,500.00\", dan judul yang panjang mendapat lebih banyak baris."],
+      vi: ["Trên điện thoại, mỗi thẻ mục đích gây quỹ ở Trang chủ giờ hiện người tổ chức và số tiền đã quyên góp so với mục tiêu, như \"$82.32 trên $1,500.00\", và tiêu đề dài được hiện thêm dòng."],
+    },
+  },
+  {
     id: 137,
     date: "2026-12-17",
     items: {
