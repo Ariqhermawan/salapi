@@ -247,7 +247,7 @@ test("You's reads wait on Stellar once, not three times one after another (17 De
   // What You last showed fills the tabs while they are read again; its note about unreadable causes waits for the fresh read.
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
   assert.match(screen, /kept\?\.tabs\?\.ok \? \{ \.\.\.kept\.tabs, kept: true \} : null/);
-  assert.match(screen, /if \(value\?\.ok\) \{ fresh\.tabs = value; keep\(\); \}/);
+  assert.match(screen, /if \(value\?\.ok && value\.news !== null && value\.saved !== null\) \{ fresh\.tabs = value; keep\(\); \}/);
   const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
   assert.match(tabs, /read && !read\.kept && supported && Math\.min/);
   // No prefetch per row: You fetched every cause page twice as it opened.

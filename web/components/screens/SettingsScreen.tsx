@@ -234,7 +234,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       if (profileView) overview.then(read => read.tabs).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.tabs = true; setYouTabs(value ?? { ok: false });
-        if (value?.ok) { fresh.tabs = value; keep(); }
+        // Kept only when every part was read: an unread News or Saved would open the next visit on its error line.
+        if (value?.ok && value.news !== null && value.saved !== null) { fresh.tabs = value; keep(); }
       }).catch(() => { if (active && !signOutInFlight.current) { arrived.tabs = true; setYouTabs({ ok: false }); } });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
