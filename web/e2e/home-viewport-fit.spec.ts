@@ -181,7 +181,7 @@ test("Home distinguishes an unavailable verified catalog from an empty one and r
     return route.fulfill({ status: 503, json: { ok: false } });
   });
   await page.goto("/app?update=ready");
-  const causes = page.getByRole("region", { name: "Causes", exact: true });
+  const causes = page.getByRole("region", { name: "Donate", exact: true });
   await expect(causes.getByRole("status")).toContainText("Causes could not be loaded. Please try again.");
   await expect(causes.getByRole("link", { name: "Create cause" })).toHaveCount(0);
   await expect(page.getByText("Update ready", { exact: true })).toHaveCount(0);
@@ -215,7 +215,7 @@ for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }
     await page.setViewportSize(viewport);
     await mockHomeCauses(page, [], { listed: [homeCause("4", "Cause waiting for proof"), homeCause("5", "Scheduled cause")] });
     await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
-    const causes = page.getByRole("region", { name: "Causes", exact: true });
+    const causes = page.getByRole("region", { name: "Donate", exact: true });
     const empty = page.getByTestId("home-causes-empty");
     await expect(empty).toHaveAttribute("data-listed", "some", { timeout: 20000 });
     await expect(causes.getByRole("status")).toContainText("No causes open right now");
@@ -351,7 +351,7 @@ test.describe("the drawn phone on a computer", () => {
     await expect(guestTitle).toHaveCSS("font-size", "36px");
     await expect(guestTitle).toHaveCSS("line-height", "44px");
     await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
-    await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
+    await expect(home.getByRole("heading", { name: "Donate", exact: true })).toHaveCSS("background-image", /linear-gradient/);
     // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width.
     await expect(home.getByTestId("home-shortcuts").locator("a, button")).toHaveCount(1);
   });
@@ -386,7 +386,7 @@ test("Home header: wordmark, bell and the photo that opens the settings panel", 
 test("You: the profile page, and its menu opens the settings panel", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await expect(page.getByRole("heading", { name: "You", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Profile", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("button", { name: /Install Salapi/ })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20000 }).toBe(true);
   const menu = page.getByRole("button", { name: "Settings", exact: true });
@@ -397,6 +397,25 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(menu).toBeFocused();
+});
+
+// 17 Dec 2026: on a 360 px phone in Tagalog the guest card's title showed as "Guest a…" beside "Mag-sign in". A guest's
+// title is words, so it wraps and is read whole.
+test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
+  for (const [locale, words] of [["tl", "Guest account"], ["en", "Guest account"], ["id", "Akun tamu"], ["vi", "Tài khoản khách"]]) {
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: "salapi_locale", value: locale, url: origin }]);
+    const page = await context.newPage();
+    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const title = page.locator("#app-content").getByText(words, { exact: true });
+    await expect(title, locale).toBeVisible({ timeout: 20000 });
+    const fit = await title.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(fit.scroll, `${locale}: the whole title fits its box`).toBeLessThanOrEqual(fit.client + 1);
+    expect(fit.ellipsis, locale).not.toBe("ellipsis");
+    await context.close();
+  }
 });
 
 // Owner, 17 Dec 2026: Arisan and Social feed (both Coming soon) are gone; the Disaster Vault fills the row and opens /vault.

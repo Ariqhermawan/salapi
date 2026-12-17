@@ -84,6 +84,11 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(links, /link\.closest\("\[data-full-story\], \[data-testid=\\"web-quick-donate\\"\]"\)/);
   // Loaded only for the web version.
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
+  // Try the App's 390 px frame on a computer (owner, 18 Dec 2026): no view transition off a computer, so a tap draws the
+  // next screen at once, as the phone app does, instead of painting the screen under the sheet and cross-fading it.
+  const viewSource = read("../components/WebView.tsx");
+  assert.match(viewSource, /export function WebViewProvider\(\{ web, children \}[^\n]*\n {2}useComputerViewTransitions\(web\);/);
+  assert.match(viewSource, /get: \(\) => \(matchMedia\(COMPUTER\)\.matches \? native : undefined\)/);
 });
 
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
@@ -787,6 +792,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebContributeHost \/> : null\}/);
   assert.match(css, /\.screen\[data-web-cause\] \{[^\n]*padding: 24px 0 32px;/);
   assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
+  // Board farreledwin/salapi#23: the frame names its popup, so Thank you keeps the row under Close empty and its blue card
+  // never sits under Close; a phone never has the marker (e2e/web-contribute-done-close.spec.ts measures it).
+  assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}[^\n]* data-web-popup="contribute"/);
+  assert.match(read("../components/ResponsiveFrameTheme.tsx"), /parentFrame\.getAttribute\("data-web-popup"\)[\s\S]*root\.dataset\.webPopup = popup;/);
+  assert.match(read("../components/VaultParts.module.css"), /:global\(html\[data-web-popup="contribute"\]\) \.flowHost:has\(\.success\) \{ padding-top: 56px; \}/);
   assert.match(popup, /setSending\(frameSending\(frame\.current\)\);/);
   assert.match(popup, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
   assert.match(popup, /if \(locked\(\) && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);

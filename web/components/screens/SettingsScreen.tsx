@@ -413,10 +413,10 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
     // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
     <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}>
-      {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
+      {/* No drawn title: the lit Profile tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       {profileView ? header : null}
-      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
+      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("nav.profile")}</h1>}
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
@@ -447,7 +447,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
               counted as moving down the 5 px the shimmer sits from the line's top. */}
           {profileStatus === "loading" ? <span key="loading" className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
-          </span> : <span key="name" className={styles.profileName}>{display}</span>}
+          </span> : <span key="name" className={styles.profileName} data-guest-name={signedIn ? undefined : ""}>{display}</span>}
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? metaLine(<>
             {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}

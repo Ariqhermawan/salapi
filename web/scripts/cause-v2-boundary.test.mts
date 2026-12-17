@@ -552,7 +552,11 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
       if (name === "server-only") return {};
       if (name === "@/lib/cause-v2-manage") return { CAUSE_KYC_APPLICANT_TYPES: ["individual", "company"], causeKycFromSumsub };
       if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) };
-      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready,
+      // Sumsub by default; the Didit Sandbox provider (NEXT_PUBLIC_KYC_PROVIDER=didit) is only selected where the flag is set.
+      if (name === "@/lib/kyc-provider") return { kycProvider: () => "sumsub" };
+      if (name === "@/lib/server/diditKyc") return { diditKycReady: () => { throw new Error("Didit must not be read"); },
+        readDiditKycStatus: () => { throw new Error("Didit must not be read"); }, readApprovedDiditPassForWallet: () => null };
+      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready, readApprovedSumsubPassForWallet: async () => null,
         readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
           ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } };
       throw new Error(`Unexpected import ${name}`);
@@ -575,7 +579,7 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
   const actions = source("../app/cause-v1-actions.ts");
   assert.match(actions, /refuseCreateElsewhere\(deployment, wallet\.ownerId\);\n    if \(deployment\) await refuseLaunchWithoutKyc\(wallet\);\n[\s\S]*?readCauseV1PublishDraft/);
   // Step 2: the page passes Sumsub's state; Continue waits for an approved check only when it is connected.
-  assert.match(source("../app/create/page.tsx"), /kycRequired=\{sumsubReady\(\)\}/);
+  assert.match(source("../app/create/page.tsx"), /kycRequired=\{kycReady\(\)\}/);
   const screen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(screen, /step === 2 \? validBeneficiary && \(!kycRequired \|\| kyc === "approved"\)/);
   assert.match(screen, /gate=\{!live \? undefined : kycRequired \? "required" : "soon"\}/);

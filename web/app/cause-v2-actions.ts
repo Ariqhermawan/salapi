@@ -20,7 +20,7 @@ import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallR
 import { causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
-import { readApprovedSumsubPassForWallet } from "@/lib/server/sumsub";
+import { readApprovedKycPassForWallet } from "@/lib/server/causeKyc";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
@@ -165,7 +165,7 @@ async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiv
   return selectCauseV2PayoutKycMode({
     waiverOptIn,
     waiverEnabled: causeV2TestnetKycWaiverEnabled(deployment),
-    readSumsubPass: () => readApprovedSumsubPassForWallet(campaign.config.beneficiary),
+    readSumsubPass: () => readApprovedKycPassForWallet(campaign.config.beneficiary),
     recordSumsubPass: async pass => {
       const marked = await attestCauseV2KycPass(pass, deployment);
       if (!marked.ok) throw new Error(marked.error);
@@ -431,7 +431,7 @@ export async function causeV2ReadPayout(routeIdValue: unknown) {
     if (!owner) return { ok: true as const, campaign, contractId, now: now.toString(), owner: false,
       kycApproved: false, kycVerifiedAt: null, kycMarkedAt: null,
       testnetKycWaiverEnabled: false, testnetKycWaivedAt: null };
-    const beneficiaryKyc = await readApprovedSumsubPassForWallet(campaign.config.beneficiary).catch(() => null);
+    const beneficiaryKyc = await readApprovedKycPassForWallet(campaign.config.beneficiary).catch(() => null);
     const [marker, waiverMarker] = await Promise.all([
       readContract(contractId, "kyc_passed", [sc.addr(campaign.config.beneficiary)]),
       readContract(contractId, "testnet_kyc_waived", [sc.u64(BigInt(campaign.id)), sc.u32(campaign.currentStage),

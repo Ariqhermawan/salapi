@@ -11,18 +11,37 @@
 .picks { flex: 3 1 0; display: grid; min-height: 132px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; margin: -2px 0 -14px; padding: 2px 0 16px; }
 .picks > :first-child, .picks[data-count="2"] > :last-child { grid-column: 1 / -1; }
 .picks[data-count="1"] > :first-child { grid-row: 1 / -1; }
+/* Three picks: the two half-width cards hold their figures on two rows, so their row is the taller one. */
+.picks[data-count="3"] { grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); }
 /* A card is a column (prototype `.hc-p-tile`): the tag at the top, the title and the bar at the foot. The bar and its
    figure always keep their room inside the card; the title takes what is left between the tag and the bar, in whole
    lines: two where they fit, else one, else none (owner, 4 Dec 2026: New and Almost there cut "47.47%" in half when
    their title took two lines). The column packs from the foot, so on a card too short even for the tag it is the tag,
    not the bar, that gives way. */
-.tile { position: relative; display: flex; width: 100%; font: inherit; text-align: left; cursor: pointer; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 8px 10px 9px; overflow: hidden; isolation: isolate; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: #fff; text-decoration: none; box-shadow: var(--sl-card-shadow); transition: scale 150ms ease-out; }
+.tile { position: relative; display: flex; width: 100%; font: inherit; text-align: left; cursor: pointer; min-height: 0; flex-direction: column; justify-content: flex-end; padding: 0; overflow: hidden; isolation: isolate; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); color: #fff; text-decoration: none; box-shadow: var(--sl-card-shadow); transition: scale 150ms ease-out; container: pick / size; }
 .tile:active { scale: .98; }
+/* The card's words (a size container cannot style itself, so its padding is here): the top row, then the title and the
+   figures packed at the foot. */
+.inner { display: flex; flex: 1 1 0; width: 100%; min-width: 0; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 3px; padding: 7px 10px 8px; }
 .cover { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 /* The photo frame (components/ui/CauseCollage.tsx) sits under the shade and the words, as the single cover did. */
 .collage { z-index: -2; }
 .shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #00000033 0%, #00000014 28%, #000000b8 66%, #000000e0 100%); }
-.tag { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border-radius: 999px; background: #00000059; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px #ffffff33; color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+/* The top row: the pick's tag, then who runs the cause (avatar, @username and, on a wide card, the place). */
+.top { flex: none; display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; }
+.tag { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: 999px; background: #00000059; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px #ffffff33; color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+/* The organizer sits on the photo in the same frosted pill as the tag, so it reads over a bright sky too. */
+.organizer { display: flex; flex: 0 1 auto; min-width: 0; height: 20px; align-items: center; gap: 4px; padding: 0 8px 0 2px; border-radius: 999px; background: #00000059; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px #ffffff33; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.handle { flex: none; }
+.place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: .9; }
+/* A narrow card (the half-width picks) keeps the tag's icon, its name spoken only, and drops the place: the
+   @username keeps the room. */
+@container pick (max-width: 239.98px) {
+  .tag { padding: 0 5px; }
+  .tagLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .place { display: none; }
+  .handle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
 .tile[data-pick="trending"] .tag svg { color: #ffb347; }
 .tile[data-pick="new"] .tag svg { color: #a5d8ff; }
 .tile[data-pick="almost"] .tag svg { color: #7ee2a8; }
@@ -36,8 +55,28 @@
 .title { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 20px; letter-spacing: -.011em; text-shadow: 0 1px 2px #00000080; }
 @container (max-height: 39.98px) { .title { -webkit-line-clamp: 1; line-clamp: 1; } }
 @container (max-height: 19.98px) { .title { display: none; } }
+/* A narrow card's title is 14/18 (board farreledwin/salapi#15: a title must keep its meaning), two lines from 36 px. A card
+   with more room shows more of a long title, up to four lines, rather than cutting it at two. */
+@container pick (max-width: 239.98px) {
+  .title { font-size: 14px; line-height: 18px; }
+  @container (min-height: 36px) { .title { -webkit-line-clamp: 2; line-clamp: 2; } }
+  @container (min-height: 54px) { .title { -webkit-line-clamp: 3; line-clamp: 3; } }
+}
+@container (min-height: 60px) { .title { -webkit-line-clamp: 3; line-clamp: 3; } }
+@container (min-height: 80px) { .title { -webkit-line-clamp: 4; line-clamp: 4; } }
 /* The figure is the prototype's t-label-xs at 16 px line height (`.hc-p-tile .hc-c-foot > .t-label-xs`). */
-.foot { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; font-weight: 500; line-height: 16px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
+/* The figures (board farreledwin/salapi#15): on a wide card "$82.32 raised of $1,500.00" and the bar after them, on one
+   row; on a narrow one the raised figure beside the bar and "raised of $1,500.00" under them. Never cut: only the
+   goal's words may end in "…" when even they do not fit. The share is the bar's spoken name. */
+.foot { flex: none; display: grid; grid-template-columns: auto minmax(0, auto) minmax(32px, 1fr); grid-template-areas: "raised goal bar"; align-items: center; gap: 3px 6px; margin-top: 3px; font-size: 13px; font-weight: 500; line-height: 16px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
+.foot > .progress { grid-area: bar; }
+.raised { grid-area: raised; font-weight: 700; white-space: nowrap; }
+.raised[data-unavailable] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.goal { grid-area: goal; min-width: 0; }
+.avatar { display: inline-flex; flex: none; }
+@container pick (max-width: 239.98px) {
+  .foot { grid-template-areas: "raised bar bar" "goal goal goal"; }
+}
 .progress { display: block; height: 6px; border-radius: 99px; background: #ffffff47; overflow: hidden; }
 /* The fill is the full track slid left by what is still to raise, so a new total slides it (transform, not width) in
    step with the figure's roll; the track clips it. */
@@ -48,8 +87,8 @@
 .picks[data-count="1"] .noPhoto > :is(img, svg) { top: 12px; right: 12px; height: 88px; }
 .tile[data-photo="none"] { color: var(--sl-ink); }
 .tile[data-photo="none"] .title { text-shadow: none; }
+.tile[data-photo="none"] :is(.tag, .organizer) { background: var(--sl-surface); box-shadow: inset 0 0 0 1px var(--sl-line); color: var(--sl-ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tile[data-photo="none"] .progress { background: var(--sl-line); }
-.tile[data-photo="none"] .tag { background: var(--sl-surface); box-shadow: inset 0 0 0 1px var(--sl-line); color: var(--sl-ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tile[data-photo="none"][data-pick="new"] .tag svg { color: var(--sl-primary); }
 
 .categorySlot { flex: 1 1 0; display: flex; min-width: 0; container-type: inline-size; }
@@ -113,13 +152,31 @@
 :global([data-fit="short"]) .heading h2 { font-size:20px; line-height:24px; }
 :global([data-fit="short"]) .picks { min-height:120px; }
 :global([data-fit="short"]) .picks[data-count] { min-height:112px; }
-:global([data-fit="short"]) .tile { gap:1px; padding:4px 8px 5px; }
+:global([data-fit="short"]) .inner { gap:1px; padding:4px 8px 5px; }
 :global([data-fit="short"]) .title { -webkit-line-clamp:1; line-clamp:1; font-size:13px; line-height:16px; }
 /* Its one 16 px line shows wherever 16 px are left. */
 @container (min-height: 16px) { :global([data-fit="short"]) .title { display:-webkit-box; } }
-:global([data-fit="short"]) .foot { margin-top:2px; font-size:11px; line-height:12px; }
+/* …and a second (third) line wherever 32 (48) px are left, so a long title keeps its meaning on a short phone too. */
+@container (min-height: 32px) { :global([data-fit="short"]) .title { -webkit-line-clamp:2; line-clamp:2; } }
+@container (min-height: 48px) { :global([data-fit="short"]) .title { -webkit-line-clamp:3; line-clamp:3; } }
+:global([data-fit="short"]) .foot { margin-top:2px; row-gap:2px; font-size:11px; line-height:12px; }
+:global([data-fit="short"]) .organizer { height:16px; padding:0 6px 0 0; font-size:11px; line-height:14px; }
 :global([data-fit="short"]) .tag { height:16px; gap:3px; padding:0 6px 0 4px; font-size:11px; line-height:14px; }
 :global([data-fit="short"]) .tag svg { width:12px; height:12px; }
+/* A card drawn short on a tall phone (the LIVE strip above it on a 360×740 phone, or the landing's handset) takes the
+   short fit's sizes, so its title keeps its lines: under 100 px, or under 120 px for a narrow card, whose figures take
+   two rows. */
+@container pick ((max-height: 99.98px) or ((max-width: 239.98px) and (max-height: 119.98px))) {
+  .inner { gap:1px; padding:4px 8px 5px; }
+  .title { -webkit-line-clamp:1; line-clamp:1; font-size:13px; line-height:16px; }
+  @container (min-height: 16px) { .title { display:-webkit-box; } }
+  @container (min-height: 32px) { .title { -webkit-line-clamp:2; line-clamp:2; } }
+  @container (min-height: 48px) { .title { -webkit-line-clamp:3; line-clamp:3; } }
+  .foot { margin-top:1px; row-gap:2px; font-size:11px; line-height:12px; }
+  .organizer { height:16px; padding:0 6px 0 0; font-size:11px; line-height:14px; }
+  .tag { height:16px; gap:3px; padding:0 6px 0 4px; font-size:11px; line-height:14px; }
+  .tag svg { width:12px; height:12px; }
+}
 :global([data-fit="short"]) .noPhoto > :is(img,svg) { top:4px; right:6px; height:22px; }
 :global([data-fit="short"]) .state[data-empty] { padding:12px 16px; }
 :global([data-fit="short"]) .state[data-empty] .emptyArt { display:none; }
@@ -138,3 +195,17 @@
 @container (max-width: 75px) { .categorySlot[data-look="chip"] .categoryButton > svg:last-child { display: none; } }
 /* While the catalog loads, the pick tiles' own places shimmer (globals .sl-skel; still under reduced motion). */
 .tileSkeleton { display: block; min-height: 0; border: 1px solid var(--sl-line); border-radius: 16px; }
+/* A narrow pick keeps its photo (owner, 17 Dec 2026: on a 390×844 phone and the landing's handset the title's three lines
+   and two rows of figures covered it): at most two title lines, then "$345.72 of $1,440.00" on one row over a thin bar.
+   Last in the file, so it holds over every fit above. */
+.goalShort { display: none; }
+@container pick (max-width: 239.98px) {
+  /* Every fit above gives two lines below 48 px; from there it would give three or four. */
+  @container (min-height: 48px) { .body .title { -webkit-line-clamp: 2; line-clamp: 2; } }
+  /* The goal's words move under the figure, whole, only where the one row has no room for them. */
+  .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; }
+  .foot > .progress { order: 1; flex: 1 0 100%; }
+  .goal:has(.goalShort) .goalLong { display: none; }
+  .goalShort { display: inline; }
+  .progress { height: 4px; }
+}

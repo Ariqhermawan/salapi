@@ -33,7 +33,7 @@ test("live Causes shows an honest source-style empty state without prototype cam
   } }));
   await page.goto("/causes");
 
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No causes yet", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create cause", exact: true })).toHaveAttribute("href", "/create");
   await expect(page.getByRole("link", { name: "View earlier Testnet campaigns", exact: true }))
@@ -51,7 +51,7 @@ test("legacy Cause v1 donation entry routes lead to the current Causes catalog",
   for (const path of ["/cause/v1-42/donate", "/cause/v1-42/donate/review?amount=5.00"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/causes$/);
-    await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
   }
 });
 

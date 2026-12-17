@@ -428,6 +428,8 @@
     delete veil.dataset.play;
     void veil.offsetWidth;
     veil.dataset.play = way;
+    // The veil takes the colour of the page it opens: Try the App's light stage, the hero's night blue.
+    veil.dataset.tone = !away && next.searchParams.get("view") === "app" ? "light" : "dark";
     veil.dataset.state = "on";
     setTimeout(() => location.assign(href), isReduced() || away ? 0 : LEAVE_MS);
   }

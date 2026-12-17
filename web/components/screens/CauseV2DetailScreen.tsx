@@ -311,7 +311,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(savedId);
-    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    if (result === "saved") toast.show(t("Saved. It is in Profile, Saved causes"));
     else if (result === "removed") toast.show(t("Removed from saved"));
     else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
     else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));

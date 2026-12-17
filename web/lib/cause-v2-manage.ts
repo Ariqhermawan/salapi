@@ -82,6 +82,11 @@ const SUMSUB_TO_KYC: Record<SumsubStatus, CauseKyc> = {
 };
 export const CAUSE_KYC_APPLICANT_TYPES = ["individual", "company"] as const;
 
+/** Sumsub unless `NEXT_PUBLIC_KYC_PROVIDER=didit` (see `lib/kyc-provider.ts`); inlined by Next, so read it directly. */
+export function causeKycProvider(): "sumsub" | "didit" {
+  return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub";
+}
+
 /** The furthest-along check an account holds, across both applicant types; null if any status is unreadable. */
 export function causeKycFromSumsub(statuses: readonly unknown[]): CauseKyc | null {
   if (!statuses.length || statuses.some(status => typeof status !== "string" || !Object.hasOwn(SUMSUB_RANK, status))) return null;
@@ -93,7 +98,7 @@ export function causeKycFromSumsub(statuses: readonly unknown[]): CauseKyc | nul
 export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal): Promise<CauseKycView | "guest"> {
   try {
     const responses = await Promise.all(CAUSE_KYC_APPLICANT_TYPES.map(type =>
-      fetcher(`/api/verification/sumsub/status?applicantType=${type}`, { cache: "no-store", signal })
+      fetcher(`/api/verification/${causeKycProvider()}/status?applicantType=${type}`, { cache: "no-store", signal })
         .then(async response => ({ status: response.status, ok: response.ok,
           body: await response.json().catch(() => null) as { ok?: unknown; status?: unknown } | null }))));
     if (responses.some(response => response.status === 401)) return "guest";
@@ -104,16 +109,22 @@ export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal):
   }
 }
 
-/** Source `KYC_LABEL`, with the approved label kept sandbox-honest. */
+/** True only for the local Didit live spike (`NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`): the pass is a real ID check, not a sandbox one. */
+function diditLiveKyc(): boolean {
+  try { return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live"; } catch { return false; }
+}
+const KYC_LIVE = diditLiveKyc();
+
+/** Source `KYC_LABEL`, with the approved label kept sandbox-honest (a live Didit pass says so instead). */
 export const CAUSE_KYC_LABEL = {
-  none: "Not verified", pending: "Under review", approved: "Sandbox check passed", retry: "More info needed",
+  none: "Not verified", pending: "Under review", approved: KYC_LIVE ? "Identity check passed" : "Sandbox check passed", retry: "More info needed",
   rejected: "Not approved", loading: "Checking…", unavailable: "Unavailable",
 } as const satisfies Record<CauseKycView, string>;
 /** Source `KYC_NOTE`. */
 export const CAUSE_KYC_NOTE = {
   none: "Needed before the first payout. It takes a few minutes.",
   pending: "Under review. We tell you when it is done.",
-  approved: "Sandbox check passed. Testnet payouts are open for this account.",
+  approved: KYC_LIVE ? "Identity check passed. Testnet payouts are open for this account." : "Sandbox check passed. Testnet payouts are open for this account.",
   retry: "More information is needed before a payout.",
   rejected: "Not approved. Payouts stay closed for this account.",
   loading: "Checking your identity check…",

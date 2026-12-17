@@ -24,7 +24,7 @@ import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
-import { homeCopy } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit } from "@/lib/home-fit";
@@ -415,8 +415,8 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
     {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
-        <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-        <Link prefetch={false} href="/causes">{copy("See all")}</Link>
+        <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>
+        <Link prefetch={false} href="/causes" data-tab-link="">{copy("See all")}</Link>
       </div>
       {causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
         {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>

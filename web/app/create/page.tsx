@@ -2,8 +2,7 @@ import { redirect } from "next/navigation";
 import PrototypeCreateCauseScreen from "@/components/screens/PrototypeCreateCauseScreen";
 import { isLocalPreview } from "@/lib/local-preview";
 import { currentCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
-import { readCauseKycOnServer } from "@/lib/server/causeKyc";
-import { sumsubReady } from "@/lib/server/sumsub";
+import { kycReady, readCauseKycOnServer } from "@/lib/server/causeKyc";
 import { readOwnedCauseV1Draft } from "@/lib/server/causeV1Drafts";
 import { harnessCreateStart } from "@/lib/server/e2eHarness";
 import { requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
@@ -43,7 +42,7 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   const start = harnessCreateStart(query.draft) ?? await createStart(wallet, contractId, query);
   return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
     contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"}
-    initialDraft={start.draft} initialKyc={start.kyc} kycRequired={sumsubReady()} />;
+    initialDraft={start.draft} initialKyc={start.kyc} kycRequired={kycReady()} />;
 }
 
 /**

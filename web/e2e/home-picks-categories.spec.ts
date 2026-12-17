@@ -37,12 +37,14 @@ async function openHome(page: Page, baseURL: string, { locale = "en", theme = "l
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Each pick card's box, its figure's, its bar's, its title's and tag's, and whether the figure is the thing drawn on top at its middle. */
+/** Each pick card's box, its raised figure's, its "raised of" line's, its bar's, its title's and top row's, and whether
+ *  the figure is the thing drawn on top at its middle. */
 function cardGeometry(page: Page) {
   return page.getByTestId("home-cause-pick").evaluateAll(cards => cards.map(card => {
     const box = (element: Element | null) => element ? element.getBoundingClientRect().toJSON() as DOMRect : null;
     const foot = card.querySelector('[role="img"]')!.parentElement!;
-    const figure = foot.querySelector(':scope > [aria-hidden="true"]')!;
+    const figure = foot.querySelector(":scope > b")!;
+    const goal = foot.querySelector(":scope > b + span");
     const title = card.querySelector('[class*="title"]:not([class*="titleBox"])')!;
     const f = figure.getBoundingClientRect();
     const hit = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
@@ -51,12 +53,15 @@ function cardGeometry(page: Page) {
     // A narrow phone draws Home smaller (CSS zoom, lib/home-fit.ts): boxes are measured zoomed, styles are not.
     const zoom = Number(getComputedStyle(card.closest('[data-testid="home-dashboard"]')!).zoom) || 1;
     return {
-      kind: card.getAttribute("data-pick"), card: box(card), figure: box(figure), bar: box(card.querySelector('[role="img"]')),
+      kind: card.getAttribute("data-pick"), card: box(card), figure: box(figure), goal: box(goal), bar: box(card.querySelector('[role="img"]')),
       tag: box(card.querySelector('[class*="tag"]')), title: titleStyle.display === "none" ? null : box(title),
       titleLine: parseFloat(titleStyle.lineHeight) * zoom, figureLine: parseFloat(getComputedStyle(figure).lineHeight) * zoom,
-      // The figure rolls through MoneyFlow (@number-flow/react): its digits live in a shadow root, its label holds the figure.
+      // The raised figure rolls through MoneyFlow (@number-flow/react): its digits live in a shadow root, its label holds the figure.
       figureText: figure.querySelector("[aria-label]")?.getAttribute("aria-label") ?? figure.textContent, figureSize: getComputedStyle(figure).fontSize,
+      goalText: goal?.textContent ?? "", goalCut: goal ? goal.scrollWidth > goal.clientWidth + 1 : false,
       figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth) * zoom,
+      // The card's own size in CSS px (its container query box: the border box less its borders).
+      inner: { width: card.clientWidth, height: card.clientHeight },
     };
   }));
 }
@@ -64,6 +69,7 @@ function cardGeometry(page: Page) {
 const viewports = [
   { width: 320, height: 568 }, { width: 320, height: 740 }, { width: 375, height: 667 }, { width: 375, height: 812 },
   { width: 393, height: 659 }, { width: 393, height: 852 },
+  { width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const looks = [
   ...viewports.flatMap(viewport => (["en", "id"] as const).map(locale => ({ viewport, locale, theme: "light" }))),
@@ -79,12 +85,15 @@ for (const { viewport, locale, theme } of looks) {
     const fit = await page.getByTestId("home-dashboard").getAttribute("data-fit");
     const cards = await cardGeometry(page);
     expect(cards.map(card => card.kind)).toEqual(["trending", "new", "almost"]);
-    // One figure format in every language, as the source and the amounts beside it (en-US).
-    expect(cards.map(card => card.figureText)).toEqual(["25%", "47.47%", "78.89%"]);
+    // Each card says what it raised of its goal (board farreledwin/salapi#15), in one number format in every language.
+    for (const card of cards) {
+      expect(card.figureText, `${card.kind}: raised figure`).toMatch(/^(?:[\d,]+\.\d{2} XLM|≈ \$[\d,]+\.\d{2}|\$[\d,]+\.\d{2})$|^(Value unavailable|Nilai tidak tersedia|Hindi available ang halaga|Chưa có giá trị)$/);
+      expect(card.goalCut, `${card.kind}: "${card.goalText}" is cut`).toBe(false);
+    }
     for (const card of cards) {
       const inner = { top: card.card.top + card.border, bottom: card.card.bottom - card.border, left: card.card.left, right: card.card.right };
-      // The figure and the bar sit wholly inside the card, and nothing is drawn over the figure.
-      for (const part of [card.figure!, card.bar!]) {
+      // The figures and the bar sit wholly inside the card, and nothing is drawn over the raised figure.
+      for (const part of [card.figure!, card.bar!, ...card.goal ? [card.goal] : []]) {
         expect(part.top, `${card.kind}: top`).toBeGreaterThanOrEqual(inner.top - 0.5);
         expect(part.bottom, `${card.kind}: bottom`).toBeLessThanOrEqual(inner.bottom + 0.5);
         expect(part.left, `${card.kind}: left`).toBeGreaterThanOrEqual(inner.left - 0.5);
@@ -92,21 +101,54 @@ for (const { viewport, locale, theme } of looks) {
       }
       expect(card.figure!.height, `${card.kind}: the figure's whole line`).toBeGreaterThanOrEqual(card.figureLine - 0.5);
       expect(card.figureOnTop, `${card.kind}: the figure is not covered or clipped`).toBe(true);
-      expect(card.figureSize).toBe(fit === "short" ? "11px" : "14px");
-      // The title shows whole lines only, sits under the tag and above the bar.
+      // A card drawn short (under 100 px, or under 120 px for a narrow one) takes the short fit's 11 px, as the short fit does.
+      const compact = fit === "short" || card.inner.height < 100 || (card.inner.width < 240 && card.inner.height < 120);
+      expect(card.figureSize, `${card.kind}: ${card.inner.width}x${card.inner.height}`).toBe(compact ? "11px" : "13px");
+      // The title shows whole lines only, sits under the top row and above the figures.
       if (card.title) {
         const lines = card.title.height / card.titleLine;
         expect(Math.abs(lines - Math.round(lines)), `${card.kind}: ${card.title.height}px title`).toBeLessThan(0.05);
         expect(Math.round(lines)).toBeGreaterThanOrEqual(1);
-        expect(Math.round(lines)).toBeLessThanOrEqual(fit === "short" ? 1 : 2);
-        expect(card.title.bottom).toBeLessThanOrEqual(card.bar!.top + 0.5);
+        expect(Math.round(lines)).toBeLessThanOrEqual(fit === "short" ? 3 : 4);
+        expect(card.title.bottom).toBeLessThanOrEqual(Math.min(card.bar!.top, card.figure!.top) + 0.5);
         expect(card.title.top).toBeGreaterThanOrEqual(card.tag!.bottom - 0.5);
+        // 17 Dec 2026 (owner, a 390×844 phone): a narrow card's words leave its photo room on a tall phone.
+        if (card.inner.width < 240 && viewport.height >= 740) {
+          expect(Math.round(lines), `${card.kind}: narrow title lines`).toBeLessThanOrEqual(2);
+          expect((inner.bottom - card.title.top) / (inner.bottom - inner.top), `${card.kind}: words over the photo`).toBeLessThanOrEqual(0.65);
+        }
       }
     }
     // The wide Trending card has room for its title on a tall phone.
     if (fit === "full") expect(cards[0].title).not.toBeNull();
   });
 }
+
+// Board farreledwin/salapi#15 (testers, 17 Dec 2026): a card with only a title and a percentage read as untrustworthy.
+// Each card names its organizer and what it raised of its goal, and a tap still opens that cause in the peek.
+test("Home cards show the @organizer and what each cause raised of its goal, and a tap opens that cause", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const organizer = { creatorWallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", creatorUsername: "readers_club", location: "Quezon City, PH" };
+  const withOrganizer = catalog.map((cause, index) => index === 0 ? { ...cause, ...organizer } as typeof cause : cause);
+  await mockHomeCauses(page, withOrganizer);
+  await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const cards = page.getByTestId("home-cause-pick");
+  await expect(cards).toHaveCount(3, { timeout: 20_000 });
+  const trending = cards.filter({ hasText: "Emergency dialysis for Ate Mei" });
+  await expect(trending.getByTestId("home-cause-pick-organizer")).toBeVisible();
+  await expect(trending.getByTestId("home-cause-pick-organizer")).toContainText("@readers_club · Quezon City, PH");
+  // The initials beside the name are not spoken: the card reads its tag, organizer, title, share and figures.
+  await expect(trending).toHaveAccessibleName(/^Trending @readers_club Quezon City, PH Emergency dialysis for Ate Mei in Quezon City 25% of goal .+ (raised of|Goal) /);
+  for (const card of await cards.all()) await expect(card).toContainText(/raised of |Goal |Value unavailable/);
+  // A row with no organizer fields keeps its tag alone.
+  await expect(cards.nth(1).getByTestId("home-cause-pick-organizer")).toHaveCount(0);
+  await trending.click();
+  const peek = page.getByTestId("cause-peek");
+  await expect(peek).toBeVisible();
+  const slide = peek.locator('section[aria-label="Emergency dialysis for Ate Mei in Quezon City"]');
+  await expect(slide.getByTestId("cause-peek-organizer").getByRole("link", { name: "Organizer @readers_club" })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Full page", exact: true })).toHaveAttribute("href", "/cause-v1/31");
+});
 
 test("Home's Category picker shows every category, scrolls above the tab bar, and an empty one shows the empty state", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -138,7 +180,7 @@ test("Home's Category picker shows every category, scrolls above the tab bar, an
   await picker.getByRole("radio", { name: "Housing" }).click();
   await expect(page).toHaveURL(/\/app\?cat=Housing$/);
   await expect(page.getByTestId("home-cause-pick")).toHaveCount(0);
-  const causes = page.getByRole("region", { name: "Causes", exact: true });
+  const causes = page.getByRole("region", { name: "Donate", exact: true });
   await expect(causes.getByRole("heading", { name: "No picks in this category." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Category: Housing. Change" })).toBeVisible();
   await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes?c=Housing");

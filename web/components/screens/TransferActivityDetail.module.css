@@ -130,11 +130,23 @@ a.row:active { opacity: .7; }
    pinned bar sits at its foot. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-receipt-panel] { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px 14px; overflow-y: auto; zoom: 1; border: 1px solid var(--sl-line); border-radius: 28px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); animation: panelIn 320ms cubic-bezier(.32, .72, 0, 1) both; }
+  /* Its parts keep their height: in this flex column the blue card (overflow: hidden) was the one part allowed to shrink,
+     so on a short laptop (1536 x 709, owner's QA 16 Dec 2026) it lost 14 px and its "Confirmed · date" pill sank under
+     the From card. Now the panel scrolls those few pixels instead, its bar pinned at the foot. */
+  :global(html[data-view="web"]) .screen[data-receipt-panel] > * { flex-shrink: 0; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header { position: static; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; min-height: 40px; margin: 0 0 8px; padding: 0; background: none; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header > .back:not(.help) { visibility: hidden; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header h1 { grid-column: 2; font-size: 17px; font-weight: 600; line-height: 22px; text-align: center; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header > .help { grid-column: 3; margin: 0; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .dock { position: sticky; inset: auto 0 0; flex: none; margin-top: auto; }
+}
+/* A laptop under 761 px tall (1536 x 709 leaves the panel 567 px): a little less room above the card and between From and
+   To, so the receipt fits whole above its bar there. Shorter still, the panel scrolls with the bar pinned. */
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 760px) {
+  :global(html[data-view="web"]) .screen[data-receipt-panel] { padding-top: 8px; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel] > .header { margin-bottom: 4px; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel] .routeArrow { height: 22px; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel] .links { margin-top: 6px; }
 }
 @keyframes panelIn { from { opacity: 0; transform: translateX(16px); } }
 @media (prefers-reduced-motion: reduce) { .screen[data-receipt-panel] { animation: none; } }

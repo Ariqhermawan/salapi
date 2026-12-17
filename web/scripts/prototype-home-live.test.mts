@@ -6,7 +6,7 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 
@@ -69,7 +69,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: ssr.locale ?? "en" }) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
@@ -169,7 +169,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };

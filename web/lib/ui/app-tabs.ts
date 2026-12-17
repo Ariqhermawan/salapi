@@ -51,6 +51,19 @@ export function activeTab(path: string): AppTab {
   return "/app";
 }
 
+/** Marks an in-app link that opens another tab's screen, as Home's "See all" opens Donate: the tab bar lights that tab
+ *  as the link is tapped, as it does for a tap on the tab itself, so the move reads as a tab switch, not as being sent
+ *  away from Home (tester D4, board farreledwin/salapi#18, 17 Dec 2026). */
+export const TAB_LINK_ATTR = "data-tab-link";
+
+/** The tab a marked link lights, and where it goes (path, query and hash), or null for a link off this site. */
+export function tabLinkTarget(href: string, origin: string): { tab: AppTab; href: string } | null {
+  let url: URL;
+  try { url = new URL(href, origin); } catch { return null; }
+  if (url.origin !== origin) return null;
+  return { tab: activeTab(url.pathname), href: url.pathname + url.search + url.hash };
+}
+
 /** The tab screens whose server part carries no account or Testnet data (each reads its own data on the client), so a
  *  full prefetch can be kept and reused: a tap on one of them switches at once. Create is left out: its server part
  *  checks the session (a guest is sent to sign in). */

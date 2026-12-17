@@ -12,6 +12,7 @@ import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestF
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { donateTabWord } from "@/lib/i18n/revamp-home";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
@@ -240,7 +241,8 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
 
   return <div className={styles.page} data-web-only data-web-wide data-web-causes>
     <header className={styles.head}>
-      <h1>{causesCopy(locale, "Causes")}</h1>
+      {/* The Donate tab's page takes the tab's word, as Home's section does (board farreledwin/salapi#18). */}
+      <h1>{donateTabWord(locale)}</h1>
       <label className={styles.search}>
         <RiSearchLine size={18} aria-hidden="true" />
         <span className="sr-only">{causesCopy(locale, "Search causes")}</span>
