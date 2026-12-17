@@ -147,13 +147,17 @@ test("a cause's page in the web version reads in two columns, and only there", (
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /@media \(min-width: 1024px\) and \(pointer: fine\) \{\n  :global\(html\[data-view="web"\] main\[data-web-cause\]\) > \.hero \{/);
 });
 
-test("a guest gets no donation frame: the cause stays readable and Sign in to donate comes back to this donation", () => {
+test("a guest gets no donation frame: the amount, then Sign in to donate, which comes back to this donation and amount", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);
   // No frame and no follower for a guest; the frame only for someone signed in.
   assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
-  assert.match(quick, /\{guest \? <div className=\{styles\.guest\} data-testid="web-quick-guest">[\s\S]*?<\/div> : <div className=\{styles\.frameBox\}/);
-  assert.match(quick, /const signIn = \(\) => \{ leaving\.current = true; shut\(\); router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\); \};/);
+  assert.match(quick, /\{guest \? <div className=\{styles\.frameBox\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} \/>/);
+  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\}`\)/);
+  // The guest column (Welcome A v2, Ariq 18 Dec 2026) asks for no wallet and sends nothing: chips, Review, the gate.
+  const guest = read("../components/web/GuestDonate.tsx");
+  assert.match(guest, /WELCOME_AMOUNTS/);
+  assert.doesNotMatch(guest, /from "@\/(app|lib\/server|lib\/wallet)|"use server"|submitTransaction|signTransaction|fetch\(/);
 });
 
 // Owner, 16 Dec 2026 (board C, round 5): Send, Add money, Withdraw and Receive read in two columns in the web version.
@@ -362,7 +366,10 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
   assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
-  assert.equal(quick.match(/<QuickRecent /g)?.length, 1);
+  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): the
+  // story's copy mounts only while it is open, so the popup holds one feed and reads it once.
+  assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
+  assert.match(quick, /recent=\{reading \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   assert.match(story, /const playing = movable && active && !held && !still;/);

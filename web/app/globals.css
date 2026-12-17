@@ -743,3 +743,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
 /* The Home bell's dot (components/InboxBell.tsx): a notice since this account last opened Notifications. */
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"] { position:relative; }
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::after { content:""; position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid var(--sl-page-top); border-radius:50%; background:#ef4444; }
+
+/* The guest welcome (components/welcome, Welcome A v2): over the whole app frame from the first paint. Home's scroll box
+   lets it reach the frame (it is the welcome's containing block) and does not scroll under it; every other layer of the
+   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. */
+.sl-main:has([data-welcome]) { position:static; overflow:hidden; }
+[data-welcome] ~ * { visibility:hidden; }
+.sl-app-frame:has([data-welcome]) > :not(main, #phone-layer) { visibility:hidden; }

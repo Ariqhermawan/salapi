@@ -23,6 +23,7 @@ import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
+import GuestDonate from "./GuestDonate";
 import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
@@ -34,11 +35,13 @@ const FOLLOW_MS = 250;
  * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
  * frame of the same origin, so every gift goes through exactly the Prepare → Confirm → Reconcile path the phone uses.
  * The popup only follows where that flow is: its steps light, Back or Done closes it, and Sign in opens in the page.
- * A guest (no auth cookie) gets no frame: the cause stays readable and Sign in to donate opens sign-in in the page, with
- * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
+ * A guest (no auth cookie) gets no frame: the amount first, then a gate that opens sign-in in the page with this donation
+ * and that amount as where to come back to (GuestDonate, Welcome A v2, Ariq 18 Dec 2026). Nothing is sent before sign-in.
  */
-export default function WebQuickDonate({ cause: given, story: startStory = false, onClose }: {
+export default function WebQuickDonate({ cause: given, story: startStory = false, onClose, onGuestSignIn }: {
   cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean; onClose: () => void;
+  /** A guest left for Sign in from the amount's gate (the welcome marks itself seen then). */
+  onGuestSignIn?: () => void;
 }) {
   const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
@@ -148,7 +151,13 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
-  const signIn = () => { leaving.current = true; shut(); router.push(`/signin?next=${encodeURIComponent(donatePath)}`); };
+  // A guest's gate (GuestDonate): Sign in, then back to this donation with the amount they chose.
+  const signIn = (amount: string) => {
+    leaving.current = true;
+    onGuestSignIn?.();
+    shut();
+    router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", { amount }))}`);
+  };
   // A page link in the popup (Full page, View profile) closes the popup first, then opens the page (owner, 16 Dec 2026:
   // the popup stayed on top for a moment while the cause page loaded; 17 Dec: it stayed over the organizer's profile).
   const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -191,7 +200,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
+          <QuickStoryArticle cause={cause} recent={reading ? <QuickRecent causeId={cause.id} at={giftAt} /> : null} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
               aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
@@ -227,10 +236,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        {guest ? <div className={styles.guest} data-testid="web-quick-guest">
-          <h3>{webCopy(locale, "Sign in to donate")}</h3>
-          <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>
-          <button type="button" className={styles.primary} onClick={signIn}>{webCopy(locale, "Sign in to donate")}</button>
+        {guest ? <div className={styles.frameBox} data-ready="" data-testid="web-quick-guest">
+          <GuestDonate cause={cause} onSignIn={signIn} />
         </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}

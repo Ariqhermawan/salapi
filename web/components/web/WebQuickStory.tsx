@@ -42,7 +42,9 @@ export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photo
  * start, the figures, then the story as its organizer published it. The story and the recipient are read when the popup
  * opens (lib/web-quick-story.ts); until then the story's lines shimmer.
  */
-export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode }) {
+export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
+  /** Recent donations, live, right under the figures (Welcome A v2: the feed shows in story mode too). */
+  recent?: ReactNode }) {
   const { locale } = useT();
   const [read, setRead] = useState<{ id: string; story: QuickStory | null } | null>(null);
   useEffect(() => {
@@ -92,6 +94,7 @@ export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause
         <span>{days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day")}</span>
       </div>
     </div>,
+    recent ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
     // A story that could not be read leaves its heading out too; the cause page still has it (Full page).
     read && !story ? null : <h3 key="head">{webCausesCopy(locale, "Story")}</h3>,
     read && !story ? null : <div key="text" className={styles.storyText} aria-busy={!read || undefined}>

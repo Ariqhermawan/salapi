@@ -1,0 +1,76 @@
+import {
+  homeCausePickLists, homeTickerCauses, openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomePublicDonation,
+  type HomeRecentDonations,
+} from "./home-campaigns.ts";
+
+/**
+ * The guest welcome (Welcome A v2, Ariq 18 Dec 2026; docs/product/plan-v42.md): shown once, to a guest, at Home's door
+ * (`/` and `/app`), before Home. A first-party cookie marks it seen, read by the root layout before the first paint, so
+ * a guest who already saw it never gets a flash of it and Home never moves.
+ */
+export const WELCOME_COOKIE = "salapi_welcome";
+/** One year, as the handoff asks. */
+export const WELCOME_MAX_AGE = 60 * 60 * 24 * 365;
+/** How long a live gift's toast stays (the mockup's 2.8 s). */
+export const WELCOME_TOAST_MS = 2800;
+
+/** Home's door, where the welcome may show. A direct link (a cause, an organizer, the Vault, /signin, /r/CODE) never shows
+ *  it, and never marks it seen. */
+export function isWelcomeEntry(pathname: string | null | undefined): boolean {
+  return pathname === "/" || pathname === "/app";
+}
+
+/**
+ * Whether this request may open on the welcome: a guest (no Supabase auth cookie) who has not seen it, in a top-level
+ * window. The landing's "Try the App" frame (`Sec-Fetch-Dest: iframe`) and the web version's popup frames never show it.
+ * `enabled` is false where no sign-in exists at all (a build without Supabase, CI's E2E server), unless a harness spec asks.
+ */
+export function welcomeDue({ seen, signedIn, frame, enabled }: { seen: string | undefined; signedIn: boolean; frame: string | null;
+  enabled: boolean }): boolean {
+  return enabled && seen !== "1" && !signedIn && frame !== "iframe";
+}
+
+/** The cookie that marks the welcome seen, for `document.cookie`. */
+export function welcomeSeenCookie(secure: boolean): string {
+  return `${WELCOME_COOKIE}=1; Path=/; Max-Age=${WELCOME_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
+/**
+ * The causes the welcome tells as a story: Home's Trending causes, in Trending's order, at most as many as Home's LIVE
+ * strip reads (homeTickerCauses). Open causes only, as Home shows. With no Trending cause the open causes in Home's own
+ * order stand in: a default until Ariq answers (handoff §1.2, recorded in the PR), so the welcome never shows an empty
+ * story while causes are open.
+ */
+export function welcomeCauses(catalog: HomeCauseCatalog): HomeCause[] {
+  const open = openHomeCauses(catalog);
+  const trending = homeCausePickLists(open, catalog.now).trending;
+  return homeTickerCauses(trending.length ? trending : open);
+}
+
+export type WelcomeGift = { donation: HomePublicDonation; cause: HomeCause };
+
+/** A gift's id is only unique within its cause (each cause counts its own donations), so the welcome keys it by both. */
+export function welcomeGiftKey(causeId: string, donationId: string): string {
+  return `${causeId}:${donationId}`;
+}
+
+/**
+ * Gifts in a fresh read of the causes' recent donations that the welcome has not seen, oldest first (the order they
+ * toast in). Only confirmed Testnet gifts come from that read; nothing is made up, so with no gift nothing moves.
+ */
+export function freshWelcomeGifts(seen: ReadonlySet<string>, found: HomeRecentDonations, causes: readonly HomeCause[]): WelcomeGift[] {
+  const gifts: WelcomeGift[] = [];
+  for (const cause of causes) {
+    for (const donation of found.get(cause.id) ?? []) if (!seen.has(welcomeGiftKey(cause.id, donation.id))) gifts.push({ donation, cause });
+  }
+  return gifts.sort((a, b) => Number(a.donation.createdAt) - Number(b.donation.createdAt));
+}
+
+/** Every gift in a read, keyed as welcomeGiftKey, so the first read only seeds what is already there (no toast for an
+ *  old gift). */
+export function welcomeGiftIds(found: HomeRecentDonations): Set<string> {
+  return new Set([...found].flatMap(([causeId, donations]) => donations.map(donation => welcomeGiftKey(causeId, donation.id))));
+}
+
+/** The guest's amount chips (handoff §7), in dollars. */
+export const WELCOME_AMOUNTS = [2, 5, 10, 20] as const;
