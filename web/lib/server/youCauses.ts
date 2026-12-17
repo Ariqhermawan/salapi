@@ -13,7 +13,6 @@ import { RECIPIENT_USERNAME_PATTERN, recipientLookupFailure } from "@/lib/recipi
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeDone, type YouCause, type YouTabsResult } from "@/lib/you-causes";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
-import { youStep } from "@/lib/server/youTiming";
 
 /*
  * You's News, Supported and Saved tabs (board Y1v3): the causes, read and checked as the Causes catalog does (the
@@ -155,7 +154,6 @@ async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: Yo
     return match && contractId ? [causeCard(match[1] as "v2" | "v3", contractId, match[2]).catch((): CardAnswer => ({ ok: false, card: null }))] : [];
   });
   const [answers, v1] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
-  youStep("cards");
   // Nothing could be read (Supabase or Stellar down): the tab says so, instead of listing every cause as one it cannot
   // show. A single cause that could not be read is left out, as before.
   if (cards.length && answers.every(answer => !answer.ok && !answer.card)) throw new Error("You's causes are unavailable.");
@@ -169,9 +167,7 @@ export async function readYouCauses(supported: string[], saved: string[]): Promi
   try {
     const { reads, causes } = await causeReads([...new Set([...supported, ...saved])]);
     const wanted = new Set(supported);
-    const items = await news(reads.filter(read => wanted.has(read.cause.route)));
-    youStep("news");
-    return { ok: true, causes, saved, news: items };
+    return { ok: true, causes, saved, news: await news(reads.filter(read => wanted.has(read.cause.route))) };
   } catch {
     return { ok: false };
   }
