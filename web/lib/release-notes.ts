@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 132,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home and a gift's cause in Activity open without the page jumping: the live strip and the cause's card keep their place while they load."],
+      tl: ["Sa computer, bumubukas ang Home at ang fundraiser ng regalo sa Aktibidad nang hindi tumatalon ang page: nananatili sa lugar nila ang live strip at ang card ng fundraiser habang naglo-load."],
+      id: ["Di komputer, Beranda dan galang dana dari donasimu di Aktivitas terbuka tanpa halaman melompat: strip live dan kartu galang dana tetap di tempatnya selama dimuat."],
+      vi: ["Trên máy tính, Trang chủ và mục đích gây quỹ của món quà trong Hoạt động mở ra mà trang không bị nhảy: dải trực tiếp và thẻ mục đích giữ nguyên chỗ khi đang tải."],
+    },
+  },
+  {
     id: 131,
     date: "2026-12-17",
     items: {

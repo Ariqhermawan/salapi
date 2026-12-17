@@ -52,18 +52,21 @@ async function causeFeed(id: string, at: string, signal: AbortSignal): Promise<F
  * organizer's Proof & news, read from the cause page's own parts. Until the card is read, or for a cause the catalog
  * does not list, the History's own head stands in its place.
  */
-export default function WebActivityCause({ causeId, head, gifts }: { causeId: string; head: ReactNode; gifts: ReactNode }) {
+export default function WebActivityCause({ causeId, head, gifts, wait }: { causeId: string; head: ReactNode; gifts: ReactNode;
+  /** The card's place, drawn alone until the catalog is read (and while this part loads). */
+  wait: ReactNode }) {
   const { locale } = useT();
   const t = useCauseCopy();
   const id = causeId.slice("v3-".length);
   const [tab, setTab] = useState<Tab>("gifts");
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  // null until the first read settles; false when it failed (the History's head then stands in, as for an unlisted cause).
+  const [catalog, setCatalog] = useState<Catalog | false | null>(null);
   const [feed, setFeed] = useState<Feed | "failed" | null>(null);
   const [reading, setReading] = useState(false);
   const giftAt = useLiveGiftAt("web-activity-cause");
   useEffect(() => {
     let active = true;
-    causesCatalog(giftAt).then(read => { if (active) setCatalog(read); }, () => {});
+    causesCatalog(giftAt).then(read => { if (active) setCatalog(read); }, () => { if (active) setCatalog(current => current || false); });
     return () => { active = false; };
   }, [giftAt]);
   // One read at a time: a newer gift or a Refresh aborts the one in flight, so older rows never land over newer ones.
@@ -82,10 +85,11 @@ export default function WebActivityCause({ causeId, head, gifts }: { causeId: st
     setAsked(Date.now());
   }
 
-  const row = catalog?.causes.find(entry => entry.source === "v3" && entry.cause.id === id);
+  const listed = catalog || null;
+  const row = listed?.causes.find(entry => entry.source === "v3" && entry.cause.id === id);
   const photos = usePublicAccountPhotos([row?.cause.creatorWallet]);
   // The organizer's rating sums all their causes, as on the Causes card.
-  const cause = row && catalog ? catalogCauseViews({ causes: catalog.causes.filter(entry => entry.cause.creatorWallet === row.cause.creatorWallet), now: catalog.now },
+  const cause = row && listed ? catalogCauseViews({ causes: listed.causes.filter(entry => entry.cause.creatorWallet === row.cause.creatorWallet), now: listed.now },
     null, photos, false, locale).find(view => view.id === causeId) : undefined;
   const label = (key: Tab) => key === "gifts" ? webCopy(locale, "Your gifts") : key === "activity" ? t("Activity") : webCopy(locale, "Proof & news");
   function step(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -99,6 +103,7 @@ export default function WebActivityCause({ causeId, head, gifts }: { causeId: st
   const feedProps = feed && feed !== "failed" ? { donorCount: feed.campaign.donorCount, activity: feed.activity, organizer: cause?.organizer ?? t("Organizer"),
     onRefresh: refresh, refreshing: reading, asset: "USDC" as const } : null;
 
+  if (catalog === null) return wait;
   return <>
     {cause ? <div className={styles.causeCard}><WebCauseCard cause={cause} /></div> : head}
     <div className={styles.causeTabs} role="tablist" aria-label={cause?.title ?? webCopy(locale, "History")}>
