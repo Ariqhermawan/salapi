@@ -670,7 +670,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : rating ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+          {/* "None" only for a rating that was read and is empty; an unread one (a deployment failed: the partial notice says
+              why) shows "—", never "None". */}
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>}

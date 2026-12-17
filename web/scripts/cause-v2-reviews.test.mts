@@ -423,6 +423,8 @@ test("the organizer profile lists each rating with its rater, and keeps the on-c
   // Its links open the cause's Reviews tab, never Quick donate; Rating in the figures jumps here.
   assert.match(screen, /<section className=\{styles\.reviews\} aria-label=\{c\("Reviews"\)\} data-full-story="" data-testid="organizer-reviews">/);
   assert.match(screen, /aria-label=\{`\$\{c\("Rating"\)\} · \$\{c\("Read reviews"\)\}`\} onClick=\{showReviews\}/);
+  // "None" only for a rating that was read and is empty; a partial profile (rating null) shows "—" beside its notice.
+  assert.match(screen, /: rating \? c\("None"\) : loading \? <SkeletonLine width=\{48\} height=\{24\} center \/> : "—"\}<\/dd>/);
   // Sample ratings only in the local preview; the loading row has a rating row's shape.
   assert.match(screen, /const ratingRows: RatingRow\[\] = preview \? previewRatingRows\(causes\) : \[/);
   assert.match(screen, /<article className=\{styles\.ratingRow\} aria-hidden="true">/);
