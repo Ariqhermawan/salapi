@@ -53,17 +53,23 @@ export async function readYouProfile(): Promise<YouProfile | null> {
   const user = await signedInUser();
   if (!user || !supabaseAdminConfigured()) return null;
   const admin = createSupabaseAdmin();
-  const wallet = await admin.from("wallets").select("public_key").eq("user_id", user.id).abortSignal(timeout()).maybeSingle();
-  const address = !wallet.error && typeof wallet.data?.public_key === "string" ? wallet.data.public_key : null;
-  const [followers, following, gifts, tips] = await Promise.all([
-    address ? count(admin.from("organizer_follows").select("follower_id", { count: "exact", head: true }).eq("organizer_wallet", address).abortSignal(timeout())) : Promise.resolve(wallet.error ? null : 0),
+  // Only the follower count needs the wallet row; the gifts, tips and following do not wait for it (one round trip less
+  // before You's Your giving and Supported tab).
+  const followers = Promise.resolve(admin.from("wallets").select("public_key").eq("user_id", user.id).abortSignal(timeout()).maybeSingle())
+    .then(wallet => {
+      const address = !wallet.error && typeof wallet.data?.public_key === "string" ? wallet.data.public_key : null;
+      return address ? count(admin.from("organizer_follows").select("follower_id", { count: "exact", head: true }).eq("organizer_wallet", address).abortSignal(timeout()))
+        : wallet.error ? null : 0;
+    });
+  const [followerCount, following, gifts, tips] = await Promise.all([
+    followers.catch(() => null),
     count(admin.from("organizer_follows").select("organizer_wallet", { count: "exact", head: true }).eq("follower_id", user.id).abortSignal(timeout())),
     ownerGifts(admin, user.id).catch(() => null),
     ownerTips(admin, user.id).catch(() => null),
   ]);
   return { ownerId: user.id, socials: parseOrganizerSocials(user.app_metadata?.salapi_socials),
     showGiving: user.app_metadata?.salapi_show_giving === true, shownCauses: shownCauseRoutes(user.app_metadata?.salapi_shown_causes),
-    followers, following, gifts, tips };
+    followers: followerCount, following, gifts, tips };
 }
 
 /** What a public profile shows of an account's giving: only when its owner turned it on, and only the totals. */
