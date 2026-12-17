@@ -1,0 +1,209 @@
+// Transaction receipts (Instawards Sprint 2 D4). Pure decoding and checks only: no RPC, database or signing here, so
+// every rule is testable with fixtures. lib/server/transactionReceipts.ts does the reads and writes.
+//
+// A receipt is accepted only when the confirmed Testnet transaction is the exact envelope the participant reviewed:
+// its hash (which commits to the Testnet passphrase), source, contract, method and arguments match the saved prepared
+// envelope, and its SAC transfer events move exactly the reviewed integer amounts. An unrelated or forged hash fails.
+import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+
+export const RECEIPT_STATUSES = ["review", "cancelled", "submitting", "pending", "confirmed", "failed", "expired"] as const;
+export type ReceiptStatus = typeof RECEIPT_STATUSES[number];
+/** Statuses that hold a submitted hash whose outcome is not known yet. */
+export const UNRESOLVED_RECEIPT_STATUSES = ["submitting", "pending"] as const;
+
+const HASH = /^[a-f0-9]{64}$/;
+const UNITS = /^[1-9]\d{0,38}$/;
+
+/** One SAC transfer event, identified by its transaction, operation and event position: two events with the same ledger
+ *  timestamp, amount and parties still have different identities. */
+export type ReceiptTransfer = { id: string; token: string; from: string; to: string; amountUnits: string };
+
+export type ReceiptSnapshot = {
+  network: "testnet";
+  hash: string;
+  innerHash: string | null;
+  ledger: number;
+  closedAt: number;
+  applicationOrder: number;
+  feeChargedStroops: string;
+  contractId: string;
+  method: string;
+  /** The call's integer return value as text (a created campaign's id), when it returned one. */
+  result: string | null;
+  transfers: ReceiptTransfer[];
+};
+
+/** What the reviewed envelope was, read from the saved prepared XDR, and what it must move. */
+export type ReceiptExpectation = {
+  hash: string;
+  source: string;
+  preparedXdr: string;
+  /** Every transfer that must appear, by token and recipient, with the exact integer amount it must total. */
+  credits: Array<{ token: string; to: string; amountUnits: string }>;
+  /** The exact total the source must send, per token. Nothing else may leave the source. */
+  debits: Array<{ token: string; amountUnits: string }>;
+};
+
+export type ConfirmedTransaction = {
+  status: string;
+  txHash: string;
+  ledger: number;
+  createdAt: number;
+  applicationOrder: number;
+  feeBump: boolean;
+  envelopeXdr: { toXdr(format: "base64"): string };
+  resultXdr: xdr.TransactionResult;
+  returnValue?: xdr.ScVal;
+  events?: { contractEventsXdr?: xdr.ContractEvent[][] };
+};
+
+export type ReceiptCheck = { ok: true; snapshot: ReceiptSnapshot } | { ok: false; reason: string };
+
+type Invocation = { contractId: string; method: string; args: string[] };
+
+function invocationOf(tx: Transaction): Invocation | null {
+  if (tx.operations.length !== 1) return null;
+  const operation = tx.operations[0];
+  if (operation.type !== "invokeHostFunction" || (operation.source !== undefined && operation.source !== tx.source)
+    || operation.func.type !== "hostFunctionTypeInvokeContract") return null;
+  const invocation = operation.func.invokeContract;
+  return {
+    contractId: Address.fromScAddress(invocation.contractAddress).toString(),
+    method: invocation.functionName.toString(),
+    args: invocation.args.map(arg => arg.toXdr("base64")),
+  };
+}
+
+/** The reviewed call, read from the saved prepared envelope (unsigned; its time bounds are not checked here). */
+export function preparedInvocation(preparedXdr: string, source: string): Invocation | null {
+  try {
+    if (typeof preparedXdr !== "string" || preparedXdr.length < 1 || preparedXdr.length > 128_000) return null;
+    const tx = TransactionBuilder.fromXDR(preparedXdr, Networks.TESTNET);
+    if (!(tx instanceof Transaction) || tx.source !== source) return null;
+    return invocationOf(tx);
+  } catch { return null; }
+}
+
+function eventAmount(data: xdr.ScVal): bigint | null {
+  const value = scValToNative(data) as unknown;
+  if (typeof value === "bigint") return value;
+  // CAP-67: a transfer to a muxed destination carries { amount, to_muxed_id }.
+  if (value && typeof value === "object" && "amount" in value && typeof (value as { amount: unknown }).amount === "bigint")
+    return (value as { amount: bigint }).amount;
+  return null;
+}
+
+/** The SAC transfer events of the transaction's one operation, in order, each with its own identity. */
+export function transferEvents(hash: string, events: xdr.ContractEvent[][] | undefined): ReceiptTransfer[] | null {
+  if (!HASH.test(hash)) return null;
+  const transfers: ReceiptTransfer[] = [];
+  for (const [operation, list] of (events ?? []).entries()) for (const [index, event] of list.entries()) {
+    if (event.type.name !== "contract" || !event.contractId || event.body.type !== "v0") continue;
+    const body = event.body.v0;
+    const topics = body.topics;
+    if (topics.length < 3 || topics[0].type !== "scvSymbol" || scValToNative(topics[0]) !== "transfer") continue;
+    let from: string, to: string;
+    try { from = Address.fromScVal(topics[1]).toString(); to = Address.fromScVal(topics[2]).toString(); }
+    catch { return null; }
+    const amount = eventAmount(body.data);
+    if (amount === null || amount <= 0n) return null;
+    transfers.push({ id: `${hash}:${operation}:${index}`, token: StrKey.encodeContract(Buffer.from(event.contractId.toBytes())),
+      from, to, amountUnits: amount.toString() });
+  }
+  return transfers;
+}
+
+/** Totals in integer units, keyed by `token|address`. */
+function totals(transfers: ReceiptTransfer[], side: "from" | "to"): Map<string, bigint> {
+  const sums = new Map<string, bigint>();
+  for (const transfer of transfers) {
+    const key = `${transfer.token}|${transfer[side]}`;
+    sums.set(key, (sums.get(key) ?? 0n) + BigInt(transfer.amountUnits));
+  }
+  return sums;
+}
+
+function successful(result: xdr.TransactionResult, outer: Transaction | FeeBumpTransaction, inner: Transaction): boolean {
+  const body = result.result;
+  if (outer instanceof FeeBumpTransaction) {
+    if (body.type !== "txFeeBumpInnerSuccess") return false;
+    const pair = body.innerResultPair;
+    return pair.result.result.type === "txSuccess"
+      && Buffer.from(pair.transactionHash.toBytes()).equals(Buffer.from(inner.hash()));
+  }
+  return body.type === "txSuccess";
+}
+
+/** Accept a confirmed result only when it is the reviewed envelope and moved exactly the reviewed amounts. */
+export function verifyConfirmedReceipt(response: ConfirmedTransaction | null, expected: ReceiptExpectation): ReceiptCheck {
+  try {
+    if (!response || response.status !== "SUCCESS") return { ok: false, reason: "not_confirmed" };
+    if (!HASH.test(expected.hash) || response.txHash !== expected.hash) return { ok: false, reason: "hash_mismatch" };
+    if (!Number.isSafeInteger(response.ledger) || response.ledger <= 0) return { ok: false, reason: "invalid_ledger" };
+    const reviewed = preparedInvocation(expected.preparedXdr, expected.source);
+    if (!reviewed) return { ok: false, reason: "invalid_review" };
+    // Parsing with the Testnet passphrase and re-deriving the hash proves the network: the hash commits to it.
+    const outer = TransactionBuilder.fromXDR(response.envelopeXdr.toXdr("base64"), Networks.TESTNET);
+    if (Buffer.from(outer.hash()).toString("hex") !== expected.hash) return { ok: false, reason: "network_or_hash_mismatch" };
+    if (response.feeBump !== (outer instanceof FeeBumpTransaction)) return { ok: false, reason: "fee_bump_mismatch" };
+    const inner = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
+    if (!(inner instanceof Transaction) || inner.source !== expected.source) return { ok: false, reason: "actor_mismatch" };
+    const call = invocationOf(inner);
+    if (!call || call.contractId !== reviewed.contractId || call.method !== reviewed.method
+      || call.args.length !== reviewed.args.length || call.args.some((arg, index) => arg !== reviewed.args[index]))
+      return { ok: false, reason: "action_mismatch" };
+    if (!successful(response.resultXdr, outer, inner)) return { ok: false, reason: "not_successful" };
+    const transfers = transferEvents(expected.hash, response.events?.contractEventsXdr);
+    if (!transfers) return { ok: false, reason: "invalid_events" };
+    const credited = totals(transfers, "to"), debited = totals(transfers, "from");
+    for (const credit of expected.credits) {
+      if (!UNITS.test(credit.amountUnits) || credited.get(`${credit.token}|${credit.to}`) !== BigInt(credit.amountUnits))
+        return { ok: false, reason: "amount_mismatch" };
+    }
+    const debitTokens = new Set(expected.debits.map(debit => debit.token));
+    for (const debit of expected.debits)
+      if (!UNITS.test(debit.amountUnits) || debited.get(`${debit.token}|${expected.source}`) !== BigInt(debit.amountUnits))
+        return { ok: false, reason: "amount_mismatch" };
+    for (const transfer of transfers)
+      if (transfer.from === expected.source && !debitTokens.has(transfer.token)) return { ok: false, reason: "unexpected_transfer" };
+    const fee = response.resultXdr.feeCharged.toString();
+    const returned = response.returnValue ? scValToNative(response.returnValue) as unknown : null;
+    const result = typeof returned === "bigint" || (typeof returned === "number" && Number.isSafeInteger(returned)) ? String(returned) : null;
+    return { ok: true, snapshot: {
+      network: "testnet", hash: expected.hash,
+      innerHash: outer instanceof FeeBumpTransaction ? Buffer.from(inner.hash()).toString("hex") : null,
+      ledger: response.ledger, closedAt: response.createdAt, applicationOrder: response.applicationOrder,
+      feeChargedStroops: fee, contractId: call.contractId, method: call.method, result, transfers,
+    } };
+  } catch { return { ok: false, reason: "invalid_result" }; }
+}
+
+/**
+ * An envelope that RPC cannot find and whose upper time bound is already behind a closed ledger can never be included:
+ * only then may its receipt become 'expired' and the wallet submit a new review. Any doubt (no close time, a time bound
+ * still ahead, a lookup error) keeps it unresolved.
+ */
+export function envelopeExpired(input: { rpcStatus: string; maxTime: number; latestLedgerCloseTime: number | null }): boolean {
+  return input.rpcStatus === "NOT_FOUND" && Number.isSafeInteger(input.maxTime) && input.maxTime > 0
+    && typeof input.latestLedgerCloseTime === "number" && Number.isSafeInteger(input.latestLedgerCloseTime)
+    && input.latestLedgerCloseTime > input.maxTime;
+}
+
+/** The envelope's upper time bound in Unix seconds, read from the saved prepared XDR; null if it has none. */
+export function preparedMaxTime(preparedXdr: string): number | null {
+  try {
+    const tx = TransactionBuilder.fromXDR(preparedXdr, Networks.TESTNET);
+    const max = tx instanceof Transaction && tx.timeBounds ? Number(tx.timeBounds.maxTime) : 0;
+    return Number.isSafeInteger(max) && max > 0 ? max : null;
+  } catch { return null; }
+}
+
+/** Status changes a receipt may make. A confirmed, failed or expired receipt is final. */
+const MOVES: Record<string, readonly ReceiptStatus[]> = {
+  review: ["cancelled", "submitting"],
+  submitting: ["pending", "confirmed", "failed", "expired"],
+  pending: ["pending", "confirmed", "failed", "expired"],
+};
+export function receiptMoveAllowed(from: ReceiptStatus, to: ReceiptStatus): boolean {
+  return (MOVES[from] ?? []).includes(to);
+}
