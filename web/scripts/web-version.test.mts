@@ -84,6 +84,11 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(links, /link\.closest\("\[data-full-story\], \[data-testid=\\"web-quick-donate\\"\]"\)/);
   // Loaded only for the web version.
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
+  // Try the App's 390 px frame on a computer (owner, 18 Dec 2026): no view transition off a computer, so a tap draws the
+  // next screen at once, as the phone app does, instead of painting the screen under the sheet and cross-fading it.
+  const viewSource = read("../components/WebView.tsx");
+  assert.match(viewSource, /export function WebViewProvider\(\{ web, children \}[^\n]*\n {2}useComputerViewTransitions\(web\);/);
+  assert.match(viewSource, /get: \(\) => \(matchMedia\(COMPUTER\)\.matches \? native : undefined\)/);
 });
 
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
