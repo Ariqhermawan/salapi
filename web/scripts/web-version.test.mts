@@ -259,7 +259,8 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   const activity = read("../components/screens/ActivityRevamp.module.css");
   assert.match(activity, /:is\(\.webHead, \.webRow\) \{ display: grid; grid-template-columns: 48px 128px minmax\(0, 1fr\) 104px;/);
   assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
-  assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => false\);\n {2}return useWebView\(\) && computer;/);
+  // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
+  assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
   assert.match(tabs, /const tab: Tab = picked \?\? \(web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
