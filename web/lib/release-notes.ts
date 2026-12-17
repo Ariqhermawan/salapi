@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 128,
+    date: "2026-12-17",
+    items: {
+      en: ["On You, Your causes now shows how many causes you have started (or None yet), and your wallet address appears sooner."],
+      tl: ["Sa Ikaw, makikita na sa Mga fundraiser mo kung ilang fundraiser ang sinimulan mo (o Wala pa), at mas mabilis nang lumalabas ang wallet address mo."],
+      id: ["Di Kamu, Galang dana kamu kini menampilkan jumlah galang dana yang sudah kamu buat (atau Belum ada), dan alamat wallet kamu tampil lebih cepat."],
+      vi: ["Ở mục Bạn, Mục đích gây quỹ của bạn giờ hiện số mục đích bạn đã tạo (hoặc Chưa có), và địa chỉ ví của bạn hiện ra nhanh hơn."],
+    },
+  },
+  {
     id: 127,
     date: "2026-12-17",
     items: {
