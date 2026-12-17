@@ -25,6 +25,8 @@ import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/li
 import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
 import { loadUserDevices } from "@/lib/server/userDevices";
 import { devicesByUser } from "@/lib/admin-devices";
+import { adminReceiptsFilter, renderReceiptDetail, renderReceiptsPanel } from "@/lib/admin-receipts-view";
+import { getReceiptForAdmin, listReceiptsForAdmin } from "@/lib/server/adminReceipts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,6 +55,23 @@ export async function GET(request: Request): Promise<Response> {
       const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
+    }
+    if (params.get("section") === "receipts") {
+      // D4 Send receipts and their audit trail, read-only (lib/server/adminReceipts.ts). Nothing here writes.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const receiptId = params.get("receipt");
+      if (receiptId !== null) {
+        const result = await getReceiptForAdmin(receiptId);
+        return new Response(renderAdminDocument("Receipt · Salapi Admin", renderReceiptDetail(viewer, result.ok
+          ? { row: result.row, events: result.events } : { error: result.code === "not_found" || result.code === "missing" ? result.code : "unavailable" })),
+        { status: result.ok ? 200 : result.code === "not_found" ? 404 : 503, headers: HEADERS });
+      }
+      const filter = adminReceiptsFilter(params);
+      const result = await listReceiptsForAdmin(filter);
+      return new Response(renderAdminDocument("Receipts · Salapi Admin", renderReceiptsPanel(viewer, result.ok
+        ? { rows: result.rows, counts: result.counts, more: result.more, filter }
+        : { filter, error: result.code === "invalid_search" || result.code === "missing" ? result.code : "unavailable" })),
+      { status: result.ok ? 200 : result.code === "invalid_search" ? 400 : 503, headers: HEADERS });
     }
     if (params.get("section") === "feedback") {
       // Feedback from the app's forms, with "Tandai selesai" / "Buka lagi" (lib/server/adminFeedback.ts).

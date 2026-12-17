@@ -14,6 +14,7 @@ import { adminHostRoute, hostHeaderName } from "../lib/admin-host.ts";
 import { adminUsersXlsx, crc32, excelMonth, excelWib, xlsxFilename } from "../lib/admin-xlsx.ts";
 import { inflateRawSync } from "node:zlib";
 import { devicesByUser, normalizeUserAgent, parseUserAgent, summarizeDevices, type UserDevice } from "../lib/admin-devices.ts";
+import { adminReceiptsFilter, adminReceiptsUrl, parseReceiptSearch, renderReceiptDetail, renderReceiptsPanel, sevenDecimals, type AdminReceiptRow } from "../lib/admin-receipts-view.ts";
 import { GAS_FEE_WINDOW_DAYS, adminGasFeeUrl, gasFeeWindowStart, gasXlm, renderGasFeePanel, runwayDays, summarizeGasFees, type GasFeeData, type GasFeeTx } from "../lib/admin-gas-fee.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
@@ -1419,4 +1420,168 @@ test("both Google sign-in endpoints record the browser, and the snapshot cron ca
   assert.match(read("../app/google-signin-actions.ts"), /recordSignInDevice\(data\.user\.id, requestHeaders\.get\("user-agent"\)\);/);
   assert.match(read("../app/api/cron/admin-snapshot/route.ts"), /captureSessionDevices\(\)\.catch\(\(\) => null\)/);
   assert.match(read("../app/admin/route.ts"), /loadUserDevices\(\)\.catch\(\(\) => null\)/);
+});
+
+// ---- Receipts (D4 Send receipts, admin.salapi.app/?section=receipts): read-only cross-check of a Send against Testnet.
+const RECIPIENT = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const receiptId = "99306702-2ea0-415a-97f5-789ab100fa3b";
+const receiptRow = (over: Partial<AdminReceiptRow> = {}): AdminReceiptRow => ({
+  id: receiptId, ownerId: otherId, username: "farrel", wallet: address, asset: "USDC", method: "transfer",
+  recipient: RECIPIENT, recipientUsername: "jamamam", amountUnits: "10000000", maxFeeStroops: "12168",
+  feeChargedStroops: "7372", feePayer: SPONSOR, hash: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04",
+  innerHash: "01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde", ledger: 6301708, status: "confirmed",
+  maxTime: "2026-12-17T18:34:49Z", createdAt: "2026-12-17T18:29:49Z", updatedAt: "2026-12-17T18:29:56Z", ...over,
+});
+
+test("receipts: amounts keep 7 decimals without floats, and the search names a hash, wallet, username or receipt", () => {
+  assert.equal(sevenDecimals("10000000"), "1.00");
+  assert.equal(sevenDecimals("7372"), "0.0007372");
+  assert.equal(sevenDecimals("123456789012345678901234567890"), "12,345,678,901,234,567,890,123.456789");
+  assert.equal(sevenDecimals("-1"), "");
+  assert.deepEqual(parseReceiptSearch(" 7EDD94D1E7EF2E3C317B1113B134585CF8A3E42F1324BAE5E9B2723A16D46D04 "), { kind: "hash", value: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04" });
+  assert.deepEqual(parseReceiptSearch(RECIPIENT.toLowerCase()), { kind: "wallet", value: RECIPIENT });
+  assert.deepEqual(parseReceiptSearch("@JamaMam"), { kind: "username", value: "jamamam" });
+  assert.deepEqual(parseReceiptSearch(receiptId.toUpperCase()), { kind: "receipt", value: receiptId });
+  // Anything else is refused, so nothing a person types reaches the database filter.
+  for (const bad of ["", "ab", "x".repeat(33), "a,b", "status.eq.confirmed", "jam mam", "@", "G" + "A".repeat(54), "%"]) assert.equal(parseReceiptSearch(bad), null, bad);
+  assert.deepEqual(adminReceiptsFilter(new URLSearchParams("section=receipts&state=attention&q=%20@jamamam%20&offset=50")), { state: "attention", q: "@jamamam", offset: 50 });
+  assert.deepEqual(adminReceiptsFilter(new URLSearchParams("state=nope&offset=-1")), {});
+  assert.equal(adminReceiptsUrl({ state: "confirmed", q: "@jamamam", offset: 50 }), "/?section=receipts&state=confirmed&q=%40jamamam&offset=50");
+});
+
+test("receipts: the list puts what needs a look first, links the chain, escapes account data and changes nothing", () => {
+  const page = renderReceiptsPanel(gasViewer, {
+    rows: [receiptRow({ status: "pending", feeChargedStroops: "", feePayer: "", ledger: null, username: "<script>x</script>" }), receiptRow({ method: "tip", asset: "XLM" })],
+    counts: { submitting: 1, pending: 2, confirmed: 5, failed: 1, expired: 0 }, filter: { state: "attention" }, more: true,
+  }).value;
+  assert.match(page, /<a href="\/\?section=receipts&amp;state=attention" aria-current="page">Perlu dicek <span>4<\/span><\/a>/);
+  assert.match(page, /Terkonfirmasi <span>5<\/span>/); assert.match(page, /Semua <span>9<\/span>/);
+  assert.match(page, /<strong>1\.00 USDC<\/strong><small>Send<\/small>/);
+  assert.match(page, /<strong>1\.00 XLM<\/strong><small>Tip ke organizer<\/small>/);
+  assert.match(page, /class="pill report-status under_review">Menunggu</);
+  assert.match(page, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04"/);
+  assert.match(page, /href="\/\?section=receipts&amp;receipt=99306702-2ea0-415a-97f5-789ab100fa3b">Detail</);
+  assert.match(page, /@jamamam/); assert.match(page, /&lt;script&gt;/); assert.doesNotMatch(page, /<script>x/);
+  assert.match(page, /href="\/api\/admin\/receipts\/export">Download CSV</);
+  assert.match(page, /Lebih lama →/);
+  // Read-only: a search form (GET) and links, never a form that posts.
+  assert.doesNotMatch(page, /method="post"/i);
+  assert.match(page, /<form class="filters" method="get" action="\/" role="search"/);
+  assert.match(page, /<a href="\/\?section=receipts&amp;state=attention">Receipts<\/a>/, "in the Pantau menu");
+  for (const [error, text] of [["missing", "Tabel receipt belum ada"], ["unavailable", "Receipt tidak tersedia"], ["invalid_search", "Pencarian tidak dikenali"]] as const)
+    assert.match(renderReceiptsPanel(gasViewer, { error, filter: { q: "x" } }).value, new RegExp(text));
+  assert.match(renderReceiptsPanel(gasViewer, { rows: [], counts: null, filter: { state: "attention" } }).value, /Tidak ada receipt yang perlu dicek\./);
+});
+
+test("receipts: the detail shows the reviewed ceiling apart from the fee charged, who paid it, and every status change", () => {
+  const detail = renderReceiptDetail(gasViewer, { row: receiptRow(), events: [
+    { from: null, to: "submitting", rpcStatus: null, ledger: null, reason: null, at: "2026-12-17T18:29:49Z" },
+    { from: "submitting", to: "pending", rpcStatus: "PENDING", ledger: null, reason: null, at: "2026-12-17T18:29:51Z" },
+    { from: "pending", to: "pending", rpcStatus: "NOT_FOUND", ledger: null, reason: "not_found_within_time_bounds", at: "2026-12-17T18:29:53Z" },
+    { from: "pending", to: "confirmed", rpcStatus: "SUCCESS", ledger: 6301708, reason: null, at: "2026-12-17T18:29:56Z" },
+  ] }).value;
+  assert.match(detail, /<dt>Fee maksimal \(review\)<\/dt><dd>0\.0012168 XLM<\/dd>/);
+  assert.match(detail, /<dt>Fee dipotong<\/dt><dd>0\.0007372 XLM<\/dd>/);
+  assert.match(detail, /<dt>Pembayar fee<\/dt><dd>Sponsor · <a href="https:\/\/stellar\.expert\/explorer\/testnet\/account\/GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU"/);
+  assert.match(detail, /<code>01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde<\/code>/);
+  assert.match(detail, /Menunggu → <strong>Menunggu<\/strong><\/td>\s*<td data-label="RPC">NOT_FOUND<\/td>\s*<td data-label="Ledger">—<\/td>\s*<td data-label="Keterangan">Belum ditemukan, masih dalam batas waktu/);
+  assert.match(detail, /Menunggu → <strong>Terkonfirmasi<\/strong><\/td>\s*<td data-label="RPC">SUCCESS<\/td>\s*<td data-label="Ledger">6301708/);
+  assert.ok(detail.indexOf("Sedang dikirim") < detail.indexOf("Terkonfirmasi</strong>"), "oldest first");
+  assert.doesNotMatch(detail, /method="post"/i);
+  // A wallet that paid its own fee, an older fee-bumped receipt with no payer, and one not settled yet.
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ feePayer: address, innerHash: null }), events: [] }).value, /<dd>Wallet pengirim · /);
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ feePayer: "" }), events: null }).value, /Tidak tercatat \(receipt lama dengan fee bump\)[\s\S]*Riwayat tidak tersedia/);
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ status: "pending", feeChargedStroops: "", feePayer: "" }), events: [] }).value, /Belum ada \(belum selesai di chain\)/);
+  assert.match(renderReceiptDetail(gasViewer, { error: "not_found" }).value, /Receipt ini tidak ada\./);
+});
+
+function receiptsModule(o: { tables?: Record<string, Record<string, unknown>[] | "missing" | "error">; preview?: boolean } = {}) {
+  const calls: { table: string; ops: [string, ...unknown[]][] }[] = [];
+  const tables = o.tables ?? {};
+  const builder = (table: string) => {
+    const entry = { table, ops: [] as [string, ...unknown[]][] };
+    calls.push(entry);
+    const self: Record<string, unknown> = {};
+    for (const op of ["select", "eq", "in", "or", "order", "range", "limit", "abortSignal"]) self[op] = (...args: unknown[]) => { entry.ops.push([op, ...args]); return self; };
+    const result = () => {
+      const data = tables[table];
+      if (data === "missing") return { data: null, error: { code: "PGRST205" }, count: null };
+      if (data === "error") return { data: null, error: { code: "XX000" }, count: null };
+      const head = entry.ops.some(([op, , options]) => op === "select" && (options as { head?: boolean } | undefined)?.head);
+      return { data: head ? null : data ?? [], error: null, count: (data ?? []).length };
+    };
+    self.maybeSingle = () => { entry.ops.push(["maybeSingle"]); const r = result(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data }); };
+    self.then = (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve(result()).then(resolve, reject);
+    return self;
+  };
+  const source = ts.transpileModule(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports: Record<string, unknown> = {};
+  const view = { ADMIN_RECEIPT_STATUSES: ["submitting", "pending", "confirmed", "failed", "expired"], ATTENTION_STATUSES: ["submitting", "pending", "failed", "expired"], parseReceiptSearch };
+  runInNewContext(source, { exports, AbortSignal, Promise, Map, Set, Number, String, Array, Object, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/lib/local-preview") return { isLocalPreview: o.preview ?? false };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: builder }) };
+    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+    if (name === "@/lib/receipt-export") return { receiptFee: (receipt: Record<string, unknown> | null) => ({ feeChargedStroops: String(receipt?.feeChargedStroops ?? ""), feePayer: String(receipt?.feePayer ?? "") }) };
+    if (name === "@/lib/admin-receipts-view") return view;
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return { api: exports as typeof import("../lib/server/adminReceipts.ts"), calls };
+}
+const storedReceipt = (over: Record<string, unknown> = {}) => ({
+  intent_id: receiptId, owner_id: otherId, wallet_address: address, asset: "USDC", method: "transfer", recipient: RECIPIENT,
+  amount_units: "10000000", fee_stroops: "12168", transaction_hash: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04",
+  inner_hash: null, max_time: "2026-12-17T18:34:49Z", status: "confirmed", receipt: { ledger: 6301708, feeChargedStroops: "7372", feePayer: SPONSOR },
+  created_at: "2026-12-17T18:29:49Z", updated_at: "2026-12-17T18:29:56Z", ...over,
+});
+
+test("receipts loader: reads only, filters by the parsed search, names both sides, and says when the table is missing", async () => {
+  const wallets = [{ user_id: otherId, username: "farrel", public_key: address }, { user_id: adminId, username: "jamamam", public_key: RECIPIENT }];
+  const { api, calls } = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets, transaction_receipt_events: [] } });
+  const list = await api.listReceiptsForAdmin({ state: "attention", q: "7EDD94D1E7EF2E3C317B1113B134585CF8A3E42F1324BAE5E9B2723A16D46D04" });
+  assert.ok(list.ok);
+  if (list.ok) {
+    assert.deepEqual(plain(list.rows.map(row => [row.username, row.recipientUsername, row.ledger, row.feeChargedStroops, row.maxFeeStroops])), [["farrel", "jamamam", 6301708, "7372", "12168"]]);
+    assert.deepEqual(plain(list.counts), { submitting: 1, pending: 1, confirmed: 1, failed: 1, expired: 1 });
+  }
+  const read = calls.find(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range"))!;
+  assert.deepEqual(plain(read.ops.filter(([op]) => op === "in" || op === "or")), [
+    ["in", "status", ["submitting", "pending", "failed", "expired"]],
+    ["or", "transaction_hash.eq.7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04,inner_hash.eq.7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04"],
+  ]);
+  // Nothing in the module can write.
+  const allOps = calls.flatMap(call => call.ops.map(([op]) => op));
+  for (const write of ["insert", "update", "upsert", "delete", "rpc"]) assert.ok(!allOps.includes(write), write);
+  assert.doesNotMatch(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), /\.(insert|update|upsert|delete|rpc)\(/);
+
+  // @username: its accounts' receipts only; an unknown username reads no receipts.
+  const byName = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets: [] } });
+  const none = await byName.api.listReceiptsForAdmin({ q: "@nobody" });
+  assert.ok(none.ok && none.rows.length === 0);
+  assert.ok(!byName.calls.some(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range")));
+  assert.deepEqual(plain(await receiptsModule().api.listReceiptsForAdmin({ q: "status.eq.confirmed" })), { ok: false, code: "invalid_search" });
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: "missing" } }).api.listReceiptsForAdmin({})), { ok: false, code: "missing" });
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: "error" } }).api.listReceiptsForAdmin({})), { ok: false, code: "unavailable" });
+  assert.deepEqual(plain(await receiptsModule({ preview: true }).api.listReceiptsForAdmin({})), { ok: false, code: "unavailable" });
+
+  // Detail: the receipt and its events in order, with the reason from each event's detail.
+  const detail = await receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets, transaction_receipt_events: [
+    { from_status: "pending", to_status: "pending", rpc_status: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" }, observed_at: "2026-12-17T18:29:53Z" },
+  ] } }).api.getReceiptForAdmin(receiptId);
+  assert.ok(detail.ok);
+  if (detail.ok) assert.deepEqual(plain(detail.events), [{ from: "pending", to: "pending", rpcStatus: "NOT_FOUND", ledger: null, reason: "not_found_within_time_bounds", at: "2026-12-17T18:29:53Z" }]);
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: [] } }).api.getReceiptForAdmin(receiptId)), { ok: false, code: "not_found" });
+  assert.deepEqual(plain(await receiptsModule().api.getReceiptForAdmin("not-a-uuid")), { ok: false, code: "not_found" });
+});
+
+test("receipts wiring: a GET section behind the admin gate, in the Pantau menu, with no POST path", () => {
+  const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8");
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.ok(get.indexOf('if (access.status !== "admin")') < get.indexOf('params.get("section") === "receipts"'), "the admin gate runs first");
+  assert.match(get, /listReceiptsForAdmin\(filter\)/); assert.match(get, /getReceiptForAdmin\(receiptId\)/);
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.doesNotMatch(post, /receipt/i, "receipts cannot be changed from the panel");
+  assert.match(readFileSync(new URL("../lib/admin-view.ts", import.meta.url), "utf8"),
+    /<p class="group">Pantau<\/p>.*<a href="\/\?section=gas-fee">Gas fee<\/a><a href="\/\?section=receipts&amp;state=attention">Receipts<\/a><\/nav>/);
 });
