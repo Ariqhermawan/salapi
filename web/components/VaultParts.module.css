@@ -167,6 +167,27 @@ button.row:active, a.row:active { opacity: 0.7; }
   .purpose li { font-size: 13px; line-height: 18px; }
   .success .rows .row { min-height: 36px; padding: 8px 0; }
 }
+/* Thank you in the web version's Contribute popup (components/web/WebContribute.tsx; ticket farreledwin/salapi#23): the
+   popup's Close sits over the frame's top right, on the header row of Amount and Review. Thank you has no header, so the
+   receipt keeps that row (56 px, the header's height) empty and starts under it, as the steps before do; the row is the
+   host's, so the receipt's zoom (useOnePage) never draws the blue card back under Close. A phone never has the marker. */
+:global(html[data-web-popup="contribute"]) .flowHost:has(.success) { padding-top: 56px; }
+:global(html[data-web-popup="contribute"]) .flowHost .success { padding-top: 8px; }
+/* That row costs the receipt 56 px: on a laptop under about 730 px (a frame under 680 px; 1536 x 709, 1366 x 657) the
+   popup's receipt tightens a little more, so it still fits at 80% or larger and never scrolls. */
+@media (max-height: 679.98px) {
+  :global(html[data-web-popup="contribute"]) .successHero { padding: 10px 16px 12px; }
+  :global(html[data-web-popup="contribute"]) .successArt { width: 78px; height: 52px; margin-bottom: 2px; }
+  :global(html[data-web-popup="contribute"]) .successMark { right: 3px; bottom: 1px; width: 26px; height: 26px; }
+  :global(html[data-web-popup="contribute"]) .successMark svg { width: 16px; height: 16px; }
+  :global(html[data-web-popup="contribute"]) .successHero, :global(html[data-web-popup="contribute"]) .purpose { margin-bottom: 6px; }
+  :global(html[data-web-popup="contribute"]) .purpose { padding: 10px 16px; }
+  :global(html[data-web-popup="contribute"]) .purpose h2 { margin-bottom: 6px; }
+  :global(html[data-web-popup="contribute"]) .purpose ul { gap: 4px; }
+  :global(html[data-web-popup="contribute"]) .purpose li > span { width: 24px; height: 24px; }
+  :global(html[data-web-popup="contribute"]) .flowHost .success { padding-bottom: 0; }
+  :global(html[data-web-popup="contribute"]) .success .rows .row { min-height: 32px; padding: 6px 0; }
+}
 @media (prefers-reduced-motion: reduce) { .successMark, .successMark::after, .successMark path, .success > * { animation: none; } .successMark::after { display: none; } .successMark path { stroke-dashoffset: 0; } }
 .missing { display: grid; min-height: 60vh; place-items: center; align-content: center; gap: 4px; padding: 24px 16px; text-align: center; }
 .missing h1 { margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; }

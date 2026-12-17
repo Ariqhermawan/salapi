@@ -115,7 +115,8 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
     </button>
     <div className={styles.frameBox} data-ready={ready || undefined}>
       <WebFrameSkeleton kind="contribute" label={webCopy(locale, "Loading contribution…")} ready={ready} />
-      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
+      {/* data-web-popup: the flow inside keeps Close's corner clear on Thank you (ResponsiveFrameTheme, VaultParts.module.css). */}
+      <iframe ref={frame} src={CONTRIBUTE_PATH} className={styles.frame} title={title} data-web-popup="contribute" onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
     </div>
   </dialog>;
 }
