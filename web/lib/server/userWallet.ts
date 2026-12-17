@@ -100,9 +100,8 @@ export async function ensureWalletAccount(signer: Signer): Promise<bigint> {
   return (await readyBalance(signer, false)).nativeBalance;
 }
 
-async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false, mark?: (step: string) => void): Promise<ReadySigner> {
+async function resolveReadySigner(authenticatedOnly: boolean, withAccount = false): Promise<ReadySigner> {
   const userId = await walletOwner(authenticatedOnly);
-  mark?.("auth"); // TEMPORARY wallet-timing (17 Dec 2026)
   if (!userId) return { signer: demoSigner(), nativeBalance: null, ownerId: null, account: null };
   if (!supabaseAdminConfigured())
     throw new Error("Wallet service is unavailable. No transaction was submitted.");
@@ -120,13 +119,9 @@ async function resolveReadySigner(authenticatedOnly: boolean, withAccount = fals
     .maybeSingle();
 
   if (error) throw new Error("Your saved wallet could not be loaded. No transaction was submitted.");
-  mark?.("row"); // TEMPORARY wallet-timing (17 Dec 2026)
   if (data != null) {
     const signer = savedSigner(data);
-    mark?.("decrypt"); // TEMPORARY wallet-timing (17 Dec 2026)
-    const ready = await readyBalance(signer, withAccount);
-    mark?.("horizon"); // TEMPORARY wallet-timing (17 Dec 2026)
-    return { signer, ownerId: userId, ...ready };
+    return { signer, ownerId: userId, ...await readyBalance(signer, withAccount) };
   }
 
   // First sign-in for this user → mint + fund + persist an encrypted wallet.
@@ -182,10 +177,9 @@ export type WalletBalanceSnapshot = {
  * `account` is the public Horizon account JSON the readiness read already
  * fetched, kept so Home's USDC line needs no second read (PR-12, [C10]).
  */
-export async function walletBalanceSnapshot(mark?: (step: string) => void): Promise<WalletBalanceSnapshot> {
-  const ready = await resolveReadySigner(false, true, mark);
+export async function walletBalanceSnapshot(): Promise<WalletBalanceSnapshot> {
+  const ready = await resolveReadySigner(false, true);
   const publicKey = ready.signer.publicKey;
-  if (ready.signer.demo) mark?.("guest"); // TEMPORARY wallet-timing (17 Dec 2026)
   return { publicKey, nativeBalance: ready.nativeBalance ?? await getTestnetNativeBalance(publicKey),
     ownerId: ready.signer.demo ? null : ready.ownerId, account: ready.signer.demo ? null : ready.account };
 }
