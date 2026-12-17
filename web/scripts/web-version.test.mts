@@ -787,6 +787,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebContributeHost \/> : null\}/);
   assert.match(css, /\.screen\[data-web-cause\] \{[^\n]*padding: 24px 0 32px;/);
   assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
+  // Board farreledwin/salapi#23: the frame names its popup, so Thank you keeps the row under Close empty and its blue card
+  // never sits under Close; a phone never has the marker (e2e/web-contribute-done-close.spec.ts measures it).
+  assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}[^\n]* data-web-popup="contribute"/);
+  assert.match(read("../components/ResponsiveFrameTheme.tsx"), /parentFrame\.getAttribute\("data-web-popup"\)[\s\S]*root\.dataset\.webPopup = popup;/);
+  assert.match(read("../components/VaultParts.module.css"), /:global\(html\[data-web-popup="contribute"\]\) \.flowHost:has\(\.success\) \{ padding-top: 56px; \}/);
   assert.match(popup, /setSending\(frameSending\(frame\.current\)\);/);
   assert.match(popup, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
   assert.match(popup, /if \(locked\(\) && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
