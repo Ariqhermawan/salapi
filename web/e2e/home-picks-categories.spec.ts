@@ -60,6 +60,8 @@ function cardGeometry(page: Page) {
       figureText: figure.querySelector("[aria-label]")?.getAttribute("aria-label") ?? figure.textContent, figureSize: getComputedStyle(figure).fontSize,
       goalText: goal?.textContent ?? "", goalCut: goal ? goal.scrollWidth > goal.clientWidth + 1 : false,
       figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth) * zoom,
+      // The card's own size in CSS px (its container query box: the border box less its borders).
+      inner: { width: card.clientWidth, height: card.clientHeight },
     };
   }));
 }
@@ -98,7 +100,9 @@ for (const { viewport, locale, theme } of looks) {
       }
       expect(card.figure!.height, `${card.kind}: the figure's whole line`).toBeGreaterThanOrEqual(card.figureLine - 0.5);
       expect(card.figureOnTop, `${card.kind}: the figure is not covered or clipped`).toBe(true);
-      expect(card.figureSize).toBe(fit === "short" ? "11px" : "13px");
+      // A card drawn short (under 100 px, or under 120 px for a narrow one) takes the short fit's 11 px, as the short fit does.
+      const compact = fit === "short" || card.inner.height < 100 || (card.inner.width < 240 && card.inner.height < 120);
+      expect(card.figureSize, `${card.kind}: ${card.inner.width}x${card.inner.height}`).toBe(compact ? "11px" : "13px");
       // The title shows whole lines only, sits under the top row and above the figures.
       if (card.title) {
         const lines = card.title.height / card.titleLine;
