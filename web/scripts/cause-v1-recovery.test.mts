@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import { causeV1DraftPath, causeV1DraftReturnPath } from "../lib/cause-v1-route.ts";
+import { applyOncePerMount, type OncePerMount } from "../lib/ui/once-per-mount.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherOwnerId = "00000000-0000-4000-8000-000000000002";
@@ -198,7 +199,7 @@ test("create and donation screens restore from server hashes and check unknown t
   const kyc = source("../components/screens/KycTierScreen.tsx");
   // Create opens with one Server Action (perf round 4) that resumes the latest draft of the verified session's account.
   const open = source("../app/cause-create-open-actions.ts");
-  assert.match(create, /await causeCreateOpen\(version, contractId, requestedDraftId, initialRecurring\)/);
+  assert.match(create, /applyOncePerMount\(opening, async \(\) => contractId\s*\? await causeCreateOpen\(version, contractId, requestedDraftId, initialRecurring\)/);
   assert.match(open, /causeV2ReadLatestDraft\(ownerId, contractId\)/);
   assert.match(open, /sameOwner \? await early as LatestDraft : await readLatest\(session\.ownerId\)/);
   assert.match(create, /version === 1 \? `\$\{path\}&version=v1` : path/);
@@ -426,4 +427,39 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
   assert.equal(copy("en")("You have an unfinished cause, “{title}”.", { title: "Need $$ for $& surgery" }),
     "You have an unfinished cause, “Need $$ for $& surgery”.");
   assert.equal(copy("id")("You have an unfinished cause, “{title}”.", { title: "$1" }), "Kamu punya galang dana yang belum selesai, “$1”.");
+});
+
+test("Create's opening read survives Strict Mode: one Server Action per mount, its result applied once", async () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const deferred = () => { let resolve!: (value: string) => void; const promise = new Promise<string>(r => { resolve = r; }); return { promise, resolve }; };
+  // Development: the mount effect runs, its cleanup runs, and it runs again before the action returns.
+  const slot: { current: OncePerMount<string> | null } = { current: null };
+  const read = deferred();
+  let starts = 0;
+  const applied: string[] = [];
+  const run = () => applyOncePerMount(slot, () => { starts += 1; return read.promise; }, value => { applied.push(value); });
+  run()();
+  const cleanup = run();
+  assert.equal(starts, 1, "the second Strict Mode run reuses the action already in flight");
+  read.resolve("opened");
+  await flush();
+  assert.deepEqual(applied, ["opened"], "the run still mounted applies the result the first run started");
+  // A later run (a dependency changed) neither reads again nor applies the result over what was typed since.
+  cleanup();
+  run()();
+  await flush();
+  assert.equal(starts, 1);
+  assert.deepEqual(applied, ["opened"]);
+
+  // A screen left before the action returns applies nothing.
+  const left: { current: OncePerMount<string> | null } = { current: null };
+  const late = deferred();
+  const dropped: string[] = [];
+  applyOncePerMount(left, () => late.promise, value => { dropped.push(value); })();
+  late.resolve("opened");
+  await flush();
+  assert.deepEqual(dropped, []);
+
+  const create = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.doesNotMatch(create, /initializationStarted/, "a started flag alone drops the result under Strict Mode");
 });
