@@ -9,7 +9,7 @@ import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
 import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
-  webCauseHighlights, type WebHighlightKind } from "@/lib/donate-catalog";
+  webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
@@ -23,13 +23,13 @@ type Row = { cause: PrototypeCause; reason?: ForYouPick["reason"]; toGo?: boolea
 const FOR_YOU_TONE = "#335cff";
 /** Revealed cards follow one another by this much (React Bits AnimatedContent, Galeri v2.6). */
 const REVEAL_STEP_MS = 70;
-const SUBS: Record<WebHighlightKind, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", almost: "Past half their goal", closest: "None past half yet" };
+const SUBS: Record<WebHighlightSlot, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", closest: "Still taking gifts, closest to goal first" };
 /** Each highlight's own page in Browse takes its pill's colour (the page's --trend, --fresh and --near). */
-const KIND_TONE: Record<WebHighlightKind, string> = { trending: "#fa7319", new: "#335cff", almost: "#1daf61", closest: "#1daf61" };
+const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: "#335cff", closest: "#1daf61" };
 
 /**
  * Causes in the web version (owner's Galeri v2.6 mockup, approved 16 Dec 2026): the landing's live numbers, a rail that
- * switches between All causes, For you, Trending, New, Almost there and each category, and on All causes the Highlights
+ * switches between All causes, For you, Trending, New, Closest to goal and each category, and on All causes the Highlights
  * (Trending, one card that fits the screen) above the chapters: For you, New, Closest to goal, then each category, all
  * with the same cards (owner, 17 Dec 2026). A category, and each highlight in Browse, opens with its own banner and a
  * Spotlight of its causes still taking gifts.
@@ -144,7 +144,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       {!searching && kindChapters.map(({ kind, causes: list }) => {
         const Icon = HIGHLIGHT_ICON[kind];
         return chapter(kind, highlightName(locale, kind), <Icon aria-hidden="true" data-kind={kind} />,
-          list.map(cause => ({ cause, toGo: kind === "almost" || kind === "closest" })), null);
+          list.map(cause => ({ cause, toGo: kind === "closest" })), null);
       })}
       {rows.map(({ category, causes: list }) => chapter(category, causesCopy(locale, category), <CategoryArt name={category} />,
         list.map(cause => ({ cause })), category))}
@@ -153,7 +153,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
 
   const categoryView = (name: string) => {
     const mine = name === FOR_YOU;
-    // A highlight (Trending, New, Almost there) opens as a category does: its pill's colour and line, all its causes.
+    // A highlight (Trending, New, Closest to goal) opens as a category does: its pill's colour and line, all its causes.
     const kind = slots.find(slot => slot.kind === name);
     const list = mine ? forYouRows : kind ? kind.causes.map(cause => ({ cause })) : filterBrowseCauses(causes, name, ALL).map(cause => ({ cause }));
     const listed = searching ? list.filter(({ cause }) => filterBrowseCauses([cause], ALL, ALL, query).length) : list;
