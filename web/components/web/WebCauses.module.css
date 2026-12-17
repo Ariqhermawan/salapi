@@ -5,14 +5,14 @@
   --trend: #fa7319; --fresh: #335cff; --near: #1daf61; --wait: #f6b51e;
   --ease: cubic-bezier(.16, 1, .3, 1); --spring: cubic-bezier(.32, .72, 0, 1);
   --lift: 0 0 0 1px rgb(23 23 23 / .03), 0 2px 4px rgb(14 18 27 / .05), 0 16px 32px -12px rgb(14 18 27 / .16), 0 40px 80px -32px rgb(14 18 27 / .24);
-  width: min(1296px, calc(100% - 96px)); margin: 0 auto; padding: 28px 0 0; color: var(--sl-ink);
+  width: var(--web-col); margin: 0 auto; padding: 24px 0 0; color: var(--sl-ink);
 }
 :global([data-theme="dark"]) .page {
   --lift: 0 0 0 1px rgb(255 255 255 / .07), 0 2px 4px rgb(0 0 0 / .3), 0 16px 32px -12px rgb(0 0 0 / .55), 0 40px 80px -32px rgb(0 0 0 / .6);
 }
 .page h1, .page h2, .page h3, .page p { margin: 0; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.head h1 { margin: 0; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.02em; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 56px; margin-bottom: 24px; }
+.head h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
 .search { display: flex; align-items: center; gap: 8px; width: min(380px, 40%); height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
 .search input::placeholder { color: var(--sl-sub); }
@@ -233,9 +233,7 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .page .browse { margin-bottom: 22px; font-size: 28px; font-weight: 600; line-height: 34px; letter-spacing: -.01em; }
 
 @media (max-width: 1200px) {
-  .page { width: calc(100% - 64px); }
   .columns { grid-template-columns: 190px minmax(0, 1fr); gap: 28px; }
-  .head h1 { font-size: 48px; line-height: 56px; }
   .cardPhoto { height: 210px; }
   .cardBody { padding: 18px; }
   .big { font-size: 26px; line-height: 30px; }

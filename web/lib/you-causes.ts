@@ -20,8 +20,9 @@ export type SupportedCause = { route: string; firstAt: string; asset: YouGift["a
 export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null }; done?: boolean };
 /** A finished cause by the catalog's on-chain state. */
 export const causeDone = (state: string) => state === "Released" || state === "Closed";
-/** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread. */
-export type YouTabsResult = { ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null } | { ok: false };
+/** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread.
+ *  `kept`: what You last showed this account, drawn while the tabs are read again (it may lack a cause given to since). */
+export type YouTabsResult = { ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null; kept?: true } | { ok: false };
 
 /** One row per cause the account gave to, the newest gift first; `firstAt` is its first gift. */
 export function supportedCauses(gifts: readonly YouGift[]): SupportedCause[] {

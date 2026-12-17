@@ -271,9 +271,9 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
 // reads "+$X just now" in place of "raised of …". A highlight's last photo hands over to its next cause.
 test("web Causes cards: story photos, Quick donate and Read story, organizer link, rolling dollars, no bottom padding", () => {
   const css = read("../components/web/WebCauses.module.css");
-  assert.match(css, /\.head h1 \{ margin: 0; font-size: 56px; font-weight: 500; line-height: 64px;/);
+  assert.match(css, /\.head h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/);
   // The shell leaves the dock's room (globals.css), so the page adds none.
-  assert.match(css, /width: min\(1296px, calc\(100% - 96px\)\); margin: 0 auto; padding: 28px 0 0;/);
+  assert.match(css, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
   assert.match(css, /\.rail \{ position: sticky; top: 24px; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.page \*, \.page \*::before, \.page \*::after \{ animation: none !important; transition: none !important; \}/);
   const parts = read("../components/web/WebCauseParts.tsx");
@@ -341,7 +341,18 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading \}\);/);
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
-  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{readStory\}/);
+  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
+  // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens, as Full page does; any other page
+  // change (Back, Forward, the frame's flow) closes Quick donate and Contribute too, unless a gift is on its way
+  // (e2e/web-popup-leave.spec.ts).
+  assert.match(quick, /className=\{styles\.org\} onClick=\{openPage\} data-testid="web-quick-organizer"/);
+  assert.match(quick, /router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
+  for (const file of ["WebQuickDonate", "WebContribute"]) {
+    assert.match(read(`../components/web/${file}.tsx`), /useClosesOnPageChange\(\(\) => \{ leaving\.current = true; shut\(\); \}, locked\);/, file);
+  }
+  const leave = read("../components/web/useFrameReady.ts");
+  assert.match(leave, /const pathname = usePathname\(\);\n  const opened = useRef\(pathname\);/);
+  assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
   assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
@@ -354,7 +365,7 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
-  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
+  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
@@ -406,10 +417,10 @@ test("the web Vault is one screen: In the news beside the steps, both columns en
   assert.match(web, /<div className=\{styles\.steps\}>\{steps\}<\/div>\n\s+\{\/\*[\s\S]*?\*\/\}\n\s+\{news \? <div className=\{styles\.news\}>\{news\}<\/div> : null\}/);
   assert.doesNotMatch(web, /newsLink|NewsLine/);
   assert.equal(web.split("styles.news").length, 2);
-  // 16 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
-  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 120px\)/);
+  // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
+  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
   assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
-  assert.match(css, /\.side \{[^}]*height: calc\(100dvh - 120px\)/);
+  assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
 
@@ -943,4 +954,36 @@ test("web Donate keeps its shape while the causes load: numbers, rail and Highli
   assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 5, "the loading shape's four, and a landing figure still on its way");
   // A landing figure that comes after the causes fills its shimmering cell instead of sliding the others.
   assert.match(causes, /value === undefined \? <i className=\{`\$\{styles\.statSkel\} sl-skel`\} aria-hidden="true" \/>/);
+});
+
+// Header option A (owner, 17 Dec 2026: "A dan si salapi dan logo nya juga sama besar nya"): every web page shares one
+// column (1296 px at most, a 32-72 px gutter) and one title, 48 px in a 56 px row 24 px from the top; Home's "Salapi" is
+// that size and its mark as tall; Back hangs in the gutter once it has room. The phone layout keeps its own header.
+test("web header option A: one column and one 48 px title on Home, Donate, Activity, You and the Vault", () => {
+  assert.match(read("../app/globals.css"), /\n  html\[data-view="web"\] \{ --web-col:min\(1296px, 100% - 2 \* clamp\(32px, 4vw, 72px\)\); \}\n\}/);
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) \{\n\s+zoom:1; display:grid; width:var\(--web-col\); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;/);
+  assert.match(home, /> \.greeting \{ position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; \}/);
+  assert.match(home, /> \.greeting > \.mark \{ width:48px; height:48px;/);
+  assert.match(home, /> \.greeting > \.wordmark \{ font-size:48px; font-weight:500; line-height:56px;/);
+  assert.match(home, /@media \(min-width:1416px\) and \(pointer:fine\) \{\n {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webBack \{ position:absolute; top:8px; left:-52px; \}/);
+  // The phone keeps its 28 px mark and 22 px wordmark.
+  assert.match(home, /^\.mark \{ display:grid; flex:none; width:28px; height:28px;/m);
+  assert.match(home, /^\.wordmark \{[^}]*font-size:22px;/m);
+  const causes = read("../components/web/WebCauses.module.css");
+  assert.match(causes, /^\.head \{[^}]*height: 56px; margin-bottom: 24px; \}/m);
+  assert.doesNotMatch(causes, /calc\(100% - 64px\)/);
+  const activity = read("../components/screens/ActivityRevamp.module.css");
+  assert.match(activity, /\.screen\[data-web-activity\] \{[^}]*row-gap: 24px; width: var\(--web-col\); height: 100dvh; margin: 0 auto; padding: 24px 0 20px;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header \{[^}]*height: 56px; padding: 0;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const you = read("../components/screens/SettingsRevamp.module.css");
+  assert.match(you, /\.screen\[data-web-you\] \{[^}]*width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header \{ height: 56px; margin: 0 0 24px; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
+  assert.match(vault, /^\.title \{ position: relative;[^}]*height: 56px; margin: 0 0 24px; \}/m);
+  assert.match(vault, /^\.title h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/m);
+  assert.match(vault, /@media \(min-width: 1416px\) \{ \.title > \.back \{ position: absolute; top: 8px; left: -52px; \} \}/);
 });
