@@ -41,12 +41,29 @@
 .wa.web .story .who b, .wa.web .story .figures b { color: #fff; }
 .wa.web .story .bar { background: rgb(255 255 255 / .3); margin: 14px 0 10px; }
 .wa.web .story .tags { left: 20px; top: 20px; } .wa.web .story .gift { right: 20px; top: 20px; }
-.wa.web .side { width: 400px; }
-.wa.web .side .brand img { width: 40px; height: 40px; }
-.wa.web .side .wordmark { font-size: 32px; line-height: 36px; }
-.wa.web .side .title { margin-top: 28px; font-size: 48px; line-height: 56px; }
-.wa.web .side .lede { margin-top: 10px; font-size: 18px; line-height: 28px; }
-.wa.web .acts { margin-top: 32px; padding: 0; }
+/* Web side, kept short (feedback 17 Dec): logo, one title, one line, two buttons. */
+.wa.web .side { width: 340px; }
+.wa.web .side .brand img { width: 36px; height: 36px; }
+.wa.web .side .wordmark { font-size: 28px; line-height: 32px; }
+.wa.web .side .title { margin-top: 36px; font-size: 36px; line-height: 44px; }
+.wa.web .side .lede { margin-top: 8px; font-size: 17px; line-height: 26px; }
+.wa.web .acts { margin-top: 32px; padding: 0; gap: 12px; }
+.wa.web .side .fine { margin-top: 20px; text-align: center; }
+
+/* Story, like the cause hero in the live app: three photos advance on their own under Instagram-style bars;
+   tap the right or left half to skip. Reduced motion: no auto-advance, first photo, first bar full. */
+.story .frames { position: absolute; inset: 0; }
+.story .frames .frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 500ms var(--ease); }
+.story .frames .frame.on { opacity: 1; }
+.story .story-bars { position: absolute; z-index: 3; left: 12px; right: 12px; top: 8px; display: flex; gap: 4px; pointer-events: none; }
+.story .story-bars span { position: relative; flex: 1; height: 3px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .45); box-shadow: 0 0 3px rgb(0 0 0 / .5); }
+.story .story-bars i { position: absolute; inset: 0; background: #fff; transform-origin: left center; transform: scaleX(0); }
+.story .story-bars i.done { transform: scaleX(1); }
+.story .story-bars i.run { animation: bar-fill var(--story-ms, 4500ms) linear forwards; }
+@keyframes bar-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.story .tags, .story .gift { top: 20px; }
+.wa.web .story .story-bars { left: 20px; right: 20px; top: 12px; }
+.wa.web .story .tags, .wa.web .story .gift { top: 28px; }
 </style>
 </head>
 <body>
@@ -65,7 +82,7 @@
         <p class="lede" data-in style="--i:2">Give to real people near you, and see the proof of where it went.</p>
       </div>
       <article class="story" data-in style="--i:3" aria-label="A cause on Salapi">
-        <div class="photo shade"><img data-in="photo" style="--i:3" src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."><p class="where">Central Lombok, Indonesia</p></div>
+        <div class="photo shade"><div class="frames" data-story><img class="frame on" data-in="photo" style="--i:3" src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."><img class="frame" src="assets/lombok-1.jpg" alt="A young man unloads solar street lamps and poles from a small truck on a village lane in Central Lombok. AI concept scene." aria-hidden="true"><img class="frame" src="assets/lombok-2.jpg" alt="Four young volunteers set a lamp pole into fresh concrete at the edge of a village lane. AI concept scene." aria-hidden="true"></div><div class="story-bars" aria-hidden="true"><span><i></i></span><span><i></i></span><span><i></i></span></div><p class="where">Central Lombok, Indonesia</p></div>
         <div class="tags"><span class="chip chip-glass">Community</span></div>
         <span class="chip chip-white gift"><i class="dot-live"></i>Someone just gave $5.00</span>
         <div class="body">
@@ -91,12 +108,11 @@
   <div data-scene="before-home" style="position:absolute;inset:0" data-gift-at="2400">
     <main class="wa web" data-welcome aria-label="Welcome">
       <article class="story" data-in style="--i:0" aria-label="A cause on Salapi">
-        <div class="photo shade"><img data-in="photo" style="--i:0" src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."></div>
+        <div class="photo shade"><div class="frames" data-story><img class="frame on" data-in="photo" style="--i:0" src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."><img class="frame" src="assets/lombok-1.jpg" alt="A young man unloads solar street lamps and poles from a small truck on a village lane in Central Lombok. AI concept scene." aria-hidden="true"><img class="frame" src="assets/lombok-2.jpg" alt="Four young volunteers set a lamp pole into fresh concrete at the edge of a village lane. AI concept scene." aria-hidden="true"></div><div class="story-bars" aria-hidden="true"><span><i></i></span><span><i></i></span><span><i></i></span></div></div>
         <div class="tags"><span class="chip chip-glass">Community</span><span class="chip chip-glass">Central Lombok, Indonesia</span></div>
         <span class="chip chip-white gift"><i class="dot-live"></i>Someone just gave $5.00</span>
         <div class="body">
           <h2 data-in style="--i:2">Solar lamps for a dark village lane in Central Lombok</h2>
-          <p class="line" data-in style="--i:3">46 families walk this 800-metre lane home every night by phone torch. Twelve lamps would light it.</p>
           <div class="who" data-in style="--i:3"><span class="avatar">A</span><b>@adityapratama</b>· organizer</div>
           <div class="bar" data-in style="--i:4"><i data-progress></i></div>
           <p class="figures" data-in style="--i:4"><span><b class="roll" data-roll></b> raised of $1,450</span><span>20 days left</span></p>
@@ -105,18 +121,50 @@
       <section class="side">
         <div class="brand" data-in style="--i:1"><img src="assets/salapi-mark.svg" alt=""><span class="wordmark">Salapi<span>.</span></span></div>
         <h1 class="title" data-in style="--i:2">Welcome to Salapi</h1>
-        <p class="lede" data-in style="--i:3">Give to real people near you, and see the proof of where it went.</p>
+        <p class="lede" data-in style="--i:3">Give to real people. See where it goes.</p>
         <div class="acts">
           <button class="btn btn-primary" type="button" data-act="google" data-in style="--i:4"><span data-g hidden></span><span class="label">Continue with Google</span></button>
-          <p class="small" data-in style="--i:4">New here? The same button creates your account and wallet.</p>
           <button class="btn btn-tint" type="button" data-act="guest" data-in style="--i:5"><span class="label">Explore as guest</span></button>
-          <p class="small fine" data-in style="--i:6">By continuing you agree to the <a href="#">terms</a> and <a href="#">privacy</a> information.</p>
         </div>
+        <p class="small fine" data-in style="--i:6"><a href="#">Terms</a> · <a href="#">Privacy</a></p>
       </section>
     </main>
     <div data-home="web" hidden></div>
   </div>
 </div>
 <script src="shared.js"></script>
+<script>
+/* Option A story: auto-advance under the bars, tap halves to skip, paused while the tab is hidden. */
+(() => {
+  const MS = 4500;
+  const reduced = () => document.documentElement.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('[data-story]').forEach((frames) => {
+    const story = frames.closest('.story');
+    const imgs = [...frames.children];
+    const bars = [...story.querySelectorAll('.story-bars i')];
+    let i = 0, timer = 0;
+    const show = (n) => {
+      i = (n + imgs.length) % imgs.length;
+      imgs.forEach((img, k) => { img.classList.toggle('on', k === i); img.setAttribute('aria-hidden', String(k !== i)); });
+      bars.forEach((b, k) => { b.classList.remove('run'); b.classList.toggle('done', k < i || (reduced() && k === i)); });
+      clearTimeout(timer);
+      if (reduced()) return;
+      void bars[i].offsetWidth; bars[i].classList.add('run');
+      timer = setTimeout(() => show(i + 1), MS);
+    };
+    story.style.setProperty('--story-ms', `${MS}ms`);
+    story.addEventListener('click', (e) => {
+      if (e.target.closest('a, button')) return;
+      const r = story.getBoundingClientRect();
+      show(i + (e.clientX - r.left < r.width / 3 ? -1 : 1));
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) show(i); else clearTimeout(timer); });
+    // The toolbar's Replay and reduced-motion buttons restart the scene: start the story again with it.
+    document.querySelectorAll('[data-tool="replay"], [data-tool="reduce"], [data-tool="phone"], [data-tool="web"]').forEach((b) => b.addEventListener('click', () => setTimeout(() => show(0), 0)));
+    show(0);
+  });
+})();
+</script>
+
 </body>
 </html>
