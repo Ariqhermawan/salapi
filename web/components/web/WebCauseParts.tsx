@@ -181,7 +181,11 @@ function Foot({ cause }: { cause: PrototypeCause }) {
 }
 
 /** One cause card (Galeri v2.6): its photo story with the badge, days left and town, then organizer, title, money, actions. */
-export function WebCauseCard({ cause, mark, reason }: { cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason }) {
+export function WebCauseCard({ cause, mark, reason, toGo = false }: {
+  cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason;
+  /** In the Closest to goal (or Almost there) chapter, what it still needs, where For you gives its reason. */
+  toGo?: boolean;
+}) {
   const { locale } = useT();
   const open = cause.status === "Funding";
   const days = daysLine(locale, cause);
@@ -195,7 +199,7 @@ export function WebCauseCard({ cause, mark, reason }: { cause: PrototypeCause; m
     <div className={styles.cardBody}>
       <OrganizerRow cause={cause} />
       <h3><Link href={causeHref(cause.id, true)} prefetch={false}>{cause.title}</Link></h3>
-      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : null}
+      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : toGo ? <WhyLine kind="closest" cause={cause} /> : null}
       <MoneyBox cause={cause} foot={startedLine(locale, cause)} />
       <Foot cause={cause} />
     </div>
@@ -220,24 +224,15 @@ function WhyLine({ kind, cause, mark }: { kind: HighlightKind; cause: PrototypeC
 
 /**
  * A highlight (Galeri v2.6): a tinted header with its label and arrows (always there; still at 1 / 1), over one cause
- * the arrows, a swipe or the end of its story swap for the next. Trending, New and Almost there on All causes; a
- * category's Spotlight walks its causes still taking gifts.
+ * the arrows, a swipe or the end of its story swap for the next. Trending on All causes (New when nothing trends this
+ * week); a category's Spotlight walks its causes still taking gifts.
  */
-export function WebHighlight({ kind, causes, head, big = false, markOf, tab }: {
+export function WebHighlight({ kind, causes, head, big = false, markOf }: {
   kind: HighlightKind; causes: PrototypeCause[]; head: ReactNode; big?: boolean; markOf: (cause: PrototypeCause) => CauseMark | undefined;
-  /** The tab (its id) this card is the panel of, when Highlights' tabs switch its kind. */
-  tab?: string;
 }) {
   const { locale } = useT();
   const [id, setId] = useState(causes[0]?.id);
   const [move, setMove] = useState<{ dir: 1 | -1; edge: boolean } | null>(null);
-  // Another tab starts at its first cause, as Home's hero tabs do.
-  const [shownKind, setShownKind] = useState(kind);
-  if (shownKind !== kind) {
-    setShownKind(kind);
-    setId(causes[0]?.id);
-    setMove(null);
-  }
   const count = causes.length;
   // The cause in view stays in view when a re-read reorders the list; one that left it gives way to the first.
   const at = Math.max(0, causes.findIndex(cause => cause.id === id));
@@ -247,8 +242,7 @@ export function WebHighlight({ kind, causes, head, big = false, markOf, tab }: {
     setMove({ dir: by, edge });
     setId(causes[(at + by + count) % count].id);
   };
-  return <article className={styles.hl} data-kind={kind} data-big={big || undefined} data-reveal
-    role={tab ? "tabpanel" : undefined} aria-labelledby={tab}>
+  return <article className={styles.hl} data-kind={kind} data-big={big || undefined} data-reveal>
     <header className={styles.hlHead}>{head}
       <div className={styles.nav}>
         <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={count < 2} onClick={() => go(-1)}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
