@@ -47,7 +47,7 @@ const codes = Object.fromEntries(Object.entries(files).map(([name, path]) => [na
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText,
 ])) as Record<keyof typeof files, string>;
-const config = { DEFAULT_LOCALE: "en", LOCALE_COOKIE: "salapi_locale", isLocale: (value: unknown) => ["en", "tl", "id", "vi"].includes(String(value)) };
+const config = { DEFAULT_LOCALE: "en", LOCALE_COOKIE: "salapi_locale", CURRENCY_COOKIE: "salapi_currency", isLocale: (value: unknown) => ["en", "tl", "id", "vi"].includes(String(value)) };
 const dictionaries = { DICTS: { en: { hello: "Hi {name}" }, id: { hello: "Halo {name}" }, tl: {}, vi: {} } };
 const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
 
@@ -253,6 +253,43 @@ test("preferences use identical SSR and hydration defaults before reading browse
   assert.equal(runtime.document.documentElement.lang, "id");
   assert.equal(runtime.calls.writes, 0);
   assert.equal(runtime.calls.synchronousEffectUpdates, 0);
+});
+
+// 17 Dec 2026: an Indonesian viewer's page came in English and switched at hydration. The root layout reads the language
+// and currency cookies (preferencesFromCookies) and the server's HTML and hydration draw them; a choice kept only in
+// localStorage is copied to the cookies once, and Default USD deletes the currency cookie.
+test("the server and hydration draw the cookies' language and currency, and storage-only choices reach the cookies", () => {
+  const runtime = setup("i18n", { storage: { salapi_locale: "id", salapi_currency: "vi" }, cookie: "salapi_locale=id" });
+  runtime.mount(() => runtime.exports.I18nProvider({ children: "Child", serverPreferences: "id:vi" }), "server");
+  assert.equal(preferences(runtime).locale, "id");
+  assert.equal(preferences(runtime).currency, "vi");
+  assert.equal(runtime.calls.reads, 0);
+  runtime.render("hydrate");
+  assert.equal(preferences(runtime).locale, "id");
+  runtime.render("client"); runtime.flushEffects();
+  assert.equal(preferences(runtime).locale, "id");
+  assert.equal(preferences(runtime).currency, "vi");
+  // The locale cookie already matched; the currency, kept only in storage, is copied for the next page load.
+  assert.match(runtime.cookie, /^salapi_currency=vi; path=\/; max-age=31536000$/);
+  assert.equal(runtime.calls.synchronousEffectUpdates, 0);
+  preferences(runtime).setCurrency(null); runtime.render();
+  assert.match(runtime.cookie, /^salapi_currency=; path=\/; max-age=0$/);
+  // Without storage the cookies are the choice.
+  const cookieOnly = setup("i18n", { denyStorage: true, cookie: "salapi_locale=tl; salapi_currency=id" });
+  cookieOnly.mount(() => cookieOnly.exports.I18nProvider({ children: null })); cookieOnly.flushEffects();
+  assert.equal(preferences(cookieOnly).locale, "tl");
+  assert.equal(preferences(cookieOnly).currency, "id");
+});
+
+test("the root layout reads only known languages and currencies from the cookies", async () => {
+  const { preferencesFromCookies } = await import("../lib/i18n/config.ts");
+  assert.equal(preferencesFromCookies(undefined, undefined), "en:");
+  assert.equal(preferencesFromCookies("id", "vi"), "id:vi");
+  assert.equal(preferencesFromCookies("xx", "<script>"), "en:");
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /const i18nPreferences = preferencesFromCookies\(jar\.get\(LOCALE_COOKIE\)\?\.value, jar\.get\(CURRENCY_COOKIE\)\?\.value\);/);
+  assert.match(layout, /lang=\{i18nPreferences\.split\(":"\)\[0\]\}/);
+  assert.match(layout, /<I18nProvider serverPreferences=\{i18nPreferences\}>/);
 });
 
 test("invalid locale storage falls back to valid cookie without losing separate currency", () => {
