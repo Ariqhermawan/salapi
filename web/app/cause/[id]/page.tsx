@@ -13,7 +13,7 @@ import { publicCauseV2Activity } from "@/lib/server/causeV2Activity";
 import { CAUSE_V2_ACTIVITY_EMPTY } from "@/lib/cause-v2-activity";
 import { publicCauseV2Reviews } from "@/lib/server/causeV2Reviews";
 import { CAUSE_V2_REVIEWS_UNAVAILABLE } from "@/lib/cause-v2-reviews";
-import { causeV2HarnessDetail, harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { causeV2HarnessDetail, harnessCauseV2Activity, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { causeDeployment, causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2DonationsClosed } from "@/lib/server/legacyCauseV2";
 import { usdcForUser, usdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -83,11 +83,12 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const harness = causeV2HarnessDetail(route.routeId);
     // Activity (donations and organizer updates) streams in after the page: its section shimmers meanwhile, and the
     // cover, story and figures do not wait for it.
-    const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
+    const activity = (harness ? harnessCauseV2Activity() : Promise.resolve(null))
+      .then(fixture => fixture ?? publicCauseV2Activity(result.contractId, result.campaign)).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
     // Donor reviews stream the same way (read only for a cause with on-chain ratings).
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
     const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), marketRead]);
-    const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : tab === "comments" ? "Comments" : "Story";
+    const initialTab = tab === "proof" ? "Proof" : tab === "activity" || tab === "comments" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
     const usdcCause = route.key === "v3";
     // [C17] Once USDC is the default an XLM Cause v2 cause shows the closed state in place of Donate, by the donate
