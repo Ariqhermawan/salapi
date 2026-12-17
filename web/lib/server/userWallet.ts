@@ -262,7 +262,13 @@ export async function getAuthenticatedSigner(expectedOwnerId?: string): Promise<
 export async function currentWalletPublicKey(): Promise<string | null> {
   if (!supabaseAdminConfigured()) return null;
   const userId = await currentUserId();
-  if (!userId) return null;
+  return userId ? storedWalletPublicKey(userId) : null;
+}
+
+/** `userId`'s saved wallet address (its `wallets` row), read-only like currentWalletPublicKey, for a caller that has
+ *  already verified the user: null without a row or when the row cannot be read. */
+export async function storedWalletPublicKey(userId: string): Promise<string | null> {
+  if (!supabaseAdminConfigured()) return null;
   try {
     const admin = createSupabaseAdmin();
     const { data } = await admin
