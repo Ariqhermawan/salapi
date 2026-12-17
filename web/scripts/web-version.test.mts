@@ -539,7 +539,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
-  assert.match(css, /\.causeCardWait \{ height: 516px; border-radius: 24px; \}/);
+  assert.match(css, /\.causeCardWait \{ height: 588px; border-radius: 24px; \}/);
 });
 
 // 17 Dec 2026 (Orchestrator, a signed-in hard load of Home at 1707 px): the held LIVE row sat in the lead's empty cell,
