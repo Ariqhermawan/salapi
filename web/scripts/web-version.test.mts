@@ -544,6 +544,11 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
+  // In the 300-320 px panel the tabs take their labels' widths and the card's goal line spans under the share (17 Dec 2026).
+  assert.match(css, /\.causeTabs \{[^}]*grid-template-columns: repeat\(3, auto\);/);
+  const causeCss = read("../components/web/WebCauses.module.css");
+  assert.match(causeCss, /\.fig \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto; align-items: start; gap: 2px 12px; \}\n\.amt \{ display: contents; \}\n\.fig \.of \{ grid-column: 1 \/ -1; \}/);
+  assert.match(causeCss, /\.money \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(css, /\.causeCardWait \{ height: 588px; border-radius: 24px; \}/);
 });
 

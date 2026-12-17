@@ -99,8 +99,8 @@
 .causeCardWait { height: 588px; border-radius: 24px; }
 /* The panel scrolls, so the card stays put on hover rather than lift out of it. */
 .causeCard > article:hover { transform: none; }
-.causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
-.causeTabs button { min-width: 0; height: 38px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
+.causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, auto); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
+.causeTabs button { min-width: 0; height: 38px; padding: 0 6px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
 .causeTabs button:hover { color: var(--sl-ink); }
 .causeTabs button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
 .causeTabs button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
@@ -111,12 +111,11 @@
 @media (prefers-reduced-motion: reduce) {
   .causeCard *, .causeTabs button { animation: none !important; transition: none !important; }
 }
-/* Under 1200 px the panel is about 300 px wide: a shorter photo, so the tabs show, and tighter tab labels. */
+/* Under 1200 px a shorter photo, so the tabs show. The tabs take their labels' widths at every size (the panel is
+   300-320 px), so "Proof & news" is never cut. */
 @media (max-width: 1199px) {
   .causeCard article > :first-child { height: 168px; }
   .causeCardWait { height: 520px; }
-  .causeTabs { grid-template-columns: repeat(3, auto); }
-  .causeTabs button { padding: 0 6px; font-size: 13px; }
 }
 
 /* Up to 1360 px the rail narrows (ActivityRevamp sets its width), so money in and out stack; under 1200 px it also
