@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 121,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, every page now starts the same way: Home, Donate, Activity, You and the Disaster Vault share one width and one large title in the same place, and on Home the Salapi logo and name are just as large."],
+      tl: ["Sa computer, pare-pareho na ang simula ng bawat page: iisa ang lapad at iisa ang malaking pamagat sa iisang puwesto ng Home, Donate, Aktibidad, Ikaw at Disaster Vault, at sa Home ay kasinlaki rin ang logo at pangalan ng Salapi."],
+      id: ["Di komputer, setiap halaman kini dimulai dengan cara yang sama: Beranda, Donasi, Aktivitas, Kamu, dan Disaster Vault memakai lebar yang sama dan satu judul besar di posisi yang sama, dan di Beranda logo serta nama Salapi juga sebesar itu."],
+      vi: ["Trên máy tính, mọi trang giờ đều bắt đầu giống nhau: Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault dùng chung một độ rộng và một tiêu đề lớn ở cùng một chỗ, và ở Trang chủ, logo và tên Salapi cũng lớn như vậy."],
+    },
+  },
+  {
     id: 120,
     date: "2026-12-17",
     items: {

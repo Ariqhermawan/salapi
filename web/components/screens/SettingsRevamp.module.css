@@ -94,7 +94,9 @@ button.row:disabled { cursor: default; opacity: .6; }
    left that stays in view, News | Supported | Saved in the wide column beside it. No room of its own under the page: the
    shell already keeps 104 px under it for the dock (globals.css), so a page that fits above the dock does not scroll. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: var(--web-col); margin: 0 auto; padding: 24px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-you] > header { height: 56px; margin: 0 0 24px; }
+  :global(html[data-view="web"]) .screen[data-web-you] > header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-you] > * { grid-column: 1 / -1; }
   :global(html[data-view="web"]) .screen[data-web-you] > :is(.webSide, .webMain) { display: flex; flex-direction: column; min-width: 0; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webSide { position: sticky; top: 20px; grid-column: 1; }

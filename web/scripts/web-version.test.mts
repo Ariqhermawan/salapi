@@ -268,9 +268,9 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
 // reads "+$X just now" in place of "raised of …". A highlight's last photo hands over to its next cause.
 test("web Causes cards: story photos, Quick donate and Read story, organizer link, rolling dollars, no bottom padding", () => {
   const css = read("../components/web/WebCauses.module.css");
-  assert.match(css, /\.head h1 \{ margin: 0; font-size: 56px; font-weight: 500; line-height: 64px;/);
+  assert.match(css, /\.head h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/);
   // The shell leaves the dock's room (globals.css), so the page adds none.
-  assert.match(css, /width: min\(1296px, calc\(100% - 96px\)\); margin: 0 auto; padding: 28px 0 0;/);
+  assert.match(css, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
   assert.match(css, /\.rail \{ position: sticky; top: 24px; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.page \*, \.page \*::before, \.page \*::after \{ animation: none !important; transition: none !important; \}/);
   const parts = read("../components/web/WebCauseParts.tsx");
@@ -403,10 +403,10 @@ test("the web Vault is one screen: In the news beside the steps, both columns en
   assert.match(web, /<div className=\{styles\.steps\}>\{steps\}<\/div>\n\s+\{\/\*[\s\S]*?\*\/\}\n\s+\{news \? <div className=\{styles\.news\}>\{news\}<\/div> : null\}/);
   assert.doesNotMatch(web, /newsLink|NewsLine/);
   assert.equal(web.split("styles.news").length, 2);
-  // 16 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
-  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 120px\)/);
+  // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
+  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
   assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
-  assert.match(css, /\.side \{[^}]*height: calc\(100dvh - 120px\)/);
+  assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
 
@@ -938,4 +938,36 @@ test("web Donate keeps its shape while the causes load: numbers, rail and Highli
   // The panel's own blue under the shimmer, and the global .sl-skel shimmer (reduced motion stops it there).
   assert.match(causesCss, /\.statSkel \{ --sl-skel: rgb\(255 255 255 \/ \.12\); --sl-skel-shine: rgb\(255 255 255 \/ \.26\);/);
   assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 4);
+});
+
+// Header option A (owner, 17 Dec 2026: "A dan si salapi dan logo nya juga sama besar nya"): every web page shares one
+// column (1296 px at most, a 32-72 px gutter) and one title, 48 px in a 56 px row 24 px from the top; Home's "Salapi" is
+// that size and its mark as tall; Back hangs in the gutter once it has room. The phone layout keeps its own header.
+test("web header option A: one column and one 48 px title on Home, Donate, Activity, You and the Vault", () => {
+  assert.match(read("../app/globals.css"), /\n  html\[data-view="web"\] \{ --web-col:min\(1296px, 100% - 2 \* clamp\(32px, 4vw, 72px\)\); \}\n\}/);
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) \{\n\s+zoom:1; display:grid; width:var\(--web-col\); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;/);
+  assert.match(home, /> \.greeting \{ position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; \}/);
+  assert.match(home, /> \.greeting > \.mark \{ width:48px; height:48px;/);
+  assert.match(home, /> \.greeting > \.wordmark \{ font-size:48px; font-weight:500; line-height:56px;/);
+  assert.match(home, /@media \(min-width:1416px\) and \(pointer:fine\) \{\n {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webBack \{ position:absolute; top:8px; left:-52px; \}/);
+  // The phone keeps its 28 px mark and 22 px wordmark.
+  assert.match(home, /^\.mark \{ display:grid; flex:none; width:28px; height:28px;/m);
+  assert.match(home, /^\.wordmark \{[^}]*font-size:22px;/m);
+  const causes = read("../components/web/WebCauses.module.css");
+  assert.match(causes, /^\.head \{[^}]*height: 56px; margin-bottom: 24px; \}/m);
+  assert.doesNotMatch(causes, /calc\(100% - 64px\)/);
+  const activity = read("../components/screens/ActivityRevamp.module.css");
+  assert.match(activity, /\.screen\[data-web-activity\] \{[^}]*row-gap: 24px; width: var\(--web-col\); height: 100dvh; margin: 0 auto; padding: 24px 0 20px;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header \{[^}]*height: 56px; padding: 0;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const you = read("../components/screens/SettingsRevamp.module.css");
+  assert.match(you, /\.screen\[data-web-you\] \{[^}]*width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header \{ height: 56px; margin: 0 0 24px; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
+  assert.match(vault, /^\.title \{ position: relative;[^}]*height: 56px; margin: 0 0 24px; \}/m);
+  assert.match(vault, /^\.title h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/m);
+  assert.match(vault, /@media \(min-width: 1416px\) \{ \.title > \.back \{ position: absolute; top: 8px; left: -52px; \} \}/);
 });
