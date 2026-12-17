@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 131,
+    date: "2026-12-17",
+    items: {
+      en: ["A page opened from a link or a refresh now comes in your chosen language and currency at once, without English or dollars showing for a moment first."],
+      tl: ["Ang page na binuksan mula sa link o pag-refresh ay agad nang nasa wika at currency na pinili mo, nang hindi muna sandaling lumalabas ang English o dolyar."],
+      id: ["Halaman yang dibuka dari tautan atau dimuat ulang kini langsung tampil dalam bahasa dan mata uang pilihanmu, tanpa bahasa Inggris atau dolar sempat muncul lebih dulu."],
+      vi: ["Trang mở từ một liên kết hoặc khi tải lại giờ hiện ngay bằng ngôn ngữ và tiền tệ bạn chọn, không còn thoáng hiện tiếng Anh hay đô la trước."],
+    },
+  },
+  {
     id: 130,
     date: "2026-12-17",
     items: {
