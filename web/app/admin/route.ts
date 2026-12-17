@@ -13,6 +13,8 @@ import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/ad
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
 import { adminCauseReviewsUrl, renderCauseReviewsQueue, type AdminCauseReviewFilter } from "@/lib/admin-cause-reviews-view";
 import { adminReviewCause, listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
+import { adminCauseCommentsUrl, renderCauseCommentsQueue } from "@/lib/admin-cause-comments-view";
+import { listCauseDonorCommentsForModerators, setCauseDonorCommentHidden } from "@/lib/server/causeDonorComments";
 import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
@@ -72,6 +74,21 @@ export async function GET(request: Request): Promise<Response> {
         : await listCauseV2ReviewsForModerators({ offset: filter.offset, cause, state: filter.state });
       return new Response(renderAdminDocument("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
         reviews: result.ok ? result.reviews : [], more: result.ok && result.more, error: !result.ok, invalidCause,
+        filter: cause ? { ...filter, cause: cause.routeId } : filter,
+        notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
+      })), { status: result.ok ? 200 : 503, headers: HEADERS });
+    }
+    if (params.get("section") === "cause-comments") {
+      // Donor comments on causes, moderated like Cause reviews: hiding only sets a flag the app never renders.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const notice = params.get("notice");
+      const filter = reviewFilter(params);
+      const cause = filter.cause ? adminReviewCause(filter.cause) : null;
+      const invalidCause = Boolean(filter.cause) && !cause;
+      const result = invalidCause ? { ok: true as const, comments: [], more: false }
+        : await listCauseDonorCommentsForModerators({ offset: filter.offset, cause, state: filter.state });
+      return new Response(renderAdminDocument("Cause comments · Salapi Admin", renderCauseCommentsQueue(viewer, {
+        comments: result.ok ? result.comments : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { status: result.ok ? 200 : 503, headers: HEADERS });
@@ -179,7 +196,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback")
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -206,6 +223,16 @@ export async function POST(request: Request): Promise<Response> {
     if ([...fields.keys()].some(key => key !== "reviewId" && key !== "hidden") || reviewIds.length !== 1 || hidden.length !== 1
       || !isReportUuid(reviewIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
     const result = await setCauseV2ReviewHidden({ reviewId: reviewIds[0], hidden: hidden[0] === "1", actorId: access.userId });
+    return back(result.ok ? "updated" : "unavailable");
+  }
+
+  if (section === "cause-comments") {
+    const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
+      Location: new URL(adminCauseCommentsUrl(reviewFilter(requestUrl.searchParams), notice), requestUrl).href } });
+    const commentIds = fields.getAll("commentId"), hidden = fields.getAll("hidden");
+    if ([...fields.keys()].some(key => key !== "commentId" && key !== "hidden") || commentIds.length !== 1 || hidden.length !== 1
+      || !isReportUuid(commentIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
+    const result = await setCauseDonorCommentHidden({ commentId: commentIds[0], hidden: hidden[0] === "1", actorId: access.userId });
     return back(result.ok ? "updated" : "unavailable");
   }
 

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 129,
+    date: "2026-12-17",
+    items: {
+      en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation, shown with your @username and photo, or as Anonymous if you gave anonymously."],
+      tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
+      id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
+      vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+    },
+  },
+  {
     id: 128,
     date: "2026-12-17",
     items: {

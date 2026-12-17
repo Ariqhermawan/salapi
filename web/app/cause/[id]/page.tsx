@@ -87,7 +87,7 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     // Donor reviews stream the same way (read only for a cause with on-chain ratings).
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
     const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), marketRead]);
-    const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
+    const initialTab = tab === "proof" ? "Proof" : tab === "activity" ? "Activity" : tab === "reviews" ? "Reviews" : tab === "comments" ? "Comments" : "Story";
     // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
     const usdcCause = route.key === "v3";
     // [C17] Once USDC is the default an XLM Cause v2 cause shows the closed state in place of Donate, by the donate
