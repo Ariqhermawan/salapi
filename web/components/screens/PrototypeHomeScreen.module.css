@@ -272,19 +272,27 @@
 /* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
    (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
    and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks and tiles give way
-   to the web parts. Nothing here applies on a phone, a tablet or without the web version. */
+   to the web parts. Nothing here applies on a phone, a tablet or without the web version. Header option A (owner, 17 Dec
+   2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row) and the mark as tall as it. */
 @media (min-width:1024px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) {
-    zoom:1; display:grid; width:min(1240px, calc(100% - 64px)); height:auto; min-height:0; margin:0 auto; padding:20px 0 112px;
+    zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;
     grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";
     grid-template-rows:auto auto auto auto 1fr auto auto; column-gap:24px; row-gap:12px; align-content:start;
   }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { grid-area:head; margin:0 0 4px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark { width:48px; height:48px; border-radius:14px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark img { width:48px; height:48px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .wordmark { font-size:48px; font-weight:500; line-height:56px; letter-spacing:-.02em; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
+}
+/* Back hangs in the gutter once it has room, so the mark starts where every web page's title does (globals.css --web-col). */
+@media (min-width:1416px) and (pointer:fine) {
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webBack { position:absolute; top:8px; left:-52px; }
 }
 /* The web version: Home's own sheets (Show balance in, Prices) open as a card in the window's middle, as the shared sheet
    does (AccountKit.module.css). They are portaled out of .liveHome into the phone layer, so the web view alone scopes them. */
