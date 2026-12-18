@@ -19,9 +19,8 @@ import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 
 export const CAUSE_DONOR_COMMENT_MAX = 280;
 export const CAUSE_DONOR_COMMENTS_PAGE = 20;
-/** Rate limit per account (stored comments, removed ones included): 3 in 10 minutes, 20 in 24 hours. */
-export const CAUSE_DONOR_COMMENT_BURST = { count: 3, ms: 10 * 60 * 1000 } as const;
-export const CAUSE_DONOR_COMMENT_DAILY = { count: 20, ms: 24 * 60 * 60 * 1000 } as const;
+/* No per-account rate limit (Farrel, 18 Dec 2026: removed for now). Each comment still needs its own confirmed donation of at
+ * least 1 USDC, one comment per donation, so the donations themselves bound how often an account can comment. */
 
 export type CauseDonorComment = {
   /** The comment's opaque id (cause_donor_comments.comment_id). */
@@ -43,7 +42,7 @@ export type CauseDonorCommentStatus = "guest" | "not_donor" | "organizer" | "sma
 /** `free`: on the cause page, the viewer's own donations that can still take a comment (their rows offer Add a comment). */
 export type CauseDonorCommentState = { ok: true; status: CauseDonorCommentStatus; own: string[]; free?: string[] } | { ok: false };
 
-export type CauseDonorCommentSaveCode = "invalid" | "guest" | "not_donor" | "organizer" | "small" | "used" | "limited" | "unavailable";
+export type CauseDonorCommentSaveCode = "invalid" | "guest" | "not_donor" | "organizer" | "small" | "used" | "unavailable";
 export type CauseDonorCommentSave = { ok: true; id: string } | { ok: false; code: CauseDonorCommentSaveCode; error: string };
 
 /** English messages (the key of the cause page dictionary, lib/i18n/cause-v42.ts). */
@@ -58,7 +57,6 @@ export const CAUSE_DONOR_COMMENT_ERRORS: Record<CauseDonorCommentSaveCode | "emp
   organizer: "Organizers can't comment on their own cause.",
   small: "Comments are for donations of at least 1 USDC.",
   used: "You've commented on each of your donations to this cause.",
-  limited: "You're commenting too fast. Try again in a few minutes.",
   unavailable: "Your comment could not be saved right now. Try again.",
 };
 

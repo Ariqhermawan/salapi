@@ -140,18 +140,18 @@ test("Done comments on the donation it just confirmed; another, a used or an unr
   const s = server({ tables: { ops: [donate(1), donate(2), donate(3, { owner_id: other, wallet_address: otherWallet,
     payload: { kind: "cause_v2_donate", contractId: contract, campaignId: "7", donor: otherWallet } }), donate(4, { status: "pending" })] } });
   assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", hash(1))), { ok: true, status: "open", own: [] });
-  const saved = await s.saveCauseDonorComment("v3-7", "For the lamps.", hash(1), NOW);
+  const saved = await s.saveCauseDonorComment("v3-7", "For the lamps.", hash(1));
   assert.equal(saved.ok, true);
   assert.equal((inserts(s)[0].value as Row).transaction_hash, hash(1), "the named donation, not the newest");
   assert.equal((await s.readCauseDonorCommentState("v3-7", hash(1))).ok && (await s.readCauseDonorCommentState("v3-7", hash(1)) as { status: string }).status, "used");
   assert.equal((await s.readCauseDonorCommentState("v3-7")).ok && (await s.readCauseDonorCommentState("v3-7") as { status: string }).status, "open", "donation 2 is still free");
-  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Again.", hash(1), NOW)), "used");
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Again.", hash(1))), "used");
   // Another donor's gift and one not confirmed in the app's records yet: "try again", never a comment on it.
-  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Not mine.", hash(3), NOW)), "unavailable");
-  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Settling.", hash(4), NOW)), "unavailable");
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Not mine.", hash(3))), "unavailable");
+  assert.equal(code(await s.saveCauseDonorComment("v3-7", "Settling.", hash(4))), "unavailable");
   assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", hash(4))), { ok: true, status: "open", own: [commentId(900)] });
   for (const bad of ["xyz", hash(0xabc).toUpperCase(), 7]) {
-    assert.equal(code(await s.saveCauseDonorComment("v3-7", "Bad hash.", bad, NOW)), "not_donor");
+    assert.equal(code(await s.saveCauseDonorComment("v3-7", "Bad hash.", bad)), "not_donor");
     assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7", bad)), { ok: true, status: "not_donor", own: [] });
   }
   assert.equal(inserts(s).length, 1);
@@ -159,19 +159,19 @@ test("Done comments on the donation it just confirmed; another, a used or an unr
   // The organizer's own gift: no composer on Done.
   const own = server({ creator: donorWallet, tables: { ops: [donate(1)] } });
   assert.equal((await own.readCauseDonorCommentState("v3-7", hash(1)) as { status: string }).status, "organizer");
-  assert.equal(code(await own.saveCauseDonorComment("v3-7", "Mine.", hash(1), NOW)), "organizer");
+  assert.equal(code(await own.saveCauseDonorComment("v3-7", "Mine.", hash(1))), "organizer");
 });
 
 test("a donor comments once per confirmed donation, newest donation first; the next save is refused as used", async () => {
   const s = server({ tables: { ops: [donate(1), donate(2)] } });
   assert.deepEqual(plain(await s.readCauseDonorCommentState("v3-7")), { ok: true, status: "open", own: [], free: [hash(2), hash(1)] });
-  const first = await s.saveCauseDonorComment("v3-7", "  Thank you\nteam!  ", null, NOW);
+  const first = await s.saveCauseDonorComment("v3-7", "  Thank you\nteam!  ", null);
   assert.equal(first.ok, true);
   assert.deepEqual(plain(inserts(s)[0].value), { contract_id: contract, campaign_id: "7", donor_wallet: donorWallet, owner_id: donor,
     transaction_hash: hash(2), body: "Thank you team!" }, "the newest donation, the stored text normalized");
-  assert.equal((await s.saveCauseDonorComment("v3-7", "Second gift, second word.", null, NOW)).ok, true);
+  assert.equal((await s.saveCauseDonorComment("v3-7", "Second gift, second word.", null)).ok, true);
   assert.equal((inserts(s)[1].value as Row).transaction_hash, hash(1));
-  const third = await s.saveCauseDonorComment("v3-7", "One more", null, NOW);
+  const third = await s.saveCauseDonorComment("v3-7", "One more", null);
   assert.deepEqual(plain(third), { ok: false, code: "used", error: comments.CAUSE_DONOR_COMMENT_ERRORS.used });
   assert.equal(inserts(s).length, 2);
   const state = await s.readCauseDonorCommentState("v3-7");
@@ -182,7 +182,7 @@ test("a donor comments once per confirmed donation, newest donation first; the n
 test("non-donors, guests and the organizer are refused, and only a confirmed donate from the account's own wallet counts", async () => {
   const refused = async (input: Parameters<typeof server>[0], code: string) => {
     const s = server(input);
-    const saved = await s.saveCauseDonorComment("v3-7", "Hello", null, NOW);
+    const saved = await s.saveCauseDonorComment("v3-7", "Hello", null);
     assert.equal(!saved.ok && saved.code, code, JSON.stringify(input));
     assert.equal(inserts(s).length, 0);
     return s;
@@ -204,7 +204,7 @@ test("non-donors, guests and the organizer are refused, and only a confirmed don
   // A non-donor is answered without reading the chain; an unknown cause is never a donation.
   assert.deepEqual((await refused({}, "not_donor")).detailCalls, []);
   const s = server({ tables: { ops: [donate(1)] } });
-  assert.equal((await s.saveCauseDonorComment("v9-7", "Hello", null, NOW)).ok, false);
+  assert.equal((await s.saveCauseDonorComment("v9-7", "Hello", null)).ok, false);
   assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" } }).readCauseDonorCommentState("v3-7")), { ok: true, status: "guest", own: [] });
   assert.deepEqual(plain(await server({ tables: { ops: [donate(1)] }, creator: donorWallet }).readCauseDonorCommentState("v3-7")),
     { ok: true, status: "organizer", own: [], free: [] });
@@ -214,7 +214,7 @@ test("a comment is sanitized like a review: links, HTML, nothing visible and too
   const s = server({ tables: { ops: [donate(1)] } });
   for (const [text, problem] of [["see www.example", "link"], ["https://evil.test", "link"], ["scam.com", "link"], ["a <b>bold</b> claim", "markup"],
     ["​⁠", "empty"], ["   ", "empty"], ["x".repeat(281), "long"], [42, "empty"]] as const) {
-    const saved = await s.saveCauseDonorComment("v3-7", text, null, NOW);
+    const saved = await s.saveCauseDonorComment("v3-7", text, null);
     assert.deepEqual(plain(saved), { ok: false, code: "invalid", error: comments.CAUSE_DONOR_COMMENT_ERRORS[problem] }, String(text));
   }
   assert.equal(s.reads.length, 0);
@@ -222,29 +222,22 @@ test("a comment is sanitized like a review: links, HTML, nothing visible and too
   assert.deepEqual(comments.causeDonorCommentCheck("x".repeat(280)), { text: "x".repeat(280) });
 });
 
-test("the rate limit counts the account's stored comments: 3 in 10 minutes, 20 in 24 hours", async () => {
+test("no rate limit: an account with many recent comments can still comment on another donation", async () => {
   const recent = (count: number, minutesAgo: (i: number) => number) => Array.from({ length: count }, (_, i) =>
     written(500 + i, "Earlier", { contract_id: `C${"B".repeat(55)}`, created_at: at(minutesAgo(i)) }));
-  const burst = server({ tables: { ops: [donate(1)], comments: recent(3, i => i + 1) } });
-  assert.equal((await burst.saveCauseDonorComment("v3-7", "Hi", null, NOW) as { code?: string }).code, "limited");
-  const two = server({ tables: { ops: [donate(1)], comments: recent(2, i => i + 1) } });
-  assert.equal((await two.saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true);
-  const daily = server({ tables: { ops: [donate(1)], comments: recent(20, i => 30 + i * 60) } });
-  assert.equal((await daily.saveCauseDonorComment("v3-7", "Hi", null, NOW) as { code?: string }).code, "limited");
-  const old = server({ tables: { ops: [donate(1)], comments: recent(20, i => 25 * 60 + i) } });
-  assert.equal((await old.saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true, "older than 24 hours does not count");
-  assert.equal((await server({ tables: { ops: [donate(1)], comments: recent(3, i => i + 1).map(row => ({ ...row, owner_id: other })) } })
-    .saveCauseDonorComment("v3-7", "Hi", null, NOW)).ok, true, "another account's comments do not count");
+  const busy = server({ tables: { ops: [donate(1)], comments: recent(25, i => i + 1) } });
+  assert.equal((await busy.saveCauseDonorComment("v3-7", "Hi", null)).ok, true);
+  assert.equal(inserts(busy).length, 1);
 });
 
 test("a donation that took a comment a moment ago (another tab) is refused as used, never stored twice", async () => {
   const s = server({ tables: { ops: [donate(1)] } });
   // Both tabs read the standing before either inserts; the unique donation refuses the second.
-  const [a, b] = await Promise.all([s.saveCauseDonorComment("v3-7", "Tab one", null, NOW), s.saveCauseDonorComment("v3-7", "Tab two", null, NOW)]);
+  const [a, b] = await Promise.all([s.saveCauseDonorComment("v3-7", "Tab one", null), s.saveCauseDonorComment("v3-7", "Tab two", null)]);
   assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
   assert.equal(((a.ok ? b : a) as { code: string }).code, "used");
   assert.equal(s.tables.comments.length, 1);
-  assert.equal((await server({ tables: { ops: [donate(1)] }, fail: ["cause_donor_comments:insert"] }).saveCauseDonorComment("v3-7", "x", null, NOW) as { code?: string }).code, "unavailable");
+  assert.equal((await server({ tables: { ops: [donate(1)] }, fail: ["cause_donor_comments:insert"] }).saveCauseDonorComment("v3-7", "x", null) as { code?: string }).code, "unavailable");
 });
 
 test("only the author removes a comment; it is never shown again and its donation takes no other", async () => {
@@ -392,19 +385,19 @@ test("only a donation of at least 1 USDC gives a comment (Ariq, 17 Dec 2026), ch
   // Exactly 1 USDC (10,000,000 stroops) counts; 0.9999999 USDC does not.
   const exact = server({ tables: { ops: [usdc(1, "10000000")] } });
   assert.equal(((await exact.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "open");
-  assert.equal(code(await exact.saveCauseDonorComment("v3-7", "Exactly one.", hash(1), NOW)), "ok");
+  assert.equal(code(await exact.saveCauseDonorComment("v3-7", "Exactly one.", hash(1))), "ok");
   const short = server({ tables: { ops: [usdc(1, "9999999")] } });
   assert.equal(((await short.readCauseDonorCommentState("v3-7", hash(1))) as { status: string }).status, "small", "Done shows no composer");
   assert.equal(((await short.readCauseDonorCommentState("v3-7")) as { status: string }).status, "small", "no Add a comment");
   // The action called directly, with or without the donation, is refused and writes nothing.
-  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", hash(1), NOW)), "small");
-  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", null, NOW)), "small");
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", hash(1))), "small");
+  assert.equal(code(await short.saveCauseDonorComment("v3-7", "Almost.", null)), "small");
   assert.equal(inserts(short).length, 0);
   // 0.99 USDC newest, 1 USDC older: the cause page takes the older one, and Done on the small one is refused.
   const mixed = server({ tables: { ops: [usdc(1, "9900000"), usdc(2, "10000000")] } });
   assert.equal(((await mixed.readCauseDonorCommentState("v3-7")) as { status: string }).status, "open");
-  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "Small one.", hash(1), NOW)), "small");
-  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "From the page.", null, NOW)), "ok");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "Small one.", hash(1))), "small");
+  assert.equal(code(await mixed.saveCauseDonorComment("v3-7", "From the page.", null)), "ok");
   assert.equal((inserts(mixed)[0].value as Row).transaction_hash, hash(2));
   // Without a receipt the stored amount stands in; with neither, it does not count.
   assert.equal(((await server({ tables: { ops: [donate(1, { receipt: null, amount_stroops: "10000000" })] } })
