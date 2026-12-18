@@ -15,6 +15,8 @@ import {
 const RECEIPTS = "wallet_send_receipts";
 const EVENTS = "transaction_receipt_events";
 const PAGE = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const WALLET = /^G[A-Z2-7]{55}$/;
 const FIELDS = "intent_id,owner_id,wallet_address,asset,method,recipient,amount_units,fee_stroops,transaction_hash,inner_hash,max_time,status,receipt,created_at,updated_at";
 const timeout = () => AbortSignal.timeout(5_000);
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -75,11 +77,17 @@ export async function listReceiptsForAdmin(filter: AdminReceiptFilter = {}): Pro
   const offset = Number.isSafeInteger(filter.offset) && (filter.offset ?? 0) >= 0 ? filter.offset ?? 0 : 0;
   try {
     const db = createSupabaseAdmin();
-    let owners: string[] | null = null;
+    // @username finds the receipts that account sent and the ones sent to its wallet, like a wallet search does.
+    let party: string | null = null;
     if (search?.kind === "username") {
-      const found = await db.from("wallets").select("user_id").eq("username", search.value).abortSignal(timeout());
+      const found = await db.from("wallets").select("user_id,public_key").eq("username", search.value).abortSignal(timeout());
       if (found.error || !Array.isArray(found.data)) return { ok: false, code: "unavailable" };
-      owners = (found.data as unknown[]).filter(record).map(row => text(row.user_id)).filter(Boolean);
+      const rows = (found.data as unknown[]).filter(record);
+      // Only well-formed ids and keys go into the filter text.
+      const owners = rows.map(row => text(row.user_id)).filter(id => UUID.test(id));
+      const wallets = rows.map(row => text(row.public_key)).filter(key => WALLET.test(key));
+      party = [owners.length ? `owner_id.in.(${owners.join(",")})` : "", wallets.length ? `recipient.in.(${wallets.join(",")})` : ""]
+        .filter(Boolean).join(",");
     }
     let query = db.from(RECEIPTS).select(FIELDS);
     if (filter.state === "attention") query = query.in("status", [...ATTENTION_STATUSES]);
@@ -88,9 +96,9 @@ export async function listReceiptsForAdmin(filter: AdminReceiptFilter = {}): Pro
     if (search?.kind === "hash") query = query.or(`transaction_hash.eq.${search.value},inner_hash.eq.${search.value}`);
     if (search?.kind === "wallet") query = query.or(`wallet_address.eq.${search.value},recipient.eq.${search.value}`);
     if (search?.kind === "receipt") query = query.eq("intent_id", search.value);
-    if (owners) {
-      if (!owners.length) return { ok: true, rows: [], more: false, counts: await readCounts().catch(() => null) };
-      query = query.in("owner_id", owners);
+    if (party !== null) {
+      if (!party) return { ok: true, rows: [], more: false, counts: await readCounts().catch(() => null) };
+      query = query.or(party);
     }
     const [{ data, error }, counts] = await Promise.all([
       query.order("created_at", { ascending: false }).order("intent_id", { ascending: true }).range(offset, offset + PAGE).abortSignal(timeout()),
