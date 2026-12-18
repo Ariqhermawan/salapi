@@ -182,7 +182,7 @@ test.describe("live figures", () => {
     });
     await page.goto("/landing", { waitUntil: "domcontentloaded" });
     await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "loading");
-    await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try the App", exact: true }).click();
+    await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try with Web Version", exact: true }).click();
     await page.waitForURL(/\/app/);
     await page.waitForTimeout(2000);
     await page.goBack();
