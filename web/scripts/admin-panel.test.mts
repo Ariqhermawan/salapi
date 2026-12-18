@@ -1555,7 +1555,16 @@ test("receipts loader: reads only, filters by the parsed search, names both side
   for (const write of ["insert", "update", "upsert", "delete", "rpc"]) assert.ok(!allOps.includes(write), write);
   assert.doesNotMatch(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), /\.(insert|update|upsert|delete|rpc)\(/);
 
-  // @username: its accounts' receipts only; an unknown username reads no receipts.
+  // @username: what the account sent and what was sent to its wallet, like a wallet search; malformed ids stay out.
+  const jamamam = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets: [
+    { user_id: adminId, public_key: RECIPIENT }, { user_id: "x),status.eq.confirmed", public_key: "not-a-key" }] } });
+  const named = await jamamam.api.listReceiptsForAdmin({ q: "@jamamam" });
+  assert.ok(named.ok && named.rows.length === 1);
+  assert.deepEqual(plain(jamamam.calls.find(call => call.table === "wallets")!.ops.filter(([op]) => op === "select" || op === "eq")),
+    [["select", "user_id,public_key"], ["eq", "username", "jamamam"]]);
+  const namedRead = jamamam.calls.find(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range"))!;
+  assert.deepEqual(plain(namedRead.ops.filter(([op]) => op === "in" || op === "or")), [["or", `owner_id.in.(${adminId}),recipient.in.(${RECIPIENT})`]]);
+  // An unknown username reads no receipts.
   const byName = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets: [] } });
   const none = await byName.api.listReceiptsForAdmin({ q: "@nobody" });
   assert.ok(none.ok && none.rows.length === 0);
