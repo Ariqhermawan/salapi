@@ -112,7 +112,7 @@ export default function D4CampaignGallery(props: Props) {
     {props.localPreview && <p className={styles.hint}>{copy.localOnly}</p>}
     {media.editOwner && !props.localPreview && <div className={styles.editor}>
       <h4>{copy.editor}</h4><p className={styles.hint}>{copy.hint}</p>
-      <label className={styles.choose}>{copy.choose}<input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy}
+      <label className={styles.choose}>{copy.choose}<input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={busy}
         onChange={event => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; if (files.length) void choose(files); }} /></label>
       {currentSelection && <div className={styles.previews} aria-label={copy.selected}>{currentSelection.urls.map((src, position) =>
         <div className={styles.preview} key={src}><Image src={src} alt={`${copy.photo} ${position + 1}`} fill sizes="80px" unoptimized className={styles.image} /></div>)}</div>}

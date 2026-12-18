@@ -8,6 +8,8 @@ export const ACCOUNT_AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AccountPhotoCode = "unavailable" | "unauthenticated" | "account_changed" | "invalid_file" | "storage_unavailable" | "save_failed" | "google_unavailable";
+/** Why the device could not prepare a chosen photo (lib/ui/campaign-photo-preparation.ts), shown before anything is sent. */
+export type AccountPhotoFileProblem = "file_type" | "file_format" | "file_too_large" | "file_animated" | "file_unreadable" | "file_failed";
 export type AccountPhoto = {
   ownerId: string;
   email: string;
