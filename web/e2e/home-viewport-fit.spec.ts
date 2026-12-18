@@ -59,8 +59,11 @@ for (const viewport of viewports) {
     });
     expect(geometry.frameWidth).toBeGreaterThan(0);
     // The project runs as a touch screen (playwright.config): a phone upright fills the width as in the source, and a
-    // tablet or any wider touch screen fills it too by owner decision (11 Dec 2026, iPad).
-    expect(geometry.frameWidth).toBe(viewport.width);
+    // tablet or any wider touch screen fills it too by owner decision (11 Dec 2026, iPad), except a touch screen 1024 px
+    // wide or more in landscape, which draws a 480 px column in the middle (farreledwin/salapi#28, 18 Dec 2026).
+    const column = viewport.width >= 1024 && viewport.width > viewport.height;
+    expect(geometry.frameWidth).toBe(column ? 480 : viewport.width);
+    if (column) expect(Math.abs(geometry.frameLeft - (viewport.width - 480) / 2)).toBeLessThanOrEqual(1);
     expect(geometry.frameLeft).toBeGreaterThanOrEqual(-1);
     expect(geometry.frameRight).toBeLessThanOrEqual(viewport.width + 1);
     expect(geometry.mainContentWidth).toBeLessThanOrEqual(geometry.mainWidth + 1);

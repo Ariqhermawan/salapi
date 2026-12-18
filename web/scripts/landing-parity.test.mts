@@ -265,3 +265,14 @@ test("Try the App opens the web version on a computer, the app on a touch screen
     assert.equal(webViewTarget(`?screen=${encodeURIComponent(screen)}`), "/app", screen);
   assert.equal(webViewTarget("?version=phone&screen=/send"), "/landing?view=app");
 });
+
+// farreledwin/salapi#28 (18 Dec 2026, Android tablet in landscape): a touch screen 1024 px wide or more held sideways no
+// longer stretches the phone layout across the screen; it draws a 480 px column in the middle, after the full-width
+// touch rule so it wins, and upright tablets keep the full width (owner, 11 Dec 2026).
+test("a touch screen 1024 px wide in landscape draws the app as a 480 px column; upright keeps the full width", () => {
+  const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const full = app.indexOf("@media(max-width:639px),(pointer:coarse) {");
+  const column = app.indexOf("@media (pointer:coarse) and (min-width:1024px) and (orientation:landscape) {\n  .sl-app-frame-preview { width:480px; margin-inline:auto;");
+  assert.ok(full > 0 && column > full, "the landscape column comes after the full-width touch rule");
+  assert.match(app.slice(full, column), /\.sl-app-frame-preview \{ position:relative; width:100%;/);
+});
