@@ -156,6 +156,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/lib/web-activity") return { activityParty: () => "", WEB_ACTIVITY_FILTERS: {} };
       if (dependency === "@/lib/i18n/web-version") return { webCopy: (_: unknown, phrase: string) => phrase };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
+      if (dependency === "@/components/web/WebSignInStage") return { default: "WebSignInStage" };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };

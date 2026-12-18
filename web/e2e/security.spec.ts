@@ -98,7 +98,10 @@ test.describe("the landing's phone page on a computer", () => {
     expect(frameFit.screen).toEqual([390, 844]);
     expect(frameFit.frame).toEqual([390, 844]);
 
-    await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+    // On a computer Try the App opens the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24, checked in
+    // e2e/home-viewport-fit.spec.ts); "Phone version" (/web?version=phone) is the way to the phone page.
+    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toHaveAttribute("href", "/web");
+    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/landing\?view=app$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
     await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
@@ -139,15 +142,17 @@ test.describe("the landing's phone page on a computer", () => {
     await expect(page).toHaveURL(/\/landing$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "hero");
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
-    await page.getByRole("navigation", { name: "Try Salapi", exact: true })
-      .getByRole("link", { name: "Give with clarity", exact: true }).click();
-    await expect(page).toHaveURL(/\/landing\?view=app#\/causes$/);
-    await expect(app.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
-    await pages.getByRole("link", { name: "Home", exact: true }).click();
-    await expect(page).toHaveURL(/\/landing$/);
+    // The hero's links and its phone open the web version at the screen they name.
+    const give = page.getByRole("navigation", { name: "Try Salapi", exact: true }).getByRole("link", { name: "Give with clarity", exact: true });
+    await expect(give).toHaveAttribute("href", "/web?screen=/causes");
+    await give.click();
+    await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".device")).toHaveAttribute("inert", "");
     await page.locator(".device-slot").click();
-    await expect(page).toHaveURL(/\/landing\?view=app$/);
-    await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+    await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
   });
 });
 
