@@ -44,7 +44,7 @@ type Popup = { cause: HomeCause; story: boolean } | null;
  */
 export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null }) {
   const { locale } = useT();
-  const { dismiss, remember } = useWelcome();
+  const { dismiss } = useWelcome();
   const router = useRouter();
   const pathname = usePathname();
   const web = useWebView();
@@ -119,11 +119,11 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const dollarsOnly = useCatalogDollarsOnly();
   const google = useRef<HTMLButtonElement>(null);
   const guest = useRef<HTMLButtonElement>(null);
-  // Google goes to Sign in with the welcome still on screen (remember, not dismiss): Home never shows in between.
+  // Google goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and nothing is
+  // marked seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
   const signIn = useCallback((next: string) => {
-    remember();
     router.push(`/signin?next=${encodeURIComponent(next)}`);
-  }, [remember, router]);
+  }, [router]);
   useEffect(() => { router.prefetch("/signin"); }, [router]);
   // Gifts waiting to toast go with the popup open: its own feed shows them.
   const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story" }); } };
@@ -235,7 +235,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     </section>
 
     {/* The cause as Home reads it again after each gift, so the popup's figures follow it. */}
-    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} onClose={close} onGuestSignIn={remember} /> : null}
+    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} onClose={close} /> : null}
     {popup && !computer ? <WelcomeSheet cause={popupCause ?? popup.cause} story={popup.story} onClose={close} onSignIn={signIn} /> : null}
   </section>;
 }

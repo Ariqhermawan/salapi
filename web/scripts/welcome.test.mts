@@ -31,22 +31,27 @@ test("the welcome shows only to a guest who has not seen it, in a top-level wind
   assert.equal(welcomeDue({ ...guest, enabled: false }), false, "no sign-in to offer, no welcome");
 });
 
-test("only Home's door shows it; a direct link neither shows it nor marks it seen", () => {
+test("only Home's door shows it, also when a guest taps Home from another screen; a direct link never marks it seen", () => {
   for (const path of ["/", "/app"]) assert.equal(isWelcomeEntry(path), true);
   for (const path of ["/causes", "/cause/v3-14", "/signin", "/r/ABC", "/app/", "/vault", "", null, undefined]) assert.equal(isWelcomeEntry(path), false);
   const provider = read("../components/welcome/WelcomeProvider.tsx");
-  // Seen is written only by the welcome's own buttons (dismiss), never on a page load.
+  // Seen is written only by Continue as guest (dismiss), never on a page load.
   assert.equal(provider.match(/document\.cookie = /g)?.length, 1);
-  assert.match(provider, /const remember = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\(/);
-  assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*remember\(\);\s*setDismissed\(true\);/);
+  assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\([^;]*;\s*setDismissed\(true\);/);
+  // Open wherever the current path is Home's door, not only for a document that opened there (Farrel, 18 Dec 2026:
+  // a guest who came in by /causes and tapped Home got Home without it).
+  assert.match(provider, /const open = due && top && !dismissed && isWelcomeEntry\(pathname\);/);
+  assert.doesNotMatch(provider, /useState\(\(\) => isWelcomeEntry/);
 });
 
-test("Continue with Google leaves for Sign in from the welcome, never through Home", () => {
+test("Continue with Google leaves for Sign in from the welcome, never through Home, and marks nothing seen", () => {
   const welcome = read("../components/welcome/Welcome.tsx");
   const signIn = welcome.match(/const signIn = useCallback\(\(next: string\) => \{([\s\S]*?)\}, \[/)?.[1] ?? "";
-  assert.match(signIn, /remember\(\);/);
+  assert.match(signIn, /router\.push\(`\/signin\?next=/);
   assert.doesNotMatch(signIn, /dismiss\(/, "dismiss closes the welcome and shows Home while Sign in loads");
-  assert.match(welcome, /onGuestSignIn=\{remember\}/);
+  assert.doesNotMatch(signIn, /remember|document\.cookie/, "a guest who leaves Sign in gets the welcome again, not Home");
+  assert.doesNotMatch(welcome, /onGuestSignIn/);
+  assert.doesNotMatch(read("../components/welcome/WelcomeProvider.tsx"), /remember/);
   assert.match(welcome, /router\.prefetch\("\/signin"\)/);
 });
 
