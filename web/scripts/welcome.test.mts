@@ -37,7 +37,17 @@ test("only Home's door shows it; a direct link neither shows it nor marks it see
   const provider = read("../components/welcome/WelcomeProvider.tsx");
   // Seen is written only by the welcome's own buttons (dismiss), never on a page load.
   assert.equal(provider.match(/document\.cookie = /g)?.length, 1);
-  assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\(/);
+  assert.match(provider, /const remember = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\(/);
+  assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*remember\(\);\s*setDismissed\(true\);/);
+});
+
+test("Continue with Google leaves for Sign in from the welcome, never through Home", () => {
+  const welcome = read("../components/welcome/Welcome.tsx");
+  const signIn = welcome.match(/const signIn = useCallback\(\(next: string\) => \{([\s\S]*?)\}, \[/)?.[1] ?? "";
+  assert.match(signIn, /remember\(\);/);
+  assert.doesNotMatch(signIn, /dismiss\(/, "dismiss closes the welcome and shows Home while Sign in loads");
+  assert.match(welcome, /onGuestSignIn=\{remember\}/);
+  assert.match(welcome, /router\.prefetch\("\/signin"\)/);
 });
 
 test("the seen cookie lasts a year, for the whole site, first-party", () => {
