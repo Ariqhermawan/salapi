@@ -263,7 +263,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
             {owner && photos.length < CAUSE_V2_UPDATE_PHOTOS_MAX && <button type="button" className={styles.photoAdd} disabled={busy || preparing}
               onClick={() => photoInput.current?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{preparing ? c("Adding…") : c("Add photos")}</small></button>}
           </div>
-          <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp" multiple tabIndex={-1} aria-hidden="true"
+          <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabIndex={-1} aria-hidden="true"
             onChange={event => { void addPhotos(event.target.files); event.currentTarget.value = ""; }} />
           <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Activity tab of your cause page.")}</p>
           {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}

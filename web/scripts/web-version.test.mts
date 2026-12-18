@@ -1057,3 +1057,16 @@ test("web header option A: one column and one 48 px title on Home, Donate, Activ
   assert.match(vault, /^\.title h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/m);
   assert.match(vault, /@media \(min-width: 1416px\) \{ \.title > \.back \{ position: absolute; top: 8px; left: -52px; \} \}/);
 });
+
+test("Sign in in the web version on a computer is a card on the welcome's stage, and the phone Sign in is unchanged", () => {
+  const screen = readFileSync(new URL("../components/screens/SignInScreen.tsx", import.meta.url), "utf8");
+  const stage = readFileSync(new URL("../components/web/WebSignInStage.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/SignInPreview.module.css", import.meta.url), "utf8");
+  assert.match(screen, /const web = useWebLayoutShown\(\);/);
+  assert.match(screen, /return web \? <div className=\{styles\.web\} data-web-wide="" data-one-page="" data-testid="signin-web">\s*<WebSignInStage \/>\s*<div className=\{styles\.webCard\}>\{screen\}<\/div>\s*<\/div> : screen;/);
+  // Only the live catalog's own cause (the welcome's first), never a made-up one; its place is kept so the card never moves.
+  assert.match(stage, /welcomeCauses\(catalog\)\[0\]/);
+  assert.match(stage, /<figure className=\{styles\.cause\} data-shown=/);
+  // The card's frame is drawn only on a computer.
+  assert.match(css, /@media \(min-width:1024px\) and \(pointer:fine\) \{\s*\.web \{/);
+});

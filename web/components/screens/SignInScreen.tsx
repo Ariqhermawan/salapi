@@ -19,6 +19,8 @@ import { initializeWallet } from "@/app/wallet-setup-actions";
 import { applySignInReferral } from "@/app/referral-actions";
 import { signupReturnPath } from "@/lib/referral";
 import GoogleSignIn, { googleSignInConfig, type GoogleSignInConfig } from "@/components/GoogleSignIn";
+import { useWebLayoutShown } from "@/components/WebView";
+import WebSignInStage from "@/components/web/WebSignInStage";
 import styles from "./SignInPreview.module.css";
 
 /** Figma v4.0 · 01 Sign in (source `Arrive.tsx`, `SignIn01`). Google signs in and continues to `next`;
@@ -29,6 +31,7 @@ import styles from "./SignInPreview.module.css";
 export default function SignInScreen({ invitedBy = null, googleHarness = null }: { invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null }) {
   const router = useRouter();
   const { t, locale } = useT();
+  const web = useWebLayoutShown();
   const m = moneyCopy(locale);
   const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const cancel = useGoBack("/app");
@@ -160,7 +163,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null }:
     </button>
   );
 
-  return (
+  const screen = (
     // One page (data-one-page, app/globals.css); the email form, once opened, may scroll.
     <div className={styles.screen} data-one-page={emailMode ? undefined : ""}>
       <header className={styles.brand}>
@@ -220,4 +223,9 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null }:
       </footer>
     </div>
   );
+  // The web version on a computer: the same Sign in as a card on the welcome's stage (components/web/WebSignInStage).
+  return web ? <div className={styles.web} data-web-wide="" data-one-page="" data-testid="signin-web">
+    <WebSignInStage />
+    <div className={styles.webCard}>{screen}</div>
+  </div> : screen;
 }

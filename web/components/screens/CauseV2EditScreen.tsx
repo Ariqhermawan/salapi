@@ -293,7 +293,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
           <span>{label}</span>
           <span className={styles.editValue}><strong>{shown}</strong>{!locked && <RiArrowRightSLine size={20} aria-hidden="true" />}</span>
         </button>)}
-        <input ref={file} type="file" accept="image/jpeg,image/png" hidden onChange={event => void pickCover(event)} />
+        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={event => void pickCover(event)} />
         {busy && !field && <p className={styles.reason} role="status">{c("Saving…")}</p>}
         {error && !field && <p className={styles.error} role="alert">{error}</p>}
         {pendingLine}

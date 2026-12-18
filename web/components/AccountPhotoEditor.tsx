@@ -27,7 +27,7 @@ export default function AccountPhotoEditor({ photo, name, disabled = false }: {
       <AccountAvatar name={name || photo.profile.email || "?"} photoUrl={photo.profile.photoUrl} size={56} alt={c.alt} />
       <p>{c.description}</p>
     </div>
-    <input ref={input} className={styles.file} type="file" accept="image/jpeg,image/png,image/webp" aria-label={c.upload}
+    <input ref={input} className={styles.file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label={c.upload}
       disabled={busy} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";

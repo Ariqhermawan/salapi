@@ -34,10 +34,12 @@ function webp(width = 1600, height = 900, animated = false) {
 }
 const files = (count = 3) => Array.from({ length: count }, (_, index) => new File([png(1600, 900, index)], `fixture-${index}.png`, { type: "image/png" }));
 function environment({ alwaysLarge = false, outputDuplicate = false, decodedWidth = 1600, decodedHeight = 900, failDecode = false, needsResize = false } = {}) {
-  const calls = { decode: 0, close: 0, encode: [] as { width: number; height: number; quality: number }[], active: 0, maxActive: 0 };
+  const calls = { decode: 0, close: 0, encode: [] as { width: number; height: number; quality: number }[], active: 0, maxActive: 0,
+    decoded: [] as { type: string; resizeWidth?: number }[] };
   const boundary: import("../lib/ui/campaign-photo-preparation").CampaignPhotoPreparationEnvironment = {
     async digest(bytes) { return createHash("sha256").update(bytes).digest("hex"); },
-    async decode() {
+    async decode(file, resizeWidth) {
+      calls.decoded.push({ type: file.type, resizeWidth });
       calls.decode++; calls.active++; calls.maxActive = Math.max(calls.active, calls.maxActive);
       if (failDecode) throw new Error("fixture decoder failure");
       const identity = calls.decode;
@@ -60,16 +62,16 @@ for (const [mime, source] of [["image/png", png()], ["image/jpeg", jpeg()], ["im
   });
 }
 test("header parser rejects animated WebP and APNG, malformed/mismatched signatures and zero dimensions", () => {
-  assert.throws(() => utility.campaignPhotoDimensions(webp(100, 100, true), "image/webp"), code("invalid_image"));
+  assert.throws(() => utility.campaignPhotoDimensions(webp(100, 100, true), "image/webp"), code("animated"));
   const animated = new Uint8Array(65); animated.set(png()); const view = new DataView(animated.buffer); view.setUint32(33, 8); animated.set(Buffer.from("acTL"), 37);
-  assert.throws(() => utility.campaignPhotoDimensions(animated, "image/png"), code("invalid_image"));
+  assert.throws(() => utility.campaignPhotoDimensions(animated, "image/png"), code("animated"));
   assert.throws(() => utility.campaignPhotoDimensions(jpeg(), "image/png"), code("invalid_image"));
   assert.throws(() => utility.campaignPhotoDimensions(png(0, 1), "image/png"), code("invalid_image"));
   const malformed = png(); new DataView(malformed.buffer).setUint32(8, 0xffffffff);
   assert.throws(() => utility.campaignPhotoDimensions(malformed, "image/png"), code("invalid_image"));
 });
 test("pixel-bomb headers are rejected before browser image decode", async () => {
-  const h = environment(); const source = files(); source[0] = new File([png(10_000, 10_000)], "bomb.png", { type: "image/png" });
+  const h = environment(); const source = files(); source[0] = new File([png(20_000, 20_000)], "bomb.png", { type: "image/png" });
   await assert.rejects(utility.prepareCampaignPhotos(source, h.boundary), code("too_large")); assert.equal(h.calls.decode, 0);
 });
 for (const count of [0, 1, 2, 7]) test(`gallery requires3..6 files, rejects${count} without decoding`, async () => {
@@ -104,7 +106,7 @@ test("different encoded inputs that reencode to same photo are rejected too", as
   const h = environment({ outputDuplicate: true }); await assert.rejects(utility.prepareCampaignPhotos(files(), h.boundary), code("duplicate_photos")); assert.equal(h.calls.decode, 2); assert.equal(h.calls.close, 2);
 });
 test("decoder dimension mismatch/oversize is checked again and bitmap always closed", async () => {
-  const h = environment({ decodedWidth: 12000, decodedHeight: 12000 }); await assert.rejects(utility.prepareCampaignPhotos(files(), h.boundary), code("too_large")); assert.equal(h.calls.close, 1); assert.equal(h.calls.encode.length, 0);
+  const h = environment({ decodedWidth: 40_000, decodedHeight: 1000 }); await assert.rejects(utility.prepareCampaignPhotos(files(), h.boundary), code("too_large")); assert.equal(h.calls.close, 1); assert.equal(h.calls.encode.length, 0);
 });
 test("compression/decode errors fail honestly without leaking decoded image resources", async () => {
   const large = environment({ alwaysLarge: true }); await assert.rejects(utility.prepareCampaignPhotos(files(), large.boundary), code("preparation_failed")); assert.equal(large.calls.close, 1); assert.equal(large.calls.encode.length, 20);
@@ -129,19 +131,73 @@ test("shrinkPhoto keeps stepping down until the photo fits its size", async () =
   const small = await utility.shrinkPhoto(new File([jpeg(4000, 3000)], "receipt.jpeg", { type: "image/jpeg" }), { maxEdge: 1024, maxBytes: 9000 }, fits.boundary);
   assert.equal(small.size, 9000); assert.deepEqual(fits.calls.encode[0], { width: 1024, height: 768, quality: .84 });
 });
-test("shrinkPhoto refuses 200 MP files, other types and unreadable photos with the shared copy", async () => {
+test("shrinkPhoto refuses photos over 210 MP, other types and unreadable photos, each with its own copy", async () => {
   const h = environment();
-  const huge = await utility.shrinkPhoto(new File([jpeg(16320, 12240)], "200mp.jpg", { type: "image/jpeg" }), undefined, h.boundary).catch(error => error);
+  const huge = await utility.shrinkPhoto(new File([jpeg(20000, 12000)], "240mp.jpg", { type: "image/jpeg" }), undefined, h.boundary).catch(error => error);
   assert.ok(code("too_large")(huge)); assert.equal(h.calls.decode, 0);
   assert.equal(utility.photoProblemText(huge), "This photo is too large to open. Choose another one.");
   const heic = await utility.shrinkPhoto(new File(["x"], "a.heic", { type: "image/heic" }), undefined, h.boundary).catch(error => error);
-  assert.equal(utility.photoProblemText(heic), "Choose a JPG, PNG or WebP photo.");
+  assert.equal(utility.photoProblemText(heic), "Choose a JPG, PNG, WebP or HEIC photo.");
   const broken = await utility.shrinkPhoto(new File([png()], "a.png", { type: "image/png" }), undefined, environment({ failDecode: true }).boundary).catch(error => error);
-  assert.equal(utility.photoProblemText(broken), "This photo could not be used. Try another one.");
+  assert.equal(utility.photoProblemText(broken), "This photo could not be read. Try another one.");
+  const failed = await utility.shrinkPhoto(new File([png()], "a.png", { type: "image/png" }), { maxEdge: 2048, maxBytes: 10 }, environment({ alwaysLarge: true }).boundary).catch(error => error);
+  assert.equal(utility.photoProblemText(failed), "This photo could not be used. Try another one.");
+  const gif = await utility.shrinkPhoto(new File(["GIF89a\x01\x00\x01\x00"], "a.gif", { type: "image/gif" }), undefined, h.boundary).catch(error => error);
+  assert.ok(code("invalid_type")(gif)); assert.equal(h.calls.decode, 0);
 });
 test("a browser that cannot re-encode keeps a photo that already fits, and refuses one that does not", async () => {
   const unsupported = { ...environment().boundary, async decode(): Promise<never> { throw new utility.CampaignPhotoPreparationError("unsupported"); } };
   const small = new File([png()], "small.png", { type: "image/png" });
   assert.equal(await utility.shrinkPhoto(small, utility.PHOTO_UPLOAD, unsupported), small);
   await assert.rejects(utility.shrinkPhoto(small, { maxEdge: 2048, maxBytes: 10 }, unsupported), code("unsupported"));
+});
+
+// Issue #27: photos straight from iPhone and Android pickers.
+function heif(width: number, height: number, major = "heic", compatible = ["mif1", "heic"]) {
+  const ftyp = 16 + compatible.length * 4, bytes = new Uint8Array(ftyp + 60), view = new DataView(bytes.buffer);
+  view.setUint32(0, ftyp); bytes.set(Buffer.from("ftyp"), 4); bytes.set(Buffer.from(major), 8);
+  compatible.forEach((brand, index) => bytes.set(Buffer.from(brand), 16 + index * 4));
+  // A 512 × 512 tile and the full grid, as an iPhone HEIC carries them.
+  for (const [at, w, h] of [[ftyp + 8, 512, 512], [ftyp + 32, width, height]]) {
+    view.setUint32(at, 20); bytes.set(Buffer.from("ispe"), at + 4); view.setUint32(at + 12, w); view.setUint32(at + 16, h);
+  }
+  return bytes;
+}
+test("a photo with no file type, or a generic one, is read by its bytes and labelled for the decoder", async () => {
+  for (const type of ["", "application/octet-stream"]) {
+    const h = environment({ decodedWidth: 4032, decodedHeight: 3024 });
+    const photo = await utility.shrinkPhoto(new File([jpeg(4032, 3024)], "IMG_0042", { type }), utility.PHOTO_UPLOAD, h.boundary);
+    assert.equal(photo.type, "image/jpeg"); assert.equal(photo.name, "IMG_0042.jpg"); assert.deepEqual(h.calls.decoded, [{ type: "image/jpeg", resizeWidth: undefined }]);
+  }
+});
+test("HEIC is sized from its largest ispe box, decoded where the browser can, and named honestly where it cannot", async () => {
+  assert.equal(JSON.stringify(utility.inspectPhoto(heif(8064, 6048))), JSON.stringify({ type: "image/heic", size: { width: 8064, height: 6048 } }));
+  assert.equal(utility.inspectPhoto(heif(4000, 3000, "avif", ["avif", "mif1"])).type, "image/avif");
+  const h = environment({ decodedWidth: 4096, decodedHeight: 3072 });
+  const photo = await utility.shrinkPhoto(new File([heif(8064, 6048)], "IMG_0001.HEIC", { type: "image/heic" }), { maxEdge: 1024, maxBytes: 9000 }, h.boundary);
+  assert.equal(photo.type, "image/jpeg"); assert.equal(photo.name, "IMG_0001.jpg");
+  assert.deepEqual(h.calls.decoded, [{ type: "image/heic", resizeWidth: 3072 }]); assert.deepEqual(h.calls.encode[0], { width: 1024, height: 768, quality: .84 });
+  const chrome = await utility.shrinkPhoto(new File([heif(4032, 3024)], "IMG_0002.HEIC", { type: "" }), undefined, environment({ failDecode: true }).boundary).catch(error => error);
+  assert.ok(code("unsupported_format")(chrome));
+  assert.equal(utility.photoProblemText(chrome), "This browser can't open this photo format. Choose a JPG, PNG or WebP photo.");
+  const sequence = await utility.shrinkPhoto(new File([heif(1000, 1000, "msf1", ["msf1", "heic"])], "burst.heic"), undefined, h.boundary).catch(error => error);
+  assert.ok(code("animated")(sequence)); assert.equal(utility.photoProblemText(sequence), "Choose a still photo, not an animation.");
+  assert.throws(() => utility.inspectPhoto(heif(20000, 20000)), code("too_large"));
+});
+test("24 MP to 200 MP photos and panoramas are downscaled while decoding instead of refused", async () => {
+  for (const [width, height, resizeWidth] of [[5712, 4284, 3072], [9000, 7000, 3186], [16320, 12240, 3072], [18000, 3500, 796], [4284, 5712, 3072]]) {
+    const h = environment({ decodedWidth: Math.round(4096 * Math.min(1, width / height)), decodedHeight: 3000 });
+    const photo = await utility.shrinkPhoto(new File([jpeg(width, height)], "big.jpg", { type: "image/jpeg" }), utility.PHOTO_UPLOAD, h.boundary);
+    assert.equal(photo.type, "image/jpeg"); assert.equal(h.calls.decoded[0].resizeWidth, resizeWidth, `${width}x${height}`); assert.equal(h.calls.close, 1);
+  }
+  const small = environment(); await utility.shrinkPhoto(new File([jpeg(4032, 3024)], "12mp.jpg", { type: "image/jpeg" }), utility.PHOTO_UPLOAD, small.boundary);
+  assert.equal(small.calls.decoded[0].resizeWidth, undefined, "a 12 MP photo decodes as it always did");
+  const gallery = environment(); const big = files(); big[0] = new File([png(9000, 7000)], "big.png", { type: "" });
+  await utility.prepareCampaignPhotos(big, gallery.boundary); assert.deepEqual(gallery.calls.decoded[0], { type: "image/png", resizeWidth: 3186 });
+});
+test("a browser that cannot re-encode keeps a small photo under its real type, never a HEIC it cannot open", async () => {
+  const unsupported = { ...environment().boundary, async decode(): Promise<never> { throw new utility.CampaignPhotoPreparationError("unsupported"); } };
+  const kept = await utility.shrinkPhoto(new File([png()], "small", { type: "" }), utility.PHOTO_UPLOAD, unsupported);
+  assert.equal(kept.type, "image/png");
+  await assert.rejects(utility.shrinkPhoto(new File([heif(1000, 800)], "a.heic", { type: "image/heic" }), utility.PHOTO_UPLOAD, unsupported), code("unsupported_format"));
 });

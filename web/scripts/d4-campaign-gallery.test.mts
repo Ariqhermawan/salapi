@@ -195,7 +195,7 @@ for (const locale of LOCALES) {
     const nodes = elements(tree); const publish = nodes.find(node => node.type === "button" && node.props.children === c.editor)!;
     assert.equal(publish.props.disabled, true);
     const input = nodes.find(node => node.type === "input" && node.props.type === "file")!;
-    assert.equal(input.props.multiple, true); assert.equal(input.props.accept, "image/jpeg,image/png,image/webp");
+    assert.equal(input.props.multiple, true); assert.equal(input.props.accept, "image/jpeg,image/png,image/webp,image/heic,image/heif");
     const html = renderToStaticMarkup(tree); assert.ok(html.includes(c.consent)); assert.ok(html.includes(c.publicLabel)); assert.ok(!html.includes(c.demoLabel));
   });
 }

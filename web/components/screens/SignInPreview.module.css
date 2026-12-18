@@ -79,3 +79,20 @@
   .footer { margin-top: 8px; }
 }
 @media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: var(--sl-surface-alt); } .tint:hover:not(:disabled) { background: #476cff26; } }
+
+/* The web version on a computer (Farrel, 18 Dec 2026): Sign in as a card on the guest welcome's stage, the welcome's
+   cause photo on the left (components/web/WebSignInStage). The phone Sign in above is the card's content, unchanged. */
+@media (min-width:1024px) and (pointer:fine) {
+  .web { position: relative; isolation: isolate; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 80px;
+    min-height: 100dvh; padding: 64px 80px; overflow: hidden; }
+  .webCard { position: relative; z-index: 2; flex: 0 0 440px; display: flex; flex-direction: column; max-height: calc(100dvh - 128px); overflow: auto;
+    border-radius: 28px; background: var(--sl-surface); box-shadow: 0 30px 80px -30px color-mix(in srgb, var(--sl-ink) 60%, transparent); }
+  .webCard .screen { min-height: 0; padding: 28px 32px 24px; }
+  .webCard .doodle { width: 168px; max-height: 168px; flex: none; }
+}
+/* A short laptop (768 px tall): less frame around the card, so Sign in fits without scrolling. */
+@media (min-width:1024px) and (pointer:fine) and (max-height:820px) {
+  .web { gap: 48px; padding: 32px 48px; }
+  .webCard { max-height: calc(100dvh - 64px); }
+  .webCard .doodle { width: 128px; max-height: 128px; }
+}
