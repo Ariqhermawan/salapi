@@ -130,8 +130,9 @@ test.describe("links", () => {
     ]);
     expect(Math.abs(powered[0] - powered[1])).toBeLessThanOrEqual(1);
     const cards = page.getByRole("navigation", { name: "Try Salapi", exact: true });
-    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/landing?view=app#/causes");
-    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
+    // On a computer the cards open the web version at their screen (Farrel, 18 Dec 2026, farreledwin/salapi#24).
+    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/web?screen=/causes");
+    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/web?screen=/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
     await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
     // The figure rolls with number-flow (owner, 10 Dec 2026), which draws its digits in a shadow tree.
@@ -182,7 +183,7 @@ test.describe("live figures", () => {
     await page.goto("/landing", { waitUntil: "domcontentloaded" });
     await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "loading");
     await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try the App", exact: true }).click();
-    await page.waitForURL(/view=app/);
+    await page.waitForURL(/\/app/);
     await page.waitForTimeout(2000);
     await page.goBack();
     await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
