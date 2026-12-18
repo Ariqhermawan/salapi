@@ -94,8 +94,16 @@ test.describe("phone", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!);
     await page.goto("/app");
+    // Home must never show between the welcome and Sign in (Farrel, 18 Dec 2026).
+    await page.evaluate(() => {
+      const flags = window as unknown as { homeShown?: boolean };
+      flags.homeShown = false;
+      const check = () => { if (location.pathname === "/app" && !document.querySelector('[data-testid="welcome"]')) flags.homeShown = true; };
+      new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
+    });
     await page.getByTestId("welcome-google").click();
     await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/);
+    expect(await page.evaluate(() => (window as unknown as { homeShown?: boolean }).homeShown)).toBe(false);
     expect((await page.context().cookies()).find(item => item.name === "salapi_welcome")?.value).toBe("1");
   });
 

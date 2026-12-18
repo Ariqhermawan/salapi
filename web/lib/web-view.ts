@@ -1,7 +1,8 @@
 import { campaignQuery } from "./analytics.ts";
 
 /** The web version on a computer (owner decision 16 Dec 2026, plan-v42 "Versi web di komputer"): the landing's
- *  "Web version" link opens /web, which keeps this cookie and opens Home. A computer (from 1024 px, mouse or
+ *  "Web version" link, and on a computer its Try the App too (18 Dec 2026), opens /web, which keeps this cookie and
+ *  opens Home. A computer (from 1024 px, mouse or
  *  trackpad) then draws the app across the window instead of the phone picture; a phone or tablet keeps the app as
  *  it is. "Phone version" (/web?version=phone) forgets it. Only the look depends on it, never a read or a write. */
 export const WEB_VIEW_COOKIE = "salapi_view";
@@ -11,12 +12,19 @@ export function isWebView(value: string | undefined | null): boolean {
   return value === "web";
 }
 
-/** Where /web goes on: Home (/app), or for "Phone version" the landing's Try the App page with the phone picture (owner,
- *  16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). Never a path from the address. */
+/** The screens the landing's own links open (Give with clarity, Send by @username, Docs). On a computer the landing sends
+ *  Try the App and these links to the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24), so /web opens one of
+ *  them with `?screen=`. Only these: any other value opens Home, so /web never redirects to a path from the address. */
+export const WEB_VIEW_SCREENS: readonly string[] = ["/causes", "/send", "/docs"];
+
+/** Where /web goes on: Home (/app) or one of WEB_VIEW_SCREENS, or for "Phone version" the landing's Try the App page with
+ *  the phone picture (owner, 16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). */
 export function webViewTarget(search: string): string {
   const { query } = campaignQuery(search);
-  if (new URLSearchParams(search).get("version") !== "phone") return `/app${query}`;
-  return `/landing?view=app${query.replace("?", "&")}`;
+  const params = new URLSearchParams(search);
+  if (params.get("version") === "phone") return `/landing?view=app${query.replace("?", "&")}`;
+  const screen = params.get("screen") ?? "";
+  return `${WEB_VIEW_SCREENS.includes(screen) ? screen : "/app"}${query}`;
 }
 
 export type QuickDonateStep = "amount" | "review" | "success";
