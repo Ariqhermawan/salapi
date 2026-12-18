@@ -636,6 +636,14 @@ input:disabled,button:disabled { cursor:not-allowed; }
      and from 640 px by owner decision (11 Dec 2026: a 468 px phone, then an iPad, showed a 390 px column with bands). */
   .sl-app-frame-preview { position:relative; width:100%; height:100%; max-width:none; border-radius:0; box-shadow:none; }
 }
+/* A touch screen 1024 px wide or more held sideways (an Android tablet or an iPad in landscape, farreledwin/salapi#28,
+   18 Dec 2026) draws the phone layout as a 480 px column in the middle, as the web version draws its phone screens,
+   instead of stretching it across the screen. Upright, and on any touch screen under 1024 px, the app keeps the whole
+   width (owner, 11 Dec 2026); turning the tablet switches between the two at once. The frame contains its sheets and
+   pinned bars, so they stay in the column. */
+@media (pointer:coarse) and (min-width:1024px) and (orientation:landscape) {
+  .sl-app-frame-preview { width:480px; margin-inline:auto; box-shadow:0 0 0 1px var(--sl-line),0 24px 64px rgb(14 18 27 / .08); }
+}
 /* The web version on a computer (owner decision 16 Dec 2026, lib/web-view.ts): from 1024 px with a mouse or trackpad,
    a browser that asked for it draws the app across the window, with no phone picture. A screen with a web layout
    ([data-web-wide], Home) takes the whole window and its tab bar is a dock in the middle; every other screen is still
