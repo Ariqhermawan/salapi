@@ -360,7 +360,6 @@ export const CAUSE_V42_COPY = {
   "Your comment could not be removed right now. Try again.": ["Hindi maalis ang komento mo ngayon. Subukan ulit.", "Komentarmu belum bisa dihapus sekarang. Coba lagi.", "Chưa xóa được bình luận của bạn lúc này. Bạn thử lại nhé."],
   "Sign in with the account that donated to comment.": ["Mag-sign in gamit ang account na nag-donate para makapag-komento.", "Masuk dengan akun yang berdonasi untuk berkomentar.", "Đăng nhập bằng tài khoản đã quyên góp để bình luận."],
   "Organizers can't comment on their own cause.": ["Hindi puwedeng mag-komento ang organizer sa sarili niyang fundraiser.", "Penggalang tidak bisa berkomentar di galang dananya sendiri.", "Người tổ chức không thể bình luận trên mục đích của chính mình."],
-  "You're commenting too fast. Try again in a few minutes.": ["Masyadong mabilis ang pag-komento mo. Subukan ulit pagkalipas ng ilang minuto.", "Kamu berkomentar terlalu cepat. Coba lagi beberapa menit lagi.", "Bạn bình luận quá nhanh. Hãy thử lại sau vài phút."],
   "Add a comment": ["Magdagdag ng komento", "Tambah komentar", "Thêm bình luận"],
   "Comment posted.": ["Na-post ang komento.", "Komentar terkirim.", "Đã đăng bình luận."],
   // Option C (Ariq, 17 Dec 2026): Add a comment opens a sheet; the comment then shows under the gift and its donation.

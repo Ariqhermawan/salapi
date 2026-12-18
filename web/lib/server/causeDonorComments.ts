@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  CAUSE_DONOR_COMMENT_BURST, CAUSE_DONOR_COMMENT_DAILY, CAUSE_DONOR_COMMENT_ERRORS, CAUSE_DONOR_COMMENTS_PAGE, causeDonorCommentCheck,
+  CAUSE_DONOR_COMMENT_ERRORS, CAUSE_DONOR_COMMENTS_PAGE, causeDonorCommentCheck,
   causeDonorCommentRows, type CauseDonorCommentSave, type CauseDonorCommentSaveCode, type CauseDonorCommentsRead,
   type CauseDonorCommentState, type CauseDonorCommentStatus,
 } from "@/lib/cause-donor-comments";
@@ -180,10 +180,10 @@ const failure = (code: Exclude<CauseDonorCommentSaveCode, "invalid">): CauseDono
  * (`transactionHashValue`), which must be the donor's own confirmed donation to this cause without a comment; one not
  * confirmed in the app's records yet answers "try again", so the donor retries from Done and the donation itself is
  * never touched. From the cause page it names none and takes the newest confirmed donation without a comment. Refused
- * for a guest, a non-donor, the organizer, a donation that already has a comment, and past the rate limit.
+ * for a guest, a non-donor, the organizer, and a donation that already has a comment.
  */
-export async function saveCauseDonorComment(routeIdValue: unknown, textValue: unknown, transactionHashValue: unknown = null,
-  now = Date.now()): Promise<CauseDonorCommentSave> {
+export async function saveCauseDonorComment(routeIdValue: unknown, textValue: unknown, transactionHashValue: unknown = null):
+  Promise<CauseDonorCommentSave> {
   const checked = causeDonorCommentCheck(textValue);
   if ("problem" in checked) return { ok: false, code: "invalid", error: CAUSE_DONOR_COMMENT_ERRORS[checked.problem] };
   const cause = causeOf(routeIdValue);
@@ -200,14 +200,6 @@ export async function saveCauseDonorComment(routeIdValue: unknown, textValue: un
     const donation = wanted === null ? found.free[0] : found.free.find(hash => hash === wanted);
     if (!donation) return failure(wanted === null ? found.status === "used" || found.status === "small" ? found.status : "not_donor"
       : found.small.includes(wanted) ? "small" : found.given.includes(wanted) ? "used" : "unavailable");
-    const recent = await admin.from(COMMENTS).select("created_at").eq("owner_id", account.ownerId)
-      .gte("created_at", new Date(now - CAUSE_DONOR_COMMENT_DAILY.ms).toISOString())
-      .order("created_at", { ascending: false }).limit(CAUSE_DONOR_COMMENT_DAILY.count).abortSignal(timeout());
-    if (recent.error || !Array.isArray(recent.data)) return failure("unavailable");
-    const times = (recent.data as unknown[]).map(row => record(row) && typeof row.created_at === "string" ? Date.parse(row.created_at) : NaN)
-      .filter(Number.isFinite);
-    if (times.length >= CAUSE_DONOR_COMMENT_DAILY.count
-      || times.filter(at => now - at < CAUSE_DONOR_COMMENT_BURST.ms).length >= CAUSE_DONOR_COMMENT_BURST.count) return failure("limited");
     const saved = await admin.from(COMMENTS).insert({
       contract_id: cause.contractId, campaign_id: cause.campaignId, donor_wallet: account.address, owner_id: account.ownerId,
       transaction_hash: donation, body: checked.text,
