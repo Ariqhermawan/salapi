@@ -239,7 +239,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
         <textarea id="cause-v1-report-text" className={styles.reportTextarea} value={text} maxLength={500} placeholder="Tell us what you saw"
           onChange={event => setText(event.target.value)} />
         <label className={styles.fileLabel} htmlFor="cause-v1-report-files">{`Photos · ${files.length} of 5`}</label>
-        <input id="cause-v1-report-files" className={styles.filePicker} type="file" accept="image/*" multiple
+        <input id="cause-v1-report-files" className={styles.filePicker} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple
           disabled={preparing || busy} onChange={event => void pickPhotos(Array.from(event.target.files ?? []))} />
         {!!files.length && <ul className={styles.fileList}>{files.map((file, index) => <li key={`${file.name}-${index}`}>{file.name}</li>)}</ul>}
         {error && <p role="alert">{error}</p>}

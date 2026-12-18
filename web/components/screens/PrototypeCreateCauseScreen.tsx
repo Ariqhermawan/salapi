@@ -135,7 +135,11 @@ function initials(name: string) {
 }
 
 type Photo = { name: string; url: string; kind: "image" | "video"; file?: File };
-const PROOF_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// Photos are re-encoded on this device (lib/ui/campaign-photo-preparation.ts), so HEIC counts, and so does a file with
+// no type at all, which some phone pickers send. The explicit list (not image/*) makes iOS hand over a JPEG copy.
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+const isPhotoFile = (file: File) => file.type === "" || PHOTO_TYPES.includes(file.type);
+const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/webm,video/quicktime";
 const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
@@ -738,10 +742,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setLiveError(c("This saved cause already has photos. Add three new photos and upload them together to replace its gallery."));
       return false;
     }
-    // Photos of any size are shrunk here, one at a time, before they are sent; videos go as they are.
+    // Photos of any size are shrunk here, one at a time, before they are sent; videos go as they are. A file with no
+    // type (some phone pickers send none) is read as a photo, so it is never uploaded unshrunk with its metadata.
     const shrink = async (files: File[]) => {
       const out: File[] = [];
-      for (const file of files) out.push(file.type.startsWith("image/") ? await shrinkPhoto(file) : file);
+      for (const file of files) out.push(file.type.startsWith("video/") ? file : await shrinkPhoto(file));
       return out;
     };
     let publicFiles: File[], proofUploads: File[];
@@ -878,10 +883,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     // Photos, plus one video at most (owner decision 9 Dec 2026), the same types and 50 MB limit as the cause's video.
     const usableVideos = selected.filter(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size <= VIDEO_MAX_BYTES);
     const videos = usableVideos.slice(0, proofFiles.some(file => file.kind === "video") ? 0 : 1);
-    const accepted = selected.filter(file => PROOF_IMAGE_TYPES.includes(file.type) || videos.includes(file));
+    const accepted = selected.filter(file => isPhotoFile(file) || videos.includes(file));
     setProofIssue(selected.some(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size > VIDEO_MAX_BYTES) ? c("A video can be 50 MB at most.")
       : usableVideos.length > videos.length ? c("Add at most one proof video.")
-        : accepted.length < selected.length ? c("Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.") : "");
+        : accepted.length < selected.length ? c("Use JPEG, PNG, WebP or HEIC photos and MP4, WebM or QuickTime videos.") : "");
     const picked = accepted.slice(0, remaining).map(file => {
       const url = URL.createObjectURL(file);
       objectUrls.current.add(url);
@@ -904,14 +909,14 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const selected = Array.from(files);
     const picked = selected.slice(0, remaining);
     const accepted = picked.filter(file => {
-      if (file.type.startsWith("image/") && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return false;
+      if (isPhotoFile(file)) return true;
       if (file.type.startsWith("video/") && !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) return false;
       if (file.type.startsWith("video/") && file.size > 50 * 1024 * 1024) return false;
-      return file.type.startsWith("image/") || file.type.startsWith("video/");
+      return file.type.startsWith("video/");
     });
     const tooLarge = picked.some(file => file.type.startsWith("video/") && file.size > 50 * 1024 * 1024);
     const unsupported = accepted.length !== picked.length;
-    setPhotoIssue(tooLarge ? c("A video can be 50 MB at most.") : unsupported ? c("Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.") : selected.length > remaining ? c("You can add 7 files at most.") : "");
+    setPhotoIssue(tooLarge ? c("A video can be 50 MB at most.") : unsupported ? c("Use JPEG, PNG, WebP or HEIC photos and MP4, WebM or QuickTime videos.") : selected.length > remaining ? c("You can add 7 files at most.") : "");
     const created = accepted.map(file => {
       const url = URL.createObjectURL(file);
       objectUrls.current.add(url);
@@ -1098,7 +1103,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           </div>)}
           {proofFiles.length < 5 && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("beneficiary-proof")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
-        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept="image/*,video/*" multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
+        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept={MEDIA_ACCEPT} multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
         {proofIssue && <p className={styles.error} role="alert">{proofIssue}</p>}
         <FieldHint>{c("A letter, a registration paper, or a photo or video that shows the need. 50 MB a video. Donors see it on the cause page.")}</FieldHint>
       </section>}
@@ -1114,7 +1119,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         </div>)}
         {photos.length < MEDIA_MAX && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("cause-photos")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
-        <input id="cause-photos" className={styles.hiddenInput} type="file" accept="image/*,video/*" multiple onChange={event => { addCauseFiles(event.target.files); event.currentTarget.value = ""; }} />
+        <input id="cause-photos" className={styles.hiddenInput} type="file" accept={MEDIA_ACCEPT} multiple onChange={event => { addCauseFiles(event.target.files); event.currentTarget.value = ""; }} />
         {photoIssue && <p className={styles.error} role="alert">{photoIssue}</p>}
         <FieldHint tone={photos.length > 0 && photoCount < MEDIA_MIN ? "error" : undefined}>{c("Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.")}</FieldHint>
       </section>}

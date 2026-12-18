@@ -551,7 +551,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
           {editLocked ? <ReadonlyRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} />
             : <EditRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} onClick={() => coverInput.current?.click()} />}
         </div>
-        <input ref={coverInput} type="file" accept="image/jpeg,image/png" hidden onChange={event => void pickCover(event)} />
+        <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={event => void pickCover(event)} />
         {error && <p className={styles.reason} role="alert">{known(error)}</p>}
         {notice && <p className={styles.reason} role="status">{notice}</p>}
         {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}

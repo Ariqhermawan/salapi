@@ -134,7 +134,7 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
             </div>)}
             {files.length < 5 ? <button type="button" className={styles.addPhoto} disabled={pending || preparing || !identity.ownerId} onClick={() => fileRef.current?.click()}><span>＋</span>Photo</button> : null}
           </div>
-          <input ref={fileRef} className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple
+          <input ref={fileRef} className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple
             onChange={event => void addFiles(event.target.files)} />
           <small>JPG, PNG, or WebP · private to the Salapi team</small>
         </div>

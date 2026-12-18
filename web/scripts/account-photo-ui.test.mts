@@ -79,7 +79,11 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
         return { data: { subscription: { unsubscribe() { calls.unsubscribed++; } } } };
       } } }) };
       // Shrinking is browser canvas work (scripts/campaign-photo-preparation.test.mts); here the photo passes through.
-      if (dependency === "@/lib/ui/campaign-photo-preparation") return { shrinkPhoto: async (file: File) => file };
+      // A file named "refused-<code>" stands for a photo the device could not prepare, failing with that code.
+      if (dependency === "@/lib/ui/campaign-photo-preparation") return {
+        shrinkPhoto: async (file: File) => { if (file.name.startsWith("refused-")) throw { code: file.name.slice(8) }; return file; },
+        photoProblem: (failure: { code: string }) => ({ animated: "animated", unsupported_format: "format", too_large: "too_large" } as Record<string, string>)[failure.code] ?? "other",
+      };
       if (dependency === "@/lib/ui/account-photo-read") return {
         readAccountPhotoClient() { const request = deferred<photoHelpers.AccountPhotoResult>(); reads.push(request); return request.promise; },
       };
@@ -125,6 +129,16 @@ test("one page load reads the photo once: the same owner's SIGNED_IN/TOKEN_REFRE
   assert.equal(h.render().profile?.ownerId, ownerId, "the first read is the one shown, never discarded");
   // A changed user (a new photo or email) still reads again.
   h.auth("USER_UPDATED"); await flush(); assert.equal(h.reads.length, 2); h.cleanup?.();
+});
+
+test("a photo the device cannot prepare says why, and nothing is sent (issue #27)", async () => {
+  const h = hookHarness(); await flush(); h.reads[0].resolve({ ok: true, profile: profile() }); await flush();
+  for (const [code, message] of [["animated", "file_animated"], ["unsupported_format", "file_format"], ["too_large", "file_too_large"], ["preparation_failed", "file_failed"]]) {
+    await h.render().upload(new File(["fixture"], `refused-${code}`, { type: "" }));
+    assert.equal(h.render().message, message); assert.equal(h.render().pending, false);
+  }
+  assert.equal(h.calls.uploads.length, 0); assert.equal(h.render().profile?.photoUrl, profile().photoUrl);
+  h.cleanup?.();
 });
 
 test("Storage error keeps the previous verified photo and presents no success message", async () => {
@@ -309,7 +323,7 @@ for (const locale of LOCALES) {
     const html = renderToStaticMarkup(React.createElement(exports.default, { photo: { profile: { ...profile(), source: "custom" }, status: "ready", pending: false,
       message: "storage_unavailable", code: null, upload: forbidden, restore: forbidden, reload: forbidden } }));
     assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(!html.includes(c.remove)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
-    assert.ok(html.includes(c.description.replaceAll("'", "&#x27;"))); assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/); assert.match(html, /role="alert"/);
+    assert.ok(html.includes(c.description.replaceAll("'", "&#x27;"))); assert.match(html, /accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/); assert.match(html, /role="alert"/);
     const render = (source: photoHelpers.AccountPhoto["source"], googlePhotoUrl: string | null) => renderToStaticMarkup(React.createElement(exports.default, { photo: {
       profile: { ...profile(), source, googlePhotoUrl, photoUrl: source === "initials" ? null : "https://fixture.invalid/p.jpg" }, status: "ready", pending: false,
       message: null, code: null, upload: forbidden, restore: forbidden, remove: forbidden, reload: forbidden } }));

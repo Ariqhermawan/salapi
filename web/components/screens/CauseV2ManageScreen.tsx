@@ -584,7 +584,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <p className={styles.stageForSub}>{due(turn) ? c("{amount} · Due {date}", { amount: amount(currentStage.grossFunded).primary, date: due(turn)! }) : amount(currentStage.grossFunded).primary}</p>
           </div>}
           <p className={styles.fieldLabel}>{c("Receipt photo")}</p>
-          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void choosePhoto(event)} />
+          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={event => void choosePhoto(event)} />
           {localPhoto ? <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={localPhoto} alt={c("Receipt preview")} className={styles.coverPick} />

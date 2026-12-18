@@ -119,7 +119,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.": ["Mag-add ng at least 3 photos. Optional ang video at hindi ito kasama sa 3. Hanggang 7 files, 50 MB bawat video. Ang main banner ang unang makikita ng mga donor.", "Tambahkan minimal 3 foto. Video boleh ada atau tidak, dan tidak dihitung dalam 3 foto itu. Maksimal 7 file, 50 MB per video. Banner utama yang pertama kali dilihat donatur.", "Thêm ít nhất 3 ảnh. Video không bắt buộc và không tính vào 3 ảnh này. Tối đa 7 tệp, mỗi video 50 MB. Ảnh bìa chính là ảnh người quyên góp thấy đầu tiên."],
   "Add at most one proof video.": ["Isang video lang ang puwedeng proof.", "Bukti hanya boleh berisi satu video.", "Bằng chứng chỉ được có một video."],
   "A video can be 50 MB at most.": ["Hanggang 50 MB lang ang isang video.", "Ukuran video maksimal 50 MB.", "Mỗi video tối đa 50 MB."],
-  "Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.": ["Gumamit ng JPEG, PNG o WebP na photo at MP4, WebM o QuickTime na video.", "Pakai foto JPEG, PNG, atau WebP dan video MP4, WebM, atau QuickTime.", "Dùng ảnh JPEG, PNG hoặc WebP và video MP4, WebM hoặc QuickTime."],
+  "Use JPEG, PNG, WebP or HEIC photos and MP4, WebM or QuickTime videos.": ["Gumamit ng JPEG, PNG, WebP o HEIC na photo at MP4, WebM o QuickTime na video.", "Pakai foto JPEG, PNG, WebP, atau HEIC dan video MP4, WebM, atau QuickTime.", "Dùng ảnh JPEG, PNG, WebP hoặc HEIC và video MP4, WebM hoặc QuickTime."],
   "You can add 7 files at most.": ["Hanggang 7 files lang ang puwede mong i-add.", "Kamu bisa menambahkan maksimal 7 file.", "Bạn chỉ thêm được tối đa 7 tệp."],
 
   // Step 4.
@@ -569,7 +569,10 @@ export const CAUSE_ORGANIZER_COPY = {
   "Remove photo {n}": ["Alisin ang photo {n}", "Hapus foto {n}", "Xóa ảnh {n}"],
   "Uploading photos…": ["Ina-upload ang mga photo…", "Mengunggah foto…", "Đang tải ảnh lên…"],
   "You can add up to {max} photos.": ["Hanggang {max} photo lang ang puwede mong idagdag.", "Kamu bisa menambah maksimal {max} foto.", "Bạn có thể thêm tối đa {max} ảnh."],
-  "Choose a JPG, PNG or WebP photo.": ["Pumili ng JPG, PNG o WebP na photo.", "Pilih foto JPG, PNG, atau WebP.", "Chọn ảnh JPG, PNG hoặc WebP."],
+  "Choose a JPG, PNG, WebP or HEIC photo.": ["Pumili ng JPG, PNG, WebP o HEIC na photo.", "Pilih foto JPG, PNG, WebP, atau HEIC.", "Chọn ảnh JPG, PNG, WebP hoặc HEIC."],
+  "This browser can't open this photo format. Choose a JPG, PNG or WebP photo.": ["Hindi mabuksan ng browser na ito ang format ng photo. Pumili ng JPG, PNG o WebP na photo.", "Browser ini tidak bisa membuka format foto ini. Pilih foto JPG, PNG, atau WebP.", "Trình duyệt này không mở được định dạng ảnh này. Hãy chọn ảnh JPG, PNG hoặc WebP."],
+  "Choose a still photo, not an animation.": ["Pumili ng still photo, hindi animation.", "Pilih foto biasa, bukan animasi.", "Hãy chọn ảnh tĩnh, không phải ảnh động."],
+  "This photo could not be read. Try another one.": ["Hindi mabasa ang photo na ito. Sumubok ng iba.", "Foto ini tidak bisa dibaca. Coba foto lain.", "Không đọc được ảnh này. Hãy thử ảnh khác."],
   "This photo is too large to open. Choose another one.": ["Masyadong malaki ang photo na ito para mabuksan. Pumili ng iba.", "Foto ini terlalu besar untuk dibuka. Pilih foto lain.", "Ảnh này quá lớn để mở. Hãy chọn ảnh khác."],
   "This photo is already added.": ["Naidagdag na ang photo na ito.", "Foto ini sudah ditambahkan.", "Ảnh này đã được thêm."],
   "This photo could not be used. Try another one.": ["Hindi magamit ang photo na ito. Sumubok ng iba.", "Foto ini tidak bisa dipakai. Coba foto lain.", "Không dùng được ảnh này. Hãy thử ảnh khác."],
