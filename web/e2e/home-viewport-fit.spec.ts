@@ -445,7 +445,9 @@ test.describe("the landing's phone page on a computer", () => {
     await expect(page.locator(".lp-try")).toHaveCount(0);
     const pages = page.getByRole("navigation", { name: "Pages", exact: true });
     await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toHaveCount(0);
     await expect(page.locator(".device-slot")).toBeVisible();
     const handset = page.locator(".phone");
     const fit = await handset.evaluate(screen => {
@@ -465,14 +467,15 @@ test.describe("the landing's phone page on a computer", () => {
     expect(fit.bounds[3]).toBeLessThanOrEqual(900);
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
 
-    // Farrel, 18 Dec 2026 (farreledwin/salapi#24): on a computer Try the App opens the web version, the app across the
-    // window; its "Phone version" comes back to the phone page with the live app in the drawn phone.
-    await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+    // Farrel, 18 Dec 2026: a computer has two ways in. Try with Web Version opens the app across the window; Try with
+    // Mobile Version opens the phone page with the live app in the drawn phone.
+    await pages.getByRole("link", { name: "Try with Web Version", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
     await expect(page.locator("html")).toHaveAttribute("data-view", "web");
     await expect(page.locator(".sl-prototype-statusbar")).toBeHidden();
-    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/landing\?view=app$/);
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await pages.getByRole("link", { name: "Try with Mobile Version", exact: true }).click();
+    await expect(page).toHaveURL(/\/landing\?view=app$/, { timeout: 20000 });
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
     const app = page.frameLocator("iframe.live-app");
     await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });

@@ -98,9 +98,10 @@ test.describe("the landing's phone page on a computer", () => {
     expect(frameFit.screen).toEqual([390, 844]);
     expect(frameFit.frame).toEqual([390, 844]);
 
-    // On a computer Try the App opens the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24, checked in
-    // e2e/home-viewport-fit.spec.ts); "Phone version" (/web?version=phone) is the way to the phone page.
-    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toHaveAttribute("href", "/web");
+    // A computer has two ways in (Farrel, 18 Dec 2026, checked in e2e/home-viewport-fit.spec.ts): Try with Web Version
+    // and Try with Mobile Version, the phone page; the web version's "Phone version" (/web?version=phone) leads there too.
+    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toHaveAttribute("href", "/web");
+    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toHaveAttribute("href", "/landing?view=app");
     await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/landing\?view=app$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
