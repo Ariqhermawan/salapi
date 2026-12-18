@@ -4,9 +4,9 @@ import {
 } from "./home-campaigns.ts";
 
 /**
- * The guest welcome (Welcome A v2, Ariq 18 Dec 2026; docs/product/plan-v42.md): shown once, to a guest, at Home's door
- * (`/` and `/app`), before Home. A first-party cookie marks it seen, read by the root layout before the first paint, so
- * a guest who already saw it never gets a flash of it and Home never moves.
+ * The guest welcome (Welcome A v2, Ariq 18 Dec 2026; docs/product/plan-v42.md): shown to a guest at Home's door (`/` and
+ * `/app`), before Home, until they choose Continue as guest. A first-party cookie marks that choice, read by the root
+ * layout before the first paint, so a guest who already chose never gets a flash of it and Home never moves.
  */
 export const WELCOME_COOKIE = "salapi_welcome";
 /** One year, as the handoff asks. */
@@ -14,8 +14,8 @@ export const WELCOME_MAX_AGE = 60 * 60 * 24 * 365;
 /** How long a live gift's toast stays (the mockup's 2.8 s). */
 export const WELCOME_TOAST_MS = 2800;
 
-/** Home's door, where the welcome may show. A direct link (a cause, an organizer, the Vault, /signin, /r/CODE) never shows
- *  it, and never marks it seen. */
+/** Home's door, where the welcome may show: a page load there, or a guest tapping Home from any other screen. A direct
+ *  link (a cause, an organizer, the Vault, /signin, /r/CODE) never shows it, and never marks it seen. */
 export function isWelcomeEntry(pathname: string | null | undefined): boolean {
   return pathname === "/" || pathname === "/app";
 }

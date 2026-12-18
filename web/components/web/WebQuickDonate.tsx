@@ -38,10 +38,8 @@ const FOLLOW_MS = 250;
  * A guest (no auth cookie) gets no frame: the amount first, then a gate that opens sign-in in the page with this donation
  * and that amount as where to come back to (GuestDonate, Welcome A v2, Ariq 18 Dec 2026). Nothing is sent before sign-in.
  */
-export default function WebQuickDonate({ cause: given, story: startStory = false, onClose, onGuestSignIn }: {
+export default function WebQuickDonate({ cause: given, story: startStory = false, onClose }: {
   cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean; onClose: () => void;
-  /** A guest left for Sign in from the amount's gate (the welcome marks itself seen then). */
-  onGuestSignIn?: () => void;
 }) {
   const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
@@ -154,7 +152,6 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // A guest's gate (GuestDonate): Sign in, then back to this donation with the amount they chose.
   const signIn = (amount: string) => {
     leaving.current = true;
-    onGuestSignIn?.();
     shut();
     router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", { amount }))}`);
   };

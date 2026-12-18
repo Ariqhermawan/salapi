@@ -104,13 +104,22 @@ test.describe("phone", () => {
     await page.getByTestId("welcome-google").click();
     await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/);
     expect(await page.evaluate(() => (window as unknown as { homeShown?: boolean }).homeShown)).toBe(false);
-    expect((await page.context().cookies()).find(item => item.name === "salapi_welcome")?.value).toBe("1");
+    // Nothing is marked seen: a guest who leaves Sign in without signing in gets the welcome again, not Home (Farrel,
+    // 18 Dec 2026: "kalo di web version belom login, kadang bisa kebuka halaman /app nya").
+    expect((await page.context().cookies()).find(item => item.name === "salapi_welcome")).toBeUndefined();
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome")).toBeVisible();
+    await expect(page.getByTestId("home-dashboard")).toBeHidden();
   });
 
-  test("a direct link never shows it, and a guest who saw it goes straight to Home", async ({ page, baseURL }) => {
+  test("a direct link never shows it, Home's tab does, and a guest who chose Continue as guest goes straight to Home", async ({ page, baseURL }) => {
     await welcomeHome(page, baseURL!);
     await page.goto("/causes");
     await expect(page.getByTestId("welcome")).toHaveCount(0);
+    // A guest who came in by a link and taps Home is at Home's door too (Farrel, 18 Dec 2026).
+    await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("welcome")).toBeVisible();
     await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
     await page.goto("/app");
     await expect(page.getByTestId("home-dashboard")).toBeVisible();
