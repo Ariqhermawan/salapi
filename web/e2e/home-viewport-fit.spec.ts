@@ -462,7 +462,13 @@ test.describe("the landing's phone page on a computer", () => {
     expect(fit.bounds[3]).toBeLessThanOrEqual(900);
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
 
+    // Farrel, 18 Dec 2026 (farreledwin/salapi#24): on a computer Try the App opens the web version, the app across the
+    // window; its "Phone version" comes back to the phone page with the live app in the drawn phone.
     await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
+    await expect(page.locator(".sl-prototype-statusbar")).toBeHidden();
+    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/landing\?view=app$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
     const app = page.frameLocator("iframe.live-app");
