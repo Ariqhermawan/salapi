@@ -114,15 +114,31 @@
   // 10 Dec 2026): the phone picture and this page's bar are for a computer. The app's own frame uses the same test
   // (app/globals.css, pointer: coarse).
   const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const appHref = (screen = "") => handheld ? withCampaign(screen && screen !== "/app" ? screen : "/app") : `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
+  // A computer (from 1024 px with a mouse or trackpad: the web version's own test, app/globals.css) opens Try the App,
+  // and the hero's links and phone, as the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24): /web keeps the
+  // choice and opens the screen the link names (lib/web-view.ts WEB_VIEW_SCREENS). The phone page stays for a narrower
+  // window, and for whoever is on it ("Phone version", /web?version=phone, or a shared link): its links stay in the phone.
+  const computer = window.matchMedia?.("(min-width: 1024px) and (pointer: fine)") ?? null;
+  const appHref = (screen = "") => {
+    const named = screen && screen !== "/app" ? screen : "";
+    if (handheld) return withCampaign(named || "/app");
+    if (computer?.matches && !appPage) return withCampaign(named ? `/web?screen=${named}` : "/web");
+    return `${home}?view=app${campaign ? `&${campaign}` : ""}${named ? `#${named}` : ""}`;
+  };
   document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
-  document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
   // The web version (app/web/route.ts) keeps the campaign too.
   document.querySelector(".lp-tab-web")?.setAttribute("href", withCampaign("/web"));
+  // Each app link keeps the screen its HTML names, so its address can follow the window across 1024 px.
   document.querySelectorAll("[data-leave]").forEach((link) => {
     const target = new URL(link.getAttribute("href") || "", location.href);
-    if (target.searchParams.get("view") === "app") link.setAttribute("href", appHref(target.hash.slice(1)));
+    if (target.searchParams.get("view") === "app") link.dataset.screen = target.hash.slice(1);
   });
+  function pointAppLinks() {
+    document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
+    document.querySelectorAll("[data-leave][data-screen]").forEach((link) => link.setAttribute("href", appHref(link.dataset.screen)));
+  }
+  pointAppLinks();
+  computer?.addEventListener?.("change", pointAppLinks);
 
   // The phone page's screen lives after the "#" (source: the prototype's screen is in its hash): any app screen opens
   // from a shared link, and the address follows the screen the visitor moves to, so a reload stays there.
