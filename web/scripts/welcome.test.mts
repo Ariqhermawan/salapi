@@ -129,6 +129,15 @@ test("the guest's amounts are the handoff's chips, and the guest path prepares a
   }
 });
 
+// The toast's avatar (handoff §6, mockup .toast .av, 19 Dec 2026): the account's photo, else its initial in the brand
+// circle at 14px/700, never the app's pastel initials; an anonymous gift keeps the heart.
+test("a gift's toast shows the account photo, else its initial in the brand circle", () => {
+  const welcome = read("../components/welcome/Welcome.tsx");
+  assert.match(welcome, /\{handle && photo \? <AccountAvatar [^>]*photoUrl=\{photo\} size=\{32\}/);
+  assert.match(welcome, /<span className=\{styles\.av\} aria-hidden="true">\{handle \? handle\[0\]\.toUpperCase\(\) : <RiHeart3Fill size=\{14\} \/>\}<\/span>/);
+  assert.match(read("../components/welcome/Welcome.module.css"), /\.av \{[^}]*width:32px; height:32px;[^}]*background:#335cff; color:#fff; font-size:14px; font-weight:700; \}/);
+});
+
 test("every welcome phrase has Tagalog, Indonesian and Vietnamese, with the same placeholders, and no QA", () => {
   for (const [english, row] of Object.entries(WELCOME_COPY)) {
     assert.equal(row.length, 3, english);

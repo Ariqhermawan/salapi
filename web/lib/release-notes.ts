@@ -8,13 +8,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 143,
+    id: 145,
     date: "2026-12-19",
     items: {
       en: ["The peso sign ₱, the dong sign ₫ and ≈ now come with Salapi, so your balance in pesos or dong shows its sign on every phone, never an empty box."],
       tl: ["Kasama na sa Salapi ang tanda ng piso ₱, ang tanda ng dong ₫ at ang ≈, kaya lumalabas ang tanda ng balanse mo sa piso o dong sa bawat phone, hindi na isang walang lamang kahon."],
       id: ["Simbol peso ₱, simbol dong ₫, dan ≈ kini dibawa Salapi sendiri, jadi saldo dalam peso atau dong menampilkan simbolnya di semua HP, bukan kotak kosong."],
       vi: ["Ký hiệu peso ₱, ký hiệu đồng ₫ và ≈ giờ đi kèm Salapi, nên số dư bằng peso hoặc đồng luôn hiện đúng ký hiệu trên mọi điện thoại, không còn ô trống."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
+    },
+  },
+  {
+    id: 143,
+    date: "2026-12-19",
+    items: {
+      en: ["The welcome now looks as designed: each cause's card comes in whole, never its title alone; on a computer the next photos peek from behind the story and Light mode has its pale background; and Quick donate opens on the photo you were looking at."],
+      tl: ["Ayon na sa disenyo ang welcome: buo nang dumarating ang card ng bawat cause, hindi pamagat lang; sa computer, sumisilip ang mga susunod na larawan mula sa likod ng kuwento at may maputlang background ang Light mode; at bumubukas ang Quick donate sa larawang tinitingnan mo."],
+      id: ["Layar welcome kini sesuai desainnya: kartu tiap cause muncul utuh, tidak lagi hanya judulnya; di komputer foto berikutnya mengintip dari balik cerita dan mode Terang memakai latar pucatnya; dan Quick donate terbuka di foto yang sedang kamu lihat."],
+      vi: ["Màn hình chào mừng giờ đúng như thiết kế: thẻ của mỗi chiến dịch hiện đầy đủ, không còn chỉ có tiêu đề; trên máy tính các ảnh tiếp theo ló ra sau câu chuyện và chế độ Sáng có nền nhạt; và Quyên góp nhanh mở đúng ảnh bạn đang xem."],
     },
   },
   {
