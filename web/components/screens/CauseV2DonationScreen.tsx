@@ -476,6 +476,34 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
   const showSending = step === "amount" && !!sending && !!preview;
+  // Thank you never scrolls (Ariq, 20 Dec 2026: with the tip line it did). When the tip line, the comment card or a
+  // longer language leave too little room, the cover photo gives it back, down to 40 px, before the screen scrolls.
+  // ponytail: measured, as PrototypeRoomFill is: CSS cannot size the photo to the room left and still let the screen
+  // scroll when even that is not enough (enlarged text); a shrinking flex chain crushed the card's text instead.
+  const thanksRef = useRef<HTMLElement>(null);
+  const thanks = step === "success" && receiptState === "confirmed" && !!receipt && !!receiptSplit;
+  useEffect(() => {
+    const section = thanksRef.current;
+    const photo = section?.querySelector<HTMLElement>("figure > div");
+    const main = section?.closest<HTMLElement>(".sl-main");
+    const route = section?.closest<HTMLElement>(".sl-route");
+    const room = section?.querySelector<HTMLElement>("[data-give]");
+    if (!thanks || !section || !photo || !main || !route || !room || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      photo.style.removeProperty("height");
+      // Layout heights, not scrollHeight: the rows' rise animation moves them a few pixels while it runs. The doodle
+      // (data-give) holds any room left, so a screen that fits reads as negative; a fraction is a whole pixel off.
+      const px = (element: Element, side: "height" | "paddingBottom") => parseFloat(getComputedStyle(element)[side]) || 0;
+      const over = px(route, "height") + px(main, "paddingBottom") - px(room, "height") - main.clientHeight;
+      if (over > 0) photo.style.height = `${Math.max(40, photo.offsetHeight - Math.ceil(over))}px`;
+    };
+    const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(fit); });
+    for (const part of [main, ...section.children]) observer.observe(part);
+    fit();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); photo.style.removeProperty("height"); };
+  }, [thanks, tip.state]);
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
   // The gift card (owner decision 9 Dec 2026, mockup "Revamp Thank you"): the donor by name and photo, "gave $1" with the
   // amount in a chip, the cause, then the organizer and the vault's 1% side by side. Share draws the same card at 9:16.
@@ -841,8 +869,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
       </>}
 
-      {step === "success" && <section key={receiptState === "confirmed" && receipt && receiptSplit ? "thanks" : "status"} className={styles.success} data-testid="cause-v2-donation-status">
-        {receiptState === "confirmed" && receipt && receiptSplit ? <>
+      {step === "success" && <section key={thanks ? "thanks" : "status"} ref={thanksRef} className={styles.success} data-testid="cause-v2-donation-status">
+        {thanks && receipt && receiptSplit ? <>
           <ThanksBadge />
           <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
@@ -867,6 +895,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               </div>
             </figcaption>
           </figure>
+          {/* Donor comments (Ariq, 17 Dec 2026, option C): Add a comment on this very gift opens a sheet; posted, the comment
+              shows here under the gift. Done may skip it, and a save that fails leaves the gift confirmed. Since 19 Dec
+              (K4 option B) it is a card right under the gift, as the approved board draws it. */}
+          <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview card className={styles.successComment}
+            who={{ handle, photoUrl: ownPhoto, anonymous: gaveAnonymously ?? undefined }} />
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
           {/* K1: the tip is its own payment, so it has its own line. A tip that was not sent may be sent alone; one that is
               still confirming is only checked; one whose answer was lost offers nothing. The donation is never sent again. */}
@@ -890,10 +923,6 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
             {tip.state === "pending" && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
               aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : t("Check tip")}</button>}
           </div>}
-          {/* Donor comments (Ariq, 17 Dec 2026, option C): Add a comment on this very gift opens a sheet; posted, the comment
-              shows here under the gift. Done may skip it, and a save that fails leaves the gift confirmed. */}
-          <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview className={styles.successComment}
-            who={{ handle, photoUrl: ownPhoto, anonymous: gaveAnonymously ?? undefined }} />
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}

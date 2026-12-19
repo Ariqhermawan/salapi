@@ -192,6 +192,50 @@ test("USDC cause: a tip whose Confirm answers with an earlier submission is chec
   }
 });
 
+// Ariq, 20 Dec 2026 ("gambar 2 dan 3 itu masi bisa di scroll harus nya engga"): Thank you with a tip line and the comment
+// card (K4 option B, approved 19 Dec) still fits one screen on every phone, with nothing under Share and Done. A real
+// cause has a cover photo (the harness cause has none), so the card keeps the photo's room; the photo gives way first.
+for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line and the comment card fits one screen on every phone, nothing under the bar (${locale})`, async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+  const organizer = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+  await mockActions(page, { ...answers, organizerTipsAvailable: true, causeDonorCommentState: { ok: true, status: "open", own: [] },
+    prepareOrganizerTip: { ok: true, intentId: "tip-1", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" },
+    confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-row-1", routed: true } });
+  await page.goto("/donate/v3-90001");
+  await page.getByTestId("cause-v2-donation-amount").fill("10");
+  await page.getByTestId("cause-v2-tip-pill").click();
+  await page.getByTestId("cause-v2-tip-amount").fill("1");
+  await page.getByTestId("cause-v2-tip-add").click();
+  await page.getByTestId("cause-v2-confirm-donation").click();
+  await expect(page.getByTestId("cause-v2-tip-status")).toHaveAttribute("data-state", "sent");
+  const card = page.getByTestId("cause-donor-comment-add");
+  await expect(card).toBeVisible();
+  if (locale === "en") {
+    await expect(card).toContainText("Add a comment");
+    await expect(card).toContainText("Say something to the organizer");
+  }
+  await page.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
+  const fit = () => page.evaluate(() => {
+    const main = document.getElementById("app-content")!;
+    const bar = document.querySelector('[data-testid="cause-v2-donation-done"]')!.parentElement!.getBoundingClientRect();
+    const status = document.querySelector('[data-testid="cause-v2-donation-status"]')!;
+    const parts = [...status.children].filter(part => part.getBoundingClientRect().height > 0 && !part.matches("[data-give]"));
+    const photo = status.querySelector<HTMLElement>("figure > div")!;
+    return { scroll: main.scrollHeight, client: main.clientHeight, bar: bar.top, bottom: Math.max(...parts.map(part => part.getBoundingClientRect().bottom)),
+      photo: photo.getBoundingClientRect().height, trimmed: photo.style.height !== "", room: status.querySelector("[data-give]")!.getBoundingClientRect().height };
+  });
+  // The gift's phones in e2e/one-page-screens.spec.ts (GIFT_PHONES).
+  for (const size of [{ width: 390, height: 844 }, { width: 412, height: 915 }, { width: 360, height: 800 }, { width: 412, height: 805 },
+    { width: 412, height: 780 }, { width: 375, height: 667 }, { width: 360, height: 640 }]) {
+    await page.setViewportSize(size);
+    const at = `${size.width} × ${size.height}`;
+    // Fits, with nothing under the bar; and a screen with room left (the doodle's) keeps the photo whole.
+    await expect.poll(async () => { const f = await fit(); return f.scroll <= f.client && f.bottom <= f.bar && (f.room === 0 || !f.trimmed); }, at).toBe(true);
+    expect((await fit()).photo, `${at}: the cover keeps some room`).toBeGreaterThanOrEqual(40);
+  }
+});
+
 // Owner decision (9 Dec 2026), kept for the one Donate screen (K2): nothing sits under the pinned pay panel, ticked or not.
 test("USDC cause: Donate with a username fits one 390×844 screen and nothing sits under the pay panel", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");

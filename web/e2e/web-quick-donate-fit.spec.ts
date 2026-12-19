@@ -209,7 +209,8 @@ for (const [width, height, locale] of SHORT) {
     await donate.getByTestId("cause-v2-confirm-donation").click();
     await expect(donate.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
     await donate.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
-    await check("Thank you");
+    // The photo gives back the room the comment card takes on the next frame (CauseV2DonationScreen's measured fit).
+    await expect(() => check("Thank you")).toPass({ timeout: 5_000 });
   });
 }
 
