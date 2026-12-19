@@ -18,16 +18,20 @@ import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
+import * as causeV2View from "../lib/cause-v2-view.ts";
+import * as organizerTip from "../lib/organizer-tip.ts";
+import * as sendAsset from "../lib/send-asset.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
- * rule): Review's "Donate anonymously" starts unticked, so a donor with a Salapi @username is shown by it; ticking it
+ * rule): Donate's "Donate anonymously" starts unticked, so a donor with a Salapi @username is shown by it; ticking it
  * makes them Anonymous. A donor without a username is Anonymous (the box disabled, with "Claim a username"), and
- * claiming one from Review never ticks or unticks the box. A ticked box is stored as Anonymous, and every donation
+ * claiming one from Donate never ticks or unticks the box. Since K2 (19 Dec 2026) Donate prepares and confirms in one
+ * tap; K1's extra tip is its own payment after the donation. A ticked box is stored as Anonymous, and every donation
  * already stored as Anonymous stays Anonymous: no name, no photo, and no photo or username lookup for its wallet.
  *
- * The real Review component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
+ * The real Donate component, Activity reader, LIVE strip reader and Activity feed run here with their network, Auth
  * and Supabase boundaries replaced by in-memory doubles. This is not browser or Testnet evidence.
  */
 
@@ -54,7 +58,7 @@ function text(value: unknown): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Review: the real CauseV2DonationScreen with a hooks double.
+// Donate: the real CauseV2DonationScreen with a hooks double.
 // ---------------------------------------------------------------------------------------------------------------
 
 const reviewCode = transpile("../components/screens/CauseV2DonationScreen.tsx");
@@ -63,7 +67,18 @@ const OWNER = "00000000-0000-4000-8000-0000000000aa";
 const OTHER_OWNER = "00000000-0000-4000-8000-0000000000bb";
 const PREVIEW = { ok: true, campaignId: "4", intentId: INTENT, title: "Roofs for Bantayan", amountUsd: "10.00", amountStroops: "400000000",
   netStroops: "372000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000" };
-const expiry = () => new Date(Date.now() + 600_000).toISOString();
+const expiry = () => new Date(Date.now() + 120_000).toISOString();
+const ORGANIZER = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+const TIP_TX = "d".repeat(64);
+/** A USDC cause's prepared donation: the contract's exact split of the typed dollars (lib/cause-v2-view.ts). */
+function usdcPreview(amountUsd: string, organizerFeeBps: number) {
+  const split = causeV2View.causeDonateScreenSplit(Math.round(Number(amountUsd) * 100), organizerFeeBps)!;
+  return { ...PREVIEW, amountUsd, amountStroops: split.gross, vaultFeeStroops: split.vault, salapiFeeStroops: split.salapi,
+    organizerFeeStroops: split.organizer, netStroops: split.net };
+}
+/** The tip actions (app/organizer-tip-actions.ts) as a test sets them; unset parts answer like a working Testnet. */
+type Tips = { available?: boolean; prepare?: (usd: string, showUsername: boolean) => unknown; confirm?: (intentId: string) => unknown;
+  check?: () => unknown };
 
 const TX = "c".repeat(64);
 /** The tab's sessionStorage, shared by the donate steps and the cause page opened after them. */
@@ -80,16 +95,16 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
  * transaction from the account (the username registration) uses that sequence, and the held one is then refused.
  */
 function stellarAccount(receipt: Record<string, unknown> = {}) {
-  const state = { sequence: 0, prepared: 1, intents: new Map<string, number>([[INTENT, 1]]), cancelled: [] as string[], sent: [] as string[] };
+  const state = { sequence: 0, prepared: 0, intents: new Map<string, number>(), cancelled: [] as string[], sent: [] as string[] };
   return {
     state,
     /** The registration `invokeAs` sends from the same account (lib/server/usernameOnboarding.ts). */
     register() { state.sequence += 1; },
-    prepare(amountUsd: string, result?: Record<string, unknown>) {
+    prepare(amountUsd: string, result?: Record<string, unknown>, shape: Record<string, unknown> = PREVIEW) {
       if (result) return result;
       const intentId = `intent-${++state.prepared}`;
       state.intents.set(intentId, state.sequence + 1);
-      return { ...PREVIEW, intentId, amountUsd, feeStroops: "120000", expiresAt: expiry() };
+      return { ...shape, intentId, amountUsd, feeStroops: "120000", expiresAt: expiry() };
     },
     confirm(intentId: string) {
       const sequence = state.intents.get(intentId);
@@ -106,11 +121,12 @@ function stellarAccount(receipt: Record<string, unknown> = {}) {
 
 type ClaimSheet = { onClaimed: (name: string, submitted: boolean) => void; onCancel: (submitted: boolean) => void; onBusy?: (busy: boolean) => void };
 
-function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "review", session = sessionStore(),
+function review({ locale = "en" as Locale, handle = null as string | null | Promise<string | null>, step = "amount", session = sessionStore(),
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
   check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null,
-  serverPhoto = undefined as string | null | undefined } = {}) {
+  serverPhoto = undefined as string | null | undefined, usdc = false, organizerFeeBps = 500, organizerUsername = "maria_s" as string | null,
+  tips = {} as Tips } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -132,29 +148,35 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     useRef(initial: unknown) { const n = cursor++; return cells[n] ?? (cells[n] = { current: initial }); },
     useMemo: memo,
     useCallback: (callback: unknown, deps: readonly unknown[]) => memo(() => callback, deps),
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
     useEffect(callback: Effect["callback"], deps: readonly unknown[]) {
       const n = cursor++;
       const previous = effects.get(n);
       if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
     },
   };
-  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0 };
-  if (step === "review") session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt: expiry() }));
+  const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0,
+    tipPrepares: [] as unknown[][], tipConfirms: [] as unknown[][], tipChecks: 0, cancelledSends: [] as string[], order: [] as string[] };
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
-  const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar") };
+  const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar"),
+    DonateTipBody: named("DonateTipBody") };
   const organizerLookups: (string | null)[] = [];
-  // Timers the screen starts (Sending's 15 s line change); a test runs them by hand.
+  // Timers the screen starts (Sending's 15 s line change) and their delays; a test runs them by hand.
   const timers: (() => void)[] = [];
+  const delays: number[] = [];
+  // The page's visibility: a test hides or shows the tab and fires what listens for it.
+  const page = { visibilityState: "visible", listeners: new Set<() => void>() };
   const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
   runInNewContext(reviewCode, {
     exports, Date, JSON, Math, Number, BigInt, Object, Promise,
     sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
-    document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }) },
+    document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }), get visibilityState() { return page.visibilityState; },
+      addEventListener: (_: string, listener: () => void) => page.listeners.add(listener), removeEventListener: (_: string, listener: () => void) => page.listeners.delete(listener) },
     window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
-      setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
-      location: { origin: "https://salapi.app" } },
+      setTimeout(callback: () => void, delay: number) { timers.push(callback); delays.push(delay); return timers.length; }, clearTimeout() {},
+      location: { origin: "https://salapi.app" }, sessionStorage: session, addEventListener() {}, removeEventListener() {} },
     require(name: string) {
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return jsxRuntime;
@@ -169,33 +191,54 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
         causeV2CheckOperation: async (hash: string) => { calls.checks++; return check ? check(hash) : ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
           grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }); },
-        async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd); return account.prepare(amountUsd, prepareResult); },
+        async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd);
+          return account.prepare(amountUsd, prepareResult, usdc ? usdcPreview(amountUsd, organizerFeeBps) : PREVIEW); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
-        async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); return account.confirm(String(args[0])); },
+        async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); calls.order.push(`donation ${args[0]}`); return account.confirm(String(args[0])); },
       };
-      if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; } };
+      if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; },
+        async cancelUsernameSend(intentId: string) { calls.cancelledSends.push(intentId); return { ok: true }; } };
+      // The tip's own Prepare → Confirm (K1): a second payment, through the tip router, after the donation.
+      if (name === "@/app/organizer-tip-actions") return {
+        organizerTipsAvailable: async () => tips.available ?? true,
+        async prepareOrganizerTip(to: string, amount: { usd: string }, wallet: string, showUsername: boolean) {
+          calls.tipPrepares.push([to, amount.usd, wallet, showUsername]); calls.order.push(`tip prepare ${amount.usd}`);
+          return tips.prepare ? tips.prepare(amount.usd, showUsername) : { ok: true, intentId: `tip-${calls.tipPrepares.length}`, asset: "USDC",
+            amountUnits: sendAsset.donateTipDraft(amount.usd)!.units.toString(), recipient: wallet, showUsername, sender: "GDONORWALLET" };
+        },
+        async confirmOrganizerTip(intentId: string, asset: string, wallet: string, showUsername: boolean) {
+          calls.tipConfirms.push([intentId, asset, wallet, showUsername]); calls.order.push(`tip ${intentId}`);
+          return tips.confirm ? tips.confirm(intentId) : { ok: true, hash: TIP_TX, tipId: "tip-row-1", routed: true };
+        },
+        async checkSubmittedOrganizerTip() { calls.tipChecks++; return tips.check ? tips.check() : { ok: true }; },
+      };
+      if (name === "@/lib/organizer-tip") return organizerTip;
+      if (name === "@/lib/send-asset") return sendAsset;
+      if (name === "@/lib/i18n/revamp-money") return { moneyMessage: (_locale: string, error: string) => error };
+      if (name === "@/components/cause/DonateTipSheet") return { __esModule: true, default: stubs.DonateTipBody,
+        DONATE_TIP_OPEN: "salapi:donate-tip", DONATE_TIP_RESULT: "salapi:donate-tip-result" };
       if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: stubs.UsernameOnboarding };
       if (name === "@/lib/money") return { marketUsdToStroops: () => 40_000_000n };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay: (value: string) => String(value) };
       if (name === "@/lib/ui/useSpendingBalance") return { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }),
-        spendingUsdc: () => null };
+        // A USDC cause's line: 100 USDC, enabled and authorized.
+        spendingUsdc: () => usdc ? { trustline: true, authorized: true, availableUnits: "1000000000" } : null };
       if (name === "@/lib/spend-check") return { isInsufficientBalance: (result: { code?: string }) => result?.code === "insufficient_balance",
         limitAmount: () => "$250.00", NETWORK_FEE_ESTIMATE_STROOPS: 100_000n, spendLimit: () => 100_000_000_000n, spendShortfall: () => null, usdCentsFloor: () => 2_500_000n,
         xlmCeil2: () => "0.01" };
       if (name === "@/lib/i18n/insufficient-balance") return { balanceMessage: (_locale: string, error: string) => error, balanceText: (_locale: string, key: string) => key };
       if (name === "@/lib/ui/shortfall-line") return { shortfallLine: () => "That is more than your Salapi balance.", usdcShortfallLine: () => "USDC line" };
-      // The USDC donate path (PR-09) is not taken for this XLM cause; these only have to load.
+      // The USDC balance check is tested on its own (usdc-cause-flows); here every gift fits.
       if (name === "@/lib/usdc-spend-check") return { isUsdcShortfall: () => false, USDC_BALANCE_MESSAGES: {}, usdcSpendCheck: () => ({ ok: true }) };
       if (name === "@/lib/usdc-money") return { formatUsdcAvailable: String, formatUsdcExact: String, usdCentsToUsdcUnits: (cents: bigint) => cents * 100_000n,
-        USDC_UNITS_PER_DOLLAR: 10_000_000n };
+        USDC_UNITS_PER_DOLLAR: 10_000_000n, USDC_UNITS_PER_CENT: 100_000n };
       if (name === "@/lib/cause-usdc-lines") return { ENABLE_USDC_HREF: "/topup?method=usdc-faucet&cur=usdc" };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
       if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
       if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
-      if (name === "@/lib/cause-v2-view") return { causeV2FundingOpen: () => true, causeDonationShares: () => ({ organizer: "5%", vault: "1%", salapi: "1%", cause: "93%" }),
-        causeDonationCents: () => ({ youPay: 1000, organizerFee: 50, vault: 10, salapi: 10, campaignReceives: 930 }) };
+      if (name === "@/lib/cause-v2-view") return causeV2View;
       if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
       if (name === "@/lib/cause-v2-donation-review") return donationReview;
@@ -206,6 +249,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
       // Thank you's badge, shared with the tip's Thank you (components/cause/ThanksBadge.tsx).
       if (name === "@/components/cause/ThanksBadge") return { __esModule: true, default: named("ThanksBadge") };
+      if (name === "@/components/cause/CauseDonorComments") return { CauseDonorCommentForm: named("CauseDonorCommentForm") };
       if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
       if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
       if (name === "@/components/ui/MediaImg") return { __esModule: true, default: named("MediaImg") };
@@ -235,10 +279,11 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
   const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
     step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
-    display: { organizerUsername: "maria_s", media: [], coverSrc: null, goalUsdCents: null,
+    asset: usdc ? "USDC" : "XLM",
+    display: { organizerUsername, media: [], coverSrc: null, goalUsdCents: null,
       ...(serverPhoto !== undefined ? { organizerPhotoUrl: serverPhoto } : {}) },
     campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
-      config: { creator: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", organizerFeeBps: 500, recurring: false, fundingDeadline: "1900000000" } } };
+      config: { creator: ORGANIZER, organizerFeeBps, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
     cursor = 0;
     const tree = exports.default(props);
@@ -260,57 +305,84 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     (claimLink(all)!.props.onClick as () => void)();
     return settle();
   }
+  /** One Donate tap (K2): it prepares the amount on screen and confirms it. Answers the last confirm sent. */
   async function confirm() {
     const all = await settle();
-    const button = find(all, node => node.props["data-testid"] === "cause-v2-confirm-donation", "Confirm donation");
-    assert.equal(button.props.disabled, false, "Confirm is enabled");
-    await (button.props.onClick as () => Promise<void>)();
-    await flush();
+    const button = find(all, node => node.props["data-testid"] === "cause-v2-confirm-donation", "Donate");
+    assert.equal(button.props.disabled, false, "Donate is enabled");
+    (button.props.onClick as () => void)();
+    for (let n = 0; n < 5; n++) await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters, timers };
+  const tipPill = (all: Node[]) => all.find(node => node.props["data-testid"] === "cause-v2-tip-pill");
+  const tipSheet = (all: Node[]) => find(all, node => node.type === stubs.CauseSheet && node.props.title === t("Add an extra tip"), "the tip sheet");
+  /** Opens the tip sheet from the pill and adds the tip the donor typed. */
+  async function addTip(usd: string) {
+    let all = await settle();
+    (find(all, node => node.props["data-testid"] === "cause-v2-tip-pill", "the tip pill").props.onClick as () => void)();
+    all = await settle();
+    assert.equal(tipSheet(all).props.open, true, "the tip sheet opens over Donate");
+    (find(all, node => node.type === stubs.DonateTipBody, "the tip form").props.onAdd as (usd: string) => void)(usd);
+    return settle();
+  }
+  const tipStatus = (all: Node[]) => all.find(node => node.props["data-testid"] === "cause-v2-tip-status");
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters,
+    timers, delays, page, tipPill, tipSheet, addTip, tipStatus, session };
 }
 
-test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
+test("Donate: \"Donate anonymously\" starts unticked, so Donate sends showName = true; ticked, it sends Anonymous", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
   assert.equal(ui.calls.handleLookups, 1);
   const box = ui.toggle(all);
   assert.equal(box.props.checked, false, "unticked by default: the donor is shown by @username");
   assert.equal(box.props.disabled, false, "the donor can tick it");
-  assert.match(text(ui.row(all)), /^Donate anonymously/);
-  assert.match(text(ui.row(all)), /@rina_p and your profile photo show in this cause's activity\. Tick to appear as Anonymous\./);
+  // R9: the box says what it does, the same either way.
+  assert.equal(text(ui.row(all)), "Donate anonymouslyHide my name and photo.");
   assert.equal(ui.claimLink(all), undefined, "a donor with a username is not asked to claim one");
+  assert.deepEqual(ui.calls.prepares, [], "nothing is prepared before Donate");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "unticked sends showName = true");
+  assert.deepEqual(ui.calls.prepares, ["10.00"], "one tap: the amount on screen is prepared, then confirmed");
   const anon = review({ handle: "rina_p" });
   all = await anon.settle();
   (anon.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
   all = await anon.settle();
   assert.equal(anon.toggle(all).props.checked, true);
-  assert.match(text(anon.row(all)), /You appear as Anonymous in this cause's activity, with no @username or photo\./);
-  assert.doesNotMatch(text(anon.row(all)), /rina_p/, "a ticked box never names the donor");
+  assert.doesNotMatch(text(anon.row(all)), /rina_p/, "the box never names the donor");
   assert.deepEqual(plain(await anon.confirm()), [INTENT, false], "ticked sends the anonymous flag");
   assert.deepEqual(anon.calls.routes, ["/donate/v2-4/success"]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a Confirm in flight is Figma 48a Sending (owner decision 9 Dec 2026): no header, back or button; its lines change after 15 s", async () => {
+test("Donate shows every fee at entry in the contract's split, and the pay panel says what the tap pays", async () => {
+  const ui = review({ handle: "rina_p" });
+  const all = await ui.settle();
+  const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
+  // $10 at a 5% organizer fee: $0.50, then $0.10 to the vault and $0.10 platform fee, each with its share.
+  assert.equal(fees, "MA@maria_sOrganizer fee$0.505%Disaster Vault$0.101%Platform fee$0.101%");
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-you-pay")), "$10.00");
+  assert.ok(all.some(node => node.type === "small" && text(node) === "From Salapi balance"));
+  assert.equal(ui.tipPill(all), undefined, "an XLM cause has no tip pill: the tip router moves USDC");
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-review"), "no Review step");
+});
+
+test("a Donate in flight is Figma 48a Sending (owner decision 9 Dec 2026): no header, back or button; its lines change after 15 s", async () => {
   const answer = deferred<unknown>();
   const ui = review({ handle: "rina_p", account: { ...stellarAccount(), confirm: () => answer.promise } as unknown as ReturnType<typeof stellarAccount> });
   let all = await ui.settle();
-  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"), "Review before the press");
+  assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-sending"), "Donate before the press");
   void (ui.confirmButton(all)!.props.onClick as () => Promise<void>)();
   all = await ui.settle();
   const screen = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending");
-  assert.ok(screen, "Sending replaces Review at once");
-  assert.equal(ui.confirmButton(all), undefined, "no Confirm button while it sends");
+  assert.ok(screen, "Sending replaces Donate once the donation is prepared");
+  assert.equal(ui.confirmButton(all), undefined, "no Donate button while it sends");
   assert.ok(!all.some(node => node.props["aria-label"] === "Back"), "no back while it sends");
   assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "SendingMark"), "the source mark");
   assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "PoweredBy"), "Powered by Stellar on top");
   assert.equal(text(screen), "Sending $10 to Roofs for BantayanKeep this page open.");
   assert.ok(!/Toggle|Donate anonymously/.test(text(screen)));
-  assert.equal(ui.timers.length, 1, "one 15 s timer");
-  ui.timers[0]();
+  assert.equal(ui.delays.filter(delay => delay === 15_000).length, 1, "one 15 s timer");
+  ui.timers[ui.delays.indexOf(15_000)]();
   all = await ui.settle();
   const slow = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending")!;
   assert.equal(text(slow), "Still sending to StellarThis is taking longer than usual. Keep this page open and don’t donate again.");
@@ -322,21 +394,21 @@ test("a Confirm in flight is Figma 48a Sending (owner decision 9 Dec 2026): no h
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("while the username lookup answers, Review says it is checking: no Claim link, no flip, and Confirm waits", async () => {
+test("while the username lookup answers, Donate says it is checking: no Claim link, no flip, and Donate waits", async () => {
   const lookup = deferred<string | null>();
   const ui = review({ handle: lookup.promise });
   let all = await ui.settle();
   assert.match(text(ui.row(all)), /Checking your username…/);
-  assert.doesNotMatch(text(ui.row(all)), /Anonymous|rina_p|hidden/);
+  assert.doesNotMatch(text(ui.row(all)), /Anonymous|rina_p|Hide/);
   assert.equal(ui.claimLink(all), undefined);
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, true);
-  assert.equal(ui.confirmButton(all)?.props.disabled, true, "Confirm waits for the answer");
+  assert.equal(ui.confirmButton(all)?.props.disabled, true, "Donate waits for the answer");
   lookup.resolve("rina_p");
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, false);
-  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
+  assert.match(text(ui.row(all)), /Hide my name and photo\./);
   assert.equal(ui.confirmButton(all)?.props.disabled, false);
   // Without a username the answer brings the Claim link, still without any flip of the toggle.
   const none = deferred<string | null>();
@@ -348,7 +420,7 @@ test("while the username lookup answers, Review says it is checking: no Claim li
   assert.equal(other.toggle(after).props.checked, false);
 });
 
-test("ticked then unticked again, Review is back to showing the name", async () => {
+test("ticked then unticked again, Donate is back to showing the name", async () => {
   const ui = review({ handle: "rina_p" });
   let all = await ui.settle();
   (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
@@ -356,7 +428,6 @@ test("ticked then unticked again, Review is back to showing the name", async () 
   (ui.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: false } });
   all = await ui.settle();
   assert.equal(ui.toggle(all).props.checked, false);
-  assert.match(text(ui.row(all)), /@rina_p and your profile photo show/);
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
 });
 
@@ -375,23 +446,24 @@ test("a donor without a @username is Anonymous: the box is disabled, with Claim 
   assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
 });
 
-test("Claim a username opens the claim sheet over Review; Cancel with nothing sent leaves the donor Anonymous", async () => {
+test("Claim a username opens the claim sheet over Donate; Cancel with nothing sent leaves the donor Anonymous", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   assert.equal(ui.claimSheet(all).props.open, true, "the sheet opens in place");
-  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-review"), "Review stays underneath");
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-amount"), "Donate stays underneath");
+  assert.equal(ui.confirmButton(all)?.props.disabled, false, "the button is on screen, but a tap waits for the sheet (claiming)");
   ui.claimForm(all).onCancel(false);
   all = await ui.settle();
   assert.equal(ui.claimSheet(all).props.open, false);
   assert.equal(ui.toggle(all).props.checked, false);
   assert.equal(ui.toggle(all).props.disabled, true);
   assert.deepEqual(ui.calls.routes, [], "nothing navigated, so the amount is kept");
-  assert.deepEqual(ui.calls.prepares, [], "nothing was sent from the account: the reviewed intent still holds");
+  assert.deepEqual(ui.calls.prepares, [], "nothing is prepared while the sheet is open");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a username registered in the sheet: Review is prepared again, the box stays unticked, and Confirm shows the new @name", async () => {
+test("a username registered in the sheet: the box stays unticked, and Donate prepares after it so Stellar accepts it", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   const sheet = ui.claimForm(all);
@@ -402,31 +474,56 @@ test("a username registered in the sheet: Review is prepared again, the box stay
   sheet.onClaimed("new_name", true);
   all = await ui.settle();
   assert.equal(ui.claimSheet(all).props.open, false, "the sheet closes after the claim");
-  assert.deepEqual(ui.account.state.cancelled, [INTENT], "the intent built before the claim is given up");
-  assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
-  assert.deepEqual(ui.calls.toasts, [ui.t("Review updated after your username claim.")]);
+  assert.deepEqual(ui.calls.prepares, [], "nothing was prepared before the claim, so nothing is given up");
   assert.equal(ui.toggle(all).props.checked, false, "claiming a username never ticks or unticks the box (owner, 7 Dec 2026)");
   assert.equal(ui.toggle(all).props.disabled, false);
-  assert.match(text(ui.row(all)), /@new_name and your profile photo show in this cause's activity/);
+  assert.match(text(ui.row(all)), /Hide my name and photo\./);
   assert.equal(ui.claimLink(all), undefined);
   assert.ok(ui.calls.focused.includes("cause-v2-show-username"), "focus returns to the toggle, not the Claim link that is gone");
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "accepted on Stellar: Success, not 'did not accept this transaction'");
 });
 
-test("an account that already had its username: nothing was sent, so the reviewed intent is kept", async () => {
+test("a confirm refused before submission (expired, or used in another tab) stays on Donate, and the next tap prepares a new intent", async () => {
+  const account = stellarAccount();
+  const ui = review({ handle: "rina_p", account: { ...account, confirm(intentId: string) {
+    account.state.sent.push(intentId);
+    return { ok: false, error: "This confirmation expired or was already used. Review the action again." };
+  } } as ReturnType<typeof stellarAccount> });
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+  let all = await ui.settle();
+  assert.ok(all.some(node => node.props.role === "alert" && /expired or was already used/.test(text(node))), "Donate says why");
+  assert.deepEqual(ui.calls.routes, [], "nothing pending: no Success");
+  assert.equal(ui.confirmButton(all)?.props.disabled, false);
+  await ui.confirm();
+  all = await ui.settle();
+  assert.deepEqual(ui.calls.prepares, ["10.00", "10.00"]);
+  assert.deepEqual(ui.calls.confirms.map(args => args[0]), [INTENT, "intent-2"], "an intent is never confirmed twice");
+});
+
+test("a prepared donation whose figures differ from the rows is given up, and nothing is sent", async () => {
+  const ui = review({ handle: "rina_p", prepareResult: { ...PREVIEW, organizerFeeStroops: "40000000", netStroops: "352000000" } });
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.deepEqual(ui.calls.confirms, [], "never confirmed");
+  assert.deepEqual(ui.account.state.cancelled, [INTENT], "the intent is given up");
+  assert.ok(all.some(node => node.props.role === "alert" && text(node) === "The prepared donation does not match this screen. Nothing was sent."));
+  assert.equal(ui.confirmButton(all)?.props.disabled, false, "the donor may try again");
+});
+
+test("an account that already had its username: nothing was sent, and Donate shows them by it", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   ui.claimForm(all).onClaimed("had_name", false);
   all = await ui.settle();
   assert.deepEqual(ui.calls.prepares, []);
-  assert.match(text(ui.row(all)), /@had_name and your profile photo show/);
+  assert.match(text(ui.row(all)), /Hide my name and photo\./);
   assert.equal(ui.toggle(all).props.checked, false);
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("a claim sent but not finished (cancelled while pending or failed) also prepares Review again", async () => {
+test("a claim sent but not finished (cancelled while pending or failed): Donate prepares after it, still Anonymous", async () => {
   const ui = review({ handle: null });
   let all = await ui.openClaim();
   const sheet = ui.claimForm(all);
@@ -435,22 +532,19 @@ test("a claim sent but not finished (cancelled while pending or failed) also pre
   sheet.onBusy?.(false);
   sheet.onCancel(true);
   all = await ui.settle();
-  assert.deepEqual(ui.calls.prepares, ["10.00"]);
+  assert.deepEqual(ui.calls.prepares, []);
   assert.equal(ui.toggle(all).props.checked, false, "still Anonymous");
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", false]);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, false]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
-test("if preparing again after the claim finds the balance short, Review says so and offers no Confirm", async () => {
+test("if Donate's prepare finds the balance short, Donate says so under the amount and confirms nothing", async () => {
   const ui = review({ handle: null, prepareResult: { ok: false, code: "insufficient_balance", error: "Not enough", reason: "balance",
     spendableStroops: "1000", limitStroops: "1000", reserveStroops: "10000000", feeStroops: "120000" } });
-  let all = await ui.openClaim();
-  const sheet = ui.claimForm(all);
-  sheet.onBusy?.(true); ui.account.register(); sheet.onBusy?.(false);
-  sheet.onClaimed("new_name", true);
-  all = await ui.settle();
-  assert.equal(ui.confirmButton(all), undefined, "no stale transaction can be confirmed");
-  assert.ok(all.some(node => node.props.role === "alert" && /more than your Salapi balance/.test(text(node))));
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.ok(all.some(node => node.props.role === "status" && /more than your Salapi balance/.test(text(node))));
+  assert.equal(ui.confirmButton(all)?.props.disabled, true, "no Donate until the amount fits");
   assert.deepEqual(ui.calls.confirms, []);
 });
 
@@ -467,33 +561,31 @@ test("the claim sheet cannot be closed while a claim is being written", async ()
   assert.equal(ui.claimSheet(all).props.open, false);
 });
 
-test("Indonesian and Tagalog Review: the toggle's states and Claim read in the app language", async () => {
-  for (const [locale, claim, on] of [
-    ["id", "Klaim username untuk menampilkannya.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto."],
-    ["tl", "Kumuha ng username para maipakita ito.", "Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan."],
+test("Indonesian and Tagalog Donate: the box's line and Claim read in the app language", async () => {
+  for (const [locale, claim, line] of [
+    ["id", "Klaim username untuk menampilkannya.", causeCopy("id")("Hide my name and photo.")],
+    ["tl", "Kumuha ng username para maipakita ito.", causeCopy("tl")("Hide my name and photo.")],
   ] as const) {
+    assert.notEqual(line, "Hide my name and photo.", locale);
     const without = review({ locale, handle: null });
     assert.equal(text(without.claimLink(await without.settle())), claim);
     const named = review({ locale, handle: "rina_p" });
-    const all = await named.settle();
-    (named.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
-    assert.ok(text(named.row(await named.settle())).includes(on), locale);
+    assert.ok(text(named.row(await named.settle())).endsWith(line), locale);
   }
 });
 
-test("the Review box reads \"Donate anonymously\" in all 4 languages", async () => {
+test("the Donate box reads \"Donate anonymously\" in all 4 languages", async () => {
   const labels = { en: "Donate anonymously", tl: "Mag-donate bilang anonymous", id: "Donasi sebagai anonim", vi: "Quyên góp ẩn danh" } as const;
   for (const [locale, label] of Object.entries(labels) as Array<[Locale, string]>) {
     const t = causeCopy(locale);
     assert.equal(t("Donate anonymously"), label, locale);
-    for (const key of ["You appear as Anonymous in this cause's activity, with no @username or photo.", "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous."] as const) {
-      const line = t(key, { name: "rina_p" });
+    for (const key of ["Hide my name and photo.", "hide my name and photo"] as const) {
+      const line = t(key);
       assert.ok(line.length > 0 && (locale === "en" || line !== key), `${locale}: ${key}`);
     }
     const ui = review({ locale, handle: "rina_p" });
     const all = await ui.settle();
-    assert.ok(text(ui.row(all)).startsWith(label), locale);
-    assert.match(text(ui.row(all)), /@rina_p/, `${locale}: unticked names the donor`);
+    assert.equal(text(ui.row(all)), `${label}${t("Hide my name and photo.")}`, locale);
   }
 });
 
@@ -504,9 +596,179 @@ test("Arrives instantly is the Cause receives row's own line, not a pill floatin
   assert.ok(receives, "the Cause receives label");
   assert.deepEqual(plain(nodes(receives.props.children).map(node => [node.type, text(node)])),
     [["strong", "Diterima galang dana"], ["small", "Tiba seketika."]]);
-  const bar = all.find(node => node.props.className === "ctaBar");
+  const bar = all.find(node => String(node.props.className).startsWith("ctaBar"));
   assert.ok(bar);
   assert.ok(!nodes(bar.props.children).some(node => node.type === "p"), "the bar holds no floating note");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// K1 (Ariq, 19 Dec 2026, mockup R9): the donor's extra tip for the organizer, its own payment after the donation.
+// ---------------------------------------------------------------------------------------------------------------
+
+test("the tip pill: on a USDC cause, to a donor who is not the organizer, while tips work; hidden otherwise", async () => {
+  const shown = review({ usdc: true, handle: "rina_p" });
+  assert.equal(text(shown.tipPill(await shown.settle())), "Add an extra tip");
+  const cases: Array<[string, Parameters<typeof review>[0]]> = [
+    ["an XLM cause", { usdc: false, handle: "rina_p" }],
+    ["tips unavailable", { usdc: true, handle: "rina_p", tips: { available: false } }],
+    ["the donor is the organizer", { usdc: true, handle: "maria_s" }],
+    ["an organizer without a @username", { usdc: true, handle: "rina_p", organizerUsername: null }],
+    ["an earlier tip to this organizer still unresolved in this tab", { usdc: true, handle: "rina_p",
+      session: sessionStore([[organizerTip.unresolvedTipKey(OWNER, ORGANIZER), JSON.stringify({ intentId: "tip-0", hash: null })]]) }],
+  ];
+  for (const [label, options] of cases) {
+    const ui = review(options);
+    const all = await ui.settle();
+    assert.equal(ui.tipPill(all), undefined, label);
+    assert.ok(ui.confirmButton(all), `${label}: Donate still works`);
+  }
+});
+
+test("a cause with no organizer fee reads \"No organizer fee\" $0.00, and still offers the tip", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", organizerFeeBps: 0 });
+  const all = await ui.settle();
+  const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
+  assert.ok(fees.startsWith("MA@maria_sNo organizer feeAdd an extra tip$0.00Disaster Vault"), fees);
+  assert.ok(ui.tipPill(all), "the pill stays");
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "the exact USDC split matches the rows: sent");
+});
+
+test("a tip chosen on the sheet: the pay panel adds it; Donate sends the donation first, then the tip on its own through the router", async () => {
+  const ui = review({ usdc: true, handle: "rina_p" });
+  let all = await ui.addTip("1.50");
+  assert.equal(ui.tipSheet(all).props.open, false, "the sheet closes");
+  assert.equal(text(ui.tipPill(all)), "Extra tip $1.50");
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-you-pay")), "$11.50", "donation and tip");
+  assert.ok(all.some(node => node.type === "small" && text(node) === "incl. $1.50 tip"));
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+  all = await ui.settle();
+  assert.deepEqual(ui.calls.prepares, ["10.00"], "the donation is the amount alone");
+  assert.deepEqual(ui.calls.order, [`donation ${INTENT}`, "tip prepare 1.50", "tip tip-1"], "the tip only after the donation confirmed");
+  assert.deepEqual(plain(ui.calls.tipPrepares), [["maria_s", "1.50", ORGANIZER, true]], "shown by name, as on the donation");
+  assert.deepEqual(plain(ui.calls.tipConfirms), [["tip-1", "USDC", ORGANIZER, true]]);
+  const status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "sent");
+  assert.equal(text(status), "Tip sent$1.50 to @maria_s");
+  assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "no unresolved marker left");
+  // Ticked, the tip follows: Anonymous on the donation and on the tip.
+  const anon = review({ usdc: true, handle: "rina_p" });
+  all = await anon.addTip("1.00");
+  (anon.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
+  assert.deepEqual(plain(await anon.confirm()), [INTENT, false]);
+  await anon.settle();
+  assert.deepEqual(plain(anon.calls.tipPrepares), [["maria_s", "1.00", ORGANIZER, false]]);
+  // "No tip" clears it: the donation goes alone.
+  const none = review({ usdc: true, handle: "rina_p" });
+  await none.addTip("2");
+  all = await none.settle();
+  (none.tipPill(all)!.props.onClick as () => void)();
+  all = await none.settle();
+  (all.find(node => node.type === none.stubs.DonateTipBody)!.props.onNoTip as () => void)();
+  all = await none.settle();
+  assert.equal(text(none.tipPill(all)), "Add an extra tip");
+  await none.confirm();
+  await none.settle();
+  assert.deepEqual(none.calls.tipPrepares, []);
+});
+
+test("a tip that fails leaves the donation confirmed and offers Send tip for the tip alone; the donation is never sent again", async () => {
+  let refused = 1;
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => refused-- > 0
+    ? { ok: false, pending: false, error: "Stellar Testnet did not accept this transaction." }
+    : { ok: true, hash: TIP_TX, tipId: "tip-row-1", routed: true } } });
+  await ui.addTip("1");
+  await ui.confirm();
+  let all = await ui.settle();
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "Thank you: the donation stands");
+  let status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "failed");
+  assert.equal(text(status), "Tip not sentStellar Testnet did not accept this transaction.Send tip");
+  const retry = all.find(node => node.props["data-testid"] === "cause-v2-tip-retry");
+  assert.ok(retry, "Send tip, for the tip alone");
+  (retry.props.onClick as () => void)();
+  all = await ui.settle();
+  status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "sent");
+  assert.deepEqual(ui.calls.prepares, ["10.00"], "the donation was prepared once");
+  assert.deepEqual(ui.calls.confirms.length, 1, "and confirmed once");
+  assert.deepEqual(ui.account.state.sent, [INTENT]);
+  assert.deepEqual(plain(ui.calls.tipConfirms.map(args => args[0])), ["tip-1", "tip-2"], "a fresh tip intent for the retry");
+});
+
+test("a tip whose answer is pending is only checked, never sent again, until Stellar says how it went", async () => {
+  // Stellar is asked once at once (a Confirm sent again answers with its earlier submission, 20 Dec 2026): still settling.
+  let checks = 0;
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, error: "Still settling." }),
+    check: () => checks++ === 0 ? { ok: false, pending: true, hash: TIP_TX, error: "Still settling." } : { ok: true } } });
+  await ui.addTip("1");
+  await ui.confirm();
+  let all = await ui.settle();
+  let status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "pending");
+  assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip while it may still land");
+  assert.deepEqual(plain(JSON.parse(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER))!)), { intentId: "tip-1", hash: TIP_TX },
+    "the marker keeps the organizer's profile from offering another tip meanwhile");
+  (all.find(node => node.props["data-testid"] === "cause-v2-tip-check")!.props.onClick as () => void)();
+  all = await ui.settle();
+  status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "sent");
+  assert.equal(ui.calls.tipChecks, 2);
+  assert.deepEqual(ui.calls.tipConfirms.length, 1, "checked, never confirmed again");
+  assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined);
+});
+
+// salapi.app, 20 Dec 2026: a $2 tip went through while its Confirm was answered again with "already used". Confirm now
+// answers that with the earlier submission; the screen asks Stellar at once and the tip reads as sent, with no Send tip.
+test("a tip whose Confirm answers with an earlier submission reads as sent after one check, and is never sent again", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, receiptId: "tip-1",
+    error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${TIP_TX}.` }) } });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.equal(ui.tipStatus(all)?.props["data-state"], "sent");
+  assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip");
+  assert.equal(ui.calls.tipChecks, 1); assert.equal(ui.calls.tipConfirms.length, 1);
+  assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined);
+});
+
+test("a tip whose status could not be read (pending, no hash) is unknown: no Send tip, the marker stays", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: null, link: null, receiptId: null,
+    error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." }) } });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  const status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "unknown");
+  assert.match(text(status), /Tip status unknown/); assert.doesNotMatch(text(status), /Tip not sent/);
+  assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip while it may have gone");
+  assert.equal(ui.calls.tipChecks, 0);
+  assert.notEqual(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "the marker blocks another tip");
+});
+
+test("a prepared tip that is not the one chosen is given up and never confirmed", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", tips: { prepare: (usd, showUsername) => ({ ok: true, intentId: "tip-1", asset: "USDC",
+    amountUnits: "20000000", recipient: ORGANIZER, showUsername, sender: "GDONORWALLET" }) } });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.equal(ui.tipStatus(all)?.props["data-state"], "failed");
+  assert.match(text(ui.tipStatus(all)), /The prepared tip does not match this screen\. Nothing was sent\./);
+  assert.deepEqual(ui.calls.cancelledSends, ["tip-1"]);
+  assert.deepEqual(ui.calls.tipConfirms, []);
+});
+
+test("a donation still settling holds its tip: nothing is sent for the tip until the donation is known", async () => {
+  const account = stellarAccount();
+  const ui = review({ usdc: true, handle: "rina_p", check: async () => ({ ok: false, pending: true, error: "Still settling." }),
+    account: { ...account, confirm(intentId: string) { account.state.sent.push(intentId);
+      return { ok: false, pending: true, hash: TX, link: "", error: "Still settling." }; } } as ReturnType<typeof stellarAccount> });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "the donation's status opens");
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-tip-held")),
+    "Your $1 tip is not sent. You can send it once the donation confirms.");
+  assert.deepEqual(ui.calls.tipPrepares, [], "nothing prepared for the tip");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -573,6 +835,7 @@ function store() {
       if (name === "@/lib/local-preview") return { isLocalPreview: false };
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true };
+      if (name === "@/lib/server/e2eHarness") return { harnessCauseV2Activity: async () => null };
       if (name === "@/lib/server/publicAccountPhoto") return { async readPublicAccountPhotosByHandle(named: Map<string, string>) {
         photoLookups.push(new Map(named));
         return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
@@ -694,6 +957,9 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => viewer };
       if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
+      // Donor comments under each row (option C) read through Server Actions; here no comments and no own rows.
+      if (name === "./CauseDonorComments") return { CauseRowComment: () => null,
+        useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) };
       if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
@@ -832,17 +1098,17 @@ test("Confirm opens Thank you in place with its own receipt: no Confirm button l
   assert.doesNotMatch(status(all), /Still settling|Checking/);
 });
 
-test("Back then Forward to an in-place Thank you restores Review's screen at /success?tx=: it is Thank you, read from the status", async () => {
-  const ui = review({ handle: "rina_p", step: "review", address: `/donate/v2-4/success?tx=${TX}` });
+test("Back then Forward to an in-place Thank you restores Donate's screen at /success?tx=: it is Thank you, read from the status", async () => {
+  const ui = review({ handle: "rina_p", step: "amount", address: `/donate/v2-4/success?tx=${TX}` });
   const all = await ui.settle();
   assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "the address is Success");
   assert.equal(ui.confirmButton(all), undefined);
   assert.doesNotMatch(text(all.find(node => node.props["data-testid"] === "cause-v2-donate-success")), /review expired|No donation was submitted/i);
   assert.match(status(all), /Thank you, @rina_p/);
   assert.equal(ui.calls.checks, 1, "read from the status, as a reload would");
-  // A Review address is still Review.
-  const plainReview = review({ handle: "rina_p", step: "review", address: "/donate/v2-4/review" });
-  assert.ok((await plainReview.settle()).some(node => node.props["data-testid"] === "cause-v2-donate-review"));
+  // A Donate address is still Donate.
+  const plainDonate = review({ handle: "rina_p", step: "amount", address: "/donate/v2-4" });
+  assert.ok((await plainDonate.settle()).some(node => node.props["data-testid"] === "cause-v2-donate-amount"));
 });
 
 test("Success shows Confirm's own receipt at once, named as on Review, while the status read runs behind it", async () => {
@@ -850,7 +1116,7 @@ test("Success shows Confirm's own receipt at once, named as on Review, while the
   const ui = review({ handle: "rina_p", session, account: stellarAccount(CONFIRMED) });
   await ui.confirm();
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
-  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX } });
+  assert.deepEqual(plain(JSON.parse(session.map.get(KEPT)!)), { ownerId: OWNER, routeId: "v2-4", handle: "rina_p", receipt: { ...CONFIRMED, ok: true, hash: TX }, anonymous: false });
   // A reload of Success: the name lookup and the status read have not answered, yet Thank you is up with the confirmed receipt.
   const read = deferred<unknown>();
   const success = review({ handle: new Promise<string | null>(() => {}), step: "success", session, check: () => read.promise });

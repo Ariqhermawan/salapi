@@ -13,7 +13,7 @@ test("Cause v2 detail opens the donate flow from the pinned bar", async ({ page,
   await expect(page.getByText(/stroops/)).toHaveCount(0);
 });
 
-test("Cause v2 amount step validates before Review and keeps the field at 56px", async ({ page, baseURL }) => {
+test("Cause v2 Donate validates the amount before anything is sent and keeps the field at 56px", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/qa-cause-v1-detail?surface=donate&amount=0.5");
@@ -22,7 +22,7 @@ test("Cause v2 amount step validates before Review and keeps the field at 56px",
   await expect(field).toHaveAttribute("inputmode", "decimal");
   expect(await field.evaluate(element => getComputedStyle(element).fontSize)).toBe("56px");
   await expect(page.getByText("Enter $1 or more.")).toBeVisible();
-  await expect(page.getByTestId("cause-v2-review-donation")).toBeDisabled();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
 
   await page.getByRole("button", { name: "$5", exact: true }).click();
   await expect(field).toHaveValue("5");
@@ -131,7 +131,7 @@ test("Cause v2 Activity lists donors as Anonymous unless they opted in, and the 
   await expect(feed.getByTestId("cause-activity-update")).toContainText("First supplies delivered");
 });
 
-/** A saved Review for $10 (at $0.25 per XLM), or the same split for $500 (`times` 50). */
+/** The prepared donation for $10 (at $0.25 per XLM), or the same split for $500 (`times` 50). */
 const reviewPreview = (times = 1) => {
   const amount = (stroops: number) => String(stroops * times);
   return { ok: true, campaignId: "90001", intentId: "intent-1", amountUsd: (10 * times).toFixed(2), amountStroops: amount(400_000_000),
@@ -139,8 +139,9 @@ const reviewPreview = (times = 1) => {
     feeStroops: "100000", expiresAt: new Date(Date.now() + 600_000).toISOString() };
 };
 
-/** Answers the Review's Server Actions in the browser; `confirms` collects what Confirm sent. */
+/** Answers Donate's Server Actions in the browser (a 100 XLM wallet); `confirms` collects what the Donate tap confirmed. */
 async function mockReviewActions(page: import("@playwright/test").Page, handle: string | null, { handleDelayMs = 0 } = {}) {
+  await page.context().addCookies([{ name: "salapi_e2e_balance", value: "1000000000", url: process.env.E2E_BASE_URL ?? "http://localhost:4747" }]);
   const manifestPath = process.env.E2E_SERVER_ACTION_MANIFEST ?? ".next/server/server-reference-manifest.json";
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifestPath, "utf8")).node as Record<string, { exportedName: string }>)
     .map(([id, value]) => [id, value.exportedName]));
@@ -154,7 +155,8 @@ async function mockReviewActions(page: import("@playwright/test").Page, handle: 
       causeV2ReadPendingOperation: { ok: true, pending: null },
       myHandle: handle,
       causeV2CancelDonation: { ok: true },
-      // Rejected with nothing moved, so the page stays on Review and the test reads what was asked.
+      causeV2PrepareDonation: reviewPreview(),
+      // Rejected with nothing moved, so the page stays on Donate and the test reads what was asked.
       causeV2ConfirmDonation: { ok: false, pending: false, hash: "c".repeat(64), link: `https://stellar.expert/explorer/testnet/tx/${"c".repeat(64)}`,
         error: "The Stellar network fee was too low. Nothing was moved; review it again." },
     };
@@ -166,10 +168,10 @@ async function mockReviewActions(page: import("@playwright/test").Page, handle: 
   return confirms;
 }
 
-test("Review: a donor without a @username stays Anonymous, with Claim a username", async ({ page, baseURL }) => {
+test("Donate: a donor without a @username stays Anonymous, with Claim a username", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
-  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
-  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await mockReviewActions(page, null);
+  await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   await expect(page.getByText("You pay")).toBeVisible();
   await expect(page.getByText("$9.30")).toBeVisible();
   const optIn = page.getByTestId("cause-v2-show-username").getByRole("checkbox", { name: "Donate anonymously" });
@@ -180,20 +182,19 @@ test("Review: a donor without a @username stays Anonymous, with Claim a username
   await expect(page.getByRole("button", { name: "Claim a username to show it." })).toBeVisible();
 });
 
-for (const show of [true, false]) test(`Review names a donor with a @username by default; ${show ? "left unticked, Confirm asks for the name" : "Donate anonymously ticked, Confirm asks for Anonymous"}`, async ({ page, baseURL }) => {
+for (const show of [true, false]) test(`Donate names a donor with a @username by default; ${show ? "left unticked, Donate asks for the name" : "Donate anonymously ticked, Donate asks for Anonymous"}`, async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   const confirms = await mockReviewActions(page, "rina_p");
-  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
-  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   const row = page.getByTestId("cause-v2-show-username");
   const anonymous = row.getByRole("checkbox", { name: "Donate anonymously" });
   // Owner decision (7 Dec 2026): unticked, so the donor is named until they tick it.
   await expect(anonymous).not.toBeChecked();
   await expect(anonymous).toBeEnabled();
-  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity. Tick to appear as Anonymous.");
+  await expect(row).toContainText("Hide my name and photo.");
   if (!show) {
     await anonymous.check();
-    await expect(row).toContainText("You appear as Anonymous in this cause's activity, with no @username or photo.");
+    await expect(anonymous).toBeChecked();
     await expect(row).not.toContainText("rina_p");
   }
   await page.getByTestId("cause-v2-confirm-donation").click();
@@ -201,11 +202,10 @@ for (const show of [true, false]) test(`Review names a donor with a @username by
   expect(confirms).toEqual([["intent-1", show]]);
 });
 
-test("while the username lookup answers, Review says it is checking and Confirm waits; then Donate anonymously is offered, unticked", async ({ page, baseURL }) => {
+test("while the username lookup answers, Donate says it is checking and waits; then Donate anonymously is offered, unticked", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   await mockReviewActions(page, "rina_p", { handleDelayMs: 2_500 });
-  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
-  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   const row = page.getByTestId("cause-v2-show-username");
   await expect(row).toContainText("Checking your username…");
   await expect(row).not.toContainText("Anonymous");
@@ -214,15 +214,14 @@ test("while the username lookup answers, Review says it is checking and Confirm 
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
   await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).toBeEnabled({ timeout: 10_000 });
   await expect(row.getByRole("checkbox", { name: "Donate anonymously" })).not.toBeChecked();
-  await expect(row).toContainText("@rina_p and your profile photo show in this cause's activity. Tick to appear as Anonymous.");
+  await expect(row).toContainText("Hide my name and photo.");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
 });
 
-test("Claim a username opens the claim form in a sheet over Review: focus stays in it, Escape and Cancel keep Review and the donor Anonymous", async ({ page, baseURL }) => {
+test("Claim a username opens the claim form in a sheet over Donate: focus stays in it, Escape and Cancel keep Donate and the donor Anonymous", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   const confirms = await mockReviewActions(page, null);
-  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), reviewPreview());
-  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   const url = page.url();
   const claim = page.getByRole("button", { name: "Claim a username to show it." });
   await claim.focus();
@@ -231,7 +230,7 @@ test("Claim a username opens the claim form in a sheet over Review: focus stays 
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId("username-sheet")).toBeVisible();
   expect(page.url()).toBe(url);
-  // Tab never leaves the sheet, so Confirm donation behind it cannot be reached.
+  // Tab never leaves the sheet, so Donate behind it cannot be reached.
   for (let step = 0; step < 6; step++) {
     await page.keyboard.press(step % 3 === 2 ? "Shift+Tab" : "Tab");
     expect(await page.evaluate(() => !!document.activeElement?.closest("[role='dialog']")), `focus after key ${step + 1}`).toBe(true);
@@ -251,7 +250,7 @@ test("Claim a username opens the claim form in a sheet over Review: focus stays 
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
   expect(page.url()).toBe(url);
-  // Nothing was claimed: the reviewed donation is unchanged and Confirm sends it, still Anonymous.
+  // Nothing was claimed: the amount is unchanged and Donate sends it, still Anonymous.
   await expect(page.getByText("$9.30")).toBeVisible();
   await expect(page.getByTestId("cause-v2-show-username").getByRole("checkbox")).not.toBeChecked();
   await page.getByTestId("cause-v2-confirm-donation").click();
@@ -262,22 +261,22 @@ test("Claim a username opens the claim form in a sheet over Review: focus stays 
 // Owner report (4 Dec 2026, iPhone, Indonesian): "Diterima galang dana" ran into "$490.00" and the "Tiba seketika." note sat
 // on the row. Every row's label, sub-line, amount, share and info button must stay apart in long locales and larger text.
 for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"] as const)
-  test(`Review rows never overlap at 320-430 px (${locale}, ${theme}, text 100% and 120%)`, async ({ page, baseURL }) => {
+  test(`Donate rows never overlap at 320-430 px (${locale}, ${theme}, text 100% and 120%)`, async ({ page, baseURL }) => {
     test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
-    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL!).origin }]);
-    await page.addInitScript(({ locale: language, theme: mode, preview }) => {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL!).origin },
+      { name: "salapi_e2e_balance", value: "100000000000", url: new URL(baseURL!).origin }]);
+    await page.addInitScript(({ locale: language, theme: mode }) => {
       localStorage.setItem("salapi_locale", language);
       localStorage.setItem("salapi-theme", mode);
-      sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(preview));
-    }, { locale, theme, preview: reviewPreview(50) });
+    }, { locale, theme });
     for (const width of [320, 375, 393, 430]) for (const scale of [1, 1.2]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=500");
+      await page.goto("/qa-cause-v1-detail?surface=donate&amount=500");
       await expect(page.getByTestId("cause-v2-show-username")).toBeVisible();
       const issues = await page.evaluate(larger => {
         const has = (el: Element, name: string) => [...el.classList].some(token => token === name || token.split(/_+/).includes(name));
         if (larger > 1) {
-          const sizes = [...document.querySelectorAll("[data-testid='cause-v2-donate-review'] *")].map(el => [el, getComputedStyle(el)] as const)
+          const sizes = [...document.querySelectorAll("[data-testid='cause-v2-donate-amount'] *")].map(el => [el, getComputedStyle(el)] as const)
             .map(([el, style]) => [el as HTMLElement, parseFloat(style.fontSize), style.lineHeight] as const);
           for (const [el, size, line] of sizes) { el.style.fontSize = `${size * larger}px`; if (line !== "normal") el.style.lineHeight = `${parseFloat(line) * larger}px`; }
         }
@@ -291,8 +290,8 @@ for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"
           return box;
         };
         const found: string[] = [];
-        const rows = [...document.querySelectorAll("[data-testid='cause-v2-donate-review'] *")].filter(el => has(el, "row"));
-        if (rows.length < 5) found.push(`only ${rows.length} rows found`);
+        const rows = [...document.querySelectorAll("[data-testid='cause-v2-donate-amount'] *")].filter(el => has(el, "row"));
+        if (rows.length < 4) found.push(`only ${rows.length} rows found`);
         for (const row of rows) {
           const parts: Array<[string, ReturnType<typeof rect>]> = [];
           const main = [...row.children].find(el => has(el, "rowMain"));
@@ -317,16 +316,16 @@ for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"
             }
           }
         }
-        // Nothing floats over the page above the Confirm bar.
+        // Nothing floats over the page above the Donate bar.
         const bar = document.querySelector("[data-testid='cause-v2-confirm-donation']")?.parentElement;
-        if (bar && [...bar.children].some(el => el.tagName === "P")) found.push("a note floats above the Confirm bar");
+        if (bar && [...bar.children].some(el => el.tagName === "P")) found.push("a note floats above the Donate bar");
         return found;
       }, scale);
       expect(issues, `${locale} ${theme} ${width}px text ${scale * 100}%`).toEqual([]);
     }
   });
 
-test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays on Review with the reason, never Success", async ({ page, baseURL }) => {
+test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays on Donate with the reason, never Success", async ({ page, baseURL }) => {
   test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
   const manifestPath = process.env.E2E_SERVER_ACTION_MANIFEST ?? ".next/server/server-reference-manifest.json";
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifestPath, "utf8")).node as Record<string, { exportedName: string }>)
@@ -341,6 +340,7 @@ test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays
       causeV2ReadPendingOperation: { ok: true, pending: null },
       myHandle: null,
       causeV2CancelDonation: { ok: true },
+      causeV2PrepareDonation: reviewPreview(),
       // What the server returns for a submission Stellar rejected with tx_insufficient_fee: a sentence, pending false, a hash.
       causeV2ConfirmDonation: { ok: false, pending: false, hash: "c".repeat(64), link: `https://stellar.expert/explorer/testnet/tx/${"c".repeat(64)}`,
         error: "The Stellar network fee was too low. Nothing was moved; review it again." },
@@ -349,16 +349,14 @@ test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays
     const result = name in results ? results[name] : { ok: false, error: `Unexpected Server Action ${name}` };
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
-  const preview = { ok: true, campaignId: "90001", intentId: "intent-1", amountUsd: "10.00", amountStroops: "400000000", netStroops: "372000000",
-    vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000",
-    expiresAt: new Date(Date.now() + 600_000).toISOString() };
-  await page.addInitScript(value => sessionStorage.setItem("salapi.cause-v2-donation-review.90001.v1", JSON.stringify(value)), preview);
-  await page.goto("/qa-cause-v1-detail?surface=donate&step=review&amount=10");
+  await page.context().addCookies([{ name: "salapi_e2e_balance", value: "1000000000", url: new URL(baseURL!).origin }]);
+  await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   const confirm = page.getByTestId("cause-v2-confirm-donation");
   await expect(confirm).toBeEnabled();
   await confirm.click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low. Nothing was moved; review it again." })).toBeVisible();
   expect(confirms).toHaveLength(1);
   await expect(page).not.toHaveURL(/\/success/);
-  await expect(page.getByTestId("cause-v2-confirm-donation")).toHaveCount(0);
+  // Nothing moved: Donate stays, and the next tap prepares a new intent.
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
 });

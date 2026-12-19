@@ -24,6 +24,20 @@ export type FeaturedDisaster = {
 /** `featured` is the first of `disasters` (every active disaster, in catalog order). */
 export type FeaturedDisasterResult = { ok: true; featured: FeaturedDisaster | null; disasters: FeaturedDisaster[] } | { ok: false; error: string };
 
+const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
+
+/** "21 Dec": the day a cause's funding closes, or null from an answer without it. */
+export function deadlineDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
+  return disaster.fundingDeadline
+    ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
+    : null;
+}
+
+/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
+export function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
+  return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
+}
+
 export const FEATURED_DISASTER_UNAVAILABLE = "The verified disaster response feed is temporarily unavailable. Try again.";
 /** The server's MAX_FEATURED_DISASTERS (lib/server/causeCampaignV2.ts). */
 const MAX_DISASTERS = 20;

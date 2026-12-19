@@ -41,7 +41,7 @@ const FLOW: Feature[][] = [
       { href: "/vault?ngo=unassigned", label: "No NGOs assigned" }, { href: "/vault?ngo=team", label: "Salapi team · NGO review" }, { href: "/vault?ngo=partner", label: "NGO · Assignment" }, { href: "/vault?tab=activity", label: "Vault activity" },
       { href: "/vault?tab=activity&filter=in", label: "Vault activity · Contributions" }, { href: "/vault?tab=activity&filter=out", label: "Vault activity · NGO payouts" }, { href: "/ngo/tulong-cebu", label: "NGO profile" }, { href: "/vault/contribute", label: "Contribute" },
     ] },
-    { href: "/you", label: "You", children: [
+    { href: "/you", label: "Profile", children: [
       { href: "/you/feedback", label: "Send feedback" }, { href: "/you/invite", label: "Invite friends" }, { href: "/you/referrals", label: "Referrals" }, { href: "/you/referrals?state=empty", label: "Referrals · None yet" }, { href: "/you/referrals?state=earned", label: "Referrals · Reward earned" }, { href: "/you/invite?state=earned", label: "Invite friends · Reward earned" }, { href: "/learn", label: "How Salapi works" },
     ] },
   ],

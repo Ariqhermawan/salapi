@@ -4,6 +4,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { AvailableBalance } from "@/lib/available-balance";
 import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import type { CauseV2CatalogCause } from "@/lib/cause-v2-catalog";
+import type { CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeV2RouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { USDC_TESTNET_SAC } from "@/lib/wallet-activity";
@@ -29,6 +30,23 @@ export function causeV2HarnessEnabled() {
 }
 
 /**
+ * Donor activity for the harness cause while a spec sets the `salapi_e2e_activity=1` cookie: a named and an Anonymous
+ * donation, and a second named one (hashes c…, d…, e…), so specs can show comments under their donation rows. Null in
+ * production and without the cookie: the page reads activity as usual.
+ */
+export async function harnessCauseV2Activity(contractId: string): Promise<CauseV2Activity | null> {
+  if (!causeV2HarnessEnabled() || !Object.values(HARNESS_CONTRACT).includes(contractId)) return null;
+  const { cookies } = await import("next/headers");
+  if ((await cookies()).get("salapi_e2e_activity")?.value !== "1") return null;
+  const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  return { donationsAvailable: true, updates: [], updatesAvailable: true, donations: [
+    { id: "harness-1", donor: "@rina_p", grossStroops: "100000000", amountUsd: "10.00", confirmedAt: at(1), transactionHash: "c".repeat(64) },
+    { id: "harness-2", donor: null, grossStroops: "20000000", amountUsd: "2.00", confirmedAt: at(2), transactionHash: "d".repeat(64) },
+    { id: "harness-3", donor: "@rina_p", grossStroops: "50000000", amountUsd: "5.00", confirmedAt: at(3), transactionHash: "e".repeat(64) },
+  ] };
+}
+
+/**
  * [C21] The rollout phase a harness spec asks for with the `salapi_e2e_phase=default` cookie, so specs can drive archive
  * closure and v3 listing (the CI E2E server sets no rollout variable). Null in production, and whenever the cookie is
  * absent: the routes then use usdcRolloutPhase() as usual.
@@ -37,6 +55,16 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
   if (!causeV2HarnessEnabled()) return null;
   const { cookies } = await import("next/headers");
   return (await cookies()).get("salapi_e2e_phase")?.value === "default" ? "default" : null;
+}
+
+/**
+ * The guest welcome (lib/welcome.ts) where no sign-in exists (the CI E2E server has no Supabase), only while a harness
+ * spec sets the `salapi_e2e_welcome=1` cookie, so every other spec opens Home as before. False in production.
+ */
+export async function harnessWelcome(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_welcome")?.value === "1";
 }
 
 /**

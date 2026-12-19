@@ -74,7 +74,7 @@ test("Home fills its Vault tile while the cause picks are still loading, and the
 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
   await expect(page.getByTestId("home-cause-picks-loading")).toBeVisible();
   // The Vault tile's own read finished: its figure is there although the catalog is still in flight.
   const vault = page.getByRole("link", { name: /Disaster Vault/ });

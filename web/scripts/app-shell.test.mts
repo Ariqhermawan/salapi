@@ -62,6 +62,23 @@ test("Create's title bar and step bar float as one top bar, with the app's blur 
   assert.match(read("../app/globals.css"), /\.sl-app-frame:has\(\[data-top-bar\]\[data-scrolled="true"\]\) \.sl-top-fade \{ height:calc\(8px \+ var\(--sl-top-bar-h, 48px\) \+ 48px\); \}/);
 });
 
+test("Create's address follows the step it shows, even when useSearchParams still holds an older one", () => {
+  // 17 Dec 2026 check: after Back from step 2 to 1 the address stayed at step=2, because the step was compared with a
+  // stale useSearchParams copy (step=1) instead of the address bar. Run the effect's own body against both.
+  const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  const body = screen.match(/if \(!live \|\| !sessionReady \|\| !draftId\) return;\n([\s\S]*?)\n  \}, \[live, sessionReady, draftId, step/)?.[1];
+  assert.ok(body, "Create's address effect");
+  const run = (address: string, step: number) => {
+    const replaced: string[] = [];
+    const window = { location: { search: address }, history: { state: null, replaceState: (_s: unknown, _t: string, url: string) => { replaced.push(url); } } };
+    runInNewContext(`(() => {${body}})()`, { window, URLSearchParams, draftId: "d1", step, searchParams: new URLSearchParams("draft=d1&step=1") });
+    return replaced;
+  };
+  assert.deepEqual(run("?draft=d1&step=2", 1), ["/create?draft=d1&step=1"], "Back to step 1 rewrites an address still at step 2");
+  assert.deepEqual(run("?draft=d1&step=3", 3), [], "an address already at the step is left alone");
+  assert.deepEqual(run("?draftId=d1&step=1", 2), ["/create?step=2&draft=d1"], "the old draftId key gives way to draft");
+});
+
 test("Create's web version is one window: the form card with its buttons in it, and the cause card it will make beside it", () => {
   // Owner report (16 Dec 2026): Create stayed a phone column with a phone-wide Continue bar on a computer.
   const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
@@ -80,8 +97,9 @@ test("Create's web version is one window: the form card with its buttons in it, 
   // The page is the window; a long step scrolls inside its card.
   assert.match(css, /\.screen\[data-web-create\] \{[^}]*height:100dvh;[^}]*overflow:hidden; \}/);
   assert.match(css, /\.screen\[data-web-create\] \.stepBody \{[^}]*overflow-y:auto;/);
-  // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens.
-  assert.match(screen, /dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\), \{ ssr: false \}\)/);
+  // The preview is the Galeri's own card, loaded only for the web version, a picture nothing in it opens. The server
+  // draws it with the form, so a hard load does not grow it in once the JS comes (17 Dec 2026).
+  assert.match(screen, /const WebCreatePreview = dynamic\(\(\) => import\("@\/components\/web\/WebCreatePreview"\)\);/);
   assert.match(screen, /\{actionsInCard && <WebCreatePreview /);
   const preview = read("../components/web/WebCreatePreview.tsx");
   assert.match(preview, /import \{ WebCauseCard \} from "@\/components\/web\/WebCauseParts";/);
@@ -194,7 +212,7 @@ test("the tab bar's labels take the source's idle, lit and centre colours", () =
 test("the skip link reads in the reader's language and stays the first thing the keyboard reaches", () => {
   const layout = read("../app/layout.tsx");
   assert.doesNotMatch(layout, /Skip to content/, "no English-only link in the layout");
-  assert.match(layout, /<I18nProvider>\s*<SkipLink \/>/, "first inside the language provider");
+  assert.match(layout, /<I18nProvider serverPreferences=\{i18nPreferences\}>\s*<SkipLink \/>/, "first inside the language provider");
   assert.equal(shellCopy("id", "Skip to content"), "Langsung ke konten");
   assert.match(read("../components/AppShell.tsx"), /className="sl-skip" href="#app-content">\{shellCopy\(locale, "Skip to content"\)\}/);
 });

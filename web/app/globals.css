@@ -662,6 +662,14 @@ input:disabled,button:disabled { cursor:not-allowed; }
      and from 640 px by owner decision (11 Dec 2026: a 468 px phone, then an iPad, showed a 390 px column with bands). */
   .sl-app-frame-preview { position:relative; width:100%; height:100%; max-width:none; border-radius:0; box-shadow:none; }
 }
+/* A touch screen 1024 px wide or more held sideways (an Android tablet or an iPad in landscape, farreledwin/salapi#28,
+   18 Dec 2026) draws the phone layout as a 480 px column in the middle, as the web version draws its phone screens,
+   instead of stretching it across the screen. Upright, and on any touch screen under 1024 px, the app keeps the whole
+   width (owner, 11 Dec 2026); turning the tablet switches between the two at once. The frame contains its sheets and
+   pinned bars, so they stay in the column. */
+@media (pointer:coarse) and (min-width:1024px) and (orientation:landscape) {
+  .sl-app-frame-preview { width:480px; margin-inline:auto; box-shadow:0 0 0 1px var(--sl-line),0 24px 64px rgb(14 18 27 / .08); }
+}
 /* The web version on a computer (owner decision 16 Dec 2026, lib/web-view.ts): from 1024 px with a mouse or trackpad,
    a browser that asked for it draws the app across the window, with no phone picture. A screen with a web layout
    ([data-web-wide], Home) takes the whole window and its tab bar is a dock in the middle; every other screen is still
@@ -691,6 +699,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-main:has([data-web-wide]):not(:has([data-web-activity])):has(~ .sl-tabbar) { padding-bottom:104px; }
   /* A screen with its own web layout (Causes, the Vault) keeps its phone screen mounted underneath, out of sight. */
   html[data-view="web"] :is([data-web-causes],[data-web-vault]) ~ * { display:none; }
+  /* One column and one header for every web page (owner, 17 Dec 2026, header option A): the page is at most 1296 px wide
+     with a 32-72 px gutter, so Home, Donate, Activity, You and the Vault start their 48 px title at the same x, in a 56 px
+     row 24 px from the top. A Back button hangs in the gutter once the gutter has room for it (1416 px and up). */
+  html[data-view="web"] { --web-col:min(1296px, 100% - 2 * clamp(32px, 4vw, 72px)); }
 }
 /* Outside a computer the web layouts stay out of sight and out of reach. */
 @media not all and (min-width:1024px) and (pointer:fine) { [data-web-only] { display:none!important; } }
@@ -765,3 +777,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
 /* The Home bell's dot (components/InboxBell.tsx): a notice since this account last opened Notifications. */
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"] { position:relative; }
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::after { content:""; position:absolute; top:7px; right:7px; width:8px; height:8px; border:1.5px solid var(--sl-page-top); border-radius:50%; background:#ef4444; }
+
+/* The guest welcome (components/welcome, Welcome A v2): over the whole app frame from the first paint. Home's scroll box
+   lets it reach the frame (it is the welcome's containing block) and does not scroll under it; every other layer of the
+   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. */
+.sl-main:has([data-welcome]) { position:static; overflow:hidden; }
+[data-welcome] ~ * { visibility:hidden; }
+.sl-app-frame:has([data-welcome]) > :not(main, #phone-layer) { visibility:hidden; }

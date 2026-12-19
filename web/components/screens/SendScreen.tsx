@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
+import { myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer, checkSendReceipt, unresolvedSendReceipt } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
@@ -46,11 +46,15 @@ import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
-type UnresolvedSend = { hash: string | null };
+/** An unresolved send: its hash once known, and its server receipt (D4), which survives this tab, a sign-out and another
+ *  device. Stored as "unknown", "<hash>" or "<hash>:<receipt id>". */
+type UnresolvedSend = { hash: string | null; receiptId?: string | null };
+const RECEIPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** An XLM review keeps its quoted stroops and USD estimate; a USDC review is exact units ("$" is one USDC), no estimate. */
 type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: string | null }
   | { asset: "USDC"; amountUnits: string; usdEstimate: null };
@@ -90,7 +94,9 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   try {
     const value = sessionStorage.getItem(UNRESOLVED_SEND_KEY);
     if (value === "unknown") return { hash: null };
-    return value && /^[a-f0-9]{64}$/.test(value) ? { hash: value } : null;
+    const [hash, receiptId] = (value ?? "").split(":");
+    if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+    return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
   } catch { return null; }
 }
 
@@ -109,6 +115,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   /** The spendable-balance read the page started while it rendered (app/send/(form)/page.tsx); the balance card checks it. */
   initialSpending?: Promise<unknown> | null;
 }) {
+  usePasskeyCustody();
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
@@ -326,6 +333,16 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     // Restore browser-only session state after hydration, never in SSR output.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnresolved(saved);
+    // D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server
+    // receipt, so it is checked before anything new is sent.
+    if (!saved?.receiptId) void unresolvedSendReceipt().then(found => {
+      const current = unresolvedRef.current;
+      // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
+      if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
+        || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
+      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
+      retainUnresolved({ hash: found.hash, receiptId: found.receiptId });
+    }).catch(() => undefined);
     myHandle().then(value => {
       const handle = typeof value === "string" && RECIPIENT_USERNAME_PATTERN.test(value) ? value : null;
       setMine(handle);
@@ -394,7 +411,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     if (isLocalPreview) return false;
     if (typeof window !== "undefined") {
       try {
-        const stored = value.hash ?? "unknown";
+        const stored = value.hash ? (value.receiptId ? `${value.hash}:${value.receiptId}` : value.hash) : "unknown";
         sessionStorage.setItem(UNRESOLVED_SEND_KEY, stored);
         if (sessionStorage.getItem(UNRESOLVED_SEND_KEY) !== stored) return false;
       } catch { return false; }
@@ -499,6 +516,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       setErr(m("Browser storage is unavailable. Sending is blocked because an unfinished transaction could not be retained safely."));
       return;
     }
+    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
+    const approval = !isLocalPreview && recipient.intentId ? startPasskeyApproval(recipient.intentId) : null;
     submitting.current = true;
     setTransferPhase("send");
     start(async () => {
@@ -513,6 +532,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           return;
         }
         if (!recipient.intentId) throw new Error("Review the transfer again before confirming.");
+        if (approval) {
+          const outcome = await approval.wait();
+          if (outcome !== "signed") { clearUnresolved(); setErr(passkeyApprovalMessage(outcome)); return; }
+        }
         // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
         const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC").finally(invalidateMoneyReads) : await confirmUsernameSend(recipient.intentId).finally(invalidateMoneyReads);
         if (r.ok) {
@@ -533,9 +556,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
-          if (!retainUnresolved({ hash: r.hash })) {
-            unresolvedRef.current = { hash: r.hash };
-            setUnresolved({ hash: r.hash });
+          const pendingSend = { hash: r.hash, receiptId: r.receiptId };
+          if (!retainUnresolved(pendingSend)) {
+            unresolvedRef.current = pendingSend;
+            setUnresolved(pendingSend);
           }
           setErr(r.error);
         } else if (isInsufficientBalance(r)) {
@@ -552,17 +576,20 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   function checkSubmitted() {
     const hash = unresolvedRef.current?.hash;
+    const receiptId = unresolvedRef.current?.receiptId;
     if (!hash || submitting.current || isLocalPreview) return;
     submitting.current = true;
     setTransferPhase("check");
     start(async () => {
       try {
-        const result = await checkSubmittedTransfer(hash);
+        // D4: a send with a server receipt is checked by that receipt (owner-scoped, verified against the review).
+        const result = receiptId ? await checkSendReceipt(receiptId) : await checkSubmittedTransfer(hash);
         if (result.ok) {
           clearUnresolved();
           setDone({ link: result.link, hash, confirmedAt: Date.now(), statusOnly: true });
           setErr("");
-        } else if (result.pending) setErr(result.error);
+        } else if ("pending" in result && result.pending) setErr(result.error);
+        else if ("expired" in result && result.expired) { clearUnresolved(); setRecipient(null); setErr(m("This transaction expired before it reached Testnet. Nothing was sent.")); }
         else { clearUnresolved(); setRecipient(null); setErr(result.error); }
       } catch { setErr(m("The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
       finally { submitting.current = false; setTransferPhase(null); }

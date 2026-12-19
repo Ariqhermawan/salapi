@@ -49,7 +49,7 @@
       const play = carry[2] === 'out' ? 'out' : 'in';
       if (Date.now() - since > 5000) since = 0;
       document.body.insertAdjacentHTML('afterbegin',
-        '<div id="lp-veil" data-state="on" data-play="' + (since ? play : 'late') + '"' +
+        '<div id="lp-veil" data-state="on"' + (document.documentElement.dataset.lp === 'app' ? ' data-tone="light"' : '') + ' data-play="' + (since ? play : 'late') + '"' +
         (since ? ' data-since="' + since + '" data-floor="' + floor + '" style="--t:-' + (Date.now() - since) + 'ms;--floor:' + floor + 'ms"' : '') +
         ' role="status">' + art() + '</div>');
 
@@ -97,10 +97,11 @@
     <div class="lp-bar">
       <nav class="lp-tabs" aria-label="Pages" data-copy-aria="tabsLabel">
         <a class="lp-tab" href="/landing" data-tab="hero" data-copy="tabHome" aria-current="page">Home</a>
-        <a class="lp-tab" href="/landing?view=app" data-tab="app" data-copy="tabApp">Try the App</a>
-        <!-- The web version (owner, 16 Dec 2026): the app across a computer window instead of inside the drawn phone. Only a
-             computer shows it (lp.css); Try the App stays the phone. -->
-        <a class="lp-tab lp-tab-web" href="/web" data-leave data-copy="tabWeb">Web version</a>
+        <!-- A computer gets two ways in (Farrel, 18 Dec 2026): Try with Web Version, the app across the window (owner, 16 Dec
+             2026), and Try with Mobile Version, the app inside the drawn phone. Only a computer shows the web tab, and the
+             app tab says "Try the App" everywhere else, where the app is the only way in (lp.css). -->
+        <a class="lp-tab lp-tab-web" href="/web" data-leave data-copy="tabWeb">Try with Web Version</a>
+        <a class="lp-tab" href="/landing?view=app" data-tab="app"><span class="lp-tab-app" data-copy="tabApp">Try the App</span><span class="lp-tab-mobile" data-copy="tabMobile">Try with Mobile Version</span></a>
         <a class="lp-tab" href="/landing?view=app#/docs" data-leave data-copy="docs">Docs</a>
       </nav>
       <!-- Powered by Stellar stands at the bar's left on the hero from 768 px (owner, 10 Dec 2026), leaving the badge row to

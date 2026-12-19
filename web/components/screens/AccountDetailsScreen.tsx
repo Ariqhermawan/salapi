@@ -1,28 +1,33 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiAtLine, RiFacebookCircleLine, RiInstagramLine, RiShieldCheckLine, RiTiktokLine, RiTwitterXLine,
-  RiUserAddLine, RiWallet3Line } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiAtLine, RiCheckLine, RiFacebookCircleLine, RiFileCopyLine, RiInstagramLine, RiShieldCheckLine,
+  RiTiktokLine, RiTwitterXLine, RiUserAddLine, RiWallet3Line } from "@remixicon/react";
 import { accountDetails, saveSocials } from "@/app/account-details-actions";
 import { Btn } from "@/components/ui/kit";
 import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUsername, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
 import type { AccountDetails, AccountDetailsResult } from "@/lib/account-details";
 import { accountDetailsCopy } from "@/lib/i18n/account-details";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { accountCopy } from "@/lib/i18n/revamp-account";
 import { signupSourceCopy } from "@/lib/i18n/signup-source";
 import type { SignupSource } from "@/lib/referral";
 import { useT } from "@/components/I18nProvider";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useCopyAddress } from "@/components/useCopyAddress";
+import { useToast } from "./AccountKit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import styles from "./AccountDetailsScreen.module.css";
 
 /** What the sign-up recorded, if anything (You57 Account60: "Invited by" / "Joined via"). */
 export type AccountSignup = { status: "ready"; source: SignupSource | null } | { status: "guest" | "preview" | "unavailable" };
 
-/** A settings row as Account60 draws it (NavRow): icon, title, a quiet value, a chevron when it opens. */
-function DetailRow({ icon, title, value, href }: { icon: ReactNode; title: string; value: ReactNode; href?: string }) {
+/** A settings row as Account60 draws it (NavRow): icon, title, a quiet value, a chevron when it opens; a button when it acts. */
+function DetailRow({ icon, title, value, href, onClick, label }: { icon: ReactNode; title: string; value: ReactNode; href?: string;
+  onClick?: () => void; label?: string }) {
   const body = <><span className={styles.rowIcon} aria-hidden="true">{icon}</span><span className={styles.rowTitle}>{title}</span>{value}
     {href ? <RiArrowRightSLine size={20} className={styles.rowChev} aria-hidden="true" /> : null}</>;
+  if (onClick) return <button type="button" className={styles.navRow} onClick={onClick} aria-label={label}>{body}</button>;
   return href ? <Link href={href} className={styles.navRow}>{body}</Link> : <div className={styles.navRow}>{body}</div>;
 }
 
@@ -116,6 +121,10 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
     return () => { owner.current = null; requestVersion.current++; };
   }, [ownerId, load]);
   const account = state.account?.ownerId === ownerId ? state.account : null;
+  // Wallet address copies the full address, as the profile card does (tester #4 tapped it to copy and got Receive, 19 Dec 2026).
+  const words = accountCopy(locale);
+  const [toast, showToast] = useToast();
+  const [copied, copyAddress] = useCopyAddress(account?.address, () => showToast(p.copyAddressFailed));
   const ready = !!account && photo.status === "ready";
   // Only a recorded answer shows. The inviter's handle is not part of the account's own record, so a
   // referral reads "Joined via Referral link" rather than naming someone it cannot verify here.
@@ -140,11 +149,17 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
         ? <DetailRow icon={<RiAtLine size={20} />} title={c.username} value={<span className={styles.quiet}>@{account.handle}</span>} />
         : account.identityUnavailable ? <DetailRow icon={<RiAtLine size={20} />} title={c.username} value={<span className={styles.quiet}>{c.unavailable}</span>} />
           : <DetailRow icon={<RiAtLine size={20} />} title={c.username} href="/username" value={<span className={styles.action}>{p.claim}</span>} />}
-      {account.address ? <DetailRow icon={<RiWallet3Line size={20} />} title={p.walletAddress} href="/receive"
-        value={<span className={styles.quiet}>{`${account.address.slice(0, 4)}…${account.address.slice(-4)}`}</span>} /> : null}
+      {account.address ? <DetailRow icon={<RiWallet3Line size={20} />} title={p.walletAddress} onClick={() => void copyAddress()}
+        label={copied ? words.walletAddressCopied : words.copyWalletAddress}
+        value={<><span className={styles.quiet}>{copied ? words.copied : `${account.address.slice(0, 4)}…${account.address.slice(-4)}`}</span>
+          {copied ? <RiCheckLine size={20} className={styles.rowChev} aria-hidden="true" />
+            : <RiFileCopyLine size={20} className={styles.rowChev} aria-hidden="true" />}</>} /> : null}
       <DetailRow icon={<RiShieldCheckLine size={20} />} title={p.limits} href="/you/tiers" value={<span className={styles.quiet}>{p.levelZero}</span>} />
       {joined ? <DetailRow icon={<RiUserAddLine size={20} />} title={p.joinedVia} value={<span className={styles.quiet}>{joined}</span>} /> : null}
     </section> : null}
     {ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null}
+    {/* The row's label changes silently; this says "copied" aloud. */}
+    <span aria-live="polite" className="sr-only">{copied ? words.walletAddressCopied : ""}</span>
+    {toast}
   </div>;
 }

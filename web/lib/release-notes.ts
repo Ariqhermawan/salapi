@@ -8,13 +8,429 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 116,
-    date: "2026-12-17",
+    id: 158,
+    date: "2026-12-20",
     items: {
       en: ["On a computer, Home, Activity and You bring their cards in the way Donate does, and on Donate the causes further down come in with your scroll."],
       tl: ["Sa computer, pumapasok ang mga card ng Home, Aktibidad at Ikaw tulad ng sa Donate, at sa Donate ay sumasabay sa pag-scroll mo ang mga layunin sa ibaba."],
       id: ["Di komputer, kartu di Beranda, Aktivitas, dan Akun kini masuk seperti di Donasi, dan di Donasi galang dana di bawah muncul mengikuti scroll-mu."],
       vi: ["Trên máy tính, các thẻ ở Trang chủ, Hoạt động và Bạn hiện vào giống như ở Quyên góp, và ở Quyên góp các chiến dịch bên dưới hiện ra theo nhịp cuộn của bạn."],
+    },
+  },
+  {
+    id: 156,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Sign in on Home's guest card now opens Google right away, as the welcome does: pick your account and you're back on Home, signed in."],
+      tl: ["Sa computer, agad nang binubuksan ng Sign in sa guest card ng Home ang Google, gaya sa welcome: piliin ang account mo at babalik ka sa Home na naka-sign in."],
+      id: ["Di komputer, tombol Masuk di kartu tamu Home kini langsung membuka Google seperti di layar sambutan: pilih akunmu, lalu kamu kembali ke Home dalam keadaan sudah masuk."],
+      vi: ["Trên máy tính, nút Đăng nhập trên thẻ khách ở Trang chủ giờ mở Google ngay, như màn hình chào mừng: chọn tài khoản là bạn quay lại Trang chủ, đã đăng nhập."],
+    },
+  },
+  {
+    id: 155,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Share and Donate now float at the bottom of Quick donate, so you can donate while you read the story. Donate opens the amount in its own sheet over the story."],
+      tl: ["Sa phone, nakalutang na sa ibaba ng Mabilis na donasyon ang I-share at Mag-donate, kaya puwede kang mag-donate habang binabasa ang kuwento. Binubuksan ng Mag-donate ang halaga sa sarili nitong sheet sa ibabaw ng kuwento."],
+      id: ["Di ponsel, tombol Bagikan dan Donasi kini melayang di bagian bawah Donasi cepat, jadi kamu bisa berdonasi sambil membaca ceritanya. Donasi membuka isian jumlah di lembar tersendiri di atas cerita."],
+      vi: ["Trên điện thoại, Chia sẻ và Quyên góp giờ nổi ở cuối Quyên góp nhanh, nên bạn có thể quyên góp ngay khi đang đọc câu chuyện. Quyên góp mở phần nhập số tiền trong một bảng riêng phía trên câu chuyện."],
+    },
+  },
+  {
+    id: 154,
+    date: "2026-12-20",
+    items: {
+      en: ["Donate is one screen now: type an amount and every fee shows at once, with what the cause receives and what you pay above the Donate button. No separate review step.",
+        "You can add an extra tip for the organizer as you donate. It is its own payment, sent right after your donation. If the tip does not go through, your donation stands and you can send just the tip again."],
+      tl: ["Iisang screen na lang ang Mag-donate: ilagay ang halaga at agad lalabas ang bawat bayarin, ang matatanggap ng fundraiser at ang babayaran mo sa itaas ng button na Mag-donate. Wala nang hiwalay na pagsusuri.",
+        "Puwede ka nang magdagdag ng extra tip para sa organizer habang nagdo-donate. Hiwalay na bayad ito, ise-send agad pagkatapos ng donation mo. Kung hindi ma-send ang tip, tuloy ang donation mo at puwede mong i-send ulit ang tip lang."],
+      id: ["Donasi kini satu layar: ketik jumlahnya dan semua biaya langsung tampil, beserta yang diterima galang dana dan total yang kamu bayar di atas tombol Donasi. Tidak ada lagi langkah cek terpisah.",
+        "Kamu bisa menambah tip ekstra untuk penggalang dana saat berdonasi. Tip adalah pembayaran tersendiri yang dikirim tepat setelah donasimu. Kalau tip gagal, donasimu tetap masuk dan kamu bisa mengirim ulang tip-nya saja."],
+      vi: ["Quyên góp giờ chỉ còn một màn hình: nhập số tiền là mọi khoản phí hiện ngay, cùng số tiền mục đích nhận được và tổng bạn trả ngay trên nút Quyên góp. Không còn bước xem lại riêng.",
+        "Bạn có thể thêm tip cho người tổ chức khi quyên góp. Tip là khoản thanh toán riêng, gửi ngay sau khoản quyên góp. Nếu tip chưa gửi được, khoản quyên góp vẫn giữ nguyên và bạn có thể gửi lại riêng tip."],
+    },
+  },
+  {
+    id: 153,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, a cause's story in Quick donate reads more easily: Raised by and Goes to now sit side by side, as on a laptop, and the place and start date sit right under the title."],
+      tl: ["Sa phone, mas madali nang basahin ang kuwento ng fundraiser sa Mabilis na donasyon: magkatabi na ang Nilikom ni at Mapupunta kay, gaya sa laptop, at nasa ilalim na ng pamagat ang lugar at petsa ng simula."],
+      id: ["Di ponsel, cerita penggalangan di Donasi cepat kini lebih lega dibaca: Digalang oleh dan Untuk kini berdampingan seperti di laptop, dan lokasi serta tanggal mulai ada tepat di bawah judul."],
+      vi: ["Trên điện thoại, câu chuyện chiến dịch trong Quyên góp nhanh giờ dễ đọc hơn: Gây quỹ bởi và Dành cho nằm cạnh nhau như trên laptop, còn địa điểm và ngày bắt đầu nằm ngay dưới tiêu đề."],
+    },
+  },
+  {
+    id: 152,
+    date: "2026-12-20",
+    items: {
+      en: ["On Review donation and your donation receipts, the info button next to each fee now opens its own short illustrated story: why organizers keep a small share, what Salapi's 1% pays for, and where the rest of your donation goes."],
+      tl: ["Sa Suriin ang donasyon at sa mga resibo ng donation mo, may sarili nang maikling kuwentong may drawing ang info button sa tabi ng bawat fee: kung bakit may maliit na share ang mga organizer, saan napupunta ang 1% ng Salapi, at saan napupunta ang natitira sa donation mo."],
+      id: ["Di Cek donasi dan bukti donasimu, tombol info di samping tiap biaya kini membuka cerita bergambar sendiri: kenapa penggalang dana mendapat bagian kecil, untuk apa 1% Salapi, dan ke mana sisa donasimu disalurkan."],
+      vi: ["Ở Xem lại quyên góp và biên nhận quyên góp, nút thông tin cạnh mỗi khoản phí giờ mở một câu chuyện minh họa ngắn riêng: vì sao người tổ chức nhận một phần nhỏ, 1% của Salapi dùng vào việc gì, và phần còn lại của khoản quyên góp đi đâu."],
+    },
+  },
+  {
+    id: 151,
+    date: "2026-12-19",
+    items: {
+      en: ["On a laptop with a short window, Quick donate now fits: the amount, the review and Donate anonymously show whole, and the Review donation and Confirm buttons stay in view."],
+      tl: ["Sa laptop na maikli ang window, kasya na ang Mabilis na donasyon: buo nang nakikita ang halaga, ang pagsusuri at ang Mag-donate bilang anonymous, at laging tanaw ang mga button na Suriin ang donasyon at I-confirm ang donation."],
+      id: ["Di laptop dengan jendela pendek, Donasi cepat kini muat: jumlah, rincian cek, dan Donasi sebagai anonim tampil utuh, dan tombol Cek donasi serta Konfirmasi donasi tetap terlihat."],
+      vi: ["Trên laptop có cửa sổ thấp, Quyên góp nhanh giờ vừa khít: số tiền, phần xem lại và Quyên góp ẩn danh hiện đầy đủ, còn nút Xem lại quyên góp và Xác nhận quyên góp luôn trong tầm nhìn."],
+    },
+  },
+  {
+    id: 150,
+    date: "2026-12-19",
+    items: {
+      en: ["The install banner now says what installing does: Salapi opens faster from your home screen. Sending and donating still need a connection.",
+        "For organizers: until identity checks open, a cause's Payout and Claim say so, as Create does, and that Testnet payouts are open without the check, instead of sending you to a check that cannot start yet.",
+        "In Edit profile, tapping Wallet address now copies your full address, as your profile card does, instead of opening Receive."],
+      tl: ["Sinasabi na ng install banner ang ginagawa nito: mas mabilis bumukas ang Salapi mula sa home screen. Kailangan pa rin ng internet para magpadala at mag-donate.",
+        "Para sa mga organizer: habang hindi pa bukas ang ID verification, sinasabi na ito ng Payout at Claim ng fundraiser, gaya ng Create, at na bukas na ang Testnet payout kahit wala pa ito, sa halip na dalhin ka sa check na hindi pa masisimulan.",
+        "Sa I-edit ang profile, kinokopya na ang buong address mo kapag tinap ang Wallet address, gaya ng sa profile card mo, sa halip na buksan ang Tumanggap."],
+      id: ["Banner instal kini menyebut gunanya: Salapi lebih cepat dibuka dari layar utama. Kirim dan donasi tetap butuh koneksi internet.",
+        "Untuk penggalang dana: selama verifikasi identitas belum dibuka, Pencairan dan Klaim di galang dana kini menyebutnya seperti di Buat galang dana, dan bahwa pencairan Testnet sudah bisa tanpa verifikasi, bukan mengarahkanmu ke verifikasi yang belum bisa dimulai.",
+        "Di Edit profil, mengetuk Alamat wallet kini menyalin alamat lengkapmu, sama seperti di kartu profil, bukan membuka Terima."],
+      vi: ["Biểu ngữ cài đặt giờ nói rõ lợi ích: Salapi mở nhanh hơn từ màn hình chính. Gửi tiền và quyên góp vẫn cần kết nối mạng.",
+        "Cho người tổ chức: khi xác minh danh tính chưa mở, mục Giải ngân và Nhận tiền của mục đích giờ báo điều đó như ở Tạo mục đích, kèm thông tin giải ngân Testnet đã mở mà không cần bước này, thay vì đưa bạn đến bước chưa thể bắt đầu.",
+        "Trong Sửa hồ sơ, chạm vào Địa chỉ ví giờ sao chép toàn bộ địa chỉ của bạn, giống thẻ hồ sơ, thay vì mở màn hình Nhận."],
+    },
+  },
+  {
+    id: 149,
+    date: "2026-12-19",
+    items: {
+      en: ["Peso (₱) and dong (₫) signs, and the ≈ before an estimate, now come with Salapi, so your balance shows them on every phone instead of an empty box."],
+      tl: ["Kasama na sa Salapi ang tanda ng piso (₱) at dong (₫), pati ang ≈ bago ang isang tantiya, kaya lumalabas ang mga ito sa balanse mo sa bawat phone sa halip na walang lamang kahon."],
+      id: ["Simbol peso (₱) dan dong (₫), serta tanda ≈ di depan angka perkiraan, kini dibawa Salapi sendiri, jadi saldomu menampilkannya di semua HP, bukan kotak kosong."],
+      vi: ["Ký hiệu peso (₱), đồng (₫) và dấu ≈ trước số ước tính giờ đi kèm Salapi, nên số dư của bạn hiện đúng các ký hiệu này trên mọi điện thoại thay vì ô trống."],
+    },
+  },
+  {
+    id: 147,
+    date: "2026-12-19",
+    items: {
+      en: ["With reduced motion on, the welcome's story now waits with a Play button and plays only when you tap it. On a computer, when no cause is open, the welcome shows its words in the middle instead of an empty box."],
+      tl: ["Kapag naka-on ang reduced motion, naghihintay na ang kuwento ng welcome na may button na I-play at tumatakbo lang kapag tinap mo. Sa computer, kapag walang bukas na cause, nasa gitna na ang mga salita ng welcome sa halip na walang lamang kahon."],
+      id: ["Saat reduced motion aktif, cerita di layar welcome kini menunggu dengan tombol Putar dan baru berputar setelah kamu ketuk. Di komputer, saat tidak ada cause yang terbuka, teks welcome tampil di tengah tanpa kotak kosong."],
+      vi: ["Khi bật giảm chuyển động, câu chuyện ở màn hình chào mừng giờ chờ với nút Phát và chỉ chạy khi bạn chạm. Trên máy tính, khi không có chiến dịch nào đang mở, chữ của màn hình chào mừng hiện ở giữa thay vì một ô trống."],
+    },
+  },
+  {
+    id: 146,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, the Disaster Vault's story keeps playing while your pointer rests on the photo. Drag the photo or use the new arrows by the disaster names to see the next one."],
+      tl: ["Sa computer, tuloy-tuloy na ang kuwento ng Disaster Vault kahit nakapatong ang pointer mo sa larawan. I-drag ang larawan o gamitin ang mga bagong arrow sa tabi ng mga pangalan ng sakuna para makita ang susunod."],
+      id: ["Di komputer, cerita Disaster Vault kini tetap berjalan saat kursor diam di atas foto. Geser fotonya atau pakai panah baru di samping nama bencana untuk melihat bencana berikutnya."],
+      vi: ["Trên máy tính, câu chuyện của Disaster Vault giờ vẫn tiếp tục khi con trỏ của bạn nằm trên ảnh. Kéo ảnh hoặc dùng các mũi tên mới cạnh tên thiên tai để xem thiên tai tiếp theo."],
+    },
+  },
+  {
+    id: 145,
+    date: "2026-12-19",
+    items: {
+      en: ["Taking your time on the donation Review no longer sends you back to the amount: Salapi prepares the same gift again before it runs out, and shows any new figures before you confirm. Nothing is sent until you tap Confirm donation."],
+      tl: ["Hindi ka na ibabalik sa halaga kapag matagal kang nasa review ng donasyon: inihahanda ulit ng Salapi ang parehong regalo bago ito mag-expire, at ipinapakita ang bagong halaga bago ka mag-confirm. Walang naipapadala hangga't hindi mo pinipindot ang I-confirm ang donation."],
+      id: ["Berlama-lama di layar Cek donasi tidak lagi membuatmu kembali ke nominal: Salapi menyiapkan ulang donasi yang sama sebelum kedaluwarsa, dan menampilkan angka baru sebelum kamu konfirmasi. Tidak ada yang terkirim sampai kamu mengetuk Konfirmasi donasi."],
+      vi: ["Xem kỹ bước Xem lại khoản quyên góp không còn đưa bạn quay lại bước nhập số tiền: Salapi chuẩn bị lại đúng khoản quyên góp đó trước khi hết hạn, và hiện số liệu mới trước khi bạn xác nhận. Không có gì được gửi cho đến khi bạn chạm Xác nhận quyên góp."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
+    },
+  },
+  {
+    id: 143,
+    date: "2026-12-19",
+    items: {
+      en: ["The welcome now looks as designed: each cause's card comes in whole, never its title alone; on a computer the next photos peek from behind the story and Light mode has its pale background; and Quick donate opens on the photo you were looking at."],
+      tl: ["Ayon na sa disenyo ang welcome: buo nang dumarating ang card ng bawat cause, hindi pamagat lang; sa computer, sumisilip ang mga susunod na larawan mula sa likod ng kuwento at may maputlang background ang Light mode; at bumubukas ang Quick donate sa larawang tinitingnan mo."],
+      id: ["Layar welcome kini sesuai desainnya: kartu tiap cause muncul utuh, tidak lagi hanya judulnya; di komputer foto berikutnya mengintip dari balik cerita dan mode Terang memakai latar pucatnya; dan Quick donate terbuka di foto yang sedang kamu lihat."],
+      vi: ["Màn hình chào mừng giờ đúng như thiết kế: thẻ của mỗi chiến dịch hiện đầy đủ, không còn chỉ có tiêu đề; trên máy tính các ảnh tiếp theo ló ra sau câu chuyện và chế độ Sáng có nền nhạt; và Quyên góp nhanh mở đúng ảnh bạn đang xem."],
+    },
+  },
+  {
+    id: 142,
+    date: "2026-12-18",
+    items: {
+      en: ["New visitors start with a welcome: trending causes play as a photo story with live Testnet gifts, and you can donate, sign in with Google or continue as a guest. It shows once, on phone and web."],
+      tl: ["May welcome na ang mga bagong bisita: kuwento ng larawan ang mga trending na cause, may live na regalong Testnet, at puwedeng mag-donate, mag-sign in sa Google o magpatuloy bilang bisita. Isang beses lang, sa phone at web."],
+      id: ["Pengunjung baru disambut layar welcome: cause yang sedang tren diputar sebagai cerita foto dengan donasi Testnet live, lalu kamu bisa berdonasi, masuk dengan Google, atau lanjut sebagai tamu. Muncul sekali, di ponsel dan web."],
+      vi: ["Khách mới được chào bằng một màn hình: chiến dịch nổi bật phát như câu chuyện ảnh cùng quyên góp Testnet trực tiếp, và bạn có thể quyên góp, đăng nhập bằng Google hoặc tiếp tục là khách. Chỉ hiện một lần, trên điện thoại và web."],
+    },
+  },
+  {
+    id: 141,
+    date: "2026-12-17",
+    items: {
+      en: ["The two small cause cards on Home show more of their photo: a two-line title and the amount raised on one line. On a computer, Try the App fades into its light page with no dark flash."],
+      tl: ["Mas kita ang larawan sa dalawang maliit na card ng cause sa Home: dalawang linya ang pamagat at isang linya ang nalikom. Sa computer, maayos nang lumilipat ang Try the App sa maliwanag nitong pahina, walang madilim na kislap."],
+      id: ["Dua kartu cause kecil di Beranda kini lebih memperlihatkan fotonya: judul dua baris dan dana terkumpul dalam satu baris. Di komputer, Try the App kini memudar ke halamannya yang terang tanpa kedipan gelap."],
+      vi: ["Hai thẻ chiến dịch nhỏ trên Trang chủ hiện rõ ảnh hơn: tiêu đề hai dòng và số tiền đã quyên góp trên một dòng. Trên máy tính, Try the App chuyển mượt sang trang sáng, không còn nháy tối."],
+    },
+  },
+  {
+    id: 140,
+    date: "2026-12-17",
+    items: {
+      en: ["Home's causes section is now called Donate, like the tab it opens, and \"See all\" lights the Donate tab as soon as you tap it."],
+      tl: ["Donate na ang tawag sa seksyon ng mga fundraiser sa Home, gaya ng tab na binubuksan nito, at umiilaw agad ang tab na Donate pagka-tap mo sa \"Tingnan lahat\"."],
+      id: ["Bagian galang dana di Beranda kini bernama Donasi, sama dengan tab yang dibukanya, dan tab Donasi langsung menyala begitu kamu mengetuk \"Lihat semua\"."],
+      vi: ["Mục gây quỹ ở Trang chủ giờ có tên Quyên góp, giống thẻ mà nó mở, và thẻ Quyên góp sáng lên ngay khi bạn chạm \"Xem tất cả\"."],
+    },
+  },
+  {
+    id: 139,
+    date: "2026-12-17",
+    items: {
+      en: ["The You tab is now called Profile, on the phone and on a computer. Everything in it stays the same, and old links to it still work."],
+      tl: ["Profile na ang tawag sa tab na Ikaw, sa phone at sa computer. Pareho pa rin ang laman nito, at gumagana pa rin ang mga lumang link papunta rito."],
+      id: ["Tab Akun kini bernama Profil, di HP maupun di komputer. Isinya tetap sama, dan tautan lama ke sana masih berfungsi."],
+      vi: ["Thẻ Bạn giờ có tên là Hồ sơ, trên điện thoại và trên máy tính. Mọi thứ bên trong vẫn giữ nguyên, và các liên kết cũ vẫn hoạt động."],
+    },
+  },
+  {
+    id: 138,
+    date: "2026-12-17",
+    items: {
+      en: ["On a phone, each cause card on Home now shows who runs it and how much it has raised of its goal, like \"$82.32 raised of $1,500.00\", and a long title gets more lines."],
+      tl: ["Sa phone, makikita na sa bawat card ng fundraiser sa Home kung sino ang nagpapatakbo nito at kung magkano na ang nalikom sa target, gaya ng \"$82.32 nalikom sa $1,500.00\", at mas maraming linya para sa mahabang pamagat."],
+      id: ["Di HP, setiap kartu galang dana di Beranda kini menampilkan siapa penggalangnya dan berapa yang sudah terkumpul dari targetnya, misalnya \"$82.32 terkumpul dari $1,500.00\", dan judul yang panjang mendapat lebih banyak baris."],
+      vi: ["Trên điện thoại, mỗi thẻ mục đích gây quỹ ở Trang chủ giờ hiện người tổ chức và số tiền đã quyên góp so với mục tiêu, như \"$82.32 trên $1,500.00\", và tiêu đề dài được hiện thêm dòng."],
+    },
+  },
+  {
+    id: 137,
+    date: "2026-12-17",
+    items: {
+      en: ["On a laptop with a short screen, the Donate window fits whole at every step: Amount, Review and Done no longer scroll, and nothing hides under the button.",
+        "On a computer, a receipt in Activity shows its Confirmed line whole, no longer under the From card."],
+      tl: ["Sa laptop na maikli ang screen, buo nang kasya ang window ng Donate sa bawat hakbang: hindi na nag-i-scroll ang Halaga, Suriin at Tapos, at walang natatago sa ilalim ng button.",
+        "Sa computer, buo nang makikita ang linyang Kumpirmado sa resibo sa Aktibidad, hindi na natatakpan ng card na Mula sa."],
+      id: ["Di laptop berlayar pendek, jendela Donasi kini muat utuh di setiap langkah: Nominal, Cek, dan Selesai tidak lagi bergulir, dan tidak ada yang tersembunyi di bawah tombol.",
+        "Di komputer, struk di Aktivitas kini menampilkan baris Terkonfirmasi utuh, tidak lagi tertutup kartu Dari."],
+      vi: ["Trên laptop màn hình thấp, cửa sổ Quyên góp giờ vừa trọn ở mọi bước: Số tiền, Xem lại và Xong không còn phải cuộn, và không gì bị che dưới nút.",
+        "Trên máy tính, biên nhận trong Hoạt động hiện trọn dòng Đã xác nhận, không còn bị thẻ Từ che."],
+    },
+  },
+  {
+    id: 136,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Add a comment and the other forms on a cause page open as a card in the middle of the window, which Esc, a click outside or X closes."],
+      tl: ["Sa computer, bumubukas bilang card sa gitna ng window ang Magdagdag ng komento at ang iba pang form sa page ng fundraiser; maisasara ito ng Esc, pag-click sa labas o X."],
+      id: ["Di komputer, Tambah komentar dan formulir lain di halaman galang dana terbuka sebagai kartu di tengah layar, yang bisa ditutup dengan Esc, klik di luar, atau X."],
+      vi: ["Trên máy tính, Thêm bình luận và các biểu mẫu khác trên trang gây quỹ mở ra dạng thẻ ở giữa cửa sổ, đóng bằng Esc, bấm ra ngoài hoặc X."],
+    },
+  },
+  {
+    id: 135,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, a cause's card in Activity shows its whole goal line and all three tabs, nothing cut off."],
+      tl: ["Sa computer, buo nang makikita sa card ng fundraiser sa Aktibidad ang linya ng target at ang tatlong tab, walang naputol."],
+      id: ["Di komputer, kartu galang dana di Aktivitas kini menampilkan baris target dan ketiga tabnya utuh, tanpa terpotong."],
+      vi: ["Trên máy tính, thẻ mục đích gây quỹ trong Hoạt động hiện đầy đủ dòng mục tiêu và cả ba thẻ, không bị cắt."],
+    },
+  },
+  {
+    id: 134,
+    date: "2026-12-17",
+    items: {
+      en: ["Comments move to where the gift is: after you donate, Add a comment opens a short form, and on a cause each comment sits under its donation in Donor activity."],
+      tl: ["Lumipat ang mga komento kung nasaan ang regalo: pagkatapos mag-donate, bubukas ang maikling form sa Magdagdag ng komento, at sa fundraiser nasa ilalim ng donation nito ang bawat komento sa Activity ng mga donor."],
+      id: ["Komentar kini ada di tempat donasinya: setelah berdonasi, Tambah komentar membuka formulir singkat, dan di galang dana setiap komentar tampil di bawah donasinya di Aktivitas donatur."],
+      vi: ["Bình luận nằm ngay cạnh món quà: sau khi quyên góp, Thêm bình luận mở một biểu mẫu ngắn, và ở mục đích gây quỹ mỗi bình luận nằm dưới khoản quyên góp của nó trong Hoạt động quyên góp."],
+    },
+  },
+  {
+    id: 133,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity's table now shows the whole @username of who you sent to or got money from: the History panel on the right is narrower."],
+      tl: ["Sa computer, buong @username na ng pinadalhan o pinanggalingan ng pera ang makikita sa table ng Aktibidad: mas makitid na ang panel na Kasaysayan sa kanan."],
+      id: ["Di komputer, tabel Aktivitas kini menampilkan @username lengkap orang yang kamu kirimi atau yang mengirimimu uang: panel Riwayat di kanan dibuat lebih sempit."],
+      vi: ["Trên máy tính, bảng Hoạt động giờ hiện đầy đủ @username của người bạn gửi hoặc nhận tiền: bảng Lịch sử bên phải đã hẹp hơn."],
+    },
+  },
+  {
+    id: 132,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home and a gift's cause in Activity open without the page jumping: the live strip and the cause's card keep their place while they load."],
+      tl: ["Sa computer, bumubukas ang Home at ang fundraiser ng regalo sa Aktibidad nang hindi tumatalon ang page: nananatili sa lugar nila ang live strip at ang card ng fundraiser habang naglo-load."],
+      id: ["Di komputer, Beranda dan galang dana dari donasimu di Aktivitas terbuka tanpa halaman melompat: strip live dan kartu galang dana tetap di tempatnya selama dimuat."],
+      vi: ["Trên máy tính, Trang chủ và mục đích gây quỹ của món quà trong Hoạt động mở ra mà trang không bị nhảy: dải trực tiếp và thẻ mục đích giữ nguyên chỗ khi đang tải."],
+    },
+  },
+  {
+    id: 131,
+    date: "2026-12-17",
+    items: {
+      en: ["A page opened from a link or a refresh now comes in your chosen language and currency at once, without English or dollars showing for a moment first."],
+      tl: ["Ang page na binuksan mula sa link o pag-refresh ay agad nang nasa wika at currency na pinili mo, nang hindi muna sandaling lumalabas ang English o dolyar."],
+      id: ["Halaman yang dibuka dari tautan atau dimuat ulang kini langsung tampil dalam bahasa dan mata uang pilihanmu, tanpa bahasa Inggris atau dolar sempat muncul lebih dulu."],
+      vi: ["Trang mở từ một liên kết hoặc khi tải lại giờ hiện ngay bằng ngôn ngữ và tiền tệ bạn chọn, không còn thoáng hiện tiếng Anh hay đô la trước."],
+    },
+  },
+  {
+    id: 130,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Activity opens signed in with its table, month card and History already in place, so nothing jumps when your transfers load."],
+      tl: ["Sa computer, bumubukas ang Aktibidad nang naka-sign in na nasa lugar na ang talaan, ang card ng buwan at ang Kasaysayan, kaya walang tumatalon pagka-load ng iyong mga transfer."],
+      id: ["Di komputer, Aktivitas saat sudah masuk langsung tampil dengan tabel, kartu bulan, dan Riwayat di tempatnya, jadi tidak ada yang melompat saat transfermu dimuat."],
+      vi: ["Trên máy tính, Hoạt động khi đã đăng nhập mở ra với bảng, thẻ tháng và Lịch sử đã ở đúng chỗ, nên không có gì nhảy khi các giao dịch của bạn tải xong."],
+    },
+  },
+  {
+    id: 129,
+    date: "2026-12-17",
+    items: {
+      en: ["After donating you can add a comment right on the Thank you screen, or later with Add a comment in the cause's new Comments tab. One comment per donation of at least 1 USDC, shown with your @username and photo, or as Anonymous if you gave anonymously."],
+      tl: ["Pagkatapos mag-donate, puwede kang mag-comment sa screen na Salamat, o mamaya sa Magdagdag ng komento sa bagong tab na Komento. Isang comment bawat donation na hindi bababa sa 1 USDC, kasama ang @username at photo mo, o Anonymous kung anonymous ka nag-donate."],
+      id: ["Setelah berdonasi kamu bisa menulis komentar langsung di layar Terima kasih, atau nanti lewat Tambah komentar di tab Komentar yang baru. Satu komentar per donasi minimal 1 USDC, tampil dengan @username dan fotomu, atau Anonim jika kamu berdonasi anonim."],
+      vi: ["Sau khi quyên góp, bạn có thể bình luận ngay trên màn hình Cảm ơn bạn, hoặc sau đó bằng Thêm bình luận ở thẻ Bình luận mới. Mỗi khoản quyên góp từ 1 USDC trở lên được một bình luận, kèm @username và ảnh của bạn, hoặc Ẩn danh nếu bạn quyên góp ẩn danh."],
+    },
+  },
+  {
+    id: 128,
+    date: "2026-12-17",
+    items: {
+      en: ["On You, Your causes now shows how many causes you have started (or None yet), and your wallet address appears sooner."],
+      tl: ["Sa Ikaw, makikita na sa Mga fundraiser mo kung ilang fundraiser ang sinimulan mo (o Wala pa), at mas mabilis nang lumalabas ang wallet address mo."],
+      id: ["Di Kamu, Galang dana kamu kini menampilkan jumlah galang dana yang sudah kamu buat (atau Belum ada), dan alamat wallet kamu tampil lebih cepat."],
+      vi: ["Ở mục Bạn, Mục đích gây quỹ của bạn giờ hiện số mục đích bạn đã tạo (hoặc Chưa có), và địa chỉ ví của bạn hiện ra nhanh hơn."],
+    },
+  },
+  {
+    id: 127,
+    date: "2026-12-17",
+    items: {
+      en: ["A cause page and Contribute to the Disaster Vault no longer flicker back to a loading screen right after they appear. On a computer, a cause page also shows its two columns while it loads."],
+      tl: ["Hindi na kumikislap pabalik sa loading screen ang page ng isang layunin at ang Mag-ambag sa Disaster Vault pagkalabas nila. Sa computer, makikita na rin ang dalawang column ng page ng layunin habang naglo-load."],
+      id: ["Halaman galang dana dan Kontribusi ke Disaster Vault tidak lagi berkedip kembali ke layar memuat sesaat setelah tampil. Di komputer, halaman galang dana juga sudah menampilkan dua kolomnya saat memuat."],
+      vi: ["Trang của một chiến dịch và Đóng góp vào Disaster Vault không còn nháy về màn hình đang tải ngay sau khi hiện. Trên máy tính, trang chiến dịch cũng hiện hai cột ngay trong lúc tải."],
+    },
+  },
+  {
+    id: 126,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, opening Activity, a cause or Create cause straight from a link now shows the full-width page at once, without the phone-sized page flashing first."],
+      tl: ["Sa computer, kapag binuksan mo ang Aktibidad, isang layunin o Gumawa ng fundraiser mula sa link, agad nang lumalabas ang buong-lapad na page, nang hindi muna sumisilip ang page na kasinlaki ng phone."],
+      id: ["Di komputer, membuka Aktivitas, sebuah galang dana, atau Buat galang dana langsung dari tautan kini langsung menampilkan halaman selebar layar, tanpa halaman seukuran ponsel muncul sekilas lebih dulu."],
+      vi: ["Trên máy tính, khi mở Hoạt động, một chiến dịch hoặc Tạo mục đích từ một liên kết, trang toàn chiều rộng giờ hiện ra ngay, không còn trang cỡ điện thoại thoáng hiện trước."],
+    },
+  },
+  {
+    id: 125,
+    date: "2026-12-17",
+    items: {
+      en: ["An organizer's profile now lists every rating: who gave it, the stars, their comment, the cause and the date. Tap Rating to jump to the list. A donor who gave anonymously stays Anonymous."],
+      tl: ["Nakalista na sa profile ng organizer ang bawat rating: kung sino ang nagbigay, ang stars, ang comment nila, ang fundraiser at ang petsa. I-tap ang Rating para pumunta sa listahan. Mananatiling Anonimo ang donor na nag-donate nang anonymous."],
+      id: ["Profil penggalang kini menampilkan setiap rating: siapa yang memberi, bintangnya, komentarnya, galang dananya, dan tanggalnya. Ketuk Rating untuk langsung ke daftarnya. Donatur yang berdonasi secara anonim tetap tampil Anonim."],
+      vi: ["Hồ sơ người tổ chức giờ liệt kê từng đánh giá: ai đánh giá, số sao, bình luận, mục đích và ngày. Chạm Đánh giá để đến danh sách. Người quyên góp ẩn danh vẫn hiện là Ẩn danh."],
+    },
+  },
+  {
+    id: 124,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Causes leads with Trending as its Highlights card. New and Closest to goal follow For you as chapters with the same cards and Explore, and Closest to goal shows what each cause still needs."],
+      tl: ["Sa computer, Patok na ang Mga tampok na card sa Causes. Kasunod ng Para sa'yo ang Bago at Pinakamalapit sa target bilang mga kabanata na may parehong mga card at Tingnan, at ipinapakita ng Pinakamalapit sa target kung magkano pa ang kailangan ng bawat cause."],
+      id: ["Di komputer, kartu Sorotan di halaman Galang dana kini menampilkan Lagi ramai. Baru dan Paling dekat target menyusul Untukmu sebagai bagian dengan kartu yang sama dan tombol Jelajahi, dan Paling dekat target menunjukkan sisa dana yang masih dibutuhkan tiap galang dana."],
+      vi: ["Trên máy tính, thẻ Nổi bật ở trang Chiến dịch giờ chỉ hiện Đang thịnh hành. Mới và Gần mục tiêu nhất nối tiếp Dành cho bạn thành các mục với cùng kiểu thẻ và nút Khám phá, và Gần mục tiêu nhất cho biết mỗi chiến dịch còn cần bao nhiêu."],
+    },
+  },
+  {
+    id: 123,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, every page now starts the same way: Home, Donate, Activity, You and the Disaster Vault share one width and one large title in the same place, and on Home the Salapi logo and name are just as large."],
+      tl: ["Sa computer, pare-pareho na ang simula ng bawat page: iisa ang lapad at iisa ang malaking pamagat sa iisang puwesto ng Home, Donate, Aktibidad, Ikaw at Disaster Vault, at sa Home ay kasinlaki rin ang logo at pangalan ng Salapi."],
+      id: ["Di komputer, setiap halaman kini dimulai dengan cara yang sama: Beranda, Donasi, Aktivitas, Kamu, dan Disaster Vault memakai lebar yang sama dan satu judul besar di posisi yang sama, dan di Beranda logo serta nama Salapi juga sebesar itu."],
+      vi: ["Trên máy tính, mọi trang giờ đều bắt đầu giống nhau: Trang chủ, Quyên góp, Hoạt động, Bạn và Disaster Vault dùng chung một độ rộng và một tiêu đề lớn ở cùng một chỗ, và ở Trang chủ, logo và tên Salapi cũng lớn như vậy."],
+    },
+  },
+  {
+    id: 122,
+    date: "2026-12-17",
+    items: {
+      en: ["You opens faster: Your giving and the causes in News, Supported and Saved arrive sooner, and when you come back they show at once while they refresh."],
+      tl: ["Mas mabilis nang bumukas ang Ikaw: mas maagang lumalabas ang Ang iyong pagbibigay at ang mga cause sa Balita, Sinuportahan at Naka-save, at pagbalik mo, agad silang lumalabas habang nire-refresh."],
+      id: ["Kamu kini terbuka lebih cepat: Donasimu dan galang dana di Kabar, Didukung, dan Disimpan tampil lebih awal, dan saat kamu kembali semuanya langsung tampil sambil diperbarui."],
+      vi: ["Bạn giờ mở nhanh hơn: Bạn đã ủng hộ và các mục trong Tin mới, Đã ủng hộ và Đã lưu hiện ra sớm hơn, và khi bạn quay lại, chúng hiện ngay trong lúc được làm mới."],
+    },
+  },
+  {
+    id: 121,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, View profile in Quick donate now closes the popup and opens the organizer's profile. Opening another page, or pressing Back or Forward, closes Quick donate and Contribute too."],
+      tl: ["Sa computer, isinasara na ng Tingnan ang profile sa Mabilis na donasyon ang popup at binubuksan ang profile ng organizer. Nagsasara na rin ang Mabilis na donasyon at Mag-ambag kapag nagbukas ka ng ibang page o pumindot ng Back o Forward."],
+      id: ["Di komputer, Lihat profil di Donasi cepat kini menutup popup lalu membuka profil penggalang dana. Membuka halaman lain, atau menekan Kembali atau Maju, kini juga menutup Donasi cepat dan Kontribusi."],
+      vi: ["Trên máy tính, Xem hồ sơ trong Quyên góp nhanh giờ đóng cửa sổ và mở hồ sơ người gây quỹ. Mở trang khác, hoặc nhấn Quay lại hay Tiến tới, cũng đóng Quyên góp nhanh và Đóng góp."],
+    },
+  },
+  {
+    id: 120,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Donate keeps its shape while the causes load: the numbers, the list and the Highlights card shimmer in place, so nothing jumps when they arrive."],
+      tl: ["Sa computer, nananatili ang hugis ng Donate habang naglo-load ang mga layunin: kumikislap sa kanilang puwesto ang mga numero, ang listahan at ang card ng Highlights, kaya walang tumatalon pagdating nila."],
+      id: ["Di komputer, Donasi tetap berbentuk utuh selama galang dana dimuat: angka, daftar, dan kartu Highlights berkilau di tempatnya, jadi tidak ada yang melompat saat semuanya tampil."],
+      vi: ["Trên máy tính, Quyên góp giữ nguyên bố cục trong lúc tải các chiến dịch: các con số, danh sách và thẻ Highlights lấp lánh đúng chỗ, nên không có gì bị nhảy khi chúng hiện ra."],
+    },
+  },
+  {
+    id: 119,
+    date: "2026-12-17",
+    items: {
+      en: ["On your phone, Home now shows only the Disaster Vault under Causes, across the whole row, with the pool's total beside the piggy bank. Arisan and Social feed, which only said Coming soon, are gone."],
+      tl: ["Sa phone, ang Disaster Vault na lang ang nasa ilalim ng Mga fundraiser sa Home, sakop ang buong hanay, kasama ang kabuuan ng pool sa tabi ng alkansya. Wala na ang Arisan at Social feed, na Malapit na lang ang nakasulat."],
+      id: ["Di ponsel, Beranda kini hanya menampilkan Disaster Vault di bawah Galang dana, selebar baris, dengan total pool di samping celengan. Arisan dan Social feed, yang hanya bertuliskan Segera hadir, sudah dihapus."],
+      vi: ["Trên điện thoại, Trang chủ giờ chỉ hiển thị Disaster Vault bên dưới Các mục đích, trải hết hàng, với tổng quỹ cạnh con heo đất. Arisan và Social feed, vốn chỉ ghi Sắp ra mắt, đã được bỏ."],
+    },
+  },
+  {
+    id: 118,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, the donate and Contribute popups show the shape of the form while it loads, then fade it in, instead of an empty panel."],
+      tl: ["Sa computer, ipinapakita ng popup ng donasyon at ng Mag-ambag ang hugis ng form habang naglo-load, saka ito dahan-dahang lumilitaw, sa halip na walang lamang panel."],
+      id: ["Di komputer, popup donasi dan Kontribusi menampilkan bentuk formulir selama dimuat, lalu formulirnya muncul perlahan, bukan panel kosong."],
+      vi: ["Trên máy tính, cửa sổ quyên góp và Đóng góp hiện hình dạng biểu mẫu trong lúc tải, rồi biểu mẫu hiện dần lên, thay vì một khung trống."],
+    },
+  },
+  {
+    id: 117,
+    date: "2026-12-17",
+    items: {
+      en: ["In Create cause, after you go back a step, reloading the page opens the step you are on instead of the one you left."],
+      tl: ["Sa Gumawa ng fundraiser, pagkatapos mong bumalik ng isang hakbang, ang pag-reload ng page ay magbubukas sa hakbang na kinaroroonan mo, hindi sa iniwan mo."],
+      id: ["Di Buat galang dana, sesudah kamu kembali satu langkah, memuat ulang halaman kini membuka langkah tempatmu berada, bukan langkah yang kamu tinggalkan."],
+      vi: ["Trong Tạo mục đích, sau khi bạn quay lại một bước, tải lại trang sẽ mở đúng bước bạn đang ở, không phải bước bạn vừa rời."],
+    },
+  },
+  {
+    id: 116,
+    date: "2026-12-17",
+    items: {
+      en: ["On a computer, Home's Disaster Vault is now a short strip with the piggy and the amount in its middle.", "The disaster under it is a photo card: Happening now, the news outlet's logo, name and date, donors, the closing day and Donate. A disaster from years ago says Appeal open.", "News sources across the Disaster Vault now show the outlet's own logo."],
+      tl: ["Sa computer, isang maikling strip na ang Disaster Vault sa Home, nasa gitna ang alkansya at ang halaga.", "Photo card na ang sakuna sa ilalim nito: Nangyayari ngayon, ang logo, pangalan at petsa ng news outlet, mga donor, araw ng pagsasara at Mag-donate. Bukas ang donasyon ang nakasulat sa sakuna mula ilang taon na ang nakalipas.", "May sariling logo na ng news outlet ang mga pinagmulang balita sa buong Disaster Vault."],
+      id: ["Di komputer, Disaster Vault di Beranda kini berupa strip pendek dengan celengan dan nominalnya di tengah.", "Bencana di bawahnya kini kartu foto: Sedang terjadi, logo, nama, dan tanggal media beritanya, jumlah donatur, tanggal ditutup, dan Donasi. Bencana dari bertahun-tahun lalu tertulis Donasi dibuka.", "Sumber berita di seluruh Disaster Vault kini menampilkan logo media itu sendiri."],
+      vi: ["Trên máy tính, Disaster Vault ở Trang chủ giờ là một dải ngắn với chú heo đất và số tiền ở giữa.", "Thiên tai bên dưới giờ là thẻ ảnh: Đang diễn ra, logo, tên và ngày đăng của tờ báo, số người quyên góp, ngày đóng và Quyên góp. Thiên tai từ nhiều năm trước ghi Đang nhận quyên góp.", "Nguồn tin trên toàn bộ Disaster Vault giờ hiện logo của chính tờ báo."],
     },
   },
   {

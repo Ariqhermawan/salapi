@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, HOME_COPY, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 import { parse } from "postcss";
 
@@ -27,6 +27,29 @@ test("home copy covers four languages and keeps currency separate from language"
   assert.doesNotMatch(screen, /homeCopy\(currency/);
 });
 
+// Tester D4 (board farreledwin/salapi#18, 17 Dec 2026): Home called its section "Causes", its "See all" opened the
+// Donate tab, and the page there said "Causes" on the web. One name for one place: Home's section, the Donate page's
+// title and the tab bar all say the Donate tab's word, and every "See all" to it lights the tab as it is tapped.
+test("Home's section, the Donate page and the tab bar share the Donate tab's word", () => {
+  assert.deepEqual(Object.fromEntries(LOCALES.map(locale => [locale, donateTabWord(locale)])),
+    { en: "Donate", tl: "Donate", id: "Donasi", vi: "Quyên góp" });
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const picks = read("../components/HomeCausePicks.tsx");
+  const sample = read("../components/screens/PrototypeHomeScreen.tsx");
+  for (const [name, code] of [["HomeCausePicks", picks], ["PrototypeHomeScreen", sample]]) {
+    assert.match(code, /<h2 id="prototype-home-causes">\{donateTabWord\(locale\)\}<\/h2>/, `${name}: the section takes the tab's word`);
+    assert.doesNotMatch(code, /copy\("Causes"\)/, `${name}: no "Causes" heading is left`);
+  }
+  assert.match(picks, /<Link prefetch=\{false\} href=\{browseHref\} data-tab-link="">\{copy\("See all"\)\}<\/Link>/);
+  assert.match(picks, /href="\/causes" className=\{styles\.seeAllCauses\} data-tab-link="">/);
+  assert.match(sample, /<Link prefetch=\{false\} href="\/causes" data-tab-link="">\{copy\("See all"\)\}<\/Link>/);
+  assert.match(read("../components/web/WebHome.tsx"), /<Link href="\/causes" data-tab-link="">\{homeCopy\(locale, "See all"\)\}<\/Link>/);
+  assert.match(read("../components/web/WebCauses.tsx"), /<h1>\{donateTabWord\(locale\)\}<\/h1>/);
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"),
+    /const title = savedOnly \? copy\("Saved causes"\) : headerCategory \? copy\(headerCategory\) : donateTabWord\(locale\);/);
+  assert.match(read("../components/BottomNav.tsx"), /\{ id: "\/causes", label: donateTabWord\(locale\),/);
+});
+
 test("cause labels match the prototype's wording across all home locales", () => {
   assert.equal(homeCopy("en", "Cause"), "Cause");
   assert.equal(homeCopy("en", "Causes"), "Causes");
@@ -44,8 +67,8 @@ test("Smart Savings uses the Testnet contract for signed-in wallets and keeps pr
   const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /href="\/savings"/);
   const homeScreen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-  assert.match(homeScreen, /data-testid=\{liveData \? "social-feed-coming-soon" : undefined\} aria-disabled="true" onClick=\{showComingSoon\}/);
-  assert.doesNotMatch(homeScreen, /data-coming-soon[^\n]*\sdisabled=/);
+  // Owner, 17 Dec 2026: Home has no Social feed or Arisan tile, Coming soon or otherwise.
+  assert.doesNotMatch(homeScreen, /social-feed-coming-soon|arisan-coming-soon|data-coming-soon|copy\("Social feed"\)/);
   assert.match(vaults, /<Link href="\/savings"/);
   assert.doesNotMatch(vaults, /aria-disabled="true" data-testid="vault-savings-coming-soon"/);
   const route = readFileSync(new URL("../app/savings/page.tsx", import.meta.url), "utf8");
@@ -73,17 +96,13 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   };
   assert.deepEqual(declarations(".actions", "display"), ["grid"]);
   assert.deepEqual(declarations(".actions", "grid-template-columns"), ["repeat(4,minmax(0,1fr))"]);
-  assert.deepEqual(declarations(".tiles", "grid-template-columns"), ["repeat(3,minmax(0,1fr))"]);
+  // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width (Arisan and Social feed are gone).
+  assert.deepEqual(declarations(".tiles", "grid-template-columns"), ["minmax(0,1fr)"]);
   assert.ok(declarations(".action", "min-height").every(value => Number.parseFloat(value) >= 44));
   assert.ok(declarations(".tile", "min-height").some(value => Number.parseFloat(value) >= 44));
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
-  // Only the Vault figure spans its tile: the Coming soon pills keep the width of their words (source `.hc-soon`).
-  sheet.walkDecls("align-self", declaration => {
-    for (const selector of (declaration.parent as { selectors?: string[] }).selectors ?? []) {
-      if (/\.tile\b.*>\s*span/.test(selector)) assert.match(selector, /\.tile:nth-child\(2\) > span:last-child$/, selector);
-    }
-  });
-  assert.ok(home.includes('href="/vaults"'));
+  assert.doesNotMatch(css, /data-coming-soon|\.tile:nth-child\(2\)/);
+  assert.ok(!home.includes('href="/vaults"'), "Home no longer links to the closed Arisan list");
   assert.ok(home.includes('href="/vault"'));
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
   assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
@@ -92,7 +111,6 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.match(vaultScreen, /const view = vaultTabFromParams\(searchParams\);/);
   assert.match(vaultScreen, /aria-selected=\{view === tab\}/);
   assert.match(vaultScreen, /params\.set\("tab", tab\)/);
-  assert.match(home, /<strong>\{copy\("Social feed"\)\}<\/strong>/);
 });
 
 // Owner pick H-D, 14 Dec 2026: the header is the mark, the wordmark, the bell and the photo; Help moved into the panel.

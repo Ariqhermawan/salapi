@@ -52,7 +52,7 @@ test("a Cause v2 Donate opens the donate flow, whose amount field fits the viewp
   const amount = page.getByLabel("Amount · USD");
   await expect(amount).toHaveValue("5");
   await expect(amount).toBeInViewport();
-  await expect(page.getByTestId("cause-v2-review-donation")).toBeVisible();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeVisible();
 });
 
 test("Organizer shows verified public history in the prototype layout", async ({ page }) => {

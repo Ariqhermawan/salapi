@@ -32,7 +32,7 @@ function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason:
 
 function callbackHarness({ preview = false, configured = true, exchangeError = false, exchangeThrows = false, serverThrows = false, setupFails = false, newAccount = false } = {}) {
   const cookieJar = new Map<string, string>([["existing-session", "fixture-existing-session"]]);
-  const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[], grants: [] as unknown[] };
+  const calls = { exchange: [] as string[], prepare: 0, deleted: [] as string[], order: [] as string[], grants: [] as unknown[], devices: [] as unknown[][] };
   type Redirect = { status: number; headers: Headers; cookies: { delete: (name: string) => void } };
   const exports = {} as { GET: (request: Request) => Promise<Redirect> };
   // The route and the shared post-login steps it calls (also used by the Google ID-token action).
@@ -72,6 +72,8 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
     } };
     // The 100 USDC grant is handed to the scheduler (which runs it in after(), only while USDC_GRANT_MODE=signup).
     if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
+    // The admin device report: the browser of a successful exchange is recorded (after the response).
+    if (name === "@/lib/server/userDevices") return { recordSignInDevice(...args: unknown[]) { calls.devices.push(args); calls.order.push("device"); return true; } };
     if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) {
       assert.equal(calls.prepare, 1, "only once the wallet is ready"); calls.grants.push(userId); return true; } };
     if (name === "@/lib/server/userWallet") return { async prepareAuthenticatedWallet() {
@@ -83,7 +85,7 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
     throw new Error(`Unexpected callback dependency ${name}`);
   }
   return { calls, cookieJar, get: (path: string, cookie?: string, host?: string) =>
-    exports.GET(new Request(`https://${host ?? "salapi.app"}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) } })) };
+    exports.GET(new Request(`https://${host ?? "salapi.app"}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}), "user-agent": "Fixture Browser/1.0" } })) };
 }
 
 test("admin host sign-in keeps the session but never provisions a wallet or lands on /wallet/setup", async () => {
@@ -101,7 +103,7 @@ for (const next of ["/send", "/campaigns?create=1"]) {
   test(`successful OAuth exchange prepares personal wallet before redirecting to${next}`, async () => {
     const h = callbackHarness(); const response = await h.get(`/auth/callback?code=fixture-code&next=${encodeURIComponent(next)}`);
     assert.equal(response.headers.get("location"), `https://salapi.app${next}`); assert.equal(h.calls.exchange[0], "fixture-code"); assert.equal(h.calls.prepare, 1);
-    assert.deepEqual(h.calls.order, ["exchange", "prepare"]); assert.equal(h.cookieJar.get("access-session"), "fixture-access-session"); assert.equal(h.cookieJar.get("refresh-session"), "fixture-refresh-session");
+    assert.deepEqual(h.calls.order, ["exchange", "device", "prepare"]); assert.deepEqual(h.calls.devices, [["00000000-0000-4000-8000-000000000001", "Fixture Browser/1.0"]]); assert.equal(h.cookieJar.get("access-session"), "fixture-access-session"); assert.equal(h.cookieJar.get("refresh-session"), "fixture-refresh-session");
     assert.deepEqual(h.calls.deleted, ["salapi_auth_next"]); assert.ok(!JSON.stringify(response).includes(secret));
   });
   test(`setup failure retains exchanged session and original destination${next}`, async () => {
@@ -113,7 +115,7 @@ for (const next of ["/send", "/campaigns?create=1"]) {
 }
 test("Auth exchange error goes to sign-in with original destination, never calls provisioning", async () => {
   const h = callbackHarness({ exchangeError: true }); const response = await h.get("/auth/callback?code=rejected&next=%2Fcampaigns%3Fcreate%3D1");
-  assert.equal(response.headers.get("location"), "https://salapi.app/signin?error=oauth&next=%2Fcampaigns%3Fcreate%3D1"); assert.equal(h.calls.prepare, 0); assert.equal(h.cookieJar.has("access-session"), false);
+  assert.equal(response.headers.get("location"), "https://salapi.app/signin?error=oauth&next=%2Fcampaigns%3Fcreate%3D1"); assert.equal(h.calls.prepare, 0); assert.equal(h.cookieJar.has("access-session"), false); assert.deepEqual(h.calls.devices, [], "a rejected exchange records no device");
 });
 test("provider rejection without a code returns a generic sign-in error and preserves the safe destination", async () => {
   const h = callbackHarness();
@@ -171,7 +173,7 @@ test("a new account's OAuth sign-in goes on to Claim username, then where it was
   const h = callbackHarness({ newAccount: true });
   const response = await h.get("/auth/callback?code=fixture-code&next=%2Fdonate%2Fv2-5");
   assert.equal(response.headers.get("location"), "https://salapi.app/username?next=%2Fdonate%2Fv2-5&signin=1");
-  assert.deepEqual(h.calls.order, ["exchange", "prepare"]);
+  assert.deepEqual(h.calls.order, ["exchange", "device", "prepare"]);
   const recovery = callbackHarness({ newAccount: true, setupFails: true });
   assert.equal((await recovery.get("/auth/callback?code=fixture-code&next=%2Fdonate%2Fv2-5")).headers.get("location"),
     `https://salapi.app/wallet/setup?next=${encodeURIComponent("/username?next=%2Fdonate%2Fv2-5&signin=1")}`);

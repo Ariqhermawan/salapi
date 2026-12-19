@@ -7,7 +7,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as routeIds from "../lib/cause-deployment.ts";
 import * as causeV1Route from "../lib/cause-v1-route.ts";
-import { causeV2ReviewKey, readCauseV2Review } from "../lib/cause-v2-donation-review.ts";
+import { readCauseV2SavedReceipt } from "../lib/cause-v2-donation-review.ts";
 import { catalogBrowseDone, causeCatalogListing } from "../lib/cause-v2-catalog.ts";
 import * as causeV2Catalog from "../lib/cause-v2-catalog.ts";
 import { homeListedCatalogs, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
@@ -75,8 +75,6 @@ test("[C2] browser keys: Cause v2 keeps its existing keys; v3 keys carry the rou
   assert.equal(routeIds.causeStorageId("v2-5"), "5");
   assert.equal(routeIds.causeStorageId("v3-5"), "v3-5");
   assert.throws(() => routeIds.causeStorageId("5"), /Invalid cause route id/);
-  assert.equal(causeV2ReviewKey("v2-5"), "salapi.cause-v2-donation-review.5.v1", "the key a tab opened before this deploy saved");
-  assert.equal(causeV2ReviewKey("v3-5"), "salapi.cause-v2-donation-review.v3-5.v1");
   for (const screen of ["CauseV2ManageScreen", "CauseV2EditScreen", "CauseV2ActivityManageScreen"]) {
     const code = source(`../components/screens/${screen}.tsx`);
     assert.match(code, /const storageId = causeStorageId\(routeId\);/, screen);
@@ -86,24 +84,14 @@ test("[C2] browser keys: Cause v2 keeps its existing keys; v3 keys carry the rou
   assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /campaignId: storageId, transactionHash: hash/);
 });
 
-test("[C2] a saved Review is restored only on its own cause: a v2-5 Review never restores on v3-5", () => {
-  const expiresAt = new Date(Date.now() + 600_000).toISOString();
-  const review = { ok: true, intentId: "intent-1", campaignId: "5", amountUsd: "10.00", amountStroops: "400000000", netStroops: "372000000",
-    vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", feeStroops: "100000", expiresAt };
-  const v2 = { campaignId: "5", routeId: "v2-5", contractId: IDS.v2 };
-  const v3 = { campaignId: "5", routeId: "v3-5", contractId: IDS.v3 };
-  // A Review saved by a page from before route ids (no routeId, no contractId): Cause v2 only.
-  assert.equal(readCauseV2Review(JSON.stringify(review), v2)?.intentId, "intent-1");
-  assert.equal(readCauseV2Review(JSON.stringify(review), v3), null);
-  // A Review prepared since: its route and contract must both match.
-  const v2Review = JSON.stringify({ ...review, routeId: "v2-5", contractId: IDS.v2 });
-  assert.equal(readCauseV2Review(v2Review, v2)?.intentId, "intent-1");
-  assert.equal(readCauseV2Review(v2Review, v3), null, "v2-5's Review on /donate/v3-5/review");
-  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v3-5", contractId: IDS.v2 }), v3), null, "a mismatched contract");
-  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v3-5", contractId: IDS.v3 }), v3)?.intentId, "intent-1");
-  assert.equal(readCauseV2Review(JSON.stringify({ ...review, routeId: "v2-5" }), v2), null, "half a binding is no binding");
-  assert.equal(readCauseV2Review(JSON.stringify({ ...review, campaignId: "6" }), v2), null);
-  assert.equal(readCauseV2Review(JSON.stringify({ ...review, expiresAt: new Date(Date.now() - 1).toISOString() }), v2), null);
+test("[C2] a kept receipt shows only on its own cause: a v2-5 gift never shows on v3-5 (Donate keeps no Review since K2)", () => {
+  const saved = JSON.stringify({ ownerId: "owner-1", routeId: "v2-5", handle: "rina_p", receipt: { ok: true }, anonymous: false });
+  assert.equal(readCauseV2SavedReceipt(saved, { ownerId: "owner-1", routeId: "v2-5" })?.handle, "rina_p");
+  assert.equal(readCauseV2SavedReceipt(saved, { ownerId: "owner-1", routeId: "v3-5" }), null, "v2-5's receipt on /donate/v3-5/success");
+  assert.equal(readCauseV2SavedReceipt(saved, { ownerId: "owner-2", routeId: "v2-5" }), null, "another account");
+  assert.equal(readCauseV2SavedReceipt(saved, { ownerId: null, routeId: "v2-5" }), null);
+  // One Donate tap prepares and confirms: nothing of a prepared intent is kept in the browser any more.
+  assert.doesNotMatch(source("../components/screens/CauseV2DonationScreen.tsx"), /cause-v2-donation-review\.|causeV2ReviewKey|readCauseV2Review\b/);
   // Prepare writes both, so every new Review is bound.
   assert.match(source("../app/cause-v2-actions.ts"), /intentId: intent\.id, campaignId: campaign\.id, routeId: route\.routeId, contractId, title: campaign\.title/);
 });
@@ -818,8 +806,10 @@ test("every builder and route page names the deployment; the v3 namespace mirror
     assert.equal(v3.replace(/"v3"/g, '"v2"').replace(/the USDC Cause v2 deployment \(route prefix v3\)/g, "Cause v2 (XLM), bound to CABBME… forever"), v2, route);
     assert.match(v2, /"v2"\);\n\}\n$/, `${route}: v2 stays bound to Cause v2`);
   }
-  for (const page of ["app/donate/[id]/(amount)/page.tsx", "app/donate/[id]/review/page.tsx", "app/donate/[id]/success/page.tsx"])
+  for (const page of ["app/donate/[id]/(amount)/page.tsx", "app/donate/[id]/success/page.tsx"])
     assert.match(source(`../${page}`), /<CauseV2DonationRoute routeId=\{id\}/, page);
+  // K2: an old Review link of either namespace opens Donate with its amount.
+  assert.match(source("../app/donate/[id]/review/page.tsx"), /if \(\/\^v\[23\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
   assert.match(source("../app/create/live/[id]/page.tsx"), /const route = causeActionRouteId\(raw, true\);/, "a bare id there is Cause v2, explicitly");
   assert.match(source("../app/cause-v2/[id]/page.tsx"), /redirect\(`\/cause\/v2-\$\{id\}/, "the old alias keeps pointing at v2");
   assert.match(source("../components/screens/CauseV2DonationRoute.tsx"), /const harness = causeV2HarnessDetail\(parsed\.routeId\);\n\s+const route = harness \? null : causeV2Route\(parsed\.routeId\);/);

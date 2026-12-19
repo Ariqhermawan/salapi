@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { RiAddLine, RiApps2Line, RiArrowRightSLine, RiHeart3Line, RiSearchLine } from "@remixicon/react";
@@ -8,10 +8,11 @@ import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
-import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, webCauseHighlights,
-  type WebHighlightKind } from "@/lib/donate-catalog";
+import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
+  webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { donateTabWord } from "@/lib/i18n/revamp-home";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
@@ -19,18 +20,20 @@ import { useLandingFigures } from "@/lib/ui/useLandingFigures";
 import styles from "./WebCauses.module.css";
 
 const FOR_YOU = "for-you";
+type Row = { cause: PrototypeCause; reason?: ForYouPick["reason"]; toGo?: boolean };
 const FOR_YOU_TONE = "#335cff";
 /** Revealed cards follow one another by this much (React Bits AnimatedContent, Galeri v2.6). */
 const REVEAL_STEP_MS = 70;
-const SUBS: Record<WebHighlightKind, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", almost: "Past half their goal", closest: "None past half yet" };
+const SUBS: Record<WebHighlightSlot, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", closest: "Still taking gifts, closest to goal first" };
 /** Each highlight's own page in Browse takes its pill's colour (the page's --trend, --fresh and --near). */
-const KIND_TONE: Record<WebHighlightKind, string> = { trending: "#fa7319", new: "#335cff", almost: "#1daf61", closest: "#1daf61" };
+const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: "#335cff", closest: "#1daf61" };
 
 /**
  * Causes in the web version (owner's Galeri v2.6 mockup, approved 16 Dec 2026): the landing's live numbers, a rail that
- * switches between All causes, For you, Trending, New, Almost there and each category, and on All causes the Highlights
- * above every category's cards: one card that fits the screen, its kinds as tabs (owner, 17 Dec 2026). A category, and
- * each highlight in Browse, opens with its own banner and a Spotlight of its causes still taking gifts.
+ * switches between All causes, For you, Trending, New, Closest to goal and each category, and on All causes the Highlights
+ * (Trending, one card that fits the screen) above the chapters: For you, New, Closest to goal, then each category, all
+ * with the same cards (owner, 17 Dec 2026). A category, and each highlight in Browse, opens with its own banner and a
+ * Spotlight of its causes still taking gifts.
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
@@ -44,7 +47,6 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
   const { locale } = useT();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(ALL);
-  const [hlKind, setHlKind] = useState<WebHighlightKind | null>(null);
   const figures = useLandingFigures(giftAt);
   const searching = query.trim() !== "";
   const shown = searching ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
@@ -57,7 +59,9 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
   const view = picked === FOR_YOU ? (forYouRows.length ? FOR_YOU : ALL) : categories.includes(picked) || kinds.includes(picked) ? picked : ALL;
-  const tab = slots.find(slot => slot.kind === hlKind) ?? slots[0];
+  // Trending leads as the Highlights card; New and Closest to goal follow For you as chapters. In a week nothing trends,
+  // the next kind leads and is left out of the chapters.
+  const [lead, ...kindChapters] = slots;
   const markOf = (cause: PrototypeCause): CauseMark | undefined => trending.has(cause.id) ? "trending" : almost.has(cause.id) ? "almost" : undefined;
   const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
 
@@ -106,8 +110,8 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     }
   };
 
-  const grid = (list: { cause: PrototypeCause; reason?: ForYouPick["reason"] }[], solo: string | null) => <div className={styles.grid}>
-    {list.map(({ cause, reason }) => <WebCauseCard key={cause.id} cause={cause} mark={markOf(cause)} reason={reason} />)}
+  const grid = (list: Row[], solo: string | null) => <div className={styles.grid}>
+    {list.map(({ cause, reason, toGo }) => <WebCauseCard key={cause.id} cause={cause} mark={markOf(cause)} reason={reason} toGo={toGo} />)}
     {solo && list.length === 1 && !searching ? <div className={styles.solo} data-reveal>
       <span className={styles.soloArt}><CategoryArt name={solo} /></span>
       <h3>{webCausesCopy(locale, "Only one {name} cause so far", { name: causesCopy(locale, solo) })}</h3>
@@ -116,7 +120,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     </div> : null}
   </div>;
 
-  const chapter = (key: string, name: string, art: ReactNode, list: { cause: PrototypeCause; reason?: ForYouPick["reason"] }[], solo: string | null) =>
+  const chapter = (key: string, name: string, art: ReactNode, list: Row[], solo: string | null) =>
     <section key={key} className={styles.chapter} aria-labelledby={`web-causes-${key}`}>
       <header>
         <span className={styles.chapterArt}>{art}</span>
@@ -128,26 +132,21 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       {grid(list, solo)}
     </section>;
 
-  // Arrow keys walk the Highlights' tabs, as on Home's hero.
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!tab || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
-    event.preventDefault();
-    const next = slots[(slots.indexOf(tab) + (event.key === "ArrowRight" ? 1 : -1) + slots.length) % slots.length];
-    setHlKind(next.kind);
-    event.currentTarget.querySelector<HTMLElement>(`#web-causes-tab-${next.kind}`)?.focus();
-  };
-
   const allView = <>
-    {!searching && tab && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
+    {!searching && lead && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
       <div className={styles.secHead}><h2 id="web-causes-highlights">{webCausesCopy(locale, "Highlights")}</h2><small>{webCausesCopy(locale, "From live numbers")}</small></div>
-      <WebHighlight kind={tab.kind} causes={tab.causes} big markOf={markOf} tab={`web-causes-tab-${tab.kind}`}
-        head={<><div className={styles.hlTabs} role="tablist" aria-label={webCausesCopy(locale, "Highlights")} onKeyDown={onTabKey}>
-          {slots.map(({ kind }) => <button key={kind} type="button" role="tab" id={`web-causes-tab-${kind}`} aria-selected={kind === tab.kind}
-            tabIndex={kind === tab.kind ? 0 : -1} onClick={() => setHlKind(kind)} data-testid="web-causes-hl-tab"><Badge kind={kind} /></button>)}
-        </div><span className={styles.sub}>{webCausesCopy(locale, SUBS[tab.kind])}</span></>} />
+      <WebHighlight kind={lead.kind} causes={lead.causes} big markOf={markOf}
+        head={<><Badge kind={lead.kind} /><span className={styles.sub}>{webCausesCopy(locale, SUBS[lead.kind])}</span></>} />
     </section>}
-    {rows.length || (!searching && forYouRows.length) ? <div className={styles.chapters}>
+    {rows.length || (!searching && (forYouRows.length || kindChapters.length)) ? <div className={styles.chapters}>
       {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, forYouRows, null)}
+      {/* The same chapter and cards as For you (owner, 17 Dec 2026): Closest to goal says what each cause still needs where
+          For you gives its reason; New has no line, its cards already say when they started. */}
+      {!searching && kindChapters.map(({ kind, causes: list }) => {
+        const Icon = HIGHLIGHT_ICON[kind];
+        return chapter(kind, highlightName(locale, kind), <Icon aria-hidden="true" data-kind={kind} />,
+          list.map(cause => ({ cause, toGo: kind === "closest" })), null);
+      })}
       {rows.map(({ category, causes: list }) => chapter(category, causesCopy(locale, category), <CategoryArt name={category} />,
         list.map(cause => ({ cause })), category))}
     </div> : <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>}
@@ -155,7 +154,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
 
   const categoryView = (name: string) => {
     const mine = name === FOR_YOU;
-    // A highlight (Trending, New, Almost there) opens as a category does: its pill's colour and line, all its causes.
+    // A highlight (Trending, New, Closest to goal) opens as a category does: its pill's colour and line, all its causes.
     const kind = slots.find(slot => slot.kind === name);
     const list = mine ? forYouRows : kind ? kind.causes.map(cause => ({ cause })) : filterBrowseCauses(causes, name, ALL).map(cause => ({ cause }));
     const listed = searching ? list.filter(({ cause }) => filterBrowseCauses([cause], ALL, ALL, query).length) : list;
@@ -198,13 +197,33 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     </>;
   };
 
+  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
+  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
+  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
+  // causes are in (lib/donate-catalog.ts webCausesWaiting).
+  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
+  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
+  useEffect(() => {
+    if (!picksLoading) return;
+    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [picksLoading]);
+  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
-    : loading && !causes.length ? <p className={styles.state} role="status">{causesCopy(locale, "Loading Testnet causes…")}</p>
+    : waiting ? <div className={styles.waiting} role="status" data-testid="web-causes-loading">
+      <span className="sr-only">{causesCopy(locale, "Loading Testnet causes…")}</span>
+      <i className={`${styles.skelHead} sl-skel`} aria-hidden="true" /><i className={`${styles.skelCard} sl-skel`} aria-hidden="true" />
+    </div>
     : <div key={view} className={styles.view}>{view === ALL ? allView : categoryView(view)}</div>;
 
   const total = raisedSum(causes);
+  // A landing figure still on its way keeps its cell shimmering, so the panel's cells never slide when it comes (they did
+  // when the causes came first); one the read did not give is left out.
+  const figure = (label: WebCausesPhrase, value: number | null | undefined, icon: string) => value === null ? null
+    : <div><dt>{webCausesCopy(locale, label)}</dt><dd>{value === undefined ? <i className={`${styles.statSkel} sl-skel`} aria-hidden="true" />
+      : <><Image src={icon} alt="" width={58} height={58} />{value.toLocaleString("en-US")}</>}</dd></div>;
   const railItems: { key: string; label: string; n: number; art: ReactNode }[] = [
     { key: ALL, label: causesCopy(locale, "All causes"), n: causes.length, art: <RiApps2Line aria-hidden="true" /> },
     ...forYouRows.length ? [{ key: FOR_YOU, label: causesCopy(locale, "For you"), n: forYouRows.length, art: <RiHeart3Line aria-hidden="true" /> }] : [],
@@ -222,27 +241,37 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
 
   return <div className={styles.page} data-web-only data-web-wide data-web-causes>
     <header className={styles.head}>
-      <h1>{causesCopy(locale, "Causes")}</h1>
+      {/* The Donate tab's page takes the tab's word, as Home's section does (board farreledwin/salapi#18). */}
+      <h1>{donateTabWord(locale)}</h1>
       <label className={styles.search}>
         <RiSearchLine size={18} aria-hidden="true" />
         <span className="sr-only">{causesCopy(locale, "Search causes")}</span>
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={causesCopy(locale, "Search causes")} />
       </label>
     </header>
-    {causes.length > 0 && <section className={styles.stats} aria-label={webCausesCopy(locale, "Causes in numbers")}>
+    {waiting ? <section className={styles.stats} aria-hidden="true">
+      <p className={styles.live}><span /><b>{webCausesCopy(locale, "Live on Stellar Testnet")}</b></p>
+      <dl>{[webCausesCopy(locale, "Raised for causes"), causesCopy(locale, "Causes"), webCausesCopy(locale, "Donors"), webCausesCopy(locale, "Registered organizers")]
+        .map((label, index) => <div key={label} className={index ? undefined : styles.statHero}>
+          <dt>{label}</dt><dd><i className={`${styles.statSkel} sl-skel`} data-hero={index ? undefined : ""} /></dd>
+        </div>)}</dl>
+    </section> : null}
+    {!waiting && causes.length > 0 && <section className={styles.stats} aria-label={webCausesCopy(locale, "Causes in numbers")}>
       <p className={styles.live}><span aria-hidden="true" /><b>{webCausesCopy(locale, "Live on Stellar Testnet")}</b></p>
       <dl>
         {total ? <div className={styles.statHero}><dt>{webCausesCopy(locale, "Raised for causes")}</dt>
           <dd><MoneyFlow value={total} /><span className={styles.usdc}><Image src="/home-money/usdc.svg" alt="" width={22} height={22} />USDC</span></dd></div> : null}
         <div><dt>{causesCopy(locale, "Causes")}</dt><dd><Image src="/landing/assets/icon-causes.webp" alt="" width={58} height={58} />{causes.length.toLocaleString("en-US")}</dd></div>
-        {figures?.donors != null && <div><dt>{webCausesCopy(locale, "Donors")}</dt>
-          <dd><Image src="/landing/assets/icon-donors.webp" alt="" width={58} height={58} />{figures.donors.toLocaleString("en-US")}</dd></div>}
-        {figures?.organizers != null && <div><dt>{webCausesCopy(locale, "Registered organizers")}</dt>
-          <dd><Image src="/landing/assets/icon-organizers.webp" alt="" width={58} height={58} />{figures.organizers.toLocaleString("en-US")}</dd></div>}
+        {figure("Donors", figures ? figures.donors : undefined, "/landing/assets/icon-donors.webp")}
+        {figure("Registered organizers", figures ? figures.organizers : undefined, "/landing/assets/icon-organizers.webp")}
       </dl>
     </section>}
     <div className={styles.columns} ref={colsRef}>
-      {causes.length > 0 && <nav className={styles.rail} aria-label={webCausesCopy(locale, "Browse")}>
+      {waiting ? <div className={styles.rail} aria-hidden="true"><p>{webCausesCopy(locale, "Browse")}</p>
+        <div className={styles.railList}><ol>{Array.from({ length: 11 }, (_, index) => <li key={index} data-gap={index === 1 || index === 4 || undefined}>
+          <i className={`${styles.railSkel} sl-skel`} /></li>)}</ol></div>
+      </div> : null}
+      {!waiting && causes.length > 0 && <nav className={styles.rail} aria-label={webCausesCopy(locale, "Browse")}>
         <p>{webCausesCopy(locale, "Browse")}</p>
         <div className={styles.railList} ref={railRef}>
           <span className={styles.knob} style={knob} aria-hidden="true" />

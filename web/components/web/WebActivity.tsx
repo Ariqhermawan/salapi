@@ -12,6 +12,7 @@ import { PRIVATE_KEYS, readCached, revalidateCached } from "@/lib/ui/private-cac
 import { formatUsdcList } from "@/lib/usdc-money";
 import { activityMonth, monthRange, monthTotalsFromJson, outTotal, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup, type WebActivityTotals } from "@/lib/web-activity";
 import { readWalletActivityMonth } from "@/lib/ui/wallet-activity-read";
+import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 import styles from "./WebActivity.module.css";
 
@@ -88,6 +89,8 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
   const waiting = Boolean(key) && !full && !readFailed;
   const units = balance?.owner === owner ? balance.units : owner ? usdcOf(readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value) : null;
   const parts = month ? OUT.filter(part => month.out[part.id] > 0n) : [];
+  // While the whole month is read, a line holds each legend line the loaded rows already have, so the card keeps its height.
+  const waitParts = loaded ? OUT.filter(part => loaded.out[part.id] > 0n) : [];
   return <aside className={styles.rail} data-web-rail="" aria-label={h("activityFilters")}>
     {month ? <section className={styles.month} aria-busy={waiting} aria-label={new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}>
       <p className={styles.monthHead}><b>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month.start)}</b><span>Testnet</span></p>
@@ -95,7 +98,7 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
         <p><small>{w("Money in")}</small>{waiting ? <b data-wait="" /> : <b>+{formatUsdcList(month.inUnits)}</b>}</p>
         <p><small>{w("Money out")}</small>{waiting ? <b data-wait="" /> : <b>−{formatUsdcList(month.outUnits)}</b>}</p>
       </div>
-      {waiting ? <div className={styles.monthWait} aria-hidden="true"><i /><i /><i /><i /><i /></div> : parts.length ? <>
+      {waiting ? waitParts.length ? <div className={styles.monthWait} aria-hidden="true"><i />{waitParts.map(part => <i key={part.id} />)}</div> : null : parts.length ? <>
         <div className={styles.bar} role="img" aria-label={w("Where money out went")}>
           {parts.map(part => <i key={part.id} style={{ flexGrow: Number(month.out[part.id] / 10_000n), background: part.color }} />)}
         </div>
@@ -120,6 +123,40 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
       {readFailed && month.partial ? <> {w("Totals cover the transfers loaded so far. Load earlier transfers for the whole month.")}</> : null}
     </p> : null}
   </aside>;
+}
+
+/** The rail while a signed-in page load reads its first rows (ActivityScreen's webWaiting): the month's card as it waits
+ *  for its figures, and the filters' card, in the rail's place. */
+export function WebActivityRailWaiting() {
+  const { locale } = useT();
+  return <aside className={styles.rail} data-web-rail="" aria-hidden="true">
+    <section className={styles.month}>
+      <p className={styles.monthHead}><b data-wait="" /><span>Testnet</span></p>
+      <div className={styles.inOut}>
+        <p><small>{webCopy(locale, "Money in")}</small><b data-wait="" /></p>
+        <p><small>{webCopy(locale, "Money out")}</small><b data-wait="" /></p>
+      </div>
+      <div className={styles.monthWait}><i /><i /><i /><i /><i /></div>
+    </section>
+    <div className={styles.filters}>
+      {[56, 72, 48, 64].map(width => <span key={width} data-wait=""><span className="sl-skel" /><SkeletonLine width={`${width}%`} /></span>)}
+    </div>
+  </aside>;
+}
+
+/** The History's card while a signed-in page load reads its first rows: its title, the other side's card and the list. */
+export function WebActivityHistoryWaiting() {
+  const { locale } = useT();
+  return <section className={styles.history}>
+    <h2 className={styles.historyTitle}>{webCopy(locale, "History")}</h2>
+    <div className={styles.party}>
+      <span className={`${styles.partyPicture} ${styles.partyWait} sl-skel`} />
+      <p><SkeletonLine width={140} height={14} /><SkeletonLine width={96} /></p>
+    </div>
+    <div className={`${styles.moves} ${styles.movesWait}`}>
+      {[60, 44, 52].map(width => <span key={width}><SkeletonLine width={`${width}%`} /><SkeletonLine width={56} height={14} /></span>)}
+    </div>
+  </section>;
 }
 
 /** The History of the picked row's other side: who, their total and count, a link to them, and every movement with
@@ -156,8 +193,11 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
       </div>}
     </li>)}
   </ol>;
+  // Until the cause's card is read, its place alone (17 Dec 2026: the card replaced the History's head over the tabs and
+  // the list, which then dropped 446 px on a signed-in hard load). Nothing is under it, so nothing moves when it fills.
+  const wait = <div className={styles.causeCard} aria-hidden="true"><div className={`${styles.causeCardWait} sl-skel`} /></div>;
   return <section className={styles.history} data-cause={cause ? "" : undefined} aria-label={`${w("History")}: ${name}`}>
-    {cause ? <Suspense fallback={<>{head}{gifts}</>}><WebActivityCause causeId={cause} head={head} gifts={gifts} /></Suspense>
+    {cause ? <Suspense fallback={wait}><WebActivityCause causeId={cause} head={head} gifts={gifts} wait={wait} /></Suspense>
       : <><h2 className={styles.historyTitle}>{w("History")}</h2>{head}{gifts}</>}
   </section>;
 }

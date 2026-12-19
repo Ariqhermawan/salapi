@@ -9,7 +9,7 @@ export const CAUSES_CATALOG_COPY = {
   "Saved causes": ["Mga naka-save na fundraiser", "Galang dana tersimpan", "Mục đích đã lưu"],
   "No saved causes": ["Wala pang naka-save na fundraiser", "Belum ada galang dana tersimpan", "Chưa có mục đích nào được lưu"],
   "Tap the bookmark on a cause to keep it here.": ["I-tap ang bookmark sa fundraiser para ma-save ito rito.", "Ketuk ikon simpan di galang dana supaya muncul di sini.", "Nhấn biểu tượng lưu trên một mục đích để xem lại tại đây."],
-  "Saved. It is in You, Saved causes": ["Na-save! Makikita ito sa Ikaw › Mga naka-save na fundraiser", "Tersimpan! Cek di Akun › Galang dana tersimpan", "Đã lưu! Xem trong Bạn › Mục đích đã lưu"],
+  "Saved. It is in Profile, Saved causes": ["Na-save! Makikita ito sa Profile › Mga naka-save na fundraiser", "Tersimpan! Cek di Profil › Galang dana tersimpan", "Đã lưu! Xem trong Hồ sơ › Mục đích đã lưu"],
   "Removed from saved": ["Inalis na sa naka-save", "Dihapus dari daftar simpanan", "Đã bỏ lưu"],
   "Save {title}": ["I-save ang {title}", "Simpan {title}", "Lưu {title}"],
   "Remove {title} from saved causes": ["Alisin ang {title} sa naka-save", "Hapus {title} dari daftar simpanan", "Bỏ lưu {title}"],
@@ -39,6 +39,7 @@ export const CAUSES_CATALOG_COPY = {
   "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   // The prototype's card line (translate.ts: "raised of 1,540.00" → "terkumpul dari 1,540.00", "nalikom sa 1,540.00").
   "raised of {goal}": ["nalikom sa {goal}", "terkumpul dari {goal}", "trên {goal}"],
+  "of {goal}": ["sa {goal}", "dari {goal}", "trên {goal}"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
   // For you on Causes (owner decision 14 Dec 2026): the tab, and why each card is there.

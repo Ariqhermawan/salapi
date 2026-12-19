@@ -59,7 +59,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
   walletUi["@/components/wallet/AmountCard"] = { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("section", null, props.label as string, React.createElement("input", { disabled: !!props.off, readOnly: true, value: String(props.text ?? "") }), props.sub as React.ReactNode), Equivalent: walletBox };
   walletUi["@/components/wallet/WalletReceipt"] = { __esModule: true, default: walletBox, ReceiptRoute: walletBox };
   runInNewContext(codes[name], {
-    exports: screen, fetch: forbidden, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden }, addEventListener() {}, removeEventListener() {} },
+    exports: screen, fetch: forbidden, process: { env: {} }, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden }, addEventListener() {}, removeEventListener() {} },
     require(dependency: string) {
       if (dependency === "react") return mounted?.hooks ?? React;
       if (dependency in walletUi) return walletUi[dependency];
@@ -78,6 +78,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/MarketValue") return { default: box };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null, status: "ready" }) };
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return copyModule;
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };

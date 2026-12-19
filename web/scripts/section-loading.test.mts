@@ -324,8 +324,8 @@ test("tapped detail and flow screens draw their own frame at once while the serv
   assert.match(source("../components/route-loading/VaultLoading.tsx"), /if \(pathname !== "\/vault" && pathname !== "\/vault\/legacy-v4"\) return null;/);
 });
 
-test("Donate's frame draws the card the cause page just showed, never its figures (owner decision 5)", () => {
-  assert.equal(keptCauseCard("v3-1"), null, "opened by a link: the shimmering card");
+test("Donate's frame names the cause the cause page just showed, never its figures (owner decision 5)", () => {
+  assert.equal(keptCauseCard("v3-1"), null, "opened by a link: the shimmering line");
   keepCauseCard("v3-1", { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
   assert.deepEqual(keptCauseCard("v3-1"), { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
   assert.equal(keptCauseCard("v3-2"), null, "only the cause it was kept for");
@@ -337,14 +337,11 @@ test("Donate's frame draws the card the cause page just showed, never its figure
   assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\}/, "kept under the id its Donate opens");
   const frame = source("../components/route-loading/DonateLoading.tsx");
   assert.match(frame, /const card = typeof params\?\.id === "string" \? keptCauseCard\(params\.id\) : null;/);
-  // Donate's own card markup and sizes; the bar and the "raised of" line shimmer, with no figure in them.
-  assert.match(frame, /<MediaImg src=\{card\.cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
-  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /<MediaImg src=\{cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
-  assert.match(frame, /<span className=\{`\$\{donate\.miniProgress\} sl-skel`\} \/><small><span className=\{`\$\{styles\.figureLine\} sl-skel`\} \/><\/small>/);
-  assert.doesNotMatch(frame, /netTotal|\.goal|raisedCents|usdShort|formatXlm/);
-  assert.match(frame, /\{review \? card \? <p>\{card\.title\}<\/p> : <SkeletonLine width="60%" \/> : null\}/);
+  // K2 (19 Dec 2026): Donate has no cause card. Its header names the cause, as the frame's header does at once.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /header\(t\("Donate"\), campaign\.title\)/);
+  assert.match(frame, /\{card \? <p>\{card\.title\}<\/p> : <SkeletonLine width="60%" \/>\}/);
+  assert.doesNotMatch(frame, /netTotal|\.goal|raisedCents|usdShort|formatXlm|MediaImg/);
 });
-
 test("reduced motion stops every animation and transition in the app at once", () => {
   assert.match(source("../app/globals.css"),
     /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);

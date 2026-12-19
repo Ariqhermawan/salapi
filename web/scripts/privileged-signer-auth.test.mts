@@ -48,8 +48,8 @@ function setup(replies: Reply[]) {
         assert.equal(column, "user_id"); assert.equal(owner, ownerId);
         return { maybeSingle: async () => {
           if (columns === "public_key") { calls.publicReads++; return { data: { public_key: publicKey }, error: null }; }
-          assert.equal(columns, "public_key, secret_cipher"); calls.custodyReads++;
-          return { data: { public_key: publicKey, secret_cipher: "isolated-cipher" }, error: null };
+          assert.equal(columns, "public_key, secret_cipher, custody"); calls.custodyReads++;
+          return { data: { public_key: publicKey, secret_cipher: "isolated-cipher", custody: "server" }, error: null };
         } };
       } }) };
     } }) },
@@ -74,7 +74,7 @@ function setup(replies: Reply[]) {
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/transactionReceipts": {},
     // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
     "@/lib/server/homeUsdcBalance": {},
     "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},

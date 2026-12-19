@@ -30,6 +30,7 @@ import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useCopyAddress } from "@/components/useCopyAddress";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import {
   Ico,
@@ -138,7 +139,9 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 }
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
-type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null };
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null;
+  /** The News, Supported and Saved tabs last read (public cause cards and News; amounts come from `profile`). */
+  tabs?: YouTabsResult };
 /** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
  *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
  *  first render agree, and the effect below fills it. */
@@ -176,7 +179,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const [loadError, setLoadError] = useState<AccountCopyKey | "">("");
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
-  const [copiedAddress, setCopiedAddress] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
@@ -191,19 +193,21 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // While the photo read runs, kept counts belong to the account the kept copy was verified for; the read then decides.
   const counts = useAccountCounts(photo.profile?.ownerId ?? (photo.status === "loading" ? kept?.ownerId ?? null : null), ownedCounts);
   const [toast, showToast] = useToast();
+  const [copiedAddress, copyAddress] = useCopyAddress(addr, () => showToast(p.copyAddressFailed));
   const theme = useThemeChoice();
   const profileView = view === "profile";
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
   const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
   const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
-  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading.
-  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : null);
+  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading. What You last
+  // showed this account fills them at once, as the profile above, while they are read again.
+  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : kept?.tabs?.ok ? { ...kept.tabs, kept: true } : null);
 
   useEffect(() => {
     let active = true;
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
-    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false };
+    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false, tabs: false };
     const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
@@ -222,14 +226,18 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         if (!arrived.wallet) setAddr(kept.address);
         if (!arrived.counts) setOwnedCounts(kept.counts);
         if (!arrived.profile && kept.profile) { setYouProfile(kept.profile); setYouProfileRead("ready"); }
+        if (profileView && !arrived.tabs && kept.tabs?.ok) setYouTabs({ ...kept.tabs, kept: true });
         if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
       // arrives on its own, so the @username does not wait for the wallet or the counts.
       const overview = youOverview({ tabs: profileView });
       if (profileView) overview.then(read => read.tabs).then(value => {
-        if (active && !signOutInFlight.current) setYouTabs(value ?? { ok: false });
-      }).catch(() => { if (active && !signOutInFlight.current) setYouTabs({ ok: false }); });
+        if (!active || signOutInFlight.current) return;
+        arrived.tabs = true; setYouTabs(value ?? { ok: false });
+        // Kept only when every part was read: an unread News or Saved would open the next visit on its error line.
+        if (value?.ok && value.news !== null && value.saved !== null) { fresh.tabs = value; keep(); }
+      }).catch(() => { if (active && !signOutInFlight.current) { arrived.tabs = true; setYouTabs({ ok: false }); } });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
@@ -385,17 +393,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
   // The row names the release only, so its line fits one line in every language; the footer keeps the build.
   const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
-  async function copyAddress() {
-    if (!addr) return;
-    try {
-      await navigator.clipboard.writeText(addr);
-      setCopiedAddress(true);
-      window.setTimeout(() => setCopiedAddress(false), 1600);
-    } catch {
-      setCopiedAddress(false);
-      showToast(p.copyAddressFailed);
-    }
-  }
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
@@ -406,10 +403,10 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
     // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
     <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}>
-      {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
+      {/* No drawn title: the lit Profile tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       {profileView ? header : null}
-      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
+      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("nav.profile")}</h1>}
       {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
@@ -440,7 +437,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
               counted as moving down the 5 px the shimmer sits from the line's top. */}
           {profileStatus === "loading" ? <span key="loading" className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
-          </span> : <span key="name" className={styles.profileName}>{display}</span>}
+          </span> : <span key="name" className={styles.profileName} data-guest-name={signedIn ? undefined : ""}>{display}</span>}
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? metaLine(<>
             {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}
@@ -680,6 +677,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
         </div>
       </BottomSheet>
+      {/* The card's label changes silently; this says "copied" aloud. */}
+      <span aria-live="polite" className="sr-only">{copiedAddress ? c.walletAddressCopied : ""}</span>
       {toast}
     </div>
   );

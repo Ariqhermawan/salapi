@@ -172,9 +172,9 @@ test("live Saved and the bookmark use the account list; guests are sent to sign-
   assert.match(hook, /importAccountSavedCauses\(legacy, owner\)/);
   assert.match(hook, /local\.removeItem\(LEGACY_SAVED_CAUSES_KEY\)/);
   // Every bookmark change says where the cause went (prototype toast).
-  assert.match(screen, /saved: "Saved\. It is in You, Saved causes"/);
+  assert.match(screen, /saved: "Saved\. It is in Profile, Saved causes"/);
   assert.match(screen, /removed: "Removed from saved"/);
-  for (const key of ["Saved. It is in You, Saved causes", "Removed from saved", "No saved causes", "Save {title}", "Remove {title} from saved causes"] as const)
+  for (const key of ["Saved. It is in Profile, Saved causes", "Removed from saved", "No saved causes", "Save {title}", "Remove {title} from saved causes"] as const)
     assert.equal(CAUSES_CATALOG_COPY[key].length, 3, key);
   // A saved cause that left the catalog stays on Saved.
   assert.match(screen, /useOffCatalogTitles\(/);

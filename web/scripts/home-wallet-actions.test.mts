@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { parse, type Declaration, type Rule } from "postcss";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
-import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
@@ -56,7 +56,7 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/lib/home-campaigns") return { openHomeCauses: () => [] };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
@@ -78,6 +78,8 @@ function render(locale: Locale, liveData?: LiveData) {
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      // The guest pill signs in from Home on a computer (components/useGoogleDirect); here, as on a phone, it opens Sign in.
+      if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };

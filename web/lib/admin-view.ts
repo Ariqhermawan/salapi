@@ -1,6 +1,7 @@
 // Server-rendered, script-free HTML for the admin host (admin.salapi.app). Pure:
 // data in, document out. Links are relative to that host's "/"; appUrl is the main app.
 import { html, SafeHtml } from "./admin-html.ts";
+import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
 import { ADMIN_PAGE_SIZE, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type DailySignups, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData {
@@ -18,6 +19,8 @@ export interface AdminPanelData {
   snapshot?: SnapshotState | null;
   now: Date;
   appUrl: string;
+  /** Recorded devices by lowercase user id; null = the device table could not be read; absent = no device report. */
+  devices?: ReadonlyMap<string, readonly UserDevice[]> | null;
 }
 export type AdminGate = { status: "signin" } | { status: "denied"; userId: string; email: string | null } | { status: "unavailable" };
 
@@ -137,7 +140,7 @@ export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml)
   return html`<div class="shell">
   <aside class="side">
     <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=feedback&amp;state=open">Feedback</a><a href="/?section=gas-fee">Gas fee</a></nav>
+    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a><a href="/?section=gas-fee">Gas fee</a><a href="/?section=receipts&amp;state=attention">Receipts</a></nav>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
   <main>${main}</main>
@@ -325,16 +328,51 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       ${query.q ? html`<a class="chip" href="${adminHref({ ...query, q: "" }, 1)}" aria-label="Hapus pencarian">Cari "${query.q}" <span aria-hidden="true">✕</span></a>` : ""}
     </div>` : ""}
     ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
+    ${data.devices === undefined ? "" : renderDeviceReport(data.devices, filterUsers(data.users, { ...query, sort: "daftar" }), [
+      query.segment === "all" ? "Semua akun" : `Akun ${query.segment === "qa" ? "QA" : SEGMENT_LABEL[query.segment].toLowerCase()}`,
+      query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.q ? `cari "${query.q}"` : "",
+    ].filter(Boolean).join(" · "))}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
-      <thead><tr>${sortHeader(query, query.sort === "daftar" ? "lama" : "daftar", "Daftar", query.sort === "daftar" ? "descending" : query.sort === "lama" ? "ascending" : null)}<th>Akun</th><th>Username</th><th>Wallet</th>${data.snapshot
+      <thead><tr>${sortHeader(query, query.sort === "daftar" ? "lama" : "daftar", "Daftar", query.sort === "daftar" ? "descending" : query.sort === "lama" ? "ascending" : null)}<th>Akun</th>${data.devices === undefined ? "" : html`<th>Perangkat</th>`}<th>Username</th><th>Wallet</th>${data.snapshot
         ? sortHeader(query, "tx", "Tx terkirim", query.sort === "tx" ? "descending" : null, "num") : html`<th class="num">Tx terkirim</th>`}</tr></thead>
-      <tbody>${data.rows.map(row => renderRow(row, data.adminIds))}</tbody></table></div>
+      <tbody>${data.rows.map(row => renderRow(row, data.adminIds, data.devices))}</tbody></table></div>
       <div class="pager"><span>Menampilkan ${number(first)} sampai ${number(first + data.rows.length - 1)} dari ${number(matches)}</span>
         <span>${page > 1 ? html`<a href="${adminHref(query, page - 1)}">← Sebelumnya</a>` : ""}<b>Halaman ${number(page)} dari ${number(pages)}</b>${page < pages ? html`<a href="${adminHref(query, page + 1)}">Berikutnya →</a>` : ""}</span></div>`
       : html`<p class="empty">${empty}</p>`}
     <p class="note"><b>Tx terkirim</b> dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Export akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total tx. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, load test, dan akun QA (.invalid atau .test).</p>
   </section>`;
+}
+
+/**
+ * The device report for the accounts in the current filter, like an app store's device breakdown: device type, OS
+ * and browser of each account's first recorded device, plus distinct devices and anything that reads as automation.
+ */
+function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> | null, users: readonly AdminAuthUser[], scope: string): SafeHtml {
+  const head = html`<div class="devices-head"><div><span class="eyebrow">PERANGKAT · ${scope}</span><h3 id="devices-title">Perangkat pengguna</h3></div>`;
+  if (!devices) return html`<section class="devices" aria-labelledby="devices-title">${head}</div>
+    <p class="notice warn" role="status">Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca. Setelah migrasi <code>user_devices</code> diterapkan, bagian ini terisi sendiri.</p></section>`;
+  const summary = summarizeDevices(users.map(user => user.id), devices);
+  const breakdown = (title: string, shares: readonly DeviceShare[]) => html`<div class="dev-card"><span class="eyebrow">${title}</span>
+    <ul>${shares.map(share => {
+      const pct = summary.recorded ? share.count / summary.recorded * 100 : 0;
+      return html`<li><span class="dev-label">${share.label}</span><span class="dev-bar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span><b>${number(share.count)}</b><small>${Math.round(pct)}%</small></li>`;
+    })}</ul></div>`;
+  return html`<section class="devices" aria-labelledby="devices-title">${head}
+      <span class="chips"><span class="chip-stat real"><b>${number(summary.recorded)}</b> dari ${number(summary.accounts)} akun terekam</span><span class="chip-stat"><b>${number(summary.devices)}</b> perangkat unik</span><span class="chip-stat"><b>${number(summary.multiDevice)}</b> akun &gt;1 perangkat</span><span class="chip-stat${summary.bots ? " bot" : ""}"><b>${number(summary.bots)}</b> bot / otomasi</span></span></div>
+    ${summary.recorded ? html`<div class="dev-grid">${breakdown("Jenis perangkat", summary.byKind)}${breakdown("Sistem operasi", summary.byOs)}${breakdown("Browser", summary.byBrowser)}</div>`
+      : html`<p class="muted">Belum ada perangkat terekam untuk akun di filter ini.</p>`}
+    <p class="note">Satu akun dihitung sekali, dari perangkat pertamanya. Perangkat dibaca dari User-Agent browser saat masuk dengan Google, atau dari sesi Supabase Auth yang masih aktif; alamat IP tidak disimpan. Chrome di Android menyembunyikan versi Android dan model ponsel, jadi versinya kadang tidak diketahui. <b>Perangkat unik</b> menghitung browser yang berbeda per akun.</p>
+  </section>`;
+}
+
+/** The account's first recorded device in a directory cell, with the raw agent as its tooltip. */
+function renderDeviceCell(list: readonly UserDevice[] | undefined, devices: ReadonlyMap<string, readonly UserDevice[]> | null): SafeHtml {
+  if (!devices) return html`<td data-label="Perangkat"><span class="muted">Belum tersedia</span></td>`;
+  if (!list?.length) return html`<td data-label="Perangkat"><span class="muted">Belum terekam</span></td>`;
+  const first = parseUserAgent(list[0].userAgent);
+  return html`<td data-label="Perangkat" title="${list[0].userAgent}"><span class="strong${first.kind === "bot" ? " warn" : ""}">${DEVICE_KIND_LABEL[first.kind]}</span> · ${osLabel(first)}
+      <small>${browserLabel(first)}${first.model ? ` · ${first.model}` : ""}</small>${list.length > 1 ? html`<small>+${number(list.length - 1)} perangkat lain</small>` : ""}</td>`;
 }
 
 const SORT_TITLE: Record<AdminSort, string> = {
@@ -347,7 +385,7 @@ function sortHeader(query: AdminQuery, sort: AdminSort, label: string, active: "
   return html`<th${className ? html` class="${className}"` : ""}${active ? html` aria-sort="${active}"` : ""}><a class="th-sort" href="${adminHref({ ...query, sort }, 1)}" title="${SORT_TITLE[sort]}">${label}<span class="th-arrow" aria-hidden="true">${arrow}</span></a></th>`;
 }
 
-function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds: ReadonlySet<string>): SafeHtml {
+function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds: ReadonlySet<string>, devices?: ReadonlyMap<string, readonly UserDevice[]> | null): SafeHtml {
   const segment = accountSegment(user);
   const provider = providerLabel(user);
   const failed = html`<span class="warn">Gagal dimuat</span>`;
@@ -356,6 +394,7 @@ function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds
       <small>${valid(user.last_sign_in_at) ? html`Masuk terakhir ${DAY.format(new Date(user.last_sign_in_at))}` : "Belum pernah masuk"}</small></td>
     <td data-label="Akun"><a class="strong email" href="/?user=${user.id}">${user.email || "Tanpa email"}</a>
       <small><span class="pill ${segment}">${SEGMENT_LABEL[segment]}</span>${adminIds.has(user.id.toLowerCase()) ? html`<span class="pill admin">Admin</span>` : ""}${provider} · <code title="${user.id}">${user.id.slice(0, 8)}</code></small></td>
+    ${devices === undefined ? "" : renderDeviceCell(devices?.get(user.id.toLowerCase()), devices)}
     <td data-label="Username">${username.status === "ok" ? html`<span class="handle">@${username.value}</span>` : username.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
     <td data-label="Wallet">${wallet.status === "ok" ? html`<a class="addr" href="https://stellar.expert/explorer/testnet/account/${wallet.value}" target="_blank" rel="noopener noreferrer">${wallet.value}</a>` : wallet.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
     <td class="num" data-label="Tx terkirim">${sentTx.status === "ok" ? html`<span class="count">${number(sentTx.value)}</span>` : sentTx.status === "none" ? html`<span class="muted">Belum aktif</span>` : failed}</td>
@@ -426,7 +465,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .tabs a:hover{color:var(--ink)}.tabs a[aria-current]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .chip{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 10px;border-radius:999px;background:rgba(37,99,235,.18);color:#cfdcff;text-decoration:none;font-size:13px;font-weight:500}.chip:hover{background:rgba(37,99,235,.3)}
 .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
-.scroll-x{overflow-x:auto}.users{min-width:880px}
+.scroll-x{overflow-x:auto}.users{min-width:880px}.users code.agent{display:block;max-width:520px;white-space:normal;word-break:break-all;font-size:10px;margin-top:4px}
 .users td small{display:block;color:var(--ink3);font-size:12px;margin-top:2px}.strong{font-weight:600}a.email{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent}a.email:hover{color:var(--blue);border-bottom-color:currentColor}
 .back{display:inline-block;margin-bottom:8px;font-size:13px;text-decoration:none}.detail-email{word-break:break-all}.facts .stat strong{font-size:22px}.facts .stat:first-child strong{font-size:26px}
 .detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.detail-grid .panel{margin:0}.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.list li:last-child{border-bottom:0}.list small{color:var(--ink3)}
@@ -479,6 +518,12 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .mbars .real{background:linear-gradient(180deg,#7aa2ff,var(--action));box-shadow:0 0 18px rgba(37,99,235,.35)}.mbars .real::before{color:#cfdcff}.mbars .other{background:linear-gradient(180deg,#56658a,#33405f)}.mbars .other::before{color:var(--ink2)}
 .mlabel{font:500 11px var(--mono);color:var(--ink2);white-space:nowrap}.mtotal{font-size:11px;color:var(--ink3)}.mcol.now .mlabel{color:var(--ink)}
 .daily{margin-top:18px;padding:16px;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.daily-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.devices{margin:0 0 16px;padding:16px;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.devices-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.devices h3{margin:6px 0 0;font-size:15px;letter-spacing:-.01em}.devices .notice{margin-top:4px}.devices .note{margin-top:12px}
+.dev-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.dev-card{padding:14px;border-radius:12px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);min-width:0}
+.dev-card ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.dev-card li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(40px,1fr) auto 36px;align-items:center;gap:8px;font-size:13px}
+.dev-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}.dev-bar{height:6px;border-radius:999px;background:var(--panel2);overflow:hidden}.dev-bar i{display:block;height:100%;border-radius:inherit;background:var(--blue)}
+.dev-card b{font:600 13px var(--mono);text-align:right}.dev-card small{color:var(--ink3);font:500 11px var(--mono);text-align:right}.chip-stat.bot b{color:var(--amber)}
+@media (max-width:1100px){.dev-grid{grid-template-columns:1fr}}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip-stat{padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--ink2);font-size:12px}.chip-stat b{color:var(--ink);font-weight:600}.chip-stat.real b{color:var(--blue)}
 .day-bars{display:flex;align-items:flex-end;gap:4px;height:84px;padding-bottom:2px;background:repeating-linear-gradient(to top,rgba(150,172,214,.07) 0 1px,transparent 1px 33.3%)}
 .day{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px;border-radius:4px;transition:background .15s}.day:hover{background:rgba(122,162,255,.12)}

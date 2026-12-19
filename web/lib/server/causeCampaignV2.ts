@@ -92,14 +92,24 @@ export async function publicCauseV2Detail(idValue: unknown, options: { allowUnli
     const id = parseCauseV1Id(idValue);
     if (id === null) throw new Error("Invalid cause ID.");
     const deployment = options.deployment === undefined ? xlmCauseV2() : options.deployment;
-    const contractId = await verifiedCauseDeployment(deployment);
-    const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
-    if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
-      || campaign.unlisted && !options.allowUnlisted) return unavailable;
-    return { ok: true as const, contractId, campaign };
+    return await checkedCauseV2Campaign(id, deployment, options.allowUnlisted === true) ?? unavailable;
   } catch {
     return unavailable;
   }
+}
+
+/** Campaign `id` of `deployment`, checked as every public read checks it. null when Stellar answered with a campaign the
+ *  app does not show (its record does not parse, another id or token, or unlisted without `allowUnlisted`); throws when
+ *  it could not be read, so a caller can tell "not shown" from "not read". */
+export async function checkedCauseV2Campaign(id: bigint, deployment: CauseDeployment | null, allowUnlisted = false) {
+  // The campaign is read alongside the deployment check, not after it (one Stellar round, ~300 ms, instead of two
+  // whenever the check is not memoized); it is only used once the check passes for that same contract.
+  const [contractId, raw] = await Promise.all([verifiedCauseDeployment(deployment),
+    deployment?.contractId ? readContract(deployment.contractId, "campaign", [sc.u64(id)]) : null]);
+  let campaign: CauseV2Campaign;
+  try { campaign = parseCauseV2Campaign(raw); } catch { return null; }
+  if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac || campaign.unlisted && !allowUnlisted) return null;
+  return { ok: true as const, contractId, campaign };
 }
 
 /** The metadata link a cause of `namespace` commits on Stellar: `/api/public/<namespace>/metadata/<draftId>`. */

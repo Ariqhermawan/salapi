@@ -59,8 +59,11 @@ for (const viewport of viewports) {
     });
     expect(geometry.frameWidth).toBeGreaterThan(0);
     // The project runs as a touch screen (playwright.config): a phone upright fills the width as in the source, and a
-    // tablet or any wider touch screen fills it too by owner decision (11 Dec 2026, iPad).
-    expect(geometry.frameWidth).toBe(viewport.width);
+    // tablet or any wider touch screen fills it too by owner decision (11 Dec 2026, iPad), except a touch screen 1024 px
+    // wide or more in landscape, which draws a 480 px column in the middle (farreledwin/salapi#28, 18 Dec 2026).
+    const column = viewport.width >= 1024 && viewport.width > viewport.height;
+    expect(geometry.frameWidth).toBe(column ? 480 : viewport.width);
+    if (column) expect(Math.abs(geometry.frameLeft - (viewport.width - 480) / 2)).toBeLessThanOrEqual(1);
     expect(geometry.frameLeft).toBeGreaterThanOrEqual(-1);
     expect(geometry.frameRight).toBeLessThanOrEqual(viewport.width + 1);
     expect(geometry.mainContentWidth).toBeLessThanOrEqual(geometry.mainWidth + 1);
@@ -181,7 +184,7 @@ test("Home distinguishes an unavailable verified catalog from an empty one and r
     return route.fulfill({ status: 503, json: { ok: false } });
   });
   await page.goto("/app?update=ready");
-  const causes = page.getByRole("region", { name: "Causes", exact: true });
+  const causes = page.getByRole("region", { name: "Donate", exact: true });
   await expect(causes.getByRole("status")).toContainText("Causes could not be loaded. Please try again.");
   await expect(causes.getByRole("link", { name: "Create cause" })).toHaveCount(0);
   await expect(page.getByText("Update ready", { exact: true })).toHaveCount(0);
@@ -215,7 +218,7 @@ for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }
     await page.setViewportSize(viewport);
     await mockHomeCauses(page, [], { listed: [homeCause("4", "Cause waiting for proof"), homeCause("5", "Scheduled cause")] });
     await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
-    const causes = page.getByRole("region", { name: "Causes", exact: true });
+    const causes = page.getByRole("region", { name: "Donate", exact: true });
     const empty = page.getByTestId("home-causes-empty");
     await expect(empty).toHaveAttribute("data-listed", "some", { timeout: 20000 });
     await expect(causes.getByRole("status")).toContainText("No causes open right now");
@@ -351,8 +354,9 @@ test.describe("the drawn phone on a computer", () => {
     await expect(guestTitle).toHaveCSS("font-size", "36px");
     await expect(guestTitle).toHaveCSS("line-height", "44px");
     await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
-    await expect(home.getByRole("heading", { name: "Causes", exact: true })).toHaveCSS("background-image", /linear-gradient/);
-    await expect(home.getByTestId("social-feed-coming-soon")).toHaveCSS("opacity", "0.5");
+    await expect(home.getByRole("heading", { name: "Donate", exact: true })).toHaveCSS("background-image", /linear-gradient/);
+    // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width.
+    await expect(home.getByTestId("home-shortcuts").locator("a, button")).toHaveCount(1);
   });
 });
 
@@ -385,7 +389,7 @@ test("Home header: wordmark, bell and the photo that opens the settings panel", 
 test("You: the profile page, and its menu opens the settings panel", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await expect(page.getByRole("heading", { name: "You", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Profile", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("button", { name: /Install Salapi/ })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20000 }).toBe(true);
   const menu = page.getByRole("button", { name: "Settings", exact: true });
@@ -398,14 +402,37 @@ test("You: the profile page, and its menu opens the settings panel", async ({ pa
   await expect(menu).toBeFocused();
 });
 
-test("Social feed stays marked Coming soon and opens its toast when tapped", async ({ page }) => {
+// 17 Dec 2026: on a 360 px phone in Tagalog the guest card's title showed as "Guest a…" beside "Mag-sign in". A guest's
+// title is words, so it wraps and is read whole.
+test("Profile: a guest's card title is never cut on a narrow phone, in any language", async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://localhost:4747").origin;
+  for (const [locale, words] of [["tl", "Guest account"], ["en", "Guest account"], ["id", "Akun tamu"], ["vi", "Tài khoản khách"]]) {
+    // A fresh phone per language: the app keeps the language it last read in the page's own storage.
+    const context = await browser.newContext({ baseURL: origin, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    await context.addCookies([{ name: "salapi_locale", value: locale, url: origin }]);
+    const page = await context.newPage();
+    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
+    const title = page.locator("#app-content").getByText(words, { exact: true });
+    await expect(title, locale).toBeVisible({ timeout: 20000 });
+    const fit = await title.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(fit.scroll, `${locale}: the whole title fits its box`).toBeLessThanOrEqual(fit.client + 1);
+    expect(fit.ellipsis, locale).not.toBe("ellipsis");
+    await context.close();
+  }
+});
+
+// Owner, 17 Dec 2026: Arisan and Social feed (both Coming soon) are gone; the Disaster Vault fills the row and opens /vault.
+test("Home's only tile is the Disaster Vault, across the row", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
-  const feed = page.getByTestId("social-feed-coming-soon");
-  await expect(feed).toHaveAttribute("aria-disabled", "true");
-  expect(await feed.evaluate(element => !element.hasAttribute("disabled"))).toBe(true);
-  await feed.click({ force: true });
-  await expect(page.getByRole("status").filter({ hasText: "Social feed is coming soon" })).toBeVisible();
+  const row = page.getByTestId("home-shortcuts");
+  const vault = row.getByRole("link", { name: /Disaster Vault/ });
+  await expect(row.locator("a, button")).toHaveCount(1);
+  await expect(vault).toHaveAttribute("href", "/vault");
+  await expect(page.getByTestId("social-feed-coming-soon")).toHaveCount(0);
+  await expect(page.getByTestId("arisan-coming-soon")).toHaveCount(0);
+  const [rowBox, vaultBox] = await Promise.all([row.boundingBox(), vault.boundingBox()]);
+  expect(Math.abs((vaultBox?.width ?? 0) - (rowBox?.width ?? 0))).toBeLessThanOrEqual(1);
 });
 
 test.describe("the landing's phone page on a computer", () => {
@@ -418,7 +445,9 @@ test.describe("the landing's phone page on a computer", () => {
     await expect(page.locator(".lp-try")).toHaveCount(0);
     const pages = page.getByRole("navigation", { name: "Pages", exact: true });
     await expect(pages.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toBeVisible();
+    await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toHaveCount(0);
     await expect(page.locator(".device-slot")).toBeVisible();
     const handset = page.locator(".phone");
     const fit = await handset.evaluate(screen => {
@@ -438,8 +467,15 @@ test.describe("the landing's phone page on a computer", () => {
     expect(fit.bounds[3]).toBeLessThanOrEqual(900);
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
 
-    await pages.getByRole("link", { name: "Try the App", exact: true }).click();
-    await expect(page).toHaveURL(/\/landing\?view=app$/);
+    // Farrel, 18 Dec 2026: a computer has two ways in. Try with Web Version opens the app across the window; Try with
+    // Mobile Version opens the phone page with the live app in the drawn phone.
+    await pages.getByRole("link", { name: "Try with Web Version", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
+    await expect(page.locator(".sl-prototype-statusbar")).toBeHidden();
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await pages.getByRole("link", { name: "Try with Mobile Version", exact: true }).click();
+    await expect(page).toHaveURL(/\/landing\?view=app$/, { timeout: 20000 });
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
     const app = page.frameLocator("iframe.live-app");
     await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
@@ -609,7 +645,6 @@ test("Home's light theme gives normal secondary copy 4.5:1 contrast", async ({ p
     const elements = [
       document.querySelector('section[aria-labelledby="prototype-home-causes"] a[href="/causes"]'),
       document.querySelector('section[aria-label="Recent confirmed donors"] > span:first-child'),
-      document.querySelector('section[aria-label="More from Salapi"] button[data-coming-soon] > span:last-child'),
     ].filter((element): element is Element => Boolean(element));
     return elements.filter(element => element.getClientRects().length).map(element => {
       const style = getComputedStyle(element);
@@ -618,6 +653,5 @@ test("Home's light theme gives normal secondary copy 4.5:1 contrast", async ({ p
     });
   });
   expect(contrast.some(item => item.text === "See all")).toBe(true);
-  expect(contrast.some(item => item.text === "Coming soon")).toBe(true);
   for (const item of contrast) expect(item.contrast, `${item.text}: ${item.color} on ${item.background}`).toBeGreaterThanOrEqual(4.5);
 });

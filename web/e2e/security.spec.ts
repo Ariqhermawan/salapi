@@ -98,7 +98,11 @@ test.describe("the landing's phone page on a computer", () => {
     expect(frameFit.screen).toEqual([390, 844]);
     expect(frameFit.frame).toEqual([390, 844]);
 
-    await pages.getByRole("link", { name: "Try the App", exact: true }).click();
+    // A computer has two ways in (Farrel, 18 Dec 2026, checked in e2e/home-viewport-fit.spec.ts): Try with Web Version
+    // and Try with Mobile Version, the phone page; the web version's "Phone version" (/web?version=phone) leads there too.
+    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toHaveAttribute("href", "/web");
+    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toHaveAttribute("href", "/landing?view=app");
+    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/landing\?view=app$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
     await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
@@ -131,7 +135,7 @@ test.describe("the landing's phone page on a computer", () => {
     const navigation = app.getByRole("navigation", { name: "Main navigation", exact: true });
     await expect(navigation).toBeVisible();
     await navigation.getByRole("button", { name: "Donate", exact: true }).click();
-    await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(app.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
     await navigation.getByRole("button", { name: "Home", exact: true }).click();
     await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
     await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
@@ -139,15 +143,17 @@ test.describe("the landing's phone page on a computer", () => {
     await expect(page).toHaveURL(/\/landing$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "hero");
     await expect(page.locator(".device")).toHaveAttribute("inert", "");
-    await page.getByRole("navigation", { name: "Try Salapi", exact: true })
-      .getByRole("link", { name: "Give with clarity", exact: true }).click();
-    await expect(page).toHaveURL(/\/landing\?view=app#\/causes$/);
-    await expect(app.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
-    await pages.getByRole("link", { name: "Home", exact: true }).click();
-    await expect(page).toHaveURL(/\/landing$/);
+    // The hero's links and its phone open the web version at the screen they name.
+    const give = page.getByRole("navigation", { name: "Try Salapi", exact: true }).getByRole("link", { name: "Give with clarity", exact: true });
+    await expect(give).toHaveAttribute("href", "/web?screen=/causes");
+    await give.click();
+    await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".device")).toHaveAttribute("inert", "");
     await page.locator(".device-slot").click();
-    await expect(page).toHaveURL(/\/landing\?view=app$/);
-    await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
+    await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
+    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
   });
 });
 
@@ -179,10 +185,10 @@ test("a phone's Try the App opens the app itself, full screen, with no landing b
   await expect(page.locator(".sl-tabbar")).toHaveCSS("bottom", "12px");
   const navigation = page.getByRole("navigation", { name: "Main navigation", exact: true });
   await navigation.getByRole("button", { name: "Donate", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
 
   await page.goto("/landing?view=app&utm_source=e2e#/causes", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/causes\?utm_source=e2e$/, { timeout: 20000 });
-  await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.locator(".lp-bar")).toHaveCount(0);
 });

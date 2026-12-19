@@ -98,6 +98,8 @@ async function sendFixture(page: Page) {
     const args = JSON.parse(request.postData() ?? "[]");
     let result: unknown = { ok: false, error: `Unexpected Server Action ${name}` };
     if (name === "myHandle") result = "rina_p";
+    // D4: Send asks on mount for an unresolved server receipt; none in these fixtures.
+    else if (name === "unresolvedSendReceipt") result = null;
     else if (name === "lookupRecipient") result = { ok: true, username: args[0], address: recipient };
     else if (name === "prepareUsernameSend") {
       preparedAmount = args[1];

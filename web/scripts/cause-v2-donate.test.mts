@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from "../lib/cause-v2-route.ts";
-import { causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
-  causeV2StatusWord, causeDaysLeft } from "../lib/cause-v2-view.ts";
+import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent,
+  causeV2Reach, causeV2StatusWord, causeDaysLeft, preparedDonationMatches } from "../lib/cause-v2-view.ts";
+import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
+import { donateTipDraft } from "../lib/send-asset.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = "a".repeat(64);
@@ -49,8 +51,12 @@ test("donate steps live on their own routes and a guest signs in before the amou
   assert.ok(route.indexOf("redirect(`/signin") < route.indexOf("await detailRead"));
   const detailAlias = source("../app/cause/[id]/page.tsx");
   assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
-  for (const step of ["donate/[id]/(amount)/page.tsx", "donate/[id]/review/page.tsx", "donate/[id]/success/page.tsx"])
+  for (const step of ["donate/[id]/(amount)/page.tsx", "donate/[id]/success/page.tsx"])
     assert.match(source(`../app/${step}`), /if \(\/\^v\[23\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
+  // K2 (19 Dec 2026): one Donate screen; an old Review link opens it with its amount, and nothing on it is confirmed.
+  assert.match(source("../app/donate/[id]/review/page.tsx"),
+    /if \(\/\^v\[23\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
+  assert.doesNotMatch(source("../app/donate/[id]/review/page.tsx"), /CauseV2DonationRoute/);
   assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id, "amount"/);
   assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id, value,/);
   // [C2] A full route id builds its own deployment's steps; a bare id keeps meaning Cause v2.
@@ -129,7 +135,7 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /t\("Donations are paused"\) : t\("This cause has ended"\)/);
   // Money is shown through the formatters, never as stroop integers.
   assert.doesNotMatch(screen, /stroops<\/|\} stroops|XLM stroops/);
-  assert.match(screen, /formatXlmDisplay\(preview\.amountStroops, 7\)/);
+  assert.match(screen, /\{usd\(split\?\.organizerFee \?\? 0\)\}/);
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
   assert.doesNotMatch(detail, /\} stroops|feeStroops\}/);
 });
@@ -189,22 +195,24 @@ test("the Donate amount step names the limit or the reserve, and a balance rejec
   assert.match(screen, /spendShortfall\(estimatedStroops, spendable, feeAllowance\)/);
   assert.match(screen, /lineForShortfall\(locale, gap, price, limit => t\("That is more than your Salapi balance of \{balance\}\.", \{ balance: limit \}\)\)/);
   assert.match(screen, /> usableStroops;/);
-  assert.match(screen, /disabled=\{presetOff\(value\)\}/);
+  assert.match(screen, /disabled=\{busy \|\| presetOff\(value\)\}/);
   // Only ok, or a submission still pending with its hash, opens Success; a balance rejection is handled first.
-  assert.ok(screen.indexOf("if (isInsufficientBalance(result)) {") < screen.indexOf("if (hash && \"pending\" in result && result.pending === true) { toSuccess(hash); return; }"));
+  const send = screen.slice(screen.indexOf("const send = async ("));
+  assert.ok(send.indexOf("if (isInsufficientBalance(result)) {") < send.indexOf("if (hash && \"pending\" in result && result.pending === true) { settling(hash); return; }"));
   assert.doesNotMatch(screen, /Number\(BigInt\(availableStroops\)\) \/ 10_000_000 \* price/, "balance cents come from bigint stroops");
 });
 
-test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee) stays on Review and never opens Success", () => {
+test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee) stays on Donate and never opens Success", () => {
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
-  const start = screen.indexOf("const confirm = async () => {");
+  const start = screen.indexOf("const send = async (");
   const confirm = screen.slice(start, screen.indexOf("\n  const ", start + 10));
   // The only Success paths: ok, or pending === true with a hash (or the recovery read of a pending operation).
-  const toSuccess = confirm.match(/toSuccess\([^)]*\)/g) ?? [];
   // Only a confirmed result hands its receipt to Success; a pending hash never does.
-  assert.deepEqual(toSuccess, ["toSuccess(result.hash, result)", "toSuccess(hash)", "toSuccess(pending.pending.transactionHash)", "toSuccess(pending.pending.transactionHash)"]);
-  assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ toSuccess\(hash\); return; \}/);
-  assert.match(confirm, /if \(hash\) \{\n\s*try \{ sessionStorage\.removeItem\(causeV2ReviewKey\(id\)\); \}[^\n]*\n\s*setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\);\n\s*return;/);
+  assert.deepEqual(confirm.match(/toSuccess\([^)]*\)/g), ["toSuccess(hash, prepared)", "toSuccess(result.hash, prepared, result)"]);
+  assert.match(confirm, /const settling = \(hash: string\) => \{ toSuccess\(hash, prepared\); if \(tipUsd\) setTip\(\{ state: "held", usd: tipUsd \}\); \};/);
+  assert.deepEqual(confirm.match(/settling\([\w.]+\)/g), ["settling(hash)", "settling(pending.pending.transactionHash)", "settling(pending.pending.transactionHash)"]);
+  assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ settling\(hash\); return; \}/);
+  assert.match(confirm, /if \(hash\) \{ setPreview\(null\); setRecoveryError\(balanceMessage\(locale, result\.error\)\); return; \}/);
   // The server answers tx_insufficient_fee with a sentence, pending false, and its hash.
   const actions = source("../app/cause-v2-actions.ts");
   const submit = actions.slice(actions.indexOf("export async function causeV2ConfirmDonation"), actions.indexOf("export async function causeV2PrepareRelease"));
@@ -225,4 +233,59 @@ test("every screen counts whole days left the same way, rounded down (prototype:
     const text = source(path);
     assert.ok(!text.includes("86_399n") && !text.includes("Math.ceil(remainingMs"), path);
   }
+});
+
+// K2 (Ariq, 19 Dec 2026): the fees show while the amount is typed, from the contract's own rule; Donate refuses a
+// prepared intent whose dollars or split differ from those rows, so the donor confirms exactly what they read.
+test("Donate's rows are the contract's split of the typed cents, and a prepared intent must match them to be sent", () => {
+  assert.deepEqual(causeDonateScreenSplit(1000, 500), { gross: "100000000", vault: "1000000", salapi: "1000000", organizer: "5000000", net: "93000000" });
+  // A cause with no organizer fee: the row reads $0.00 and the cause gets 98%.
+  assert.deepEqual(causeDonateScreenSplit(1000, 0), { gross: "100000000", vault: "1000000", salapi: "1000000", organizer: "0", net: "98000000" });
+  for (const bad of [0, -1, 1.5, Number.NaN]) assert.equal(causeDonateScreenSplit(bad, 500), null, String(bad));
+  assert.equal(causeDonateScreenSplit(1000, 125), null, "a fee the contract refuses");
+  // The same numbers as the server's split (app/cause-v2-actions.ts causeV1DonationSplit) for every amount and fee.
+  for (const bps of [0, 50, 250, 450, 500]) for (const cents of [100, 101, 333, 1700, 99_999]) {
+    const server = causeV1DonationSplit(BigInt(cents) * 100_000n, bps);
+    assert.deepEqual(causeDonateScreenSplit(cents, bps), { gross: String(server.gross), vault: String(server.vault), salapi: String(server.salapi),
+      organizer: String(server.organizer), net: String(server.net) }, `${cents} at ${bps}`);
+  }
+  const shown = { cents: 1000, organizerFeeBps: 500, usdc: true };
+  const prepared = { amountUsd: "10.00", amountStroops: "100000000", vaultFeeStroops: "1000000", salapiFeeStroops: "1000000",
+    organizerFeeStroops: "5000000", netStroops: "93000000" };
+  assert.equal(preparedDonationMatches(prepared, shown), true);
+  assert.equal(preparedDonationMatches({ ...prepared, amountUsd: "11.00" }, shown), false, "other dollars");
+  assert.equal(preparedDonationMatches({ ...prepared, amountUsd: "10" }, shown), false, "not the server's shape");
+  assert.equal(preparedDonationMatches({ ...prepared, organizerFeeStroops: "6000000", netStroops: "92000000" }, shown), false, "another fee");
+  assert.equal(preparedDonationMatches({ ...prepared, netStroops: "93000001" }, shown), false, "parts that do not add up");
+  assert.equal(preparedDonationMatches({ ...prepared, amountStroops: "-1" }, shown), false);
+  assert.equal(preparedDonationMatches(prepared, { ...shown, organizerFeeBps: 0 }), false, "the fee on screen changed");
+  // An XLM cause is priced at the server's quote: its units differ from the USD rows, its shares may not.
+  const xlm = { amountUsd: "10.00", amountStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000",
+    organizerFeeStroops: "20000000", netStroops: "372000000" };
+  assert.equal(preparedDonationMatches(xlm, { ...shown, usdc: false }), true);
+  assert.equal(preparedDonationMatches(xlm, shown), false, "USDC is exact");
+  assert.equal(preparedDonationMatches({ ...xlm, organizerFeeStroops: "40000000", netStroops: "352000000" }, { ...shown, usdc: false }), false);
+  // The screen refuses a mismatch before Confirm: the intent is given up and nothing is sent.
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  const donate = screen.slice(screen.indexOf("const donate = async () => {"));
+  assert.ok(donate.indexOf("preparedDonationMatches(result, { cents, organizerFeeBps, usdc: usdcCause })") < donate.indexOf("await send(prepared, tipUsd, passkey)"));
+  assert.match(donate, /void causeV2CancelDonation\(result\.intentId\)\.catch\(\(\) => undefined\);\n\s+setRecoveryError\(t\("The prepared donation does not match this screen\. Nothing was sent\."\)\);/);
+});
+
+// K1: the donor's extra tip is typed by hand from $1, chips $1 $2 $5 $10 (Ariq, 19 Dec 2026). A tip is a Send: the server
+// keeps Send's own $1 rule (usdcSendUnits) with no tip exception.
+test("an extra tip is typed in USD from $1, in exact USDC units, and the server keeps Send's own range", () => {
+  assert.match(source("../components/cause/DonateTipSheet.tsx"), /const DONATE_TIP_PRESETS = \["1", "2", "5", "10"\] as const;/);
+  for (const chip of ["1", "2", "5", "10"]) assert.ok(donateTipDraft(chip), chip);
+  assert.deepEqual(donateTipDraft("1"), { usd: "1.00", units: 10_000_000n });
+  assert.deepEqual(donateTipDraft("1.25"), { usd: "1.25", units: 12_500_000n });
+  for (const bad of ["", "0", "0.5", "0.99", "abc", "-1", "1.234"]) assert.equal(donateTipDraft(bad), null, bad);
+  const actions = source("../app/actions.ts");
+  assert.match(actions, /if \(amount < USDC_SEND_MIN_UNITS \|\| amount > USDC_SEND_MAX_UNITS\) return null;/);
+  assert.match(actions, /const amountUnits = usdcSendUnits\(usd\);/);
+  assert.doesNotMatch(actions + source("../lib/send-asset.ts"), /USDC_TIP_MIN_UNITS|usdcTipUnits/, "no tip exception");
+  // Donate checks the balance for the donation and the tip together before anything is prepared.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /usdcSpendCheck\(\{ amountUnits: usdcAmount \+ tipUnits,/);
+  // Unsponsored, the tip's own transaction fee is reserved too.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /feeStroops: feeSponsored \? 0n : feeAllowance \* \(tipUnits > 0n \? 2n : 1n\) \}/);
 });

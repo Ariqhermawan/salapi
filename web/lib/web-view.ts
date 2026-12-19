@@ -1,7 +1,8 @@
 import { campaignQuery } from "./analytics.ts";
 
 /** The web version on a computer (owner decision 16 Dec 2026, plan-v42 "Versi web di komputer"): the landing's
- *  "Web version" link opens /web, which keeps this cookie and opens Home. A computer (from 1024 px, mouse or
+ *  "Web version" link, and on a computer its Try the App too (18 Dec 2026), opens /web, which keeps this cookie and
+ *  opens Home. A computer (from 1024 px, mouse or
  *  trackpad) then draws the app across the window instead of the phone picture; a phone or tablet keeps the app as
  *  it is. "Phone version" (/web?version=phone) forgets it. Only the look depends on it, never a read or a write. */
 export const WEB_VIEW_COOKIE = "salapi_view";
@@ -11,38 +12,67 @@ export function isWebView(value: string | undefined | null): boolean {
   return value === "web";
 }
 
-/** Where /web goes on: Home (/app), or for "Phone version" the landing's Try the App page with the phone picture (owner,
- *  16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). Never a path from the address. */
+/** The screens the landing's own links open (Give with clarity, Send by @username, Docs). On a computer the landing sends
+ *  Try the App and these links to the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24), so /web opens one of
+ *  them with `?screen=`. Only these: any other value opens Home, so /web never redirects to a path from the address. */
+export const WEB_VIEW_SCREENS: readonly string[] = ["/causes", "/send", "/docs"];
+
+/** Where /web goes on: Home (/app) or one of WEB_VIEW_SCREENS, or for "Phone version" the landing's Try the App page with
+ *  the phone picture (owner, 16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). */
 export function webViewTarget(search: string): string {
   const { query } = campaignQuery(search);
-  if (new URLSearchParams(search).get("version") !== "phone") return `/app${query}`;
-  return `/landing?view=app${query.replace("?", "&")}`;
+  const params = new URLSearchParams(search);
+  if (params.get("version") === "phone") return `/landing?view=app${query.replace("?", "&")}`;
+  const screen = params.get("screen") ?? "";
+  return `${WEB_VIEW_SCREENS.includes(screen) ? screen : "/app"}${query}`;
 }
 
-export type QuickDonateStep = "amount" | "review" | "success";
+export type QuickDonateStep = "amount" | "success";
 
-/** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in). */
+/** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in).
+ *  An old Review link redirects to Donate (K2, 19 Dec 2026), so it reads as Donate while it does. */
 export function quickDonateStep(path: string, donatePath: string): QuickDonateStep | null {
   const base = donatePath.split("?")[0];
-  if (path === base) return "amount";
-  if (path === `${base}/review`) return "review";
+  if (path === base || path === `${base}/review`) return "amount";
   if (path === `${base}/success`) return "success";
   return null;
 }
 
 /** A gift is on its way from a popup's donation frame, read from what the frame shows for the whole send. Until then
- *  nothing has been sent, so the popup closes from Review like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
+ *  nothing has been sent, so the popup closes from Donate like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
  *  back tapi gabisa saya klik X").
- *  - Cause: Confirm gives way to the Sending screen in the same render (CauseV2DonationScreen `showSending`), which stays
- *    until Thank you or an error. Its busy Confirm is gone by then, so a rule on the button never matched (owner's QA,
- *    16 Dec 2026, 23:49 WIB: a $2 Quick donate closed mid-send).
+ *  - Cause: Donate is busy while it prepares (K2, one tap prepares and confirms), then gives way to the Sending screen
+ *    (CauseV2DonationScreen `showSending`), which stays until Thank you or an error (owner's QA, 16 Dec 2026, 23:49 WIB: a
+ *    $2 Quick donate closed mid-send). The extra tip that follows (K1) is its own send, marked on Thank you's tip line.
  *  - Vault: its Confirm stays on screen, busy while the contribution is sent, in PinnedBar's portal outside its Review
  *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB). */
-export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
+export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {
   try { return Boolean(frame?.contentDocument?.querySelector(FRAME_SENDING)); } catch { return false; }
+}
+
+/** A popup's frame shows its flow: the donate screen on any step (archived and closed included), or Contribute's Amount,
+ *  Review or Thank you. Until then the popup draws the form's shape where the frame goes (owner, 17 Dec 2026: "buka
+ *  donasi itu ada jeda yg terlihat seperti website murahan"), so neither the frame's own blank start nor its route
+ *  skeleton ever shows. */
+export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]';
+
+/** How long a popup waits for its frame's form (FRAME_READY) before it shows the frame as it is: an error page, or a
+ *  state the rule does not name, is never kept behind the form's shape. */
+export const FRAME_READY_LIMIT_MS = 8000;
+
+/** The frame shows its form, styled (every stylesheet of its document loaded, so it never fades in unstyled or blank).
+ *  Read while the frame loads, not at its load event, which waits for every image. A frame this page cannot read never
+ *  shows it here: the popup's time limit shows the frame then. A form still streaming in React's hidden holder
+ *  (`<div hidden id="S:0">`) is not shown yet: the route's Loading screen stands until React swaps it in. */
+export function frameShowsForm(frame: { contentDocument: Pick<Document, "querySelector" | "querySelectorAll"> | null } | null | undefined): boolean {
+  try {
+    const doc = frame?.contentDocument;
+    if (!doc || ![...doc.querySelectorAll(FRAME_READY)].some(form => !form.closest("[hidden]"))) return false;
+    return [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].every(link => link.sheet);
+  } catch { return false; }
 }
 
 /** Esc pressed inside the frame (after typing an amount) closes the popup too: the frame's keydown never reaches the

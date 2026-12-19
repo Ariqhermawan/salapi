@@ -111,7 +111,8 @@ function causeV2Actions(options: ActionOptions = {}) {
     "@/lib/spend-check": spendCheck, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend,
     "@/lib/server/causeUsdcLines": { causeReleaseLineRefusal: async () => null, causeRefundLineRefusal: async () => null, ...options.lines },
     "@/lib/server/causeV2Activity": { recordCauseV2DonorDisplay: async () => undefined },
-    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
+      async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/causeCampaignV2": {
       causeV2TestnetKycWaiverEnabled: () => true, attestCauseV2KycPass: async () => ({ ok: true }),
@@ -441,7 +442,8 @@ function causeV1Actions(options: PublishOptions = {}) {
       async consumeConfirmationIntent() { if (!options.intent) throw new Error("No intent."); return options.intent; },
       async cancelConfirmationIntent() { return true; },
     },
-    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
+      async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
       CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },
@@ -882,17 +884,15 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   assert.match(usdcBranch, /asset="USDC"/);
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
   // The fee is the donor's only while Salapi does not pay it (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md).
-  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \}\)/);
+  // Donate checks the donation and the extra tip together (K1): both leave the same USDC line.
+  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount \+ tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \* \(tipUnits > 0n \? 2n : 1n\) \}\)/);
   // `spendingShown` is the confirmed read, or the one from before a write while it is checked (Review stays off then).
   assert.match(screen, /const spendingShown = spending\.value \?\? spending\.checking \?\? null;/);
   assert.match(screen, /const feeSponsored = usdcCause && spendingShown\?\.networkFeeSponsored === true;/);
-  // Owner decision (7 Dec 2026): a USDC donor sees no XLM, so the USDC review line names no fee and there is no fee hint.
-  assert.match(screen, /t\("You send \{usdc\} USDC on Stellar Testnet\.", \{/);
-  assert.doesNotMatch(screen, /paid from your XLM balance|cause-v2-usdc-fee-hint|USDC on Stellar Testnet\. Network fee up to/);
-  // While Salapi pays the fee, the USDC lines say so, with no XLM figure.
-  assert.match(screen, /feeSponsored && <p className=\{styles\.escrowNote\} data-testid="cause-v2-usdc-fee-sponsored">\{t\("Network fee · Paid by Salapi"\)\}/);
-  // The XLM review line is still the XLM one.
-  assert.match(screen, /t\("You send \{xlm\} XLM on Stellar Testnet\. Network fee up to \{fee\} XLM\.", \{\n\s+xlm: formatXlmDisplay\(preview\.amountStroops, 7\)/);
+  // Owner decision (7 Dec 2026): a USDC donor sees no XLM. Since K2 (R9, 19 Dec 2026) Donate has no "You send" line at all:
+  // the pay panel says "From Salapi balance" and the total.
+  assert.doesNotMatch(screen, /paid from your XLM balance|cause-v2-usdc-fee-hint|Network fee up to|You send \{/);
+  assert.match(screen, /t\("From Salapi balance"\)/);
   // Every place that renders the cause detail passes the cause's asset, including the feedback and report sub-routes
   // (where donors rate stages), so a USDC cause never falls back to XLM figures.
   const detailRoute = source("../components/screens/CauseV2DetailRoute.tsx");

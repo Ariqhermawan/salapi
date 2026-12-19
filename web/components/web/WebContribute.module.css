@@ -5,11 +5,12 @@
 .sheet::backdrop { background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
 .sheet[open] { animation:contribute-in 220ms cubic-bezier(.32,.72,0,1); }
 @keyframes contribute-in { from { opacity:0; transform:translateY(12px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { .sheet[open] { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation:none; } .frameBox[data-ready] .frame { transition:none; } }
 .close { position:absolute; top:12px; right:14px; z-index:1; display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--sl-line); border-radius:50%; background:var(--sl-surface); color:var(--sl-ink); cursor:pointer; }
 .close:disabled { opacity:.4; cursor:not-allowed; }
 .close:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .frameBox { position:relative; flex:1 1 auto; min-height:0; }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
-.frameBox:not([data-loaded]) .frame { visibility:hidden; }
-.loading { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--sl-sub); font-size:14px; }
+/* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
+.frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
+.frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }

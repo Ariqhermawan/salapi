@@ -55,26 +55,57 @@
 .primary:hover { transform:translateY(-1px); box-shadow:0 12px 24px rgb(49 85 220 / .45); }
 .ghost:active, .primary:active { transform:scale(.98); }
 
-.vault { grid-area:vault; position:relative; display:flex; min-height:132px; overflow:hidden; border-radius:24px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3). The Vault: a short strip, the piggy and the amount one group in its
+   middle (the amount the main figure, never left in a corner), the way in at the right. With no news it takes the news
+   card's place too, the piggy over the amount. */
+.vault { grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px; padding:0 40px; overflow:hidden; border-radius:20px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
 .vault:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
-.vaultCopy { position:relative; z-index:2; display:flex; flex:1; flex-direction:column; justify-content:space-between; gap:12px; padding:16px 20px; }
-.vaultCopy strong { font-size:17px; font-weight:600; }
-.vaultCopy > span { display:grid; gap:2px; }
-.vaultValue { color:#ffd57b; font-size:26px; font-weight:650; line-height:1.2; }
-.vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; }
-/* The whole piggy, feet included, at any tile height (owner, 16 Dec 2026: its feet were cut off at the foot). */
-.vaultPig { position:absolute; right:8px; bottom:4px; height:min(calc(100% - 8px), 176px); width:auto; }
+.vaultGroup { display:flex; align-items:center; gap:6px; min-width:0; }
+.vaultPig { flex:none; height:84px; width:auto; }
+.vaultCopy { display:grid; min-width:0; }
+.vaultCopy strong { font-size:15px; font-weight:600; line-height:20px; }
+.vaultValue { color:#ffd57b; font-size:30px; font-weight:650; line-height:34px; letter-spacing:-.02em; }
+.vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; line-height:18px; white-space:nowrap; }
+.vaultGo { position:absolute; top:50%; right:14px; translate:0 -50%; color:rgb(255 255 255 / .7); }
+.vaultFill { grid-row:vault-start / news-end; padding:16px 40px; }
+.vaultFill .vaultGroup { flex-direction:column; gap:2px; text-align:center; }
+.vaultFill .vaultPig { height:128px; }
+.vaultFill .vaultValue { font-size:40px; line-height:46px; }
 
-.news { grid-area:news; display:grid; grid-template-columns:128px minmax(0,1fr); align-items:center; gap:14px; align-self:start; padding:10px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface, #fff); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
-.vaultFill { grid-row:vault-start / news-end; }
-.newsWait { height:118px; border:0; box-shadow:none; }
-.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .12); }
-.news img { width:128px; height:96px; border-radius:12px; object-fit:cover; }
-.news > span { display:grid; gap:4px; min-width:0; }
-.news small { color:var(--sl-sub); font-size:13px; line-height:18px; }
-.news b { display:-webkit-box; overflow:hidden; font-size:16px; font-weight:500; line-height:22px; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.news > span > span { display:flex; align-items:center; color:var(--sl-primary); font-size:14px; font-weight:500; }
-
+/* The disaster: a photo card, its status on a red tag (an open appeal for a past one on an amber tag), the publisher's
+   logo and name as a chip with the date, and Donate. The photo drifts slowly; reduced motion holds it and the dot still. */
+.news { grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px; overflow:hidden; border-radius:20px; background:#0e121b; color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
+.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
+.news > img { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
+.news::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 32%, rgb(14 18 27 / .25) 48%, rgb(14 18 27 / .9) 100%); }
+.newsTop { position:absolute; top:12px; right:12px; left:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.newsTop > small { border:0; background:rgb(26 18 6 / .72); color:#ffc46b; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+.newsStatus { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px 0 10px; border-radius:999px; background:#d92d20; color:#fff; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:0 4px 14px rgb(217 45 32 / .45); }
+.newsStatus[data-past] { background:#b54708; box-shadow:0 4px 14px rgb(181 71 8 / .4); }
+.newsStatus > i { position:relative; flex:none; width:8px; height:8px; border-radius:50%; background:#fff; }
+.newsFoot { position:absolute; right:12px; bottom:12px; left:14px; display:flex; align-items:flex-end; justify-content:space-between; gap:10px; }
+.newsCopy { display:grid; gap:3px; min-width:0; }
+.newsGo { position:absolute; inset:0; z-index:1; border-radius:inherit; }
+.newsGo:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
+.newsSource { position:relative; z-index:2; display:inline-flex; align-items:center; gap:6px; justify-self:start; max-width:100%; height:26px; overflow:hidden; padding:0 10px 0 4px; border-radius:999px; background:rgb(255 255 255 / .94); color:#171717; font-size:13px; line-height:1; white-space:nowrap; }
+.newsSource > b { font-weight:600; }
+.newsSource > span { color:#5c5c5c; }
+.newsSource > svg { flex:none; margin-left:-2px; color:#5c5c5c; }
+.newsSource:hover { background:#fff; }
+.newsSource:hover > b { text-decoration:underline; text-underline-offset:2px; }
+.newsSource:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.newsTitle { overflow:hidden; font-size:19px; font-weight:600; line-height:24px; text-overflow:ellipsis; white-space:nowrap; }
+.newsCopy small { color:rgb(255 255 255 / .86); font-size:13px; line-height:18px; white-space:nowrap; }
+.newsDonate { display:inline-flex; flex:none; align-items:center; height:36px; padding:0 10px 0 16px; border-radius:999px; background:#fff; color:#3155dc; font-size:15px; font-weight:600; }
+.newsWait { grid-area:news; min-height:158px; border-radius:20px; }
+@media (prefers-reduced-motion:no-preference) {
+  .news > img { animation:news-drift 16s ease-in-out infinite alternate; }
+  .newsStatus > i { animation:news-pulse 1.6s ease-in-out infinite; }
+  .newsStatus:not([data-past]) > i::after { content:""; position:absolute; inset:0; border-radius:50%; background:inherit; animation:news-ping 1.6s cubic-bezier(0,0,.2,1) infinite; }
+}
+@keyframes news-drift { to { transform:scale(1.09) translate(-1.5%, -1%); } }
+@keyframes news-pulse { 50% { opacity:.35; } }
+@keyframes news-ping { 75%, 100% { transform:scale(2.6); opacity:0; } }
 .week { grid-area:week; margin-top:20px; }
 .weekHead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:12px; }
 .weekHead h2 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.01em; }
@@ -143,10 +174,32 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .orgCopy em { display:inline-flex; align-items:center; gap:4px; color:var(--sl-sub); font-size:13px; font-style:normal; }
 .orgCopy em svg { color:#f6b51e; }
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; }
-.frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); }
+.frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); container:quick-frame / size; }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
-.frameBox:not([data-loaded]) .frame { visibility:hidden; }
-.frameLoading { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--sl-sub); font-size:14px; }
+/* A guest's column (GuestDonate) fills the box, so the amount's Review sits at the foot and the sign-in gate in the
+   middle, as the Welcome A v2 mockup's .wqdon and .wqguest (19 Dec 2026). Below the column's own floor
+   (GuestDonate.module.css) it scrolls inside the box with Review donation pinned at its foot, rather than running under
+   the popup's clipped edge (tester's feedback, 19 Dec 2026, C34). */
+.guestBox { display:flex; flex-direction:column; overflow-y:auto; overscroll-behavior:contain; }
+/* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
+.frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
+.frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
+/* A laptop shorter than the popup's 760 px (below 792 px; owner's QA, 16 Dec 2026, 1536 x 709): the steps, the organizer
+   and the gaps above the frame give the frame back up to 24 px, following the window's height, so the donation's own
+   steps fit it without scrolling (PrototypeDonationScreen.module.css data-donate). The popup keeps its shape. */
+@media (max-height: 791.98px) {
+  .quickFlow { gap:clamp(6px, calc(6px + 6 * (100dvh - 650px) / 142), 12px); padding-top:clamp(10px, calc(10px + 6 * (100dvh - 650px) / 142), 16px); }
+  .org { padding-block:clamp(4px, calc(4px + 6 * (100dvh - 650px) / 142), 10px); }
+}
+/* A 1366 x 768 laptop with its taskbar and browser bars leaves 580-630 px (tester's feedback, 19 Dec 2026, C34): there
+   the popup's margin, the gaps, the organizer and Close keep following the height down to a 560 px window, so the frame
+   keeps about 450 px and the donation's steps still fit it (PrototypeDonationScreen.module.css data-donate). */
+@media (max-height: 649.98px) {
+  .quick { height:calc(100dvh - clamp(16px, calc(16px + 16 * (100dvh - 560px) / 90), 32px)); }
+  .quickFlow { gap:clamp(4px, calc(4px + 2 * (100dvh - 560px) / 90), 6px); padding-top:clamp(6px, calc(6px + 4 * (100dvh - 560px) / 90), 10px); }
+  .org { padding-block:clamp(2px, calc(2px + 2 * (100dvh - 560px) / 90), 4px); }
+  .close { width:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); height:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); }
+}
 
 /* Quick donate for a guest: the cause stays readable, and one button opens sign-in (WebQuickDonate). */
 .guest { display:grid; align-content:center; justify-items:start; gap:12px; flex:1 1 auto; padding:24px 8px; }
@@ -211,12 +264,14 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .storyText :global(.sl-skel):last-child { width:60%; }
 
 /* Recent donations (owner's Galeri v2.6): the cause's newest confirmed gifts beside the flow, live. */
-.feed { display:grid; gap:4px; padding:12px 14px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); }
+.feed { display:grid; grid-template-columns:minmax(0, 1fr); gap:4px; padding:12px 14px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); }
 .feed header { display:flex; align-items:center; justify-content:space-between; margin-bottom:2px; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
 .feed header span { display:inline-flex; align-items:center; gap:6px; color:var(--sl-success); letter-spacing:.04em; }
 .feed header span::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; animation:feed-pulse 2.4s ease-out infinite; }
 @keyframes feed-pulse { 0% { box-shadow:0 0 0 0 currentColor; } 70%, 100% { box-shadow:0 0 0 6px transparent; } }
-.feed ol { display:grid; margin:0; padding:0; list-style:none; }
+/* One column no wider than the card: a long line (Tagalog "Nagbigay si Isang donor ng $30.00 · 1 minuto ang nakaraan")
+   ends in an ellipsis instead of pushing the time and Live past the card's edge. */
+.feed ol { display:grid; grid-template-columns:minmax(0, 1fr); margin:0; padding:0; list-style:none; }
 .feed li { display:flex; align-items:center; gap:10px; min-height:40px; font-size:14px; }
 .feed li + li { border-top:1px solid var(--sl-line); }
 .feed li > span:nth-child(2) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -229,6 +284,26 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .feed p { margin:0; color:var(--sl-sub); font-size:14px; line-height:1.5; }
 
 @media (prefers-reduced-motion: reduce) {
-  .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory { transition:none; }
+  .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory, .frameBox[data-ready] .frame { transition:none; }
   .quickCause[data-mode="story"] .storyIn > div, .feed li[data-new], .feed header span::before { animation:none; }
 }
+
+/* Recent donations in the story too, right under its figures (Welcome A v2, 18 Dec 2026). */
+.storyRecent { display:grid; }
+.storyRecent > .feed { width:auto; margin:0; }
+/* The welcome's phone sheet (components/welcome/WelcomeSheet.tsx): the same story, one column (mockup .ph .wqin). */
+.sheetCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.sheetStory .storyIn { gap:14px; padding:14px 14px 20px; }
+.sheetStory .storyIn h2 { font-size:22px; }
+/* Raised by → Goes to side by side as on the laptop (Ariq's C2 Opsi 1, 20 Dec 2026): each side its face on top and the
+   rating on its own line, so neither name is cut; place and start as chips under the title. */
+.sheetStory .storyPair { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:start; gap:8px 10px; }
+.sheetStory .storyPair .storyWho { flex-direction:column; align-items:flex-start; gap:8px; }
+.sheetStory .storyPair .storyWho > span:last-child { align-self:stretch; }
+.sheetStory .storyPair .storyDot { display:none; }
+.sheetStory .storyPair .storyRate { display:block; }
+.sheetStory .storyTo { margin-top:9px; }
+.sheetStory .storyPlace { gap:6px; font-size:13px; }
+.sheetStory .storyPlace span { padding:6px 12px; border-radius:999px; background:var(--sl-surface-alt); }
+.sheetStory .storyFig b { font-size:28px; line-height:32px; }
+.sheetStory .storyText { font-size:15px; }

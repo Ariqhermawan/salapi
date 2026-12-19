@@ -4,7 +4,7 @@
 .track:focus-visible { outline:2px solid #335cff; outline-offset:2px; }
 .slide { flex:0 0 100%; min-width:0; margin:0; scroll-snap-align:start; scroll-snap-stop:always; }
 .slide > img { display:block; width:100%; height:auto; aspect-ratio:4 / 3; border:1px solid #e5e7eb; border-radius:20px; background:var(--sl-surface); object-fit:contain; user-select:none; }
-.slide > figcaption { display:grid; gap:4px; padding:12px 4px 0; text-align:left; }
+.slide > figcaption { display:grid; gap:4px; padding:12px 4px 8px; text-align:left; } /* 8px: the track's 20px corner clips a 5-line body's last line */
 .count { color:var(--sl-primary-ink); font-size:12px; font-weight:500; line-height:16px; font-variant-numeric:tabular-nums; }
 .slide strong { font-size:16px; font-weight:650; line-height:22px; }
 .slide p { min-height:72px; margin:0; color:var(--sl-sub); font-size:12px; line-height:18px; }

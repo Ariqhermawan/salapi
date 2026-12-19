@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { brotliDecompressSync } from "node:zlib";
 import ts from "typescript";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
@@ -150,10 +151,13 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory" };
+      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
+      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => true };
       if (dependency === "@/lib/web-activity") return { activityParty: () => "", WEB_ACTIVITY_FILTERS: {} };
       if (dependency === "@/lib/i18n/web-version") return { webCopy: (_: unknown, phrase: string) => phrase };
       if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
+      if (dependency === "@/components/web/WebSignInStage") return { default: "WebSignInStage" };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
       if (dependency === "@/lib/recipient-review") return recipientReview;
       if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
@@ -209,7 +213,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
         } };
         throw Error("Auth forbidden in localization tests");
       } };
-      if (dependency === "@/app/actions") return { async lookupRecipient(username: string) { calls.lookups++; return { ok: true, username, address: PREVIEW_RECIPIENT }; }, myHandle() { if (!options.myHandle) throw Error("Unexpected wallet read"); calls.handleReads++; return options.myHandle(); }, walletState() { if (!options.walletState) throw Error("Unexpected wallet read"); calls.walletReads++; return options.walletState(); }, registerUsername() { calls.serverWrites++; throw Error("Write forbidden"); }, prepareUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); }, confirmUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); } };
+      if (dependency === "@/app/actions") return { async unresolvedSendReceipt() { return null; }, async lookupRecipient(username: string) { calls.lookups++; return { ok: true, username, address: PREVIEW_RECIPIENT }; }, myHandle() { if (!options.myHandle) throw Error("Unexpected wallet read"); calls.handleReads++; return options.myHandle(); }, walletState() { if (!options.walletState) throw Error("Unexpected wallet read"); calls.walletReads++; return options.walletState(); }, registerUsername() { calls.serverWrites++; throw Error("Write forbidden"); }, prepareUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); }, confirmUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); } };
       if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity() { throw Error("Live reads forbidden in local preview"); } };
       if (dependency === "@/lib/ui/watchWalletActivity") return { watchWalletActivity() { throw Error("Live streams forbidden in local preview"); } };
       if (dependency.endsWith(".module.css")) return { default: {} };
@@ -413,4 +417,62 @@ test("without a Google Web client id Sign in keeps the redirect button exactly; 
 
   const unsafe = mount("SignInScreen", "en", { preview: false, gis: true, next: "//evil.example" }); await unsafe.flush();
   assert.equal(nodes(unsafe.tree).find(node => node.type === "GoogleSignIn")!.props.next, "/app");
+});
+
+// One table of a woff2, decompressed. `known` is its index in the format's known-tag list: 0 is cmap, 47 is fvar.
+const woff2Table = (font: Buffer, known: number): Buffer => {
+  assert.equal(font.toString("latin1", 0, 4), "wOF2");
+  let p = 48;
+  const uint = () => { for (let v = 0, i = 0; i < 5; i++) { const b = font[p++]; v = v * 128 + (b & 0x7f); if (b < 128) return v; } throw Error("UIntBase128"); };
+  let at = 0, table: number[] | null = null;
+  for (let i = 0; i < font.readUInt16BE(12); i++) {
+    const flags = font[p++], tag = flags & 0x3f, version = flags >> 6;
+    if (tag === 0x3f) p += 4;
+    const length = uint(), stored = (tag === 10 || tag === 11 ? version !== 3 : version !== 0) ? uint() : length;
+    if (tag === known) table = [at, stored];
+    at += stored;
+  }
+  assert.ok(table, `known table ${known} is in the font`);
+  return brotliDecompressSync(font.subarray(p, p + font.readUInt32BE(20))).subarray(table[0], table[0] + table[1]);
+};
+
+// The code points a woff2 maps, read from its own cmap (format 4 subtables: every BMP font has one).
+const woff2Cmap = (font: Buffer): Set<number> => {
+  const data = woff2Table(font, 0);
+  const mapped = new Set<number>();
+  for (let i = 0; i < data.readUInt16BE(2); i++) {
+    const o = data.readUInt32BE(8 + i * 8);
+    if (data.readUInt16BE(o) !== 4) continue;
+    const segX2 = data.readUInt16BE(o + 6), ends = o + 14, starts = ends + segX2 + 2, deltas = starts + segX2, ranges = deltas + segX2;
+    for (let s = 0; s < segX2; s += 2) {
+      const start = data.readUInt16BE(starts + s), delta = data.readInt16BE(deltas + s), range = data.readUInt16BE(ranges + s);
+      for (let c = start; c <= data.readUInt16BE(ends + s) && c < 0xffff; c++) {
+        const raw = range ? data.readUInt16BE(ranges + s + range + (c - start) * 2) : c;
+        if (raw && (raw + delta) & 0xffff) mapped.add(c);
+      }
+    }
+  }
+  return mapped;
+};
+
+test("money signs: ₱, ₫ and ≈ are drawn by a font the app ships, never left to the phone", () => {
+  // Tester #18, 19 Dec 2026: Outfit has none of the three, and a phone whose own font has no ₱ drew a box in front of a
+  // PHP balance. A small face in the "Outfit Variable" family carries them for every screen on that family.
+  const file = (path: string) => readFileSync(new URL(path, import.meta.url));
+  assert.equal(["₱", "₫", "≈"].some(sign => woff2Cmap(file("../public/landing/assets/outfit-latin.woff2")).has(sign.codePointAt(0)!)), false, "Outfit still lacks them");
+  const font = file("../app/fonts/inter-money-signs.woff2");
+  assert.ok(font.length <= 10_000, `${font.length} bytes`);
+  const mapped = woff2Cmap(font);
+  for (const sign of ["₱", "₫", "≈"]) assert.ok(mapped.has(sign.codePointAt(0)!), `${sign} is in the shipped font`);
+  // A re-cut that drops the variable weight axis would draw every sign at one weight, so bold amounts get a thin ₱.
+  const fvar = woff2Table(font, 47);
+  const axes = Array.from({ length: fvar.readUInt16BE(8) }, (_, i) => fvar.subarray(fvar.readUInt16BE(4) + i * fvar.readUInt16BE(10)));
+  const wght = axes.find(axis => axis.toString("latin1", 0, 4) === "wght");
+  assert.ok(wght, "the shipped font keeps its wght axis");
+  assert.deepEqual([wght.readInt32BE(4) / 65536, wght.readInt32BE(12) / 65536], [100, 900], "the axis spans 100 to 900, as font-weight declares");
+  const css = file("../app/fonts/money-signs.css").toString("utf8");
+  assert.match(css, /font-family: "Outfit Variable";\s*src: url\("\.\/inter-money-signs\.woff2"\) format\("woff2"\);/);
+  assert.match(css, /font-weight: 100 900;/, "bold amounts stay bold");
+  assert.match(css, /unicode-range: U\+20AB, U\+20B1, U\+2248;/, "only these three, so it downloads only when one is on the page");
+  assert.match(file("../app/layout.tsx").toString("utf8"), /^import "\.\/fonts\/money-signs\.css";$/m, "the root layout loads it on every screen");
 });

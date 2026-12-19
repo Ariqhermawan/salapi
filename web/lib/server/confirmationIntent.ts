@@ -20,6 +20,10 @@ export type StoredConfirmationIntent = {
   transactionXdr: string;
   feeStroops: string;
   expiresAt: string;
+  /** A passkey wallet's signature over this transaction's hash and the key that made it (wallet.salapi.app), saved
+   *  before Confirm; null for every other wallet. Not part of the digest: Confirm checks it against the transaction. */
+  userSignature?: string | null;
+  userSigner?: string | null;
 };
 
 function canonicalExpiry(value: unknown): string {
@@ -107,6 +111,62 @@ export async function createConfirmationIntent(input: {
   };
 }
 
+function signatureOf(row: { user_signature?: unknown; user_signer?: unknown }) {
+  return typeof row.user_signature === "string" && typeof row.user_signer === "string"
+    ? { userSignature: row.user_signature, userSigner: row.user_signer } : { userSignature: null, userSigner: null };
+}
+
+export type PendingPasskeyReview = {
+  id: string; action: ConfirmationIntentAction; walletAddress: string; transactionXdr: string; expiresAt: string;
+  signer: string; signed: boolean;
+};
+
+/** The signed-in owner's passkey wallet (custody 'turnkey') and its signing key, or null for any other wallet. */
+async function passkeyWalletSigner(ownerId: string, address: string): Promise<string | null> {
+  const { data, error } = await createSupabaseAdmin().from("wallets")
+    .select("public_key, custody, signer_public_key").eq("user_id", ownerId).maybeSingle();
+  if (error) throw new Error("The confirmation service is unavailable. Nothing was signed.");
+  return data?.custody === "turnkey" && data.public_key === address && typeof data.signer_public_key === "string"
+    ? data.signer_public_key : null;
+}
+
+/** An open review of the signed-in passkey wallet, as wallet.salapi.app shows it before the passkey: the transaction
+ *  itself (the page reads what it does from the XDR, never from a label), its expiry and the key that must sign. */
+export async function readPendingPasskeyReview(id: unknown): Promise<PendingPasskeyReview | null> {
+  if (!validConfirmationIntentId(id)) return null;
+  const wallet = await confirmationWallet();
+  const signer = await passkeyWalletSigner(wallet.ownerId, wallet.address);
+  if (!signer) return null;
+  const now = new Date().toISOString();
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
+    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, user_signature, user_signer")
+    .eq("id", id).eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address)
+    .is("consumed_at", null).gt("expires_at", now).maybeSingle();
+  if (error) throw new Error("The confirmation service is unavailable. Nothing was signed.");
+  if (!data) return null;
+  const intent = { action: data.action as ConfirmationIntentAction, ownerId: data.owner_id as string,
+    walletAddress: data.wallet_address as string, payload: data.payload as unknown, transactionXdr: data.transaction_xdr as string,
+    feeStroops: data.fee_stroops as string, expiresAt: canonicalExpiry(data.expires_at) };
+  if (typeof intent.transactionXdr !== "string" || confirmationIntentDigest(intent) !== data.intent_hash) return null;
+  return { id: data.id as string, action: intent.action, walletAddress: intent.walletAddress, transactionXdr: intent.transactionXdr,
+    expiresAt: intent.expiresAt, signer, signed: typeof data.user_signature === "string" };
+}
+
+/** Saves the passkey's signature on the open review it was made for. Only for the signed-in owner's passkey wallet,
+ *  only before Confirm and expiry, and only a signature by that wallet's key over this very transaction's hash
+ *  (`verifies`: lib/server/stellar's verifiesPreparedTransaction, passed in so this module needs no Stellar SDK). */
+export async function attachPasskeySignature(id: unknown, signature: unknown,
+  verifies: (transactionXdr: string, signer: string, signature: string) => boolean): Promise<boolean> {
+  if (typeof signature !== "string") return false;
+  const review = await readPendingPasskeyReview(id);
+  if (!review || !verifies(review.transactionXdr, review.signer, signature)) return false;
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
+    .update({ user_signature: signature, user_signer: review.signer })
+    .eq("id", review.id).eq("wallet_address", review.walletAddress).is("consumed_at", null).gt("expires_at", new Date().toISOString())
+    .select("id").maybeSingle();
+  return !error && data?.id === review.id;
+}
+
 export async function consumeConfirmationIntent(
   id: unknown,
   action: ConfirmationIntentAction,
@@ -122,7 +182,7 @@ export async function consumeConfirmationIntent(
     .eq("action", action)
     .is("consumed_at", null)
     .gt("expires_at", consumedAt)
-    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at")
+    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, user_signature, user_signer")
     .maybeSingle();
   if (error) throw new Error("The confirmation service is unavailable. No transaction was submitted.");
   if (!data) throw new Error("This confirmation expired or was already used. Review the action again.");
@@ -141,7 +201,7 @@ export async function consumeConfirmationIntent(
     || confirmationIntentDigest(intent) !== data.intent_hash)
     throw new Error("The saved confirmation changed. Review the action again.");
 
-  return { id: data.id as string, ...intent };
+  return { id: data.id as string, ...intent, ...signatureOf(data) };
 }
 
 export async function cancelConfirmationIntent(
@@ -174,7 +234,7 @@ export async function readConsumedConfirmationIntent(
   if (!validConfirmationIntentId(id)) return null;
   const wallet = await confirmationWallet();
   const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
-    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at")
+    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, user_signature, user_signer")
     .eq("id", id)
     .eq("owner_id", wallet.ownerId)
     .eq("wallet_address", wallet.address)
@@ -195,5 +255,5 @@ export async function readConsumedConfirmationIntent(
   if (intent.action !== action || typeof intent.transactionXdr !== "string"
     || !/^[1-9]\d{0,15}$/.test(intent.feeStroops)
     || confirmationIntentDigest(intent) !== data.intent_hash) return null;
-  return { id: data.id as string, ...intent };
+  return { id: data.id as string, ...intent, ...signatureOf(data) };
 }

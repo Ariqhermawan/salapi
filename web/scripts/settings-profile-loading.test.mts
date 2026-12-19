@@ -134,6 +134,8 @@ function loadScreen({
       if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
+      // The copy hook keeps its own state; tested with Account details (account-details-ui.test.mts).
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
@@ -361,7 +363,8 @@ for (const locale of LOCALES) {
     await flush(); const html = h.render();
     profileState(html, "ready", locale);
     const c = accountCopy(locale);
-    assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
+    // A guest's title is marked so the Profile card lets it wrap instead of cutting it (17 Dec 2026: "Guest a…" in Tagalog).
+    assert.ok(html.includes(`class="profileName" data-guest-name="">${c.guestAccount}</span>`));
     assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
     assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
     assert.ok(!html.includes(`data-avatar-name="${c.guestAccount}"`));
@@ -749,8 +752,9 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   profileState(renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true, configured: false }))), "loading");
   // The root layout asks with each cookie's value, so a session cookie proxy.ts emptied (a refused refresh) is none
   // (lib/supabase/client.ts hasAuthCookie, tested in auth-no-verdict).
-  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    /supabaseConfigured\(\) && !hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\)/);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /const signedIn = hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\);/);
+  assert.match(layout, /const noSessionCookie = supabaseConfigured\(\) && !signedIn;/);
 });
 test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
   for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {

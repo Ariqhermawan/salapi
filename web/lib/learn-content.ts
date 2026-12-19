@@ -105,7 +105,7 @@ const COPY: Record<Locale, Copy> = {
 };
 function base(title: string, eyebrow: string, p: string[]): BaseTopic { return { title, eyebrow, lede: p[0], p1: p[1], p2: p[2], p3: p[3], promise: p[4] }; }
 function build(c: Copy): LearnLang {
-  return { nav: { home: "Home", vaults: "Vaults", learn: c.intro[0], activity: "Activity", you: "You" }, indexEyebrow: c.intro[0], indexTitle: c.intro[1], indexSub: c.intro[2], readTime: c.intro[3],
+  return { nav: { home: "Home", vaults: "Vaults", learn: c.intro[0], activity: "Activity", you: "Profile" }, indexEyebrow: c.intro[0], indexTitle: c.intro[1], indexSub: c.intro[2], readTime: c.intro[3],
     cards: LEARN_TOPICS.map((id,i) => ({ id, pose: i === 0 ? "point" : i === 1 ? "wave" : "think", kicker: ["DONATIONS","ARISAN / PALUWAGAN","SMART SAVINGS"][i], title: c.titles[i], blurb: [c.fund[0],c.circle[0],c.grow[0]][i], mins: 2 })),
     fund: { ...base(c.titles[0],"TESTNET · DONATIONS",c.fund), cases: [], stats: [{ k: "Donor ratings",v:"3" }, { k: "Disaster wait",v:"20 ledgers" }, { k:"Network",v:"Testnet" }] },
     circle: { ...base(c.titles[1],"TESTNET · ARISAN / PALUWAGAN",c.circle), cases: [], glossary: [{ lang:"EN",word:"Saving circle" },{ lang:"TL",word:"Paluwagan" },{ lang:"ID",word:"Arisan" },{ lang:"VI",word:"Chơi hụi" }] },

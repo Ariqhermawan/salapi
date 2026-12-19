@@ -311,7 +311,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(savedId);
-    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    if (result === "saved") toast.show(t("Saved. It is in Profile, Saved causes"));
     else if (result === "removed") toast.show(t("Removed from saved"));
     else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
     else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
@@ -430,12 +430,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
   const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
+  // Donor comments sit under their donation in Activity (Ariq, 17 Dec 2026, option C: no Comments tab).
   const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
   const commentBox = <>
     <textarea className={styles.rtText} aria-label={t("Tell other donors more")} aria-describedby={`rating-comment-${campaign.id}`}
       placeholder={t("Tell other donors more (optional)")} value={ratingComment} maxLength={CAUSE_V2_REVIEW_MAX} disabled={ratingBusy}
       onChange={event => { setRatingComment(event.target.value); setRatingError(""); }} />
-    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your comment is public with your stars. It shows your @username unless you gave to this cause anonymously. Comments can't be edited.")}</p>
+    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your stars and comment are public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")}</p>
   </>;
   const stageRatingLines = campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
     <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>
@@ -609,7 +610,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -663,6 +664,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
+
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>

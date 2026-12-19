@@ -291,16 +291,50 @@ function parsedPreparedContractCalls(
 
 /** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. While network
  *  fees are sponsored it is the fee-bump's hash, the one the network and the submission answer know the write by. */
+/**
+ * Who signs a user's inner transaction: the key Salapi holds for the wallet (its secret, as before), or, for a wallet
+ * whose owner moved it to a passkey, the signature the owner's Turnkey key (`signer`, the account's signer with weight)
+ * already made over this exact transaction's hash on wallet.salapi.app (docs/noncustodial-wallet/DESIGN.md §3). For the
+ * second kind the server holds no key: it only checks the signature, which must verify for this transaction.
+ */
+export type UserSigning = string | PasskeySignature;
+export type PasskeySignature = { account: string; signer: string; signature: string };
+
+/** The account a UserSigning signs for. Throws on an invalid secret, as Keypair does. */
+function accountOf(signing: UserSigning): string {
+  return typeof signing === "string" ? Keypair.fromSecret(signing).publicKey() : signing.account;
+}
+
+/** Adds the wallet's signature. A passkey signature that does not verify for this transaction's hash throws
+ *  (addSignature checks it against the signer key), so nothing is ever sent with it. */
+function signAs(transaction: Transaction, signing: UserSigning): void {
+  if (typeof signing === "string") { transaction.sign(Keypair.fromSecret(signing)); return; }
+  if (!StrKey.isValidEd25519PublicKey(signing.signer) || signing.signer === signing.account)
+    throw new Error("The passkey signature does not match this transaction. Nothing was sent.");
+  try { transaction.addSignature(signing.signer, signing.signature); }
+  catch { throw new Error("The passkey signature does not match this transaction. Nothing was sent."); }
+}
+
+/** Whether `signature` (base64, 64 bytes) is `signer`'s ed25519 signature over this prepared transaction's hash: what
+ *  wallet.salapi.app sends back before Confirm. False for anything that does not parse. */
+export function verifiesPreparedTransaction(transactionXdr: string, signer: string, signature: string): boolean {
+  try {
+    if (!StrKey.isValidEd25519PublicKey(signer) || !/^[A-Za-z0-9+/]{86}==$/.test(signature)) return false;
+    const parsed = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
+    if (!(parsed instanceof Transaction)) return false;
+    return Keypair.fromPublicKey(signer).verify(parsed.hash(), Buffer.from(signature, "base64"));
+  } catch { return false; }
+}
+
 export function preparedContractCallHashAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): string {
   if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
-  const keypair = Keypair.fromSecret(secret);
-  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  if (accountOf(signing) !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
-  transaction.sign(keypair);
+  signAs(transaction, signing);
   return networkHashOf(transaction);
 }
 
@@ -494,7 +528,7 @@ export async function setupUsdcTrustlineAs(secret: string, source: string): Prom
 
 /** Sign and submit the exact prepared envelope after its owner confirms it. */
 export async function submitPreparedContractCallAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): Promise<TxResult> {
@@ -503,11 +537,10 @@ export async function submitPreparedContractCallAs(
     const srv = server();
     if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const kp = Keypair.fromSecret(secret);
-    if (kp.publicKey() !== expected.source)
+    if (accountOf(signing) !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCall(transactionXdr, expected);
-    transaction.sign(kp);
+    signAs(transaction, signing);
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
@@ -683,6 +716,14 @@ function confirmedTransaction(hash: string, result: rpc.Api.GetTransactionRespon
   if (result.status === "FAILED")
     return { ok: false, hash, error: `Transaction failed on Testnet (${transactionResultCodes(result.resultXdr).join(", ") || "unknown"}). hash=${hash}` };
   return unconfirmedTransaction(hash);
+}
+
+/** The raw RPC answer for one known envelope, for receipt verification (lib/transaction-receipt.ts). Never signs,
+ *  prepares or resubmits. Null when RPC cannot be reached, which callers keep as unresolved. */
+export async function readTransactionForReceipt(hash: string): Promise<rpc.Api.GetTransactionResponse | null> {
+  if (isLocalPreview || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return null;
+  try { return await server().getTransaction(hash); }
+  catch { return null; }
 }
 
 /** Reconcile one known envelope. This never signs, prepares, or resubmits. */
@@ -989,7 +1030,7 @@ function networkHashOf(signedInner: Transaction): string {
 
 type SponsoredEnvelope = {
   walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string;
-  feeStroops: bigint; newReserves: number; kind: "fee_bump" | "account" | "trustline";
+  feeStroops: bigint; newReserves: number; kind: "fee_bump" | "account" | "trustline" | "signer";
 };
 
 /** The sponsor floor and the wallet's daily limit (lib/server/networkFeeSponsor.ts), checked and recorded before the
@@ -1017,7 +1058,7 @@ async function feeBumpHashForInner(innerHash: string): Promise<string | null> {
 async function submitUserSigned(
   srv: rpc.Server,
   signedInner: Transaction,
-  sponsored: { kind: "fee_bump" | "trustline"; newReserves: number; sponsor?: NetworkFeeSponsor } = { kind: "fee_bump", newReserves: 0 },
+  sponsored: { kind: "fee_bump" | "trustline" | "signer"; newReserves: number; sponsor?: NetworkFeeSponsor } = { kind: "fee_bump", newReserves: 0 },
 ): Promise<TxResult> {
   const sponsor = sponsored.sponsor ?? networkFeeSponsor();
   if (sponsor.state === "off") return submitAndConfirm(srv, signedInner);
@@ -1033,6 +1074,126 @@ async function submitUserSigned(
   if (!authorized.ok) return { ok: false, error: authorized.error };
   bump.sign(sponsor.keypair);
   return { ...await submitAndConfirm(srv, bump), innerHash };
+}
+
+// ── Moving a wallet to a passkey (docs/noncustodial-wallet/DESIGN.md §7) ──────────────────────────────────────────
+// Step 1, signed by the key Salapi holds at its owner's request: the sponsor takes on the reserve of the owner's
+// Turnkey key K, added as the account's signer with weight 1. Step 2, signed by K on wallet.salapi.app: the master
+// key's weight goes to 0, so from then on only K signs for the account, and Salapi's key does nothing on chain.
+
+/** The only add-signer shape the sponsor co-signs: begin (sponsor → wallet), setOptions adding K with weight 1 and
+ *  nothing else, end; source the wallet, no memo, a time bound. */
+function passkeySignerShape(transaction: Transaction, wallet: string, signer: string, sponsorPublic: string): boolean {
+  const [begin, set, end] = transaction.operations;
+  const added = set?.type === "setOptions" ? set.signer as { ed25519PublicKey?: string; weight?: number } | undefined : undefined;
+  return transaction.source === wallet && transaction.operations.length === 3 && transaction.memo.type === "none"
+    && !!transaction.timeBounds && Number(transaction.timeBounds.maxTime) > 0 && signer !== wallet && signer !== sponsorPublic
+    && begin?.type === "beginSponsoringFutureReserves" && begin.source === sponsorPublic && begin.sponsoredId === wallet
+    && set?.type === "setOptions" && set.source === undefined && added?.ed25519PublicKey === signer && added.weight === 1
+    && set.masterWeight === undefined && set.lowThreshold === undefined && set.medThreshold === undefined
+    && set.highThreshold === undefined && set.homeDomain === undefined && set.setFlags === undefined
+    && set.clearFlags === undefined && set.inflationDest === undefined
+    && end?.type === "endSponsoringFutureReserves" && end.source === undefined;
+}
+
+/** Step 1: adds K as a signer of the wallet's account, the sponsor carrying its reserve and fee. Signed with the key
+ *  Salapi holds, which is still the account's master key at this point. */
+export async function addPasskeySignerAs(secret: string, signer: string): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot change Testnet accounts." };
+  if (!StrKey.isValidEd25519PublicKey(signer)) return { ok: false, error: "The passkey key is invalid." };
+  const sponsor = networkFeeSponsor();
+  if (sponsor.state === "unavailable") return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  try {
+    const keypair = Keypair.fromSecret(secret);
+    const source = keypair.publicKey();
+    if (signer === source) return { ok: false, error: "The passkey key is invalid." };
+    const srv = server();
+    if (await rpcPassphrase(srv) !== Networks.TESTNET) throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    if (sponsor.state !== "on") {
+      // Sponsorship off (Testnet before the switch): the wallet carries the signer's reserve and fee itself.
+      const own = new TransactionBuilder(await testnetSourceAccount(srv, source), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.setOptions({ signer: { ed25519PublicKey: signer, weight: 1 } }))
+        .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+      const [only] = own.operations;
+      if (own.operations.length !== 1 || only?.type !== "setOptions" || only.masterWeight !== undefined)
+        return { ok: false, error: "The passkey step could not be prepared safely." };
+      own.sign(keypair);
+      return await submitAndConfirm(srv, own);
+    }
+    const transaction = new TransactionBuilder(await testnetSourceAccount(srv, source), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: source, source: sponsor.publicKey }))
+      .addOperation(Operation.setOptions({ signer: { ed25519PublicKey: signer, weight: 1 } }))
+      .addOperation(Operation.endSponsoringFutureReserves({}))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    if (!passkeySignerShape(transaction, source, signer, sponsor.publicKey))
+      return { ok: false, error: "The passkey step could not be prepared safely." };
+    transaction.sign(keypair);
+    transaction.sign(sponsor.keypair);
+    return await submitUserSigned(srv, transaction, { kind: "signer", newReserves: 1, sponsor });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The passkey step could not be sent." };
+  }
+}
+
+/** The only master-off shape: one setOptions on the wallet setting masterWeight 0 and nothing else. */
+function masterKeyOffShape(transaction: Transaction, wallet: string): boolean {
+  const [set] = transaction.operations;
+  return transaction.source === wallet && transaction.operations.length === 1 && transaction.memo.type === "none"
+    && set?.type === "setOptions" && set.source === undefined && set.masterWeight === 0 && set.signer === undefined
+    && set.lowThreshold === undefined && set.medThreshold === undefined && set.highThreshold === undefined
+    && set.homeDomain === undefined && set.setFlags === undefined && set.clearFlags === undefined && set.inflationDest === undefined;
+}
+
+/** Step 2, prepared unsigned for K to sign its hash: the master key's weight to 0. */
+export async function prepareMasterKeyOff(wallet: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot change Testnet accounts." };
+  if (!StrKey.isValidEd25519PublicKey(wallet)) return { ok: false, error: "The wallet address is invalid." };
+  try {
+    const srv = server();
+    const transaction = new TransactionBuilder(await testnetSourceAccount(srv, wallet), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.setOptions({ masterWeight: 0 }))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    return masterKeyOffShape(transaction, wallet) ? { ok: true, transactionXdr: transaction.toXDR() }
+      : { ok: false, error: "The passkey step could not be prepared safely." };
+  } catch { return { ok: false, error: "The passkey step could not be prepared." }; }
+}
+
+/** Step 2: sent with K's signature only (fee-bumped by the sponsor). Refused unless it is exactly the master-off shape,
+ *  unexpired and unsigned as returned, so the signature can only ever switch Salapi's key off. */
+export async function submitMasterKeyOff(transactionXdr: string, signing: PasskeySignature): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot change Testnet accounts." };
+  try {
+    if (typeof transactionXdr !== "string" || transactionXdr.length > 4_000) throw new Error("bad");
+    const parsed = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
+    if (!(parsed instanceof Transaction)) throw new Error("bad");
+    const now = Math.floor(Date.now() / 1000);
+    const maxTime = Number(parsed.timeBounds?.maxTime ?? 0);
+    if (!masterKeyOffShape(parsed, signing.account) || parsed.signatures.length !== 0 || maxTime <= now
+      || maxTime > now + CONFIRMATION_TTL_SECONDS + 5 || Number(parsed.timeBounds?.minTime) !== 0
+      || !/^[1-9]\d{0,6}$/.test(parsed.fee) || BigInt(parsed.fee) > 10_000n)
+      return { ok: false, error: "The passkey step does not match what was prepared. Nothing was sent." };
+    const srv = server();
+    if (await rpcPassphrase(srv) !== Networks.TESTNET) throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    signAs(parsed, signing);
+    return await submitUserSigned(srv, parsed);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error && error.message !== "bad" ? error.message : "The passkey step does not match what was prepared. Nothing was sent." };
+  }
+}
+
+/** The account's signers and thresholds from Horizon, to decide a move is complete: master weight 0, K with weight at
+ *  least every threshold. Null when the account cannot be read. */
+export async function readPasskeyCustody(wallet: string, signer: string): Promise<{ masterWeight: number; signerWeight: number; maxThreshold: number } | null> {
+  if (!StrKey.isValidEd25519PublicKey(wallet) || !StrKey.isValidEd25519PublicKey(signer)) return null;
+  try {
+    const response = await fetch(`${HORIZON}/accounts/${wallet}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) return null;
+    const body = await response.json() as { signers?: Array<{ key?: string; weight?: number }>; thresholds?: Record<string, number> };
+    const weight = (key: string) => body.signers?.find(entry => entry.key === key)?.weight ?? 0;
+    const thresholds = body.thresholds ?? {};
+    return { masterWeight: weight(wallet), signerWeight: weight(signer),
+      maxThreshold: Math.max(thresholds.low_threshold ?? 0, thresholds.med_threshold ?? 0, thresholds.high_threshold ?? 0) };
+  } catch { return null; }
 }
 
 /** The only Enable USDC shape the sponsor co-signs: begin (sponsor → this wallet), the wallet's changeTrust to Circle

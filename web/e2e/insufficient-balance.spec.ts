@@ -114,7 +114,7 @@ test("Cause v2 donate: a fitting amount, more than the balance, the reserve, and
   await expect(line).toHaveAttribute("data-shortfall", "balance");
   await expect(line).toHaveText(t("That is more than your Salapi balance of {balance}.", { balance: limit }));
   await expect(page.getByRole("button", { name: t("Add money"), exact: true })).toBeVisible();
-  await expect(page.getByTestId("cause-v2-review-donation")).toBeDisabled();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
   await expect(page.getByRole("button", { name: "$10", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "$5", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "$2", exact: true })).toBeEnabled();

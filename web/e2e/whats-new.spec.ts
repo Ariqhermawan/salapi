@@ -38,7 +38,7 @@ test("an unread note shows once on Home, Got it closes it, and it stays closed",
   await openHome(page);
   await expect(sheet(page)).toBeVisible({ timeout: 5000 });
   await expect(sheet(page).getByText(RELEASE_NOTES[0].items.en[0])).toBeVisible();
-  await expect(sheet(page).getByText("You can read this again in You > What's new.")).toBeVisible();
+  await expect(sheet(page).getByText("You can read this again in Profile > What's new.")).toBeVisible();
   await sheet(page).getByRole("button", { name: "Got it" }).click();
   await expect(sheet(page)).toBeHidden();
   expect(await mark(page)).toBe(String(LATEST));

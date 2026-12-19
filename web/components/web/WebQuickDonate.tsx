@@ -22,21 +22,31 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
+import WebFrameSkeleton from "./WebFrameSkeleton";
+import GuestDonate from "./GuestDonate";
+import { useGoogleDirect } from "@/components/useGoogleDirect";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT } from "@/components/cause/DonateTipSheet";
+import tipStyles from "@/components/cause/DonateTipSheet.module.css";
+import { causeCopy, type CauseCopy } from "@/lib/i18n/cause-v42";
+import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
-const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
-/** How often the popup reads where its donation frame is (same origin): Amount, Review, Thank you, or out of the flow. */
+/** K2 (Ariq, 19 Dec 2026): one Donate screen takes the amount and sends it, so the popup has two steps. */
+const STEPS: [QuickDonateStep, "Donate" | "Done"][] = [["amount", "Donate"], ["success", "Done"]];
+/** How often the popup reads where its donation frame is (same origin): Donate, Thank you, or out of the flow. */
 const FOLLOW_MS = 250;
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
- * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
+ * cause and its organizer on the left; on the right the app's own donation flow, Donate → Thank you, in a
  * frame of the same origin, so every gift goes through exactly the Prepare → Confirm → Reconcile path the phone uses.
  * The popup only follows where that flow is: its steps light, Back or Done closes it, and Sign in opens in the page.
- * A guest (no auth cookie) gets no frame: the cause stays readable and Sign in to donate opens sign-in in the page, with
- * this donation as where to come back to. The donate route would send them there anyway, only after a flash.
+ * A guest (no auth cookie) gets no frame: the amount first, then a gate that opens sign-in in the page with this donation
+ * and that amount as where to come back to (GuestDonate, Welcome A v2, Ariq 18 Dec 2026). Nothing is sent before sign-in.
  */
-export default function WebQuickDonate({ cause: given, story: startStory = false, onClose }: {
-  cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean; onClose: () => void;
+export default function WebQuickDonate({ cause: given, story: startStory = false, photo = 0, onClose }: {
+  cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean;
+  /** The photo the story opens on: the one on show where it was opened (the welcome, Welcome A v2 mockup). */ photo?: number;
+  onClose: () => void;
 }) {
   const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
@@ -62,7 +72,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const frame = useRef<HTMLIFrameElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
   const [step, setStep] = useState<QuickDonateStep>("amount");
-  const [loaded, setLoaded] = useState(false);
+  // The donate form's shape until the frame shows the form itself, then a crossfade (owner, 17 Dec 2026).
+  const ready = useFrameReady(frame);
   // Mounted on a click only, so the cookie is read in the browser (lib/supabase/client.ts hasAuthCookie).
   const [guest] = useState(() => !hasAuthCookie());
   const wallet = cause.organizer?.wallet;
@@ -76,7 +87,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Photos or the full story (owner's Galeri v2.6): the photos never turn on their own under someone reading.
   const [mode, setMode] = useState<"photos" | "story">(startStory ? "story" : "photos");
   const reading = mode === "story";
-  const story = useWebStory(slides.length, { active: !reading });
+  const story = useWebStory(slides.length, { active: !reading, start: photo });
   const article = useRef<HTMLElement>(null);
   const readButton = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
@@ -145,22 +156,52 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
-  const signIn = () => { leaving.current = true; shut(); router.push(`/signin?next=${encodeURIComponent(donatePath)}`); };
-  // Read full story closes the popup first, then opens the page (owner, 16 Dec 2026: the popup stayed on top for a
-  // moment while the cause page loaded).
-  const readStory = (event: MouseEvent<HTMLAnchorElement>) => {
+  // A guest's gate (GuestDonate): Sign in, then back to this donation with the amount they chose.
+  // On a computer Google signs in from here as on a phone (components/useGoogleDirect): Chrome's account list over the
+  // page, else Google in this tab, then the donation replaces the page. Elsewhere, Sign in.
+  const direct = useGoogleDirect();
+  const signIn = (amount: string) => {
+    if (direct.start(causeV2DonatePath(cause.id, "amount", { amount }))) return;
+    leaving.current = true;
+    shut();
+    router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", { amount }))}`);
+  };
+  // A page link in the popup (Full page, View profile) closes the popup first, then opens the page (owner, 16 Dec 2026:
+  // the popup stayed on top for a moment while the cause page loaded; 17 Dec: it stayed over the organizer's profile).
+  const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || locked()) return;
     event.preventDefault();
     leaving.current = true;
     shut();
-    router.push(homeCauseHref(cause.id));
+    router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));
+  };
+  // Any other way the page changes (Back, a link a later change adds) closes it too.
+  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
+
+  // K1 on the web (R9 web board): the frame's "Add an extra tip" asks this page, which opens the tip in a dialog in the
+  // middle of the window and answers with the amount (or "" for no tip). Only this popup's own frame may ask.
+  const [tipAsk, setTipAsk] = useState<TipAsk | null>(null);
+  useEffect(() => {
+    if (guest) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; photoUrl?: unknown } | null;
+      if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
+      setTipAsk({ handle: data.handle, initial: data.initial, photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [guest]);
+  const answerTip = (usd: string | null) => {
+    if (usd !== null) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd }, window.location.origin);
+    setTipAsk(null);
   };
 
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
   const at = STEPS.findIndex(([id]) => id === step);
 
-  return <dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+  return <><dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
@@ -186,14 +227,14 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
+          <QuickStoryArticle cause={cause} recent={reading ? <QuickRecent causeId={cause.id} at={giftAt} /> : null} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
               aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
               {reading ? <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} /> : null}
               <button type="button" className={styles.storyBack} onClick={() => turn("photos")}>
                 <RiArrowLeftSLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Photos")}</button>
-              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={readStory}>{webCausesCopy(locale, "Full page")}</Link>
+              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={openPage}>{webCausesCopy(locale, "Full page")}</Link>
             </div>} />
         </article>
       </section>
@@ -218,20 +259,40 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
                 : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
             </span>
           </>;
-          return handle ? <Link href={`/organizer/${handle}`} className={styles.org} data-testid="web-quick-organizer">
+          return handle ? <Link href={`/organizer/${handle}`} className={styles.org} onClick={openPage} data-testid="web-quick-organizer">
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        {guest ? <div className={styles.guest} data-testid="web-quick-guest">
-          <h3>{webCopy(locale, "Sign in to donate")}</h3>
-          <p>{webCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.")}</p>
-          <button type="button" className={styles.primary} onClick={signIn}>{webCopy(locale, "Sign in to donate")}</button>
-        </div> : <div className={styles.frameBox} data-loaded={loaded || undefined}>
-          {!loaded && <p className={styles.frameLoading} role="status">{webCopy(locale, "Loading donation…")}</p>}
+        {guest ? <div className={`${styles.frameBox} ${styles.guestBox}`} data-ready="" data-testid="web-quick-guest">
+          <GuestDonate cause={cause} onSignIn={signIn} photo={slides[story.at] ?? cause.coverSrc} />
+        </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
+          <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
-            onLoad={() => { setLoaded(true); forwardFrameEscape(frame.current, shutIfIdle); }} />
+            data-web-popup="donate" onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
         </div>}
       </section>
     </div>
+  </dialog>
+  {/* Beside the popup, not in it: a dialog's close and cancel would reach the popup's own handlers through React's tree. */}
+  {tipAsk ? <TipDialog ask={tipAsk} t={causeCopy(locale)} onAnswer={answerTip} /> : null}
+  </>;
+}
+
+type TipAsk = { handle: string; initial: string; photoUrl: string | null };
+
+/** The tip's dialog over the Donate popup (opened later, so it sits above it in the top layer). Esc, X or a click
+ *  outside keeps the tip as it was; "No tip" clears it. */
+function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: (usd: string | null) => void }) {
+  const node = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const box = node.current;
+    if (!box || box.open) return;
+    box.showModal();
+    box.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, []);
+  return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
+    onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
+    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial}
+      onAdd={usd => onAnswer(usd)} onNoTip={() => onAnswer("")} onClose={() => node.current?.close()} />
   </dialog>;
 }

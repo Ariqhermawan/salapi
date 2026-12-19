@@ -509,13 +509,12 @@ test("while a balance is checked every money screen draws it dimmed and keeps ea
   const balance = source("components/AvailableWalletBalance.tsx");
   assert.match(balance, /const reported = state\.value \?\? \(onChecking \? state\.checking : null\);/);
   assert.match(balance, /useEffect\(\(\) => \(\) => onChecking\?\.\(false\), \[onChecking\]\);/);
-  // Donate and Quick donate: Review waits for a confirmed balance; Confirm and its handler wait while it is checked.
+  // Donate and Quick donate (one screen since K2): Donate and its handler wait for a confirmed balance.
   const donate = source("components/screens/CauseV2DonationScreen.tsx");
   assert.match(donate, /const checking = !spending\.value && !!spending\.checking;/);
-  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\)\}/);
-  assert.match(donate, /handlePending \|\| checking\} aria-busy/);
-  assert.match(donate, /handlePending \|\| checking\) return;/);
-  assert.equal(count(donate, /checking=\{checking\}/g), 5, "Pay from (3) and the review's From line (2)");
+  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\) \|\| handlePending \|\| checking\}\n\s+aria-busy/);
+  assert.match(donate, /handlePending \|\| checking \|\| claiming \|\| tipOpen\) return;/);
+  assert.equal(count(donate, /checking=\{checking\}/g), 3, "the balance line under the quick amounts (3)");
   // Contribute: one gate for Review contribution and Contribute.
   const contribute = source("components/screens/TransparencyScreen.tsx");
   assert.match(contribute, /const canContribute = contributeOffered && !checking && \(usdc/);
@@ -599,7 +598,8 @@ test("Settings' sign-out clears the private cache before its reload", () => {
 test("every money confirm drops the kept balances, whatever its outcome", () => {
   const files: Record<string, RegExp[]> = {
     "../components/screens/SendScreen.tsx": [/confirmUsernameSend\(recipient\.intentId, "USDC"\)\.finally\(invalidateMoneyReads\)/, /confirmUsernameSend\(recipient\.intentId\)\.finally\(invalidateMoneyReads\)/],
-    "../components/screens/CauseV2DonationScreen.tsx": [/causeV2ConfirmDonation\(preview\.intentId, showName\)\.finally\(invalidateMoneyReads\)/],
+    "../components/screens/CauseV2DonationScreen.tsx": [/causeV2ConfirmDonation\(prepared\.intentId, tipShowName\.current\)\.finally\(invalidateMoneyReads\)/,
+      /confirmOrganizerTip\(prepared\.intentId, "USDC", organizerWallet, prepared\.showUsername\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/CauseV1DonationScreen.tsx": [/causeV1ConfirmDonation\(preview\.intentId\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/UsdcWithdrawScreen.tsx": [/confirmWalletUsdcWithdrawal\(prepared\.intentId\)\.finally\(invalidateMoneyReads\)/, /await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/TipScreen.tsx": [/confirmOrganizerTip\([^)]*\)\.finally\(invalidateMoneyReads\)/],

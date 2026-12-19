@@ -68,6 +68,8 @@ async function fixture(page: Page, baseURL: string | undefined, options: {
     const args = JSON.parse(request.postData() ?? "[]") as unknown[];
     let result: unknown;
     if (name === "myHandle") { result = "ariqhermawan"; hydrated(); }
+    // D4: Send asks on mount for an unresolved server receipt; none in these fixtures.
+    else if (name === "unresolvedSendReceipt") result = null;
     else if (name === "lookupRecipient") result = { ok: true, username: args[0], address };
     else if (name === "prepareUsernameSend") { preparations.push(args); result = options.prepare ? options.prepare(args) : preparedFor(args); }
     else if (name === "confirmUsernameSend") {

@@ -6,12 +6,15 @@ import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { ACCOUNT_AVATAR_MAX_BYTES, accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoResult } from "@/lib/account-photo";
-import { shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
+import { ACCOUNT_AVATAR_MAX_BYTES, accountPhotoFileAllowed, type AccountPhoto, type AccountPhotoCode, type AccountPhotoFileProblem,
+  type AccountPhotoResult } from "@/lib/account-photo";
+import { photoProblem, shrinkPhoto, type PhotoProblem } from "@/lib/ui/campaign-photo-preparation";
 import { knownOwner, PRIVATE_KEYS, readCached, rememberOwner, writeCached } from "@/lib/ui/private-cache";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 
 const PHOTO_CHANGED = "salapi:account-photo-changed";
+const FILE_PROBLEM: Record<PhotoProblem, AccountPhotoFileProblem> = { type: "file_type", format: "file_format", too_large: "file_too_large",
+  animated: "file_animated", unreadable: "file_unreadable", duplicate: "file_failed", other: "file_failed" };
 type PhotoState = { status: "loading" | "ready" | "error"; profile: AccountPhoto | null; code: AccountPhotoCode | null };
 
 export function useAccountPhoto(isSignOutPending?: () => boolean) {
@@ -36,7 +39,7 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
     setState(current => current.status === "loading" ? { status: "ready", profile: kept, code: kept.warning ?? null } : current);
   }, [enabled]);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<"saved" | "restored" | "removed" | AccountPhotoCode | null>(null);
+  const [message, setMessage] = useState<"saved" | "restored" | "removed" | AccountPhotoCode | AccountPhotoFileProblem | null>(null);
   const version = useRef(0);
   const active = useRef(false);
   const inFlight = useRef(false);
@@ -175,9 +178,11 @@ export function useAccountPhoto(isSignOutPending?: () => boolean) {
       let result: AccountPhotoResult;
       if (kind === "saved") {
         // Any size is fine: the photo is shrunk here (the server crops it to 512 × 512 anyway) to fit its 512 KB limit.
-        const photo = await shrinkPhoto(file!, { maxEdge: 1024, maxBytes: ACCOUNT_AVATAR_MAX_BYTES }).catch(() => null);
-        if (!photo || !accountPhotoFileAllowed(photo)) {
-          if (active.current && request === version.current) setMessage("invalid_file");
+        // A photo that cannot be prepared says why (format, size, animation, unreadable), not one generic line.
+        const photo = await shrinkPhoto(file!, { maxEdge: 1024, maxBytes: ACCOUNT_AVATAR_MAX_BYTES })
+          .catch((failure: unknown) => FILE_PROBLEM[photoProblem(failure)]);
+        if (typeof photo === "string" || !accountPhotoFileAllowed(photo)) {
+          if (active.current && request === version.current) setMessage(typeof photo === "string" ? photo : "invalid_file");
           return;
         }
         const data = new FormData(); data.set("photo", photo);

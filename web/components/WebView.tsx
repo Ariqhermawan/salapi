@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 /** Whether this browser asked for the web version (lib/web-view.ts), from the request's cookie in the root layout.
  *  Screens that have a web layout draw it beside their phone one; CSS shows it only on a computer (globals.css). */
@@ -12,7 +12,21 @@ const WebCauseLinks = dynamic(() => import("@/components/web/WebCauseLinks"), { 
 const WebContributeHost = dynamic(() => import("@/components/web/WebContribute").then(mod => mod.WebContributeHost), { ssr: false });
 
 export function WebViewProvider({ web, children }: { web: boolean; children: ReactNode }) {
+  useComputerViewTransitions(web);
   return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}{web ? <WebContributeHost /> : null}</WebViewContext.Provider>;
+}
+
+/** Off a computer (Try the App's 390 px frame on the landing, a narrow window) the web version moves between screens as the
+ *  phone app does: React finds no view transition to start, as in a browser without them, and draws the next screen at
+ *  once. There a view transition first painted the screen under the closing sheet, then cross-faded it into the next
+ *  screen's loading (owner, 18 Dec 2026: Try the App on a computer flickered, the phone app did not). */
+function useComputerViewTransitions(web: boolean) {
+  useEffect(() => {
+    const native = Document.prototype.startViewTransition;
+    if (!web || !native) return;
+    Object.defineProperty(document, "startViewTransition", { configurable: true, get: () => (matchMedia(COMPUTER).matches ? native : undefined) });
+    return () => { delete (document as { startViewTransition?: unknown }).startViewTransition; };
+  }, [web]);
 }
 
 export function useWebView(): boolean {
@@ -26,9 +40,12 @@ function watchComputer(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-/** Whether the web layout is the one on screen: the web version on a computer (false on the server and on a phone). */
+/** Whether the web layout is the one on screen: the web version on a computer. The server cannot see the window, so it
+ *  takes the web version's cookie for a computer (/web is opened from one): a hard load draws the web layout at once
+ *  instead of the phone frame first (Activity jumped 0.33 CLS when its JS came, 17 Dec 2026). A narrow window or a touch
+ *  screen with the cookie draws the phone layout once it hydrates; without the cookie nothing changes. */
 export function useWebLayoutShown(): boolean {
-  const computer = useSyncExternalStore(watchComputer, () => matchMedia(COMPUTER).matches, () => false);
+  const computer = useSyncExternalStore(watchComputer, () => matchMedia(COMPUTER).matches, () => true);
   return useWebView() && computer;
 }
 

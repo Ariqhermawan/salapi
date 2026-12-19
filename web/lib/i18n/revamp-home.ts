@@ -70,8 +70,6 @@ export const HOME_COPY = {
   "Hi there": ["Kumusta", "Halo", "Xin chào"],
   "Welcome to Salapi": ["Maligayang pagdating sa Salapi", "Selamat datang di Salapi", "Chào mừng đến với Salapi"],
   "Welcome, {username}": ["Maligayang pagdating, {username}", "Selamat datang, {username}", "Chào mừng, {username}"],
-  "Social feed is coming soon": ["Coming soon ang community feed", "Feed komunitas segera hadir", "Bảng tin cộng đồng sắp ra mắt"],
-  "Arisan is coming soon": ["Coming soon ang Arisan", "Arisan segera hadir", "Arisan sắp ra mắt"],
   "Your community money, together.": ["Pera ng community, sama-sama.", "Uang komunitas, dikelola bareng.", "Tiền chung của cộng đồng, cùng nhau quản lý."],
   "Help and learning": ["Help at gabay", "Bantuan & panduan", "Trợ giúp và hướng dẫn"],
   "Receive by QR": ["Mag-receive gamit ang QR", "Terima lewat QR", "Nhận bằng QR"],
@@ -140,8 +138,6 @@ export const HOME_COPY = {
   "Send to anyone by name": ["Mag-send kahit kanino gamit ang pangalan", "Kirim ke siapa aja lewat nama", "Chuyển cho bất kỳ ai bằng tên"],
   "Shared payout approvals": ["Sabay na pag-approve ng payout", "Persetujuan pencairan bersama", "Cùng phê duyệt chi trả"],
   "Local demo": ["Lokal na demo", "Demo lokal", "Demo trên máy"],
-  "Coming soon": ["Malapit na", "Segera hadir", "Sắp ra mắt"],
-  // "Social feed" stays in English, as in the source (its `tl.ts`/`id.ts` have no row); only "Coming soon" is translated.
   "Back to Vaults": ["Bumalik sa Vaults", "Kembali ke Vaults", "Quay lại Vaults"],
   "Vaults": ["Mga Vault", "Vault", "Kho quỹ"],
   "Explore vaults": ["Tingnan ang mga vault", "Lihat vault", "Khám phá các kho quỹ"],
@@ -165,6 +161,14 @@ export const HOME_COPY = {
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];
   return row ? locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase : phrase;
+}
+
+/** The Donate tab's word. Home's causes section, the Donate page's title and the tab bar all use it, so "See all"
+ *  reads as a move to the Donate tab, not to another feature (tester D4, board farreledwin/salapi#18, 17 Dec 2026).
+ *  Tagalog's table turns "Donate" into "Mag-donate", the Donate button's word on a cause; the tab says "Donate"
+ *  (the coordinator's call, 30 Nov 2026; Ariq: "donate, lumrah juga kek nya di semua negara"). */
+export function donateTabWord(locale: Locale | undefined): string {
+  return locale === "tl" ? "Donate" : homeCopy(locale, "Donate");
 }
 
 /** A counted phrase. English picks the singular or plural row; the other languages keep one form. */

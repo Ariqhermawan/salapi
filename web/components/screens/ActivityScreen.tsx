@@ -35,7 +35,8 @@ import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import TransferActivityDetail from "./TransferActivityDetail";
 import { useWebLayoutShown } from "@/components/WebView";
-import { WebActivityHistory, WebActivityRail } from "@/components/web/WebActivity";
+import { useNoSessionCookie } from "@/components/SessionCookieHint";
+import { WebActivityHistory, WebActivityHistoryWaiting, WebActivityRail, WebActivityRailWaiting } from "@/components/web/WebActivity";
 import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./ActivityRevamp.module.css";
@@ -363,6 +364,7 @@ export default function ActivityScreen() {
   // side (the newest row at first). A movement picked in the History opens its receipt there (TransferActivityDetail,
   // drawn from the row); Back or Done returns to the History. A phone keeps its cards, filters and receipt page.
   const web = useWebLayoutShown();
+  const noSessionCookie = useNoSessionCookie();
   const [webFilter, setWebFilter] = useState<WebActivityFilter>("all");
   const [webPick, setWebPick] = useState<string | null>(null);
   const [webOpen, setWebOpen] = useState<string | null>(null);
@@ -387,6 +389,13 @@ export default function ActivityScreen() {
   useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
+  // A page load with a session cookie (the root layout read it, so the server's HTML has it too): until the first rows
+  // come, the table's frame stands (the rail, the list's card and its head, the History), so nothing moves when they do
+  // (Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it, CLS 0.18).
+  // ponytail: a cookie whose session turns out empty or stale still collapses to one column once that is known.
+  const webWaiting = web && tab === "personal" && !isLocalPreview && loading && !webTable && supabaseConfigured() && !noSessionCookie;
+  const webHead = <div className={styles.webHead} aria-hidden="true"><span>{webCopy(locale, "Time")}</span><span>{webCopy(locale, "Kind")}</span>
+    <span>{webCopy(locale, "To or from")}</span><span>{webCopy(locale, "Amount")}</span></div>;
   // Who a movement is with, as its card names and pictures them; the web table and its History read the same.
   function whoOf(receipt: WalletActivityItem) {
     const context = receipt.context;
@@ -457,7 +466,7 @@ export default function ActivityScreen() {
     setExpanded(null);
   }
   return (
-    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable ? "table" : "" : undefined}>
+    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
       <header className={styles.header}>
         <h1>{m("Activity")}</h1>
       </header>
@@ -480,7 +489,7 @@ export default function ActivityScreen() {
         ))}
       </div>
       {webTable ? <WebActivityRail items={personal.items} morePages={Boolean(personal.nextCursor)} filter={webFilter} owner={owner ?? null}
-        refreshKey={headId} onFilter={next => { setWebFilter(next); setWebPick(null); setWebOpen(null); }} /> : null}
+        refreshKey={headId} onFilter={next => { setWebFilter(next); setWebPick(null); setWebOpen(null); }} /> : webWaiting ? <WebActivityRailWaiting /> : null}
 
       {tab === "personal" ? (
         <section
@@ -498,7 +507,7 @@ export default function ActivityScreen() {
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
                 // Shaped like the list it stands for, so the rows take its place without a jump.
-                <SkeletonRows label={h("checking")} rows={5} testId="activity-loading" />
+                <>{webWaiting ? webHead : null}<SkeletonRows label={h("checking")} rows={5} testId="activity-loading" /></>
               ) : authError ? (
                 <div className={styles.error} role="alert">
                   <strong>{m("Your account could not be checked. Try again.")}</strong>
@@ -556,8 +565,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <>{web ? <div className={styles.webHead} aria-hidden="true"><span>{webCopy(locale, "Time")}</span><span>{webCopy(locale, "Kind")}</span>
-                      <span>{webCopy(locale, "To or from")}</span><span>{webCopy(locale, "Amount")}</span></div> : null}
+                    <>{web ? webHead : null}
                     <ol className={web ? styles.webTable : `${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
                       {filteredItems.map((receipt, index) => {
                         const received = receipt.direction === "received";
@@ -810,6 +818,7 @@ export default function ActivityScreen() {
           </Link>
         </section>
       )}
+      {webWaiting ? <aside className={styles.webReceipt} data-web-only="" aria-hidden="true"><WebActivityHistoryWaiting /></aside> : null}
       {webRow && webFace ? <aside className={styles.webReceipt} data-web-only="" aria-label={webReceipt ? r("receipt") : webCopy(locale, "History")}>
         {webReceipt ? <TransferActivityDetail key={`${webReceipt.hash}.${webReceipt.id}`} receipt={webReceipt} address={address} identities={personal.identities}
           unavailable={false} fromRow onDone={() => setWebOpen(null)} />
