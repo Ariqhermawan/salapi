@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 162,
     date: "2026-12-20",
     items: {
       en: ["On Home, a small eye next to Total balance hides your balance or shows it again. It is the same choice as Hide balance in Security."],
       tl: ["Sa Home, itinatago o ipinapakita ulit ng maliit na mata sa tabi ng Kabuuang balanse ang balance mo. Ito rin ang Itago ang balance sa Security."],
       id: ["Di Beranda, ikon mata kecil di samping Total saldo menyembunyikan saldomu atau menampilkannya lagi. Pilihannya sama dengan Sembunyikan saldo di Keamanan."],
       vi: ["Ở Trang chủ, biểu tượng con mắt nhỏ cạnh Tổng số dư ẩn số dư của bạn hoặc hiện lại. Đây cũng là tùy chọn Ẩn số dư trong Bảo mật."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
     },
   },
   {
