@@ -677,6 +677,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
         </div>
       </BottomSheet>
+      {/* The card's label changes silently; this says "copied" aloud. */}
+      <span aria-live="polite" className="sr-only">{copiedAddress ? c.walletAddressCopied : ""}</span>
       {toast}
     </div>
   );

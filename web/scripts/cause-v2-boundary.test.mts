@@ -7,7 +7,7 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
-  causeKycSoon, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
+  causeKycSoon, causeKycSoonNote, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
@@ -606,12 +606,20 @@ test("Manage says what Create says about the identity check until the provider i
   assert.match(source("../components/screens/PrototypeCreateCauseScreen.tsx"), /const soon = !!gate && causeKycSoon\(kyc, gate === "required"\);/);
   const manager = source("../components/screens/CauseV2ManageScreen.tsx");
   assert.match(manager, /const kycSoon = !view\?\.kycApproved && causeKycSoon\(kyc, kycReady\);/);
-  // Payout: the note says the Testnet waiver already opens the claim, and neither Verify sends anyone to a check that cannot start.
-  assert.match(manager, /view\?\.testnetKycWaiverEnabled \? CAUSE_KYC_SOON_WAIVER_NOTE : CAUSE_KYC_SOON_NOTE/);
+  // The note Manage shows while no check can start: Checking… until the payout read answers, then whether the Testnet
+  // waiver opens the claim. Manage never borrows Create's "You can continue for now" (no waiver, or not the organizer).
+  assert.equal(causeKycSoonNote(null, false), CAUSE_KYC_NOTE.loading);
+  assert.equal(causeKycSoonNote(null, true), CAUSE_KYC_SOON_MANAGE_NOTE);
+  assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: true }, true), CAUSE_KYC_SOON_WAIVER_NOTE);
+  assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: false }, true), CAUSE_KYC_SOON_MANAGE_NOTE);
+  assert.match(manager, /kycSoon \? causeKycSoonNote\(view, viewLoaded\) : CAUSE_KYC_NOTE\[kyc\]/);
+  // Payout shows it in the KYC row; Claim shows it in place of "Complete Sumsub verification", which cannot start yet.
+  // Neither Verify sends anyone to a check that cannot start.
   assert.match(manager, /<span className=\{styles\.kycNote\}>\{c\(kycNote\)\}<\/span>/);
+  assert.match(manager, /\(kycSoon \? <p className=\{styles\.hint\}>\{c\(kycNote\)\}<\/p>\s*: !view\.testnetKycWaiverEnabled && <p className=\{styles\.hint\}>\{c\("The Testnet-only waiver is disabled\./);
   assert.match(manager, /disabled=\{kyc === "loading" \|\| kycSoon\} onClick=\{verify\}/);
   assert.match(manager, /disabled=\{kycSoon\} onClick=\{verify\}/);
-  for (const phrase of [CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE] as const) {
+  for (const phrase of [CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE] as const) {
     const row: readonly string[] = CAUSE_ORGANIZER_COPY[phrase];
     assert.equal(row.length, 3, phrase);
     assert.ok(row.every(text => text.trim() && text !== phrase && !/[\u2013\u2014]/.test(text)), phrase);

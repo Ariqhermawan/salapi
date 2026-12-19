@@ -158,6 +158,8 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
       {joined ? <DetailRow icon={<RiUserAddLine size={20} />} title={p.joinedVia} value={<span className={styles.quiet}>{joined}</span>} /> : null}
     </section> : null}
     {ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null}
+    {/* The row's label changes silently; this says "copied" aloud. */}
+    <span aria-live="polite" className="sr-only">{copied ? words.walletAddressCopied : ""}</span>
     {toast}
   </div>;
 }

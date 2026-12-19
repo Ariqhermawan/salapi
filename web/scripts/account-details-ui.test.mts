@@ -239,6 +239,8 @@ test("tapping Wallet address copies the full address with the profile card's fee
   assert.deepEqual(h.copies, [publicKey], "the full address, never the shortened line");
   assert.equal(walletRow(h).props.label, words.walletAddressCopied);
   assert.ok(h.html().includes(`aria-label="${words.walletAddressCopied}"`)); assert.ok(h.html().includes(`>${words.copied}</span>`));
+  // The label changes silently, so a polite live region says it aloud.
+  assert.ok(h.html().includes(`<span aria-live="polite" class="sr-only">${words.walletAddressCopied}</span>`));
   h.timers.forEach(run => run()); assert.equal(walletRow(h).props.label, words.copyWalletAddress);
   assert.deepEqual(h.toasts, []);
 

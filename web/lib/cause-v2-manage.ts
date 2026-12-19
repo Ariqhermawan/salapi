@@ -148,6 +148,16 @@ export function causeKycSoon(kyc: CauseKycView, providerReady: boolean) {
 export const CAUSE_KYC_SOON_NOTE = "Identity checks open soon. You can continue for now.";
 /** The same, where the Testnet-only waiver already opens the claim (CAUSE_V2_TESTNET_KYC_WAIVER; tester #21, 19 Dec 2026). */
 export const CAUSE_KYC_SOON_WAIVER_NOTE = "Identity checks open soon. Testnet payouts are open without the check.";
+/** Manage, where the waiver is off or the viewer is not the organizer: nothing there to "continue". */
+export const CAUSE_KYC_SOON_MANAGE_NOTE = "Identity checks open soon.";
+/**
+ * Manage's Payout and Claim note while no check can start: Checking… until the payout read answers (it tells whether
+ * the waiver is on), then whether the Testnet waiver opens the claim.
+ */
+export function causeKycSoonNote(view: { testnetKycWaiverEnabled: boolean } | null, loaded: boolean) {
+  if (!view) return loaded ? CAUSE_KYC_SOON_MANAGE_NOTE : CAUSE_KYC_NOTE.loading;
+  return view.testnetKycWaiverEnabled ? CAUSE_KYC_SOON_WAIVER_NOTE : CAUSE_KYC_SOON_MANAGE_NOTE;
+}
 
 /** The fields the organizer's payout screens read. */
 export type CauseV2PayoutCampaign = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "total"> & {

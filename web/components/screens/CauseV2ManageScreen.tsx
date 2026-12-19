@@ -29,9 +29,9 @@ import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
-import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE, CAUSE_KYC_TONE,
-  CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen,
-  causeV2StageViews, causeV2Turn, readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
+  causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+  readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
   causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
@@ -153,11 +153,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const proofOpen = causeV2ProofOpen(campaign);
   const claimable = causeV2Claimable(campaign);
   const kycOpen = !!view && (view.kycApproved || !!view.testnetKycWaivedAt || view.testnetKycWaiverEnabled);
-  // Create's rule (causeKycSoon): until the provider is connected Verify stays off, and the note says whether the
-  // Testnet waiver already opens the claim, instead of sending the organizer to a check that cannot start.
+  // Create's rule (causeKycSoon): until the provider is connected Verify stays off on Payout and Claim, and the note says
+  // whether the Testnet waiver already opens the claim, instead of sending the organizer to a check that cannot start.
   const kycSoon = !view?.kycApproved && causeKycSoon(kyc, kycReady);
-  const kycNote = view?.kycApproved ? CAUSE_KYC_NOTE.approved : !kycSoon ? CAUSE_KYC_NOTE[kyc]
-    : view?.testnetKycWaiverEnabled ? CAUSE_KYC_SOON_WAIVER_NOTE : CAUSE_KYC_SOON_NOTE;
+  const kycNote = view?.kycApproved ? CAUSE_KYC_NOTE.approved : kycSoon ? causeKycSoonNote(view, viewLoaded) : CAUSE_KYC_NOTE[kyc];
 
   const amount = (stroops: string) => {
     // A USDC cause's amounts are exact dollars (toward zero on lists), never an estimate and never "XLM".
@@ -630,7 +629,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
             <span><strong>{c("Use Testnet-only KYC waiver for this claim")}</strong><small>{c("Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.")}</small></span>
           </label>}
-          {view && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>}
+          {view && !view.kycApproved && (kycSoon ? <p className={styles.hint}>{c(kycNote)}</p>
+            : !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>)}
           {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} disabled={kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           {ownerLine(c("Only this cause's organizer can claim the payout."))}
