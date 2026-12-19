@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
+    },
+  },
+  {
     id: 160,
     date: "2026-12-20",
     items: {
