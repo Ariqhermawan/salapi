@@ -55,17 +55,23 @@ test("Continue with Google leaves for Sign in from the welcome, never through Ho
   assert.match(welcome, /router\.prefetch\("\/signin"\)/);
 });
 
-test("on a computer Continue with Google opens Google's popup from the welcome and the Quick donate gate; elsewhere Sign in", () => {
+test("on a computer Continue with Google signs in from the welcome and the Quick donate gate as a phone does, never in a popup; elsewhere Sign in", () => {
   const hook = read("../components/useGoogleDirect.ts");
-  // Only where Sign in itself opens the popup (Option B "popup": a computer on the canonical origin), with a client and Supabase.
+  // Only on a computer on the canonical origin, with a client and Supabase.
   assert.match(hook, /googleSignInPlan\(\{[\s\S]*?\}, GOOGLE_OWN_ORIGIN\)\.own === "popup"/);
   assert.match(hook, /Boolean\(googleWebClientId\(\)\) && !isLocalPreview && supabaseConfigured\(\)/);
-  assert.match(hook, /createGoogleOwnDomain\(\{ clientId: googleWebClientId\(\), mode: "popup", ownOrigin: GOOGLE_OWN_ORIGIN \}/);
+  // Google's page in this tab (Option B "redirect"), never a popup window (Farrel, 19 Dec 2026).
+  assert.match(hook, /createGoogleOwnDomain\(\{ clientId: googleWebClientId\(\), mode: "redirect", ownOrigin: GOOGLE_OWN_ORIGIN \}/);
+  assert.doesNotMatch(hook, /mode: "popup"|window\.open/);
+  // Chrome's account list first where Chrome has it, as on a phone: no await before it inside the click.
+  assert.match(hook, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && computer;/);
+  assert.match(hook, /createGoogleSheet\(\{ clientId: googleWebClientId\(\), origin: window\.location\.origin \}, \{ credentials: navigator\.credentials \}/);
+  assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) return own\(next\);\s*void sheet\.run\(\)/);
+  assert.match(hook, /outcome === "page-now" && !own\(next\)/);
+  assert.match(hook, /auth\.signInWithIdToken\(\{ provider: "google", token, nonce: rawNonce \}\)/);
   // The same end as Sign in: a real session, the post-login action, then the destination replaces the page.
   assert.match(hook, /data\.session\.user\.is_anonymous !== true/);
   assert.match(hook, /const result = await completeGoogleSignIn\(next\);\s*if \(!result\.ok\) throw[^;]*;\s*markSignInPending\(by\);\s*window\.location\.replace\(result\.destination\);/);
-  // No await before window.open inside the click; a failure opens Sign in with its error.
-  assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const result = control\.current\?\.start\(next, null\);\s*return result === "popup" \|\| result === "redirect";/);
   assert.match(hook, /router\.push\(`\/signin\?error=oauth&next=\$\{encodeURIComponent\(asked\.current\)\}`\)/);
   assert.doesNotMatch(hook, /localStorage|sessionStorage|id_token|console\./);
   const welcome = read("../components/welcome/Welcome.tsx");
