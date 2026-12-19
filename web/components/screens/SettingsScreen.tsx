@@ -30,6 +30,7 @@ import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useCopyAddress } from "@/components/useCopyAddress";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import {
   Ico,
@@ -178,7 +179,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const [loadError, setLoadError] = useState<AccountCopyKey | "">("");
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
-  const [copiedAddress, setCopiedAddress] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
@@ -193,6 +193,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // While the photo read runs, kept counts belong to the account the kept copy was verified for; the read then decides.
   const counts = useAccountCounts(photo.profile?.ownerId ?? (photo.status === "loading" ? kept?.ownerId ?? null : null), ownedCounts);
   const [toast, showToast] = useToast();
+  const [copiedAddress, copyAddress] = useCopyAddress(addr, () => showToast(p.copyAddressFailed));
   const theme = useThemeChoice();
   const profileView = view === "profile";
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
@@ -392,17 +393,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
   // The row names the release only, so its line fits one line in every language; the footer keeps the build.
   const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
-  async function copyAddress() {
-    if (!addr) return;
-    try {
-      await navigator.clipboard.writeText(addr);
-      setCopiedAddress(true);
-      window.setTimeout(() => setCopiedAddress(false), 1600);
-    } catch {
-      setCopiedAddress(false);
-      showToast(p.copyAddressFailed);
-    }
-  }
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
@@ -687,6 +677,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
         </div>
       </BottomSheet>
+      {/* The card's label changes silently; this says "copied" aloud. */}
+      <span aria-live="polite" className="sr-only">{copiedAddress ? c.walletAddressCopied : ""}</span>
       {toast}
     </div>
   );

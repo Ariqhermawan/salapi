@@ -18,6 +18,24 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 150,
+    date: "2026-12-19",
+    items: {
+      en: ["The install banner now says what installing does: Salapi opens faster from your home screen. Sending and donating still need a connection.",
+        "For organizers: until identity checks open, a cause's Payout and Claim say so, as Create does, and that Testnet payouts are open without the check, instead of sending you to a check that cannot start yet.",
+        "In Edit profile, tapping Wallet address now copies your full address, as your profile card does, instead of opening Receive."],
+      tl: ["Sinasabi na ng install banner ang ginagawa nito: mas mabilis bumukas ang Salapi mula sa home screen. Kailangan pa rin ng internet para magpadala at mag-donate.",
+        "Para sa mga organizer: habang hindi pa bukas ang ID verification, sinasabi na ito ng Payout at Claim ng fundraiser, gaya ng Create, at na bukas na ang Testnet payout kahit wala pa ito, sa halip na dalhin ka sa check na hindi pa masisimulan.",
+        "Sa I-edit ang profile, kinokopya na ang buong address mo kapag tinap ang Wallet address, gaya ng sa profile card mo, sa halip na buksan ang Tumanggap."],
+      id: ["Banner instal kini menyebut gunanya: Salapi lebih cepat dibuka dari layar utama. Kirim dan donasi tetap butuh koneksi internet.",
+        "Untuk penggalang dana: selama verifikasi identitas belum dibuka, Pencairan dan Klaim di galang dana kini menyebutnya seperti di Buat galang dana, dan bahwa pencairan Testnet sudah bisa tanpa verifikasi, bukan mengarahkanmu ke verifikasi yang belum bisa dimulai.",
+        "Di Edit profil, mengetuk Alamat wallet kini menyalin alamat lengkapmu, sama seperti di kartu profil, bukan membuka Terima."],
+      vi: ["Biểu ngữ cài đặt giờ nói rõ lợi ích: Salapi mở nhanh hơn từ màn hình chính. Gửi tiền và quyên góp vẫn cần kết nối mạng.",
+        "Cho người tổ chức: khi xác minh danh tính chưa mở, mục Giải ngân và Nhận tiền của mục đích giờ báo điều đó như ở Tạo mục đích, kèm thông tin giải ngân Testnet đã mở mà không cần bước này, thay vì đưa bạn đến bước chưa thể bắt đầu.",
+        "Trong Sửa hồ sơ, chạm vào Địa chỉ ví giờ sao chép toàn bộ địa chỉ của bạn, giống thẻ hồ sơ, thay vì mở màn hình Nhận."],
+    },
+  },
+  {
     id: 149,
     date: "2026-12-19",
     items: {

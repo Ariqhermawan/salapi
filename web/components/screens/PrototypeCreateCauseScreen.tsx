@@ -30,7 +30,8 @@ import { Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { causeCategoryLabel, causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { causeUsdcLineText } from "@/lib/cause-usdc-lines";
-import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_TONE, causeKycSoon, readCauseKyc,
+  type CauseKycView } from "@/lib/cause-v2-manage";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
@@ -350,8 +351,8 @@ function TimePicker({ id, value, onChange, c }: { id: string; value: string; onC
 function KycRow({ kyc, c, busy, onAction, gate }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void;
   /** `required`: Continue waits for an approved check. `soon`: Sumsub is not connected yet, so no check can start. */
   gate?: "required" | "soon" }) {
-  const soon = gate === "soon" && (kyc === "none" || kyc === "retry" || kyc === "unavailable");
-  const note = soon ? KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
+  const soon = !!gate && causeKycSoon(kyc, gate === "required");
+  const note = soon ? CAUSE_KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
   return <div className={styles.kyc} data-kyc={kyc} data-done={kyc === "approved" || undefined}>
     <span><strong>{c("Identity check (KYC)")}</strong><small>{c(note)}</small></span>
     {kyc === "approved" ? <RiCheckboxCircleFill size={24} className={styles.kycDone} aria-label={c(CAUSE_KYC_LABEL.approved)} />
@@ -385,8 +386,7 @@ const noStore = () => () => {};
 /** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
 const CTA_MOTION = { transition: "scale 150ms ease-out, background .18s, box-shadow .18s, opacity 200ms ease-out" };
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
-/** Step 2's KYC notes for the owner's 13 Dec 2026 rule (mockup C2): before Sumsub is connected, and once it locks Continue. */
-const KYC_SOON_NOTE = "Identity checks open soon. You can continue for now.";
+/** Step 2's KYC note for the owner's 13 Dec 2026 rule (mockup C2) once Sumsub locks Continue; before, CAUSE_KYC_SOON_NOTE. */
 const KYC_REQUIRED_NOTE = "Required to start a cause. Continue opens once it is approved. It takes a few minutes.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
