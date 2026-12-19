@@ -195,8 +195,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd);
           return account.prepare(amountUsd, prepareResult, usdc ? usdcPreview(amountUsd, organizerFeeBps) : PREVIEW); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
-        // What a review this tab confirmed did, read back (cause-v2-actions `causeV2ReadDonation`): nothing, by default.
-        async causeV2ReadDonation(intentId: string) { calls.donationReads.push(intentId); return readDonation ? readDonation(intentId) : { ok: true, donation: null }; },
+        // What a review this tab confirmed did, read back (cause-v2-actions `causeV2CheckDonation`): nothing, by default.
+        async causeV2CheckDonation(intentId: string) { calls.donationReads.push(intentId); return readDonation ? readDonation(intentId) : { ok: true, donation: null }; },
         async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); calls.order.push(`donation ${args[0]}`); return account.confirm(String(args[0])); },
       };
       if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; },

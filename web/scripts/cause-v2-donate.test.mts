@@ -213,7 +213,7 @@ test("a Donate confirm rejected with a hash but not pending (tx_insufficient_fee
   assert.deepEqual(confirm.match(/settling\([\w.]+\)/g), ["settling(hash)", "settling(pending.pending.transactionHash)", "settling(pending.pending.transactionHash)"]);
   assert.match(confirm, /if \(hash && "pending" in result && result\.pending === true\) \{ settling\(hash\); return; \}/);
   assert.match(confirm, /if \(hash\) \{ setPreview\(null\); setRecoveryError\(t\.text\(balanceMessage\(locale, result\.error\)\)\); return; \}/);
-  // A lost answer is read back by its review (causeV2ReadDonation) through the same answer, never Confirmed again.
+  // A lost answer is read back by its review (causeV2CheckDonation) through the same answer, never Confirmed again.
   assert.equal(confirm.match(/causeV2ConfirmDonation\(/g)?.length, 1);
   assert.match(confirm, /if \(earlier\?\.ok && earlier\.donation\) \{ markDonating\(routeId, null\); await answer\(earlier\.donation\); return; \}/);
   // The server answers tx_insufficient_fee with a sentence, pending false, and its hash.

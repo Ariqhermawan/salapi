@@ -6,7 +6,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleFill, RiCloseCircl
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
-import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation, causeV2ReadDonation,
+import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation, causeV2CheckDonation,
   causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
 import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, organizerTipsAvailable, prepareOrganizerTip } from "@/app/organizer-tip-actions";
@@ -82,7 +82,7 @@ async function readMarkedDonation(routeId: string): Promise<string | null> {
   let intentId: string | null = null;
   try { intentId = sessionStorage.getItem(donatingKey(routeId)); } catch { return null; }
   if (!intentId) return null;
-  const read = await causeV2ReadDonation(intentId);
+  const read = await causeV2CheckDonation(intentId);
   // Unreadable: the review may have sent a gift, so Donate waits (the screen's own "could not be verified").
   if (!read.ok) throw new Error(read.error);
   markDonating(routeId, null);
@@ -699,7 +699,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       await answer(result);
     } catch {
       // The answer was lost on the way: what this review did is read back (never sent again), else any pending donation.
-      const earlier = await causeV2ReadDonation(prepared.intentId).catch(() => null);
+      const earlier = await causeV2CheckDonation(prepared.intentId).catch(() => null);
       if (earlier?.ok && earlier.donation) { markDonating(routeId, null); await answer(earlier.donation); return; }
       const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
       if (pending?.ok && pending.pending) { markDonating(routeId, null); settling(pending.pending.transactionHash); }

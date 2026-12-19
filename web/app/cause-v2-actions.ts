@@ -662,7 +662,7 @@ async function earlierDonation(intentId: unknown) {
 }
 
 /** Read-only, for a Donate screen that never got Confirm's answer: what its review did (earlierDonation), never sent again. */
-export async function causeV2ReadDonation(intentId: unknown) {
+export async function causeV2CheckDonation(intentId: unknown) {
   try { return { ok: true as const, donation: await earlierDonation(intentId) }; }
   catch (error) { return fail(error); }
 }

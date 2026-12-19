@@ -88,8 +88,8 @@ test("an operation that cannot be read is unresolved, with no hash, so the scree
 
 test("the screen's read-back answers the same, and never confirms anything", async () => {
   const { api, calls } = load({ rows: [{ status: "confirmed", transaction_hash: hash, receipt }] });
-  assert.deepEqual(plain(await api.causeV2ReadDonation(intentId)),
+  assert.deepEqual(plain(await api.causeV2CheckDonation(intentId)),
     { ok: true, donation: { ok: true, ...receipt, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } });
-  assert.deepEqual(plain(await load({ rows: [] }).api.causeV2ReadDonation(intentId)), { ok: true, donation: null });
+  assert.deepEqual(plain(await load({ rows: [] }).api.causeV2CheckDonation(intentId)), { ok: true, donation: null });
   assert.equal(calls.signing + calls.submits + calls.saves, 0);
 });
