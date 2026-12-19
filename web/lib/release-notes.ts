@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 157,
+    date: "2026-12-20",
+    items: {
+      en: ["Thank you after a donation fits your screen again, extra tip included, and Add a comment is now a card right under your gift."],
+      tl: ["Kasya na ulit sa screen ang Salamat pagkatapos mag-donate, kasama ang extra tip, at card na sa ilalim mismo ng regalo mo ang Magdagdag ng komento."],
+      id: ["Layar Terima kasih setelah berdonasi kembali muat satu layar, termasuk tip ekstra, dan Tambah komentar kini berupa kartu tepat di bawah donasimu."],
+      vi: ["Màn hình Cảm ơn sau khi quyên góp lại vừa một màn hình, kể cả khi có tip thêm, và Thêm bình luận giờ là một thẻ ngay dưới món quà của bạn."],
+    },
+  },
+  {
     id: 156,
     date: "2026-12-20",
     items: {

@@ -202,12 +202,11 @@
 /* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */
 .success > :not(.checkCircle, .badge) { animation: success-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
 .success > .gift { --n: 1; }
-.success > .txLink { --n: 2; }
+.success > .txLink { --n: 3; }
 .success > .successDoodle { --n: 4; }
 /* Done's optional donor comment (17 Dec 2026), the width of the gift card, under the transaction link. */
-.successComment { display: grid; justify-items: center; width: 100%; margin-top: 8px; --n: 3; }
+.successComment { display: grid; justify-items: center; width: 100%; margin-top: 8px; --n: 2; }
 .successComment > * { width: 100%; }
-.successComment > button { width: auto; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
 @media (prefers-reduced-motion: reduce) {
   .badgeCore path { stroke-dashoffset: 0; }
@@ -299,9 +298,14 @@
   .giftBody > .giftAmount { font-size: 28px; line-height: 36px; }
   .giftBody > .giftTitle { font-size: 18px; line-height: 22px; }
   .giftFoot { margin-top: 8px; padding-top: 8px; }
+  /* The comment card and the tip line (20 Dec 2026) give back a little of their padding, as the rows above do. */
+  .successComment > button { padding-block: 6px; }
+  .successComment > button > i { width: 40px; height: 40px; }
+  .success > .tipStatus { padding-block: 6px; }
 }
 @media (max-height: 660px) and (max-width: 639px), (max-height: 660px) and (pointer: coarse) {
   .giftPhoto { height: 88px; }
+  .badge { width: 44px; height: 44px; margin-bottom: 6px; }
 }
 /* A computer's handsets (790 and 788 px under their status bars, see above) give the comment the photo's last 28 px:
    Tagalog on Linux fonts put it 8 px under the Done bar. The web version (1024 px and wider) draws no handset and keeps it. */
@@ -368,6 +372,10 @@
   .successScreen[data-donate] .giftPhoto:not([data-bare]) { height: clamp(40px, calc(40px + 32 * (100dvh - 500px) / 60), 72px); }
   .successScreen[data-donate] .success > p { line-height: clamp(20px, calc(20px + 2 * (100dvh - 500px) / 60), 22px); }
   .successScreen[data-donate] .gift { padding-bottom: clamp(12px, calc(12px + 4 * (100dvh - 500px) / 60), 16px); }
+  /* The comment card (K4 option B, 20 Dec 2026) is taller than the button it replaced: the mark and the card's padding
+     give it back here, where the photo is already at its 40 px floor. */
+  .successScreen[data-donate] .badge { width: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); height: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); }
+  .successScreen[data-donate] .successComment > button { padding-block: 4px; }
 }
 /* The same frame under 480 px (tester's feedback, 19 Dec 2026, C34: a 1366 x 768 laptop leaves a 580-630 px window, and
    at 1366 x 600 Review's rows and "Donate anonymously" sat under Confirm): the padding, the line heights and the chips

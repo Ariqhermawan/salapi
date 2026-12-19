@@ -367,7 +367,7 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.doesNotMatch(screen, /"Comments"|<CauseDonorComments/);
   assert.match(screen, /causeId=\{causeStorageId\(routeId\)\} routeId=\{routeId\}/);
   assert.match(read("../app/cause/[id]/page.tsx"), /tab === "activity" \|\| tab === "comments" \? "Activity"/);
-  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview className=\{styles\.successComment\}/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview card className=\{styles\.successComment\}/);
   const feed = read("../components/cause/CauseActivityFeed.tsx");
   assert.match(feed, /<CauseRowComment routeId=\{routeId\} transactionHash=\{row\.transactionHash\} comment=\{comments\.byHash\.get\(row\.transactionHash\)\}/);
   assert.match(component, /return free \? <CauseDonorCommentButton className=\{styles\.row\} routeId=\{routeId\} transactionHash=\{transactionHash\}/, "a row opens the same sheet");
