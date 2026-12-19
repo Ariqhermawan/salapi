@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 144,
+    id: 145,
     date: "2026-12-19",
     items: {
       en: ["Taking your time on the donation Review no longer sends you back to the amount: Salapi prepares the same gift again before it runs out, and shows any new figures before you confirm. Nothing is sent until you tap Confirm donation."],
       tl: ["Hindi ka na ibabalik sa halaga kapag matagal kang nasa review ng donasyon: inihahanda ulit ng Salapi ang parehong regalo bago ito mag-expire, at ipinapakita ang bagong halaga bago ka mag-confirm. Walang naipapadala hangga't hindi mo pinipindot ang I-confirm ang donation."],
       id: ["Berlama-lama di layar Cek donasi tidak lagi membuatmu kembali ke nominal: Salapi menyiapkan ulang donasi yang sama sebelum kedaluwarsa, dan menampilkan angka baru sebelum kamu konfirmasi. Tidak ada yang terkirim sampai kamu mengetuk Konfirmasi donasi."],
       vi: ["Xem kỹ bước Xem lại khoản quyên góp không còn đưa bạn quay lại bước nhập số tiền: Salapi chuẩn bị lại đúng khoản quyên góp đó trước khi hết hạn, và hiện số liệu mới trước khi bạn xác nhận. Không có gì được gửi cho đến khi bạn chạm Xác nhận quyên góp."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
     },
   },
   {
