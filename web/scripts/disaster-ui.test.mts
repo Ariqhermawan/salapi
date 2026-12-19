@@ -25,11 +25,19 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
-  // Board H1 (13 Dec 2026): three short rules under the pool, no info sheet; the loaded card and the one waiting for the
-  // pool (also the route's loading frame) share them.
-  assert.match(pending, /1% of every cause donation lands here once it is paid out\./);
-  assert.match(pending, /Give to the vault with Contribute, or donate straight to a disaster below\./);
-  assert.match(pending, /When a disaster hits, 20% of the vault goes to two aid groups there, half each\./);
+  // Owner pick K6 (board R2, 20 Dec 2026): IN and OUT cards and the guard list under the pool, no info sheet; the loaded
+  // card and the one waiting for the pool (also the route's loading frame) share them.
+  for (const phrase of ["IN", "OUT", "of every cause gift, once it is paid out", "to two aid groups when a disaster hits, half each",
+    "Guarded by 3 Salapi leaders", "2 of 3 sign each payout, then a wait", "Partner NGOs", "None signed yet · logo and profile once signed"]) {
+    assert.ok(pending.includes(`copy("${phrase}")`), phrase);
+    assert.ok(phrase in DISASTER_VAULT_COPY, `${phrase} is translated`);
+  }
+  assert.match(pending, /<strong>1%<\/strong>/);
+  assert.match(pending, /<strong>20%<\/strong>/);
+  // No guardian address under the pool until Ariq names them at a new vault deploy (plan-v42, 13 Dec 2026).
+  assert.doesNotMatch(pending, /\bG[A-Z2-7]{55}\b|stellar\.expert|config\.signers/);
+  // The web page keeps its Aid groups strip in place of the partners row.
+  assert.match(vaultCss, /:global\(\[data-web-vault\]\) \.keeps > \[data-partners\] \{ display: none; \}/);
   assert.match(controls, /<VaultFacts copy=\{copy\} \/>/);
   assert.doesNotMatch(controls, /VaultSheet|infoOpen|RiInformationFill/);
   assert.match(controls, /Create an urgent cause/);
