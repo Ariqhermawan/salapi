@@ -15,8 +15,12 @@
 .back:focus-visible, .pause:focus-visible, .pills > button:focus-visible, .group:focus-visible, .donate:focus-visible,
   .tabs > button:focus-visible, .sheetBody > header button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
-/* The banner: the shown disaster's clip under its words, one disaster at a time. */
+/* The banner: the shown disaster's clip under its words, one disaster at a time. With more than one (the pills show),
+   a drag steps it (useSwipe), so the photo grabs and selects no text; one disaster and the skeletons stay plain. */
 .banner { position: relative; flex: 1 0 300px; max-height: 660px; overflow: hidden; border-radius: 28px; background: #0b0f1a; box-shadow: var(--sl-card-shadow); color: #fff; outline: none; }
+.banner:has(> .pills) { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.banner:has(> .pills):active { cursor: grabbing; }
+.banner :is(a, button) { cursor: pointer; }
 .banner:focus-visible { box-shadow: 0 0 0 3px var(--sl-focus); }
 .video { position: absolute; inset: 0; }
 /* The clip's own sound switch joins the row at the top; its play line along the bottom is the story bars' job here. */
@@ -31,9 +35,12 @@
 .bars i[data-state="done"] { transform: scaleX(1); }
 .bars i[data-state="now"] { animation: storyFill 8s linear both; }
 @keyframes storyFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* It waits while paused, while the pointer is on it, while you are in it (a pill, the sound, Donate) and while an aid
-   group's sheet is open: so Donate never changes disaster under the click. */
-.banner[data-paused] .bars i, .banner:hover .bars i, .banner:focus-within .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
+/* It waits while paused, while the pointer is on Donate or a button in it (a pill, an arrow, the sound, pause) or presses
+   it, while keyboard focus is in it and while an aid group's sheet is open: so Donate never changes disaster under the
+   click. Not while the pointer only rests on the photo, nor after a click left focus in it (tester #27, 19 Dec 2026:
+   "Cuma satu slide?"). */
+.banner[data-paused] .bars i, .banner:has(:is(a, button):hover) .bars i, .banner:active .bars i, .banner:focus-visible .bars i,
+  .banner:has(:focus-visible) .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
 .top { position: absolute; z-index: 2; top: 28px; right: 16px; left: 16px; display: flex; align-items: center; gap: 10px; padding-right: 96px; pointer-events: none; }
 .top > * { pointer-events: auto; }
 /* Room on the right for the clip's sound switch, and the pause button when there is more than one disaster. */
@@ -59,6 +66,8 @@
 .pills > button > i { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: #ffffff33; font-size: 12px; font-style: normal; font-weight: 600; }
 .pills > button[aria-current="true"] { background: #fff; color: #171717; font-weight: 600; }
 .pills > button[aria-current="true"] > i { background: var(--sl-primary); color: #fff; }
+/* Previous and next, round, either side of the pills: the banner reads as more than one slide. */
+.pills > .arrow { width: 40px; justify-content: center; padding: 0; }
 
 /* Under the banner: the shown disaster's aid groups, then the steps beside In the news. */
 .lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 4px 0; }
