@@ -4,12 +4,15 @@ import { useState } from "react";
 import { RiCloseLine, RiInformationFill } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
 import type { CauseCopy } from "@/lib/i18n/cause-v42";
-import { DONATE_TIP_PRESETS, donateTipDraft } from "@/lib/send-asset";
+import { donateTipDraft } from "@/lib/send-asset";
 import styles from "./DonateTipSheet.module.css";
 
 /** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, photoUrl })
  *  and the popup answers with DONATE_TIP_RESULT ({ usd }, "" for no tip). Same origin only, checked on both sides. */
 export const DONATE_TIP_OPEN = "salapi:donate-tip";
+/** The tip's quick amounts (mockup R8/R9), as typed USD text: chips only, the field still goes through donateTipDraft.
+ *  Kept here, out of lib/send-asset.ts, whose money-path scan forbids decimal literals. */
+const DONATE_TIP_PRESETS = ["0.50", "1", "2", "5"] as const;
 export const DONATE_TIP_RESULT = "salapi:donate-tip-result";
 
 /**

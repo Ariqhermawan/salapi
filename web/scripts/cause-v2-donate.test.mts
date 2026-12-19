@@ -7,7 +7,7 @@ import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV
   causeV2Reach, causeV2StatusWord, causeDaysLeft, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
-import { DONATE_TIP_PRESETS, donateTipDraft, USDC_TIP_MIN_UNITS, usdcTipUnits } from "../lib/send-asset.ts";
+import { donateTipDraft, USDC_TIP_MIN_UNITS, usdcTipUnits } from "../lib/send-asset.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = "a".repeat(64);
@@ -274,7 +274,8 @@ test("Donate's rows are the contract's split of the typed cents, and a prepared 
 
 // K1: the donor's extra tip is typed by hand from $0.50 (the approved chips start there); the server holds the same floor.
 test("an extra tip is typed in USD from $0.50, in exact USDC units, and the server takes the same range", () => {
-  assert.deepEqual([...DONATE_TIP_PRESETS], ["0.50", "1", "2", "5"]);
+  assert.match(source("../components/cause/DonateTipSheet.tsx"), /const DONATE_TIP_PRESETS = \["0\.50", "1", "2", "5"\] as const;/);
+  for (const chip of ["0.50", "1", "2", "5"]) assert.ok(donateTipDraft(chip), chip);
   assert.equal(USDC_TIP_MIN_UNITS, 5_000_000n);
   assert.deepEqual(donateTipDraft("0.5"), { usd: "0.50", units: 5_000_000n });
   assert.deepEqual(donateTipDraft("1.25"), { usd: "1.25", units: 12_500_000n });
