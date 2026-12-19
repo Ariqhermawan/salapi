@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 160,
+    id: 161,
     date: "2026-12-20",
     items: {
       en: ["When you donate anonymously, Thank you and the poster you share now show your gift as Anonymous with a heart, as everyone else sees it."],
       tl: ["Kapag nag-donate ka nang anonymous, Anonymous na may puso na ang regalo mo sa Salamat at sa poster na isine-share mo, gaya ng nakikita ng iba."],
       id: ["Kalau kamu berdonasi secara anonim, layar Terima kasih dan poster yang kamu bagikan kini menampilkan donasimu sebagai Anonim dengan ikon hati, sama seperti yang dilihat orang lain."],
       vi: ["Khi bạn quyên góp ẩn danh, màn hình Cảm ơn và poster bạn chia sẻ giờ hiện món quà của bạn là Ẩn danh kèm hình trái tim, giống như mọi người khác thấy."],
+    },
+  },
+  {
+    id: 160,
+    date: "2026-12-20",
+    items: {
+      en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
+      tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
+      id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
+      vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
     },
   },
   {
