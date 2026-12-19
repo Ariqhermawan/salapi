@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 162,
     date: "2026-12-20",
     items: {
       en: ["When you donate anonymously, Thank you and the poster you share now show your gift as Anonymous with a heart, as everyone else sees it."],
       tl: ["Kapag nag-donate ka nang anonymous, Anonymous na may puso na ang regalo mo sa Salamat at sa poster na isine-share mo, gaya ng nakikita ng iba."],
       id: ["Kalau kamu berdonasi secara anonim, layar Terima kasih dan poster yang kamu bagikan kini menampilkan donasimu sebagai Anonim dengan ikon hati, sama seperti yang dilihat orang lain."],
       vi: ["Khi bạn quyên góp ẩn danh, màn hình Cảm ơn và poster bạn chia sẻ giờ hiện món quà của bạn là Ẩn danh kèm hình trái tim, giống như mọi người khác thấy."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
     },
   },
   {
