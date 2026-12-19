@@ -186,6 +186,8 @@ export const CAUSE_V42_COPY = {
   "Stellar Testnet wallet": ["Stellar Testnet wallet", "Dompet Stellar Testnet", "Ví Stellar Testnet"],
   "To": ["Para kay", "Ke", "Đến"],
   "Organizer fee": ["Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],
+  "Set by the organizer, from 0 to 5%.": ["Itinakda ng organizer, mula 0 hanggang 5%.", "Ditentukan penggalang dana, dari 0 sampai 5%.", "Do người tổ chức đặt, từ 0 đến 5%."],
+  "The organizer chose this fee when they made the cause, from 0 to 5% of each donation. It pays them for running the cause. Donate shows every part of your gift before you give.": ["Pinili ng organizer ang fee na ito nang gawin nila ang fundraiser, mula 0 hanggang 5% ng bawat donation. Bayad ito sa kanila sa pagpapatakbo ng fundraiser. Ipinapakita ng Mag-donate ang bawat bahagi ng regalo mo bago ka magbigay.", "Penggalang dana memilih bagian ini saat membuat galang dana, dari 0 sampai 5% tiap donasi. Bagian ini untuk mereka yang menjalankan galang dana. Layar Donasi menampilkan setiap bagian donasimu sebelum kamu memberi.", "Người tổ chức chọn mức phí này khi tạo mục đích, từ 0 đến 5% mỗi khoản quyên góp. Khoản này trả cho họ vì đã điều hành mục đích. Màn hình Quyên góp hiện từng phần món quà của bạn trước khi bạn gửi."],
   "What is the organizer fee?": ["Ano ang organizer fee?", "Apa itu bagian penggalang dana?", "Phí người tổ chức là gì?"],
   "Disaster Vault": ["Disaster Vault", "Disaster Vault", "Disaster Vault"],
   "What is the Disaster Vault?": ["Ano ang Disaster Vault?", "Apa itu Disaster Vault?", "Disaster Vault là gì?"],

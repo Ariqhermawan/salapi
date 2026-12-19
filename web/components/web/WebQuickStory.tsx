@@ -5,6 +5,7 @@ import { RiArrowRightLine, RiBuilding2Line, RiCalendarLine, RiGroupLine, RiHandH
   RiStarFill, RiStarLine, RiUserHeartLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
+import { CauseFeeRow, causeFactsStyles } from "@/components/cause/CauseFacts";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -56,6 +57,8 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
   // The cause page's own story in this language (a seeded or illustrated cause's overlay), never the chain text under it.
   const story = read?.id === cause.id && read.story ? localizeQuickStory(cause.id, read.story, locale) : null;
   const receiver = story?.beneficiary ?? null;
+  // K3 (Ariq, 20 Dec 2026): the organizer fee in Raised by / Goes to, read with the story (lib/web-quick-story.ts).
+  const feeBps = read?.id === cause.id ? read.story?.organizerFeeBps ?? null : null;
   const Mark = receiver ? RECEIVER[receiver.kind as keyof typeof RECEIVER] ?? RiHandHeartLine : RiHandHeartLine;
   const started = Math.floor((now - Number(cause.createdAt)) / DAY);
   const share = homeCauseProgress(cause);
@@ -80,7 +83,9 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
         <span><b>{receiver.name}</b><small>{receiver.kind ? causeOrganizerText(locale, receiver.kind) : webCausesCopy(locale, "Recipient")}</small></span>
       </div>
       {receiver.about ? <p className={styles.storyAbout}>{receiver.about}</p> : null}
+      {feeBps !== null ? <CauseFeeRow bps={feeBps} info={false} className={causeFactsStyles.feeInBox} /> : null}
     </div> : <div key="pair" className={styles.storyPairless}>{organizer}</div>,
+    !receiver && feeBps !== null ? <CauseFeeRow key="fee" bps={feeBps} info={false} className={causeFactsStyles.feeAlone} /> : null,
     <div key="money" className={styles.storyMoney}>
       <div className={styles.storyFig}>
         {dollars ? <span><b><MoneyFlow value={usdc(cause.netTotal)} /></b>
