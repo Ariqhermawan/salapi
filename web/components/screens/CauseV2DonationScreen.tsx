@@ -566,9 +566,15 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
       if (hash && "pending" in result && result.pending === true) {
         markTip({ intentId: prepared.intentId, hash });
+        // A Confirm sent again for a tip already submitted answers with that submission (app/actions.ts
+        // earlierSendSubmission): Stellar is asked once at once, so a tip that went through reads as sent.
+        const checked = await checkSubmittedOrganizerTip(prepared.intentId, hash).catch(() => null);
+        if (checked?.ok) { markTip(null); setTip({ state: "sent", usd: draft.usd, hash }); return; }
         setTip({ state: "pending", usd: draft.usd, intentId: prepared.intentId, hash });
         return;
       }
+      // Pending with no hash (its status could not be read): it may have gone, so it is never offered again here.
+      if ("pending" in result && result.pending === true) { setTip({ state: "unknown", usd: draft.usd }); return; }
       markTip(null);
       setTip({ state: "failed", usd: draft.usd, error: tipError(result.error) });
     } finally { tipLock.current = false; }
@@ -870,7 +876,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               {tip.state === "sent" ? <RiCheckboxCircleFill size={20} /> : tip.state === "sending" ? <RiLoader4Line size={20} className="sl-spin" />
                 : tip.state === "failed" ? <RiCloseCircleFill size={20} /> : <RiTimeLine size={20} />}</span>
             <span className={styles.tipText}>
-              <strong>{tip.state === "sent" ? t("Tip sent") : tip.state === "sending" ? t("Sending your {amount} tip…", { amount: tipAmount }) : t("Tip not sent")}</strong>
+              <strong>{tip.state === "sent" ? t("Tip sent") : tip.state === "sending" ? t("Sending your {amount} tip…", { amount: tipAmount })
+                : tip.state === "pending" || tip.state === "unknown" ? t("Tip status unknown") : t("Tip not sent")}</strong>
               <small>{tip.state === "sent" ? t("{amount} to @{name}", { amount: tipAmount, name: organizerHandle ?? "" })
                 : tip.state === "sending" ? t("Your donation went through.")
                   : tip.state === "pending" ? t("It may still be confirming. Check it before tipping again.")

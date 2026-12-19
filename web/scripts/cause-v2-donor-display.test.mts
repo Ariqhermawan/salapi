@@ -696,7 +696,10 @@ test("a tip that fails leaves the donation confirmed and offers Send tip for the
 });
 
 test("a tip whose answer is pending is only checked, never sent again, until Stellar says how it went", async () => {
-  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, error: "Still settling." }) } });
+  // Stellar is asked once at once (a Confirm sent again answers with its earlier submission, 20 Dec 2026): still settling.
+  let checks = 0;
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, error: "Still settling." }),
+    check: () => checks++ === 0 ? { ok: false, pending: true, hash: TIP_TX, error: "Still settling." } : { ok: true } } });
   await ui.addTip("1");
   await ui.confirm();
   let all = await ui.settle();
@@ -709,9 +712,37 @@ test("a tip whose answer is pending is only checked, never sent again, until Ste
   all = await ui.settle();
   status = ui.tipStatus(all);
   assert.equal(status?.props["data-state"], "sent");
-  assert.equal(ui.calls.tipChecks, 1);
+  assert.equal(ui.calls.tipChecks, 2);
   assert.deepEqual(ui.calls.tipConfirms.length, 1, "checked, never confirmed again");
   assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined);
+});
+
+// salapi.app, 20 Dec 2026: a $2 tip went through while its Confirm was answered again with "already used". Confirm now
+// answers that with the earlier submission; the screen asks Stellar at once and the tip reads as sent, with no Send tip.
+test("a tip whose Confirm answers with an earlier submission reads as sent after one check, and is never sent again", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, receiptId: "tip-1",
+    error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${TIP_TX}.` }) } });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  assert.equal(ui.tipStatus(all)?.props["data-state"], "sent");
+  assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip");
+  assert.equal(ui.calls.tipChecks, 1); assert.equal(ui.calls.tipConfirms.length, 1);
+  assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined);
+});
+
+test("a tip whose status could not be read (pending, no hash) is unknown: no Send tip, the marker stays", async () => {
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: null, link: null, receiptId: null,
+    error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." }) } });
+  await ui.addTip("1");
+  await ui.confirm();
+  const all = await ui.settle();
+  const status = ui.tipStatus(all);
+  assert.equal(status?.props["data-state"], "unknown");
+  assert.match(text(status), /Tip status unknown/); assert.doesNotMatch(text(status), /Tip not sent/);
+  assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip while it may have gone");
+  assert.equal(ui.calls.tipChecks, 0);
+  assert.notEqual(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "the marker blocks another tip");
 });
 
 test("a prepared tip that is not the one chosen is given up and never confirmed", async () => {
