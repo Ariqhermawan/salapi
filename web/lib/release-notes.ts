@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
+    },
+  },
+  {
     id: 143,
     date: "2026-12-19",
     items: {
