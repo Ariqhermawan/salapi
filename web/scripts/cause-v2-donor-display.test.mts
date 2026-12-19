@@ -1376,6 +1376,30 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.equal(text(bare.find(node => node.props.className === "giftAmount")), "I gave $10");
 });
 
+// K15 (Ariq, 20 Dec 2026, replacing the 9 Dec card): a gift given anonymously reads Anonymous with the heart on the card and
+// the poster, with the badge under the line; the greeting keeps the donor's own @username. A reload learns it from the check.
+test("Thank you for an anonymous gift: Anonymous with the heart, the badge, and the poster drawn the same", async () => {
+  const mine = "https://salapi.app/api/account/photo?v=1";
+  const receipt = (hash: string) => ({ ok: true, shown: false, receipt: { campaignId: "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+    grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } });
+  const ui = review({ handle: "rina_p", step: "success", ownPhoto: mine, check: async (hash: string) => receipt(hash) });
+  const all = await ui.settle();
+  assert.match(text(all.find(node => node.type === "h2")), /@rina_p/, "the greeting keeps the name");
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-anon-badge")), "Given anonymously · others see Anonymous");
+  const card = nodes(all.find(node => node.type === "figure"));
+  assert.equal(text(card.find(node => node.props.className === "giftName")), "Anonymous");
+  assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
+  assert.ok(card.some(node => node.props.className === "giftHeart"), "the heart");
+  assert.ok(!card.some(node => node.type === ui.stubs.AccountAvatar && node.props.photoUrl === mine), "no donor photo");
+  await (all.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  assert.deepEqual(plain(ui.posters.map(poster => poster.donor)), [{ name: "Anonymous", anonymous: true }]);
+  // Shown (or a check that cannot say): the card keeps the name and photo, with no badge.
+  const named = review({ handle: "rina_p", step: "success", ownPhoto: mine, check: async (hash: string) => ({ ...receipt(hash), shown: true }) });
+  const shown = await named.settle();
+  assert.equal(shown.some(node => node.props["data-testid"] === "cause-v2-anon-badge"), false);
+  assert.equal(text(nodes(shown.find(node => node.type === "figure")).find(node => node.props.className === "giftName")), "@rina_p");
+});
+
 // The web Activity's cause panel gives each side a tab of its own: `only` shows that side, with no User / Organizer switch.
 test("the cause Activity feed shows one side without the switch when the web panel asks for it", async () => {
   const update = { id: "u1", title: "Lamps up", body: "Four of twelve.", media: [], createdAt: "2026-12-05T02:30:00.000Z" };
