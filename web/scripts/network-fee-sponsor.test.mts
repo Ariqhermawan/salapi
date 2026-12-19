@@ -46,6 +46,9 @@ type Api = {
   preparedContractCallHashAs(secret: string | Passkey, transactionXdr: string, expected: Expected): string;
   submitPreparedContractCallAs(secret: string | Passkey, transactionXdr: string, expected: Expected): Promise<Result>;
   verifiesPreparedTransaction(transactionXdr: string, signer: string, signature: string): boolean;
+  addPasskeySignerAs(secret: string, signer: string): Promise<Result>;
+  prepareMasterKeyOff(wallet: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }>;
+  submitMasterKeyOff(transactionXdr: string, signing: Passkey): Promise<Result>;
   setupUsdcTrustlineAs(secret: string, source: string): Promise<Result>;
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
@@ -613,4 +616,66 @@ test("the passkey wallet migration only adds: every wallet stays custody 'server
   assert.match(code, /grant select, insert, update, delete on public\.passkey_wallet_setups to service_role/);
   assert.match(code, /kind in \('fee_bump', 'account', 'trustline', 'signer'\)/);
   assert.match(code, /p_kind not in \('fee_bump', 'account', 'trustline', 'signer'\)/);
+});
+
+test("passkey move, step 1: K is added as a signer with weight 1 in the sponsor's exact reserve sandwich, nothing else", async () => {
+  const turnkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 91));
+  const { api, sent, envelopes } = setup(ON);
+  const result = await api.addPasskeySignerAs(user.secret(), turnkey.publicKey());
+  assert.equal(result.ok, true);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.ok(bump instanceof FeeBumpTransaction); assert.equal(bump.feeSource, sponsor.publicKey());
+  const inner = bump.innerTransaction;
+  assert.equal(inner.source, user.publicKey());
+  assert.deepEqual(inner.operations.map(operation => operation.type), ["beginSponsoringFutureReserves", "setOptions", "endSponsoringFutureReserves"]);
+  const set = inner.operations[1] as sdk.Operation.SetOptions;
+  assert.equal(set.masterWeight, undefined, "step 1 never touches the master key");
+  assert.equal((set.signer as { ed25519PublicKey: string }).ed25519PublicKey, turnkey.publicKey());
+  assert.equal((set.signer as { weight: number }).weight, 1);
+  assert.deepEqual(envelopes.map(envelope => [envelope.kind, envelope.newReserves]), [["signer", 1]]);
+  // K may not be the wallet itself or the sponsor; an invalid key sends nothing.
+  for (const bad of [user.publicKey(), sponsor.publicKey(), "GBAD"]) {
+    const refused = setup(ON);
+    assert.equal((await refused.api.addPasskeySignerAs(user.secret(), bad)).ok, false, bad);
+    assert.equal(refused.sent.length, 0);
+  }
+  // Sponsorship off: the wallet pays its own reserve, still only adding K.
+  const off = setup();
+  assert.equal((await off.api.addPasskeySignerAs(user.secret(), turnkey.publicKey())).ok, true);
+  const own = off.sent[0] as Transaction;
+  assert.ok(own instanceof Transaction);
+  assert.deepEqual(own.operations.map(operation => operation.type), ["setOptions"]);
+  assert.equal((own.operations[0] as sdk.Operation.SetOptions).masterWeight, undefined);
+});
+
+test("passkey move, step 2: only K's signature over the exact master-off transaction is sent; anything else sends nothing", async () => {
+  const turnkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 92));
+  const { api, sent } = setup(ON);
+  const prepared = await api.prepareMasterKeyOff(user.publicKey());
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  const transaction = TransactionBuilder.fromXDR(prepared.transactionXdr, Networks.TESTNET) as Transaction;
+  assert.deepEqual(transaction.operations.map(operation => operation.type), ["setOptions"]);
+  assert.equal((transaction.operations[0] as sdk.Operation.SetOptions).masterWeight, 0);
+  assert.equal(transaction.signatures.length, 0);
+  const signature = Buffer.from(turnkey.sign(transaction.hash())).toString("base64");
+  const passkey = { account: user.publicKey(), signer: turnkey.publicKey(), signature };
+  assert.equal((await api.submitMasterKeyOff(prepared.transactionXdr, passkey)).ok, true);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.ok(bump instanceof FeeBumpTransaction);
+  assert.equal(bump.innerTransaction.signatures.length, 1);
+  assert.ok(turnkey.verify(bump.innerTransaction.hash(), bump.innerTransaction.signatures[0].signature as unknown as Buffer));
+
+  // A different transaction (a payment) with a valid K signature is refused before anything is sent.
+  const payment = new TransactionBuilder(new sdk.Account(user.publicKey(), "100"), { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(sdk.Operation.payment({ destination: recipient.publicKey(), asset: Asset.native(), amount: "1" }))
+    .setTimeout(60).build();
+  const paymentSignature = Buffer.from(turnkey.sign(payment.hash())).toString("base64");
+  const other = setup(ON);
+  assert.equal((await other.api.submitMasterKeyOff(payment.toXDR(), { ...passkey, signature: paymentSignature })).ok, false);
+  // A signature by another key, or for another account, is refused too.
+  const wrongKey = Buffer.from(recipient.sign(transaction.hash())).toString("base64");
+  assert.equal((await other.api.submitMasterKeyOff(prepared.transactionXdr, { ...passkey, signature: wrongKey })).ok, false);
+  assert.equal((await other.api.submitMasterKeyOff(prepared.transactionXdr, { ...passkey, account: recipient.publicKey() })).ok, false);
+  assert.equal(other.sent.length, 0);
 });

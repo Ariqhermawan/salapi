@@ -60,6 +60,7 @@ import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/Sen
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
+import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type PasskeyWindow } from "@/lib/passkey-approval";
 
 /** The prepared donation that Donate confirms at once. */
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
@@ -149,6 +150,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
    */
   initialReads?: CauseV2DonateInitialReads | null;
 }) {
+  usePasskeyCustody();
   const router = useRouter();
   // Donate opens Thank you in place (no second page load, see replaceInPlace); a reload or a link opens the success route.
   // The address decides it too: Back then Forward restores the screen at `/success?tx=`, and that is Thank you.
@@ -523,21 +525,26 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
    * is sent. A lost answer leaves the marker, so neither this screen nor the organizer's profile offers another tip
    * before its outcome is known; the donation is never sent again.
    */
-  const sendTip = async (usdText: string) => {
+  const sendTip = async (usdText: string, passkey: PasskeyWindow | null) => {
     const draft = donateTipDraft(usdText);
-    if (!draft || !organizerHandle || tipLock.current) return;
+    if (!draft || !organizerHandle || tipLock.current) { passkey?.close(); return; }
     tipLock.current = true;
     setTip({ state: "sending", usd: draft.usd });
     try {
       let prepared: Awaited<ReturnType<typeof prepareOrganizerTip>>;
       try { prepared = await prepareOrganizerTip(organizerHandle, { asset: "USDC", usd: draft.usd }, organizerWallet, tipShowName.current); }
-      catch { setTip({ state: "failed", usd: draft.usd, error: tipError("The tip could not be prepared. Nothing was sent.") }); return; }
-      if (!prepared.ok) { setTip({ state: "failed", usd: draft.usd, error: tipError(prepared.error) }); return; }
+      catch { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError("The tip could not be prepared. Nothing was sent.") }); return; }
+      if (!prepared.ok) { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError(prepared.error) }); return; }
       // [C9] The prepared transfer must be the chosen one: USDC, the same amount, to this organizer.
       if (!("amountUnits" in prepared) || prepared.amountUnits !== draft.units.toString() || prepared.recipient !== organizerWallet) {
+        passkey?.close();
         void cancelUsernameSend(prepared.intentId).catch(() => undefined);
         setTip({ state: "failed", usd: draft.usd, error: t("The prepared tip does not match this screen. Nothing was sent.") });
         return;
+      }
+      if (passkey) {
+        const outcome = await passkey.approve(prepared.intentId).wait();
+        if (outcome !== "signed") { setTip({ state: "failed", usd: draft.usd, error: t.text(passkeyApprovalMessage(outcome)) }); return; }
       }
       markTip({ intentId: prepared.intentId, hash: null });
       let result: Awaited<ReturnType<typeof confirmOrganizerTip>>;
@@ -578,16 +585,24 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   };
 
   /** Confirms the prepared donation (the Sending screen shows while Stellar answers) and then sends its tip, if any. */
-  const send = async (prepared: DonationPreview, tipUsd: string) => {
+  const send = async (prepared: DonationPreview, tipUsd: string, passkey: PasskeyWindow | null) => {
     setPreview(prepared); setSending("sending");
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     // A donation still settling holds its tip: nothing is sent for the tip until the donation is known (K1).
     const settling = (hash: string) => { toSuccess(hash, prepared); if (tipUsd) setTip({ state: "held", usd: tipUsd }); };
     try {
+      // A passkey wallet approves on wallet.salapi.app first, in the window Donate's tap opened (lib/passkey-approval.ts).
+      if (passkey) {
+        const approval = passkey.approve(prepared.intentId);
+        const outcome = await approval.wait();
+        if (outcome !== "signed") { setPreview(null); setRecoveryError(t.text(passkeyApprovalMessage(outcome))); return; }
+      }
       const result = await causeV2ConfirmDonation(prepared.intentId, tipShowName.current).finally(invalidateMoneyReads);
       if (result.ok) {
         trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, prepared, result); void keepActivityAfterWrite(result.hash);
-        if (tipUsd) void sendTip(tipUsd);
+        // A passkey wallet approves each payment in a window opened by a tap, so its tip waits for its own Send tip.
+        if (tipUsd && passkey) setTip({ state: "held", usd: tipUsd });
+        else if (tipUsd) void sendTip(tipUsd, null);
         return;
       }
       // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
@@ -626,6 +641,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     if (usdcCause && !usdcLine) { setRecoveryError(balanceMessage(locale, USDC_BALANCE_MESSAGES.unavailable)); return; }
     const tipUsd = tipDraft?.usd ?? "";
     tipShowName.current = showName;
+    // Opened in this tap, before any await (a window opened later is blocked); pointed at the donation once it is prepared.
+    const passkey = openPasskeyApproval();
     actionLock.current = true; setBusy(true); setRecoveryError("");
     let prepared: DonationPreview | null = null;
     try {
@@ -647,8 +664,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       prepared = result;
     } catch (error) {
       setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
-    } finally { if (!prepared) { actionLock.current = false; setBusy(false); } }
-    if (prepared) await send(prepared, tipUsd);
+    } finally { if (!prepared) { passkey?.close(); actionLock.current = false; setBusy(false); } }
+    if (prepared) await send(prepared, tipUsd, passkey);
   };
 
   /** The tip's amount: a sheet on the phone, a dialog over the web version's Donate popup (it answers in a message). */
@@ -858,7 +875,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
                         : tip.error}</small>
             </span>
             {(tip.state === "failed" || tip.state === "held") && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-retry"
-              onClick={() => void sendTip(tip.usd)}>{t("Send tip")}</button>}
+              onClick={() => void sendTip(tip.usd, openPasskeyApproval())}>{t("Send tip")}</button>}
             {tip.state === "pending" && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
               aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : t("Check tip")}</button>}
           </div>}

@@ -25,6 +25,7 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
       } };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: url, SUPABASE_ANON: "", supabaseConfigured: () => !!auth };
       if (name === "@/lib/local-preview") return { isLocalPreview: !auth };
+      if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => googleClientId };
       throw new Error("Unexpected proxy dependency: " + name);

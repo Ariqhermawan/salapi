@@ -27,7 +27,7 @@ const STROOPS_PER_XLM = 10_000_000n;
 export const DEFAULT_DAILY_LIMIT = 50;
 export const DEFAULT_MIN_XLM = 100n;
 
-export type SponsoredEnvelopeKind = "fee_bump" | "account" | "trustline";
+export type SponsoredEnvelopeKind = "fee_bump" | "account" | "trustline" | "signer";
 
 export type SponsoredEnvelope = {
   /** The wallet whose write this is (the inner source, or the new account). */
@@ -37,7 +37,8 @@ export type SponsoredEnvelope = {
   innerHash: string;
   /** The fee the sponsor offers for this envelope, in stroops. */
   feeStroops: bigint;
-  /** Base reserves the sponsor takes on for this envelope (2 for a new account, 1 for a trustline, 0 otherwise). */
+  /** Base reserves the sponsor takes on for this envelope (2 for a new account, 1 for a trustline or a passkey wallet's
+   *  signer, 0 otherwise). */
   newReserves: number;
   kind: SponsoredEnvelopeKind;
 };
@@ -64,7 +65,7 @@ function validEnvelope(envelope: SponsoredEnvelope) {
     && HASH.test(envelope.outerHash) && HASH.test(envelope.innerHash)
     && typeof envelope.feeStroops === "bigint" && envelope.feeStroops > 0n && envelope.feeStroops <= 1_000_000_000n
     && Number.isInteger(envelope.newReserves) && envelope.newReserves >= 0 && envelope.newReserves <= 2
-    && (envelope.kind === "fee_bump" || envelope.kind === "account" || envelope.kind === "trustline");
+    && (envelope.kind === "fee_bump" || envelope.kind === "account" || envelope.kind === "trustline" || envelope.kind === "signer");
 }
 
 async function horizonJson(path: string): Promise<unknown> {
