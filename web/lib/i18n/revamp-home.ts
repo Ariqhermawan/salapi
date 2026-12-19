@@ -159,6 +159,18 @@ export const HOME_COPY = {
   "Your profile and settings": ["Ang iyong profile at mga setting", "Profil dan pengaturanmu", "Hồ sơ và cài đặt của bạn"],
   "Tap your photo for your profile, wallet, language and more.": ["I-tap ang iyong larawan para sa profile, wallet, wika at iba pa.", "Ketuk fotomu untuk profil, wallet, bahasa, dan lainnya.", "Chạm vào ảnh của bạn để xem hồ sơ, ví, ngôn ngữ và hơn thế nữa."],
   "Got it": ["Sige", "Oke, mengerti", "Đã hiểu"],
+  // K12: the tour after a first sign-in (lib/ui/home-tour.ts TOUR_LINES, components/HomeTour.tsx).
+  "Skip": ["Laktawan", "Lewati", "Bỏ qua"],
+  "Next": ["Susunod", "Lanjut", "Tiếp"],
+  "{n} of {total}": ["{n} sa {total}", "{n} dari {total}", "{n}/{total}"],
+  "Add money to your Salapi balance.": ["Magdagdag ng pera sa iyong Salapi balance.", "Tambah uang ke saldo Salapi-mu.", "Nạp tiền vào số dư Salapi của bạn."],
+  "Takes money out of Salapi: to a bank, an exchange or your own wallet. To pay a friend, use Send.": ["Inilalabas ang pera mula sa Salapi: papunta sa bangko, exchange o sarili mong wallet. Para magbayad sa kaibigan, gamitin ang Magpadala.", "Mengeluarkan uang dari Salapi: ke bank, exchange, atau wallet milikmu sendiri. Untuk membayar teman, pakai Kirim.", "Rút tiền ra khỏi Salapi: về ngân hàng, sàn giao dịch hoặc ví của riêng bạn. Để trả tiền cho bạn bè, hãy dùng Gửi."],
+  "Pay a friend on Salapi by their @username.": ["Magbayad sa kaibigan sa Salapi gamit ang kanyang @username.", "Bayar teman di Salapi lewat @username-nya.", "Trả tiền cho bạn bè trên Salapi bằng @username của họ."],
+  "Your wallet address and QR code, to get USDC from another wallet.": ["Ang iyong wallet address at QR code, para makatanggap ng USDC mula sa ibang wallet.", "Alamat wallet dan kode QR-mu, untuk menerima USDC dari wallet lain.", "Địa chỉ ví và mã QR của bạn, để nhận USDC từ ví khác."],
+  "Find causes and give to the ones you care about.": ["Maghanap ng fundraiser at magbigay sa mga mahalaga sa iyo.", "Temukan galang dana dan beri ke yang kamu pedulikan.", "Tìm các mục đích và ủng hộ những điều bạn quan tâm."],
+  "Start your own cause and raise money for it.": ["Magsimula ng sarili mong fundraiser at mangalap ng pera para rito.", "Mulai galang danamu sendiri dan kumpulkan dana untuknya.", "Tạo mục đích của riêng bạn và gây quỹ cho nó."],
+  "Every gift, payment and receipt, in one place.": ["Lahat ng bigay, bayad at resibo, nasa iisang lugar.", "Semua donasi, pembayaran, dan bukti transaksi di satu tempat.", "Mọi khoản ủng hộ, thanh toán và biên nhận, ở cùng một nơi."],
+  "A shared fund for disaster relief. 1% of every gift goes here, and you can add to it.": ["Isang pinagsasaluhang pondo para sa tulong sa sakuna. 1% ng bawat bigay ay napupunta rito, at puwede kang magdagdag.", "Dana bersama untuk bantuan bencana. 1% dari setiap donasi masuk ke sini, dan kamu bisa ikut menambah.", "Quỹ chung cứu trợ thiên tai. 1% mỗi khoản ủng hộ được đưa vào đây, và bạn có thể góp thêm."],
 } as const;
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];

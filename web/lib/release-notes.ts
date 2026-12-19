@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["A short tour on Home now shows what Top up, Withdraw, Send and Receive do, and where to find causes, your activity and the Disaster Vault. It shows once per account, and Skip ends it."],
+      tl: ["May maikling tour na sa Home na nagpapakita kung ano ang ginagawa ng Mag-top up, Mag-withdraw, Magpadala at Tumanggap, at kung saan makikita ang mga fundraiser, ang iyong aktibidad at ang Disaster Vault. Isang beses lang ito bawat account, at tinatapos ito ng Laktawan."],
+      id: ["Tur singkat di Beranda kini menunjukkan fungsi Isi saldo, Tarik dana, Kirim, dan Terima, serta tempat menemukan galang dana, aktivitasmu, dan Disaster Vault. Tur ini muncul sekali per akun, dan Lewati langsung menutupnya."],
+      vi: ["Một chuyến tham quan ngắn ở Trang chủ giờ cho bạn biết Nạp tiền, Rút tiền, Gửi và Nhận làm gì, cùng nơi tìm các mục đích, hoạt động của bạn và Disaster Vault. Nó chỉ hiện một lần cho mỗi tài khoản, và Bỏ qua sẽ kết thúc nó."],
+    },
+  },
+  {
     id: 160,
     date: "2026-12-20",
     items: {
