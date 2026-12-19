@@ -182,9 +182,15 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   }
   for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen", "ReceiveScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
   const send = read("../components/screens/SendScreen.tsx");
-  assert.match(send, /const webSend = web && \(showingForm \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
-  assert.match(send, /data-web-send=\{webSend \? done \? "done" : "form" : undefined\}/);
+  assert.match(send, /const webSend = web && \(showingForm \|\| webSending \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
+  assert.match(send, /data-web-send=\{webSend \? done \? "done" : webSending \? "sending" : "form" : undefined\}/);
+  // K9 (Ariq, 20 Dec 2026): while sending, the card stays on the left ("ready when it arrives") and the third step reads
+  // Sending. Only what is shown changes: the same doSend confirms, and a check or an unresolved send keeps the phone column.
+  assert.match(send, /const webSending = web && !isLocalPreview && transferPhase === "send" && !!recipient;/);
+  assert.match(send, /<WebSendSteps step=\{done \|\| webSending \? 3 : reviewOpen \? 2 : 1\} sending=\{webSending\} \/>/);
   const preview = read("../components/web/WebSendPreview.tsx");
+  assert.match(preview, /webCopy\(locale, sending \? "Sending" : "Done"\)/);
+  assert.match(preview, /sending \? "Your share card · ready when it arrives"/);
   assert.match(preview, /data-web-only=""/);
   assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
 });
