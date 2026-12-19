@@ -24,6 +24,7 @@ import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory"
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
+import { useGoogleDirect } from "@/components/useGoogleDirect";
 import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
@@ -150,7 +151,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
   // A guest's gate (GuestDonate): Sign in, then back to this donation with the amount they chose.
+  // On a computer Google opens in its popup over this one (components/useGoogleDirect): the gate stays until Google
+  // signs in and the donation replaces the page. Elsewhere, Sign in.
+  const direct = useGoogleDirect();
   const signIn = (amount: string) => {
+    if (direct.start(causeV2DonatePath(cause.id, "amount", { amount }))) return;
     leaving.current = true;
     shut();
     router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", { amount }))}`);

@@ -55,6 +55,26 @@ test("Continue with Google leaves for Sign in from the welcome, never through Ho
   assert.match(welcome, /router\.prefetch\("\/signin"\)/);
 });
 
+test("on a computer Continue with Google opens Google's popup from the welcome and the Quick donate gate; elsewhere Sign in", () => {
+  const hook = read("../components/useGoogleDirect.ts");
+  // Only where Sign in itself opens the popup (Option B "popup": a computer on the canonical origin), with a client and Supabase.
+  assert.match(hook, /googleSignInPlan\(\{[\s\S]*?\}, GOOGLE_OWN_ORIGIN\)\.own === "popup"/);
+  assert.match(hook, /Boolean\(googleWebClientId\(\)\) && !isLocalPreview && supabaseConfigured\(\)/);
+  assert.match(hook, /createGoogleOwnDomain\(\{ clientId: googleWebClientId\(\), mode: "popup", ownOrigin: GOOGLE_OWN_ORIGIN \}/);
+  // The same end as Sign in: a real session, the post-login action, then the destination replaces the page.
+  assert.match(hook, /data\.session\.user\.is_anonymous !== true/);
+  assert.match(hook, /const result = await completeGoogleSignIn\(next\);\s*if \(!result\.ok\) throw[^;]*;\s*markSignInPending\(by\);\s*window\.location\.replace\(result\.destination\);/);
+  // No await before window.open inside the click; a failure opens Sign in with its error.
+  assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const result = control\.current\?\.start\(next, null\);\s*return result === "popup" \|\| result === "redirect";/);
+  assert.match(hook, /router\.push\(`\/signin\?error=oauth&next=\$\{encodeURIComponent\(asked\.current\)\}`\)/);
+  assert.doesNotMatch(hook, /localStorage|sessionStorage|id_token|console\./);
+  const welcome = read("../components/welcome/Welcome.tsx");
+  assert.match(welcome, /const signIn = useCallback\(\(next: string\) => \{\s*if \(direct\.start\(next\)\) return;\s*router\.push\(`\/signin\?next=\$\{encodeURIComponent\(next\)\}`\);/);
+  assert.match(welcome, /data-testid="welcome-google"\s*disabled=\{googleBusy\}/);
+  const quick = read("../components/web/WebQuickDonate.tsx");
+  assert.match(quick, /const signIn = \(amount: string\) => \{\s*if \(direct\.start\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\) return;\s*leaving\.current = true;/);
+});
+
 test("the seen cookie lasts a year, for the whole site, first-party", () => {
   assert.equal(WELCOME_COOKIE, "salapi_welcome");
   assert.equal(WELCOME_MAX_AGE, 31_536_000);
