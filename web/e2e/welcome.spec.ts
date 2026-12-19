@@ -42,6 +42,35 @@ async function welcomeHome(page: Page, base: string, { web = false, causes }: { 
   await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "325200000", asset: "USDC" } }));
 }
 
+const PHOTOS = [PHOTO, "/circles/generated/barangay-library.png", "/circles/generated/bohol-clinic-day.png"];
+const twoCausesOfThreePhotos = (now: number) => [
+  cause("14", "Solar lamps for a dark village lane in Central Lombok", now, { photos: PHOTOS }),
+  cause("21", "Gloves, nets and a boat for our Saturday river clean-up", now, { photos: [...PHOTOS].reverse() }),
+];
+
+/** Over `ms`, how long the cause card showed its title with its other lines unseen, and showed no line at all (19 Dec
+ *  2026: the card held its title alone for seconds, its title being out of the blur-in). */
+async function cardEntrance(page: Page, ms = 1500) {
+  return page.evaluate(span => new Promise<{ titleAlone: number; empty: number; frames: number }>(done => {
+    const shown = (node: Element | null) => Boolean(node) && Number(getComputedStyle(node!).opacity) > 0.5;
+    let titleAlone = 0, empty = 0, frames = 0, last = performance.now();
+    const end = last + span;
+    const tick = (now: number) => {
+      const card = document.querySelector('[data-testid="welcome-cause"]');
+      const gap = now - last;
+      last = now;
+      if (card) {
+        frames += 1;
+        const title = card.querySelector('[data-testid="welcome-cause-title"]');
+        const seen = [...card.children].filter(row => row !== title && shown(row)).length;
+        if (!seen) { if (shown(title)) titleAlone += gap; else empty += gap; }
+      }
+      if (now < end) requestAnimationFrame(tick); else done({ titleAlone, empty, frames });
+    };
+    requestAnimationFrame(tick);
+  }), ms);
+}
+
 /** Nothing on the page scrolls, and the welcome's last line is on screen. */
 async function fits(page: Page) {
   return page.evaluate(() => {
@@ -179,6 +208,71 @@ test.describe("phone", () => {
   });
 });
 
+test.describe("phone, in motion", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a cause's card comes in whole, its title with its lines, and is as tall as they are", async ({ page, baseURL }) => {
+    await welcomeHome(page, baseURL!);
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome-cause")).toBeVisible({ timeout: 15_000 });
+    // The title comes in with its lines: one blur-in for every row (19 Dec 2026: .ctb's all:unset took it out).
+    const entrances = await page.getByTestId("welcome-cause").evaluate(card => [...card.children].map(row => getComputedStyle(row).animationName));
+    expect(new Set(entrances).size).toBe(1);
+    expect(entrances[0]).not.toBe("none");
+    const arrival = await cardEntrance(page);
+    expect(arrival.frames).toBeGreaterThan(10);
+    expect(arrival.titleAlone, "the title never shows alone").toBe(0);
+    expect(arrival.empty, "the card is never empty for long").toBeLessThan(700);
+    // Another cause: a new card, coming in the same way.
+    await page.getByTestId("welcome-up-next").click();
+    const next = await cardEntrance(page);
+    expect(next.titleAlone).toBe(0);
+    expect(next.empty).toBeLessThan(700);
+    await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat");
+    // The glass card is as tall as its lines (mockup: padding 12px 14px), and the organizer's ring is a 36 px circle.
+    await expect.poll(() => page.getByTestId("welcome-cause").evaluate(card => {
+      const style = getComputedStyle(card);
+      const rows = [...card.children].map(row => row.getBoundingClientRect());
+      const inner = Math.max(...rows.map(row => row.bottom)) - Math.min(...rows.map(row => row.top)) + parseFloat(style.paddingTop)
+        + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+      return Math.abs(card.getBoundingClientRect().height - inner);
+    })).toBeLessThanOrEqual(2);
+    const face = await page.getByTestId("welcome-cause").locator('[class*="__face"]').boundingBox();
+    expect([Math.round(face!.width), Math.round(face!.height)]).toEqual([36, 36]);
+  });
+
+  test("a card put on screen while the page is hidden shows its lines at once, and the story holds", async ({ page, baseURL }) => {
+    // The desktop app's browser pane, hidden: the page draws no frame, so nothing animates (19 Dec 2026).
+    await page.addInitScript(() => {
+      Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => true });
+      Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => "hidden" });
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Animation.enable");
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    await welcomeHome(page, baseURL!, { causes: twoCausesOfThreePhotos });
+    await page.goto("/app");
+    const card = page.getByTestId("welcome-cause");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    expect(await card.evaluate(node => [...node.children].map(row => getComputedStyle(row).opacity))).toEqual(["1", "1", "1", "1", "1"]);
+    await expect(page.locator('[data-testid="welcome"] [class*="__bars"]')).toHaveAttribute("data-paused");
+  });
+});
+
+test.describe("phone, Quick donate", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("opens on the photo the story shows", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { causes: twoCausesOfThreePhotos });
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome-cause")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Next photo" }).click();
+    await page.getByRole("button", { name: "Next photo" }).click();
+    await page.getByTestId("welcome-cause-title").click();
+    await expect(page.getByTestId("welcome-sheet").getByRole("region", { name: "Photo 3 of 3" })).toBeVisible();
+  });
+});
+
 test.describe("small phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
   test("fits 360 x 740 without scrolling", async ({ page, baseURL }) => {
@@ -209,11 +303,63 @@ test.describe("computer", () => {
     await expect(quick).toBeVisible();
     await expect(quick.getByTestId("web-quick-story")).toContainText("Solar lamps for a dark village lane in Central Lombok");
     await expect(quick.getByTestId("guest-donate")).toBeVisible();
+    // The guest column fills its box: Review at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
+    // under the organizer).
+    const fills = (testId: string) => quick.getByTestId("web-quick-guest").evaluate((box, id) =>
+      box.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight - box.clientHeight, testId);
+    expect(await fills("guest-donate")).toBe(0);
     await quick.getByRole("button", { name: "$10", exact: true }).click();
     await quick.getByRole("button", { name: "Review donation" }).click();
     await expect(quick.getByRole("heading", { name: "Sign in to donate $10" })).toBeVisible();
+    expect(await fills("guest-donate-gate")).toBe(0);
     await page.keyboard.press("Escape");
     await expect(quick).toBeHidden();
     await expect(welcome).toBeVisible();
+  });
+
+  test("the next photos peek from behind the story, never inside it, and Quick donate opens on the photo shown", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { web: true, causes: twoCausesOfThreePhotos });
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome-cause")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Next photo" }).click();
+    const layout = await page.getByTestId("welcome").evaluate(root => {
+      const stage = root.querySelector<HTMLElement>('section[aria-label]')!;
+      const box = stage.getBoundingClientRect();
+      const inside = [...stage.querySelectorAll('[class*="__track"] img')].filter(img => {
+        const photo = img.getBoundingClientRect();
+        return Math.min(photo.right, box.right) - Math.max(photo.left, box.left) > 1;
+      }).length;
+      const ghosts = [...root.querySelectorAll<HTMLElement>('[class*="__ghosts"] img')].slice(1).map(img => img.getBoundingClientRect());
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { left: Math.round(box.left), clip: getComputedStyle(stage).overflow, inside, ghosts: ghosts.length,
+        peekRight: ghosts.every(ghost => ghost.right > box.right), peekLeft: ghosts.some(ghost => ghost.left < box.left - 1),
+        storyOnTop: stage.contains(top) };
+    });
+    expect(layout).toEqual({ left: 80, clip: "hidden", inside: 1, ghosts: 2, peekRight: true, peekLeft: false, storyOnTop: true });
+    await page.getByTestId("welcome-cause-title").click();
+    await expect(page.getByTestId("web-quick-donate").getByRole("region", { name: "Photo 2 of 3" })).toBeVisible();
+    // The Donate column's small card shows that photo too, and a whole goal without its cents, as the mockup.
+    const mini = page.getByTestId("guest-donate");
+    await expect(mini.locator("img").first()).toHaveAttribute("src", /barangay-library/);
+    await expect(mini).toContainText("raised of $1,450");
+    await expect(mini).not.toContainText("$1,450.00");
+  });
+
+  test("Light shows pale Silk with dark words; Dark the blue Silk and its lighter Google button", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { web: true });
+    const colours = () => page.getByTestId("welcome").evaluate(root => ({
+      title: getComputedStyle(root.querySelector("h1")!).color,
+      google: getComputedStyle(root.querySelector('[data-testid="welcome-google"]')!).backgroundColor,
+      guest: getComputedStyle(root.querySelector('[data-testid="welcome-guest"]')!).color,
+    }));
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome")).toBeVisible();
+    expect(await colours()).toEqual({ title: "rgb(23, 23, 23)", google: "rgb(51, 92, 255)", guest: "rgb(23, 23, 23)" });
+    await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: baseURL! }]);
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome")).toBeVisible();
+    expect(await colours()).toEqual({ title: "rgb(255, 255, 255)", google: "rgb(77, 130, 255)", guest: "rgb(255, 255, 255)" });
   });
 });

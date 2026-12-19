@@ -7,6 +7,7 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
+import { useThemeChoice } from "@/lib/ui/theme-store";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
@@ -35,7 +36,14 @@ import styles from "./Welcome.module.css";
 /** How long the old photo takes to leave when the story moves to another cause (Welcome.module.css .book). */
 const BOOK_MS = 820;
 
-type Popup = { cause: HomeCause; story: boolean } | null;
+type Popup = { cause: HomeCause; story: boolean; photo: number } | null;
+
+/** A card put on screen while the page is hidden comes in still (Welcome.module.css .cause[data-calm]): a hidden page
+ *  draws no frame, so its blur-in would hold the card empty, or only its title, until someone looks (19 Dec 2026). Set
+ *  once, on the card's own node; the next cause's card is a new node and checks again. */
+function calmIfHidden(node: HTMLDivElement | null) {
+  if (node && document.hidden) node.setAttribute("data-calm", "");
+}
 
 /**
  * The guest welcome, Welcome A v2 (Ariq, 18 Dec 2026; mockup https://claude.ai/artifact/BHeCJwZTxE1uCSzSrTWKx8): Home's
@@ -51,6 +59,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const pathname = usePathname();
   const web = useWebView();
   const computer = useWebLayoutShown();
+  const { theme } = useThemeChoice();
   const causes = useMemo(() => catalog ? welcomeCauses(catalog).map(cause => localizeHomeCause(cause, locale)) : [], [catalog, locale]);
   const [index, setIndex] = useState(0);
   const at = causes.length ? Math.min(index, causes.length - 1) : 0;
@@ -132,7 +141,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   }, [direct, router]);
   useEffect(() => { router.prefetch("/signin"); }, [router]);
   // Gifts waiting to toast go with the popup open: its own feed shows them.
-  const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story" }); } };
+  const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story", photo: story.at }); } };
   const close = useCallback(() => setPopup(null), []);
   const popupCause = popup ? causes.find(item => item.id === popup.cause.id) ?? null : null;
 
@@ -153,7 +162,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   return <section className={styles.root} role="dialog" aria-modal="true" aria-labelledby="welcome-title" data-welcome=""
     data-web={web || undefined} data-web-wide={web || undefined} data-paused={popup ? "" : undefined} data-testid="welcome">
     {web ? <div className={styles.silk} aria-hidden="true">
-      {computer ? <SilkDrift className={styles.silkCanvas} palette="landing" paused={Boolean(popup)} /> : null}<i />
+      {computer ? <SilkDrift className={styles.silkCanvas} palette={theme === "dark" ? "landing" : "pale"} paused={Boolean(popup)} /> : null}<i />
     </div> : null}
     {web && photos[story.at] ? <div className={styles.ghosts} aria-hidden="true">
       <MediaImg className={styles.glow} src={photos[story.at]} alt="" sizes="480px" minWidth={384} loading="lazy" />
@@ -194,7 +203,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
           <button type="button" aria-label={welcomeCopy(locale, "Next photo")} onClick={() => story.step(1)} />
         </> : null}
       </div>
-      {cause ? <div key={`cause-${cause.id}-${arrival.visit}`} className={styles.cause} data-testid="welcome-cause">
+      {cause ? <div key={`cause-${cause.id}-${arrival.visit}`} ref={calmIfHidden} className={styles.cause} data-testid="welcome-cause">
         <div className={styles.org}>
           {wallet ? <span className={styles.face}><AccountAvatar name={cause.organizer?.handle?.replaceAll("_", " ") ?? wallet}
             photoUrl={faces.get(wallet) ?? null} size={36} alt="" /></span> : null}
@@ -244,8 +253,8 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     </section>
 
     {/* The cause as Home reads it again after each gift, so the popup's figures follow it. */}
-    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} onClose={close} /> : null}
-    {popup && !computer ? <WelcomeSheet cause={popupCause ?? popup.cause} story={popup.story} onClose={close} onSignIn={signIn} /> : null}
+    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} photo={popup.photo} onClose={close} /> : null}
+    {popup && !computer ? <WelcomeSheet cause={popupCause ?? popup.cause} story={popup.story} photo={popup.photo} onClose={close} onSignIn={signIn} /> : null}
   </section>;
 }
 
@@ -258,8 +267,9 @@ function WelcomeToast({ gift: { donation, cause }, prices }: { gift: WelcomeGift
   const name = handle ? `@${handle}` : welcomeCopy(locale, "A donor");
   const line = welcomeCopy(locale, "{name} just gave {amount}");
   return <div className={styles.toast} role="status" data-testid="welcome-toast">
-    {handle ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={32} alt="" />
-      : <span className={styles.av} aria-hidden="true"><RiHeart3Fill size={14} /></span>}
+    {/* The account's photo, else its initial in the brand circle (Welcome A v2 §6, mockup .toast .av). */}
+    {handle && photo ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={32} alt="" />
+      : <span className={styles.av} aria-hidden="true">{handle ? handle[0].toUpperCase() : <RiHeart3Fill size={14} />}</span>}
     <span className={styles.toastText}>
       <span>{line.split(/(\{name\}|\{amount\})/).map((bit, index) => bit === "{name}" ? <b key={index}>{name}</b>
         : bit === "{amount}" ? <b key={index}>{amount}</b> : bit)}</span>

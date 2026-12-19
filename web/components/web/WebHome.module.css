@@ -176,6 +176,9 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; }
 .frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); container:quick-frame / size; }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
+/* A guest's column (GuestDonate) fills the box, so the amount's Review sits at the foot and the sign-in gate in the
+   middle, as the Welcome A v2 mockup's .wqdon and .wqguest (19 Dec 2026). */
+.guestBox { display:flex; flex-direction:column; }
 /* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
 .frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
 .frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
