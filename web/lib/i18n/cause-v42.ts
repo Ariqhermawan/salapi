@@ -358,6 +358,7 @@ export const CAUSE_V42_COPY = {
   "Sign in with the account that donated to comment.": ["Mag-sign in gamit ang account na nag-donate para makapag-komento.", "Masuk dengan akun yang berdonasi untuk berkomentar.", "Đăng nhập bằng tài khoản đã quyên góp để bình luận."],
   "Organizers can't comment on their own cause.": ["Hindi puwedeng mag-komento ang organizer sa sarili niyang fundraiser.", "Penggalang tidak bisa berkomentar di galang dananya sendiri.", "Người tổ chức không thể bình luận trên mục đích của chính mình."],
   "Add a comment": ["Magdagdag ng komento", "Tambah komentar", "Thêm bình luận"],
+  "Say something to the organizer": ["Mag-iwan ng mensahe para sa organizer", "Tulis sesuatu untuk penggalang dana", "Gửi đôi lời đến người tổ chức"],
   "Comment posted.": ["Na-post ang komento.", "Komentar terkirim.", "Đã đăng bình luận."],
   // Option C (Ariq, 17 Dec 2026): Add a comment opens a sheet; the comment then shows under the gift and its donation.
   "Say something to the organizer and donors": ["Mag-iwan ng mensahe para sa organizer at mga donor", "Tulis sesuatu untuk penggalang dana dan para donatur", "Gửi đôi lời đến người tổ chức và các nhà hảo tâm"],
