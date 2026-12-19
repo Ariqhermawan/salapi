@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 144,
+    id: 146,
     date: "2026-12-19",
     items: {
       en: ["On a computer, the Disaster Vault's story keeps playing while your pointer rests on the photo. Drag the photo or use the new arrows by the disaster names to see the next one."],
       tl: ["Sa computer, tuloy-tuloy na ang kuwento ng Disaster Vault kahit nakapatong ang pointer mo sa larawan. I-drag ang larawan o gamitin ang mga bagong arrow sa tabi ng mga pangalan ng sakuna para makita ang susunod."],
       id: ["Di komputer, cerita Disaster Vault kini tetap berjalan saat kursor diam di atas foto. Geser fotonya atau pakai panah baru di samping nama bencana untuk melihat bencana berikutnya."],
       vi: ["Trên máy tính, câu chuyện của Disaster Vault giờ vẫn tiếp tục khi con trỏ của bạn nằm trên ảnh. Kéo ảnh hoặc dùng các mũi tên mới cạnh tên thiên tai để xem thiên tai tiếp theo."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
     },
   },
   {
