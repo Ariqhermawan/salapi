@@ -182,7 +182,7 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
     {href ? <Link href={href} className={styles.partyLink}>{linkLabel}<RiArrowRightSLine size={20} aria-hidden="true" /></Link> : null}
   </>;
   const gifts = <ol className={styles.moves}>
-    {items.map(item => <li key={item.id}>
+    {items.map(item => <li key={item.id} data-reveal="row">
       {canOpen(item) ? <button type="button" aria-current={item.id === picked ? "true" : undefined} onClick={() => onOpen(item.id)}>
         <span><b>{when(item)}</b><small>{kind(item)}</small></span>
         <strong data-in={item.direction === "received" ? "" : undefined}>{amount(item)}</strong>
