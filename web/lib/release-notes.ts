@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 145,
+    id: 149,
     date: "2026-12-19",
     items: {
       en: ["Peso (₱) and dong (₫) signs, and the ≈ before an estimate, now come with Salapi, so your balance shows them on every phone instead of an empty box."],
       tl: ["Kasama na sa Salapi ang tanda ng piso (₱) at dong (₫), pati ang ≈ bago ang isang tantiya, kaya lumalabas ang mga ito sa balanse mo sa bawat phone sa halip na walang lamang kahon."],
       id: ["Simbol peso (₱) dan dong (₫), serta tanda ≈ di depan angka perkiraan, kini dibawa Salapi sendiri, jadi saldomu menampilkannya di semua HP, bukan kotak kosong."],
       vi: ["Ký hiệu peso (₱), đồng (₫) và dấu ≈ trước số ước tính giờ đi kèm Salapi, nên số dư của bạn hiện đúng các ký hiệu này trên mọi điện thoại thay vì ô trống."],
+    },
+  },
+  {
+    id: 145,
+    date: "2026-12-19",
+    items: {
+      en: ["Taking your time on the donation Review no longer sends you back to the amount: Salapi prepares the same gift again before it runs out, and shows any new figures before you confirm. Nothing is sent until you tap Confirm donation."],
+      tl: ["Hindi ka na ibabalik sa halaga kapag matagal kang nasa review ng donasyon: inihahanda ulit ng Salapi ang parehong regalo bago ito mag-expire, at ipinapakita ang bagong halaga bago ka mag-confirm. Walang naipapadala hangga't hindi mo pinipindot ang I-confirm ang donation."],
+      id: ["Berlama-lama di layar Cek donasi tidak lagi membuatmu kembali ke nominal: Salapi menyiapkan ulang donasi yang sama sebelum kedaluwarsa, dan menampilkan angka baru sebelum kamu konfirmasi. Tidak ada yang terkirim sampai kamu mengetuk Konfirmasi donasi."],
+      vi: ["Xem kỹ bước Xem lại khoản quyên góp không còn đưa bạn quay lại bước nhập số tiền: Salapi chuẩn bị lại đúng khoản quyên góp đó trước khi hết hạn, và hiện số liệu mới trước khi bạn xác nhận. Không có gì được gửi cho đến khi bạn chạm Xác nhận quyên góp."],
     },
   },
   {

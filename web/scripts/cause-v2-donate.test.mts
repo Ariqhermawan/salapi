@@ -6,6 +6,9 @@ import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from ".
 import { causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, causeDaysLeft } from "../lib/cause-v2-view.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
+import { EXPIRED_INTENT, readCauseV2Review, REVIEW_AUTO_REFRESHES, REVIEW_REFRESH_LEAD_MS, REVIEW_TTL_MS, reviewDeadline,
+  reviewRefreshDelay } from "../lib/cause-v2-donation-review.ts";
+import { CONFIRMATION_INTENT_TTL_SECONDS } from "../lib/confirmation-intent.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = "a".repeat(64);
@@ -225,4 +228,50 @@ test("every screen counts whole days left the same way, rounded down (prototype:
     const text = source(path);
     assert.ok(!text.includes("86_399n") && !text.includes("Math.ceil(remainingMs"), path);
   }
+});
+
+test("Review prepares a donation again 15 s before its 120 s intent expires, at most 10 times on its own, never from a hidden tab", () => {
+  // Testers #13, #20, #28 (19 Dec 2026) read Review for over 2 minutes and Confirm sent them back to Amount.
+  const now = Date.parse("2026-12-19T05:00:00.000Z");
+  const deadline = now + 120_000;
+  const shown = { visible: true, refreshes: 0 };
+  assert.equal(REVIEW_TTL_MS, CONFIRMATION_INTENT_TTL_SECONDS * 1000, "the intent's own life");
+  assert.equal(REVIEW_REFRESH_LEAD_MS, 15_000);
+  assert.equal(REVIEW_AUTO_REFRESHES, 10);
+  assert.equal(reviewRefreshDelay(deadline, now, shown), 105_000, "a fresh Review refreshes 15 s before its end");
+  assert.equal(reviewRefreshDelay(deadline, now + 105_000, shown), 0);
+  assert.equal(reviewRefreshDelay(deadline, now + 300_000, shown), 0, "past its expiry: now");
+  assert.equal(reviewRefreshDelay(deadline, now, { visible: false, refreshes: 0 }), null, "a hidden tab sets no timer");
+  assert.equal(reviewRefreshDelay(deadline, now, { visible: true, refreshes: 9 }), 105_000);
+  assert.equal(reviewRefreshDelay(deadline, now, { visible: true, refreshes: 10 }), null, "an idle tab stops after 10");
+  // The donor's own act (the tab back, Confirm) is held back by neither: due means prepare again, else Confirm sends.
+  assert.equal(reviewRefreshDelay(deadline, now + 110_000), 0);
+  assert.equal(reviewRefreshDelay(deadline, now + 60_000), 45_000, "time left: Confirm sends as before");
+  assert.equal(reviewRefreshDelay(NaN, now), 0, "an unreadable expiry is never sent");
+  // Confirm knows the server's own answer for an expired intent.
+  const thrown = /throw new Error\("(This confirmation expired[^"]*)"\)/.exec(source("../lib/server/confirmationIntent.ts"))?.[1] ?? "";
+  assert.match(thrown, EXPIRED_INTENT);
+  for (const notice of ["Review refreshed. Check the amount and confirm again.", "Review refreshed with new figures. Check them before you confirm."] as const)
+    assert.ok(CAUSE_V42_COPY[notice].every(Boolean), `"${notice}" in every language`);
+});
+
+test("a Review runs out 120 s after Prepare was asked on this device's clock, whatever the server's clock says", () => {
+  // Review 19 Dec 2026: read against the server's expiresAt, a device clock 105 s ahead saw every Review as due, so it
+  // prepared again without end and Confirm never sent. Counted from askedAt, the clock's offset moves nothing.
+  const asked = Date.parse("2026-12-19T05:00:00.000Z");
+  const ahead = { expiresAt: new Date(asked + 120_000 - 105_000).toISOString(), askedAt: asked };
+  assert.equal(reviewDeadline(ahead), asked + 120_000);
+  assert.equal(reviewRefreshDelay(reviewDeadline(ahead), asked + 1_000), 104_000, "time left: Confirm sends");
+  const behind = { expiresAt: new Date(asked + 120_000 + 90_000).toISOString(), askedAt: asked };
+  assert.equal(reviewRefreshDelay(reviewDeadline(behind), asked + 110_000), 0, "a clock behind still refreshes in time");
+  // A Review saved before askedAt (an open tab across this deploy) has only expiresAt.
+  assert.equal(reviewDeadline({ expiresAt: new Date(asked).toISOString() }), asked);
+  assert.equal(reviewDeadline({ expiresAt: new Date(asked).toISOString(), askedAt: Number.NaN }), asked);
+  // Restored on such a clock, the saved Review is still the one this tab may confirm, until its own 120 s are up.
+  const page = { campaignId: "5", routeId: "v2-5", contractId: "C1" };
+  const saved = JSON.stringify({ ok: true, intentId: "intent-1", campaignId: "5", routeId: "v2-5", contractId: "C1", amountUsd: "10.00",
+    amountStroops: "1", netStroops: "1", vaultFeeStroops: "0", salapiFeeStroops: "0", organizerFeeStroops: "0", feeStroops: "1",
+    expiresAt: new Date(asked - 5_000).toISOString(), askedAt: asked });
+  assert.equal(readCauseV2Review(saved, page, asked + 1_000)?.intentId, "intent-1", "a clock 125 s ahead no longer loses the Review");
+  assert.equal(readCauseV2Review(saved, page, asked + 120_000), null, "120 s after it was asked, it is gone");
 });
