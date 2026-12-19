@@ -111,7 +111,8 @@ function causeV2Actions(options: ActionOptions = {}) {
     "@/lib/spend-check": spendCheck, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend,
     "@/lib/server/causeUsdcLines": { causeReleaseLineRefusal: async () => null, causeRefundLineRefusal: async () => null, ...options.lines },
     "@/lib/server/causeV2Activity": { recordCauseV2DonorDisplay: async () => undefined },
-    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
+      async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/causeCampaignV2": {
       causeV2TestnetKycWaiverEnabled: () => true, attestCauseV2KycPass: async () => ({ ok: true }),
@@ -441,7 +442,8 @@ function causeV1Actions(options: PublishOptions = {}) {
       async consumeConfirmationIntent() { if (!options.intent) throw new Error("No intent."); return options.intent; },
       async cancelConfirmationIntent() { return true; },
     },
-    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
+      async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
       CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },

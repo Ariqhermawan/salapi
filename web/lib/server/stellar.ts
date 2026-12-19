@@ -291,16 +291,50 @@ function parsedPreparedContractCalls(
 
 /** Compute the final signed hash so a sensitive operation can persist its recovery key before submission. While network
  *  fees are sponsored it is the fee-bump's hash, the one the network and the submission answer know the write by. */
+/**
+ * Who signs a user's inner transaction: the key Salapi holds for the wallet (its secret, as before), or, for a wallet
+ * whose owner moved it to a passkey, the signature the owner's Turnkey key (`signer`, the account's signer with weight)
+ * already made over this exact transaction's hash on wallet.salapi.app (docs/noncustodial-wallet/DESIGN.md §3). For the
+ * second kind the server holds no key: it only checks the signature, which must verify for this transaction.
+ */
+export type UserSigning = string | PasskeySignature;
+export type PasskeySignature = { account: string; signer: string; signature: string };
+
+/** The account a UserSigning signs for. Throws on an invalid secret, as Keypair does. */
+function accountOf(signing: UserSigning): string {
+  return typeof signing === "string" ? Keypair.fromSecret(signing).publicKey() : signing.account;
+}
+
+/** Adds the wallet's signature. A passkey signature that does not verify for this transaction's hash throws
+ *  (addSignature checks it against the signer key), so nothing is ever sent with it. */
+function signAs(transaction: Transaction, signing: UserSigning): void {
+  if (typeof signing === "string") { transaction.sign(Keypair.fromSecret(signing)); return; }
+  if (!StrKey.isValidEd25519PublicKey(signing.signer) || signing.signer === signing.account)
+    throw new Error("The passkey signature does not match this transaction. Nothing was sent.");
+  try { transaction.addSignature(signing.signer, signing.signature); }
+  catch { throw new Error("The passkey signature does not match this transaction. Nothing was sent."); }
+}
+
+/** Whether `signature` (base64, 64 bytes) is `signer`'s ed25519 signature over this prepared transaction's hash: what
+ *  wallet.salapi.app sends back before Confirm. False for anything that does not parse. */
+export function verifiesPreparedTransaction(transactionXdr: string, signer: string, signature: string): boolean {
+  try {
+    if (!StrKey.isValidEd25519PublicKey(signer) || !/^[A-Za-z0-9+/]{86}==$/.test(signature)) return false;
+    const parsed = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
+    if (!(parsed instanceof Transaction)) return false;
+    return Keypair.fromPublicKey(signer).verify(parsed.hash(), Buffer.from(signature, "base64"));
+  } catch { return false; }
+}
+
 export function preparedContractCallHashAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): string {
   if (isLocalPreview) throw new Error("Local preview cannot sign Testnet transactions.");
-  const keypair = Keypair.fromSecret(secret);
-  if (keypair.publicKey() !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
+  if (accountOf(signing) !== expected.source) throw new Error("The signed-in wallet changed. Review the action again.");
   const transaction = parsedPreparedContractCall(transactionXdr, expected);
-  transaction.sign(keypair);
+  signAs(transaction, signing);
   return networkHashOf(transaction);
 }
 
@@ -494,7 +528,7 @@ export async function setupUsdcTrustlineAs(secret: string, source: string): Prom
 
 /** Sign and submit the exact prepared envelope after its owner confirms it. */
 export async function submitPreparedContractCallAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedContractCallExpectation,
 ): Promise<TxResult> {
@@ -503,11 +537,10 @@ export async function submitPreparedContractCallAs(
     const srv = server();
     if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const kp = Keypair.fromSecret(secret);
-    if (kp.publicKey() !== expected.source)
+    if (accountOf(signing) !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the transaction again." };
     const transaction = parsedPreparedContractCall(transactionXdr, expected);
-    transaction.sign(kp);
+    signAs(transaction, signing);
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };

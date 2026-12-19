@@ -19,7 +19,7 @@ import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
-import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { readApprovedKycPassForWallet } from "@/lib/server/causeKyc";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
@@ -647,7 +647,9 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
   try {
     const showUsername = showUsernameValue === true;
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_donate");
-    const signer = await getAuthenticatedSigner(intent.ownerId);
+    // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
+    const confirm = await getConfirmSigning(intent);
+    const signer = { publicKey: confirm.publicKey, demo: false };
     const p = record(intent.payload) ? intent.payload : null;
     // [C1] The contract the review was prepared on, never "current"; its role is checked again here.
     const deployment = causeV2DeploymentByContract(p?.contractId);
@@ -675,13 +677,13 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       || expectedSplit.net !== split.net.toString()) throw new Error("The donation fee split changed. Review again.");
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey), sc.i128(amount)];
     const expected = { source: signer.publicKey, contractId, method: "donate", args, feeStroops: intent.feeStroops };
-    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
+    const hash = preparedContractCallHashAs(confirm.signing, intent.transactionXdr, expected);
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "donate", transactionHash: hash, transactionXdr: intent.transactionXdr,
       feeStroops: intent.feeStroops, amountStroops: amount.toString(), payload: p });
     // How the donor appears in Activity, keyed by this transaction. Best effort: a failure leaves them Anonymous.
     await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
+    const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };

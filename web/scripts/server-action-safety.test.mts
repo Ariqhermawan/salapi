@@ -23,7 +23,7 @@ import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null; routed?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
-type Row = { public_key: string; secret_cipher?: string };
+type Row = { public_key: string; secret_cipher?: string; custody?: string; signer_public_key?: string };
 type Read = { data: Row | null; error?: object | null };
 const hash = "a".repeat(64);
 const otherHash = "b".repeat(64);
@@ -77,8 +77,9 @@ function walletSetup(options: { reads?: Read[]; readThrows?: Error; saveError?: 
       upsert: async () => { calls.upserts++; return { error: options.saveError ? { message: "Isolated persistence failure" } : null }; },
     };
   } };
-  const api = moduleFrom<{ getSigner(): Promise<Signer>; prepareAuthenticatedWallet(): Promise<Signer>; getAuthenticatedSigner(expectedOwnerId?: string): Promise<Signer>; currentArisanPublicKey(): Promise<string | null> }>(walletCode, {
-    "@stellar/stellar-sdk": { Keypair: {
+  const api = moduleFrom<{ getSigner(): Promise<Signer>; prepareAuthenticatedWallet(): Promise<Signer>; getAuthenticatedSigner(expectedOwnerId?: string): Promise<Signer>; currentArisanPublicKey(): Promise<string | null>;
+    getConfirmSigning(intent: { ownerId: string; walletAddress: string; userSignature?: string | null; userSigner?: string | null }): Promise<{ publicKey: string; signing: unknown }> }>(walletCode, {
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (value: string) => /^G[A-Z2-7]{55}$/.test(value) }, Keypair: {
       random: () => { calls.mints++; return { publicKey: () => "new-public", secret: () => "new-secret" }; },
       fromSecret: (secret: string) => { calls.keyLoads++; return { publicKey: () => keys[secret] ?? "mismatch-public" }; },
     } },
@@ -131,6 +132,40 @@ test("custody signing can require the same authenticated owner that approved an 
   await assert.rejects(api.getAuthenticatedSigner("different-owner"), /authenticated account changed/);
   assert.equal(calls.auth, 1); assert.equal(calls.reads, 0); assert.equal(calls.decrypts, 0); assert.equal(calls.keyLoads, 0);
 });
+test("a passkey wallet reads as before, but no server path can use its key; Confirm takes only its owner's signature", async () => {
+  const G = "G" + "A".repeat(55), K = "G" + "B".repeat(55), owner = "00000000-0000-4000-8000-000000000001";
+  const row = { data: { public_key: G, secret_cipher: "saved-secret", custody: "turnkey", signer_public_key: K } };
+  const user = { id: owner, is_anonymous: false };
+  // Balances and Home: the address reads as before; its key is never decrypted, and touching it refuses.
+  const read = walletSetup({ user, reads: [row] });
+  const signer = await read.api.getSigner();
+  assert.equal(signer.publicKey, G); assert.equal(signer.demo, false);
+  assert.throws(() => signer.secret, /isn't available for passkey wallets yet/);
+  assert.equal(read.calls.decrypts, 0); assert.equal(read.calls.keyLoads, 0); assert.equal(read.calls.mints, 0);
+  // Every server signer path refuses.
+  const privileged = walletSetup({ user, reads: [row] });
+  await assert.rejects(privileged.api.getAuthenticatedSigner(owner), /isn't available for passkey wallets yet/);
+  assert.equal(privileged.calls.decrypts, 0);
+  // Confirm: without the passkey's signature on the review there is nothing to sign with; another key's is refused.
+  for (const intent of [{ userSignature: null, userSigner: null }, { userSignature: "c2ln", userSigner: G }, { userSignature: "c2ln", userSigner: "G" + "C".repeat(55) }]) {
+    const confirm = walletSetup({ user, reads: [row] });
+    await assert.rejects(confirm.api.getConfirmSigning({ ownerId: owner, walletAddress: G, ...intent }), /Approve this with your passkey first/);
+    assert.equal(confirm.calls.decrypts, 0);
+  }
+  const confirm = walletSetup({ user, reads: [row] });
+  assert.deepEqual(plainObject(await confirm.api.getConfirmSigning({ ownerId: owner, walletAddress: G, userSignature: "c2ln", userSigner: K })),
+    { publicKey: G, signing: { account: G, signer: K, signature: "c2ln" } });
+  assert.equal(confirm.calls.decrypts, 0);
+  // A server wallet still confirms with its own key, as before.
+  const server = walletSetup({ user, reads: [{ data: { public_key: "saved-public", secret_cipher: "saved-secret", custody: "server" } }] });
+  assert.deepEqual(plainObject(await server.api.getConfirmSigning({ ownerId: owner, walletAddress: "saved-public" })), { publicKey: "saved-public", signing: "saved-secret" });
+  // Another account's review is refused before any wallet read.
+  const other = walletSetup({ user, reads: [row] });
+  await assert.rejects(other.api.getConfirmSigning({ ownerId: "someone-else", walletAddress: G }), /authenticated account changed/);
+  assert.equal(other.calls.reads, 0);
+});
+const plainObject = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+
 test("wallet read errors fail before mint, persistence or faucet access", async () => {
   const { api, calls } = walletSetup({ reads: [{ data: null, error: { message: "Isolated read failure" } }] });
   await assert.rejects(api.getSigner(), /could not be loaded/);
@@ -447,6 +482,8 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/server/userWallet": {
       getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: options.demoSigner ?? false }; },
       getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
+      // Confirm's signer for a consumed review: the server-held key here (a passkey wallet's signature is tested apart).
+      getConfirmSigning: async (intent: { ownerId: string }) => { assert.equal(intent.ownerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, signing: "isolated-authenticated-secret" }; },
       currentArisanPublicKey: options.viewerResolver ?? (async () => options.viewer === undefined ? "sender-public" : options.viewer),
     },
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async (...args: unknown[]) => { calls.usernameCache.push(args); } },
@@ -1379,7 +1416,7 @@ test("a tip confirms only as the same tip: never as a plain Send, never with ano
   assert.equal(tampered.calls.preparedSubmissions, 0);
   // The check runs before the signer is read.
   const confirm = actionsCode.slice(actionsCode.indexOf("async function confirmUsernameSend"), actionsCode.indexOf("async function cancelUsernameSend"));
-  assert.ok(confirm.indexOf("sendContextMatches") > 0 && confirm.indexOf("sendContextMatches") < confirm.indexOf("getAuthenticatedSigner"));
+  assert.ok(confirm.indexOf("sendContextMatches") > 0 && confirm.indexOf("sendContextMatches") < confirm.indexOf("getConfirmSigning"));
 });
 
 test("a USDC tip goes through the pinned tip router: one transaction, 98% to the organizer, 1% to the Vault and 1% to Salapi", async () => {

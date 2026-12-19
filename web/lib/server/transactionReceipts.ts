@@ -12,7 +12,7 @@ import { after } from "next/server";
 import { validConfirmationIntentId } from "@/lib/confirmation-intent";
 import { tipRouterSplit } from "@/lib/organizer-tip";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { preparedContractCallHashAs, readTransactionForReceipt, type PreparedContractCallExpectation } from "@/lib/server/stellar";
+import { preparedContractCallHashAs, readTransactionForReceipt, type PreparedContractCallExpectation, type UserSigning } from "@/lib/server/stellar";
 import { USDC_TESTNET_SAC } from "@/lib/usdc";
 import {
   envelopeExpired, envelopeFeePayer, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
@@ -215,10 +215,10 @@ export type StartedSendReceipt = { intentId: string; ownerId: string; wallet: st
  * Confirm's first D4 step: compute the hash the network will know the reviewed envelope by (the fee-bump's while fees
  * are sponsored) and record the receipt. Throws, so nothing is submitted, when either cannot be done.
  */
-export async function beginSendReceipt(secret: string, preparedXdr: string, call: PreparedContractCallExpectation & { feeStroops: string },
+export async function beginSendReceipt(signing: UserSigning, preparedXdr: string, call: PreparedContractCallExpectation & { feeStroops: string },
   review: { intentId: string; ownerId: string; asset: "XLM" | "USDC"; recipient: string; amountUnits: string }): Promise<StartedSendReceipt> {
   if (call.method !== "transfer" && call.method !== "tip") throw new Error("The saved transfer details are invalid. Review the transaction again.");
-  const hash = preparedContractCallHashAs(secret, preparedXdr, call);
+  const hash = preparedContractCallHashAs(signing, preparedXdr, call);
   const maxTime = preparedMaxTime(preparedXdr);
   if (maxTime === null) throw new Error("The saved transfer details are invalid. Review the transaction again.");
   const recorded = await recordSendSubmission({ intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, asset: review.asset,

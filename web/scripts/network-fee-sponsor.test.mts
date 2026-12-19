@@ -37,13 +37,15 @@ const plain = <T,>(value: T): T => structuredClone(value);
 type Envelope = { walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string; feeStroops: bigint; newReserves: number; kind: string };
 type Policy = { ok: true } | { ok: false; reason: "daily_limit" | "sponsor_low" | "unavailable" };
 type Result = { ok: boolean; pending?: boolean; hash?: string; innerHash?: string; error?: string };
+type Passkey = { account: string; signer: string; signature: string };
 type Expected = { source: string; contractId: string; method: string; args: xdr.ScVal[]; feeStroops: string };
 type Api = {
   networkFeeSponsor(env?: Record<string, string | undefined>): { state: string; publicKey?: string; maxFeeStroops?: bigint };
   networkFeeSponsored(env?: Record<string, string | undefined>): boolean;
   prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<{ transactionXdr: string; feeStroops: string }>;
-  preparedContractCallHashAs(secret: string, transactionXdr: string, expected: Expected): string;
-  submitPreparedContractCallAs(secret: string, transactionXdr: string, expected: Expected): Promise<Result>;
+  preparedContractCallHashAs(secret: string | Passkey, transactionXdr: string, expected: Expected): string;
+  submitPreparedContractCallAs(secret: string | Passkey, transactionXdr: string, expected: Expected): Promise<Result>;
+  verifiesPreparedTransaction(transactionXdr: string, signer: string, signature: string): boolean;
   setupUsdcTrustlineAs(secret: string, source: string): Promise<Result>;
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
@@ -168,6 +170,51 @@ test("on: the user signs the inner transaction, the sponsor's fee-bump pays, and
   // Recorded before submission, with both hashes, against the user's wallet.
   assert.deepEqual(plain(envelopes), [{ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(), outerHash: savedHash,
     innerHash, feeStroops: BigInt(bump.fee), newReserves: 0, kind: "fee_bump" }]);
+});
+
+test("passkey wallet: the owner's Turnkey key (a signer of the same G account) signs the hash; the server only checks it", async () => {
+  // Turnkey signs the inner transaction's hash with the owner's key K (docs/noncustodial-wallet/DESIGN.md §3); a
+  // Keypair stands in for it here. The account stays G: K is its signer with weight, the server key's weight is 0.
+  const turnkey = Keypair.random();
+  const { api, sent, envelopes } = setup(ON);
+  const { intent, expected, innerHash } = await prepared(api);
+  const inner = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction;
+  const signature = Buffer.from(turnkey.sign(inner.hash())).toString("base64");
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, turnkey.publicKey(), signature), true);
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, other.publicKey(), signature), false, "another key's claim");
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, turnkey.publicKey(), Buffer.from(user.sign(inner.hash())).toString("base64")), false);
+  assert.equal(api.verifiesPreparedTransaction("not xdr", turnkey.publicKey(), signature), false);
+  const passkey = { account: user.publicKey(), signer: turnkey.publicKey(), signature };
+  const savedHash = api.preparedContractCallHashAs(passkey, intent.transactionXdr, expected);
+  const result = await api.submitPreparedContractCallAs(passkey, intent.transactionXdr, expected);
+  assert.equal(result.ok, true); assert.equal(result.hash, savedHash); assert.equal(result.innerHash, innerHash);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.equal(bump.innerTransaction.source, user.publicKey(), "the address does not change");
+  assert.equal(bump.innerTransaction.signatures.length, 1);
+  const only = bump.innerTransaction.signatures[0];
+  assert.ok(turnkey.verify(bump.innerTransaction.hash(), only.signature as unknown as Buffer), "signed by K, not by any server key");
+  assert.ok(!user.verify(bump.innerTransaction.hash(), only.signature as unknown as Buffer));
+  assert.equal(envelopes.length, 1, "sponsored like any other write");
+});
+
+test("passkey wallet: a signature that is not K's over this transaction, or for another account, sends nothing", async () => {
+  const turnkey = Keypair.random();
+  const { api, sent, envelopes } = setup(ON);
+  const { intent, expected } = await prepared(api);
+  const inner = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction;
+  const good = Buffer.from(turnkey.sign(inner.hash())).toString("base64");
+  const cases: Passkey[] = [
+    { account: user.publicKey(), signer: turnkey.publicKey(), signature: Buffer.from(turnkey.sign(Buffer.alloc(32, 7))).toString("base64") },
+    { account: user.publicKey(), signer: other.publicKey(), signature: good },
+    { account: user.publicKey(), signer: user.publicKey(), signature: Buffer.from(user.sign(inner.hash())).toString("base64") },
+    { account: other.publicKey(), signer: turnkey.publicKey(), signature: good },
+  ];
+  for (const passkey of cases) {
+    const result = await api.submitPreparedContractCallAs(passkey, intent.transactionXdr, expected);
+    assert.equal(result.ok, false);
+    assert.throws(() => api.preparedContractCallHashAs(passkey, intent.transactionXdr, expected));
+  }
+  assert.equal(sent.length, 0); assert.equal(envelopes.length, 0);
 });
 
 test("on: a refusal (daily limit, sponsor floor, policy outage) sends nothing and never falls back to the user's fee", async () => {
@@ -552,4 +599,18 @@ test("wallet readiness: a missing account is created by the given creator instea
   assert.ok(requests.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")));
   await sandboxModule.exports.ensureTestnetAccountRead(user.publicKey(), async () => { created++; return "accepted"; });
   assert.equal(created, 1, "an existing account is never created again");
+});
+
+test("the passkey wallet migration only adds: every wallet stays custody 'server', and the new table is private to the server", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261219130000_passkey_wallets.sql", import.meta.url), "utf8");
+  const code = sql.replace(/--.*$/gm, "");
+  assert.match(code, /add column if not exists custody text not null default 'server'/);
+  assert.match(code, /check \(custody in \('server', 'turnkey'\)\)/);
+  assert.match(code, /custody = 'server'\s+or \(signer_public_key ~ '\^G\[A-Z2-7\]\{55\}\$' and signer_public_key <> public_key/);
+  assert.doesNotMatch(code, /\bupdate\s+public\.|delete\s+from|drop\s+table|drop\s+column|truncate/i, "no existing row or column changes");
+  assert.match(code, /alter table public\.passkey_wallet_setups enable row level security/);
+  assert.match(code, /revoke all on public\.passkey_wallet_setups from public, anon, authenticated/);
+  assert.match(code, /grant select, insert, update, delete on public\.passkey_wallet_setups to service_role/);
+  assert.match(code, /kind in \('fee_bump', 'account', 'trustline', 'signer'\)/);
+  assert.match(code, /p_kind not in \('fee_bump', 'account', 'trustline', 'signer'\)/);
 });
