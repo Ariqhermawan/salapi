@@ -11,10 +11,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 145,
     date: "2026-12-19",
     items: {
-      en: ["The peso sign ₱, the dong sign ₫ and ≈ now come with Salapi, so your balance in pesos or dong shows its sign on every phone, never an empty box."],
-      tl: ["Kasama na sa Salapi ang tanda ng piso ₱, ang tanda ng dong ₫ at ang ≈, kaya lumalabas ang tanda ng balanse mo sa piso o dong sa bawat phone, hindi na isang walang lamang kahon."],
-      id: ["Simbol peso ₱, simbol dong ₫, dan ≈ kini dibawa Salapi sendiri, jadi saldo dalam peso atau dong menampilkan simbolnya di semua HP, bukan kotak kosong."],
-      vi: ["Ký hiệu peso ₱, ký hiệu đồng ₫ và ≈ giờ đi kèm Salapi, nên số dư bằng peso hoặc đồng luôn hiện đúng ký hiệu trên mọi điện thoại, không còn ô trống."],
+      en: ["Peso (₱) and dong (₫) signs, and the ≈ before an estimate, now come with Salapi, so your balance shows them on every phone instead of an empty box."],
+      tl: ["Kasama na sa Salapi ang tanda ng piso (₱) at dong (₫), pati ang ≈ bago ang isang tantiya, kaya lumalabas ang mga ito sa balanse mo sa bawat phone sa halip na walang lamang kahon."],
+      id: ["Simbol peso (₱) dan dong (₫), serta tanda ≈ di depan angka perkiraan, kini dibawa Salapi sendiri, jadi saldomu menampilkannya di semua HP, bukan kotak kosong."],
+      vi: ["Ký hiệu peso (₱), đồng (₫) và dấu ≈ trước số ước tính giờ đi kèm Salapi, nên số dư của bạn hiện đúng các ký hiệu này trên mọi điện thoại thay vì ô trống."],
     },
   },
   {

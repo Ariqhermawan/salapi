@@ -419,20 +419,26 @@ test("without a Google Web client id Sign in keeps the redirect button exactly; 
   assert.equal(nodes(unsafe.tree).find(node => node.type === "GoogleSignIn")!.props.next, "/app");
 });
 
-// The code points a woff2 maps, read from its own cmap (format 4 subtables: every BMP font has one).
-const woff2Cmap = (font: Buffer): Set<number> => {
+// One table of a woff2, decompressed. `known` is its index in the format's known-tag list: 0 is cmap, 47 is fvar.
+const woff2Table = (font: Buffer, known: number): Buffer => {
   assert.equal(font.toString("latin1", 0, 4), "wOF2");
   let p = 48;
   const uint = () => { for (let v = 0, i = 0; i < 5; i++) { const b = font[p++]; v = v * 128 + (b & 0x7f); if (b < 128) return v; } throw Error("UIntBase128"); };
-  let at = 0, cmap = [0, 0];
+  let at = 0, table: number[] | null = null;
   for (let i = 0; i < font.readUInt16BE(12); i++) {
     const flags = font[p++], tag = flags & 0x3f, version = flags >> 6;
     if (tag === 0x3f) p += 4;
     const length = uint(), stored = (tag === 10 || tag === 11 ? version !== 3 : version !== 0) ? uint() : length;
-    if (tag === 0) cmap = [at, stored];
+    if (tag === known) table = [at, stored];
     at += stored;
   }
-  const data = brotliDecompressSync(font.subarray(p, p + font.readUInt32BE(20))).subarray(cmap[0], cmap[0] + cmap[1]);
+  assert.ok(table, `known table ${known} is in the font`);
+  return brotliDecompressSync(font.subarray(p, p + font.readUInt32BE(20))).subarray(table[0], table[0] + table[1]);
+};
+
+// The code points a woff2 maps, read from its own cmap (format 4 subtables: every BMP font has one).
+const woff2Cmap = (font: Buffer): Set<number> => {
+  const data = woff2Table(font, 0);
   const mapped = new Set<number>();
   for (let i = 0; i < data.readUInt16BE(2); i++) {
     const o = data.readUInt32BE(8 + i * 8);
@@ -458,6 +464,12 @@ test("money signs: ₱, ₫ and ≈ are drawn by a font the app ships, never lef
   assert.ok(font.length <= 10_000, `${font.length} bytes`);
   const mapped = woff2Cmap(font);
   for (const sign of ["₱", "₫", "≈"]) assert.ok(mapped.has(sign.codePointAt(0)!), `${sign} is in the shipped font`);
+  // A re-cut that drops the variable weight axis would draw every sign at one weight, so bold amounts get a thin ₱.
+  const fvar = woff2Table(font, 47);
+  const axes = Array.from({ length: fvar.readUInt16BE(8) }, (_, i) => fvar.subarray(fvar.readUInt16BE(4) + i * fvar.readUInt16BE(10)));
+  const wght = axes.find(axis => axis.toString("latin1", 0, 4) === "wght");
+  assert.ok(wght, "the shipped font keeps its wght axis");
+  assert.deepEqual([wght.readInt32BE(4) / 65536, wght.readInt32BE(12) / 65536], [100, 900], "the axis spans 100 to 900, as font-weight declares");
   const css = file("../app/fonts/money-signs.css").toString("utf8");
   assert.match(css, /font-family: "Outfit Variable";\s*src: url\("\.\/inter-money-signs\.woff2"\) format\("woff2"\);/);
   assert.match(css, /font-weight: 100 900;/, "bold amounts stay bold");
