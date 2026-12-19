@@ -29,8 +29,8 @@ import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
-import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeV2Claimable,
-  causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
+  causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
   readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
   causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
@@ -89,7 +89,7 @@ function Money({ value }: { value: { primary: string; secondary: string | null }
 }
 
 export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [],
-  asset = "XLM", payoutUsdcWarning = false }: {
+  asset = "XLM", payoutUsdcWarning = false, kycReady = false }: {
   /** The cause in full (`v2-5`, `v3-5`): every action, link and flash note carries it, never the bare number [C2]. */
   routeId: string;
   campaign: CauseV2Campaign; section?: Section; goalUsdCents?: number | null; payoutUsername?: string | null; stageUsdCents?: Array<number | null>;
@@ -97,6 +97,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   asset?: "XLM" | "USDC";
   /** USDC: the creator or the payout wallet can't receive USDC yet. Shown as a note with Enable USDC, never a block. */
   payoutUsdcWarning?: boolean;
+  /** The identity provider is connected (the server's kycReady(), as Create's page passes it). */
+  kycReady?: boolean;
 }) {
   const router = useRouter();
   const { locale } = useT();
@@ -151,6 +153,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const proofOpen = causeV2ProofOpen(campaign);
   const claimable = causeV2Claimable(campaign);
   const kycOpen = !!view && (view.kycApproved || !!view.testnetKycWaivedAt || view.testnetKycWaiverEnabled);
+  // Create's rule (causeKycSoon): until the provider is connected Verify stays off on Payout and Claim, and the note says
+  // whether the Testnet waiver already opens the claim, instead of sending the organizer to a check that cannot start.
+  const kycSoon = !view?.kycApproved && causeKycSoon(kyc, kycReady);
+  const kycNote = view?.kycApproved ? CAUSE_KYC_NOTE.approved : kycSoon ? causeKycSoonNote(view, viewLoaded) : CAUSE_KYC_NOTE[kyc];
 
   const amount = (stroops: string) => {
     // A USDC cause's amounts are exact dollars (toward zero on lists), never an estimate and never "XLM".
@@ -557,10 +563,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             {proofState !== "released" && <div className={styles.kycRow} data-kyc={kyc}>
               <span className={styles.kycCopy}>
                 <span className={styles.kycTitle}>{c("Identity check (KYC)")} <CauseChip tone={view?.kycApproved ? "success" : CAUSE_KYC_TONE[kyc]}>{view?.kycApproved ? c(CAUSE_KYC_LABEL.approved) : c(CAUSE_KYC_LABEL[kyc])}</CauseChip></span>
-                <span className={styles.kycNote}>{view?.kycApproved ? c(CAUSE_KYC_NOTE.approved) : c(CAUSE_KYC_NOTE[kyc])}</span>
+                <span className={styles.kycNote}>{c(kycNote)}</span>
                 {view?.testnetKycWaivedAt && <span className={styles.kycNote}>{c("Testnet-only waiver recorded on Stellar at {date}. This is not a Sumsub approval.", { date: dateLabel(view.testnetKycWaivedAt, tag, c("Not set")) })}</span>}
               </span>
-              {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading"} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
+              {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading" || kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
             </div>}
             {proofState === "none" && <button type="button" className={styles.secondaryButton} disabled={!view?.owner || !proofOpen}
               onClick={() => router.push(`/manage/${routeId}/proof`)}>{c("Upload proof")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>}
@@ -623,8 +629,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
             <span><strong>{c("Use Testnet-only KYC waiver for this claim")}</strong><small>{c("Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.")}</small></span>
           </label>}
-          {view && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>}
-          {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
+          {view && !view.kycApproved && (kycSoon ? <p className={styles.hint}>{c(kycNote)}</p>
+            : !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>)}
+          {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} disabled={kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           {ownerLine(c("Only this cause's organizer can claim the payout."))}
           {/* eslint-disable-next-line @next/next/no-img-element */}

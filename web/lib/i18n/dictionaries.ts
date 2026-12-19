@@ -65,7 +65,7 @@ const en = {
   },
   install: {
     title: "Install Salapi",
-    body: "Add to your home screen. Works offline.",
+    body: "Add to your home screen for faster opens.",
     cta: "Install",
     dismiss: "Dismiss",
   },
@@ -536,7 +536,6 @@ const en = {
     tagline:
       "Open Salapi anywhere. Phone, tablet, or laptop. The same calm app, just bigger. Money in, money out. No wallets, no chains, no jargon.",
     installTitle: "Add to your home screen",
-    installSub: "for faster opens and offline.",
   },
   cakBudi: {
     eyebrow: "Why this exists",
@@ -1061,7 +1060,7 @@ const tl: Dict = {
   },
   install: {
     title: "I-install ang Salapi",
-    body: "I-add sa home screen. Gumagana kahit offline.",
+    body: "I-add sa home screen para mas mabilis buksan.",
     cta: "I-install",
     dismiss: "Isara",
   },
@@ -1534,7 +1533,6 @@ const tl: Dict = {
     tagline:
       "Buksan ang Salapi kahit saan: phone, tablet, o laptop. Parehong simpleng app, mas malaking screen. Pera papasok, pera palabas. Walang wallet, walang chain, walang jargon.",
     installTitle: "I-add sa home screen",
-    installSub: "para mas mabilis at gumagana kahit offline.",
   },
   cakBudi: {
     eyebrow: "Bakit may ganito",
@@ -2047,7 +2045,7 @@ const id: Dict = {
   },
   install: {
     title: "Pasang Salapi",
-    body: "Tambahkan ke layar utama. Bisa dipakai offline.",
+    body: "Tambahkan ke layar utama agar lebih cepat dibuka.",
     cta: "Pasang",
     dismiss: "Tutup",
   },
@@ -2520,7 +2518,6 @@ const id: Dict = {
     tagline:
       "Buka Salapi di mana saja. HP, tablet, atau laptop. Aplikasinya sama, layarnya lebih lega. Uang masuk, uang keluar. Tanpa wallet, tanpa chain, tanpa jargon.",
     installTitle: "Tambahkan ke layar utama",
-    installSub: "biar lebih cepat dan bisa dipakai offline.",
   },
   cakBudi: {
     eyebrow: "Kenapa fitur ini ada",
@@ -3034,7 +3031,7 @@ const vi: Dict = {
   },
   install: {
     title: "Cài Salapi",
-    body: "Thêm vào màn hình chính. Dùng được offline.",
+    body: "Thêm vào màn hình chính để mở nhanh hơn.",
     cta: "Cài đặt",
     dismiss: "Đóng",
   },
@@ -3507,7 +3504,6 @@ const vi: Dict = {
     tagline:
       "Mở Salapi ở đâu cũng được: điện thoại, máy tính bảng hay laptop. Vẫn app mượt mà ấy, chỉ là màn hình to hơn. Tiền vào, tiền ra. Không ví, không chain, không thuật ngữ khó hiểu.",
     installTitle: "Thêm vào màn hình chính",
-    installSub: "để mở nhanh hơn và dùng offline.",
   },
   cakBudi: {
     eyebrow: "Vì sao có công cụ này",
