@@ -5,6 +5,7 @@ import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, f
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
+import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -423,12 +424,28 @@ test("Quick donate's story slides on one track, wraps forward, and its bars are 
   assert.ok(storyMounted(storyStart(3, true), 3, true, 2));
 });
 
-test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
+// Tester #27, 19 Dec 2026 ("Cuma satu slide?"): the story froze while the pointer rested on the photo and after a click
+// left focus in the banner, and it could not be dragged. It holds only on Donate or a button, a press or keyboard focus.
+test("the web Vault's Donate is on the banner; the story holds only on a control or keyboard focus, and drags and arrows step it", () => {
   const web = read("../components/web/WebVault.tsx");
   const foot = web.slice(web.indexOf("<div className={styles.foot}>"), web.indexOf("{count > 1 ? <div className={styles.pills}"));
   assert.match(foot, /<Link className=\{styles\.donate\} href=\{href\}>/);
   assert.equal(web.split("styles.donate").length, 2);
-  assert.match(read("../components/web/WebVault.module.css"), /\.banner\[data-paused\] \.bars i, \.banner:hover \.bars i, \.banner:focus-within \.bars i/);
+  const css = read("../components/web/WebVault.module.css");
+  assert.match(css, /\.banner\[data-paused\] \.bars i, \.banner:has\(:is\(a, button\):hover\) \.bars i, \.banner:active \.bars i, \.banner:focus-visible \.bars i,\s+\.banner:has\(:focus-visible\) \.bars i, \.page:has\(\.sheet\[open\]\) \.bars i \{ animation-play-state: paused; \}/);
+  assert.doesNotMatch(css, /\.banner:hover|\.banner:focus-within/);
+  // Only a banner with more than one disaster (its pills) drags: one disaster and the skeletons never show a grab cursor.
+  assert.match(css, /\.banner:has\(> \.pills\) \{ cursor: grab; touch-action: pan-y; user-select: none;/);
+  assert.doesNotMatch(css, /^\.banner \{[^}]*(cursor|user-select)/m);
+  // The cause banner's drag, shared: a press on the photo (not Donate or a button) steps from the disaster on show.
+  assert.match(web, /const \{ swipe \} = useSwipe\(by => go\(at \+ by\), target => !target\.closest\("a, button"\)\);/);
+  assert.match(web, /aria-label=\{copy\("Running disasters"\)\} \{\.\.\.\(count > 1 \? swipe : \{\}\)\}/);
+  // Previous and next either side of the pills, in the four languages.
+  const pills = web.slice(web.indexOf("{count > 1 ? <div className={styles.pills}"), web.indexOf("</section>", web.indexOf("styles.pills")));
+  assert.match(pills, /^\{count > 1 \? <div className=\{styles\.pills\} role="group" aria-label=\{copy\("Disasters"\)\}>\n\s+<button type="button" className=\{styles\.arrow\} aria-label=\{copy\("Previous disaster"\)\} onClick=\{\(\) => go\(at - 1\)\}>/);
+  assert.match(pills, /<button type="button" className=\{styles\.arrow\} aria-label=\{copy\("Next disaster"\)\} onClick=\{\(\) => go\(at \+ 1\)\}><RiArrowRightSLine size=\{20\} aria-hidden="true" \/><\/button>\n\s+<\/div> : null\}/);
+  const rows = DISASTER_VAULT_COPY as Record<string, readonly string[]>;
+  for (const phrase of ["Previous disaster", "Next disaster"]) assert.ok(rows[phrase]?.length === 3 && rows[phrase].every(text => text.trim() && text !== phrase), phrase);
 });
 
 test("the web Vault is one screen: In the news beside the steps, both columns ending above the dock", () => {
@@ -471,9 +488,11 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{event => \{/);
   // Owner, 16 Dec 2026 ("swipe swipe sama kaya tampilan app"): a drag or swipe steps the banner, and a swipe that ends
   // on the photo does not open the gallery.
-  assert.match(hero, /onPointerDown=\{onOpen \? onPress : undefined\} onPointerMove=\{onOpen \? onMove : undefined\} onPointerUp=\{onOpen \? onRelease : undefined\}/);
+  assert.match(hero, /return \{ swipedRef: swiped, swipe: \{ onPointerDown: onPress, onPointerMove: onMove, onPointerUp: onRelease, onPointerCancel: \(\) => \{ press\.current = null; \} \} \};/);
+  assert.match(hero, /const \{ swipedRef, swipe \} = useSwipe\(step, target => \{\n\s+const button = target\.closest\("button"\);\n\s+return !button \|\| button\.classList\.contains\(styles\.heroPhoto\);/);
+  assert.match(hero, /\{\.\.\.\(onOpen \? swipe : \{\}\)\}/);
   assert.match(hero, /if \(Math\.abs\(dx\) > SWIPE_PX && Math\.abs\(dx\) > Math\.abs\(event\.clientY - from\.y\)\) \{ swiped\.current = true; step\(dx < 0 \? 1 : -1\); \}/);
-  assert.match(hero, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
+  assert.match(hero, /if \(swipedRef\.current\) \{ swipedRef\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
   assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);

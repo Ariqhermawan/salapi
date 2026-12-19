@@ -8,13 +8,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 145,
+    id: 147,
     date: "2026-12-19",
     items: {
       en: ["With reduced motion on, the welcome's story now waits with a Play button and plays only when you tap it. On a computer, when no cause is open, the welcome shows its words in the middle instead of an empty box."],
       tl: ["Kapag naka-on ang reduced motion, naghihintay na ang kuwento ng welcome na may button na I-play at tumatakbo lang kapag tinap mo. Sa computer, kapag walang bukas na cause, nasa gitna na ang mga salita ng welcome sa halip na walang lamang kahon."],
       id: ["Saat reduced motion aktif, cerita di layar welcome kini menunggu dengan tombol Putar dan baru berputar setelah kamu ketuk. Di komputer, saat tidak ada cause yang terbuka, teks welcome tampil di tengah tanpa kotak kosong."],
       vi: ["Khi bật giảm chuyển động, câu chuyện ở màn hình chào mừng giờ chờ với nút Phát và chỉ chạy khi bạn chạm. Trên máy tính, khi không có chiến dịch nào đang mở, chữ của màn hình chào mừng hiện ở giữa thay vì một ô trống."],
+    },
+  },
+  {
+    id: 146,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, the Disaster Vault's story keeps playing while your pointer rests on the photo. Drag the photo or use the new arrows by the disaster names to see the next one."],
+      tl: ["Sa computer, tuloy-tuloy na ang kuwento ng Disaster Vault kahit nakapatong ang pointer mo sa larawan. I-drag ang larawan o gamitin ang mga bagong arrow sa tabi ng mga pangalan ng sakuna para makita ang susunod."],
+      id: ["Di komputer, cerita Disaster Vault kini tetap berjalan saat kursor diam di atas foto. Geser fotonya atau pakai panah baru di samping nama bencana untuk melihat bencana berikutnya."],
+      vi: ["Trên máy tính, câu chuyện của Disaster Vault giờ vẫn tiếp tục khi con trỏ của bạn nằm trên ảnh. Kéo ảnh hoặc dùng các mũi tên mới cạnh tên thiên tai để xem thiên tai tiếp theo."],
+    },
+  },
+  {
+    id: 145,
+    date: "2026-12-19",
+    items: {
+      en: ["Taking your time on the donation Review no longer sends you back to the amount: Salapi prepares the same gift again before it runs out, and shows any new figures before you confirm. Nothing is sent until you tap Confirm donation."],
+      tl: ["Hindi ka na ibabalik sa halaga kapag matagal kang nasa review ng donasyon: inihahanda ulit ng Salapi ang parehong regalo bago ito mag-expire, at ipinapakita ang bagong halaga bago ka mag-confirm. Walang naipapadala hangga't hindi mo pinipindot ang I-confirm ang donation."],
+      id: ["Berlama-lama di layar Cek donasi tidak lagi membuatmu kembali ke nominal: Salapi menyiapkan ulang donasi yang sama sebelum kedaluwarsa, dan menampilkan angka baru sebelum kamu konfirmasi. Tidak ada yang terkirim sampai kamu mengetuk Konfirmasi donasi."],
+      vi: ["Xem kỹ bước Xem lại khoản quyên góp không còn đưa bạn quay lại bước nhập số tiền: Salapi chuẩn bị lại đúng khoản quyên góp đó trước khi hết hạn, và hiện số liệu mới trước khi bạn xác nhận. Không có gì được gửi cho đến khi bạn chạm Xác nhận quyên góp."],
     },
   },
   {
