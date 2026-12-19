@@ -30,16 +30,16 @@ export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photo
   const { locale } = useT();
   return <div className={styles.storyWho}>
     <AccountAvatar name={name.replace(/^@/, "").replaceAll("_", " ")} photoUrl={photoUrl} size={36} alt="" />
-    <span><b>{name}</b><small>{webCopy(locale, "Organizer")} · {rating
+    <span><b>{name}</b><small>{webCopy(locale, "Organizer")}<span className={styles.storyDot}> · </span><span className={styles.storyRate}>{rating
       ? <><RiStarFill size={14} aria-hidden="true" />{rating.figure}{rating.count ? ` (${rating.count.toLocaleString("en-US")})` : ""}</>
-      : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</small></span>
+      : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</span></small></span>
   </div>;
 }
 
 /**
  * Quick donate's story mode (owner's Galeri v2.6, 16 Dec 2026): the full story beside the donation flow, so reading
- * never leaves it. Its photos (the popup's own story, held still while read), the title, Raised by → Goes to, place and
- * start, the figures, then the story as its cause page shows it. The story and the recipient are read when the popup
+ * never leaves it. Its photos (the popup's own story, held still while read), the title, place and start, Raised by →
+ * Goes to, the figures, then the story as its cause page shows it. The story and the recipient are read when the popup
  * opens (lib/web-quick-story.ts); until then the story's lines shimmer.
  */
 export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
@@ -65,6 +65,11 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
   const parts = [
     shot,
     <h2 key="title">{cause.title}</h2>,
+    <p key="place" className={styles.storyPlace}>
+      {cause.organizer?.place ? <span><RiMapPinLine size={16} aria-hidden="true" />{cause.organizer.place}</span> : null}
+      <span><RiCalendarLine size={16} aria-hidden="true" />{started < 1 ? webCausesCopy(locale, "Started today")
+        : webCausesCopy(locale, started === 1 ? "Started {n} day ago" : "Started {n} days ago", { n: started.toLocaleString("en-US") })}</span>
+    </p>,
     receiver ? <div key="pair" className={styles.storyPair}>
       <span className={styles.storyLabel} data-at="by">{webCausesCopy(locale, "Raised by")}</span>
       <span className={styles.storyLabel} data-at="to">{webCausesCopy(locale, "Goes to")}</span>
@@ -76,11 +81,6 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
       </div>
       {receiver.about ? <p className={styles.storyAbout}>{receiver.about}</p> : null}
     </div> : <div key="pair" className={styles.storyPairless}>{organizer}</div>,
-    <p key="place" className={styles.storyPlace}>
-      {cause.organizer?.place ? <span><RiMapPinLine size={16} aria-hidden="true" />{cause.organizer.place}</span> : null}
-      <span><RiCalendarLine size={16} aria-hidden="true" />{started < 1 ? webCausesCopy(locale, "Started today")
-        : webCausesCopy(locale, started === 1 ? "Started {n} day ago" : "Started {n} days ago", { n: started.toLocaleString("en-US") })}</span>
-    </p>,
     <div key="money" className={styles.storyMoney}>
       <div className={styles.storyFig}>
         {dollars ? <span><b><MoneyFlow value={usdc(cause.netTotal)} /></b>
