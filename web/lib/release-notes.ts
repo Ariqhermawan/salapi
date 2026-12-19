@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 162,
     date: "2026-12-20",
     items: {
       en: ["Receive explains itself in plain words: the sender scans your QR or pastes your address in their wallet, and Memo can stay empty because the address is yours alone."],
       tl: ["Mas malinaw na ang Tumanggap: ii-scan ng nagpapadala ang QR mo o ipe-paste ang address mo sa wallet niya, at puwedeng blangko ang Memo dahil sa iyo lang ang address."],
       id: ["Layar Terima kini menjelaskan dengan bahasa sederhana: pengirim scan QR-mu atau menempel alamatmu di wallet-nya, dan Memo boleh kosong karena alamat ini khusus untukmu."],
       vi: ["Màn hình Nhận giờ giải thích dễ hiểu hơn: người gửi quét mã QR hoặc dán địa chỉ của bạn vào ví của họ, và có thể để trống Memo vì địa chỉ này chỉ của riêng bạn."],
+    },
+  },
+  {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["How Salapi works answers four more questions: what USDC is, what happens when a cause gets fewer than three ratings, whether refunds are automatic, and what an organizer's Activity shows."],
+      tl: ["Apat pang tanong ang sinasagot ng Paano gumagana ang Salapi: ano ang USDC, ano ang nangyayari kapag kulang sa tatlong rating ang isang cause, awtomatiko ba ang refund, at ano ang ipinapakita ng Activity ng organizer."],
+      id: ["Cara kerja Salapi kini menjawab empat pertanyaan lagi: apa itu USDC, apa yang terjadi kalau galang dana mendapat kurang dari tiga penilaian, apakah refund otomatis, dan apa isi Aktivitas penggalang dana."],
+      vi: ["Cách Salapi hoạt động giờ trả lời thêm bốn câu hỏi: USDC là gì, chuyện gì xảy ra khi một mục đích gây quỹ nhận ít hơn ba đánh giá, hoàn tiền có tự động không, và mục Hoạt động của người tổ chức cho thấy gì."],
     },
   },
   {
