@@ -102,6 +102,25 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
+// #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story; the vault keeps its sheet.
+test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  const calls = await mockActions(page, answers);
+  await page.goto("/donate/v3-90001?amount=10");
+  await expect(page.getByTestId("cause-v2-donate-fees")).toContainText("@harness_org");
+  for (const [button, story, art] of [["What is the organizer fee?", "Why an organizer fee?", "story-work.png"],
+    ["What is the platform fee?", "Why a platform fee?", "story-team.png"], ["What does the cause receive?", "Where your donation goes", "story-split.png"],
+    ["What is the Disaster Vault?", "Disaster Vault", "illo-vault.png"]] as const) {
+    await page.getByRole("button", { name: button }).click();
+    const sheet = page.getByRole("dialog", { name: story });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator(`img[src*="${art}"]`).first()).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: story })).toHaveCount(0);
+  }
+  expect(calls.filter(call => /Prepare|Confirm/.test(call.name))).toHaveLength(0);
+});
+
 // K1 (Ariq, 19 Dec 2026, mockup R9): the extra tip is typed on its own sheet and sent as its own payment after the donation.
 test("USDC cause: an extra tip adds to You pay, and goes as a second payment once the donation confirmed", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
