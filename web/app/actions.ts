@@ -29,7 +29,7 @@ import {
   pesosToStroopsExact,
   type MoneyInput,
 } from "@/lib/money";
-import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
+import { getSigner, getAuthenticatedSigner, getConfirmSigning, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
 import { forgetWalletUsername, resolveUsernameWallet, walletUsernameOf } from "@/lib/server/walletUsername";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -521,8 +521,9 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
     if (reviewError) return { ok: false as const, error: reviewError };
 
-    const signer = await getAuthenticatedSigner(intent.ownerId);
-    if (signer.demo || signer.publicKey !== payload.sender)
+    // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
+    const { publicKey: senderKey, signing } = await getConfirmSigning(intent);
+    if (senderKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the transaction again." };
     const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(saved.amount)];
     const call = saved.asset === "USDC" ? sendCall(saved.payload) : { contractId: sendAssetSac(saved.asset), method: "transfer" as const };
@@ -530,10 +531,10 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
       feeStroops: intent.feeStroops };
     // D4: the receipt (the hash the network will know this envelope by) is saved before anything is sent, so a lost
     // response, a closed tab, a sign-out or a restart can still be reconciled. No receipt, no submission.
-    const receipt = await beginSendReceipt(signer.secret, intent.transactionXdr, expectedCall, {
+    const receipt = await beginSendReceipt(signing, intent.transactionXdr, expectedCall, {
       intentId: intent.id, ownerId: intent.ownerId, asset: saved.asset, recipient: payload.recipient,
       amountUnits: saved.amount.toString() });
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expectedCall);
+    const result = await submitPreparedContractCallAs(signing, intent.transactionXdr, expectedCall);
     await finishSendReceipt(receipt, result);
     if (result.ok) {
       // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
