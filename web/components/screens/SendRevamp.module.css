@@ -393,5 +393,9 @@
   :global(html[data-view="web"]) .screen[data-web-send] :global([data-top-bar]) { margin: 8px 0 16px; padding: 8px 0 0; }
   /* Done (the #460 login test at 898 px high): a receipt taller than the room left starts under the steps, never over them. */
   :global(html[data-view="web"]) .screen[data-web-send="done"] :global([data-wallet-receipt="success"]) { justify-content: safe center; padding-top: 24px; }
+  /* Sending (K9, 20 Dec 2026): the steps, then the paper plane in the middle of the right column; no pinned bar, and no
+     Powered by (the phone's Figma 48a top line), as the board draws it. */
+  :global(html[data-view="web"]) .screen[data-web-send="sending"] { padding-bottom: 0; }
+  :global(html[data-view="web"]) .screen[data-web-send="sending"] .sendingTop { display: none; }
   :global(html[data-view="web"]) .reviewDialog { inset: 0 0 0 calc(100vw - clamp(480px, 42vw, 640px)); width: min(520px, clamp(480px, 42vw, 640px) - 48px); height: fit-content; max-height: calc(100dvh - 48px); margin: auto; transform: none; border-radius: 28px; box-shadow: var(--sl-card-shadow); }
 }

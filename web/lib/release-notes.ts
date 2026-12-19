@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 162,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, sending money keeps your share card on the left while the paper plane flies on the right, with the steps Details, Review and Sending above it."],
+      tl: ["Sa computer, habang nagpapadala ka ng pera, nananatili sa kaliwa ang share card mo habang lumilipad ang papel na eroplano sa kanan, kasama ang mga hakbang na Detalye, Suriin at Ipinapadala sa itaas."],
+      id: ["Di komputer, saat mengirim uang, kartu bagikanmu tetap di kiri sementara pesawat kertas terbang di kanan, dengan langkah Detail, Cek, dan Mengirim di atasnya."],
+      vi: ["Trên máy tính, khi bạn gửi tiền, thẻ chia sẻ vẫn ở bên trái trong lúc chiếc máy bay giấy bay ở bên phải, với các bước Chi tiết, Xem lại và Đang gửi ở phía trên."],
+    },
+  },
+  {
     id: 161,
     date: "2026-12-20",
     items: {
