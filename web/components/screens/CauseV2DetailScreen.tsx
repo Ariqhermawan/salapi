@@ -33,6 +33,7 @@ import {
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
@@ -475,6 +476,11 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       </section>
 
       {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+      {/* C14 (Ariq, 20 Dec 2026): the newest three donor comments on the phone too, as the web popup shows them; See all
+          opens Activity right below, where every comment sits under its donation. Nothing while there are none. */}
+      {!web && /^v[23]-\d+$/.test(routeId) && <CauseDonorComments routeId={routeId} preview={3}
+        className={`${styles.card} ${styles.mt3} ${styles.comments}`}
+        onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
 
   const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>

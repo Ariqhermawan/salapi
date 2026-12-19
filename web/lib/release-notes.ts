@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["On your phone, a cause's page now shows the newest three donor comments under the story. See all comments opens Activity, where each comment sits under its donation."],
+      tl: ["Sa phone mo, makikita na sa page ng fundraiser ang tatlong pinakabagong komento ng mga donor sa ilalim ng kuwento. Binubuksan ng Tingnan lahat ng komento ang Aktibidad, kung saan nasa ilalim ng bawat donasyon ang komento nito."],
+      id: ["Di ponsel, halaman galang dana kini menampilkan tiga komentar donatur terbaru di bawah cerita. Lihat semua komentar membuka Aktivitas, tempat setiap komentar ada di bawah donasinya."],
+      vi: ["Trên điện thoại, trang mục đích giờ hiện ba bình luận mới nhất của nhà hảo tâm dưới câu chuyện. Xem tất cả bình luận mở Hoạt động, nơi mỗi bình luận nằm dưới khoản quyên góp của nó."],
+    },
+  },
+  {
     id: 158,
     date: "2026-12-20",
     items: {

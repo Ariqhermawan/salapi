@@ -364,7 +364,11 @@ test("every new word is in all four languages, and the page, Done step, story po
   // donor's own row open the same sheet.
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(screen, /\["Activity", "Proof", "Reviews"\] : \["Activity", "Proof"\]/);
-  assert.doesNotMatch(screen, /"Comments"|<CauseDonorComments/);
+  assert.doesNotMatch(screen, /"Comments"/);
+  // C14 (Ariq, 20 Dec 2026): the phone page shows the newest three as the web popup does; See all opens Activity in place.
+  assert.match(screen, /\{!web && \/\^v\[23\]-\\d\+\$\/\.test\(routeId\) && <CauseDonorComments routeId=\{routeId\} preview=\{3\}/);
+  assert.match(screen, /onSeeAll=\{\(\) => \{ setTab\("Activity"\); tabsRef\.current\?\.scrollIntoView/);
+  assert.equal(screen.match(/<CauseDonorComments /g)?.length, 1, "once, phone only: the web page has Activity beside the story");
   assert.match(screen, /causeId=\{causeStorageId\(routeId\)\} routeId=\{routeId\}/);
   assert.match(read("../app/cause/[id]/page.tsx"), /tab === "activity" \|\| tab === "comments" \? "Activity"/);
   assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview card className=\{styles\.successComment\}/);
