@@ -363,6 +363,8 @@ export const CAUSE_V42_COPY = {
   // Option C (Ariq, 17 Dec 2026): Add a comment opens a sheet; the comment then shows under the gift and its donation.
   "Say something to the organizer and donors": ["Mag-iwan ng mensahe para sa organizer at mga donor", "Tulis sesuatu untuk penggalang dana dan para donatur", "Gửi đôi lời đến người tổ chức và các nhà hảo tâm"],
   "Public with your @username · Can't be edited": ["Public kasama ang @username mo · Hindi na mae-edit", "Tampil publik dengan @username-mu · Tidak bisa diubah", "Công khai kèm @username của bạn · Không thể sửa"],
+  // K15 (Ariq, 20 Dec 2026): Thank you's badge when the donor ticked Donate anonymously.
+  "Given anonymously · others see Anonymous": ["Ibinigay nang anonymous · Anonymous ang makikita ng iba", "Diberikan secara anonim · orang lain melihat Anonim", "Đã tặng ẩn danh · người khác thấy Ẩn danh"],
   "Shown as Anonymous · Can't be edited": ["Ipapakita bilang Anonymous · Hindi na mae-edit", "Tampil sebagai Anonim · Tidak bisa diubah", "Hiển thị là Ẩn danh · Không thể sửa"],
   "Your comment": ["Ang komento mo", "Komentarmu", "Bình luận của bạn"],
   "Post": ["I-post", "Kirim", "Đăng"],
