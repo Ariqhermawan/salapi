@@ -424,7 +424,9 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
   /** Organizer tips: the row write fails (a missing table or a database error). */
   tipRecordFails?: boolean;
   /** D4: the Send receipt cannot be recorded (a database error), or its table is not there yet (before the migration). */
-  receiptFails?: boolean; receiptTableMissing?: boolean } = {}) {
+  receiptFails?: boolean; receiptTableMissing?: boolean;
+  /** A Confirm that arrives again: the review was already consumed, and this is its saved receipt ("unavailable": the read fails). */
+  consumeUsed?: boolean; ownReceipt?: { status: string; hash: string } | null | "unavailable" } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null, receipts: [] as unknown[][],
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -498,6 +500,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       },
       consumeConfirmationIntent: async (id: string, action: string) => {
         calls.intentConsumes++;
+        if (options.consumeUsed) throw new Error("This confirmation expired or was already used. Review the action again.");
         if (id !== confirmationId || !savedIntent || savedIntent.action !== action) throw new Error("Invalid or unavailable confirmation");
         return savedIntent;
       },
@@ -551,7 +554,11 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
         return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash, recorded: !options.receiptTableMissing };
       },
       async finishSendReceipt(started: { hash: string }, result: { ok: boolean; pending?: boolean }) { calls.receipts.push(["finish", calls.preparedSubmissions, started.hash, result.ok, result.pending ?? false]); },
-      async checkOwnSendReceipt() { return null; }, async latestUnresolvedSendReceipt() { return null; } },
+      async checkOwnSendReceipt(receiptId: string, owner: string, wallet: string) {
+        calls.receipts.push(["check", receiptId, owner, wallet]);
+        if (options.ownReceipt === "unavailable") throw Error("The confirmation service is unavailable.");
+        return options.ownReceipt ?? null;
+      }, async latestUnresolvedSendReceipt() { return null; } },
     "@/lib/server/organizerTips": { async recordOrganizerTip(input: unknown) { calls.tipRecords.push(input); if (options.tipRecordFails) throw Error("relation \"organizer_tips\" does not exist"); return { id: confirmationId }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
@@ -872,6 +879,32 @@ test("[C9] a confirm whose reviewed asset differs from the saved one is refused 
   const confirmed = await pending.api.confirmUsernameSend(sendIntent);
   assert.deepEqual(plain(confirmed), { ok: true, to: sendRecipient, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, amountStroops: "3595427709" });
   assert.deepEqual(Array.from(pending.calls.submittedArgs ?? []), [arisanSender, "token", "transfer", arisanSender, sendRecipient, 3595427709n]);
+});
+
+// salapi.app, 20 Dec 2026: a $2 tip went through, its Confirm was sent again, and the second answer ("already used") made the
+// Donate screen say "Tip not sent" with Send tip. A Confirm for a review already used answers with the receipt saved before
+// its submission: a submission to check, never a refusal that invites a second transfer, and nothing is signed or sent.
+test("a Confirm sent again for a review already submitted answers with that submission, never a refusal, and sends nothing", async () => {
+  for (const status of ["submitting", "pending", "confirmed"]) {
+    const again = actionsSetup({ recipient: sendRecipient, consumeUsed: true, ownReceipt: { status, hash } });
+    const result = await again.api.confirmUsernameSend(sendIntent, "USDC", { kind: "tip" });
+    assert.deepEqual(plain(result), { ok: false, pending: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, receiptId: sendIntent,
+      error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` }, status);
+    assert.equal(again.calls.preparedSubmissions, 0, status); assert.equal(again.calls.signers, 0, status);
+    assert.deepEqual(again.calls.receipts, [["check", sendIntent, "00000000-0000-4000-8000-000000000001", arisanSender]], status);
+  }
+  // The receipt cannot be read: it may have gone, so the answer is unresolved, with no hash, and still nothing is sent.
+  const unread = actionsSetup({ recipient: sendRecipient, consumeUsed: true, ownReceipt: "unavailable" });
+  assert.deepEqual(plain(await unread.api.confirmUsernameSend(sendIntent, "USDC")), { ok: false, pending: true, hash: null, link: null, receiptId: null,
+    error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." });
+  assert.equal(unread.calls.preparedSubmissions, 0);
+  // No receipt, or one that never reached Stellar: nothing was submitted for this review, so the refusal stands.
+  for (const ownReceipt of [null, { status: "failed", hash }, { status: "expired", hash }, { status: "cancelled", hash }]) {
+    const none = actionsSetup({ recipient: sendRecipient, consumeUsed: true, ownReceipt });
+    const result = await none.api.confirmUsernameSend(sendIntent, "USDC");
+    assert.equal(result.ok, false); assert.equal("pending" in result, false, JSON.stringify(ownReceipt));
+    assert.equal(none.calls.preparedSubmissions, 0); assert.equal(none.calls.signers, 0);
+  }
 });
 
 test("a USDC Send rejected at submit is answered through usdcSubmitFailure: whose trustline, the USDC limit or the XLM fee, never the XLM answer", async () => {

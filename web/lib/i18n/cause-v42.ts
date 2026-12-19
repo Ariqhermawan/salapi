@@ -391,6 +391,7 @@ export const CAUSE_V42_COPY = {
   "Tip sent": ["Na-send ang tip", "Tip terkirim", "Đã gửi tip"],
   "{amount} to @{name}": ["{amount} kay @{name}", "{amount} ke @{name}", "{amount} cho @{name}"],
   "Tip not sent": ["Hindi na-send ang tip", "Tip belum terkirim", "Chưa gửi được tip"],
+  "Tip status unknown": ["Hindi pa alam ang status ng tip", "Status tip belum diketahui", "Chưa rõ trạng thái tip"],
   "It may still be confirming. Check it before tipping again.": ["Baka kino-confirm pa ito. I-check muna bago mag-tip ulit.", "Mungkin masih dikonfirmasi. Cek dulu sebelum memberi tip lagi.", "Có thể vẫn đang được xác nhận. Hãy kiểm tra trước khi tặng tip lại."],
   "Its status is unknown. Check your Activity before tipping again.": ["Hindi alam ang status nito. I-check muna ang Activity mo bago mag-tip ulit.", "Statusnya belum diketahui. Cek Aktivitas dulu sebelum memberi tip lagi.", "Chưa rõ trạng thái. Hãy kiểm tra Hoạt động trước khi tặng tip lại."],
   "Your donation is confirmed. The {amount} tip was not sent yet.": ["Kumpirmado na ang donation mo. Hindi pa na-send ang {amount} tip.", "Donasimu sudah terkonfirmasi. Tip {amount} belum dikirim.", "Khoản quyên góp đã được xác nhận. Tip {amount} chưa được gửi."],

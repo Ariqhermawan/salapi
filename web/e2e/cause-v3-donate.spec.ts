@@ -154,6 +154,44 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   expect(calls.find(call => call.name === "prepareOrganizerTip")?.args).toEqual(["harness_org", { asset: "USDC", usd: "1.00" }, organizer, true]);
 });
 
+// salapi.app, 20 Dec 2026: Ariq's $2 tip went through, but its Confirm was answered a second time ("already used") and the
+// screen said "Tip not sent" with Send tip, which would have paid it again. Confirm now answers a Confirm sent again with
+// the earlier submission (pending, its hash): Stellar is asked at once and the tip reads as sent. With no hash, its status
+// is unknown. Neither ever offers Send tip.
+test("USDC cause: a tip whose Confirm answers with an earlier submission is checked at once, and never offers Send tip", async ({ page, baseURL }) => {
+  const organizer = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
+  const tipHash = "e".repeat(64);
+  const prepareTip = { ok: true, intentId: "tip-1", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" };
+  const again = { ok: false, pending: true, hash: tipHash, link: `https://stellar.expert/explorer/testnet/tx/${tipHash}`, receiptId: "tip-1",
+    error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${tipHash}.` };
+  const unread = { ok: false, pending: true, hash: null, link: null, receiptId: null,
+    error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." };
+  for (const [confirm, check, state] of [[again, { ok: true, hash: tipHash, tipId: "tip-row-1" }, "sent"],
+    [again, { ok: false, pending: true, hash: tipHash, error: "Still confirming" }, "pending"], [unread, null, "unknown"]] as const) {
+    await wallet(page, baseURL, "500000000");
+    const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true, prepareOrganizerTip: prepareTip,
+      confirmOrganizerTip: confirm, ...(check ? { checkSubmittedOrganizerTip: check } : {}) });
+    await page.goto("/donate/v3-90001");
+    await page.getByTestId("cause-v2-donation-amount").fill("10");
+    await page.getByTestId("cause-v2-tip-pill").click();
+    const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
+    await sheet.getByRole("button", { name: "$1", exact: true }).click();
+    await sheet.getByRole("button", { name: "Add $1 tip" }).click();
+    await page.getByTestId("cause-v2-confirm-donation").click();
+    const status = page.getByTestId("cause-v2-tip-status");
+    await expect(status).toHaveAttribute("data-state", state);
+    await expect(page.getByTestId("cause-v2-tip-retry"), state).toHaveCount(0);
+    await expect(status.getByText("Tip not sent")).toHaveCount(0);
+    if (state !== "sent") await expect(status.getByText("Tip status unknown")).toBeVisible();
+    const names = calls.map(call => call.name).filter(name => /OrganizerTip$/.test(name));
+    expect(names, state).toEqual(check ? ["prepareOrganizerTip", "confirmOrganizerTip", "checkSubmittedOrganizerTip"] : ["prepareOrganizerTip", "confirmOrganizerTip"]);
+    if (check) expect(calls.find(call => call.name === "checkSubmittedOrganizerTip")?.args).toEqual(["tip-1", tipHash]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+    await page.evaluate(() => sessionStorage.clear());
+  }
+});
+
 // Owner decision (9 Dec 2026), kept for the one Donate screen (K2): nothing sits under the pinned pay panel, ticked or not.
 test("USDC cause: Donate with a username fits one 390×844 screen and nothing sits under the pay panel", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
