@@ -151,8 +151,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
   // A guest's gate (GuestDonate): Sign in, then back to this donation with the amount they chose.
-  // On a computer Google opens in its popup over this one (components/useGoogleDirect): the gate stays until Google
-  // signs in and the donation replaces the page. Elsewhere, Sign in.
+  // On a computer Google signs in from here as on a phone (components/useGoogleDirect): Chrome's account list over the
+  // page, else Google in this tab, then the donation replaces the page. Elsewhere, Sign in.
   const direct = useGoogleDirect();
   const signIn = (amount: string) => {
     if (direct.start(causeV2DonatePath(cause.id, "amount", { amount }))) return;

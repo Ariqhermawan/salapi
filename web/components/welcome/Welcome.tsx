@@ -121,7 +121,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const dollarsOnly = useCatalogDollarsOnly();
   const google = useRef<HTMLButtonElement>(null);
   const guest = useRef<HTMLButtonElement>(null);
-  // On a computer Google opens in its popup from here, with no Sign in page between (components/useGoogleDirect).
+  // On a computer Google signs in from here as on a phone, with no Sign in page between (components/useGoogleDirect).
   // Elsewhere Google goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and
   // nothing is marked seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
   const direct = useGoogleDirect();
