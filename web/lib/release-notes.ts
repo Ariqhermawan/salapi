@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 148,
+    id: 151,
     date: "2026-12-19",
     items: {
       en: ["On a laptop with a short window, Quick donate now fits: the amount, the review and Donate anonymously show whole, and the Review donation and Confirm buttons stay in view."],
       tl: ["Sa laptop na maikli ang window, kasya na ang Mabilis na donasyon: buo nang nakikita ang halaga, ang pagsusuri at ang Mag-donate bilang anonymous, at laging tanaw ang mga button na Suriin ang donasyon at I-confirm ang donation."],
       id: ["Di laptop dengan jendela pendek, Donasi cepat kini muat: jumlah, rincian cek, dan Donasi sebagai anonim tampil utuh, dan tombol Cek donasi serta Konfirmasi donasi tetap terlihat."],
       vi: ["Trên laptop có cửa sổ thấp, Quyên góp nhanh giờ vừa khít: số tiền, phần xem lại và Quyên góp ẩn danh hiện đầy đủ, còn nút Xem lại quyên góp và Xác nhận quyên góp luôn trong tầm nhìn."],
+    },
+  },
+  {
+    id: 149,
+    date: "2026-12-19",
+    items: {
+      en: ["Peso (₱) and dong (₫) signs, and the ≈ before an estimate, now come with Salapi, so your balance shows them on every phone instead of an empty box."],
+      tl: ["Kasama na sa Salapi ang tanda ng piso (₱) at dong (₫), pati ang ≈ bago ang isang tantiya, kaya lumalabas ang mga ito sa balanse mo sa bawat phone sa halip na walang lamang kahon."],
+      id: ["Simbol peso (₱) dan dong (₫), serta tanda ≈ di depan angka perkiraan, kini dibawa Salapi sendiri, jadi saldomu menampilkannya di semua HP, bukan kotak kosong."],
+      vi: ["Ký hiệu peso (₱), đồng (₫) và dấu ≈ trước số ước tính giờ đi kèm Salapi, nên số dư của bạn hiện đúng các ký hiệu này trên mọi điện thoại thay vì ô trống."],
     },
   },
   {
