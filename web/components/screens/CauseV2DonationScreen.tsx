@@ -422,10 +422,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         const confirmed = result.routeId === undefined || result.routeId === routeId ? readReceipt(result.receipt, campaign.id, tx) : null;
         if (confirmed) {
           showConfirmed(confirmed);
-          // K15: a reload or another tab learns the stored choice here (Confirm in this tab already set it).
-          if ("shown" in result && typeof result.shown === "boolean") { const shown = result.shown; setGaveAnonymously(current => current ?? !shown); }
           // A donation this tab submitted while it was still settling counts once it confirms (lib/analytics).
           trackExpected(tx, "donate", donationParams(confirmed));
+          // K15: a reload or another tab learns the stored choice here (Confirm in this tab already set it).
+          if ("shown" in result && typeof result.shown === "boolean") { const shown = result.shown; setGaveAnonymously(current => current ?? !shown); }
         }
         else if (!quiet) { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
       } else if (quiet) return;
