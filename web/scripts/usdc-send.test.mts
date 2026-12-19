@@ -176,3 +176,29 @@ test("the /send page passes the asset only for USDC, so the XLM screen renders w
   // Nothing public or edge-cached decides a Send asset ([C8]); the per-user choice lives in a server-only module.
   assert.match(source("../lib/server/usdcSend.ts"), /^import "server-only";/);
 });
+
+test("K10: a local amount is fixed as exact USDC at Review, at a fresh rate only, and nothing after Review reads a rate", () => {
+  const screen = source("../components/screens/SendScreen.tsx");
+  const review = screen.slice(screen.indexOf("  function reviewTransfer() {"), screen.indexOf("  function doSend() {"));
+  const send = screen.slice(screen.indexOf("  function doSend() {"), screen.indexOf("  function checkSubmitted() {"));
+  // The lock: a fresh CoinGecko quote only (freshOnly = true); a stale one is refreshed and Review waits for another tap.
+  assert.match(review, /const lockedCents = usdcMode && localTyped \? localTextToUsdcCents\(amount, prices, localTyped, Date\.now\(\), true\) : null;/);
+  assert.match(review, /if \(usdcMode && localTyped && lockedCents === null\) \{\n\s+void refresh\(true\);\n\s+return;\n\s+\}/);
+  // The locked cents become the dollars the server reads and the units this screen expects ([C9]); Review shows them.
+  assert.match(review, /const lockedDraft = lockedCents === null \? null : usdcSendDraft\(usdCentsToText\(lockedCents\)\);/);
+  assert.match(review, /\{ amount: lockedDraft\?\.usd \?\? amount, currency: "en" \}/);
+  assert.match(review, /const usdcAmount = usdcMode \? lockedDraft \?\? usdcDraft : null;/);
+  assert.match(review, /prepareUsernameSend\(clean, \{ asset: "USDC", usd: usdcAmount\.usd \}, r\.address\)/);
+  assert.match(review, /preparedUsdc\?\.amountUnits !== usdcAmount\.units\.toString\(\)/);
+  // After Review only the intent moves money: Send reads no price, no conversion and no local text.
+  assert.doesNotMatch(send, /localTextToUsdcCents|usdcUnitsToLocalText|prices|localTyped/);
+  assert.match(send, /confirmUsernameSend\(recipient\.intentId, "USDC"\)/);
+  // A shortfall answer is matched to the field as it was reviewed, not to the locked dollars.
+  assert.match(send, /keepUsdcShortfall\(r, recipient\.fieldText, recipient\.username\)/);
+  // The typed currency is fixed by the first edit, so a rate arriving later never re-reads typed digits.
+  assert.match(screen, /if \(typeIn === null && usdcMode\) setTypeIn\(localTyped \?\? "en"\);/);
+  // The web share card shows the dollars the local amount makes, never the local digits read as dollars.
+  assert.match(screen, /previewAmount\(localTyped \? usdcDraft\?\.usd \?\? "" : amount\)/);
+  // No rate, no local typing: the default is USD until a rate is known.
+  assert.match(screen, /typeIn === null \? localRate \? localCurrency : null : frozenLocal/);
+});

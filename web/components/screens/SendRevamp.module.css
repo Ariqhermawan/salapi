@@ -264,6 +264,7 @@
 .summaryHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sl-sub); font-size: 11px; line-height: 1.5; }
 .summaryTag { padding: 3px 8px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-sub); font-size: 10px; font-weight: 650; line-height: 1.35; letter-spacing: .015em; }
 .summaryAmount { display: block; margin-top: 8px; overflow-wrap: anywhere; color: var(--sl-ink); font-size: clamp(32px, 10cqw, 44px); font-weight: 770; font-variant-numeric: tabular-nums; line-height: 1.13; letter-spacing: -.045em; }
+.summaryTyped { display:block; margin-top:4px; color:var(--sl-sub); font-size:12px; font-variant-numeric:tabular-nums; line-height:1.5; }
 .summaryNative { display:grid; justify-items:center; gap:2px; margin:6px 0 0; overflow-wrap:anywhere; color:var(--sl-sub); font-size:12px; font-variant-numeric:tabular-nums; line-height:1.5; }
 
 .reviewSectionLabel { margin: 16px 0 7px; color: var(--sl-sub); font-size: 12px; font-weight: 650; line-height: 1.4; }
@@ -368,6 +369,12 @@
 .quoteRecovery { display:flex !important; flex-wrap:wrap; align-items:baseline; justify-content:center; gap:2px 6px; margin:8px 0 0 !important; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif !important; }
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
+/* K10: the other currency's figure and the chip that flips what the amount is typed in, one row under the figure. The
+   chip is a quick amount's pill (AmountCard.module.css .preset), smaller, so it reads as a switch and not an amount. */
+.typeInRow { display:flex !important; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 10px; margin-top:4px; }
+.typeInChip { height:28px; padding:0 12px; border:0; border-radius:999px; background:var(--sl-primary-10); color:var(--sl-primary-ink); font:500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:scale 150ms ease-out; }
+.typeInChip:active { scale:.96; }
+.typeInChip:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
 .formNote { margin:4px 4px 0; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
 /* The form is one page while it lists no one (data-one-page, app/globals.css; its end then keeps only the Review bar's
    room, WalletKit). On a short phone (Android Chrome at 360x640) the cards' padding and the gaps give way, as on
