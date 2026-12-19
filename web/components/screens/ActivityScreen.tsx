@@ -627,7 +627,7 @@ export default function ActivityScreen() {
                               <span className={styles.webWho}>{picture}<span>{identityName}</span></span>
                               <strong data-in={received ? "" : undefined}>{figureOf(receipt)}</strong>
                             </>;
-                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"}>
+                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"} data-reveal="row">
                               {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
                                 onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
                                 : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
@@ -638,7 +638,7 @@ export default function ActivityScreen() {
                             // A day row carries that day's USDC total and count, as the History writes its own.
                             const dayItems = filteredItems.filter(other => new Date(other.createdAt).toDateString() === at.toDateString());
                             const dayTotal = partyTotal(dayItems);
-                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay}>
+                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay} data-reveal="row">
                               <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
                               <span className={styles.webDayTotal}>
                                 {dayTotal !== null ? <><b data-in={dayTotal > 0n ? "" : undefined}>{signedUsdcTotal(dayTotal)}</b> · </> : null}
