@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  isPasskeyWalletHost, passkeyLinkMessage, passkeyWalletHostRoute, passkeyWalletOrigins, turnkeySignatureBase64,
+  passkeyWalletsConfigured, isPasskeyWalletHost, passkeyLinkMessage, passkeyWalletHostRoute, passkeyWalletOrigins, turnkeySignatureBase64,
 } from "../lib/passkey-wallet.ts";
 
 // Passkey wallets (docs/noncustodial-wallet/DESIGN.md), allowlist only. No request leaves the process and no key below
@@ -97,6 +97,10 @@ test("Send and Donate: a passkey wallet opens the approval in the tap and confir
     assert.match(screen.slice(wait, confirm), /if \(outcome !== "signed"\) \{[^}]*return; \}/, path);
   }
   const helper = read("../lib/passkey-approval.ts");
+  // No Turnkey organization (every deployment until the owner sets it): no custody read, so no screen gains a request.
+  assert.match(helper, /if \(!passkeyWalletsConfigured\(\)\) \{ custody = "server"; return Promise\.resolve\(\); \}/);
+  assert.equal(passkeyWalletsConfigured(""), false); assert.equal(passkeyWalletsConfigured("  "), false);
+  assert.equal(passkeyWalletsConfigured(undefined), false); assert.equal(passkeyWalletsConfigured("org-123"), true);
   assert.match(helper, /if \(custody !== "turnkey"\) return null;/);
   assert.match(helper, /window\.open\(target, "salapi-passkey"/);
 });

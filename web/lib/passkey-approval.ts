@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { passkeyWalletOrigins } from "@/lib/passkey-wallet";
+import { passkeyWalletOrigins, passkeyWalletsConfigured } from "@/lib/passkey-wallet";
 
 // Confirm for a passkey wallet (custody 'turnkey', lib/server/passkeyWallet.ts): before the screen's own Confirm call,
 // the owner approves the reviewed transaction with their passkey on wallet.salapi.app, in a window opened by the same
@@ -16,7 +16,8 @@ let loading: Promise<void> | null = null;
 
 /** Reads once per page whether the signed-in wallet signs with a passkey. Until it is known, Confirm runs as before. */
 export function primePasskeyCustody(): Promise<void> {
-  loading ??= fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store" })
+  if (!passkeyWalletsConfigured()) { custody = "server"; return Promise.resolve(); }
+  loading ??= fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
     .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; custody?: string }> : null)
     .then(body => { custody = body?.ok && body.custody === "turnkey" ? "turnkey" : "server"; })
     .catch(() => { loading = null; });

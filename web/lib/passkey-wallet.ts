@@ -17,6 +17,12 @@ export function passkeyWalletOrigins(env: Record<string, string | undefined> = {
     app: origin(env.NEXT_PUBLIC_PASSKEY_APP_ORIGIN, "https://salapi.app") };
 }
 
+/** Passkey wallets exist only where Turnkey is configured: without its organization, no wallet can have moved, so the
+ *  app makes no custody read at all (the default for every deployment until the owner sets it). */
+export function passkeyWalletsConfigured(organizationId = process.env.NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID): boolean {
+  return typeof organizationId === "string" && organizationId.trim().length > 0;
+}
+
 export function isPasskeyWalletHost(hostname: string, walletOrigin = passkeyWalletOrigins().wallet): boolean {
   const host = hostname.toLowerCase();
   try { return host === new URL(walletOrigin).hostname; } catch { return false; }

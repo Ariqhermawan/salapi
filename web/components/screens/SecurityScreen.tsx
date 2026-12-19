@@ -15,7 +15,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
-import { passkeyWalletOrigins } from "@/lib/passkey-wallet";
+import { passkeyWalletOrigins, passkeyWalletsConfigured } from "@/lib/passkey-wallet";
 import { EmptyState, NavRow, ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./SecurityScreen.module.css";
 
@@ -31,9 +31,9 @@ export default function SecurityScreen() {
   // Passkey wallet (allowlist only, lib/server/passkeyWallet.ts): the row shows only for an account allowed to move.
   const [passkey, setPasskey] = useState<{ allowed: boolean; custody: string } | null>(null);
   useEffect(() => {
-    if (isLocalPreview) return;
+    if (isLocalPreview || !passkeyWalletsConfigured()) return;
     let live = true;
-    fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store" })
+    fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
       .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; allowed?: boolean; custody?: string }> : null)
       .then(body => { if (live && body?.ok) setPasskey({ allowed: body.allowed === true, custody: body.custody ?? "server" }); })
       .catch(() => undefined);
