@@ -9,9 +9,9 @@
  */
 export type Story = { pos: number; far: number; snap: boolean };
 
-/** The story at its first photo, or its last (coming back from the next cause). */
-export function storyStart(count: number, loop: boolean, last = false): Story {
-  const at = last ? Math.max(0, count - 1) : 0;
+/** The story at its first photo, its last (coming back from the next cause), or the one it was opened on (`from`). */
+export function storyStart(count: number, loop: boolean, last = false, from = 0): Story {
+  const at = last ? Math.max(0, count - 1) : Math.min(Math.max(0, Math.trunc(from) || 0), Math.max(0, count - 1));
   return { pos: loop && count > 1 ? at + 1 : at, far: at + 1, snap: false };
 }
 
