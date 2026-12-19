@@ -451,14 +451,17 @@
 .success > .tipHeld { max-width: 320px; font-size: 14px; line-height: 20px; }
 
 /* One page on a phone, as Review was (data-one-page): each shorter tier takes back first the spacing, then the size of
-   the big figures, then a little of the type, never a line of content. The computer's handset (790 px) takes the first. */
-@media (max-height: 880px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+   the big figures, then a little of the type, never a line of content. 390 x 844, the approved board's size, draws the
+   board's full sizes; the computer's handset (790 px) takes the first tier. */
+@media (max-height: 843.98px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 843.98px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
   .screen.donate[data-donate][data-one-page] { gap: 8px; }
   .donate .amountInput { min-height: 56px; }
   .donate .amountInput input { font-size: 48px; line-height: 56px; }
   .donate .row { min-height: 56px; padding-block: 8px; }
 }
-@media (max-height: 760px) and (max-width: 639px), (max-height: 784px) and (max-width: 389px), (max-height: 760px) and (pointer: coarse) {
+/* A computer's handset (the landing's: an 844 px frame under a mouse, 788 px under its status bar) takes the second tier:
+   Tagalog ran 24 px under the pay panel there. */
+@media (max-height: 760px) and (max-width: 639px), (max-height: 784px) and (max-width: 389px), (max-height: 760px) and (pointer: coarse), (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
   .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
   .donate .header { min-height: 40px; }
   .donate .header h1 { font-size: 20px; line-height: 28px; }
@@ -535,3 +538,15 @@
 :global(html[data-web-popup="donate"]) .payTotal small { font-size: 11px; line-height: 14px; }
 :global(html[data-web-popup="donate"]) .payTotal > b { font-size: 24px; line-height: 28px; }
 :global(html[data-web-popup="donate"]) .payPanel > button { height: 42px; min-height: 42px; }
+/* The shortest laptops (1280 x 560 to 1536 x 650, a 450-500 px frame): the last 16 px come from the gaps, the amount and
+   the rows' padding, never a line. */
+@media (max-height: 500px) {
+  :global(html[data-web-popup="donate"]) .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 6px; padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
+  :global(html[data-web-popup="donate"]) .donate .amountCard { padding-block: 6px; }
+  :global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 40px; }
+  :global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 36px; line-height: 40px; }
+  :global(html[data-web-popup="donate"]) .donate .row { padding-block: 3px; }
+  :global(html[data-web-popup="donate"]) .payPanel > button { height: 40px; min-height: 40px; }
+  /* Over the balance, the shortfall line names the balance ("more than your Salapi balance of $15.00"), with Add money. */
+  :global(html[data-web-popup="donate"]) .donate .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
+}

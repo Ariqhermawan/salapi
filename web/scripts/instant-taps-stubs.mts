@@ -38,7 +38,7 @@ export const moneyFlowStub = {
 
 export const passkeyApprovalStub = {
   usePasskeyCustody() {}, primePasskeyCustody: async () => undefined,
-  startPasskeyApproval: () => null, passkeyApprovalMessage: (outcome: string) => outcome,
+  startPasskeyApproval: () => null, openPasskeyApproval: () => null, passkeyApprovalMessage: (outcome: string) => outcome,
 };
 
 /** The stand-in for one of the cache modules, or undefined for any other dependency. `resolve` gives the test's own

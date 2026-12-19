@@ -53,7 +53,7 @@ export default function DonateTipBody({ t, handle, photoUrl, initial, onAdd, onN
     </p>
     {why && <p className={styles.why}>{t("The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.")}</p>}
     <button type="button" className={styles.add} data-testid="cause-v2-tip-add" disabled={!draft}
-      onClick={() => { if (draft) onAdd(draft.usd); }}>{draft ? t("Add {amount} tip", { amount: `$${draft.usd}` }) : t("Add an extra tip")}</button>
+      onClick={() => { if (draft) onAdd(draft.usd); }}>{draft ? t("Add {amount} tip", { amount: `$${draft.usd.replace(/\.00$/, "")}` }) : t("Add an extra tip")}</button>
     <button type="button" className={styles.none} data-testid="cause-v2-tip-none" onClick={onNoTip}>{t("No tip")}</button>
   </div>;
 }

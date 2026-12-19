@@ -814,7 +814,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
             <strong className={styles.value}>{usd(split?.campaignReceives ?? 0)}{shares && <small>{shares.cause}</small>}</strong>
             {infoButton("cause", t("What does the cause receive?"))}
           </div></section>
-          <div className={styles.showName} data-testid="cause-v2-show-username">
+          {/* Sign-in that cannot be verified leaves nothing to choose (Donate is off): its alert takes this row's place. */}
+          {auth !== "unavailable" && <div className={styles.showName} data-testid="cause-v2-show-username">
             <input id="cause-v2-show-username" type="checkbox" checked={anonymous} disabled={!handle || busy || handlePending}
               aria-describedby="cause-v2-show-username-state" onChange={event => setAnonymous(event.target.checked)} />
             <span><label htmlFor="cause-v2-show-username"><strong>{t("Donate anonymously")}</strong></label>
@@ -824,7 +825,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
                 : handlePending ? t("Checking your username…") : <>{t("You appear as Anonymous.")}{" "}
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
-          </div>
+          </div>}
         </>}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
           {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}

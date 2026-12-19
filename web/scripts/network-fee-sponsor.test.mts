@@ -528,7 +528,8 @@ test("the screens and actions read the flag, never the environment", () => {
   for (const path of ["../components/screens/SendScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx", "../components/screens/TransparencyScreen.tsx"]) {
     const screen = read(path);
     assert.doesNotMatch(screen, /process\.env/);
-    assert.match(screen, /Paid by Salapi/);
+    // Donate (K2, R9 19 Dec 2026) has no fee note under the balance: it only leaves the sponsored fee out of the check.
+    assert.match(screen, path.includes("CauseV2Donation") ? /feeStroops: feeSponsored \? 0n : feeAllowance/ : /Paid by Salapi/);
   }
   for (const [path, pattern] of [["../app/actions.ts", /balances\.networkFeeSponsored \? 0n : feeStroops/],
     ["../app/cause-v2-actions.ts", /balances\.networkFeeSponsored \? 0n : fee/],

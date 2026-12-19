@@ -316,17 +316,10 @@ export const CAUSE_V42_COPY = {
   // @username is shown by it; ticked, or without a username, they read Anonymous (owner decision, 7 Dec 2026).
   "Donate anonymously": ["Mag-donate bilang anonymous", "Donasi sebagai anonim", "Quyên góp ẩn danh"],
   // The box's line names what each state shows (owner decision, 9 Dec 2026).
-  "You appear as Anonymous in this cause's activity, with no @username or photo.": ["Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto.", "Bạn hiện là Ẩn danh trong hoạt động của mục đích này, không có @username hay ảnh."],
-  "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous.": ["Makikita ang @{name} at larawan ng profile mo sa activity ng fundraiser na ito. Lagyan ng tsek para lumabas kang Anonymous.", "@{name} dan foto profilmu tampil di aktivitas galang dana ini. Centang untuk tampil sebagai Anonim.", "@{name} và ảnh đại diện của bạn hiện trong hoạt động của mục đích này. Chọn ô này để hiện là Ẩn danh."],
   "You appear as Anonymous.": ["Lalabas kang Anonymous.", "Kamu tampil sebagai Anonim.", "Bạn hiện là Ẩn danh."],
   "Claim a username to show it.": ["Kumuha ng username para maipakita ito.", "Klaim username untuk menampilkannya.", "Tạo tên người dùng để hiển thị nhé."],
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
   "Checking your username…": ["Chine-check ang username mo…", "Mengecek username-mu…", "Đang kiểm tra tên người dùng…"],
-  "Review updated after your username claim.": ["Na-update ang review pagkatapos mong kunin ang username.", "Ringkasan diperbarui setelah kamu klaim username.", "Đã cập nhật bước xem lại sau khi bạn tạo tên người dùng."],
-  // Review prepared again near its 2 minute expiry, after Confirm or with new figures (testers, 19 Dec 2026).
-  "Review refreshed. Check the amount and confirm again.": ["Na-refresh ang review. I-check ang halaga at i-confirm ulit.", "Ringkasan diperbarui. Cek jumlahnya lalu konfirmasi lagi.", "Đã làm mới bước xem lại. Kiểm tra số tiền rồi xác nhận lại nhé."],
-  // The same, prepared again on its own before the donor pressed Confirm, when a figure on screen moved.
-  "Review refreshed with new figures. Check them before you confirm.": ["Na-refresh ang review na may bagong halaga. I-check muna bago ka mag-confirm.", "Ringkasan diperbarui dengan angka baru. Cek dulu sebelum kamu konfirmasi.", "Đã làm mới bước xem lại với số liệu mới. Kiểm tra trước khi bạn xác nhận nhé."],
   "Anonymous": ["Anonymous", "Anonim", "Ẩn danh"],
   "Donor activity": ["Activity ng mga donor", "Aktivitas donatur", "Hoạt động quyên góp"],
   "Confirmed app donations · Testnet": ["Confirmed na donations sa app · Testnet", "Donasi via aplikasi yang terkonfirmasi · Testnet", "Quyên góp qua ứng dụng đã xác nhận · Testnet"],
