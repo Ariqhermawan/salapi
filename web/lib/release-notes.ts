@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 162,
+    id: 163,
     date: "2026-12-20",
     items: {
       en: ["On a phone, Continue with Google on the welcome, in Quick donate and on Home's guest card now opens Google in one tap, as on a computer: pick your account and you're back, signed in. Signing in with email is still on the Sign in page."],
       tl: ["Sa phone, isang tap na lang ang Magpatuloy gamit ang Google sa welcome, sa Mabilis na donasyon at sa guest card ng Home, gaya sa computer: piliin ang account mo at babalik ka nang naka-sign in. Nasa Sign in page pa rin ang pag-sign in gamit ang email."],
       id: ["Di ponsel, Lanjutkan dengan Google di layar sambutan, Donasi cepat, dan kartu tamu Home kini langsung membuka Google dalam satu ketukan seperti di komputer: pilih akunmu, lalu kamu kembali dalam keadaan sudah masuk. Masuk dengan email tetap ada di halaman Masuk."],
       vi: ["Trên điện thoại, Tiếp tục với Google ở màn hình chào mừng, Quyên góp nhanh và thẻ khách ở Trang chủ giờ mở Google chỉ với một chạm, như trên máy tính: chọn tài khoản là bạn quay lại, đã đăng nhập. Đăng nhập bằng email vẫn ở trang Đăng nhập."],
+    },
+  },
+  {
+    id: 162,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, sending money keeps your share card on the left while the paper plane flies on the right, with the steps Details, Review and Sending above it."],
+      tl: ["Sa computer, habang nagpapadala ka ng pera, nananatili sa kaliwa ang share card mo habang lumilipad ang papel na eroplano sa kanan, kasama ang mga hakbang na Detalye, Suriin at Ipinapadala sa itaas."],
+      id: ["Di komputer, saat mengirim uang, kartu bagikanmu tetap di kiri sementara pesawat kertas terbang di kanan, dengan langkah Detail, Cek, dan Mengirim di atasnya."],
+      vi: ["Trên máy tính, khi bạn gửi tiền, thẻ chia sẻ vẫn ở bên trái trong lúc chiếc máy bay giấy bay ở bên phải, với các bước Chi tiết, Xem lại và Đang gửi ở phía trên."],
     },
   },
   {

@@ -36,6 +36,8 @@ export const WEB_COPY = {
   "Details": ["Mga detalye", "Detail", "Chi tiết"],
   "Your share card": ["Ang iyong share card", "Kartu bagikanmu", "Thẻ chia sẻ của bạn"],
   "Your share card · updates as you type": ["Ang iyong share card · nag-a-update habang nagta-type ka", "Kartu bagikanmu · berubah saat kamu mengetik", "Thẻ chia sẻ của bạn · cập nhật khi bạn nhập"],
+  "Your share card · ready when it arrives": ["Ang iyong share card · handa pagdating ng pera", "Kartu bagikanmu · siap begitu uangnya sampai", "Thẻ chia sẻ của bạn · sẵn sàng khi tiền đến nơi"],
+  "Sending": ["Ipinapadala", "Mengirim", "Đang gửi"],
   "Money in": ["Pumasok", "Uang masuk", "Tiền vào"],
   "Money out": ["Lumabas", "Uang keluar", "Tiền ra"],
   "Where money out went": ["Saan napunta ang lumabas", "Ke mana uang keluar", "Tiền ra đã đi đâu"],
