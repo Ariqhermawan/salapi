@@ -489,6 +489,7 @@ type UsernameSendConfirmResult =
   | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null; routed?: boolean }
   | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null; routed?: boolean }
   | { ok: false; pending: true; hash: string; link: string; error: string; receiptId: string | null }
+  | { ok: false; pending: true; hash: null; link: null; error: string; receiptId: null }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
 
@@ -499,13 +500,35 @@ type UsernameSendConfirmResult =
  * `reviewedContext` is the tip the screen reviewed (left out by Send): a plain Send confirms only a plain Send review, and
  * a tip only the same tip to the same organizer, so a tip can never be replayed as something else.
  */
+/**
+ * A Confirm that arrives again for a review already used: its first answer was lost and the request was sent again (on
+ * salapi.app, 20 Dec 2026, a $2 tip went through while the screen said "Tip not sent" and offered to send it again), or
+ * another tab confirmed it. The receipt saved before that submission answers, as checkSendReceipt does: a submission
+ * still to be checked, never an error that invites a second transfer. No receipt, or one that never reached Stellar:
+ * nothing was submitted for this review (the receipt is saved before any submission), so the refusal stands.
+ */
+async function earlierSendSubmission(intentId: string): Promise<UsernameSendConfirmResult | null> {
+  try {
+    const wallet = await getConfirmationWallet();
+    const own = await checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
+    if (!own || !(["submitting", "pending", "confirmed"] as const).some(status => status === own.status)) return null;
+    return { ok: false as const, pending: true as const, hash: own.hash, link: txLink(own.hash), receiptId: intentId,
+      error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${own.hash}.` };
+  } catch {
+    return { ok: false as const, pending: true as const, hash: null, link: null, receiptId: null,
+      error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." };
+  }
+}
+
 export async function confirmUsernameSend(intentId: string, reviewedAsset?: unknown, reviewedContext?: unknown): Promise<UsernameSendConfirmResult> {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transfers." };
   const reviewed: SendAsset | null = reviewedAsset === undefined || reviewedAsset === "XLM" ? "XLM" : reviewedAsset === "USDC" ? "USDC" : null;
   if (reviewed === null) return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
   let sac: SacCall = true;
   try {
-    const intent = await consumeConfirmationIntent(intentId, "username_send");
+    let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
+    try { intent = await consumeConfirmationIntent(intentId, "username_send"); }
+    catch (error) { const earlier = await earlierSendSubmission(intentId); if (earlier) return earlier; throw error; }
     const saved = parseSendIntent(intent.payload);
     if (!saved || saved.payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
