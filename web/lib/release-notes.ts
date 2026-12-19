@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 147,
+    date: "2026-12-19",
+    items: {
+      en: ["With reduced motion on, the welcome's story now waits with a Play button and plays only when you tap it. On a computer, when no cause is open, the welcome shows its words in the middle instead of an empty box."],
+      tl: ["Kapag naka-on ang reduced motion, naghihintay na ang kuwento ng welcome na may button na I-play at tumatakbo lang kapag tinap mo. Sa computer, kapag walang bukas na cause, nasa gitna na ang mga salita ng welcome sa halip na walang lamang kahon."],
+      id: ["Saat reduced motion aktif, cerita di layar welcome kini menunggu dengan tombol Putar dan baru berputar setelah kamu ketuk. Di komputer, saat tidak ada cause yang terbuka, teks welcome tampil di tengah tanpa kotak kosong."],
+      vi: ["Khi bật giảm chuyển động, câu chuyện ở màn hình chào mừng giờ chờ với nút Phát và chỉ chạy khi bạn chạm. Trên máy tính, khi không có chiến dịch nào đang mở, chữ của màn hình chào mừng hiện ở giữa thay vì một ô trống."],
+    },
+  },
+  {
     id: 146,
     date: "2026-12-19",
     items: {

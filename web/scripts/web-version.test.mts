@@ -376,7 +376,12 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.
   assert.match(story, /const shown = useSyncExternalStore\(onVisibility, \(\) => !document\.hidden, \(\) => true\);/);
-  assert.match(story, /const playing = movable && active && !held && !still && shown;/);
+  // Reduced motion holds every story still, unless its caller plays it (the welcome's Play, Ariq 19 Dec 2026).
+  assert.match(story, /const playing = movable && active && !held && \(!still \|\| playWhenStill\) && shown;/);
+  assert.match(story, /\{ active = true, onEdge, entry = null, start = 0, playWhenStill = false \}: StoryOptions = \{\}/);
+  for (const caller of ["../components/web/WebHome.tsx", "../components/web/WebCauseParts.tsx", "../components/web/WebQuickDonate.tsx", "../components/welcome/WelcomeSheet.tsx"]) {
+    assert.doesNotMatch(read(caller), /playWhenStill/, caller);
+  }
   assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
   assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
