@@ -55,20 +55,11 @@ export function usdcSendDraft(text: string): { usd: string; units: bigint } | nu
   return { usd: `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`, units: cents * USDC_UNITS_PER_CENT };
 }
 
-/** A tip's floor: $0.50, the smallest quick amount of the donor's extra tip on Donate (K1, Ariq 19 Dec 2026). The tip
- *  router splits it without a zero part (1% each is 50,000 units). A plain Send still starts at $1. */
-export const USDC_TIP_MIN_UNITS = 50n * USDC_UNITS_PER_CENT;
-
-/** A tip's USD from the server's side: exact USDC units within [$0.50, $1,000,000,000], or null. */
-export function usdcTipUnits(usd: unknown): bigint | null {
-  const units = usdTextToUsdcUnits(usd);
-  return units !== null && units >= USDC_TIP_MIN_UNITS && units <= USDC_SEND_MAX_UNITS ? units : null;
-}
-
-/** The tip field while it is typed: its canonical USD and units once it is a tip the server takes, else null. */
+/** The donor's extra tip as typed (K1): its canonical USD and units once the server takes it, else null. A tip is a
+ *  Send, so it has Send's own range from $1 (Ariq, 19 Dec 2026: no tip exception on the server). */
 export function donateTipDraft(text: string): { usd: string; units: bigint } | null {
   const draft = usdcSendDraft(text);
-  return draft && draft.units >= USDC_TIP_MIN_UNITS && draft.units <= USDC_SEND_MAX_UNITS ? draft : null;
+  return draft && draft.units >= USDC_SEND_MIN_UNITS && draft.units <= USDC_SEND_MAX_UNITS ? draft : null;
 }
 
 export const SEND_ASSET_CHANGED = "send_asset_changed" as const;

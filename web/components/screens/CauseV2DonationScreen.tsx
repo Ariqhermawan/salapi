@@ -278,10 +278,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const tipDraft = tipOffered ? donateTipDraft(tipText) : null;
   const tipUnits = tipDraft?.units ?? 0n;
   const tipCents = Number(tipUnits / USDC_UNITS_PER_CENT);
-  // The balance must hold the donation and the tip together before anything is written.
+  // The balance must hold the donation and the tip together before anything is written. Unsponsored, the tip is a second
+  // transaction with its own network fee.
+  // ponytail: the tip's fee is reserved as a second donate allowance (its own quote comes only at its Prepare).
   const usdcGap: UsdcShortfallFigures | null = (() => {
     if (!usdcCause || !usdcLine || !spendable || usdcAmount === null) return null;
-    try { const check = usdcSpendCheck({ amountUnits: usdcAmount + tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance }); return check.ok ? null : check; }
+    try { const check = usdcSpendCheck({ amountUnits: usdcAmount + tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance * (tipUnits > 0n ? 2n : 1n) });
+      return check.ok ? null : check; }
     catch { return null; }
   })() ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
   const usdcLineFor = (gap: UsdcShortfallFigures) => usdcShortfallLine(locale, gap,

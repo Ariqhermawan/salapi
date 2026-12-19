@@ -45,7 +45,7 @@ import { currentWalletActivity } from "@/lib/server/walletActivity";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { balanceUnavailableResult, insufficientBalanceResult, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure, unknownFeeShortfall, type SacCall } from "@/lib/spend-check";
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck, usdcSubmitFailure } from "@/lib/usdc-spend-check";
-import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, tipRouterSplit, usdcSendUnits, usdcTipUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, USDC_TIP_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
+import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendContextMatches, tipRouterSplit, usdcSendUnits, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset, type TipContext } from "@/lib/send-asset";
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
@@ -330,8 +330,7 @@ function parseSendIntent(value: unknown):
     || (payload.tipRouter !== undefined && (payload.context === undefined || typeof payload.tipRouter !== "string" || !StrKey.isValidContract(payload.tipRouter))))
     return null;
   const amount = BigInt(payload.amountUnits);
-  // A tip (it names its context) starts at $0.50, the donor's extra tip's smallest quick amount (K1, 19 Dec 2026).
-  if (amount < (payload.context !== undefined ? USDC_TIP_MIN_UNITS : USDC_SEND_MIN_UNITS) || amount > USDC_SEND_MAX_UNITS) return null;
+  if (amount < USDC_SEND_MIN_UNITS || amount > USDC_SEND_MAX_UNITS) return null;
   return { asset: "USDC", payload: payload as UsernameSendUsdcIntentPayload, amount };
 }
 
@@ -426,7 +425,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
  * simulated, saved or signed for a recipient who cannot receive USDC ([C26]: an account that never existed counts).
  */
 async function prepareUsdcUsernameSend(username: string, usd: string, expectedAddress: string, contextField: { context?: TipContext }) {
-  const amountUnits = contextField.context ? usdcTipUnits(usd) : usdcSendUnits(usd);
+  const amountUnits = usdcSendUnits(usd);
   if (amountUnits === null) return { ok: false as const, error: "Enter a valid amount." };
   if (!StrKey.isValidEd25519PublicKey(expectedAddress))
     return { ok: false as const, error: "Review the recipient again before sending." };

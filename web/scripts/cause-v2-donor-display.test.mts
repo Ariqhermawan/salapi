@@ -652,11 +652,11 @@ test("a tip chosen on the sheet: the pay panel adds it; Donate sends the donatio
   assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "no unresolved marker left");
   // Ticked, the tip follows: Anonymous on the donation and on the tip.
   const anon = review({ usdc: true, handle: "rina_p" });
-  all = await anon.addTip("0.50");
+  all = await anon.addTip("1.00");
   (anon.toggle(all).props.onChange as (event: unknown) => void)({ target: { checked: true } });
   assert.deepEqual(plain(await anon.confirm()), [INTENT, false]);
   await anon.settle();
-  assert.deepEqual(plain(anon.calls.tipPrepares), [["maria_s", "0.50", ORGANIZER, false]]);
+  assert.deepEqual(plain(anon.calls.tipPrepares), [["maria_s", "1.00", ORGANIZER, false]]);
   // "No tip" clears it: the donation goes alone.
   const none = review({ usdc: true, handle: "rina_p" });
   await none.addTip("2");

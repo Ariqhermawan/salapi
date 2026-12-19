@@ -10,9 +10,9 @@ import styles from "./DonateTipSheet.module.css";
 /** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, photoUrl })
  *  and the popup answers with DONATE_TIP_RESULT ({ usd }, "" for no tip). Same origin only, checked on both sides. */
 export const DONATE_TIP_OPEN = "salapi:donate-tip";
-/** The tip's quick amounts (mockup R8/R9), as typed USD text: chips only, the field still goes through donateTipDraft.
+/** The tip's quick amounts (Ariq, 19 Dec 2026: from $1, Send's own floor), as typed USD text: chips only, the field still goes through donateTipDraft.
  *  Kept here, out of lib/send-asset.ts, whose money-path scan forbids decimal literals. */
-const DONATE_TIP_PRESETS = ["0.50", "1", "2", "5"] as const;
+const DONATE_TIP_PRESETS = ["1", "2", "5", "10"] as const;
 export const DONATE_TIP_RESULT = "salapi:donate-tip-result";
 
 /**
@@ -48,7 +48,7 @@ export default function DonateTipBody({ t, handle, photoUrl, initial, onAdd, onN
     </label>
     <div className={styles.chips}>{DONATE_TIP_PRESETS.map(value => <button type="button" key={value}
       aria-pressed={draft?.usd === donateTipDraft(value)?.usd} onClick={() => setText(value)}>${value}</button>)}</div>
-    {invalid && <p className={styles.error} role="status">{t("Enter $0.50 or more.")}</p>}
+    {invalid && <p className={styles.error} role="status">{t("Enter $1 or more.")}</p>}
     <p className={styles.split}>
       <span>{t("98% goes to the organizer, 1% to the Disaster Vault, 1% platform fee.")}</span>
       <button type="button" className={styles.info} aria-label={t("Where does a tip go?")} aria-expanded={why}

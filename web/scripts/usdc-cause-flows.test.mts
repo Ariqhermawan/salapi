@@ -885,7 +885,7 @@ test("PR-08/PR-09: the screens take the asset from the server and keep XLM cause
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
   // The fee is the donor's only while Salapi does not pay it (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md).
   // Donate checks the donation and the extra tip together (K1): both leave the same USDC line.
-  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount \+ tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \}\)/);
+  assert.match(screen, /usdcSpendCheck\(\{ amountUnits: usdcAmount \+ tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored \? 0n : feeAllowance \* \(tipUnits > 0n \? 2n : 1n\) \}\)/);
   // `spendingShown` is the confirmed read, or the one from before a write while it is checked (Review stays off then).
   assert.match(screen, /const spendingShown = spending\.value \?\? spending\.checking \?\? null;/);
   assert.match(screen, /const feeSponsored = usdcCause && spendingShown\?\.networkFeeSponsored === true;/);

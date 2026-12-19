@@ -379,7 +379,6 @@ export const CAUSE_V42_COPY = {
   "Tip @{name}": ["Mag-tip kay @{name}", "Beri tip ke @{name}", "Tặng tip cho @{name}"],
   "Optional. Say thanks for organizing.": ["Opsyonal. Pasalamatan siya sa pag-organize.", "Opsional. Ucapkan terima kasih karena sudah menggalang dana.", "Không bắt buộc. Cảm ơn người đã tổ chức."],
   "Tip amount · USD": ["Halaga ng tip · USD", "Jumlah tip · USD", "Số tiền tip · USD"],
-  "Enter $0.50 or more.": ["Maglagay ng $0.50 o higit pa.", "Masukkan $0,50 atau lebih.", "Nhập từ $0.50 trở lên."],
   "98% goes to the organizer, 1% to the Disaster Vault, 1% platform fee.": ["98% sa organizer, 1% sa Disaster Vault, 1% platform fee.", "98% untuk penggalang dana, 1% ke Disaster Vault, 1% biaya platform.", "98% cho người tổ chức, 1% vào Disaster Vault, 1% phí nền tảng."],
   "Where does a tip go?": ["Saan napupunta ang tip?", "Tip-nya ke mana?", "Tip đi đâu?"],
   "The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.": ["Hiwalay na bayad ang tip, ise-send agad pagkatapos ng donation mo sa tip router ng Salapi. Pasasalamat ito sa organizer at hindi bahagi ng fundraiser.", "Tip adalah pembayaran tersendiri, dikirim tepat setelah donasimu lewat router tip Salapi. Ini ucapan terima kasih untuk penggalang dana, bukan bagian dari galang dana.", "Tip là một khoản thanh toán riêng, được gửi ngay sau khoản quyên góp qua bộ định tuyến tip của Salapi. Đây là lời cảm ơn người tổ chức, không thuộc về mục đích."],

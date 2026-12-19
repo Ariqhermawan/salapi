@@ -7,7 +7,7 @@ import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV
   causeV2Reach, causeV2StatusWord, causeDaysLeft, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
-import { donateTipDraft, USDC_TIP_MIN_UNITS, usdcTipUnits } from "../lib/send-asset.ts";
+import { donateTipDraft } from "../lib/send-asset.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = "a".repeat(64);
@@ -272,21 +272,20 @@ test("Donate's rows are the contract's split of the typed cents, and a prepared 
   assert.match(donate, /void causeV2CancelDonation\(result\.intentId\)\.catch\(\(\) => undefined\);\n\s+setRecoveryError\(t\("The prepared donation does not match this screen\. Nothing was sent\."\)\);/);
 });
 
-// K1: the donor's extra tip is typed by hand from $0.50 (the approved chips start there); the server holds the same floor.
-test("an extra tip is typed in USD from $0.50, in exact USDC units, and the server takes the same range", () => {
-  assert.match(source("../components/cause/DonateTipSheet.tsx"), /const DONATE_TIP_PRESETS = \["0\.50", "1", "2", "5"\] as const;/);
-  for (const chip of ["0.50", "1", "2", "5"]) assert.ok(donateTipDraft(chip), chip);
-  assert.equal(USDC_TIP_MIN_UNITS, 5_000_000n);
-  assert.deepEqual(donateTipDraft("0.5"), { usd: "0.50", units: 5_000_000n });
+// K1: the donor's extra tip is typed by hand from $1, chips $1 $2 $5 $10 (Ariq, 19 Dec 2026). A tip is a Send: the server
+// keeps Send's own $1 rule (usdcSendUnits) with no tip exception.
+test("an extra tip is typed in USD from $1, in exact USDC units, and the server keeps Send's own range", () => {
+  assert.match(source("../components/cause/DonateTipSheet.tsx"), /const DONATE_TIP_PRESETS = \["1", "2", "5", "10"\] as const;/);
+  for (const chip of ["1", "2", "5", "10"]) assert.ok(donateTipDraft(chip), chip);
+  assert.deepEqual(donateTipDraft("1"), { usd: "1.00", units: 10_000_000n });
   assert.deepEqual(donateTipDraft("1.25"), { usd: "1.25", units: 12_500_000n });
-  for (const bad of ["", "0", "0.49", "abc", "-1", "1.234"]) assert.equal(donateTipDraft(bad), null, bad);
-  assert.equal(usdcTipUnits("0.50"), 5_000_000n);
-  assert.equal(usdcTipUnits("0.49"), null);
-  assert.equal(usdcTipUnits(0.5), null, "a number is not a USD text");
-  // Only an organizer tip (a send with a context) may go under Send's own $1 floor.
+  for (const bad of ["", "0", "0.5", "0.99", "abc", "-1", "1.234"]) assert.equal(donateTipDraft(bad), null, bad);
   const actions = source("../app/actions.ts");
-  assert.match(actions, /amount < \(payload\.context !== undefined \? USDC_TIP_MIN_UNITS : USDC_SEND_MIN_UNITS\)/);
-  assert.match(actions, /contextField\.context \? usdcTipUnits\(usd\) : usdcSendUnits\(usd\)/);
+  assert.match(actions, /if \(amount < USDC_SEND_MIN_UNITS \|\| amount > USDC_SEND_MAX_UNITS\) return null;/);
+  assert.match(actions, /const amountUnits = usdcSendUnits\(usd\);/);
+  assert.doesNotMatch(actions + source("../lib/send-asset.ts"), /USDC_TIP_MIN_UNITS|usdcTipUnits/, "no tip exception");
   // Donate checks the balance for the donation and the tip together before anything is prepared.
   assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /usdcSpendCheck\(\{ amountUnits: usdcAmount \+ tipUnits,/);
+  // Unsponsored, the tip's own transaction fee is reserved too.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /feeStroops: feeSponsored \? 0n : feeAllowance \* \(tipUnits > 0n \? 2n : 1n\) \}/);
 });
