@@ -194,9 +194,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const reviewOpen = !!recipient && !done && !unresolved && !transferPhase;
   const showingForm = !done && !unresolved && !transferPhase;
   // The web version on a computer (owner, 16 Dec 2026): the form, and its confirmed receipt, sit beside the share card
-  // (components/web/WebSendPreview, SendRevamp.module.css). Sending, checking and an unresolved send keep the phone column.
+  // (components/web/WebSendPreview, SendRevamp.module.css). Sending keeps the card on the left, "ready when it arrives",
+  // with the steps and the paper plane on the right (K9, 20 Dec 2026). Checking and an unresolved send keep the phone column.
   const web = useWebView();
-  const webSend = web && (showingForm || !!done && !isLocalPreview && !done.statusOnly && !!done.posterAmount);
+  const webSending = web && !isLocalPreview && transferPhase === "send" && !!recipient;
+  const webSend = web && (showingForm || webSending || !!done && !isLocalPreview && !done.statusOnly && !!done.posterAmount);
   const clean = recipientUsername(to);
   const canSuggest = /^[a-z0-9_]{2,32}$/.test(clean);
   const currentSuggestionState = suggestionState?.prefix === clean ? suggestionState : null;
@@ -270,9 +272,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
   // The recipient's photo everywhere Send shows them (Details card, Review "To", receipt, poster): the verified lookup's,
   // else the one the match list already read for that username (owner's QA, 16 Dec 2026: Review showed "A" beside a
-  // share card with the photo). A username never matched before keeps its initials.
+  // share card with the photo), else the search result's photo for that exact username and wallet (K9, 20 Dec 2026: the
+  // @joaquinrivera row had a photo, the share card "JO"). A username never matched before keeps its initials.
   const photoName = recipient?.username ?? (validUsername ? clean : null);
-  const recipientPhoto = shownIdentity?.photoUrl ?? (photoName ? photos[photoName] : undefined) ?? null;
+  const searchPhoto = exactMatch && exactMatch.username === photoName && (!recipient || recipient.address === exactMatch.wallet)
+    ? suggestionPhotos.get(exactMatch.wallet) : undefined;
+  const recipientPhoto = shownIdentity?.photoUrl ?? (photoName ? photos[photoName] : undefined) ?? searchPhoto ?? null;
   // Close slides the Review sheet down for 200 ms (source BottomSheet) while it still shows the transfer it held: Close
   // has already let the recipient go, so the sheet keeps its own copy. Send leaves at once (a new screen takes over).
   const review = useExitValue(reviewOpen && recipient ? { recipient, handle: recipientHandle, photoUrl: recipientPhoto } : null,
@@ -729,6 +734,9 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   // Under the amount, the other currency: "≈ 10.86 USDC" while typing locally, "≈ Rp 200.000" while typing dollars.
   const equivalent = units === null || units === 0n ? null
     : localTyped ? `≈ ${formatUsdcList(units).replace("$", "")} USDC` : localCurrency ? formatUsdcLocal(units, prices, localCurrency) : null;
+  // The web share card's dollars: the reviewed (locked) amount once there is one, else what the field makes now; a local
+  // amount shows the USDC it makes, never its digits read as dollars (K10).
+  const cardAmount = recipient ? recipient.input.amount : localTyped ? usdcDraft?.usd ?? "" : amount;
   const receiptHeading = successHeading;
   // The form is one page (data-one-page, app/globals.css) while it lists no one, as Invite before friends join: a
   // signed-in sender's recent people (up to 5 rows of 60 px) or the suggestions grow past a short phone (source Send46
@@ -737,11 +745,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   return (
     <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}
-      data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : "form" : undefined}>
+      data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : webSending ? "sending" : "form" : undefined}>
       {webSend ? <>
-        <WebSendPreview amount={done?.posterAmount ?? previewAmount(localTyped ? usdcDraft?.usd ?? "" : amount)} name={done ? `@${recipientHandle}` : validUsername ? clean : null}
-          photoUrl={recipientPhoto} done={!!done} at={done?.confirmedAt} />
-        <WebSendSteps step={done ? 3 : reviewOpen ? 2 : 1} />
+        <WebSendPreview amount={done?.posterAmount ?? previewAmount(cardAmount)} name={done || webSending ? `@${recipientHandle}` : validUsername ? clean : null}
+          photoUrl={recipientPhoto} done={!!done} sending={webSending} at={done?.confirmedAt} />
+        <WebSendSteps step={done || webSending ? 3 : reviewOpen ? 2 : 1} sending={webSending} />
       </> : null}
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}

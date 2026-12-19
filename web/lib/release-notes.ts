@@ -8,13 +8,53 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 163,
+    id: 164,
     date: "2026-12-20",
     items: {
       en: ["Send lets you type the amount in your own currency (Rupiah, Peso or Dong) while a live rate is available. Review shows the exact USDC that will be sent, fixed at that rate, and a button switches back to USD."],
       tl: ["Sa Send, puwede mo nang i-type ang halaga sa sarili mong currency (Peso, Rupiah o Dong) habang may live na rate. Ipinapakita ng Review ang eksaktong USDC na ipapadala, nakatakda sa rate na iyon, at may button para bumalik sa USD."],
       id: ["Di Kirim, kamu bisa mengetik nominal dalam mata uangmu sendiri (Rupiah, Peso, atau Dong) selama kurs live tersedia. Layar Tinjau menampilkan jumlah USDC persis yang akan dikirim, dikunci pada kurs itu, dan ada tombol untuk kembali ke USD."],
       vi: ["Ở mục Gửi, bạn có thể nhập số tiền bằng đồng tiền của mình (Đồng, Peso hoặc Rupiah) khi có tỷ giá trực tiếp. Màn hình Xem lại hiện đúng số USDC sẽ gửi, chốt theo tỷ giá đó, và có nút để quay lại USD."],
+    },
+  },
+  {
+    id: 162,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, sending money keeps your share card on the left while the paper plane flies on the right, with the steps Details, Review and Sending above it."],
+      tl: ["Sa computer, habang nagpapadala ka ng pera, nananatili sa kaliwa ang share card mo habang lumilipad ang papel na eroplano sa kanan, kasama ang mga hakbang na Detalye, Suriin at Ipinapadala sa itaas."],
+      id: ["Di komputer, saat mengirim uang, kartu bagikanmu tetap di kiri sementara pesawat kertas terbang di kanan, dengan langkah Detail, Cek, dan Mengirim di atasnya."],
+      vi: ["Trên máy tính, khi bạn gửi tiền, thẻ chia sẻ vẫn ở bên trái trong lúc chiếc máy bay giấy bay ở bên phải, với các bước Chi tiết, Xem lại và Đang gửi ở phía trên."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
+    },
+  },
+  {
+    id: 160,
+    date: "2026-12-20",
+    items: {
+      en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
+      tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
+      id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
+      vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
+    },
+  },
+  {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["How Salapi works answers four more questions: what USDC is, what happens when a cause gets fewer than three ratings, whether refunds are automatic, and what an organizer's Activity shows."],
+      tl: ["Apat pang tanong ang sinasagot ng Paano gumagana ang Salapi: ano ang USDC, ano ang nangyayari kapag kulang sa tatlong rating ang isang cause, awtomatiko ba ang refund, at ano ang ipinapakita ng Activity ng organizer."],
+      id: ["Cara kerja Salapi kini menjawab empat pertanyaan lagi: apa itu USDC, apa yang terjadi kalau galang dana mendapat kurang dari tiga penilaian, apakah refund otomatis, dan apa isi Aktivitas penggalang dana."],
+      vi: ["Cách Salapi hoạt động giờ trả lời thêm bốn câu hỏi: USDC là gì, chuyện gì xảy ra khi một mục đích gây quỹ nhận ít hơn ba đánh giá, hoàn tiền có tự động không, và mục Hoạt động của người tổ chức cho thấy gì."],
     },
   },
   {

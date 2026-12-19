@@ -198,7 +198,8 @@ test("K10: a local amount is fixed as exact USDC at Review, at a fresh rate only
   // The typed currency is fixed by the first edit, so a rate arriving later never re-reads typed digits.
   assert.match(screen, /if \(typeIn === null && usdcMode\) setTypeIn\(localTyped \?\? "en"\);/);
   // The web share card shows the dollars the local amount makes, never the local digits read as dollars.
-  assert.match(screen, /previewAmount\(localTyped \? usdcDraft\?\.usd \?\? "" : amount\)/);
+  assert.match(screen, /const cardAmount = recipient \? recipient\.input\.amount : localTyped \? usdcDraft\?\.usd \?\? "" : amount;/);
+  assert.match(screen, /<WebSendPreview amount=\{done\?\.posterAmount \?\? previewAmount\(cardAmount\)\}/);
   // No rate, no local typing: the default is USD until a rate is known.
   assert.match(screen, /typeIn === null \? localRate \? localCurrency : null : frozenLocal/);
 });

@@ -6,6 +6,9 @@ import type { Locale } from "./config";
 // deadline, three distinct donor ratings, staged payout, refunds of unpaid stages). The Disaster
 // Vault answer keeps the deployed v4 rule rather than the prototype's NGO sentence, because no
 // verified NGO registry exists yet. Smart Savings is "Coming soon" in the source, so it has no link.
+// The last four answer tester questions of 19 Dec 2026 (C38, C41) from the deployed Cause v2/v3 contract
+// (contracts/cause-campaign-v2: RATINGS_REQUIRED 3, REVIEW_WINDOW_SECONDS 7 days, refund signed by each donor) and
+// Circle Testnet USDC (docs/operations/deployments.md). Rewrite them when a new Cause contract ships.
 
 export type LearnGuide = { title: string; body: string[]; link?: string; href?: string };
 export type LearnGuidesCopy = { title: string; privacy: string; terms: string; guides: LearnGuide[] };
@@ -30,6 +33,18 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "How do receipts work?", link: "See your receipts", href: "/activity", body: [
         "Every donation, payout and draw leaves a public receipt on Stellar that anyone can check. A receipt shows what moved on-chain; it does not prove aid reached people or verify an organization.",
       ] },
+      { title: "What is USDC?", body: [
+        "USDC is a digital dollar issued by Circle: on Stellar's main network, 1 USDC is meant to be worth about 1 US dollar. Salapi runs on the Stellar Testnet, so the USDC here is Circle's Testnet USDC and has no real value. Amounts in other currencies, like pesos or rupiah, are estimates at the current rate; the USDC amount is what moves.",
+      ] },
+      { title: "What if a cause never gets three ratings?", body: [
+        "After the organizer posts proof, three different donors have 7 days to rate it. If fewer than three rate it in time, or no proof is posted within 7 days after a stage is due, refunds open: donors can claim back their share of every stage not yet paid, fees included.",
+      ] },
+      { title: "Are refunds automatic?", body: [
+        "No. When refunds open, each donor claims their own on the cause's page. You get back your share of every stage not yet paid, fees included; stages already paid out stay paid. Nobody else can claim it for you.",
+      ] },
+      { title: "What is Organizer activity?", body: [
+        "On an organizer's profile, Activity lists what they did across their causes: starting a cause, posting updates, posting proof and getting paid, plus the tips they received. A green check marks what Stellar confirms, a proof or a payout; updates are the organizer's own words.",
+      ] },
     ],
   },
   tl: {
@@ -50,6 +65,18 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Paano gumagana ang mga resibo?", link: "Tingnan ang mga resibo mo", href: "/activity", body: [
         "Bawat donation, payout at bunutan ay may public na resibo sa Stellar na puwedeng i-check ng kahit sino. Ipinapakita ng resibo kung ano ang gumalaw on-chain; hindi nito pinapatunayan na nakarating ang tulong o na verified ang organisasyon.",
+      ] },
+      { title: "Ano ang USDC?", body: [
+        "Ang USDC ay digital na dolyar na inilalabas ng Circle: sa main network ng Stellar, ang 1 USDC ay dinisenyong katumbas ng mga 1 US dollar. Tumatakbo ang Salapi sa Stellar Testnet, kaya Testnet USDC ng Circle ang USDC dito at wala itong tunay na halaga. Ang halaga sa ibang currency, gaya ng piso o rupiah, ay tantiya sa kasalukuyang rate; ang USDC ang talagang gumagalaw.",
+      ] },
+      { title: "Paano kung hindi makakuha ng tatlong rating ang isang cause?", body: [
+        "Pagka-post ng proof ng organizer, may 7 araw ang tatlong magkakaibang donor para i-rate ito. Kung kulang sa tatlo ang nag-rate sa tamang oras, o walang proof na na-post sa loob ng 7 araw matapos ang due date ng isang stage, magbubukas ang refund: puwedeng bawiin ng donors ang share nila sa bawat stage na hindi pa nababayaran, kasama ang fees.",
+      ] },
+      { title: "Awtomatiko ba ang refund?", body: [
+        "Hindi. Kapag bukas na ang refund, bawat donor ang mag-claim ng sarili niyang refund sa page ng cause. Babalik sa iyo ang share mo sa bawat stage na hindi pa nababayaran, kasama ang fees; hindi na binabawi ang mga stage na nabayaran na. Walang ibang puwedeng mag-claim nito para sa iyo.",
+      ] },
+      { title: "Ano ang Activity ng organizer?", body: [
+        "Sa profile ng organizer, ipinapakita ng Activity ang ginawa nila sa lahat ng cause nila: pagsimula ng cause, pag-post ng update, pag-post ng proof at pagtanggap ng payout, pati ang tips na natanggap nila. May berdeng check ang kinukumpirma ng Stellar, gaya ng proof o payout; ang update ay sariling salita ng organizer.",
       ] },
     ],
   },
@@ -72,6 +99,18 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "Bagaimana cara kerja bukti transaksi?", link: "Lihat bukti transaksimu", href: "/activity", body: [
         "Setiap donasi, pencairan, dan kocokan meninggalkan bukti publik di Stellar yang bisa diperiksa siapa saja. Bukti ini menunjukkan dana yang berpindah on-chain, tapi tidak membuktikan bantuan sudah sampai atau organisasinya sudah terverifikasi.",
       ] },
+      { title: "Apa itu USDC?", body: [
+        "USDC adalah dolar digital yang diterbitkan Circle: di jaringan utama Stellar, 1 USDC dirancang bernilai sekitar 1 dolar AS. Salapi berjalan di Stellar Testnet, jadi USDC di sini adalah USDC Testnet dari Circle dan tidak bernilai uang. Nominal dalam mata uang lain, seperti rupiah atau peso, adalah perkiraan dengan kurs saat ini; yang berpindah adalah jumlah USDC-nya.",
+      ] },
+      { title: "Bagaimana kalau galang dana tidak mendapat tiga penilaian?", body: [
+        "Setelah penggalang mengunggah bukti, tiga donatur berbeda punya waktu 7 hari untuk memberi nilai. Jika kurang dari tiga yang menilai tepat waktu, atau bukti tidak diunggah dalam 7 hari setelah tahap jatuh tempo, refund dibuka: donatur bisa mengklaim kembali bagiannya dari setiap tahap yang belum dicairkan, termasuk biaya.",
+      ] },
+      { title: "Apakah refund otomatis?", body: [
+        "Tidak. Saat refund dibuka, setiap donatur mengklaim sendiri di halaman galang dana. Kamu mendapat kembali bagianmu dari setiap tahap yang belum dicairkan, termasuk biaya; tahap yang sudah dicairkan tidak ditarik kembali. Tidak ada orang lain yang bisa mengklaimnya untukmu.",
+      ] },
+      { title: "Apa itu Aktivitas penggalang dana?", body: [
+        "Di profil penggalang dana, Aktivitas menampilkan yang mereka lakukan di semua galang dananya: memulai galang dana, mengunggah kabar terbaru, mengunggah bukti, dan menerima pencairan, juga tip yang mereka terima. Centang hijau menandai yang dikonfirmasi Stellar, yaitu bukti atau pencairan; kabar terbaru adalah tulisan penggalang sendiri.",
+      ] },
     ],
   },
   vi: {
@@ -92,6 +131,18 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Biên lai hoạt động thế nào?", link: "Xem biên lai của bạn", href: "/activity", body: [
         "Mỗi khoản quyên góp, chi trả và lượt rút thăm đều để lại biên lai công khai trên Stellar mà ai cũng kiểm tra được. Biên lai cho thấy những gì đã chuyển on-chain, nhưng không chứng minh hỗ trợ đã đến nơi hay tổ chức đã được xác minh.",
+      ] },
+      { title: "USDC là gì?", body: [
+        "USDC là đồng đô la kỹ thuật số do Circle phát hành: trên mạng chính của Stellar, 1 USDC được thiết kế để có giá trị khoảng 1 đô la Mỹ. Salapi chạy trên Stellar Testnet, nên USDC ở đây là USDC Testnet của Circle và không có giá trị thật. Số tiền bằng đơn vị khác, như peso hay rupiah, chỉ là ước tính theo tỷ giá hiện tại; thứ được chuyển là số USDC.",
+      ] },
+      { title: "Nếu mục đích gây quỹ không nhận đủ ba đánh giá thì sao?", body: [
+        "Sau khi người tổ chức đăng bằng chứng, ba người quyên góp khác nhau có 7 ngày để đánh giá. Nếu có ít hơn ba người đánh giá đúng hạn, hoặc không có bằng chứng trong vòng 7 ngày sau khi một giai đoạn đến hạn, việc hoàn tiền sẽ mở: người quyên góp có thể nhận lại phần của mình ở mọi giai đoạn chưa chi trả, kể cả phí.",
+      ] },
+      { title: "Hoàn tiền có tự động không?", body: [
+        "Không. Khi việc hoàn tiền mở, mỗi người quyên góp tự nhận lại trên trang của mục đích gây quỹ. Bạn nhận lại phần của mình ở mọi giai đoạn chưa chi trả, kể cả phí; các giai đoạn đã chi trả thì không bị thu hồi. Không ai khác có thể nhận thay bạn.",
+      ] },
+      { title: "Hoạt động của người tổ chức là gì?", body: [
+        "Trên hồ sơ của người tổ chức, mục Hoạt động liệt kê những gì họ đã làm ở mọi mục đích gây quỹ: bắt đầu một mục đích, đăng cập nhật, đăng bằng chứng và nhận chi trả, cùng các khoản tip họ nhận được. Dấu tích xanh đánh dấu những gì Stellar xác nhận, như bằng chứng hoặc khoản chi trả; cập nhật là lời của chính người tổ chức.",
       ] },
     ],
   },
