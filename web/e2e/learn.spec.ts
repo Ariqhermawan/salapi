@@ -20,7 +20,7 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
     await page.goto("/learn");
     const main = page.locator("#app-content");
     await expect(main.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
-    await expect(main.locator("details")).toHaveCount(5);
+    await expect(main.locator("details")).toHaveCount(9);
     await expect(main.locator("details").first()).toHaveAttribute("open", "");
     await expect(main.locator("details").first()).toContainText(ratings);
     await main.locator("details").first().getByRole("link", { name: link, exact: true }).click();
@@ -43,6 +43,11 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
   else await expect(main.locator("details").nth(2).getByRole("link")).toHaveCount(0);
   await main.locator("details").nth(3).locator("summary").click();
   await expect(main.locator("details").nth(3).getByRole("link")).toHaveCount(0);
+  // Tester feedback 19 Dec 2026 (C38, C41): USDC, too few ratings, refunds and Organizer activity.
+  await main.locator("details").nth(5).locator("summary").click();
+  await expect(main.locator("details").nth(5)).toContainText("Circle's Testnet USDC and has no real value");
+  await main.locator("details").nth(7).locator("summary").click();
+  await expect(main.locator("details").nth(7)).toContainText("each donor claims their own");
   await expect(main.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");
   await expect(main.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
 });

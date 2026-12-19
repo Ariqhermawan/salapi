@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 159,
+    id: 160,
     date: "2026-12-20",
     items: {
       en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
       tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
       id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
       vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
+    },
+  },
+  {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["How Salapi works answers four more questions: what USDC is, what happens when a cause gets fewer than three ratings, whether refunds are automatic, and what an organizer's Activity shows."],
+      tl: ["Apat pang tanong ang sinasagot ng Paano gumagana ang Salapi: ano ang USDC, ano ang nangyayari kapag kulang sa tatlong rating ang isang cause, awtomatiko ba ang refund, at ano ang ipinapakita ng Activity ng organizer."],
+      id: ["Cara kerja Salapi kini menjawab empat pertanyaan lagi: apa itu USDC, apa yang terjadi kalau galang dana mendapat kurang dari tiga penilaian, apakah refund otomatis, dan apa isi Aktivitas penggalang dana."],
+      vi: ["Cách Salapi hoạt động giờ trả lời thêm bốn câu hỏi: USDC là gì, chuyện gì xảy ra khi một mục đích gây quỹ nhận ít hơn ba đánh giá, hoàn tiền có tự động không, và mục Hoạt động của người tổ chức cho thấy gì."],
     },
   },
   {
