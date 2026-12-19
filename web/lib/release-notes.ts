@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 144,
+    id: 145,
     date: "2026-12-19",
     items: {
       en: ["With reduced motion on, the welcome's story now waits with a Play button and plays only when you tap it. On a computer, when no cause is open, the welcome shows its words in the middle instead of an empty box."],
       tl: ["Kapag naka-on ang reduced motion, naghihintay na ang kuwento ng welcome na may button na I-play at tumatakbo lang kapag tinap mo. Sa computer, kapag walang bukas na cause, nasa gitna na ang mga salita ng welcome sa halip na walang lamang kahon."],
       id: ["Saat reduced motion aktif, cerita di layar welcome kini menunggu dengan tombol Putar dan baru berputar setelah kamu ketuk. Di komputer, saat tidak ada cause yang terbuka, teks welcome tampil di tengah tanpa kotak kosong."],
       vi: ["Khi bật giảm chuyển động, câu chuyện ở màn hình chào mừng giờ chờ với nút Phát và chỉ chạy khi bạn chạm. Trên máy tính, khi không có chiến dịch nào đang mở, chữ của màn hình chào mừng hiện ở giữa thay vì một ô trống."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
     },
   },
   {

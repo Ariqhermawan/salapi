@@ -16,7 +16,7 @@ import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
-import { readQuickStory, storyParagraphs, type QuickStory } from "@/lib/web-quick-story";
+import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRead } from "@/lib/web-quick-story";
 import styles from "./WebHome.module.css";
 
 const DAY = 86_400;
@@ -39,21 +39,22 @@ export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photo
 /**
  * Quick donate's story mode (owner's Galeri v2.6, 16 Dec 2026): the full story beside the donation flow, so reading
  * never leaves it. Its photos (the popup's own story, held still while read), the title, Raised by → Goes to, place and
- * start, the figures, then the story as its organizer published it. The story and the recipient are read when the popup
+ * start, the figures, then the story as its cause page shows it. The story and the recipient are read when the popup
  * opens (lib/web-quick-story.ts); until then the story's lines shimmer.
  */
 export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
   /** Recent donations, live, right under the figures (Welcome A v2: the feed shows in story mode too). */
   recent?: ReactNode }) {
   const { locale } = useT();
-  const [read, setRead] = useState<{ id: string; story: QuickStory | null } | null>(null);
+  const [read, setRead] = useState<{ id: string; story: QuickStoryRead | null } | null>(null);
   useEffect(() => {
     let live = true;
     readQuickStory(cause.id).then(story => { if (live) setRead({ id: cause.id, story }); }).catch(() => { if (live) setRead({ id: cause.id, story: null }); });
     return () => { live = false; };
   }, [cause.id]);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
-  const story = read?.id === cause.id ? read.story : null;
+  // The cause page's own story in this language (a seeded or illustrated cause's overlay), never the chain text under it.
+  const story = read?.id === cause.id && read.story ? localizeQuickStory(cause.id, read.story, locale) : null;
   const receiver = story?.beneficiary ?? null;
   const Mark = receiver ? RECEIVER[receiver.kind as keyof typeof RECEIVER] ?? RiHandHeartLine : RiHandHeartLine;
   const started = Math.floor((now - Number(cause.createdAt)) / DAY);
