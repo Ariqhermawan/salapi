@@ -1,5 +1,6 @@
 .home { position:relative; display:flex; height:calc(100cqh - 8px); min-height:0; flex-direction:column; padding:2px 16px 3px; color:var(--sl-ink); text-rendering:auto; zoom:var(--home-zoom,1); }
-.greeting { display:flex; align-items:center; gap:10px; min-height:40px; margin:0 0 10px; }
+/* Positioned and above the card: the language list (HomeLanguageMenu) hangs under the header's right end. */
+.greeting { position:relative; z-index:4; display:flex; align-items:center; gap:10px; min-height:40px; margin:0 0 10px; }
 .mark { display:grid; flex:none; width:28px; height:28px; place-items:center; overflow:hidden; border-radius:8px; }
 .mark img { display:block; width:28px; height:28px; }
 .wordmark { flex:1; min-width:0; overflow:hidden; color:var(--sl-ink); font-size:22px; font-weight:600; line-height:28px; letter-spacing:-.02em; white-space:nowrap; }
