@@ -422,7 +422,14 @@ test("a username registered in the sheet: Review is prepared again, the box stay
 // Testers #13, #20, #28 (19 Dec 2026): the reviewed intent and transaction live 120 s, and reading Review longer ended in
 // "This review expired". Review now prepares the same amount again before that; only Confirm ever sends.
 const REFRESHED = "Review refreshed. Check the amount and confirm again.";
+const NEW_FIGURES = "Review refreshed with new figures. Check them before you confirm.";
 const reviewShown = (all: Node[]) => text(all.find(node => node.props["data-testid"] === "cause-v2-donate-review"));
+/** The timer Review set last for its refresh (the harness never clears one), run by hand. */
+const runRefresh = (ui: ReturnType<typeof review>) => ui.timers[ui.delays.findLastIndex(delay => delay !== 15_000)]();
+const showTab = (ui: ReturnType<typeof review>, state: "visible" | "hidden") => {
+  ui.page.visibilityState = state;
+  for (const listener of ui.page.listeners) listener();
+};
 
 test("Review prepares the same amount again 15 s before its intent expires: the choice stays, a hidden tab waits, nothing is sent", async () => {
   const ui = review({ handle: "rina_p" });
@@ -439,29 +446,56 @@ test("Review prepares the same amount again 15 s before its intent expires: the 
   ui.page.visibilityState = "visible";
   ui.timers[refresh]();
   all = await ui.settle();
-  assert.deepEqual(ui.account.state.cancelled, [INTENT], "the expiring intent is given up");
+  assert.deepEqual(ui.account.state.cancelled, [INTENT], "the expiring intent is given up once the new one is ready");
   assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
   assert.deepEqual(ui.calls.confirms, [], "a refresh never confirms");
-  assert.deepEqual(ui.calls.toasts, [ui.t(REFRESHED)], "the network fee moved, so the donor is told to check");
+  assert.deepEqual(ui.calls.toasts, [ui.t(NEW_FIGURES)], "the network fee moved, so the donor is told to check");
   assert.equal(ui.toggle(all).props.checked, true, "Donate anonymously keeps its tick");
   assert.deepEqual(plain(await ui.confirm()), ["intent-2", false], "Confirm sends the refreshed intent, as chosen");
   // The same figures again: the swap is quiet.
   const quiet = review({ handle: "rina_p", prepareResult: { ...PREVIEW, intentId: "intent-9", expiresAt: expiry() } });
   await quiet.settle();
-  quiet.timers[quiet.delays.findIndex(delay => delay > 580_000)]();
+  runRefresh(quiet);
   await quiet.settle();
   assert.deepEqual(quiet.calls.prepares, ["10.00"]);
   assert.deepEqual(quiet.calls.toasts, [], "nothing changed, nothing to say");
-  // Hidden while it ran out: no timer runs, and the tab coming back prepares it again.
+  // Hidden while it ran out: no timer runs, and the tab coming back prepares it again at once.
   const hidden = review({ handle: "rina_p", expiresAt: new Date(Date.now() + 10_000).toISOString() });
   hidden.page.visibilityState = "hidden";
   await hidden.settle();
   assert.deepEqual(hidden.delays, [], "no timer in a hidden tab");
-  hidden.page.visibilityState = "visible";
-  for (const listener of hidden.page.listeners) listener();
+  showTab(hidden, "visible");
+  assert.deepEqual(hidden.delays, [0], "due: at once");
+  runRefresh(hidden);
   await hidden.settle();
   assert.deepEqual(hidden.calls.prepares, ["10.00"]);
   assert.deepEqual(hidden.calls.confirms, []);
+  // Hidden as its Review arrived and back before it is due: the timer is set for what is left, not left unset.
+  const back = review({ handle: "rina_p" });
+  back.page.visibilityState = "hidden";
+  await back.settle();
+  assert.deepEqual(back.delays, []);
+  showTab(back, "visible");
+  assert.equal(back.delays.length, 1, "a timer once the tab shows");
+  assert.ok(back.delays[0] > 580_000 && back.delays[0] <= 585_000, `15 s before the expiry (${back.delays[0]})`);
+  assert.deepEqual(back.calls.prepares, [], "not due yet: nothing prepared");
+});
+
+test("an automatic refresh that fails keeps the Review it was replacing, quietly, and stops refreshing until the donor acts", async () => {
+  const account = stellarAccount();
+  const ui = review({ handle: "rina_p", account: { ...account,
+    prepare: () => ({ ok: false, error: "Soroban RPC is busy. Try again." }) } as ReturnType<typeof stellarAccount> });
+  await ui.settle();
+  const armed = ui.delays.length;
+  runRefresh(ui);
+  const all = await ui.settle();
+  assert.deepEqual(ui.calls.prepares, ["10.00"]);
+  assert.equal(ui.delays.length, armed, "no new timer: it does not try again on its own");
+  assert.deepEqual(account.state.cancelled, [], "the Review on screen is not given up for one that never came");
+  assert.ok(ui.confirmButton(all), "the same Review, with its Confirm button");
+  assert.doesNotMatch(reviewShown(all), /Soroban|This review expired/, "no error the donor did not cause");
+  assert.deepEqual(ui.calls.toasts, []);
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "time left: Confirm sends the Review on screen");
 });
 
 test("Confirm never sends an expired Review: at the expiry, or when the server finds it expired, the same amount comes back to confirm", async () => {
@@ -473,22 +507,42 @@ test("Confirm never sends an expired Review: at the expiry, or when the server f
   assert.deepEqual(late.calls.toasts, [late.t(REFRESHED)]);
   assert.ok(late.confirmButton(all), "the refreshed Review, with its Confirm button");
   assert.deepEqual(plain(await late.confirm()), ["intent-2", true], "the donor's second press sends the fresh intent");
-  // The server's clock is ahead: it refuses the intent as expired; nothing was submitted and nothing is pending.
+  // Confirm took past the expiry: the server refuses the intent; nothing was submitted and nothing is pending.
+  const now = Date.now;
+  try {
+    const account = stellarAccount();
+    const ui = review({ handle: "rina_p", account: { ...account, confirm(intentId: string) {
+      if (intentId !== INTENT) return account.confirm(intentId);
+      account.state.sent.push(intentId);
+      const later = now() + 700_000;
+      Date.now = () => later;
+      return { ok: false, error: "This confirmation expired or was already used. Review the action again." };
+    } } as ReturnType<typeof stellarAccount> });
+    assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+    all = await ui.settle();
+    assert.doesNotMatch(reviewShown(all), /This review expired/);
+    assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount, prepared again");
+    assert.deepEqual(ui.calls.toasts, [ui.t(REFRESHED)]);
+    assert.deepEqual(ui.calls.confirms.length, 1, "never sent again by itself");
+    assert.deepEqual(ui.calls.routes, []);
+    assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
+    assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  } finally { Date.now = now; }
+});
+
+test("an intent refused with time left was used in another tab: Review says so and never offers a fresh one to confirm again", async () => {
+  // Review 19 Dec 2026: a duplicated tab shares this tab's saved Review, so the other tab may have donated with it.
   const account = stellarAccount();
   const ui = review({ handle: "rina_p", account: { ...account, confirm(intentId: string) {
-    if (intentId !== INTENT) return account.confirm(intentId);
     account.state.sent.push(intentId);
     return { ok: false, error: "This confirmation expired or was already used. Review the action again." };
   } } as ReturnType<typeof stellarAccount> });
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
-  all = await ui.settle();
-  assert.doesNotMatch(reviewShown(all), /This review expired/);
-  assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount, prepared again");
-  assert.deepEqual(ui.calls.toasts, [ui.t(REFRESHED)]);
-  assert.deepEqual(ui.calls.confirms.length, 1, "never sent again by itself");
-  assert.deepEqual(ui.calls.routes, []);
-  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
-  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  const all = await ui.settle();
+  assert.deepEqual(ui.calls.prepares, [], "no fresh Review");
+  assert.deepEqual(ui.calls.toasts, [], "no \"confirm again\"");
+  assert.match(reviewShown(all), /This review expired/);
+  assert.equal(ui.confirmButton(all), undefined);
 });
 
 test("an account that already had its username: nothing was sent, so the reviewed intent is kept", async () => {

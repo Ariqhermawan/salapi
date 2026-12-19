@@ -29,8 +29,8 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationShares, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
-import { causeV2ReceiptKey, causeV2ReviewKey, EXPIRED_INTENT, readCauseV2Review, readCauseV2SavedReceipt,
-  reviewRefreshDelay } from "@/lib/cause-v2-donation-review";
+import { causeV2ReceiptKey, causeV2ReviewKey, EXPIRED_INTENT, readCauseV2Review, readCauseV2SavedReceipt, REVIEW_AUTO_REFRESHES,
+  reviewDeadline, reviewRefreshDelay } from "@/lib/cause-v2-donation-review";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
@@ -57,7 +57,8 @@ import { PoweredBy } from "@/components/wallet/WalletKit";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
 
-type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
+/** The prepared donation, with this device's clock when it was asked for (lib/cause-v2-donation-review reviewDeadline). */
+type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }> & { askedAt?: number };
 type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: string; vaultFeeStroops: string;
   salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string; transactionHash: string };
 type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailable";
@@ -91,7 +92,7 @@ const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const readCauseV2Preview = (value: string | null, page: { campaignId: string; routeId: string; contractId: string }) =>
   readCauseV2Review<DonationPreview>(value, page);
-/** What Review shows the donor; a refresh that moves any of them says so. */
+/** What Review shows the donor; a refresh that moves any of them says so (a fee Salapi pays is not shown, so not that). */
 const REVIEW_FIGURES = ["amountStroops", "netStroops", "vaultFeeStroops", "salapiFeeStroops", "organizerFeeStroops", "feeStroops"] as const;
 
 function readReceipt(value: unknown, campaignId: string, transactionHash: string): DonationReceipt | null {
@@ -446,6 +447,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     if (usdcCause && !usdcLine) { setRecoveryError(balanceMessage(locale, USDC_BALANCE_MESSAGES.unavailable)); return; }
     setBusy(true); setRecoveryError("");
     try {
+      const askedAt = Date.now();
       const result = await prepareDonation((cents / 100).toFixed(2));
       if (!result.ok) {
         // A USDC answer names the asset that is short (USDC for the amount, XLM for the fee), with its own limit.
@@ -455,7 +457,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
-      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(result)); }
+      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify({ ...result, askedAt })); }
       catch {
         await causeV2CancelDonation(result.intentId);
         setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
@@ -505,38 +507,53 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     replaceInPlace(causeV2DonatePath(id, "success", { tx: hash }));
   };
 
+  // Automatic refreshes this Review made (see the effect below reprepare); the donor's own Confirm or return restarts it.
+  const autoRefreshes = useRef(0);
   /**
    * After a username registration from this account, the reviewed transaction carries a Stellar sequence that is
    * used up: it is cancelled and the same amount is prepared again (fresh fee and balance check, the claim's fee
    * spent). A shortfall or an error is said here, as on Amount; nothing is sent. `why` "auto" and "confirm" are a
    * Review nearing its 120 s expiry: the amount and the anonymity choice stay, and only Confirm sends the new one.
+   * "auto" keeps the Review it replaces until the new one is saved: one that fails (a slow Soroban RPC) leaves that
+   * Review as it was, says nothing and stops refreshing, so Confirm or the tab coming back prepares it instead.
    */
   const reprepare = async (old: DonationPreview, why: "claim" | "auto" | "confirm" = "claim") => {
-    actionLock.current = true; setBusy(true); setRecoveryError("");
+    const auto = why === "auto";
+    const stop = () => { autoRefreshes.current = REVIEW_AUTO_REFRESHES; };
+    actionLock.current = true; setBusy(true); if (!auto) setRecoveryError("");
     try {
-      try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
-      try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* Replaced below. */ }
+      if (!auto) {
+        try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
+        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* Replaced below. */ }
+      }
+      const askedAt = Date.now();
       const result = await prepareDonation(old.amountUsd);
       if (!result.ok) {
+        if (auto) { stop(); return; }
         setPreview(null);
         if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
         else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
-      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(result)); }
+      const next = { ...result, askedAt };
+      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(next)); }
       catch {
         await causeV2CancelDonation(result.intentId);
+        if (auto) { stop(); return; }
         setPreview(null); setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
         return;
       }
-      setPreview(result); spending.refresh();
+      if (auto) try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
+      setPreview(next); spending.refresh();
       if (why === "claim") toast.show(t("Review updated after your username claim."));
-      // A refresh the donor did not ask for stays quiet unless a figure moved (the XLM quote, the network fee).
-      else if (why === "confirm" || REVIEW_FIGURES.some(key => result[key] !== old[key]))
-        toast.show(t("Review refreshed. Check the amount and confirm again."));
+      else if (why === "confirm") toast.show(t("Review refreshed. Check the amount and confirm again."));
+      // A refresh the donor did not ask for stays quiet unless a figure on screen moved (the XLM quote, a fee they pay).
+      else if (REVIEW_FIGURES.some(key => !(key === "feeStroops" && feeSponsored) && result[key] !== old[key]))
+        toast.show(t("Review refreshed with new figures. Check them before you confirm."));
     } catch (error) {
-      setPreview(null); setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
+      if (auto) stop();
+      else { setPreview(null); setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared.")); }
     } finally { actionLock.current = false; setBusy(false); }
   };
 
@@ -544,23 +561,26 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // ended in "This review expired". While Review waits on the donor (nothing sending, no hash, no pending donation), the
   // same amount is prepared again shortly before that, up to REVIEW_AUTO_REFRESHES times; a hidden tab waits until it
   // shows again. Confirm checks the expiry too, so nothing is ever sent from an intent the server would refuse.
-  const autoRefreshes = useRef(0);
   const reviewIdle = step === "review" && !!preview && !busy && !sending && !claiming && recovery === "ready" && auth === "signedIn";
   useEffect(() => {
     if (!reviewIdle || !preview) return;
-    const wait = reviewRefreshDelay(preview.expiresAt, Date.now(),
-      { visible: document.visibilityState !== "hidden", refreshes: autoRefreshes.current });
-    const timer = wait === null ? undefined : window.setTimeout(() => {
-      if (document.visibilityState === "hidden") return;
-      autoRefreshes.current += 1; void reprepare(preview, "auto");
-    }, wait);
-    // Back on the tab, the donor is looking again: a Review near its expiry is prepared again now, and the count restarts.
-    const onVisible = () => {
-      if (document.visibilityState === "hidden" || reviewRefreshDelay(preview.expiresAt, Date.now()) !== 0) return;
-      autoRefreshes.current = 0; void reprepare(preview, "auto");
+    let timer: number | undefined;
+    const arm = () => {
+      window.clearTimeout(timer);
+      const wait = reviewRefreshDelay(reviewDeadline(preview), Date.now(),
+        { visible: document.visibilityState !== "hidden", refreshes: autoRefreshes.current });
+      timer = wait === null ? undefined : window.setTimeout(() => {
+        // A phone waking can run this before its tab shows, or after Confirm took the lock.
+        if (document.visibilityState === "hidden" || actionLock.current) return;
+        autoRefreshes.current += 1; void reprepare(preview, "auto");
+      }, wait);
     };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+    // Hidden, no timer runs. Back on the tab, the donor is looking again: the count restarts and the timer runs for
+    // what is left, at once when it is due.
+    const onVisibility = () => { if (document.visibilityState !== "hidden") autoRefreshes.current = 0; arm(); };
+    arm();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisibility); };
     // reprepare reads this render's cause and amount, which Review never changes; the timer is set again with each preview.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewIdle, preview]);
@@ -580,7 +600,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const confirm = async () => {
     if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending || checking) return;
     // A Review at or near its expiry (a hidden tab, the refreshes used up) is not sent: the donor checks a fresh one first.
-    if (reviewRefreshDelay(preview.expiresAt, Date.now()) === 0) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); return; }
+    if (reviewRefreshDelay(reviewDeadline(preview), Date.now()) === 0) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); return; }
     let expired = false;
     actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
@@ -610,9 +630,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       }
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) toSuccess(pending.pending.transactionHash);
-      // The server found the intent expired (this device's clock behind its own): nothing was submitted and no donation
-      // is pending, so the same amount is prepared again below for the donor to confirm, never sent by itself.
-      else if (pending.ok && EXPIRED_INTENT.test(result.error)) expired = true;
+      // The server found the intent expired and this device's own count agrees (Confirm took that long): nothing was
+      // submitted and nothing is pending, so the same amount is prepared again below for the donor to confirm, never sent
+      // by itself. Refused with time left, it was used or cancelled in another tab (a duplicated tab shares this Review):
+      // that is said as before, never followed by a fresh Review to confirm again.
+      else if (pending.ok && EXPIRED_INTENT.test(result.error) && Date.now() >= reviewDeadline(preview)) expired = true;
       else {
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
         setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
