@@ -29,7 +29,8 @@ function rise(box: HTMLElement, place: number) {
   box.style.setProperty("--rise", String(place));
   box.setAttribute("data-rise", "");
   const done = (event: AnimationEvent) => {
-    if (event.target !== box || event.animationName !== "sl-rise-in") return;
+    // The web version's rise is sl-reveal (globals.css).
+    if (event.target !== box || (event.animationName !== "sl-rise-in" && event.animationName !== "sl-reveal")) return;
     box.removeAttribute("data-rise");
     box.removeEventListener("animationend", done);
   };
