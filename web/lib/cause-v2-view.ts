@@ -3,6 +3,7 @@ import type { PrototypeCause } from "./prototype-causes.ts";
 import { causeBrowseStatus } from "./donate-catalog.ts";
 import { CAUSE_DATE_LOCALES } from "./cause-date.ts";
 import type { Locale } from "./i18n/config.ts";
+import { causeV1DonationSplit } from "./cause-v1-money.ts";
 
 /**
  * What the v4.2 cause page (prototype `Campaign27`, `CauseParts`, `lib/causeStatus.ts`) reads from a Cause v2
@@ -173,6 +174,43 @@ export function causeDonationCents(amountCents: number, split: { gross: string; 
   const salapi = part(split.salapi);
   const organizerFee = part(split.organizer);
   return { youPay: amountCents, vault, salapi, organizerFee, campaignReceives: amountCents - vault - salapi - organizerFee };
+}
+
+/** A cause's split shown on the one Donate screen before anything is prepared (K2, Ariq 19 Dec 2026), as string units. */
+export type CauseDonateSplit = { gross: string; vault: string; salapi: string; organizer: string; net: string };
+
+/**
+ * The split the one Donate screen shows while the donor types (K2, Ariq 19 Dec 2026), before anything is prepared: the
+ * typed cents as USDC units (cents × 100,000) split by the contract's rule (causeV1DonationSplit) at the cause's own
+ * organizer fee. Exact for a USDC cause; an XLM cause's rows are the same shares (its units come at the quote). Null for
+ * an amount or fee the contract would refuse.
+ */
+export function causeDonateScreenSplit(cents: number, organizerFeeBps: number): CauseDonateSplit | null {
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  try {
+    const split = causeV1DonationSplit(BigInt(cents) * 100_000n, organizerFeeBps);
+    return { gross: split.gross.toString(), vault: split.vault.toString(), salapi: split.salapi.toString(),
+      organizer: split.organizer.toString(), net: split.net.toString() };
+  } catch { return null; }
+}
+
+/**
+ * Whether a prepared donation is the one the Donate screen showed, so Donate confirms nothing else: the same dollars,
+ * and for a USDC cause the same units in every part; an XLM cause (units at the server's quote) the same share of each
+ * part, read as whole basis points the way the receipt prints them.
+ */
+export function preparedDonationMatches(prepared: { amountUsd: string; amountStroops: string; vaultFeeStroops: string;
+  salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string }, shown: { cents: number; organizerFeeBps: number; usdc: boolean }): boolean {
+  const split = causeDonateScreenSplit(shown.cents, shown.organizerFeeBps);
+  if (!split || !/^\d{1,9}\.\d{2}$/.test(prepared.amountUsd) || Math.round(Number(prepared.amountUsd) * 100) !== shown.cents) return false;
+  const parts = [prepared.amountStroops, prepared.vaultFeeStroops, prepared.salapiFeeStroops, prepared.organizerFeeStroops, prepared.netStroops];
+  if (!parts.every(part => /^\d{1,20}$/.test(part))) return false;
+  const [gross, vault, salapi, organizer, net] = parts.map(BigInt);
+  if (gross <= 0n || vault + salapi + organizer + net !== gross) return false;
+  if (shown.usdc) return prepared.amountStroops === split.gross && prepared.vaultFeeStroops === split.vault
+    && prepared.salapiFeeStroops === split.salapi && prepared.organizerFeeStroops === split.organizer && prepared.netStroops === split.net;
+  const bps = (units: bigint) => (units * 20_000n + gross) / (gross * 2n);
+  return bps(vault) === 100n && bps(salapi) === 100n && bps(organizer) === BigInt(shown.organizerFeeBps);
 }
 
 /**

@@ -1,36 +1,39 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseCircleFill, RiHandHeartLine, RiInformationFill, RiPercentLine,
-  RiLoader4Line, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleFill, RiCloseCircleFill, RiHandHeartLine, RiHeartFill, RiHeartLine,
+  RiInformationFill, RiLoader4Line, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation,
   causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
-import { myHandle } from "@/app/actions";
+import { cancelUsernameSend, myHandle } from "@/app/actions";
+import { checkSubmittedOrganizerTip, confirmOrganizerTip, organizerTipsAvailable, prepareOrganizerTip } from "@/app/organizer-tip-actions";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
-import { isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
+import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
   type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { isUsdcShortfall, USDC_BALANCE_MESSAGES, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
-import { formatUsdcAvailable, formatUsdcExact, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
+import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
-import { topUpHref, useAddMoney } from "@/lib/ui/come-back";
+import { useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
-import { causeDonationCents, causeDonationShares, causeV2FundingOpen } from "@/lib/cause-v2-view";
+import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, preparedDonationMatches } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
-import { causeV2ReceiptKey, causeV2ReviewKey, EXPIRED_INTENT, readCauseV2Review, readCauseV2SavedReceipt, REVIEW_AUTO_REFRESHES,
-  reviewDeadline, reviewRefreshDelay } from "@/lib/cause-v2-donation-review";
+import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
+import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
+import { donateTipDraft } from "@/lib/send-asset";
+import { moneyMessage } from "@/lib/i18n/revamp-money";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
@@ -47,6 +50,7 @@ import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import type { CauseV2Display } from "./CauseV2DetailScreen";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT } from "@/components/cause/DonateTipSheet";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
@@ -56,10 +60,10 @@ import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/Sen
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
-import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
+import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type PasskeyWindow } from "@/lib/passkey-approval";
 
-/** The prepared donation, with this device's clock when it was asked for (lib/cause-v2-donation-review reviewDeadline). */
-type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }> & { askedAt?: number };
+/** The prepared donation that Donate confirms at once. */
+type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
 type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: string; vaultFeeStroops: string;
   salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string; transactionHash: string };
 type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailable";
@@ -91,10 +95,16 @@ function withChip(text: string, amount: string, className: string) {
 /** The Disaster Vault's piggy bank (Home's vault tile), on the Thank you card and its poster. */
 const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const readCauseV2Preview = (value: string | null, page: { campaignId: string; routeId: string; contractId: string }) =>
-  readCauseV2Review<DonationPreview>(value, page);
-/** What Review shows the donor; a refresh that moves any of them says so (a fee Salapi pays is not shown, so not that). */
-const REVIEW_FIGURES = ["amountStroops", "netStroops", "vaultFeeStroops", "salapiFeeStroops", "organizerFeeStroops", "feeStroops"] as const;
+/**
+ * The donor's extra tip (K1, Ariq 19 Dec 2026): its own payment through the tip router, sent only after the donation is
+ * confirmed, so each part has its own status. `held`: the donation is still settling, nothing was sent for the tip.
+ * `pending`: submitted and not yet known, so only a status check is offered; `unknown`: the answer was lost (no hash),
+ * so nothing is offered; `failed`: nothing moved, so the tip alone may be sent again. The donation is never resent.
+ */
+type TipPart = { state: "none" } | { state: "held"; usd: string } | { state: "sending"; usd: string } | { state: "sent"; usd: string; hash: string }
+  | { state: "pending"; usd: string; intentId: string; hash: string } | { state: "unknown"; usd: string }
+  | { state: "failed"; usd: string; error: string };
+const NO_TIP: TipPart = { state: "none" };
 
 function readReceipt(value: unknown, campaignId: string, transactionHash: string): DonationReceipt | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -105,15 +115,22 @@ function readReceipt(value: unknown, campaignId: string, transactionHash: string
       .every(key => typeof row[key] === "string" && /^\d+$/.test(row[key] as string))) return null;
   return row as DonationReceipt;
 }
+/** The web version's Donate popup runs this screen in a frame named `data-web-popup="donate"` (WebQuickDonate). */
+const noSubscribe = () => () => {};
+const inDonatePopup = () => {
+  try { return window.frameElement?.getAttribute("data-web-popup") === "donate"; } catch { return false; }
+};
 
 /**
- * Figma v4.0 · 31 Donate (Amount), 31b (Review, with 31c the Disaster Vault sheet) and 31d (Success) for a Cause v2/v3
- * record, each on its own route under `/donate/<routeId>`. Every write is Prepare → Confirm → Reconcile on Stellar
- * Testnet: Amount prepares an owner-bound intent, Review confirms it, Success reads the confirmed receipt by hash.
- * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored Review [C2].
+ * Figma v4.0 · 31 Donate and 31d (Success) for a Cause v2/v3 record, on `/donate/<routeId>` and its `/success` route. K2
+ * (Ariq, 19 Dec 2026, mockup round 9): one Donate screen sets the amount, shows every fee at once and sends; there is no
+ * Review step. Donate runs Prepare → Confirm → Reconcile on Stellar Testnet in one tap: the prepared intent must carry
+ * exactly the figures on screen or nothing is sent. K1: an extra tip for the organizer, chosen here and sent as its own
+ * payment through the tip router only after the donation confirms, so each part reports its own status.
+ * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored receipt [C2].
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
-export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
+export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
   archived = false, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
@@ -135,15 +152,15 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 }) {
   usePasskeyCustody();
   const router = useRouter();
-  // Confirm opens Thank you in place (no second page load, see replaceInPlace); a reload or a link opens the success route.
-  // The address decides it too: Back then Forward restores Review's screen at `/success?tx=`, and that is Thank you.
+  // Donate opens Thank you in place (no second page load, see replaceInPlace); a reload or a link opens the success route.
+  // The address decides it too: Back then Forward restores the screen at `/success?tx=`, and that is Thank you.
   const [doneTx, setDoneTx] = useState("");
   const pathname = usePathname();
   const search = useSearchParams();
   const addressTx = stepProp !== "success" && pathname?.endsWith("/success") ? search?.get("tx") ?? "" : "";
   const successTx = doneTx || (/^[a-f0-9]{64}$/.test(addressTx) ? addressTx : "");
-  // Review also opens over Amount's own page (startReview): the address says which step this is, with no second load.
-  const step: CauseV2DonateStep = successTx ? "success" : stepProp === "amount" && pathname?.endsWith("/review") ? "review" : stepProp;
+  // An old `/review` link opens the one Donate screen (the route redirects it; this is the same rule for a client hop).
+  const step: "amount" | "success" = successTx || stepProp === "success" ? "success" : "amount";
   const t = useCauseCopy();
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -154,7 +171,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const { campaign, display } = useMemo(() => localizeSeedCampaign(routeId, recordCampaign, recordDisplay, locale),
     [routeId, recordCampaign, recordDisplay, locale]);
   // Finishing (Done) or leaving a closed cause collapses every donate step into the cause, so Back from the cause
-  // returns to wherever Donate was opened from, never to Amount, Review or Success (prototype `comeBack`).
+  // returns to wherever Donate was opened from, never to Donate or Success (prototype `comeBack`).
   const exitFlow = useExitFlow();
   const toCause = () => exitFlow(FLOW_EXITS.donate(routeId), { refresh: true });
   const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance, initialReads?.spending ?? null);
@@ -162,24 +179,26 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   // Paths and actions name the cause by its route id; storage keys by causeStorageId (Cause v2 keeps its bare keys).
   const id = routeId;
   const storageId = causeStorageId(routeId);
-  const page = useMemo(() => ({ campaignId: campaign.id, routeId, contractId }), [campaign.id, routeId, contractId]);
   const detailPath = `/cause/${id}`;
   const cover = (display?.media ?? []).find(item => item.type === "image" && item.cover)?.url ?? display?.coverSrc ?? null;
-  const organizer = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
-  // Read on Review (the organizer row) and on Thank you (the gift card and its poster). Thank you also shows the donor's
-  // own photo (owner, 9 Dec 2026), the same private read as Send's From row; a guest reads nothing.
+  const organizerWallet = campaign.config.creator;
+  const organizerHandle = display?.organizerUsername ?? null;
+  const organizer = organizerHandle ? `@${organizerHandle}` : `${organizerWallet.slice(0, 6)}…${organizerWallet.slice(-4)}`;
+  // Read on Donate (the organizer row and the tip) and on Thank you (the gift card and its poster). Thank you also shows
+  // the donor's own photo (owner, 9 Dec 2026), the same private read as Send's From row; a guest reads nothing.
   // The page's server read usually has it; without one (none, or that read failed) it is looked up here.
-  const organizerRead = usePublicCauseOrganizer((step === "review" || step === "success") && !display?.organizerPhotoUrl ? campaign.config.creator : null);
+  const organizerRead = usePublicCauseOrganizer(!display?.organizerPhotoUrl ? organizerWallet : null);
   const organizerPhoto = display?.organizerPhotoUrl || organizerRead?.photoUrl || null;
   const ownPhoto = useOwnAccountPhoto(step === "success");
+  const inPopup = useSyncExternalStore(noSubscribe, inDonatePopup, () => false);
   const [amount, setAmount] = useState(() => initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
   const [auth, setAuth] = useState<Auth>("checking");
   const [recovery, setRecovery] = useState<"checking" | "ready" | "blocked">("checking");
   const [recoveryError, setRecoveryError] = useState("");
   const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
   const [serverUsdcShortfall, setServerUsdcShortfall] = useState<ServerUsdcShortfall | null>(null);
+  // The donation being sent: prepared by Donate, confirmed at once (the Sending screen shows its amount).
   const [preview, setPreview] = useState<DonationPreview | null>(null);
-  const [reviewLoaded, setReviewLoaded] = useState(step !== "review");
   const [busy, setBusy] = useState(false);
   const [receiptState, setReceiptState] = useState<ReceiptState>(step === "success" ? "checking" : "unavailable");
   const [receipt, setReceipt] = useState<DonationReceipt | null>(null);
@@ -187,31 +206,38 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [sharing, setSharing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
-  // Whether the username lookup has answered: until then Review says it is checking and Confirm waits, so the line
-  // never flips from "Anonymous" to the donor's name by itself.
+  // Whether the username lookup has answered: until then the anonymity line says it is checking and Donate waits, so the
+  // line never flips from "Anonymous" to the donor's name by itself.
   const [handleChecked, setHandleChecked] = useState(false);
-  // Owner decision (7 Dec 2026, replacing the 5 Dec "Anonymous by default" rule): Review's "Donate anonymously" starts
-  // unticked, so a donor with a Salapi @username is shown by it (and their profile photo); ticking it makes them
-  // Anonymous. Without a username the donor is Anonymous. The server stores a name only for an explicit `true`
-  // (cause-v2-actions). Claiming a username from Review never ticks or unticks the box.
+  // Owner decision (7 Dec 2026, replacing the 5 Dec "Anonymous by default" rule): "Donate anonymously" starts unticked,
+  // so a donor with a Salapi @username is shown by it (and their profile photo); ticking it makes them Anonymous. Without
+  // a username the donor is Anonymous. The server stores a name only for an explicit `true` (cause-v2-actions). The tip
+  // follows the same choice. Claiming a username here never ticks or unticks the box.
   const [anonymous, setAnonymous] = useState(false);
   const showName = !anonymous && !!handle;
   // How the confirmed gift shows the donor, for Done's comment sheet: null when this page cannot know (a reload).
   const [gaveAnonymously, setGaveAnonymously] = useState<boolean | null>(null);
-  // "Claim a username" opens the claim form in a sheet over Review, so the reviewed amount is kept.
+  // "Claim a username" opens the claim form in a sheet over Donate, so the amount is kept. Nothing is prepared while it
+  // is open: Donate prepares after it, with the account's new sequence number.
   const [claiming, setClaiming] = useState(false);
-  // A registration sent from the sheet moves the account's Stellar sequence, so the reviewed transaction is prepared
-  // again when the sheet closes; the sheet cannot be closed while a claim is being written.
-  const claimSubmitted = useRef(false);
   const claimBusy = useRef(false);
   // The signed-in account, so the donation remembered for the cause page is shown to this account only.
   const owner = useRef<string | null>(null);
   const actionLock = useRef(false);
   const statusLock = useRef(false);
-  // Set once Amount or Review is moving on to the next step: its button stays busy until that screen replaces it.
-  const leaving = useRef(false);
   // Success: whether Confirm's own receipt for this hash was kept in this tab (null until that is read).
   const [fromConfirm, setFromConfirm] = useState<boolean | null>(step === "success" ? null : false);
+  // K1 (Ariq, 19 Dec 2026): the donor's extra tip, typed on the tip sheet ("" for none) and sent after the donation.
+  const [tipText, setTipText] = useState("");
+  const [tipOpen, setTipOpen] = useState(false);
+  const [tip, setTip] = useState<TipPart>(NO_TIP);
+  const [tipBusy, setTipBusy] = useState(false);
+  const tipLock = useRef(false);
+  // How the donor appeared on the donation, which their tip follows (a retry included).
+  const tipShowName = useRef(false);
+  const [tipsReady, setTipsReady] = useState(false);
+  // Whether an earlier tip to this organizer is still unresolved in this tab (TipScreen's marker): null until read.
+  const [tipMarked, setTipMarked] = useState<boolean | null>(null);
 
   const tx = successTx || (typeof transactionHash === "string" && /^[a-f0-9]{64}$/.test(transactionHash) ? transactionHash : "");
   // Figma 48a Sending while Confirm waits for Stellar (owner decision 9 Dec 2026, "D1 · layar tunggu" Opsi A); its lines
@@ -223,7 +249,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const price = quoteFresh && xlmPriceUsd && xlmPriceUsd > 0 ? xlmPriceUsd : null;
   // Spendable is the native balance less Stellar's minimum reserve and liabilities (/api/account/spending).
   // While a money write is read again (`checking`, lib/ui/useOwnedAccountRead.ts) the figures show the balance from before
-  // it, dimmed, so they stay and then roll; Review and Confirm read `spending.status` and stay off until it is confirmed.
+  // it, dimmed, so they stay and then roll; Donate reads `spending.status` and stays off until it is confirmed.
   const checking = !spending.value && !!spending.checking;
   const spendingShown = spending.value ?? spending.checking ?? null;
   const spendable = spendingShown?.balance ?? null;
@@ -233,7 +259,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const minimumStroops = price ? marketUsdToStroops("1.00", price) : null;
   const xlmShort = availableStroops !== null && minimumStroops !== null && BigInt(availableStroops) < minimumStroops;
   const estimatedStroops = cents !== null && price ? marketUsdToStroops((cents / 100).toFixed(2), price) : null;
-  // The amount and the network fee on top must fit: the reviewed fee when there is one, else a fixed ceiling.
+  // The amount and the network fee on top must fit: the prepared fee when there is one, else a fixed ceiling.
   const feeAllowance = preview?.feeStroops && /^[1-9]\d{0,15}$/.test(preview.feeStroops) ? BigInt(preview.feeStroops)
     : serverShortfall?.feeStroops ? BigInt(serverShortfall.feeStroops)
       : serverUsdcShortfall?.feeStroops ? BigInt(serverUsdcShortfall.feeStroops) : NETWORK_FEE_ESTIMATE_STROOPS;
@@ -244,11 +270,21 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   const usdcReady = !!usdcLine && usdcLine.trustline && usdcLine.authorized;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const usdcAmount = usdcCause && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
-  // Salapi pays the network fee (FEE-SPONSORSHIP.md): the donor's XLM is not checked for it, and the fee row says so.
+  // Salapi pays the network fee (FEE-SPONSORSHIP.md): the donor's XLM is not checked for it.
   const feeSponsored = usdcCause && spendingShown?.networkFeeSponsored === true;
+  // The tip pill (K1): a USDC cause whose organizer has a @username, while tips work (organizerTipsAvailable), for a
+  // donor who is not the organizer, and never while an earlier tip to this organizer is unresolved in this tab.
+  const tipOffered = usdcCause && tipsReady && !!organizerHandle && handleChecked && handle !== organizerHandle && tipMarked === false;
+  const tipDraft = tipOffered ? donateTipDraft(tipText) : null;
+  const tipUnits = tipDraft?.units ?? 0n;
+  const tipCents = Number(tipUnits / USDC_UNITS_PER_CENT);
+  // The balance must hold the donation and the tip together before anything is written. Unsponsored, the tip is a second
+  // transaction with its own network fee.
+  // ponytail: the tip's fee is reserved as a second donate allowance (its own quote comes only at its Prepare).
   const usdcGap: UsdcShortfallFigures | null = (() => {
     if (!usdcCause || !usdcLine || !spendable || usdcAmount === null) return null;
-    try { const check = usdcSpendCheck({ amountUnits: usdcAmount, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance }); return check.ok ? null : check; }
+    try { const check = usdcSpendCheck({ amountUnits: usdcAmount + tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance * (tipUnits > 0n ? 2n : 1n) });
+      return check.ok ? null : check; }
     catch { return null; }
   })() ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
   const usdcLineFor = (gap: UsdcShortfallFigures) => usdcShortfallLine(locale, gap,
@@ -269,9 +305,18 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
   const tooSmall = cents === null || cents < 100;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
+  // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
+  // amount is typed each row reads $0.00 with its share (taken from a $100 example).
+  const organizerFeeBps = campaign.config.organizerFeeBps;
+  const screenSplit = cents !== null && cents > 0 ? causeDonateScreenSplit(cents, organizerFeeBps) : null;
+  const split = screenSplit && cents !== null ? causeDonationCents(cents, screenSplit) : null;
+  const shareSplit = screenSplit ?? causeDonateScreenSplit(10_000, organizerFeeBps);
+  const shares = shareSplit ? causeDonationShares(shareSplit, locale) : null;
+  const totalCents = (split?.youPay ?? 0) + tipCents;
+  const handlePending = step === "amount" && (auth === "checking" || (auth === "signedIn" && !handleChecked));
 
   const update = (next: string) => {
-    if (!AMOUNT_DRAFT.test(next)) return;
+    if (!AMOUNT_DRAFT.test(next) || busy) return;
     setAmount(next);
     window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", { amount: next }));
   };
@@ -297,36 +342,45 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth]);
 
-  // The donor's @username names them on Success, and on Review it is what the Activity opt-in would show.
+  // The donor's @username names them on Donate's anonymity line and on Success; the account id keys this tab's markers.
   useEffect(() => {
-    if (step === "amount" || auth !== "signedIn") return;
+    if (auth !== "signedIn") return;
     let active = true;
     // A name claimed in the sheet meanwhile is kept if this (earlier) lookup answers without one.
     void myHandle().then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } })
       .catch(() => { if (active) setHandleChecked(true); });
-    void sessionOwnerId().then(id => { if (active) owner.current = id; });
+    void sessionOwnerId().then(ownerId => {
+      if (!active) return;
+      owner.current = ownerId;
+      // A tip whose outcome this tab never learned blocks another one to the same organizer (as on their profile).
+      let marked = true;
+      try { marked = sessionStorage.getItem(unresolvedTipKey(ownerId, organizerWallet)) !== null; } catch { /* Unreadable: no tip offered. */ }
+      setTipMarked(marked);
+    });
     return () => { active = false; };
-  }, [auth, step]);
-  const handlePending = step === "review" && (auth === "checking" || (auth === "signedIn" && !handleChecked));
+  }, [auth, organizerWallet]);
 
+  // Tips are offered only while the tips table and the saved reviews can be read (app/organizer-tip-actions.ts).
   useEffect(() => {
-    if (step === "review") {
-      const frameId = window.requestAnimationFrame(() => {
-        let saved: string | null = null;
-        try { saved = sessionStorage.getItem(causeV2ReviewKey(id)); } catch { /* A fresh amount step can prepare again. */ }
-        setPreview(readCauseV2Preview(saved, page));
-        setReviewLoaded(true);
-      });
-      return () => window.cancelAnimationFrame(frameId);
-    }
-    if (step === "amount") {
-      try {
-        const old = readCauseV2Preview(sessionStorage.getItem(causeV2ReviewKey(id)), page);
-        if (old) void causeV2CancelDonation(old.intentId);
-        sessionStorage.removeItem(causeV2ReviewKey(id));
-      } catch { /* An unused intent expires on the server. */ }
-    }
-  }, [id, page, step]);
+    if (!usdcCause || !organizerHandle || auth !== "signedIn" || step !== "amount") return;
+    let active = true;
+    void organizerTipsAvailable().then(ready => { if (active) setTipsReady(ready === true); }).catch(() => { if (active) setTipsReady(false); });
+    return () => { active = false; };
+  }, [auth, organizerHandle, step, usdcCause]);
+
+  // The web popup's tip dialog answers here (WebQuickDonate): the tip it chose, or "" for none.
+  useEffect(() => {
+    if (!inPopup) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.origin !== window.location.origin) return;
+      const data = event.data as { type?: unknown; usd?: unknown } | null;
+      if (!data || data.type !== DONATE_TIP_RESULT || typeof data.usd !== "string") return;
+      if (data.usd === "") setTipText("");
+      else { const draft = donateTipDraft(data.usd); if (draft) setTipText(draft.usd); }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [inPopup]);
 
   // A donation still confirming blocks a second one: the person is taken to its status instead.
   useEffect(() => {
@@ -349,7 +403,6 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     }).catch(() => { if (active) { setRecovery("blocked"); setRecoveryError(t("Donation status could not be verified. Try again before donating.")); } });
     return () => { active = false; };
   }, [auth, id, router, step, t]);
-
   const showConfirmed = useCallback((confirmed: DonationReceipt) => {
     setReceipt(confirmed); setReceiptState("confirmed");
     // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
@@ -387,7 +440,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   }, [campaign.id, routeId, showConfirmed, t, tx]);
 
   // Success opened by Confirm in this tab: its receipt was confirmed on Stellar before Confirm answered, so Thank you
-  // shows it at once (with the name Review knew) while the status read runs behind it. A reload, another tab, account
+  // shows it at once (with the name Donate knew) while the status read runs behind it. A reload, another tab, account
   // or cause finds nothing here and waits for the status read as before.
   useEffect(() => {
     if (step !== "success") return;
@@ -420,14 +473,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     void Promise.resolve().then(() => checkStatus(fromConfirm));
   }, [auth, checkStatus, fromConfirm, step, t, tx]);
 
-  const split = preview ? causeDonationCents(Math.round(Number(preview.amountUsd) * 100), {
-    gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops, organizer: preview.organizerFeeStroops }) : null;
-  // Each row's share from the exact chain split, never from the rounded cents above.
-  const shares = preview ? causeDonationShares({ gross: preview.amountStroops, vault: preview.vaultFeeStroops, salapi: preview.salapiFeeStroops,
-    organizer: preview.organizerFeeStroops }, locale) : null;
-  const showSending = step === "review" && !!sending && !!split;
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
+  const showSending = step === "amount" && !!sending && !!preview;
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
   // The gift card (owner decision 9 Dec 2026, mockup "Revamp Thank you"): the donor by name and photo, "gave $1" with the
   // amount in a chip, the cause, then the organizer and the vault's 1% side by side. Share draws the same card at 9:16.
@@ -443,50 +491,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   /** One place prepares the donation, so a later option (how the donor appears in Activity) is one argument away. */
   const prepareDonation = (amountUsd: string) => causeV2PrepareDonation(id, amountUsd);
 
-  const startReview = async () => {
-    if (tooSmall || busy || recovery !== "ready" || auth !== "signedIn" || short || insufficient || usdcBlocked || cents === null) return;
-    if (spending.status !== "ready") { setRecoveryError(t("Your available Testnet XLM balance could not be confirmed. Try again before donating.")); return; }
-    if (usdcCause && !usdcLine) { setRecoveryError(balanceMessage(locale, USDC_BALANCE_MESSAGES.unavailable)); return; }
-    setBusy(true); setRecoveryError("");
-    try {
-      const askedAt = Date.now();
-      const result = await prepareDonation((cents / 100).toFixed(2));
-      if (!result.ok) {
-        // A USDC answer names the asset that is short (USDC for the amount, XLM for the fee), with its own limit.
-        if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
-        // The server's check includes the network fee: its answer, with its limit, goes under the amount.
-        else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
-        else setRecoveryError(balanceMessage(locale, result.error));
-        return;
-      }
-      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify({ ...result, askedAt })); }
-      catch {
-        await causeV2CancelDonation(result.intentId);
-        setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
-        return;
-      }
-      setPreview(result);
-      leaving.current = true;
-      // Review needs nothing more from the server: the address moves on (a history entry, so Back returns to Amount),
-      // RouteMotion slides a fresh screen in, and it reads this review from sessionStorage like a reload would.
-      window.history.pushState(null, "", causeV2DonatePath(id, "review", { amount }));
-    } catch (error) {
-      setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
-    } finally { if (!leaving.current) setBusy(false); }
-  };
-
-  const backToAmount = async () => {
-    const intentId = preview?.intentId;
-    try { if (intentId) await causeV2CancelDonation(intentId); } finally {
-      try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The intent still expires on the server. */ }
-      setPreview(null);
-      // Review was opened from Amount: go back to that entry rather than stacking a second Amount on it.
-      const amountStep = causeV2DonatePath(id, "amount", { amount: preview?.amountUsd.replace(/\.00$/, "") ?? amount });
-      exitFlow(FLOW_EXITS.donateAmount(id, amountStep));
-    }
-  };
-
-  const toSuccess = (hash: string, confirmed?: unknown) => {
+  const toSuccess = (hash: string, prepared: DonationPreview, confirmed?: unknown) => {
     // Submitted from this tab: Success counts it once its receipt confirms (once, if it was already counted).
     expectConversion(hash, "donate");
     // Confirm's own receipt, for Success to show at once (only for this account, cause and hash).
@@ -494,11 +499,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       try { sessionStorage.setItem(causeV2ReceiptKey(hash), JSON.stringify({ ownerId: owner.current, routeId, handle, receipt: confirmed, anonymous: !showName })); }
       catch { /* Success reads the status instead. */ }
     }
-    try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The hash is now the recovery key. */ }
     // How this donor chose to appear, for the cause page after Success confirms the receipt (lib/cause-v2-just-donated).
     try {
       if (owner.current) rememberCauseV2Donation(sessionStorage, { ownerId: owner.current, campaignId: storageId, transactionHash: hash,
-        donor: showName ? `@${handle}` : null, grossStroops: preview?.amountStroops ?? "", amountUsd: preview?.amountUsd ?? null });
+        donor: showName ? `@${handle}` : null, grossStroops: prepared.amountStroops, amountUsd: prepared.amountUsd });
     } catch { /* Storage blocked: the cause page's server read still lists it. */ }
     setGaveAnonymously(!showName);
     // Success opens here: Confirm's receipt shows at once and the receipt kept above is read as the success route
@@ -509,156 +513,186 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     replaceInPlace(causeV2DonatePath(id, "success", { tx: hash }));
   };
 
-  // Automatic refreshes this Review made (see the effect below reprepare); the donor's own Confirm or return restarts it.
-  const autoRefreshes = useRef(0);
-  /**
-   * After a username registration from this account, the reviewed transaction carries a Stellar sequence that is
-   * used up: it is cancelled and the same amount is prepared again (fresh fee and balance check, the claim's fee
-   * spent). A shortfall or an error is said here, as on Amount; nothing is sent. `why` "auto" and "confirm" are a
-   * Review nearing its 120 s expiry: the amount and the anonymity choice stay, and only Confirm sends the new one.
-   * "auto" keeps the Review it replaces until the new one is saved: one that fails (a slow Soroban RPC) leaves that
-   * Review as it was, says nothing and stops refreshing, so Confirm or the tab coming back prepares it instead.
-   */
-  const reprepare = async (old: DonationPreview, why: "claim" | "auto" | "confirm" = "claim") => {
-    const auto = why === "auto";
-    const stop = () => { autoRefreshes.current = REVIEW_AUTO_REFRESHES; };
-    actionLock.current = true; setBusy(true); if (!auto) setRecoveryError("");
+  /** This tab's marker for a tip whose outcome is not known yet (TipScreen's): kept before Confirm, cleared on an answer. */
+  const markTip = (value: { intentId: string; hash: string | null } | null) => {
     try {
-      if (!auto) {
-        try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
-        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* Replaced below. */ }
+      const key = unresolvedTipKey(owner.current, organizerWallet);
+      if (value) sessionStorage.setItem(key, JSON.stringify(value)); else sessionStorage.removeItem(key);
+    } catch { /* The screen still shows the tip's state. */ }
+  };
+  const tipError = (error: unknown) => t.text(balanceMessage(locale, moneyMessage(locale, typeof error === "string" ? error : "The tip could not be sent.")));
+
+  /**
+   * The extra tip (K1): its own Prepare → Confirm through the tip router, started only once the donation is confirmed (the
+   * donation used the account's sequence number). The prepared tip must be the one chosen, to this organizer, or nothing
+   * is sent. A lost answer leaves the marker, so neither this screen nor the organizer's profile offers another tip
+   * before its outcome is known; the donation is never sent again.
+   */
+  const sendTip = async (usdText: string, passkey: PasskeyWindow | null) => {
+    const draft = donateTipDraft(usdText);
+    if (!draft || !organizerHandle || tipLock.current) { passkey?.close(); return; }
+    tipLock.current = true;
+    setTip({ state: "sending", usd: draft.usd });
+    try {
+      let prepared: Awaited<ReturnType<typeof prepareOrganizerTip>>;
+      try { prepared = await prepareOrganizerTip(organizerHandle, { asset: "USDC", usd: draft.usd }, organizerWallet, tipShowName.current); }
+      catch { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError("The tip could not be prepared. Nothing was sent.") }); return; }
+      if (!prepared.ok) { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError(prepared.error) }); return; }
+      // [C9] The prepared transfer must be the chosen one: USDC, the same amount, to this organizer.
+      if (!("amountUnits" in prepared) || prepared.amountUnits !== draft.units.toString() || prepared.recipient !== organizerWallet) {
+        passkey?.close();
+        void cancelUsernameSend(prepared.intentId).catch(() => undefined);
+        setTip({ state: "failed", usd: draft.usd, error: t("The prepared tip does not match this screen. Nothing was sent.") });
+        return;
       }
-      const askedAt = Date.now();
-      const result = await prepareDonation(old.amountUsd);
+      if (passkey) {
+        const outcome = await passkey.approve(prepared.intentId).wait();
+        if (outcome !== "signed") { setTip({ state: "failed", usd: draft.usd, error: t.text(passkeyApprovalMessage(outcome)) }); return; }
+      }
+      markTip({ intentId: prepared.intentId, hash: null });
+      let result: Awaited<ReturnType<typeof confirmOrganizerTip>>;
+      try { result = await confirmOrganizerTip(prepared.intentId, "USDC", organizerWallet, prepared.showUsername).finally(invalidateMoneyReads); }
+      catch { setTip({ state: "unknown", usd: draft.usd }); return; }
+      if (result.ok) {
+        markTip(null);
+        setTip({ state: "sent", usd: draft.usd, hash: result.hash });
+        // Listed on the organizer's profile at once for this account, as the tipper chose to appear (lib/organizer-tip.ts).
+        if (owner.current) rememberOrganizerTip(window.sessionStorage, { intentId: prepared.intentId, ownerId: owner.current, organizerWallet,
+          transactionHash: result.hash, tipId: result.tipId, tipper: prepared.showUsername && handle ? { username: handle, wallet: prepared.sender } : null,
+          asset: "USDC", amountUnits: prepared.amountUnits, confirmedAt: new Date().toISOString(),
+          organizerUnits: "routed" in result && result.routed === true ? tipRouterSplit(BigInt(prepared.amountUnits)).organizer.toString() : null });
+        return;
+      }
+      const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
+      if (hash && "pending" in result && result.pending === true) {
+        markTip({ intentId: prepared.intentId, hash });
+        setTip({ state: "pending", usd: draft.usd, intentId: prepared.intentId, hash });
+        return;
+      }
+      markTip(null);
+      setTip({ state: "failed", usd: draft.usd, error: tipError(result.error) });
+    } finally { tipLock.current = false; }
+  };
+
+  /** A tip that answered "pending" is only ever checked, never sent again, until Stellar says how it went. */
+  const checkTip = async () => {
+    if (tip.state !== "pending" || tipLock.current) return;
+    const saved = tip;
+    tipLock.current = true; setTipBusy(true);
+    try {
+      const result = await checkSubmittedOrganizerTip(saved.intentId, saved.hash);
+      if (result.ok) { markTip(null); setTip({ state: "sent", usd: saved.usd, hash: saved.hash }); }
+      else if (!("pending" in result && result.pending)) { markTip(null); setTip({ state: "failed", usd: saved.usd, error: tipError(result.error) }); }
+    } catch { /* The check is unavailable: the tip stays unresolved and can be checked again. */ }
+    finally { tipLock.current = false; setTipBusy(false); }
+  };
+
+  /** Confirms the prepared donation (the Sending screen shows while Stellar answers) and then sends its tip, if any. */
+  const send = async (prepared: DonationPreview, tipUsd: string, passkey: PasskeyWindow | null) => {
+    setPreview(prepared); setSending("sending");
+    slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
+    // A donation still settling holds its tip: nothing is sent for the tip until the donation is known (K1).
+    const settling = (hash: string) => { toSuccess(hash, prepared); if (tipUsd) setTip({ state: "held", usd: tipUsd }); };
+    try {
+      // A passkey wallet approves on wallet.salapi.app first, in the window Donate's tap opened (lib/passkey-approval.ts).
+      if (passkey) {
+        const approval = passkey.approve(prepared.intentId);
+        const outcome = await approval.wait();
+        if (outcome !== "signed") { setPreview(null); setRecoveryError(t.text(passkeyApprovalMessage(outcome))); return; }
+      }
+      const result = await causeV2ConfirmDonation(prepared.intentId, tipShowName.current).finally(invalidateMoneyReads);
+      if (result.ok) {
+        trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, prepared, result); void keepActivityAfterWrite(result.hash);
+        // A passkey wallet approves each payment in a window opened by a tap, so its tip waits for its own Send tip.
+        if (tipUsd && passkey) setTip({ state: "held", usd: tipUsd });
+        else if (tipUsd) void sendTip(tipUsd, null);
+        return;
+      }
+      // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
+      if (isUsdcShortfall(result)) { setPreview(null); setServerUsdcShortfall({ amount, ...usdcFigures(result) }); return; }
+      // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
+      if (isInsufficientBalance(result)) { setPreview(null); setServerShortfall({ amount, ...figures(result) }); return; }
+      // Only a submission still being confirmed has a receipt to follow. A rejected or failed one (tx_insufficient_fee,
+      // a trapped call…) moved nothing: it stays on Donate and says why, and never opens Success.
+      const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
+      if (hash && "pending" in result && result.pending === true) { settling(hash); return; }
+      if (hash) { setPreview(null); setRecoveryError(balanceMessage(locale, result.error)); return; }
+      // Refused before submission (the intent expired or was used in another tab): nothing is pending, so Donate prepares
+      // a fresh one on the next tap; one that is pending after all opens its status.
+      const pending = await causeV2ReadPendingOperation(id, "donate");
+      if (pending.ok && pending.pending) settling(pending.pending.transactionHash);
+      else { setPreview(null); setRecoveryError(balanceMessage(locale, result.error)); }
+    } catch (error) {
+      const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
+      if (pending?.ok && pending.pending) settling(pending.pending.transactionHash);
+      else { setPreview(null); setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : t("Donation status could not be verified. Check it before trying again.")); }
+    } finally {
+      window.clearTimeout(slowTimer.current); setSending("");
+      actionLock.current = false; setBusy(false);
+    }
+  };
+
+  /**
+   * Donate (K2): prepares the amount on screen and confirms it at once. The balance must hold the donation and the tip
+   * first; the prepared intent must carry the same dollars and the same split as the rows above, or it is cancelled and
+   * nothing is sent. The amount, the tip and the anonymity choice are read once, at this tap.
+   */
+  const donate = async () => {
+    if (tooSmall || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || short || insufficient || usdcBlocked
+      || cents === null || handlePending || checking || claiming || tipOpen) return;
+    if (spending.status !== "ready") { setRecoveryError(t("Your available Testnet XLM balance could not be confirmed. Try again before donating.")); return; }
+    if (usdcCause && !usdcLine) { setRecoveryError(balanceMessage(locale, USDC_BALANCE_MESSAGES.unavailable)); return; }
+    const tipUsd = tipDraft?.usd ?? "";
+    tipShowName.current = showName;
+    // Opened in this tap, before any await (a window opened later is blocked); pointed at the donation once it is prepared.
+    const passkey = openPasskeyApproval();
+    actionLock.current = true; setBusy(true); setRecoveryError("");
+    let prepared: DonationPreview | null = null;
+    try {
+      const result = await prepareDonation((cents / 100).toFixed(2));
       if (!result.ok) {
-        if (auto) { stop(); return; }
-        setPreview(null);
+        // A USDC answer names the asset that is short (USDC for the amount, XLM for the fee), with its own limit.
         if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
+        // The server's check includes the network fee: its answer, with its limit, goes under the amount.
         else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }
-      const next = { ...result, askedAt };
-      try { sessionStorage.setItem(causeV2ReviewKey(id), JSON.stringify(next)); }
-      catch {
-        await causeV2CancelDonation(result.intentId);
-        if (auto) { stop(); return; }
-        setPreview(null); setRecoveryError(t("This browser could not keep the donation review. No transaction was submitted."));
+      if (!preparedDonationMatches(result, { cents, organizerFeeBps, usdc: usdcCause })) {
+        void causeV2CancelDonation(result.intentId).catch(() => undefined);
+        setRecoveryError(t("The prepared donation does not match this screen. Nothing was sent."));
+        spending.refresh();
         return;
       }
-      if (auto) try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
-      setPreview(next); spending.refresh();
-      if (why === "claim") toast.show(t("Review updated after your username claim."));
-      else if (why === "confirm") toast.show(t("Review refreshed. Check the amount and confirm again."));
-      // A refresh the donor did not ask for stays quiet unless a figure on screen moved (the XLM quote, a fee they pay).
-      else if (REVIEW_FIGURES.some(key => !(key === "feeStroops" && feeSponsored) && result[key] !== old[key]))
-        toast.show(t("Review refreshed with new figures. Check them before you confirm."));
+      prepared = result;
     } catch (error) {
-      if (auto) stop();
-      else { setPreview(null); setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared.")); }
-    } finally { actionLock.current = false; setBusy(false); }
+      setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
+    } finally { if (!prepared) { passkey?.close(); actionLock.current = false; setBusy(false); } }
+    if (prepared) await send(prepared, tipUsd, passkey);
   };
 
-  // Testers #13, #20, #28 (19 Dec 2026): the prepared transaction and its intent live 120 s, so reading Review longer
-  // ended in "This review expired". While Review waits on the donor (nothing sending, no hash, no pending donation), the
-  // same amount is prepared again shortly before that, up to REVIEW_AUTO_REFRESHES times; a hidden tab waits until it
-  // shows again. Confirm checks the expiry too, so nothing is ever sent from an intent the server would refuse.
-  const reviewIdle = step === "review" && !!preview && !busy && !sending && !claiming && recovery === "ready" && auth === "signedIn";
-  useEffect(() => {
-    if (!reviewIdle || !preview) return;
-    let timer: number | undefined;
-    const arm = () => {
-      window.clearTimeout(timer);
-      const wait = reviewRefreshDelay(reviewDeadline(preview), Date.now(),
-        { visible: document.visibilityState !== "hidden", refreshes: autoRefreshes.current });
-      timer = wait === null ? undefined : window.setTimeout(() => {
-        // A phone waking can run this before its tab shows, or after Confirm took the lock.
-        if (document.visibilityState === "hidden" || actionLock.current) return;
-        autoRefreshes.current += 1; void reprepare(preview, "auto");
-      }, wait);
-    };
-    // Hidden, no timer runs. Back on the tab, the donor is looking again: the count restarts and the timer runs for
-    // what is left, at once when it is due.
-    const onVisibility = () => { if (document.visibilityState !== "hidden") autoRefreshes.current = 0; arm(); };
-    arm();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisibility); };
-    // reprepare reads this render's cause and amount, which Review never changes; the timer is set again with each preview.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewIdle, preview]);
+  /** The tip's amount: a sheet on the phone, a dialog over the web version's Donate popup (it answers in a message). */
+  const openTip = () => {
+    if (busy || !organizerHandle) return;
+    if (inPopup && window.parent !== window) {
+      window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: organizerHandle, initial: tipDraft?.usd ?? "", photoUrl: organizerPhoto },
+        window.location.origin);
+      return;
+    }
+    setTipOpen(true);
+  };
 
-  const openClaim = () => { claimSubmitted.current = false; claimBusy.current = false; setClaiming(true); };
+  const openClaim = () => { claimBusy.current = false; setClaiming(true); };
   /** The claim sheet closes: with the registry's name (the box keeps its state), or with nothing (still Anonymous). */
-  const endClaim = (name: string | null, submitted: boolean) => {
+  const endClaim = (name: string | null) => {
     setClaiming(false);
     if (name) { setHandle(name); setHandleChecked(true); }
-    // Focus goes back to a control still on Review: the Claim link is gone once there is a name.
+    // Focus goes back to a control still on Donate: the Claim link is gone once there is a name.
     if (name) window.requestAnimationFrame(() => document.getElementById("cause-v2-show-username")?.focus({ preventScroll: true }));
-    if ((submitted || claimSubmitted.current) && preview) void reprepare(preview);
-    claimSubmitted.current = false;
   };
-  const closeClaim = () => { if (!claimBusy.current) endClaim(null, false); };
+  const closeClaim = () => { if (!claimBusy.current) endClaim(null); };
 
-  const confirm = async () => {
-    if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending || checking) return;
-    // A Review at or near its expiry (a hidden tab, the refreshes used up) is not sent: the donor checks a fresh one first.
-    if (reviewRefreshDelay(reviewDeadline(preview), Date.now()) === 0) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); return; }
-    let expired = false;
-    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
-    const approval = startPasskeyApproval(preview.intentId);
-    actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
-    slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
-    try {
-      if (approval) {
-        const outcome = await approval.wait();
-        if (outcome !== "signed") { setRecoveryError(passkeyApprovalMessage(outcome)); return; }
-      }
-      const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
-      if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); void keepActivityAfterWrite(result.hash); return; }
-      if (isUsdcShortfall(result)) {
-        // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
-        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
-        setPreview(null); setServerUsdcShortfall({ amount, ...usdcFigures(result) });
-        return;
-      }
-      if (isInsufficientBalance(result)) {
-        // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
-        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
-        setPreview(null); setServerShortfall({ amount, ...figures(result) });
-        return;
-      }
-      // Only a submission still being confirmed has a receipt to follow. A rejected or failed one (tx_insufficient_fee,
-      // a trapped call…) moved nothing: it stays on Review and says why, and never opens Success.
-      const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
-      if (hash && "pending" in result && result.pending === true) { toSuccess(hash); return; }
-      if (hash) {
-        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
-        setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
-        return;
-      }
-      const pending = await causeV2ReadPendingOperation(id, "donate");
-      if (pending.ok && pending.pending) toSuccess(pending.pending.transactionHash);
-      // The server found the intent expired and this device's own count agrees (Confirm took that long): nothing was
-      // submitted and nothing is pending, so the same amount is prepared again below for the donor to confirm, never sent
-      // by itself. Refused with time left, it was used or cancelled in another tab (a duplicated tab shares this Review):
-      // that is said as before, never followed by a fresh Review to confirm again.
-      else if (pending.ok && EXPIRED_INTENT.test(result.error) && Date.now() >= reviewDeadline(preview)) expired = true;
-      else {
-        try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
-        setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
-      }
-    } catch (error) {
-      const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
-      if (pending?.ok && pending.pending) toSuccess(pending.pending.transactionHash);
-      else { setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : t("Donation status could not be verified. Check it before trying again.")); }
-    } finally {
-      window.clearTimeout(slowTimer.current); setSending("");
-      if (!leaving.current) { actionLock.current = false; setBusy(false); }
-    }
-    if (expired) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); }
-  };
-
-  // Back on Amount (or a cold donate link) returns to this cause, never to the catalog (prototype `useBack`).
+  // Back on Donate (or a cold donate link) returns to this cause, never to the catalog (prototype `useBack`).
   const header = (title: string, sub?: string, onBack: () => void = backToCause) => <header className={styles.header}>
     <button type="button" aria-label={t("Back")} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
     <div className={styles.headerText}><h1>{title}</h1>{sub ? <p>{sub}</p> : null}</div>
@@ -685,42 +719,35 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     </section>
   </div>;
 
-  // A USDC cause's figures are exact dollars (toward zero), with no quote; an XLM cause's are estimates at the quote.
-  const gross = BigInt(campaign.goal) > 0n && (usdcCause || price);
-  const raisedCents = usdcCause ? Number(BigInt(campaign.netTotal) / 100_000n)
-    : price ? Math.round(Number(BigInt(campaign.netTotal)) / 10_000_000 * price * 100) : null;
-  const goalCents = display?.goalUsdCents ?? (usdcCause ? Number(BigInt(campaign.goal) / 100_000n)
-    : price ? Math.round(Number(BigInt(campaign.goal)) / 10_000_000 * price * 100) : null);
+  const form = step === "amount" && !showSending && !usdcBlocked && !short;
+  const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={styles.slot}><button type="button" className={styles.info}
+    aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden="true" /></button></span>;
+  // "incl. $1.50 tip" with the tip's amount in blue: the sentence is split where the amount goes.
+  const withTip = t("incl. {amount} tip", { amount: "\u0000" }).split("\u0000");
+  const balanceValue = auth === "signedIn" && spending.status === "loading" && !checking ? t("Checking your wallet…")
+    : spending.status === "unavailable" ? t("Balance unavailable")
+      : usdcCause ? usdcLine ? <MoneyLine line={MONEY_SLOT} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
+        : balanceCents !== null ? <MoneyLine line={MONEY_SLOT} value={usd(balanceCents)} checking={checking} />
+          : availableStroops !== null ? <MoneyLine line={MONEY_SLOT} value={`${formatXlmDisplay(availableStroops)} XLM`} checking={checking} /> : null;
+  const tipAmount = tip.state === "none" ? "" : usdShort(Number((donateTipDraft(tip.usd)?.units ?? 0n) / USDC_UNITS_PER_CENT));
 
   return <>
-    <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "review" ? styles.review : step === "success" ? styles.successScreen : ""}`} data-testid={`cause-v2-donate-${showSending ? "sending" : step}`}
-      data-one-page={showSending ? undefined : ""} data-donate="">
-      {step === "amount" && header(t("Donate"))}
-      {step === "review" && !showSending && header(t("Review donation"), campaign.title, () => void backToAmount())}
+    <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "success" ? styles.successScreen : form ? styles.donate : ""}`}
+      data-testid={`cause-v2-donate-${showSending ? "sending" : step}`} data-one-page={showSending ? undefined : ""} data-donate="">
+      {step === "amount" && !showSending && header(t("Donate"), campaign.title)}
 
       {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. Thank you or the status replaces it. */}
-      {showSending && split && <>
+      {showSending && preview && <>
         <div className={styles.sendingTop}><PoweredBy /></div>
         <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
           <SendingMark />
-          <h1>{sending === "slow" ? t("Still sending to Stellar") : t("Sending {amount} to {title}", { amount: usdShort(split.youPay), title: campaign.title })}</h1>
+          <h1>{sending === "slow" ? t("Still sending to Stellar") : t("Sending {amount} to {title}", { amount: usdShort(amountCents(preview.amountUsd) ?? 0), title: campaign.title })}</h1>
           <p>{sending === "slow" ? t("This is taking longer than usual. Keep this page open and don’t donate again.") : t("Keep this page open.")}</p>
           <SendingDots />
         </section>
       </>}
 
-      {step === "amount" && <>
-        <section className={styles.causeCard}>
-          {cover ? <MediaImg src={cover} width={72} height={72} alt="" sizes="72px" maxWidth={256} /> : <span className={styles.coverBlank} aria-hidden="true" />}
-          <div><strong className="sl-cause-title">{campaign.title}</strong><small>{organizer}</small>
-            {BigInt(campaign.goal) > 0n && <>
-              <span className={styles.miniProgress} aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(campaign.netTotal) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
-              <small>{gross && raisedCents !== null && goalCents !== null
-                ? t("{raised} raised of {goal}", { raised: usdShort(raisedCents), goal: usdShort(goalCents) })
-                : t("{raised} raised of {goal}", { raised: `${formatXlmDisplay(campaign.netTotal)} XLM`, goal: `${formatXlmDisplay(campaign.goal)} XLM` })}</small>
-            </>}
-          </div>
-        </section>
+      {step === "amount" && !showSending && <>
         {usdcBlocked ? <section className={styles.empty} data-testid="cause-v2-usdc-blocked">
           {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
           <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
@@ -732,102 +759,79 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
           <h2>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Your wallet is empty") : t("Your balance is under $1")}</h2>
           <p>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
-        </section> : <section className={styles.amountCard}>
-          <label htmlFor="cause-donation-amount">{t("Amount · USD")}</label>
-          <AmountTapArea className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
-            inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }}
-            aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined} onChange={event => update(event.target.value)} /></AmountTapArea>
-          <p>{cents && cents > 0 && price ? `≈ ${(cents / 100 / price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} XLM` : ""}</p>
-          {amount !== "" && (tooSmall || insufficient) && <small className={styles.error} role="status"
-            data-shortfall={usdcCause ? usdcGap?.reason : shortfall?.reason}>{insufficient && usdcGap ? usdcLineFor(usdcGap) : insufficient && shortfall
-            ? lineFor(shortfall) : t("Enter $1 or more.")}</small>}
-          {amount !== "" && insufficient && <button type="button" className={styles.v1Link} onClick={addMoney}>{t("Add money")}</button>}
-          <div className={styles.presets}>{PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
-            disabled={presetOff(value)} onClick={() => update(String(value / 100))}>{usdShort(value)}</button>)}</div>
-        </section>}
-        <section className={styles.payFrom}><span>{t("Pay from")}</span><strong>{auth === "signedIn" && spending.status === "loading" && !checking ? t("Checking your wallet…")
-          : spending.status === "unavailable" ? t("Balance unavailable")
-            : usdcCause ? usdcLine ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
-            : balanceCents !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={usd(balanceCents)} checking={checking} />
-              : availableStroops !== null ? <MoneyLine line={t("Salapi balance · {balance}", { balance: MONEY_SLOT })} value={`${formatXlmDisplay(availableStroops)} XLM`} checking={checking} /> : t("Salapi balance")}</strong></section>
-        {/* USDC pays the gift. A USDC donor sees no XLM (owner decision, 7 Dec 2026): no XLM fee hint, only "Paid by Salapi"
-            while Salapi pays the network fee (NETWORK_FEE_SPONSOR_MODE, FEE-SPONSORSHIP.md). */}
-        {feeSponsored && <p className={styles.escrowNote} data-testid="cause-v2-usdc-fee-sponsored">{t("Network fee · Paid by Salapi")}</p>}
-        {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
-          {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
-        {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
-      </>}
+        </section> : <>
+          <section className={styles.amountCard}>
+            <label htmlFor="cause-donation-amount">{t("Amount · USD")}</label>
+            <AmountTapArea className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
+              inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }} readOnly={busy}
+              aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined} onChange={event => update(event.target.value)} /></AmountTapArea>
+            <p>{cents && cents > 0 && price ? `≈ ${(cents / 100 / price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} XLM` : ""}</p>
+            {amount !== "" && (tooSmall || insufficient) && <small className={styles.error} role="status"
+              data-shortfall={usdcCause ? usdcGap?.reason : shortfall?.reason}>{insufficient && usdcGap ? usdcLineFor(usdcGap) : insufficient && shortfall
+              ? lineFor(shortfall) : t("Enter $1 or more.")}</small>}
+            {amount !== "" && insufficient && <button type="button" className={styles.v1Link} onClick={addMoney}>{t("Add money")}</button>}
+            <div className={styles.presets}>{PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
+              disabled={busy || presetOff(value)} onClick={() => update(String(value / 100))}>{usdShort(value)}</button>)}</div>
+            {/* R8/R9: the balance is one small line under the quick amounts (the Pay from card is gone). */}
+            <p className={styles.balanceLine} data-testid="cause-v2-balance"><RiWallet3Line size={16} aria-hidden="true" />
+              <span>{t("Salapi balance")}</span>{balanceValue && <strong>{balanceValue}</strong>}</p>
+          </section>
 
-      {step === "review" && !showSending && <>
-        {preview && split && shares ? <>
-          <div className={styles.total}><strong>{usd(split.youPay)}</strong><span>{t("You pay")}</span></div>
-          <h2 className={styles.groupLabel}>{t("From")}</h2>
-          <section className={styles.breakdown}><div className={styles.row}>
-            <span className={styles.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
-            <span className={styles.rowMain}><strong>{t("Salapi balance")}</strong>
-              <small>{usdcCause ? usdcLine ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Stellar Testnet wallet")
-                : usableStroops !== null && price ? <MoneyLine line={t("{balance} available", { balance: MONEY_SLOT })} value={limitAmount(usableStroops, price)} checking={checking} /> : t("Stellar Testnet wallet")}</small></span>
-          </div></section>
-          <h2 className={styles.groupLabel}>{t("To")}</h2>
-          <section className={styles.breakdown}><div className={styles.row}>
-            {/* The organizer's public photo (the same lookup as the cause page's organizer row); initials while it loads or without one. */}
-            <span className={styles.person} aria-hidden="true" data-testid="cause-v2-review-organizer-avatar">{organizerPhoto
-              ? <AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={40} alt="" />
-              : organizer.startsWith("@") ? organizer.slice(1, 3).toUpperCase() : organizer.slice(0, 2)}</span>
-            <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizer}</strong></span><small>{t("Organizer fee")}</small></span>
-            <strong className={styles.value}>{usd(split.organizerFee)}<small>{shares.organizer}</small></strong>
-            <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the organizer fee?")} aria-haspopup="dialog"
-              onClick={() => setInfo("organizer")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
-          </div></section>
-          <section className={styles.breakdown}>
+          {/* K2: every fee at entry, in the live Review's rows, each with its "i". The organizer's fee carries the tip (K1). */}
+          <section className={styles.breakdown} data-testid="cause-v2-donate-fees">
+            <div className={styles.row} data-tall={tipOffered ? "" : undefined}>
+              {/* The organizer's public photo (the same lookup as the cause page's organizer row); initials while it loads or without one. */}
+              <span className={styles.person} aria-hidden="true" data-testid="cause-v2-review-organizer-avatar">{organizerPhoto
+                ? <AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={40} alt="" />
+                : organizer.startsWith("@") ? organizer.slice(1, 3).toUpperCase() : organizer.slice(0, 2)}</span>
+              <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizer}</strong></span>
+                <small>{organizerFeeBps > 0 ? t("Organizer fee") : t("No organizer fee")}</small>
+                {tipOffered && <span className={styles.tipLine}>
+                  {tipDraft ? <>
+                    <button type="button" className={styles.tipPill} data-added="" data-testid="cause-v2-tip-pill" aria-haspopup="dialog" disabled={busy}
+                      onClick={openTip}><RiHeartFill size={16} aria-hidden="true" />{t("Extra tip {amount}", { amount: usdShort(tipCents) })}</button>
+                    <button type="button" className={styles.tipEdit} aria-haspopup="dialog" disabled={busy} onClick={openTip}>{t("Edit")}</button>
+                  </> : <button type="button" className={styles.tipPill} data-testid="cause-v2-tip-pill" aria-haspopup="dialog" disabled={busy}
+                    onClick={openTip}><RiHeartLine size={16} aria-hidden="true" />{t("Add an extra tip")}</button>}
+                </span>}
+              </span>
+              <strong className={styles.value}>{usd(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
+              {infoButton("organizer", t("What is the organizer fee?"))}
+            </div>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing */}
               <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
               <span className={styles.rowMain}><strong>{t("Disaster Vault")}</strong></span>
-              <strong className={styles.value}>{usd(split.vault)}<small>{shares.vault}</small></strong>
-              <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the Disaster Vault?")} aria-haspopup="dialog"
-                onClick={() => setInfo("vault")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
-            <div className={styles.row}><span className={styles.rowIcon} aria-hidden="true"><RiPercentLine size={20} /></span>
+              <strong className={styles.value}>{usd(split?.vault ?? 0)}{shares && <small>{shares.vault}</small>}</strong>
+              {infoButton("vault", t("What is the Disaster Vault?"))}</div>
+            <div className={styles.row}><span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
+              <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
               <span className={styles.rowMain}><strong>{t("Platform fee")}</strong></span>
-              <strong className={styles.value}>{usd(split.salapi)}<small>{shares.salapi}</small></strong>
-              <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What is the platform fee?")} aria-haspopup="dialog"
-                onClick={() => setInfo("platform")}><RiInformationFill size={18} aria-hidden="true" /></button></span></div>
+              <strong className={styles.value}>{usd(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
+              {infoButton("platform", t("What is the platform fee?"))}</div>
           </section>
           <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
             <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
-            {/* "Arrives instantly." is this row's own line: as a pill floating over the page it sat on top of this row. */}
             <span className={styles.rowMain}><strong>{t("Cause receives")}</strong><small>{t("Arrives instantly.")}</small></span>
-            <strong className={styles.value}>{usd(split.campaignReceives)}<small>{shares.cause}</small></strong>
-            <span className={styles.slot}><button type="button" className={styles.info} aria-label={t("What does the cause receive?")} aria-haspopup="dialog"
-              onClick={() => setInfo("cause")}><RiInformationFill size={18} aria-hidden="true" /></button></span>
+            <strong className={styles.value}>{usd(split?.campaignReceives ?? 0)}{shares && <small>{shares.cause}</small>}</strong>
+            {infoButton("cause", t("What does the cause receive?"))}
           </div></section>
-          <div className={styles.showName} data-testid="cause-v2-show-username">
+          {/* Sign-in that cannot be verified leaves nothing to choose (Donate is off): its alert takes this row's place. */}
+          {auth !== "unavailable" && <div className={styles.showName} data-testid="cause-v2-show-username">
             <input id="cause-v2-show-username" type="checkbox" checked={anonymous} disabled={!handle || busy || handlePending}
               aria-describedby="cause-v2-show-username-state" onChange={event => setAnonymous(event.target.checked)} />
             <span><label htmlFor="cause-v2-show-username"><strong>{t("Donate anonymously")}</strong></label>
-              {/* Owner decision (9 Dec 2026): the line says what the box does either way, so it names the state now and
-                  the other one. Ticked, the cause's activity lists the gift as "Anonymous" with no name or photo. */}
-              <small id="cause-v2-show-username-state" role="status">{handle ? anonymous ? t("You appear as Anonymous in this cause's activity, with no @username or photo.")
-                : t("@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous.", { name: handle })
+              {/* R9: the box says what it does; the web popup keeps it to one small line. Ticked, the cause's activity lists
+                  the gift (and the tip) as "Anonymous" with no name or photo. */}
+              <small id="cause-v2-show-username-state" role="status">{handle ? inPopup ? `· ${t("hide my name and photo")}` : t("Hide my name and photo.")
                 : handlePending ? t("Checking your username…") : <>{t("You appear as Anonymous.")}{" "}
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small></span>
-          </div>
-          <p className={styles.escrowNote}>{usdcCause && feeSponsored ? t("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", {
-            usdc: formatUsdcExact(preview.amountStroops).slice(1) })
-            : usdcCause ? t("You send {usdc} USDC on Stellar Testnet.", {
-            usdc: formatUsdcExact(preview.amountStroops).slice(1) })
-            : t("You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.", {
-            xlm: formatXlmDisplay(preview.amountStroops, 7), fee: formatXlmDisplay(preview.feeStroops, 7) })}</p>
-        </> : serverUsdcShortfall ? <p className={styles.error} role="alert" data-shortfall={serverUsdcShortfall.reason}>{usdcLineFor(serverUsdcShortfall)}{" "}
-          <button type="button" className={styles.v1Link} onClick={() => router.push(topUpHref(causeV2DonatePath(id, "amount", { amount })))}>{t("Add money")}</button></p>
-        : serverShortfall ? <p className={styles.error} role="alert" data-shortfall={serverShortfall.reason}>{lineFor(serverShortfall)}{" "}
-          {/* The intent is spent, so Top up comes back to Amount with the amount kept, not to this expired Review. */}
-          <button type="button" className={styles.v1Link} onClick={() => router.push(topUpHref(causeV2DonatePath(id, "amount", { amount })))}>{t("Add money")}</button></p>
-          : <section className={styles.empty}>
-          <h2>{reviewLoaded ? t("This review expired") : t("Loading donation review…")}</h2>
-          <p>{reviewLoaded ? t("Go back and review the amount again. No donation was submitted.") : t("Checking the saved donation review.")}</p>
-        </section>}
+          </div>}
+        </>}
+        {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
+          {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
       </>}
 
@@ -858,6 +862,27 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </figcaption>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
+          {/* K1: the tip is its own payment, so it has its own line. A tip that was not sent may be sent alone; one that is
+              still confirming is only checked; one whose answer was lost offers nothing. The donation is never sent again. */}
+          {tip.state !== "none" && <div className={styles.tipStatus} data-testid="cause-v2-tip-status" data-state={tip.state} role="status"
+            data-tip-sending={tip.state === "sending" || tipBusy ? "" : undefined}>
+            <span className={styles.tipIcon} data-tone={tip.state === "sent" ? "done" : tip.state === "sending" ? "busy" : "wait"} aria-hidden="true">
+              {tip.state === "sent" ? <RiCheckboxCircleFill size={20} /> : tip.state === "sending" ? <RiLoader4Line size={20} className="sl-spin" />
+                : tip.state === "failed" ? <RiCloseCircleFill size={20} /> : <RiTimeLine size={20} />}</span>
+            <span className={styles.tipText}>
+              <strong>{tip.state === "sent" ? t("Tip sent") : tip.state === "sending" ? t("Sending your {amount} tip…", { amount: tipAmount }) : t("Tip not sent")}</strong>
+              <small>{tip.state === "sent" ? t("{amount} to @{name}", { amount: tipAmount, name: organizerHandle ?? "" })
+                : tip.state === "sending" ? t("Your donation went through.")
+                  : tip.state === "pending" ? t("It may still be confirming. Check it before tipping again.")
+                    : tip.state === "unknown" ? t("Its status is unknown. Check your Activity before tipping again.")
+                      : tip.state === "held" ? t("Your donation is confirmed. The {amount} tip was not sent yet.", { amount: tipAmount })
+                        : tip.error}</small>
+            </span>
+            {(tip.state === "failed" || tip.state === "held") && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-retry"
+              onClick={() => void sendTip(tip.usd, openPasskeyApproval())}>{t("Send tip")}</button>}
+            {tip.state === "pending" && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
+              aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : t("Check tip")}</button>}
+          </div>}
           {/* Donor comments (Ariq, 17 Dec 2026, option C): Add a comment on this very gift opens a sheet; posted, the comment
               shows here under the gift. Done may skip it, and a save that fails leaves the gift confirmed. */}
           <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview className={styles.successComment}
@@ -876,41 +901,52 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           <p>{receiptState === "pending" ? t("The transaction may still be settling. Do not submit another donation.")
             : receiptState === "failed" ? t("The transaction failed on Stellar. No donation was confirmed.") : t("Check the transaction status before trying again.")}</p>
           {receiptError && <p role="status">{receiptError}</p>}
+          {/* A tip held for a donation still settling (K1): nothing was sent for it. */}
+          {tip.state === "held" && <p className={styles.tipHeld} data-testid="cause-v2-tip-held">{t("Your {amount} tip is not sent. You can send it once the donation confirms.", { amount: tipAmount })}</p>}
           {tx && <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar Testnet")}</a>}
         </>}
       </section>}
     </div>
 
-    {frame && !showSending && createPortal(<div className={source.ctaBar} data-solo="">
+    {/* R8/R9: the bottom panel says what this tap pays, the tip included, above a Donate button as wide as the panel. */}
+    {frame && form && createPortal(<div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="">
+      <div className={styles.payTotal}>
+        <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
+        <b data-testid="cause-v2-you-pay">{usd(totalCents)}</b>
+      </div>
+      <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
+        disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine) || handlePending || checking}
+        aria-busy={busy || undefined} onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
+    </div>, frame)}
+
+    {frame && !showSending && !form && createPortal(<div className={source.ctaBar} data-solo="">
       {step === "amount" ? usdcBlocked ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-enable-usdc"
         onClick={() => router.push(ENABLE_USDC_HREF)}>{t("Enable USDC")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-        : short ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={addMoney}>{t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-        : <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-review-donation"
-          disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine)}
-          aria-busy={busy || undefined} onClick={() => void startReview()}>{busy ? t("Preparing…") : t("Review donation")}{busy ? <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" /> : <RiArrowRightSLine size={20} aria-hidden="true" />}</button>
-        : step === "review" ? preview ? <>
-          {/* Confirm shows Sending in place of this bar, so a busy button here is the Review being prepared again. */}
-          <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
-            disabled={busy || recovery !== "ready" || auth !== "signedIn" || handlePending || checking} aria-busy={busy || undefined} onClick={() => void confirm()}>{busy ? t("Preparing…") : t("Confirm donation")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
-        </> : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={!reviewLoaded} onClick={() => void backToAmount()}>{t("Back to amount")}</button>
-          : receiptState === "confirmed" && receipt ? <>
-            <button type="button" className={`${source.btn} ${source.btnSecondary}`} onClick={() => setSharing(true)}>
-              <RiShareLine size={18} aria-hidden="true" /> {t("Share")}</button>
-            <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-donation-done" onClick={toCause}>{t("Done")}</button>
-          </> : receiptState === "failed" ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={() => exitFlow(FLOW_EXITS.donateAmount(id, causeV2DonatePath(id, "amount")))}>{t("Review again")}</button>
-            : !tx ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={toCause}>{t("Back to cause")}</button>
-              : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={busy || auth !== "signedIn"} aria-busy={busy || undefined} onClick={() => void checkStatus()}>
-                {busy ? t("Checking…") : t("Check status")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
+        : <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={addMoney}>{t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+        : receiptState === "confirmed" && receipt ? <>
+          <button type="button" className={`${source.btn} ${source.btnSecondary}`} onClick={() => setSharing(true)}>
+            <RiShareLine size={18} aria-hidden="true" /> {t("Share")}</button>
+          <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-donation-done" onClick={toCause}>{t("Done")}</button>
+        </> : receiptState === "failed" ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={() => exitFlow(FLOW_EXITS.donateAmount(id, causeV2DonatePath(id, "amount")))}>{t("Try again")}</button>
+          : !tx ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={toCause}>{t("Back to cause")}</button>
+            : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={busy || auth !== "signedIn"} aria-busy={busy || undefined} onClick={() => void checkStatus()}>
+              {busy ? t("Checking…") : t("Check status")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
     </div>, frame)}
 
     <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"}
       inStages={campaign.config.recurring && campaign.stages.length > 1} />
 
+    {/* K1 on a phone: the tip's amount in a bottom sheet over Donate (the web popup opens its own dialog, see openTip). */}
+    <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
+      {organizerHandle && <DonateTipBody t={t} handle={organizerHandle} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""}
+        onAdd={value => { setTipText(value); setTipOpen(false); }} onNoTip={() => { setTipText(""); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
+    </CauseSheet>
+
     {/* The app's own claim form (/username), in place: a claim brings the new name and leaves "Donate anonymously" as it
-        was; Cancel leaves the donor Anonymous. After a registration was sent, Review is prepared again (see `reprepare`). */}
+        was; Cancel leaves the donor Anonymous. Donate prepares after it, so the registration's sequence number is used. */}
     <CauseSheet open={claiming} onClose={closeClaim} title={t("Choose a username")} closeLabel={t("Close")}>
-      <UsernameOnboarding sheet={{ onClaimed: (name, submitted) => endClaim(name, submitted), onCancel: submitted => endClaim(null, submitted),
-        onBusy: value => { claimBusy.current = value; if (value) claimSubmitted.current = true; } }} />
+      <UsernameOnboarding sheet={{ onClaimed: name => endClaim(name), onCancel: () => endClaim(null),
+        onBusy: value => { claimBusy.current = value; } }} />
     </CauseSheet>
 
     {receiptSplit && <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={giftPoster}

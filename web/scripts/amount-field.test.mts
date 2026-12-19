@@ -180,9 +180,9 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   const uses = (path: string, pattern: RegExp) => assert.match(read(path), pattern, path);
   const donate = "../components/screens/CauseV2DonationScreen.tsx";
   for (const value of ["formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
-    uses(donate, new RegExp(`<MoneyLine line=\\{t\\("Salapi balance · \\{balance\\}", \\{ balance: MONEY_SLOT \\}\\)\\} value=\\{${value}\\} checking=\\{checking\\} />`));
-  // While a balance is checked after a write (owner, 16 Dec 2026) each figure is marked, never replaced: it still rolls.
-  uses(donate, /<MoneyLine line=\{t\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
+    uses(donate, new RegExp(`<MoneyLine line=\\{MONEY_SLOT\\} value=\\{${value}\\} checking=\\{checking\\} />`));
+  // K2 (19 Dec 2026): Donate's one balance line sits under the quick amounts, "Salapi balance" beside the rolling figure.
+  uses(donate, /<span>\{t\("Salapi balance"\)\}<\/span>\{balanceValue && <strong>\{balanceValue\}<\/strong>\}/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} checking=\{balanceChecking\} \/>/);

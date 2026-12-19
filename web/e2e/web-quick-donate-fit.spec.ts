@@ -2,15 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 // Owner's QA, 17 Dec 2026 (00:30 WIB, 1707 × 932): Quick donate's Amount step had a 457 px frame under the organizer and
-// Recent donations, so its $2…$20 chips and Pay from sat under the pinned Review donation. On the web version's laptop
-// sizes, in Light and Dark, the amount, the chips and Pay from must show whole above Review, with no scrolling.
+// Recent donations, so its $2…$20 chips and Pay from sat under the pinned Review donation. Since K2 (19 Dec 2026) the
+// popup's one Donate step holds the amount, the fees and the pay panel: on the web version's laptop sizes, in Light and
+// Dark, the amount, the chips and the balance line must show whole above the pay panel, with no scrolling.
 //
 // The CI server has no Supabase, so the popup draws its guest box where the frame goes (the same slot). The test reads
-// that slot, then opens the harness cause's Amount step in a same-origin frame of exactly that size on the same page,
-// as the popup does, with a title on two lines (the card's clamp) and an error line under the amount.
+// that slot, then opens the harness cause's Donate step in a same-origin frame of exactly that size on the same page,
+// as the popup does, with an error line under the amount.
 
 const SIZES = [[1366, 768], [1440, 900], [1600, 870], [1707, 932]] as const;
-const TWO_LINES = "Solar study lamps so children along the hamlet lane can read after dark";
 
 test.use({ isMobile: false, hasTouch: false });
 
@@ -78,13 +78,15 @@ async function donateFrame(page: Page, { width, height }: { width: number; heigh
     const element = document.createElement("iframe");
     element.src = "/donate/v3-90001";
     element.className = "sl-quick-frame";
+    // As WebQuickDonate names its frame: the Donate screen draws its popup layout (no header, one small anonymous line).
+    element.dataset.webPopup = "donate";
     element.dataset.fit = "";
     element.style.cssText = `position:fixed;z-index:2147483647;top:0;left:0;width:${w}px;height:${h}px;border:0`;
     document.body.append(element);
   }, { width, height });
 }
 
-/** Where the Amount step's parts sit in the frame, and the top of the pinned Review bar. */
+/** Where the Donate step's parts sit in the frame, and the top of the pinned pay panel. */
 function measure(page: Page) {
   return page.evaluate(() => {
     const doc = document.querySelector<HTMLIFrameElement>("iframe[data-fit]")!.contentDocument!;
@@ -94,14 +96,14 @@ function measure(page: Page) {
       height: doc.documentElement.clientHeight,
       amount: box(doc.querySelector('[data-testid="cause-v2-donation-amount"]')),
       chips: { top: Math.min(...presets.map(button => box(button).top)), bottom: Math.max(...presets.map(button => box(button).bottom)) },
-      payFrom: box([...doc.querySelectorAll("section")].find(section => /^Pay from/.test(section.textContent ?? ""))),
-      review: box(doc.querySelector('[data-testid="cause-v2-review-donation"]')?.parentElement),
+      balance: box(doc.querySelector('[data-testid="cause-v2-balance"]')),
+      pay: box(doc.querySelector('[data-testid="cause-v2-confirm-donation"]')?.parentElement),
     };
   });
 }
 
 for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
-  test(`Quick donate Amount shows the amount, chips and Pay from above Review at ${width} × ${height} (${theme})`, async ({ page, baseURL }) => {
+  test(`Quick donate shows the amount, chips and balance above the pay panel at ${width} × ${height} (${theme})`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
     await harness(page, baseURL!, theme);
     await page.setViewportSize({ width, height });
@@ -111,27 +113,26 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
     await donateFrame(page, frame);
     const donate = page.frameLocator("iframe[data-fit]");
     await expect(donate.getByTestId("cause-v2-donation-amount")).toBeVisible();
-    await expect(donate.locator("section", { hasText: /^Pay from/ })).toContainText("$15.00");
-    await expect(donate.getByTestId("cause-v2-review-donation")).toBeVisible();
-    await donate.locator(".sl-cause-title").evaluate((title, text) => { title.textContent = text; }, TWO_LINES);
+    await expect(donate.getByTestId("cause-v2-balance").getByRole("img", { name: "$15.00", exact: true }).first()).toBeVisible();
+    await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeVisible();
 
-    const states: Array<[string, Awaited<ReturnType<typeof measure>>]> = [["a two-line title", await measure(page)]];
+    const states: Array<[string, Awaited<ReturnType<typeof measure>>]> = [["Donate", await measure(page)]];
     await donate.getByTestId("cause-v2-donation-amount").fill("0.5");
     await expect(donate.getByText("Enter $1 or more.")).toBeVisible();
     states.push(["Enter $1 or more", await measure(page)]);
     for (const [state, at] of states) {
       expect(Math.abs(at.height - frame.height), `${state}: frame height ${at.height} for a ${frame.height} px slot`).toBeLessThanOrEqual(1);
       expect(at.amount.top, `${state}: amount`).toBeGreaterThanOrEqual(0);
-      expect(at.chips.bottom, `${state}: chips above Review`).toBeLessThanOrEqual(at.review.top);
-      expect(at.payFrom.bottom, `${state}: Pay from above Review`).toBeLessThanOrEqual(at.review.top);
+      expect(at.chips.bottom, `${state}: chips above the pay panel`).toBeLessThanOrEqual(at.pay.top);
+      expect(at.balance.bottom, `${state}: balance above the pay panel`).toBeLessThanOrEqual(at.pay.top);
     }
   });
 }
 
 // Owner's QA, 16 Dec 2026 (Loom, Edge at 1920 × 1080 and 125%: a 1536 × 709 window): on a short laptop the popup's
 // donation scrolled at every step: $0 cut at the top of Amount, and Review's rows and Donate anonymously under Confirm.
-// From 650 to 760 px tall, Amount (a two-line title, its error line, the balance line with Add money), Review and Thank
-// you (with the cover photo's room) each fit the frame whole: nothing scrolls, and nothing sits under the pinned bar.
+// From 650 to 760 px tall, Donate (its error line, the balance line with Add money, the fees and the pay panel) and
+// Thank you (with the cover photo's room) each fit the frame whole: nothing scrolls, and nothing sits under the pinned bar.
 // Tagalog, the longest language, at 650 px. Tester's feedback, 19 Dec 2026 (C34): a 1366 × 768 laptop with its taskbar
 // and browser bars leaves 580-630 px, where the signed-in Review's rows sank under Confirm; so English goes down to the
 // popup's 560 px floor (below it the frame scrolls under its pinned bar, and so does Tagalog's Review under 650 px).
@@ -154,7 +155,7 @@ function fit(page: Page) {
   return page.evaluate(() => {
     const doc = document.querySelector<HTMLIFrameElement>("iframe[data-fit]")!.contentDocument!;
     const main = doc.querySelector("main.sl-main")!;
-    const button = doc.querySelector('[data-testid="cause-v2-review-donation"], [data-testid="cause-v2-confirm-donation"], [data-testid="cause-v2-donation-done"]')!;
+    const button = doc.querySelector('[data-testid="cause-v2-confirm-donation"], [data-testid="cause-v2-donation-done"]')!;
     const screen = doc.querySelector('[data-testid^="cause-v2-donate-"]')!;
     const parts = [...screen.querySelectorAll(":scope > *, :scope > * > *")].filter(part => !part.closest("header") && part.getBoundingClientRect().height > 0);
     return { scroll: main.scrollHeight, client: main.clientHeight, top: main.scrollTop, bar: button.parentElement!.getBoundingClientRect().top,
@@ -181,28 +182,26 @@ for (const [width, height, locale] of SHORT) {
     const donate = page.frameLocator("iframe[data-fit]");
     const amount = donate.getByTestId("cause-v2-donation-amount");
     await expect(amount).toBeVisible();
-    await expect(donate.getByTestId("cause-v2-review-donation")).toBeVisible();
-    await expect(donate.locator("section").filter({ hasText: "$15.00" }).last()).toBeVisible();
-    await donate.locator(".sl-cause-title").evaluate((title, text) => { title.textContent = text; }, TWO_LINES);
+    await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeVisible();
+    await expect(donate.getByTestId("cause-v2-balance").getByRole("img", { name: "$15.00", exact: true }).first()).toBeVisible();
     const check = async (state: string) => {
       const at = await fit(page);
       expect(at.scroll, `${state}: the frame scrolls (${at.scroll} px in ${at.client})`).toBeLessThanOrEqual(at.client);
       expect(at.top, `${state}: scrolled`).toBe(0);
       expect(at.bottom, `${state}: a part sits under the pinned bar`).toBeLessThanOrEqual(at.bar);
     };
-    await check("Amount");
+    await check("Donate");
     await amount.fill("0.5");
     await expect(donate.locator('[role="status"]').filter({ hasText: /\$1/ })).toBeVisible();
-    await check("Amount with its error line");
+    await check("Donate with its error line");
     await amount.fill("60");
-    await expect(donate.getByTestId("cause-v2-review-donation")).toBeDisabled();
-    await check("Amount over the balance, with Add money");
+    await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
+    await check("Donate over the balance, with Add money");
 
     await amount.fill("10");
-    await donate.getByTestId("cause-v2-review-donation").click();
     await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
-    await expect(donate.getByTestId("cause-v2-show-username")).toBeVisible();
-    await check("Review");
+    await expect(donate.getByTestId("cause-v2-show-username").getByRole("checkbox")).toBeEnabled();
+    await check("Donate, $10 with a username");
 
     // Thank you: the popup drops the organizer card, so the frame grows by its room. The harness cause has no cover;
     // a real one has, so the gift card keeps the photo's room.

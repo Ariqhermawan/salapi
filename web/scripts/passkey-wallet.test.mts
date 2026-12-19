@@ -90,10 +90,23 @@ test("Send and Donate: a passkey wallet opens the approval in the tap and confir
   for (const path of ["../components/screens/SendScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx"]) {
     const screen = read(path);
     assert.match(screen, /usePasskeyCustody\(\);/, path);
-    const approval = screen.indexOf("startPasskeyApproval(");
     const wait = screen.indexOf("await approval.wait()");
     const confirm = screen.search(/await (confirmUsernameSend|causeV2ConfirmDonation)\(/);
-    assert.ok(approval > 0 && wait > approval && confirm > wait, path);
+    if (path.includes("CauseV2Donation")) {
+      // K2: one Donate tap prepares and confirms, so the window opens in the tap, before the prepare's await, and is
+      // pointed at the donation once it is prepared (lib/passkey-approval.ts openPasskeyApproval).
+      const donate = screen.slice(screen.indexOf("const donate = async () => {"));
+      const opened = donate.indexOf("const passkey = openPasskeyApproval();");
+      assert.ok(opened > 0 && opened < donate.indexOf("await prepareDonation("), "the window opens before the prepare is awaited");
+      assert.doesNotMatch(donate.slice(0, opened), /= await |await [a-zA-Z.]+\(/, "no await before it");
+      assert.match(donate, /finally \{ if \(!prepared\) \{ passkey\?\.close\(\);/, "a donation that was not prepared closes it");
+      assert.ok(screen.indexOf("const approval = passkey.approve(prepared.intentId);") < wait, path);
+      // The tip's own tap opens its own window; its approval also comes before its confirm.
+      assert.match(screen, /onClick=\{\(\) => void sendTip\(tip\.usd, openPasskeyApproval\(\)\)\}/);
+      const tip = screen.slice(screen.indexOf("const sendTip = async"), screen.indexOf("const send = async"));
+      assert.ok(tip.indexOf("await passkey.approve(prepared.intentId).wait()") < tip.indexOf("await confirmOrganizerTip("), "tip: approved, then confirmed");
+    } else assert.ok(screen.indexOf("startPasskeyApproval(") > 0 && wait > screen.indexOf("startPasskeyApproval("), path);
+    assert.ok(wait > 0 && confirm > wait, path);
     assert.match(screen.slice(wait, confirm), /if \(outcome !== "signed"\) \{[^}]*return; \}/, path);
   }
   const helper = read("../lib/passkey-approval.ts");

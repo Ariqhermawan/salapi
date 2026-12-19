@@ -25,15 +25,19 @@ import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT } from "@/components/cause/DonateTipSheet";
+import tipStyles from "@/components/cause/DonateTipSheet.module.css";
+import { causeCopy, type CauseCopy } from "@/lib/i18n/cause-v42";
 import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
-const STEPS: [QuickDonateStep, "Amount" | "Review" | "Done"][] = [["amount", "Amount"], ["review", "Review"], ["success", "Done"]];
-/** How often the popup reads where its donation frame is (same origin): Amount, Review, Thank you, or out of the flow. */
+/** K2 (Ariq, 19 Dec 2026): one Donate screen takes the amount and sends it, so the popup has two steps. */
+const STEPS: [QuickDonateStep, "Donate" | "Done"][] = [["amount", "Donate"], ["success", "Done"]];
+/** How often the popup reads where its donation frame is (same origin): Donate, Thank you, or out of the flow. */
 const FOLLOW_MS = 250;
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
- * cause and its organizer on the left; on the right the app's own donation flow, Amount → Review → Thank you, in a
+ * cause and its organizer on the left; on the right the app's own donation flow, Donate → Thank you, in a
  * frame of the same origin, so every gift goes through exactly the Prepare → Confirm → Reconcile path the phone uses.
  * The popup only follows where that flow is: its steps light, Back or Done closes it, and Sign in opens in the page.
  * A guest (no auth cookie) gets no frame: the amount first, then a gate that opens sign-in in the page with this donation
@@ -174,11 +178,30 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Any other way the page changes (Back, a link a later change adds) closes it too.
   useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
 
+  // K1 on the web (R9 web board): the frame's "Add an extra tip" asks this page, which opens the tip in a dialog in the
+  // middle of the window and answers with the amount (or "" for no tip). Only this popup's own frame may ask.
+  const [tipAsk, setTipAsk] = useState<TipAsk | null>(null);
+  useEffect(() => {
+    if (guest) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; photoUrl?: unknown } | null;
+      if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
+      setTipAsk({ handle: data.handle, initial: data.initial, photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [guest]);
+  const answerTip = (usd: string | null) => {
+    if (usd !== null) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd }, window.location.origin);
+    setTipAsk(null);
+  };
+
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
   const at = STEPS.findIndex(([id]) => id === step);
 
-  return <dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+  return <><dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
@@ -245,9 +268,31 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
-            onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
+            data-web-popup="donate" onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
         </div>}
       </section>
     </div>
+  </dialog>
+  {/* Beside the popup, not in it: a dialog's close and cancel would reach the popup's own handlers through React's tree. */}
+  {tipAsk ? <TipDialog ask={tipAsk} t={causeCopy(locale)} onAnswer={answerTip} /> : null}
+  </>;
+}
+
+type TipAsk = { handle: string; initial: string; photoUrl: string | null };
+
+/** The tip's dialog over the Donate popup (opened later, so it sits above it in the top layer). Esc, X or a click
+ *  outside keeps the tip as it was; "No tip" clears it. */
+function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: (usd: string | null) => void }) {
+  const node = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const box = node.current;
+    if (!box || box.open) return;
+    box.showModal();
+    box.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, []);
+  return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
+    onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
+    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial}
+      onAdd={usd => onAnswer(usd)} onNoTip={() => onAnswer("")} onClose={() => node.current?.close()} />
   </dialog>;
 }

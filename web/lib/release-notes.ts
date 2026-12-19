@@ -8,6 +8,20 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 154,
+    date: "2026-12-20",
+    items: {
+      en: ["Donate is one screen now: type an amount and every fee shows at once, with what the cause receives and what you pay above the Donate button. No separate review step.",
+        "You can add an extra tip for the organizer as you donate. It is its own payment, sent right after your donation. If the tip does not go through, your donation stands and you can send just the tip again."],
+      tl: ["Iisang screen na lang ang Mag-donate: ilagay ang halaga at agad lalabas ang bawat bayarin, ang matatanggap ng fundraiser at ang babayaran mo sa itaas ng button na Mag-donate. Wala nang hiwalay na pagsusuri.",
+        "Puwede ka nang magdagdag ng extra tip para sa organizer habang nagdo-donate. Hiwalay na bayad ito, ise-send agad pagkatapos ng donation mo. Kung hindi ma-send ang tip, tuloy ang donation mo at puwede mong i-send ulit ang tip lang."],
+      id: ["Donasi kini satu layar: ketik jumlahnya dan semua biaya langsung tampil, beserta yang diterima galang dana dan total yang kamu bayar di atas tombol Donasi. Tidak ada lagi langkah cek terpisah.",
+        "Kamu bisa menambah tip ekstra untuk penggalang dana saat berdonasi. Tip adalah pembayaran tersendiri yang dikirim tepat setelah donasimu. Kalau tip gagal, donasimu tetap masuk dan kamu bisa mengirim ulang tip-nya saja."],
+      vi: ["Quyên góp giờ chỉ còn một màn hình: nhập số tiền là mọi khoản phí hiện ngay, cùng số tiền mục đích nhận được và tổng bạn trả ngay trên nút Quyên góp. Không còn bước xem lại riêng.",
+        "Bạn có thể thêm tip cho người tổ chức khi quyên góp. Tip là khoản thanh toán riêng, gửi ngay sau khoản quyên góp. Nếu tip chưa gửi được, khoản quyên góp vẫn giữ nguyên và bạn có thể gửi lại riêng tip."],
+    },
+  },
+  {
     id: 153,
     date: "2026-12-20",
     items: {

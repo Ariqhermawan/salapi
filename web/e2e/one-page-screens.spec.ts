@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
-import { causeCopy } from "../lib/i18n/cause-v42";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 
 // A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
@@ -205,16 +204,16 @@ test("Send with recent people is not marked one page", async ({ page }) => {
   await expect(page.locator("#app-content [data-send-screen]")).not.toHaveAttribute("data-one-page");
 });
 
-// A gift's Review and Thank you are one page too (owner decision 12 Dec 2026, after an Android Chrome at 412x780 scrolled
-// both). They are reached on the USDC harness cause (`/donate/v3-90001`) with its Server Actions answered here, so nothing
-// is signed or sent. Each is drawn as a live cause shows it: the harness has no fee sponsor and no cover photo, so the
-// last line of Review reads as it does while Salapi pays the network fee, and the card's photo takes its full height.
+// A gift's Donate and Thank you are one page too (owner decision 12 Dec 2026, after an Android Chrome at 412x780 scrolled
+// both; since K2, 19 Dec 2026, Donate is the one screen before Thank you). They are reached on the USDC harness cause
+// (`/donate/v3-90001`) with its Server Actions answered here, so nothing is signed or sent. The harness has no cover
+// photo, so the card's photo on Thank you takes its full height.
 const GIFT_PHONES = [...PHONES, { width: 375, height: 667 }, { width: 412, height: 780 }, { width: 412, height: 805 }];
 const GIFT_CASES = [...LOCALES.flatMap(locale => GIFT_PHONES.map(size => ({ locale, size }))),
   ...(["id", "vi"] as Locale[]).map(locale => ({ locale, size: SHORT }))];
 const giftHash = "d".repeat(64);
 const giftReceipt = { campaignId: "90001", action: "donate", transactionHash: giftHash, amountUsd: "70.00", asset: "USDC", grossStroops: "700000000",
-  vaultFeeStroops: "7000000", salapiFeeStroops: "7000000", organizerFeeStroops: "0", netStroops: "686000000" };
+  vaultFeeStroops: "7000000", salapiFeeStroops: "7000000", organizerFeeStroops: "35000000", netStroops: "651000000" };
 const GIFT_ANSWERS: Record<string, unknown> = {
   causeV1SignedInState: { ok: true, available: true, signedIn: true },
   causeV2ReadPendingOperation: { ok: true, pending: null },
@@ -222,8 +221,9 @@ const GIFT_ANSWERS: Record<string, unknown> = {
   myHandle: "rina_p",
   causeV2PrepareDonation: { ok: true, intentId: "intent-one-page", campaignId: "90001", routeId: "v3-90001",
     contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", title: "Harness cause for flow navigation", asset: "USDC",
-    amountUsd: "70.00", amountStroops: "700000000", netStroops: "686000000", vaultFeeStroops: "7000000", salapiFeeStroops: "7000000",
-    organizerFeeStroops: "0", feeStroops: "100000", expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+    // The harness cause's 5% organizer fee, split as the contract does (Donate refuses a prepared gift that differs).
+    amountUsd: "70.00", amountStroops: "700000000", netStroops: "651000000", vaultFeeStroops: "7000000", salapiFeeStroops: "7000000",
+    organizerFeeStroops: "35000000", feeStroops: "100000", expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
   causeV2ConfirmDonation: { ok: true, ...giftReceipt, title: "Harness cause for flow navigation", transactionLink: "", hash: giftHash, link: "" },
   causeV2CheckOperation: { ok: true, routeId: "v3-90001", hash: giftHash, link: "", receipt: giftReceipt },
 };
@@ -246,27 +246,18 @@ async function answerGift(page: Page, baseURL: string, locale: Locale) {
   });
 }
 
-/** Gives $70 on the opened donate screen and holds Review (named and anonymous) and Thank you to one page. Review's
- *  total keeps clear of the header's cause line (12 Dec 2026: the shorter tiers had pressed it to 2-4 px under it). */
+/** Gives $70 on the opened Donate screen and holds Donate (named and anonymous) and Thank you to one page. */
 async function giveOnePage(scope: Scope, locale: Locale) {
-  // Typed again until the form has hydrated and read the harness wallet, which enables Review.
+  // Typed again until the form has hydrated and read the harness wallet, which enables Donate.
   await expect(async () => {
     await scope.getByTestId("cause-v2-donation-amount").fill("70");
-    await expect(scope.getByTestId("cause-v2-review-donation")).toBeEnabled({ timeout: 1_000 });
+    await expect(scope.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
-  await scope.getByTestId("cause-v2-review-donation").click();
-  await expect(scope.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
-  await expect(scope.getByTestId("cause-v2-show-username")).toContainText("@rina_p");
+  await expect(scope.getByTestId("cause-v2-show-username").getByRole("checkbox")).toBeEnabled({ timeout: 30_000 });
   await expect.poll(() => scope.locator("body").evaluate(async () => { await document.fonts.ready; return true; })).toBe(true);
-  const review = scope.getByTestId("cause-v2-donate-review");
-  await review.locator(":scope > p").last().evaluate((line, text) => { line.textContent = text; },
-    causeCopy(locale)("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi.", { usdc: "70.00" }));
-  expect(await review.evaluate(screen => Math.round(screen.querySelector(":scope > header + div > strong")!.getBoundingClientRect().top
-    - screen.querySelector(":scope > header p")!.getBoundingClientRect().bottom)), `${locale} Review: room between the cause line and the total`)
-    .toBeGreaterThanOrEqual(12);
-  await expect.poll(() => onePage(scope), { message: `${locale} Review`, timeout: 10_000 }).toBe("ok");
+  await expect.poll(() => onePage(scope), { message: `${locale} Donate`, timeout: 10_000 }).toBe("ok");
   await scope.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
-  await expect.poll(() => onePage(scope), { message: `${locale} Review, anonymous`, timeout: 10_000 }).toBe("ok");
+  await expect.poll(() => onePage(scope), { message: `${locale} Donate, anonymous`, timeout: 10_000 }).toBe("ok");
 
   await scope.getByTestId("cause-v2-confirm-donation").click();
   await expect(scope.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
@@ -275,7 +266,7 @@ async function giveOnePage(scope: Scope, locale: Locale) {
 }
 
 for (const { locale, size } of GIFT_CASES) {
-  test(`a gift's Review and Thank you do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
+  test(`a gift's Donate and Thank you do not scroll at ${size.width}x${size.height} in ${locale}`, async ({ page, baseURL }) => {
     await page.setViewportSize(size);
     await answerGift(page, baseURL!, locale);
     await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });

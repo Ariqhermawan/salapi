@@ -63,9 +63,9 @@ export function causeActionRouteId(value: unknown, bareGrace: boolean = CAUSE_AC
 }
 
 /**
- * The id a cause's browser storage keys carry (the donation review, the manage/edit/updates flash notes). Cause v2 keeps
- * the bare id its keys had before v3 existed, so a review or note saved by an open tab is still found after the deploy;
- * v3 keys carry the full route id, so `salapi.cause-v2-donation-review.5.v1` (v2-5) is never read on v3-5.
+ * The id a cause's browser storage keys carry (the just-donated note, the manage/edit/updates flash notes). Cause v2 keeps
+ * the bare id its keys had before v3 existed, so a note saved by an open tab is still found after the deploy; v3 keys
+ * carry the full route id, so a note kept for v2-5 is never read on v3-5.
  */
 export function causeStorageId(routeId: string): string {
   const route = causeV2RouteId(routeId);

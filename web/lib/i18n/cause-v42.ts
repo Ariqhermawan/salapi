@@ -316,17 +316,10 @@ export const CAUSE_V42_COPY = {
   // @username is shown by it; ticked, or without a username, they read Anonymous (owner decision, 7 Dec 2026).
   "Donate anonymously": ["Mag-donate bilang anonymous", "Donasi sebagai anonim", "Quyên góp ẩn danh"],
   // The box's line names what each state shows (owner decision, 9 Dec 2026).
-  "You appear as Anonymous in this cause's activity, with no @username or photo.": ["Lalabas kang Anonymous sa activity ng fundraiser na ito, walang @username o larawan.", "Kamu tampil sebagai Anonim di aktivitas galang dana ini, tanpa @username atau foto.", "Bạn hiện là Ẩn danh trong hoạt động của mục đích này, không có @username hay ảnh."],
-  "@{name} and your profile photo show in this cause's activity. Tick to appear as Anonymous.": ["Makikita ang @{name} at larawan ng profile mo sa activity ng fundraiser na ito. Lagyan ng tsek para lumabas kang Anonymous.", "@{name} dan foto profilmu tampil di aktivitas galang dana ini. Centang untuk tampil sebagai Anonim.", "@{name} và ảnh đại diện của bạn hiện trong hoạt động của mục đích này. Chọn ô này để hiện là Ẩn danh."],
   "You appear as Anonymous.": ["Lalabas kang Anonymous.", "Kamu tampil sebagai Anonim.", "Bạn hiện là Ẩn danh."],
   "Claim a username to show it.": ["Kumuha ng username para maipakita ito.", "Klaim username untuk menampilkannya.", "Tạo tên người dùng để hiển thị nhé."],
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
   "Checking your username…": ["Chine-check ang username mo…", "Mengecek username-mu…", "Đang kiểm tra tên người dùng…"],
-  "Review updated after your username claim.": ["Na-update ang review pagkatapos mong kunin ang username.", "Ringkasan diperbarui setelah kamu klaim username.", "Đã cập nhật bước xem lại sau khi bạn tạo tên người dùng."],
-  // Review prepared again near its 2 minute expiry, after Confirm or with new figures (testers, 19 Dec 2026).
-  "Review refreshed. Check the amount and confirm again.": ["Na-refresh ang review. I-check ang halaga at i-confirm ulit.", "Ringkasan diperbarui. Cek jumlahnya lalu konfirmasi lagi.", "Đã làm mới bước xem lại. Kiểm tra số tiền rồi xác nhận lại nhé."],
-  // The same, prepared again on its own before the donor pressed Confirm, when a figure on screen moved.
-  "Review refreshed with new figures. Check them before you confirm.": ["Na-refresh ang review na may bagong halaga. I-check muna bago ka mag-confirm.", "Ringkasan diperbarui dengan angka baru. Cek dulu sebelum kamu konfirmasi.", "Đã làm mới bước xem lại với số liệu mới. Kiểm tra trước khi bạn xác nhận nhé."],
   "Anonymous": ["Anonymous", "Anonim", "Ẩn danh"],
   "Donor activity": ["Activity ng mga donor", "Aktivitas donatur", "Hoạt động quyên góp"],
   "Confirmed app donations · Testnet": ["Confirmed na donations sa app · Testnet", "Donasi via aplikasi yang terkonfirmasi · Testnet", "Quyên góp qua ứng dụng đã xác nhận · Testnet"],
@@ -373,6 +366,40 @@ export const CAUSE_V42_COPY = {
   "Your comment": ["Ang komento mo", "Komentarmu", "Bình luận của bạn"],
   "Post": ["I-post", "Kirim", "Đăng"],
   "Posting…": ["Ipino-post…", "Mengirim…", "Đang đăng…"],
+  // K1 and K2 (Ariq, 19 Dec 2026, mockup round 9): one Donate screen with every fee at entry, and an extra tip for the
+  // organizer, sent as its own payment through the tip router after the donation confirms.
+  "Hide my name and photo.": ["Itago ang pangalan at photo ko.", "Sembunyikan nama dan fotoku.", "Ẩn tên và ảnh của tôi."],
+  "hide my name and photo": ["itago ang pangalan at photo ko", "sembunyikan nama dan fotoku", "ẩn tên và ảnh của tôi"],
+  "No organizer fee": ["Walang organizer fee", "Tanpa bagian penggalang dana", "Không có phí người tổ chức"],
+  "Add an extra tip": ["Magdagdag ng extra tip", "Tambah tip ekstra", "Thêm tip"],
+  "Extra tip {amount}": ["Extra tip {amount}", "Tip ekstra {amount}", "Tip thêm {amount}"],
+  "Edit": ["I-edit", "Ubah", "Sửa"],
+  "From Salapi balance": ["Mula sa Salapi balance", "Dari saldo Salapi", "Từ số dư Salapi"],
+  "incl. {amount} tip": ["kasama ang {amount} tip", "termasuk tip {amount}", "gồm tip {amount}"],
+  "Tip @{name}": ["Mag-tip kay @{name}", "Beri tip ke @{name}", "Tặng tip cho @{name}"],
+  "Optional. Say thanks for organizing.": ["Opsyonal. Pasalamatan siya sa pag-organize.", "Opsional. Ucapkan terima kasih karena sudah menggalang dana.", "Không bắt buộc. Cảm ơn người đã tổ chức."],
+  "Tip amount · USD": ["Halaga ng tip · USD", "Jumlah tip · USD", "Số tiền tip · USD"],
+  "98% goes to the organizer, 1% to the Disaster Vault, 1% platform fee.": ["98% sa organizer, 1% sa Disaster Vault, 1% platform fee.", "98% untuk penggalang dana, 1% ke Disaster Vault, 1% biaya platform.", "98% cho người tổ chức, 1% vào Disaster Vault, 1% phí nền tảng."],
+  "Where does a tip go?": ["Saan napupunta ang tip?", "Tip-nya ke mana?", "Tip đi đâu?"],
+  "The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.": ["Hiwalay na bayad ang tip, ise-send agad pagkatapos ng donation mo sa tip router ng Salapi. Pasasalamat ito sa organizer at hindi bahagi ng fundraiser.", "Tip adalah pembayaran tersendiri, dikirim tepat setelah donasimu lewat router tip Salapi. Ini ucapan terima kasih untuk penggalang dana, bukan bagian dari galang dana.", "Tip là một khoản thanh toán riêng, được gửi ngay sau khoản quyên góp qua bộ định tuyến tip của Salapi. Đây là lời cảm ơn người tổ chức, không thuộc về mục đích."],
+  "Add {amount} tip": ["Idagdag ang {amount} tip", "Tambah tip {amount}", "Thêm tip {amount}"],
+  "No tip": ["Walang tip", "Tanpa tip", "Không tip"],
+  "The prepared donation does not match this screen. Nothing was sent.": ["Hindi tugma sa screen na ito ang inihandang donation. Walang na-send.", "Donasi yang disiapkan tidak sama dengan layar ini. Tidak ada yang dikirim.", "Khoản quyên góp đã chuẩn bị không khớp với màn hình này. Chưa có gì được gửi."],
+  "The prepared tip does not match this screen. Nothing was sent.": ["Hindi tugma sa screen na ito ang inihandang tip. Walang na-send.", "Tip yang disiapkan tidak sama dengan layar ini. Tidak ada yang dikirim.", "Tip đã chuẩn bị không khớp với màn hình này. Chưa có gì được gửi."],
+  "Sending your {amount} tip…": ["Sine-send ang {amount} tip mo…", "Mengirim tip {amount}…", "Đang gửi tip {amount}…"],
+  "Your donation went through.": ["Natanggap na ang donation mo.", "Donasimu sudah masuk.", "Khoản quyên góp của bạn đã thành công."],
+  "Tip sent": ["Na-send ang tip", "Tip terkirim", "Đã gửi tip"],
+  "{amount} to @{name}": ["{amount} kay @{name}", "{amount} ke @{name}", "{amount} cho @{name}"],
+  "Tip not sent": ["Hindi na-send ang tip", "Tip belum terkirim", "Chưa gửi được tip"],
+  "It may still be confirming. Check it before tipping again.": ["Baka kino-confirm pa ito. I-check muna bago mag-tip ulit.", "Mungkin masih dikonfirmasi. Cek dulu sebelum memberi tip lagi.", "Có thể vẫn đang được xác nhận. Hãy kiểm tra trước khi tặng tip lại."],
+  "Its status is unknown. Check your Activity before tipping again.": ["Hindi alam ang status nito. I-check muna ang Activity mo bago mag-tip ulit.", "Statusnya belum diketahui. Cek Aktivitas dulu sebelum memberi tip lagi.", "Chưa rõ trạng thái. Hãy kiểm tra Hoạt động trước khi tặng tip lại."],
+  "Your donation is confirmed. The {amount} tip was not sent yet.": ["Kumpirmado na ang donation mo. Hindi pa na-send ang {amount} tip.", "Donasimu sudah terkonfirmasi. Tip {amount} belum dikirim.", "Khoản quyên góp đã được xác nhận. Tip {amount} chưa được gửi."],
+  "Your {amount} tip is not sent. You can send it once the donation confirms.": ["Hindi pa na-send ang {amount} tip mo. Puwede mo itong i-send kapag kumpirmado na ang donation.", "Tip {amount} belum dikirim. Kamu bisa mengirimnya setelah donasi terkonfirmasi.", "Tip {amount} chưa được gửi. Bạn có thể gửi khi khoản quyên góp được xác nhận."],
+  "Send tip": ["I-send ang tip", "Kirim tip", "Gửi tip"],
+  "The tip could not be sent.": ["Hindi na-send ang tip.", "Tip gagal dikirim.", "Không gửi được tip."],
+  "The tip could not be prepared. Nothing was sent.": ["Hindi maihanda ang tip. Walang na-send.", "Tip gagal disiapkan. Tidak ada yang dikirim.", "Chưa chuẩn bị được tip. Chưa có gì được gửi."],
+  "Tips are unavailable right now. Nothing was prepared.": ["Hindi available ang tip ngayon. Walang inihanda.", "Tip sedang tidak tersedia. Belum ada yang disiapkan.", "Hiện chưa thể tặng tip. Chưa có gì được chuẩn bị."],
+  "Check tip": ["I-check ang tip", "Cek tip", "Kiểm tra tip"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseCopyKey = keyof typeof CAUSE_V42_COPY;

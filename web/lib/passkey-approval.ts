@@ -38,11 +38,36 @@ const reviewSigned = async (intentId: string): Promise<"signed" | "open" | "gone
   } catch { return "open"; }
 };
 
+const signTarget = (intentId: string) => `${passkeyWalletOrigins().wallet}/sign#${encodeURIComponent(intentId)}`;
+
 /** Call inside the tap, before any await. Null for a wallet that does not sign with a passkey. */
 export function startPasskeyApproval(intentId: string): PasskeyApproval | null {
   if (custody !== "turnkey") return null;
-  const target = `${passkeyWalletOrigins().wallet}/sign#${encodeURIComponent(intentId)}`;
+  const target = signTarget(intentId);
   const opened = window.open(target, "salapi-passkey", "popup=yes,width=440,height=760");
+  return watchApproval(opened, intentId);
+}
+
+/** The approval window of a tap that prepares its review itself (Donate since K2, 19 Dec 2026: one tap prepares and
+ *  confirms). close() is for a tap that ends with nothing prepared. */
+export type PasskeyWindow = { approve(intentId: string): PasskeyApproval; close(): void };
+
+/** Call inside the tap, before any await: the window opens blank and is pointed at the review once it exists. Null for a
+ *  wallet that does not sign with a passkey. */
+export function openPasskeyApproval(): PasskeyWindow | null {
+  if (custody !== "turnkey") return null;
+  const opened = window.open("about:blank", "salapi-passkey", "popup=yes,width=440,height=760");
+  return {
+    approve(intentId) {
+      // A window this page opened may be sent on to the wallet's origin; if it cannot, wait() ends when it is closed.
+      try { opened?.location.replace(signTarget(intentId)); } catch { /* wait() reads the review and the window */ }
+      return watchApproval(opened, intentId);
+    },
+    close() { try { opened?.close(); } catch { /* already gone */ } },
+  };
+}
+
+function watchApproval(opened: Window | null, intentId: string): PasskeyApproval {
   return {
     async wait() {
       if (!opened) return "blocked";

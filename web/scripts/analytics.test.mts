@@ -313,7 +313,7 @@ test("CSP: analytics hosts only when their ids are set", async () => {
 test("conversions fire at the confirmed outcome only (source check of the call sites)", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const donate = read("../components/screens/CauseV2DonationScreen.tsx");
-  assert.match(donate, /if \(result\.ok\) \{ trackOnce\(result\.hash, "donate", donationParams\(result\)\); toSuccess/);
+  assert.match(donate, /if \(result\.ok\) \{\s+trackOnce\(result\.hash, "donate", donationParams\(result\)\); toSuccess/);
   // The status read counts an expected donation once it confirms; Confirm own receipt shown at once counts nothing new.
   assert.match(donate, /const showConfirmed = useCallback\(\(confirmed: DonationReceipt\) => \{\n\s+setReceipt\(confirmed\); setReceiptState\("confirmed"\);/);
   assert.match(donate, /showConfirmed\(confirmed\);\n\s+\/\/[^\n]*\n\s+trackExpected\(tx, "donate", donationParams\(confirmed\)\)/);

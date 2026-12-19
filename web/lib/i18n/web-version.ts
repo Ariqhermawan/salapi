@@ -10,6 +10,7 @@ export const WEB_COPY = {
   "Quick donate: {name}": ["Mabilis na donasyon: {name}", "Donasi cepat: {name}", "Quyên góp nhanh: {name}"],
   "Steps": ["Mga hakbang", "Langkah", "Các bước"],
   "Amount": ["Halaga", "Nominal", "Số tiền"],
+  "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
   "Review": ["Suriin", "Cek", "Xem lại"],
   "Done": ["Tapos", "Selesai", "Xong"],
   "Organizer": ["Organizer", "Penggalang", "Người gây quỹ"],
