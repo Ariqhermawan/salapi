@@ -495,8 +495,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       photo.style.removeProperty("height");
       // Layout heights, not scrollHeight: the rows' rise animation moves them a few pixels while it runs. The doodle
       // (data-give) holds any room left, so a screen that fits reads as negative; a fraction is a whole pixel off.
+      // The doodle keeps 8 px, the one-page rule's least room above the pinned bar (MIN_ROOM in one-page-screens).
       const px = (element: Element, side: "height" | "paddingBottom") => parseFloat(getComputedStyle(element)[side]) || 0;
-      const over = px(route, "height") + px(main, "paddingBottom") - px(room, "height") - main.clientHeight;
+      const over = px(route, "height") + px(main, "paddingBottom") - px(room, "height") + 8 - main.clientHeight;
       if (over > 0) photo.style.height = `${Math.max(40, photo.offsetHeight - Math.ceil(over))}px`;
     };
     const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(fit); });

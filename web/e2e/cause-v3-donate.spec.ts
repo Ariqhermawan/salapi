@@ -230,8 +230,8 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
     { width: 412, height: 780 }, { width: 375, height: 667 }, { width: 360, height: 640 }]) {
     await page.setViewportSize(size);
     const at = `${size.width} × ${size.height}`;
-    // Fits, with nothing under the bar; and a screen with room left (the doodle's) keeps the photo whole.
-    await expect.poll(async () => { const f = await fit(); return f.scroll <= f.client && f.bottom <= f.bar && (f.room === 0 || !f.trimmed); }, at).toBe(true);
+    // Fits, with nothing under the bar; and a screen with room left past the doodle's least 8 px keeps the photo whole.
+    await expect.poll(async () => { const f = await fit(); return f.scroll <= f.client && f.bottom <= f.bar && (f.room < 10 || !f.trimmed); }, at).toBe(true);
     expect((await fit()).photo, `${at}: the cover keeps some room`).toBeGreaterThanOrEqual(40);
   }
 });
