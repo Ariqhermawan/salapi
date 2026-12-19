@@ -31,6 +31,9 @@ type StoryOptions = {
   entry?: { visit: number; last: boolean } | null;
   /** The photo it opens on (a popup over a story on that photo); the first by default. */
   start?: number;
+  /** Plays under reduced motion too, while `active`: the welcome starts held there and its own Play starts it (Welcome A v2
+   *  mockup, Ariq 19 Dec 2026). Its photos then change without sliding. */
+  playWhenStill?: boolean;
 };
 
 const onVisibility = (change: () => void) => {
@@ -41,10 +44,11 @@ const onVisibility = (change: () => void) => {
 /**
  * A cause's photos as an Instagram-like story, the same in Quick donate's popup and Home's hero (owner, 16 Dec 2026):
  * a new photo every 5 s sliding in on one track, bars that fill as each plays, a tap on the left third back and
- * elsewhere on, a drag or a trackpad swipe steps, and a press holds it. Reduced motion keeps it still, by hand only.
+ * elsewhere on, a drag or a trackpad swipe steps, and a press holds it. Reduced motion keeps it still, by hand only,
+ * unless the caller plays it (`playWhenStill`).
  * One photo plays nothing in the popup. `frame` and `frameClass` go on the element the story fills; its links and buttons stay theirs.
  */
-export function useWebStory(count: number, { active = true, onEdge, entry = null, start = 0 }: StoryOptions = {}) {
+export function useWebStory(count: number, { active = true, onEdge, entry = null, start = 0, playWhenStill = false }: StoryOptions = {}) {
   const loop = !onEdge;
   const [story, setStory] = useState<Story>(() => storyStart(count, loop, entry?.last, start));
   // Brought into view again: in place at once (off screen, so with no slide), where the visit says.
@@ -61,7 +65,7 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
   // A hidden page plays nothing: its timers still fire, slowly, while it draws no frame, so the story stepped on and
   // whoever looked next saw a slide and a card's entrance held half way (the desktop app's browser pane, 19 Dec 2026).
   const shown = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
-  const playing = movable && active && !held && !still && shown;
+  const playing = movable && active && !held && (!still || playWhenStill) && shown;
   const step = (by: 1 | -1) => {
     const next = storyMove(story, count, loop, by);
     if (typeof next === "number") onEdge?.(next);

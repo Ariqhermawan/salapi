@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 147,
+    id: 150,
     date: "2026-12-19",
     items: {
       en: ["The install banner now says what installing does: Salapi opens faster from your home screen. Sending and donating still need a connection.",
@@ -23,6 +23,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       vi: ["Biểu ngữ cài đặt giờ nói rõ lợi ích: Salapi mở nhanh hơn từ màn hình chính. Gửi tiền và quyên góp vẫn cần kết nối mạng.",
         "Cho người tổ chức: khi xác minh danh tính chưa mở, mục Giải ngân và Nhận tiền của mục đích giờ báo điều đó như ở Tạo mục đích, kèm thông tin giải ngân Testnet đã mở mà không cần bước này, thay vì đưa bạn đến bước chưa thể bắt đầu.",
         "Trong Sửa hồ sơ, chạm vào Địa chỉ ví giờ sao chép toàn bộ địa chỉ của bạn, giống thẻ hồ sơ, thay vì mở màn hình Nhận."],
+    },
+  },
+  {
+    id: 147,
+    date: "2026-12-19",
+    items: {
+      en: ["With reduced motion on, the welcome's story now waits with a Play button and plays only when you tap it. On a computer, when no cause is open, the welcome shows its words in the middle instead of an empty box."],
+      tl: ["Kapag naka-on ang reduced motion, naghihintay na ang kuwento ng welcome na may button na I-play at tumatakbo lang kapag tinap mo. Sa computer, kapag walang bukas na cause, nasa gitna na ang mga salita ng welcome sa halip na walang lamang kahon."],
+      id: ["Saat reduced motion aktif, cerita di layar welcome kini menunggu dengan tombol Putar dan baru berputar setelah kamu ketuk. Di komputer, saat tidak ada cause yang terbuka, teks welcome tampil di tengah tanpa kotak kosong."],
+      vi: ["Khi bật giảm chuyển động, câu chuyện ở màn hình chào mừng giờ chờ với nút Phát và chỉ chạy khi bạn chạm. Trên máy tính, khi không có chiến dịch nào đang mở, chữ của màn hình chào mừng hiện ở giữa thay vì một ô trống."],
     },
   },
   {

@@ -255,7 +255,7 @@ test.describe("phone, in motion", () => {
     const card = page.getByTestId("welcome-cause");
     await expect(card).toBeVisible({ timeout: 15_000 });
     expect(await card.evaluate(node => [...node.children].map(row => getComputedStyle(row).opacity))).toEqual(["1", "1", "1", "1", "1"]);
-    await expect(page.locator('[data-testid="welcome"] [class*="__bars"]')).toHaveAttribute("data-paused");
+    await expect(page.locator('[data-testid="welcome"] [class*="__bars"] i[class*="__now"]')).toHaveCount(0);
   });
 });
 
@@ -270,6 +270,31 @@ test.describe("phone, Quick donate", () => {
     await page.getByRole("button", { name: "Next photo" }).click();
     await page.getByTestId("welcome-cause-title").click();
     await expect(page.getByTestId("welcome-sheet").getByRole("region", { name: "Photo 3 of 3" })).toBeVisible();
+  });
+});
+
+// Welcome A v2 mockup (Ariq, 19 Dec 2026): under reduced motion the story stands still with its pill reading Play, and a
+// tap on Play steps it on, its photos changing without a slide.
+test.describe("phone, reduced motion", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("the story holds with a Play pill, and Play steps it on", async ({ page, baseURL }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { causes: twoCausesOfThreePhotos });
+    await page.goto("/app");
+    await expect(page.getByTestId("welcome-cause")).toBeVisible({ timeout: 15_000 });
+    const welcome = page.getByTestId("welcome");
+    const photo = () => welcome.evaluate(root => [...root.querySelectorAll('[class*="__track"] img')].findIndex(img => img.hasAttribute("data-on")));
+    const play = welcome.getByRole("button", { name: "Play", exact: true });
+    const filling = welcome.locator('[class*="__bars"] i[class*="__now"]');
+    await expect(play).toHaveAttribute("aria-pressed", "false");
+    await expect(filling).toHaveCount(0);
+    await page.waitForTimeout(6_000);
+    expect(await photo()).toBe(0);
+    await play.click();
+    await expect(welcome.getByRole("button", { name: "Pause", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(filling).toHaveCount(1);
+    await expect.poll(photo, { timeout: 8_000 }).toBe(1);
   });
 });
 
@@ -344,6 +369,22 @@ test.describe("computer", () => {
     await expect(mini.locator("img").first()).toHaveAttribute("src", /barangay-library/);
     await expect(mini).toContainText("raised of $1,450");
     await expect(mini).not.toContainText("$1,450.00");
+  });
+
+  // No open cause to tell (Ariq, 19 Dec 2026): no empty dark story box, the words and buttons in the middle.
+  test("with no open cause the story box is gone and the words stand in the middle", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { web: true, causes: () => [] });
+    await page.goto("/app");
+    const welcome = page.getByTestId("welcome");
+    await expect(welcome).toHaveAttribute("data-empty", "");
+    await expect(welcome.getByRole("region", { name: "Trending causes" })).toBeHidden();
+    await expect(welcome.getByTestId("welcome-google")).toBeVisible();
+    const offCentre = await welcome.evaluate(root => {
+      const panel = root.querySelector("h1")!.closest('[class*="__panel"]')!.getBoundingClientRect();
+      return Math.round(panel.left + panel.width / 2 - root.getBoundingClientRect().width / 2);
+    });
+    expect(Math.abs(offCentre)).toBeLessThanOrEqual(2);
   });
 
   test("Light shows pale Silk with dark words; Dark the blue Silk and its lighter Google button", async ({ page, baseURL }) => {

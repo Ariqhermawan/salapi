@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { RiArrowRightLine, RiBookOpenLine, RiHeart3Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
@@ -35,6 +35,12 @@ import styles from "./Welcome.module.css";
 
 /** How long the old photo takes to leave when the story moves to another cause (Welcome.module.css .book). */
 const BOOK_MS = 820;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const onReducedMotion = (change: () => void) => {
+  const query = matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
 
 type Popup = { cause: HomeCause; story: boolean; photo: number } | null;
 
@@ -66,7 +72,11 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const cause = causes[at] ?? null;
   const [arrival, setArrival] = useState({ visit: 0, last: false });
   const [book, setBook] = useState<{ src: string; key: number } | null>(null);
-  const [held, setHeld] = useState(false);
+  // Reduced motion (Welcome A v2 mockup, Ariq 19 Dec 2026): the story starts held, its pill reads Play, and a tap plays it.
+  // Read as a store so the server's paint (no preference) hydrates, then the pill follows the setting.
+  const still = useSyncExternalStore(onReducedMotion, () => matchMedia(REDUCED_MOTION).matches, () => false);
+  const [held, setHeld] = useState<boolean | null>(null);
+  const paused = held ?? still;
   const [popup, setPopup] = useState<Popup>(null);
   const photos = cause ? causeStoryPhotos(cause) : [];
   const show = (target: number, last: boolean, leaving: string | null) => {
@@ -75,7 +85,8 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     setArrival(current => ({ visit: current.visit + 1, last }));
   };
   const story = useWebStory(Math.max(1, photos.length), {
-    active: !held && !popup && causes.length > 0,
+    active: !paused && !popup && causes.length > 0,
+    playWhenStill: true,
     // Past a cause's last photo the next cause starts at its first; before its first the previous one at its last.
     onEdge: by => show((at + by + causes.length) % causes.length, by < 0, photos[story.at] ?? null),
     entry: arrival,
@@ -85,7 +96,6 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     const timer = window.setTimeout(() => setBook(null), BOOK_MS);
     return () => window.clearTimeout(timer);
   }, [book]);
-  const [still] = useState(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const next = causes.length > 1 ? causes[(at + 1) % causes.length] : null;
   const lastPhoto = story.at >= photos.length - 1;
 
@@ -160,7 +170,8 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const ahead = all.length > 1 ? [all[(offset + 1) % all.length], all[(offset + 2) % all.length]] : [];
 
   return <section className={styles.root} role="dialog" aria-modal="true" aria-labelledby="welcome-title" data-welcome=""
-    data-web={web || undefined} data-web-wide={web || undefined} data-paused={popup ? "" : undefined} data-testid="welcome">
+    data-web={web || undefined} data-web-wide={web || undefined} data-paused={popup ? "" : undefined}
+    data-empty={catalog && !causes.length ? "" : undefined} data-testid="welcome">
     {web ? <div className={styles.silk} aria-hidden="true">
       {computer ? <SilkDrift className={styles.silkCanvas} palette={theme === "dark" ? "landing" : "pale"} paused={Boolean(popup)} /> : null}<i />
     </div> : null}
@@ -177,16 +188,18 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
           fetchPriority={at === 0 && slot === 0 ? "high" : undefined} />)}
       </div>
       {book && !still ? <MediaImg key={`book-${book.key}`} className={styles.book} src={book.src} alt="" sizes="(min-width: 1024px) 48vw, 100vw" minWidth={828} /> : null}
-      {photos.length > 1 ? <div key={`bars-${arrival.visit}`} className={styles.bars} data-paused={!story.playing || undefined} aria-hidden="true">
-        {photos.map((src, slot) => <span key={`${src}-${slot}`}><i className={slot < story.at ? styles.done : slot === story.at ? styles.now : undefined} /></span>)}
+      {/* The shown photo's bar fills only while the story plays, from empty each time it starts, as its timer does (Welcome A
+          v2 mockup: held, under a popup or under reduced motion until Play, it stands empty). */}
+      {photos.length > 1 ? <div key={`bars-${arrival.visit}`} className={styles.bars} aria-hidden="true">
+        {photos.map((src, slot) => <span key={`${src}-${slot}`}><i className={slot < story.at ? styles.done : slot === story.at && story.playing ? styles.now : undefined} /></span>)}
       </div> : <div className={styles.bars} aria-hidden="true" />}
       <div className={styles.top}>
         <span className={styles.brand}>{/* eslint-disable-next-line @next/next/no-img-element -- the app's own mark */}
           <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" />Salapi</span>
-        {causes.length && !still ? <button type="button" className={styles.play} aria-pressed={!held} onClick={() => setHeld(value => !value)}>
-          {held ? <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.2v9.6L10.6 6 2 1.2Z" fill="currentColor" /></svg>
+        {causes.length ? <button type="button" className={styles.play} aria-pressed={!paused} onClick={() => setHeld(!paused)}>
+          {paused ? <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.2v9.6L10.6 6 2 1.2Z" fill="currentColor" /></svg>
             : <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" fill="currentColor" /></svg>}
-          {welcomeCopy(locale, held ? "Play" : "Pause")}</button> : null}
+          {welcomeCopy(locale, paused ? "Play" : "Pause")}</button> : null}
       </div>
       {toast ? <WelcomeToast key={`toast-${toast.cause.id}-${toast.donation.id}`} gift={toast} prices={prices} /> : null}
       {next && lastPhoto && !popup ? <button key={`next-${cause?.id}-${arrival.visit}`} type="button" className={styles.next}
