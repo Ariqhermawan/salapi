@@ -295,7 +295,15 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .sheetCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
 .sheetStory .storyIn { gap:14px; padding:14px 14px 20px; }
 .sheetStory .storyIn h2 { font-size:22px; }
-.sheetStory .storyPair { grid-template-columns:minmax(0, 1fr); grid-template-areas:"l1" "by" "l2" "rc" "ab"; }
-.sheetStory .storyTo { display:none; }
+/* Raised by → Goes to side by side as on the laptop (Ariq's C2 Opsi 1, 20 Dec 2026): each side its face on top and the
+   rating on its own line, so neither name is cut; place and start as chips under the title. */
+.sheetStory .storyPair { grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:start; gap:8px 10px; }
+.sheetStory .storyPair .storyWho { flex-direction:column; align-items:flex-start; gap:8px; }
+.sheetStory .storyPair .storyWho > span:last-child { align-self:stretch; }
+.sheetStory .storyPair .storyDot { display:none; }
+.sheetStory .storyPair .storyRate { display:block; }
+.sheetStory .storyTo { margin-top:9px; }
+.sheetStory .storyPlace { gap:6px; font-size:13px; }
+.sheetStory .storyPlace span { padding:6px 12px; border-radius:999px; background:var(--sl-surface-alt); }
 .sheetStory .storyFig b { font-size:28px; line-height:32px; }
 .sheetStory .storyText { font-size:15px; }
