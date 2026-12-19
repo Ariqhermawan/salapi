@@ -21,10 +21,12 @@ import styles from "./GuestDonate.module.css";
  * donate page and the amount as where to come back to (lib/cause-v2-route.ts keeps a valid amount), and the gift then goes
  * through the signed-in Prepare → Confirm → Reconcile path as any other.
  */
-export default function GuestDonate({ cause, onSignIn, mini = true }: {
+export default function GuestDonate({ cause, onSignIn, mini = true, photo = cause.coverSrc }: {
   cause: HomeCause; onSignIn: (amount: string) => void;
   /** The cause's small card above the amount (the popup on a computer); the phone's sheet shows the cause above instead. */
   mini?: boolean;
+  /** The small card's photo: the one the popup shows beside it, as the Welcome A v2 mockup (19 Dec 2026), else the cover. */
+  photo?: string | null;
 }) {
   const { locale } = useT();
   const [amount, setAmount] = useState(0);
@@ -32,6 +34,8 @@ export default function GuestDonate({ cause, onSignIn, mini = true }: {
   const google = useRef<HTMLButtonElement>(null);
   const figures = causePeekAmounts(cause, null, true);
   const raised = figures.unit === "USD" ? figures.raised : null;
+  // A whole goal reads without its cents, as on the welcome's card ($1,450, not $1,450.00).
+  const goal = figures.goal?.replace(/\.00$/, "") ?? null;
 
   if (gate) return <div className={styles.gate} data-testid="guest-donate-gate">
     <h3>{welcomeCopy(locale, "Sign in to donate {amount}", { amount: `$${amount}` })}</h3>
@@ -46,10 +50,10 @@ export default function GuestDonate({ cause, onSignIn, mini = true }: {
     <div className={styles.head}><span className={styles.circle} aria-hidden="true"><RiArrowLeftSLine size={18} /></span>
       <h3>{welcomeCopy(locale, "Donate")}</h3></div>
     {mini ? <div className={styles.mini}>
-      {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="80px" minWidth={128} /> : <span />}
+      {photo ? <MediaImg src={photo} alt="" sizes="80px" minWidth={128} /> : <span />}
       <div><b>{cause.title}</b>{cause.organizer?.handle ? <span>@{cause.organizer.handle}</span> : null}
         <span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
-        {raised && figures.goal ? <span>{raised} {causesCopy(locale, "raised of {goal}").replace("{goal}", figures.goal)}</span> : null}</div>
+        {raised && goal ? <span>{raised} {causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}</div>
     </div> : null}
     <div className={styles.amount}>
       <small>{welcomeCopy(locale, "Amount · USD")}</small>

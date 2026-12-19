@@ -39,8 +39,10 @@ const FOLLOW_MS = 250;
  * A guest (no auth cookie) gets no frame: the amount first, then a gate that opens sign-in in the page with this donation
  * and that amount as where to come back to (GuestDonate, Welcome A v2, Ariq 18 Dec 2026). Nothing is sent before sign-in.
  */
-export default function WebQuickDonate({ cause: given, story: startStory = false, onClose }: {
-  cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean; onClose: () => void;
+export default function WebQuickDonate({ cause: given, story: startStory = false, photo = 0, onClose }: {
+  cause: HomeCause; /** Opened from Read story: the full story first (Galeri v2.6). */ story?: boolean;
+  /** The photo the story opens on: the one on show where it was opened (the welcome, Welcome A v2 mockup). */ photo?: number;
+  onClose: () => void;
 }) {
   const { locale, t } = useT();
   // The title, photo and place the donate page in the frame shows (owner's QA, 16 Dec 2026: the Forest fires cause,
@@ -81,7 +83,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Photos or the full story (owner's Galeri v2.6): the photos never turn on their own under someone reading.
   const [mode, setMode] = useState<"photos" | "story">(startStory ? "story" : "photos");
   const reading = mode === "story";
-  const story = useWebStory(slides.length, { active: !reading });
+  const story = useWebStory(slides.length, { active: !reading, start: photo });
   const article = useRef<HTMLElement>(null);
   const readButton = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
@@ -238,8 +240,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        {guest ? <div className={styles.frameBox} data-ready="" data-testid="web-quick-guest">
-          <GuestDonate cause={cause} onSignIn={signIn} />
+        {guest ? <div className={`${styles.frameBox} ${styles.guestBox}`} data-ready="" data-testid="web-quick-guest">
+          <GuestDonate cause={cause} onSignIn={signIn} photo={slides[story.at] ?? cause.coverSrc} />
         </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}

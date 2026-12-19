@@ -26,6 +26,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 143,
+    date: "2026-12-19",
+    items: {
+      en: ["The welcome now looks as designed: each cause's card comes in whole, never its title alone; on a computer the next photos peek from behind the story and Light mode has its pale background; and Quick donate opens on the photo you were looking at."],
+      tl: ["Ayon na sa disenyo ang welcome: buo nang dumarating ang card ng bawat cause, hindi pamagat lang; sa computer, sumisilip ang mga susunod na larawan mula sa likod ng kuwento at may maputlang background ang Light mode; at bumubukas ang Quick donate sa larawang tinitingnan mo."],
+      id: ["Layar welcome kini sesuai desainnya: kartu tiap cause muncul utuh, tidak lagi hanya judulnya; di komputer foto berikutnya mengintip dari balik cerita dan mode Terang memakai latar pucatnya; dan Quick donate terbuka di foto yang sedang kamu lihat."],
+      vi: ["Màn hình chào mừng giờ đúng như thiết kế: thẻ của mỗi chiến dịch hiện đầy đủ, không còn chỉ có tiêu đề; trên máy tính các ảnh tiếp theo ló ra sau câu chuyện và chế độ Sáng có nền nhạt; và Quyên góp nhanh mở đúng ảnh bạn đang xem."],
+    },
+  },
+  {
     id: 142,
     date: "2026-12-18",
     items: {

@@ -152,7 +152,8 @@ test("a guest gets no donation frame: the amount, then Sign in to donate, which 
   assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);
   // No frame and no follower for a guest; the frame only for someone signed in.
   assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
-  assert.match(quick, /\{guest \? <div className=\{styles\.frameBox\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} \/>/);
+  // The column fills its box (Review at the foot, the gate in the middle) and its small card shows the photo on show.
+  assert.match(quick, /\{guest \? <div className=\{`\$\{styles\.frameBox\} \$\{styles\.guestBox\}`\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} photo=\{slides\[story\.at\] \?\? cause\.coverSrc\} \/>/);
   assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\}`\)/);
   // The guest column (Welcome A v2, Ariq 18 Dec 2026) asks for no wallet and sends nothing: chips, Review, the gate.
   const guest = read("../components/web/GuestDonate.tsx");
@@ -348,7 +349,7 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
 test("Quick donate's photos play as a story, Read full story turns to the full story, Full page closes before opening the page", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   const story = read("../components/web/WebStory.tsx");
-  assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading \}\);/);
+  assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading, start: photo \}\);/);
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
   assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
@@ -372,7 +373,9 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /recent=\{reading \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
-  assert.match(story, /const playing = movable && active && !held && !still;/);
+  // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.
+  assert.match(story, /const shown = useSyncExternalStore\(onVisibility, \(\) => !document\.hidden, \(\) => true\);/);
+  assert.match(story, /const playing = movable && active && !held && !still && shown;/);
   assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
   assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
@@ -772,6 +775,11 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   assert.equal(storyAt(last, 3, false), 2);
   assert.equal(storyMove(last, 3, false, 1), 1);
   assert.equal(storyMove(storyStart(1, false), 1, false, 1), 1);
+  // A popup opens on the photo shown where it was opened (Welcome A v2), within the photos it has.
+  assert.equal(storyAt(storyStart(3, true, false, 2), 3, true), 2);
+  assert.equal(storyAt(storyStart(3, false, false, 9), 3, false), 2);
+  assert.equal(storyAt(storyStart(3, true, false, -1), 3, true), 0);
+  assert.ok(storyMounted(storyStart(3, true, false, 2), 3, true, 2));
   // The cause in view mounts its next photo ahead; one not in view only the photos it has shown.
   assert.ok(storyMounted(first, 3, false, 1));
   assert.ok(!storyMounted(first, 3, false, 1, false));
