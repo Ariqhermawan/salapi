@@ -326,7 +326,9 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
     /:global\(html\[data-view="web"\]\) \.webTip\[data-web-send\] \{ --send-side: clamp\(480px, 42%, 640px\); position: relative;/);
   const send = read("../components/screens/SendScreen.tsx");
   // One photo for the recipient wherever Send shows them (owner's QA of #466: Review's "To" showed "A" beside the photo).
-  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? null;/);
+  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? searchPhoto \?\? null;/);
+  // K9 (20 Dec 2026): the search result's photo counts too, only for the exact username and the reviewed wallet.
+  assert.match(send, /const searchPhoto = exactMatch && exactMatch\.username === photoName && \(!recipient \|\| recipient\.address === exactMatch\.wallet\)\s+\? suggestionPhotos\.get\(exactMatch\.wallet\) : undefined;/);
   assert.equal(send.match(/shownIdentity\?\.photoUrl/g)?.length, 1, "no screen part reads the lookup's photo on its own");
   assert.equal(send.match(/photoUrl: recipientPhoto|photoUrl=\{recipientPhoto\}/g)?.length, 4, "Details card, Review, receipt and poster");
   assert.match(read("../components/screens/SendRevamp.module.css"),
