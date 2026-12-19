@@ -1,7 +1,7 @@
 "use client";
 
 // How Salapi works, ported from the prototype's Learn13 (src/screens/Learn13.tsx): the pushed-screen
-// top bar, one card of five accordions (the first open), Privacy and Terms, then Powered by Stellar.
+// top bar, one card of accordions (the first open; five from Learn13, then four tester questions of 19 Dec 2026), Privacy and Terms, then Powered by Stellar.
 // Every help entry opens it: You, a receipt, Public proof.
 
 import Link from "next/link";
