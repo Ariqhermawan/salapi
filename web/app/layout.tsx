@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { cookies, headers } from "next/headers";
 import "@fontsource-variable/outfit";
 import "./globals.css";
+// ₱, ₫ and ≈ from a font the app ships, never the phone's (fonts/money-signs.css).
+import "./fonts/money-signs.css";
 import BottomNav from "@/components/BottomNav";
 import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";

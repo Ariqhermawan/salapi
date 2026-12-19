@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 143,
+    date: "2026-12-19",
+    items: {
+      en: ["The peso sign ₱, the dong sign ₫ and ≈ now come with Salapi, so your balance in pesos or dong shows its sign on every phone, never an empty box."],
+      tl: ["Kasama na sa Salapi ang tanda ng piso ₱, ang tanda ng dong ₫ at ang ≈, kaya lumalabas ang tanda ng balanse mo sa piso o dong sa bawat phone, hindi na isang walang lamang kahon."],
+      id: ["Simbol peso ₱, simbol dong ₫, dan ≈ kini dibawa Salapi sendiri, jadi saldo dalam peso atau dong menampilkan simbolnya di semua HP, bukan kotak kosong."],
+      vi: ["Ký hiệu peso ₱, ký hiệu đồng ₫ và ≈ giờ đi kèm Salapi, nên số dư bằng peso hoặc đồng luôn hiện đúng ký hiệu trên mọi điện thoại, không còn ô trống."],
+    },
+  },
+  {
     id: 142,
     date: "2026-12-18",
     items: {
