@@ -136,6 +136,33 @@ const DRAG_PX = 8;
 const SWIPE_PX = 40;
 
 /**
+ * A drag or swipe across a banner steps it: the cause page's banner (ShowcaseHero) and the web Vault's story
+ * (WebVault.tsx, tester #27, 19 Dec 2026: "Cuma satu slide?"). A press `grabs` allows is followed; once it moves it is
+ * captured, so a release outside the banner still ends it. `swipedRef` tells a click that ended a swipe from a tap.
+ */
+export function useSwipe(step: (by: 1 | -1) => void, grabs: (target: Element) => boolean) {
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const onPress = (event: PointerEvent<HTMLElement>) => {
+    swiped.current = false;
+    press.current = event.button === 0 && grabs(event.target as Element) ? { x: event.clientX, y: event.clientY } : null;
+  };
+  const onMove = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    if (from && Math.abs(event.clientX - from.x) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onRelease = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    press.current = null;
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; step(dx < 0 ? 1 : -1); }
+  };
+  return { swipedRef: swiped, swipe: { onPointerDown: onPress, onPointerMove: onMove, onPointerUp: onRelease, onPointerCancel: () => { press.current = null; } } };
+}
+
+/**
  * Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. Given
  * `onOpen` (the web version, owner 16 Dec 2026: the photo grid under it pushed the news, organizer and aid groups off
  * the first screen) the banner holds all the media: small thumbs over it pick the clip or a photo, as board C's cause
@@ -149,34 +176,17 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
   const [at, setAt] = useState(0);
   const total = showcase.photos.length;
   const step = (by: number) => setAt(current => (current + by + total + 1) % (total + 1));
-  // A press on the banner or its photo (not a thumb or the sound button); once it moves it is captured, so a release
-  // outside the banner still ends it, and the photo does not open.
-  const press = useRef<{ x: number; y: number } | null>(null);
-  const swiped = useRef(false);
-  const onPress = (event: PointerEvent<HTMLDivElement>) => {
-    const button = (event.target as Element).closest("button");
-    swiped.current = false;
-    press.current = event.button === 0 && (!button || button.classList.contains(styles.heroPhoto)) ? { x: event.clientX, y: event.clientY } : null;
-  };
-  const onMove = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    if (from && Math.abs(event.clientX - from.x) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onRelease = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    press.current = null;
-    if (!from) return;
-    const dx = event.clientX - from.x;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; step(dx < 0 ? 1 : -1); }
-  };
+  // A press on the banner or its photo (not a thumb or the sound button); a swipe that ends on the photo does not open it.
+  const { swipedRef, swipe } = useSwipe(step, target => {
+    const button = target.closest("button");
+    return !button || button.classList.contains(styles.heroPhoto);
+  });
   const photo = onOpen && at > 0 ? showcase.photos[at - 1] : null;
   const chips = <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>;
   const photoLabel = (index: number) => copy("Open photo {n} of {total}").replace("{n}", String(index + 1)).replace("{total}", String(total));
   return <div className={styles.hero} data-media={onOpen ? "" : undefined} tabIndex={onOpen ? 0 : undefined}
     aria-roledescription={onOpen ? "carousel" : undefined} aria-label={onOpen ? copy("Photos · {n}").replace("{n}", String(total)) : undefined}
-    onPointerDown={onOpen ? onPress : undefined} onPointerMove={onOpen ? onMove : undefined} onPointerUp={onOpen ? onRelease : undefined}
-    onPointerCancel={onOpen ? () => { press.current = null; } : undefined}
+    {...(onOpen ? swipe : {})}
     onKeyDown={onOpen ? event => {
       if (event.target !== event.currentTarget || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
       event.preventDefault();
@@ -184,7 +194,7 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
     } : undefined}>
     {photo ? <button type="button" className={styles.heroPhoto} aria-label={photoLabel(at - 1)} onClick={event => {
       // A swipe that ended on the photo is not a tap; a keyboard press (detail 0) always opens.
-      if (swiped.current) { swiped.current = false; if (event.detail !== 0) return; }
+      if (swipedRef.current) { swipedRef.current = false; if (event.detail !== 0) return; }
       onOpen?.(at - 1);
     }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}

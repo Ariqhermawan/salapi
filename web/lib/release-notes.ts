@@ -26,6 +26,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 146,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, the Disaster Vault's story keeps playing while your pointer rests on the photo. Drag the photo or use the new arrows by the disaster names to see the next one."],
+      tl: ["Sa computer, tuloy-tuloy na ang kuwento ng Disaster Vault kahit nakapatong ang pointer mo sa larawan. I-drag ang larawan o gamitin ang mga bagong arrow sa tabi ng mga pangalan ng sakuna para makita ang susunod."],
+      id: ["Di komputer, cerita Disaster Vault kini tetap berjalan saat kursor diam di atas foto. Geser fotonya atau pakai panah baru di samping nama bencana untuk melihat bencana berikutnya."],
+      vi: ["Trên máy tính, câu chuyện của Disaster Vault giờ vẫn tiếp tục khi con trỏ của bạn nằm trên ảnh. Kéo ảnh hoặc dùng các mũi tên mới cạnh tên thiên tai để xem thiên tai tiếp theo."],
+    },
+  },
+  {
     id: 145,
     date: "2026-12-19",
     items: {
