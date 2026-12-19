@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RiEyeOffLine, RiFingerprintLine, RiLockPasswordLine } from "@remixicon/react";
+import { RiEyeOffLine, RiFingerprintLine, RiKey2Line, RiLockPasswordLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -15,6 +15,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { EmptyState, NavRow, ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./SecurityScreen.module.css";
 
@@ -27,6 +28,17 @@ export default function SecurityScreen() {
   const back = useGoBack("/you");
   const photo = useAccountPhoto();
   const [hideBalance, setHideBalance] = useState(false);
+  // Passkey wallet (allowlist only, lib/server/passkeyWallet.ts): the row shows only for an account allowed to move.
+  const [passkey, setPasskey] = useState<{ allowed: boolean; custody: string } | null>(null);
+  useEffect(() => {
+    if (isLocalPreview) return;
+    let live = true;
+    fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store" })
+      .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; allowed?: boolean; custody?: string }> : null)
+      .then(body => { if (live && body?.ok) setPasskey({ allowed: body.allowed === true, custody: body.custody ?? "server" }); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     try { setHideBalance(localStorage.getItem(HIDE_BALANCE_KEY) === "1"); }
     catch { setHideBalance(false); }
@@ -54,6 +66,9 @@ export default function SecurityScreen() {
         <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
         <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
           value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={toggleHideBalance} />} />
+        {passkey && (passkey.allowed || passkey.custody === "turnkey") ? <NavRow icon={<RiKey2Line size={20} />} title="Passkey wallet (beta)"
+          sub={passkey.custody === "turnkey" ? "Your wallet signs with your passkey" : "Move your wallet to a passkey"}
+          onClick={() => { window.location.href = passkeyWalletOrigins().wallet; }} /> : null}
       </section>
       <p className={styles.note}>{p.securityNote}</p>
     </>}

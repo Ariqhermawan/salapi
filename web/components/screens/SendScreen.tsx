@@ -46,6 +46,7 @@ import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -114,6 +115,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   /** The spendable-balance read the page started while it rendered (app/send/(form)/page.tsx); the balance card checks it. */
   initialSpending?: Promise<unknown> | null;
 }) {
+  usePasskeyCustody();
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
@@ -514,6 +516,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       setErr(m("Browser storage is unavailable. Sending is blocked because an unfinished transaction could not be retained safely."));
       return;
     }
+    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
+    const approval = !isLocalPreview && recipient.intentId ? startPasskeyApproval(recipient.intentId) : null;
     submitting.current = true;
     setTransferPhase("send");
     start(async () => {
@@ -528,6 +532,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           return;
         }
         if (!recipient.intentId) throw new Error("Review the transfer again before confirming.");
+        if (approval) {
+          const outcome = await approval.wait();
+          if (outcome !== "signed") { clearUnresolved(); setErr(passkeyApprovalMessage(outcome)); return; }
+        }
         // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
         const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC").finally(invalidateMoneyReads) : await confirmUsernameSend(recipient.intentId).finally(invalidateMoneyReads);
         if (r.ok) {
