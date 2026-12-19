@@ -33,6 +33,7 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
+import { useGoogleDirect } from "@/components/useGoogleDirect";
 import { Ico } from "@/components/ui/icons";
 import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
 import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
@@ -206,6 +207,30 @@ function WebThemeToggle({ label }: { label: string }) {
   </button>;
 }
 
+/**
+ * A guest's way in: always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
+ * `.hc-signin`). Never Google's own button here: for a returning browser it draws a personalised white
+ * "Continue as <name> · <email>" box, broken on the blue card and in Dark, and it names the last account on a shared
+ * device. Home loads no Google script at all. On a computer the pill signs in from Home as the welcome does (Ariq, 20 Dec
+ * 2026: "sign in di home web langsung ke google juga"; components/useGoogleDirect): Chrome's account list over Home,
+ * else Google's page in this tab, then back to /app. Elsewhere (a phone, a tablet, another origin) it opens Sign in,
+ * which starts Google the right way for that browser. Rendered only on the guest card, so a signed-in Home prepares nothing.
+ */
+function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode }) {
+  const { locale } = useT();
+  const direct = useGoogleDirect();
+  const busy = direct.phase !== "idle";
+  return <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={grant ? "true" : undefined}
+    aria-busy={busy || undefined} aria-disabled={busy || undefined}
+    onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // A new tab or window keeps the link.
+      if (busy || direct.start("/app")) event.preventDefault();
+    }}>
+    <RiGoogleFill size={16} aria-hidden="true" />{direct.phase === "signing" ? entryCopy(locale, "Signing you in…")
+      : direct.phase === "opening" ? entryCopy(locale, "Opening Google…") : children}
+  </Link>;
+}
+
 export default function PrototypeHomeScreen({ liveData, web }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts }) {
   const { locale } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
@@ -299,17 +324,11 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
   });
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
-  // A guest's way in is always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
-  // `.hc-signin`). It leads to Sign in, which starts Google the right way for the browser (Google's button on Android
-  // and desktop, Salapi's own same-tab redirect on iPhone and iPad, the "open in Chrome or Safari" note in app
-  // browsers). Never Google's own button here: for a returning browser it draws a personalised white
-  // "Continue as <name> · <email>" box, broken on the blue card and in Dark, and it names the last account on a shared
-  // device. Home loads no Google script at all.
-  // While USDC is rolling out (the phase is not `off`), the same pill says what signing in brings: 100 Testnet USDC from
-  // Salapi's grant. The card keeps its height; the demo signer's own wallet is never shown ([C25]).
-  const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={liveData?.usdcSignInGrant ? "true" : undefined}>
-    <RiGoogleFill size={16} aria-hidden="true" />{liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
-  </Link>;
+  // While USDC is rolling out (the phase is not `off`), the guest's pill says what signing in brings: 100 Testnet USDC
+  // from Salapi's grant. The card keeps its height; the demo signer's own wallet is never shown ([C25]).
+  const guestSignIn = <GuestSignIn grant={!!liveData?.usdcSignInGrant}>
+    {liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
+  </GuestSignIn>;
 
   return <div ref={homeRef} className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
