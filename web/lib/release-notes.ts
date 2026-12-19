@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 160,
+    id: 161,
     date: "2026-12-20",
     items: {
       en: ["If your connection drops just as you donate, Salapi now finds that donation and opens its Thank you or its status, so you are never asked to donate twice."],
       tl: ["Kapag naputol ang koneksyon mo habang nagdo-donate, hahanapin na ng Salapi ang donation na iyon at bubuksan ang Salamat o ang status nito, kaya hindi ka na hihilingang mag-donate nang dalawang beses."],
       id: ["Kalau koneksimu putus saat berdonasi, Salapi kini menemukan donasi itu dan membuka layar Terima kasih atau statusnya, jadi kamu tidak diminta berdonasi dua kali."],
       vi: ["Nếu mất kết nối ngay lúc bạn quyên góp, Salapi giờ sẽ tìm khoản quyên góp đó và mở màn hình Cảm ơn hoặc trạng thái của nó, nên bạn không bị yêu cầu quyên góp lần nữa."],
+    },
+  },
+  {
+    id: 160,
+    date: "2026-12-20",
+    items: {
+      en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
+      tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
+      id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
+      vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
     },
   },
   {
