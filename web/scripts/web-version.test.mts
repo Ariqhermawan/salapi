@@ -1047,6 +1047,36 @@ test("web Home: Back to the landing and a Light/Dark switch, web layout only", (
   assert.match(css, /\n\.webOnly \{ display:none; \}/);
   assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
 });
+// Owner, 17 Dec 2026 ("home, activity, dan you itu ... belum ada motion dari react-bits jadi ga kerasa konsisten, dan untuk di
+// donate motion nya ketika scroll kebawah itu harus smooth mengikuti"): one motion for every web page, as Donate's cards.
+test("web pages bring their blocks in as Donate's cards do: as a moved-to page draws them, further down with the scroll", () => {
+  const globals = read("../app/globals.css");
+  const enter = 'html[data-view="web"] .sl-route[data-enter]';
+  // As a page moved to draws them (what comes after the loading frame too), 70 ms apart up to the sixth; the header stays.
+  assert.ok(globals.includes(`${enter} .sl-stagger > :not(.sl-stagger, header){animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards}`));
+  assert.ok(globals.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards}`));
+  for (const [nth, delay] of [[2, 70], [3, 140], [4, 210], [5, 280], ["n+6", 350]]) assert.ok(globals.includes(`${enter} :is(.sl-stagger > *, [data-reveal]):nth-child(${nth}){animation-delay:${delay}ms,0s}`));
+  assert.ok(globals.includes(`${enter} :is(.sl-stagger > *, [data-reveal], [data-rise]):has([aria-modal="true"]),${enter} header[data-rise]{animation:none}`));
+  // Further down: tied to the scroll and settled 160 px in, only where scroll timelines exist; a moved-to page keeps both.
+  const scroll = globals.slice(globals.indexOf("@supports (animation-timeline:view()) {"), globals.indexOf("} }", globals.indexOf("@supports (animation-timeline:view()) {")));
+  assert.match(scroll, /@media \(min-width:1024px\) and \(pointer:fine\)/);
+  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view();animation-range:entry 0px entry 160px}'));
+  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view();animation-range:normal,entry 0px entry 160px}`));
+  // AnimatedContent for a card, AnimatedList for a row; transform, opacity and blur only, never a fill that outlives it.
+  const frames = globals.match(/@keyframes sl-reveal\{from\{([^}]+)\}\}/)?.[1];
+  assert.equal(frames, "opacity:0;translate:0 var(--reveal-y,28px);scale:var(--reveal-scale,1);filter:blur(var(--reveal-blur,8px))");
+  assert.ok(globals.includes('html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--reveal-blur:0px}'));
+  assert.doesNotMatch(globals.slice(globals.indexOf("/* Owner, 17 Dec 2026 (\"home, activity"), globals.indexOf("@keyframes sl-reveal")), /forwards|\bboth\b|will-change/);
+  // The rows that take part: Activity's table and History; RouteMotion lets a web rise's mark go at its end.
+  const activity = read("../components/screens/ActivityScreen.tsx");
+  assert.match(activity, /const row = <li key=\{receipt\.id\} data-activity-purpose=\{context\?\.type \?\? "transfer"\} data-reveal="row">/);
+  assert.match(activity, /<li key=\{`day:\$\{at\.toDateString\(\)\}`\} className=\{styles\.webDay\} data-reveal="row">/);
+  assert.match(read("../components/web/WebActivity.tsx"), /\{items\.map\(item => <li key=\{item\.id\} data-reveal="row">/);
+  assert.match(read("../components/RouteMotion.tsx"), /event\.animationName !== "sl-rise-in" && event\.animationName !== "sl-reveal"/);
+  // Donate: with scroll timelines nothing waits on the observer.
+  const causesCss = read("../components/web/WebCauses.module.css");
+  assert.match(causesCss, /@supports \(animation-timeline: view\(\)\) \{\s*@media \(min-width: 1024px\) and \(pointer: fine\) \{\s*\.page \[data-reveal\] \{ opacity: 1; translate: none; filter: none;/);
+});
 
 // Owner's Donate, 17 Dec 2026: on Production "Loading Testnet causes…" stood alone for 1.1 to 1.4 s, then the numbers
 // panel, the rail and the cards came and pushed the columns 135 px down. While the catalog loads the page keeps its shape.
