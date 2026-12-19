@@ -132,8 +132,11 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
 // donation scrolled at every step: $0 cut at the top of Amount, and Review's rows and Donate anonymously under Confirm.
 // From 650 to 760 px tall, Amount (a two-line title, its error line, the balance line with Add money), Review and Thank
 // you (with the cover photo's room) each fit the frame whole: nothing scrolls, and nothing sits under the pinned bar.
-// Tagalog, the longest language, at the shortest height.
-const SHORT = [[1536, 709, "en"], [1366, 657, "en"], [1536, 650, "tl"], [1536, 760, "en"]] as const;
+// Tagalog, the longest language, at 650 px. Tester's feedback, 19 Dec 2026 (C34): a 1366 × 768 laptop with its taskbar
+// and browser bars leaves 580-630 px, where the signed-in Review's rows sank under Confirm; so English goes down to the
+// popup's 560 px floor (below it the frame scrolls under its pinned bar, and so does Tagalog's Review under 650 px).
+const SHORT = [[1536, 709, "en"], [1366, 657, "en"], [1536, 650, "tl"], [1536, 760, "en"], [1366, 620, "en"], [1280, 600, "en"],
+  [1366, 580, "en"], [1280, 560, "en"]] as const;
 const HASH = "d".repeat(64);
 const PREVIEW = { ok: true, intentId: "intent-fit-1", campaignId: "90001", routeId: "v3-90001",
   contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", title: "Harness cause for flow navigation", asset: "USDC",
@@ -208,5 +211,45 @@ for (const [width, height, locale] of SHORT) {
     await expect(donate.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
     await donate.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
     await check("Thank you");
+  });
+}
+
+/** The guest's column in the slot: the popup's foot, the step's button, the column's lowest part, and whether it scrolls. */
+function guestFit(page: Page) {
+  return page.getByTestId("web-quick-guest").evaluate(slot => {
+    const box = slot.getBoundingClientRect();
+    const foot = Math.min(slot.closest("dialog")!.getBoundingClientRect().bottom, box.bottom);
+    const column = slot.firstElementChild!;
+    const button = column.querySelector('[data-testid="guest-donate"] button[aria-disabled], [data-testid="guest-donate-gate"] button')!.getBoundingClientRect();
+    return { top: box.top, foot, button: { top: button.top, bottom: button.bottom },
+      bottom: Math.max(...[...column.children].map(part => part.getBoundingClientRect().bottom)),
+      scrolls: [slot, column].some(element => element.scrollHeight > element.clientHeight + 1) };
+  });
+}
+
+// Tester's feedback, 19 Dec 2026 (C34): a guest's column (GuestDonate) in the same slot had one compact size, so at
+// 1366 × 600 its Review donation sat under the popup's foot. Down to 560 px the amount and the sign-in gate fit whole and
+// nothing scrolls, in Tagalog too; below that the column scrolls and its button stays whole in view.
+for (const [width, height, locale] of [...SHORT, [1366, 580, "tl"], [1280, 560, "tl"], [1280, 520, "en"]] as const) {
+  test(`Quick donate's guest column keeps its button in view at ${width} × ${height} (${locale})`, async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await harness(page, baseURL!, "light", locale);
+    await page.setViewportSize({ width, height });
+    await openQuickDonate(page);
+    const slot = page.getByTestId("web-quick-guest");
+    const check = async (state: string) => {
+      const at = await guestFit(page);
+      expect(at.button.top, `${state}: the button starts above the slot`).toBeGreaterThanOrEqual(at.top);
+      expect(at.button.bottom, `${state}: the button runs past the popup's foot`).toBeLessThanOrEqual(at.foot);
+      if (height < 560) return;
+      expect(at.scrolls, `${state}: the column scrolls`).toBe(false);
+      expect(at.bottom, `${state}: a part runs past the popup's foot`).toBeLessThanOrEqual(at.foot);
+    };
+    await expect(slot.getByTestId("guest-donate")).toBeVisible();
+    await check("Amount");
+    await slot.getByRole("button", { name: "$10", exact: true }).click();
+    await slot.locator('[data-testid="guest-donate"] button[aria-disabled="false"]').click();
+    await expect(slot.getByTestId("guest-donate-gate")).toBeVisible();
+    await check("Sign-in gate");
   });
 }

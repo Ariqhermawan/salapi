@@ -177,8 +177,10 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .frameBox { position:relative; flex:1 1 auto; min-height:0; margin:0 -16px; border-top:1px solid var(--sl-line); container:quick-frame / size; }
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
 /* A guest's column (GuestDonate) fills the box, so the amount's Review sits at the foot and the sign-in gate in the
-   middle, as the Welcome A v2 mockup's .wqdon and .wqguest (19 Dec 2026). */
-.guestBox { display:flex; flex-direction:column; }
+   middle, as the Welcome A v2 mockup's .wqdon and .wqguest (19 Dec 2026). Below the column's own floor
+   (GuestDonate.module.css) it scrolls inside the box with Review donation pinned at its foot, rather than running under
+   the popup's clipped edge (tester's feedback, 19 Dec 2026, C34). */
+.guestBox { display:flex; flex-direction:column; overflow-y:auto; overscroll-behavior:contain; }
 /* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
 .frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
 .frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
@@ -188,6 +190,15 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 @media (max-height: 791.98px) {
   .quickFlow { gap:clamp(6px, calc(6px + 6 * (100dvh - 650px) / 142), 12px); padding-top:clamp(10px, calc(10px + 6 * (100dvh - 650px) / 142), 16px); }
   .org { padding-block:clamp(4px, calc(4px + 6 * (100dvh - 650px) / 142), 10px); }
+}
+/* A 1366 x 768 laptop with its taskbar and browser bars leaves 580-630 px (tester's feedback, 19 Dec 2026, C34): there
+   the popup's margin, the gaps, the organizer and Close keep following the height down to a 560 px window, so the frame
+   keeps about 450 px and the donation's steps still fit it (PrototypeDonationScreen.module.css data-donate). */
+@media (max-height: 649.98px) {
+  .quick { height:calc(100dvh - clamp(16px, calc(16px + 16 * (100dvh - 560px) / 90), 32px)); }
+  .quickFlow { gap:clamp(4px, calc(4px + 2 * (100dvh - 560px) / 90), 6px); padding-top:clamp(6px, calc(6px + 4 * (100dvh - 560px) / 90), 10px); }
+  .org { padding-block:clamp(2px, calc(2px + 2 * (100dvh - 560px) / 90), 4px); }
+  .close { width:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); height:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); }
 }
 
 /* Quick donate for a guest: the cause stays readable, and one button opens sign-in (WebQuickDonate). */

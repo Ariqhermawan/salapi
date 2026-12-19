@@ -44,4 +44,23 @@
   .pay { padding:12px 18px; }
   .review { height:48px; }
 }
+/* The popup's box under 520 px (WebHome.module.css .frameBox, a window under about 665 px; tester's feedback, 19 Dec
+   2026, C34: at 1366 x 600 Review donation sat under the popup's foot): the spacing, the photo, the figure, the chips and
+   the button follow the box's height down to 420 px, where Tagalog still fits whole. Below that the column scrolls in
+   its box (WebHome.module.css .guestBox) and Review donation stays pinned at its foot. Only the popup: the phone's sheet
+   (WelcomeSheet) is no quick-frame container and keeps its look. */
+@container quick-frame (max-height: 519.98px) {
+  .donate { gap:clamp(4px, calc(4px + 4 * (100cqh - 420px) / 100), 8px); padding-block:clamp(6px, calc(6px + 4 * (100cqh - 420px) / 100), 10px) clamp(6px, calc(6px + 6 * (100cqh - 420px) / 100), 12px); }
+  .circle { width:clamp(32px, calc(32px + 8 * (100cqh - 420px) / 100), 40px); height:clamp(32px, calc(32px + 8 * (100cqh - 420px) / 100), 40px); }
+  .mini { padding:clamp(6px, calc(6px + 6 * (100cqh - 420px) / 100), 12px); }
+  .mini > div { gap:clamp(2px, calc(2px + 3 * (100cqh - 420px) / 100), 5px); }
+  .mini > img, .mini > span { width:clamp(48px, calc(48px + 12 * (100cqh - 420px) / 100), 60px); height:clamp(48px, calc(48px + 12 * (100cqh - 420px) / 100), 60px); }
+  .amount { gap:clamp(4px, calc(4px + 4 * (100cqh - 420px) / 100), 8px); padding-block:clamp(6px, calc(6px + 4 * (100cqh - 420px) / 100), 10px) clamp(8px, calc(8px + 4 * (100cqh - 420px) / 100), 12px); }
+  .amount small { line-height:clamp(20px, calc(20px + 4 * (100cqh - 420px) / 100), 24px); }
+  .big { font-size:clamp(32px, calc(32px + 8 * (100cqh - 420px) / 100), 40px); }
+  .chips button { height:clamp(36px, calc(36px + 8 * (100cqh - 420px) / 100), 44px); }
+  .pay { padding-block:clamp(8px, calc(8px + 4 * (100cqh - 420px) / 100), 12px); }
+  .review { height:clamp(40px, calc(40px + 8 * (100cqh - 420px) / 100), 48px); }
+  .go { position:sticky; bottom:6px; background:var(--sl-canvas); }
+}
 @media (prefers-reduced-motion: reduce) { .chips button, .review, .google { transition:none; } }
