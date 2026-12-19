@@ -395,6 +395,25 @@
 .addStage { height:52px; margin-top:8px; border:0; border-radius:999px; background:var(--sl-tint); color:var(--sl-primary-ink); font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
 .addStage:active { scale:.98; }
 .stagesMax { margin:8px 0 0; color:var(--sl-sub); font-size:14px; line-height:20px; text-align:center; }
+/* K13 (Ariq, 20 Dec 2026): the optional budget in step 4, as board k13-phone-create draws it. */
+.budgetHead { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.budgetHead > span { color:var(--sl-sub); font-size:14px; line-height:20px; }
+.budgetTable { display:grid; grid-template-columns:minmax(0,1fr) 44px 62px minmax(56px,auto); gap:6px; }
+.budgetRow { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; align-items:center; }
+.budgetRow[data-head] { color:var(--sl-sub); font-size:12px; font-weight:500; letter-spacing:.04em; line-height:16px; text-transform:uppercase; }
+.budgetRow[data-head] > span:nth-child(2) { text-align:center; }
+.budgetRow[data-head] > span:nth-child(n+3) { text-align:right; }
+.budgetRow input { padding:0 10px !important; font-size:16px !important; }
+.budgetRow input:nth-child(2) { padding:0 4px !important; text-align:center; }
+.budgetRow input:nth-child(3) { text-align:right; }
+.budgetRow input[aria-invalid="true"] { border-color:#fa7319 !important; }
+.budgetRow output { color:var(--sl-ink); font-size:15px; font-weight:600; line-height:20px; text-align:right; font-variant-numeric:tabular-nums; }
+.addItem { display:inline-flex; height:40px; align-items:center; gap:6px; margin-top:10px; padding:0 16px; border:0; border-radius:999px; background:var(--sl-tint); color:var(--sl-primary-ink); font:500 15px/20px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
+.addItem:active { scale:.97; }
+.budgetSum { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 0; padding:12px 14px; border-radius:12px; background:var(--sl-success-tint); color:var(--sl-success-ink); font-size:14px; font-weight:500; line-height:20px; }
+.budgetSum[data-tone="error"] { background:var(--sl-warning-tint); color:var(--sl-warning-base); }
+.budgetSum > span { display:inline-flex; min-width:0; align-items:center; gap:6px; }
+.budgetSum strong { flex:none; font-weight:600; font-variant-numeric:tabular-nums; }
 .feeValue { margin-left:auto; color:var(--sl-primary-ink); font-size:18px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
 .feeBox dl { display:grid; gap:8px; margin:0; font-variant-numeric:tabular-nums; }
 .feeBox dl > div { display:flex; justify-content:space-between; gap:12px; font-size:14px; line-height:20px; }
