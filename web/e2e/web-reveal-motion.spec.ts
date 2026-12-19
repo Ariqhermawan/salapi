@@ -39,7 +39,7 @@ for (const theme of ["light", "dark"]) {
       requestAnimationFrame(look);
     });
     await donate.click();
-    await expect(page.getByTestId("web-causes-hl-tab").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-web-causes] article[data-reveal]").first()).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { seen: { rose: boolean } }).seen.rose), { message: "a card rose in as the page was moved to" }).toBe(true);
   });
 }
@@ -49,7 +49,7 @@ test("a card further down comes in with the scroll and has settled 160 px into t
   await page.setViewportSize({ width: 1440, height: 560 });
   await setUp(page, baseURL!, "light");
   await page.goto("/causes");
-  await expect(page.getByTestId("web-causes-hl-tab").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-web-causes] article[data-reveal]").first()).toBeVisible({ timeout: 30_000 });
   const card = page.locator("[data-web-causes] [data-reveal]").last();
   const state = () => card.evaluate(element => ({ top: element.getBoundingClientRect().top, opacity: +getComputedStyle(element).opacity, height: innerHeight,
     tied: element.getAnimations().some(animation => (animation as CSSAnimation).animationName === "sl-reveal" && animation.timeline?.constructor.name === "ViewTimeline") }));
@@ -69,7 +69,7 @@ test("with reduced motion nothing rises and every card stands in place", async (
   await setUp(page, baseURL!, "light");
   await page.goto("/activity");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true }).click();
-  await expect(page.getByTestId("web-causes-hl-tab").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-web-causes] article[data-reveal]").first()).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => document.getAnimations().filter(animation => (animation as CSSAnimation).animationName === "sl-reveal").length)).toBe(0);
   expect(await page.locator("[data-web-causes] [data-reveal]").evaluateAll(cards => cards.map(card => +getComputedStyle(card).opacity))).not.toContain(0);
 });
