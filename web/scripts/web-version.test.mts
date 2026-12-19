@@ -429,7 +429,9 @@ test("the web Vault's Donate is on the banner; the story holds only on a control
   const css = read("../components/web/WebVault.module.css");
   assert.match(css, /\.banner\[data-paused\] \.bars i, \.banner:has\(:is\(a, button\):hover\) \.bars i, \.banner:active \.bars i, \.banner:focus-visible \.bars i,\s+\.banner:has\(:focus-visible\) \.bars i, \.page:has\(\.sheet\[open\]\) \.bars i \{ animation-play-state: paused; \}/);
   assert.doesNotMatch(css, /\.banner:hover|\.banner:focus-within/);
-  assert.match(css, /\.banner \{[^}]*cursor: grab; touch-action: pan-y; user-select: none;/);
+  // Only a banner with more than one disaster (its pills) drags: one disaster and the skeletons never show a grab cursor.
+  assert.match(css, /\.banner:has\(> \.pills\) \{ cursor: grab; touch-action: pan-y; user-select: none;/);
+  assert.doesNotMatch(css, /^\.banner \{[^}]*(cursor|user-select)/m);
   // The cause banner's drag, shared: a press on the photo (not Donate or a button) steps from the disaster on show.
   assert.match(web, /const \{ swipe \} = useSwipe\(by => go\(at \+ by\), target => !target\.closest\("a, button"\)\);/);
   assert.match(web, /aria-label=\{copy\("Running disasters"\)\} \{\.\.\.\(count > 1 \? swipe : \{\}\)\}/);

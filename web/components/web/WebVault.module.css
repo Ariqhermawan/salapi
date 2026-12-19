@@ -15,11 +15,11 @@
 .back:focus-visible, .pause:focus-visible, .pills > button:focus-visible, .group:focus-visible, .donate:focus-visible,
   .tabs > button:focus-visible, .sheetBody > header button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
-/* The banner: the shown disaster's clip under its words, one disaster at a time. A drag steps it (useSwipe), so the
-   photo grabs and selects no text. */
-.banner { position: relative; flex: 1 0 300px; max-height: 660px; overflow: hidden; border-radius: 28px; background: #0b0f1a; box-shadow: var(--sl-card-shadow); color: #fff; outline: none;
-  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.banner:active { cursor: grabbing; }
+/* The banner: the shown disaster's clip under its words, one disaster at a time. With more than one (the pills show),
+   a drag steps it (useSwipe), so the photo grabs and selects no text; one disaster and the skeletons stay plain. */
+.banner { position: relative; flex: 1 0 300px; max-height: 660px; overflow: hidden; border-radius: 28px; background: #0b0f1a; box-shadow: var(--sl-card-shadow); color: #fff; outline: none; }
+.banner:has(> .pills) { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.banner:has(> .pills):active { cursor: grabbing; }
 .banner :is(a, button) { cursor: pointer; }
 .banner:focus-visible { box-shadow: 0 0 0 3px var(--sl-focus); }
 .video { position: absolute; inset: 0; }
