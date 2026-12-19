@@ -48,6 +48,25 @@ const twoCausesOfThreePhotos = (now: number) => [
   cause("21", "Gloves, nets and a boat for our Saturday river clean-up", now, { photos: [...PHOTOS].reverse() }),
 ];
 
+/** Welcome B (Ariq, 20 Dec 2026): one Trending cause no longer loops on itself; the open cause that is not Trending
+ *  follows it, so UP NEXT shows on its last photo. */
+async function upNextAfterOneTrending(page: Page, base: string, web: boolean) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await welcomeHome(page, base, { web, causes: now => [
+    cause("14", "Solar lamps for a dark village lane in Central Lombok", now, { photos: PHOTOS }),
+    cause("21", "Gloves, nets and a boat for our Saturday river clean-up", now, { recentDonorCount: 0 }),
+  ] });
+  await page.goto("/app");
+  await expect(page.getByTestId("welcome-cause")).toContainText("Solar lamps", { timeout: 15_000 });
+  await expect(page.getByTestId("welcome-up-next")).toHaveCount(0);
+  for (let photo = 1; photo < PHOTOS.length; photo += 1) await page.getByRole("button", { name: "Next photo", exact: true }).click();
+  const upNext = page.getByTestId("welcome-up-next");
+  await expect(upNext).toBeVisible();
+  await expect(upNext).toHaveAccessibleName("Next campaign: Gloves, nets and a boat for our Saturday river clean-up");
+  await upNext.click();
+  await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat");
+}
+
 /** Over `ms`, how long the cause card showed its title with its other lines unseen, and showed no line at all (19 Dec
  *  2026: the card held its title alone for seconds, its title being out of the blur-in). */
 async function cardEntrance(page: Page, ms = 1500) {
@@ -164,6 +183,10 @@ test.describe("phone", () => {
     await expect(upNext).toHaveAccessibleName("Next campaign: Gloves, nets and a boat for our Saturday river clean-up");
     await upNext.click();
     await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat for our Saturday river clean-up");
+  });
+
+  test("with one Trending cause, UP NEXT on its last photo names the next open cause", async ({ page, baseURL }) => {
+    await upNextAfterOneTrending(page, baseURL!, false);
   });
 
   // Usulan C, Opsi 2 (Ariq, 20 Dec 2026): Share and Donate float at the popup's foot; Donate raises the amount as its own sheet.
@@ -326,6 +349,11 @@ test.describe("small phone", () => {
 
 test.describe("computer", () => {
   test.use({ viewport: { width: 1536, height: 709 }, isMobile: false, hasTouch: false });
+  test("with one Trending cause, UP NEXT on its last photo names the next open cause", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await upNextAfterOneTrending(page, baseURL!, true);
+  });
+
   test("the web version draws the welcome across the window and opens Quick donate in its popup", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!, { web: true });
