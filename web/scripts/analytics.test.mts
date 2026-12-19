@@ -280,6 +280,7 @@ async function csp(env: Record<string, string>) {
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: "", SUPABASE_ANON: "", supabaseConfigured: () => false };
       if (name === "@/lib/local-preview") return { isLocalPreview: true };
       if (name === "@/lib/admin-host") return adminHost;
+      if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
       throw new Error("Unexpected proxy dependency: " + name);
     },

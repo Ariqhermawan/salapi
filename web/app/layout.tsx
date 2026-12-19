@@ -39,6 +39,8 @@ import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
 import { SessionCookieHint } from "@/components/SessionCookieHint";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { hostHeaderName } from "@/lib/admin-host";
+import { isPasskeyWalletHost } from "@/lib/passkey-wallet";
 import { HOME_LIVE_BOOT_SCRIPT } from "@/lib/home-public-copy";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
@@ -105,6 +107,9 @@ export default async function RootLayout({
   // prerendered page would ship those scripts with no nonce, and the CSP would
   // block them (blank screen). See proxy.ts.
   await connection();
+  // wallet.salapi.app (lib/passkey-wallet.ts): its two pages alone, without the app around them.
+  const walletHost = isPasskeyWalletHost(hostHeaderName((await headers()).get("host")));
+  if (walletHost) return <html lang="en" data-theme="light"><body className="min-h-dvh bg-white text-slate-900">{children}</body></html>;
   // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
   const jar = await cookies();

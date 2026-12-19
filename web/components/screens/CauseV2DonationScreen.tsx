@@ -56,6 +56,7 @@ import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/Sen
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 
 /** The prepared donation, with this device's clock when it was asked for (lib/cause-v2-donation-review reviewDeadline). */
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }> & { askedAt?: number };
@@ -132,6 +133,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
    */
   initialReads?: CauseV2DonateInitialReads | null;
 }) {
+  usePasskeyCustody();
   const router = useRouter();
   // Confirm opens Thank you in place (no second page load, see replaceInPlace); a reload or a link opens the success route.
   // The address decides it too: Back then Forward restores Review's screen at `/success?tx=`, and that is Thank you.
@@ -602,9 +604,15 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
     // A Review at or near its expiry (a hidden tab, the refreshes used up) is not sent: the donor checks a fresh one first.
     if (reviewRefreshDelay(reviewDeadline(preview), Date.now()) === 0) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); return; }
     let expired = false;
+    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
+    const approval = startPasskeyApproval(preview.intentId);
     actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     try {
+      if (approval) {
+        const outcome = await approval.wait();
+        if (outcome !== "signed") { setRecoveryError(passkeyApprovalMessage(outcome)); return; }
+      }
       const result = await causeV2ConfirmDonation(preview.intentId, showName).finally(invalidateMoneyReads);
       if (result.ok) { trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, result); void keepActivityAfterWrite(result.hash); return; }
       if (isUsdcShortfall(result)) {
