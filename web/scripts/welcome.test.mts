@@ -79,6 +79,15 @@ test("on a computer Continue with Google signs in from the welcome and the Quick
   assert.match(welcome, /data-testid="welcome-google"\s*disabled=\{googleBusy\}/);
   const quick = read("../components/web/WebQuickDonate.tsx");
   assert.match(quick, /const signIn = \(amount: string\) => \{\s*if \(direct\.start\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\) return;\s*leaving\.current = true;/);
+  // Home's guest pill too (Ariq, 20 Dec 2026: "sign in di home web langsung ke google juga"): Google from Home on a
+  // computer, back to /app; its link stays Sign in for a phone, a new tab, or a browser where the hook cannot run.
+  const home = read("../components/screens/PrototypeHomeScreen.tsx");
+  assert.match(home, /function GuestSignIn\(\{ grant, children \}[^)]*\) \{\s*const \{ locale \} = useT\(\);\s*const direct = useGoogleDirect\(\);/);
+  assert.match(home, /href=\{`\/signin\?next=\$\{encodeURIComponent\("\/app"\)\}`\}/);
+  assert.match(home, /if \(event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey\) return;[^\n]*\n\s*if \(busy \|\| direct\.start\("\/app"\)\) event\.preventDefault\(\);/);
+  // Only the guest card mounts it, so a signed-in Home prepares no Google attempt.
+  assert.equal(home.match(/useGoogleDirect\(\)/g)?.length, 1);
+  assert.match(home, /<strong>\{copy\("Guest account"\)\}<\/strong>\{guestSignIn\}/);
 });
 
 test("the seen cookie lasts a year, for the whole site, first-party", () => {
