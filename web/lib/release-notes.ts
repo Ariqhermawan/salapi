@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 156,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Sign in on Home's guest card now opens Google right away, as the welcome does: pick your account and you're back on Home, signed in."],
+      tl: ["Sa computer, agad nang binubuksan ng Sign in sa guest card ng Home ang Google, gaya sa welcome: piliin ang account mo at babalik ka sa Home na naka-sign in."],
+      id: ["Di komputer, tombol Masuk di kartu tamu Home kini langsung membuka Google seperti di layar sambutan: pilih akunmu, lalu kamu kembali ke Home dalam keadaan sudah masuk."],
+      vi: ["Trên máy tính, nút Đăng nhập trên thẻ khách ở Trang chủ giờ mở Google ngay, như màn hình chào mừng: chọn tài khoản là bạn quay lại Trang chủ, đã đăng nhập."],
+    },
+  },
+  {
     id: 155,
     date: "2026-12-20",
     items: {

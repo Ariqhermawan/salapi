@@ -194,7 +194,7 @@ test.describe("with a Google Web client id (harness)", () => {
     await expect(page.locator("[data-google-signin]")).toHaveCount(0);
   });
 
-  test("Home never draws Google's button or loads its script; the guest pill leads to Sign in, where it is", async ({ page, baseURL }) => {
+  test("Home never draws Google's button or loads its script; the guest pill keeps Sign in as its link", async ({ page, baseURL }) => {
     await harness(page, baseURL!);
     const google: string[] = [];
     page.on("request", item => { if (new URL(item.url()).hostname === "accounts.google.com") google.push(item.url()); });
@@ -206,9 +206,8 @@ test.describe("with a Google Web client id (harness)", () => {
     const pill = page.getByRole("link", { name: "Sign in with Google" });
     if (!await page.getByText("Guest account", { exact: true }).count()) return; // No Auth on this server: no guest card.
     await expect(pill).toHaveAttribute("href", "/signin?next=%2Fapp");
-    await pill.click();
-    await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/);
-    await expect(page.getByRole("button", { name: "Mock: choose Google account" })).toBeVisible();
+    // On a computer the tap signs in from Home as the welcome does (components/useGoogleDirect, Ariq 20 Dec 2026), and
+    // elsewhere it opens Sign in; scripts/welcome.test.mts pins which.
   });
 });
 
