@@ -127,7 +127,7 @@ export async function causeV2DonorShown(input: { ownerId: string; contractId: st
   try {
     const { data, error } = await createSupabaseAdmin().from(DISPLAY).select("show_username")
       .eq("contract_id", input.contractId).eq("transaction_hash", input.transactionHash).eq("owner_id", input.ownerId)
-      .abortSignal(timeout()).maybeSingle();
-    return error ? null : data?.show_username === true;
+      .limit(1).abortSignal(timeout());
+    return error ? null : data?.[0]?.show_username === true;
   } catch { return null; }
 }

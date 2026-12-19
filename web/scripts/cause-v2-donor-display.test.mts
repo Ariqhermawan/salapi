@@ -827,6 +827,7 @@ function store() {
   const server = {} as {
     recordCauseV2DonorDisplay(input: { ownerId: string; contractId: string; campaignId: string; transactionHash: string; showUsername: boolean }): Promise<boolean>;
     publicCauseV2Donations(contractId: string, campaignId: string): Promise<{ ok: boolean; donations: activity.CauseV2ActivityDonation[] }>;
+    causeV2DonorShown(input: { ownerId: string; contractId: string; transactionHash: string }): Promise<boolean | null>;
   };
   runInNewContext(transpile("../lib/server/causeV2Activity.ts"), { exports: server, AbortSignal, Promise, Map, Set, Date, JSON, URL,
     require(name: string) {
@@ -869,6 +870,16 @@ test("an explicit OFF is stored as Anonymous: no name, no photo, and no username
   assert.deepEqual(plain(s.photoLookups.map(lookup => [...lookup])), [[["ben_g", WALLETS[1]]]]);
   // The confirm action stores a name only for an explicit true.
   assert.match(read("../app/cause-v2-actions.ts"), /const showUsername = showUsernameValue === true;/);
+});
+
+// K15 (Ariq, 20 Dec 2026): Thank you opened by a reload asks the stored choice, so the gift card and poster say Anonymous.
+test("the donor's own stored choice reads back for Thank you: shown only for an explicit ON of that owner", async () => {
+  const s = store();
+  await s.server.recordCauseV2DonorDisplay({ ownerId: owner(2), contractId: CONTRACT, campaignId: "4", transactionHash: hash(2), showUsername: true });
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(2), contractId: CONTRACT, transactionHash: hash(2) }), true);
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(4), contractId: CONTRACT, transactionHash: hash(4) }), false, "stored OFF");
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(3), contractId: CONTRACT, transactionHash: hash(3) }), false, "no row is Anonymous");
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(1), contractId: CONTRACT, transactionHash: hash(2) }), false, "another owner's row");
 });
 
 test("donations stored as Anonymous before 4 Dec still read Anonymous, with no photo lookup", async () => {
