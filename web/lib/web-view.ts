@@ -27,26 +27,26 @@ export function webViewTarget(search: string): string {
   return `${WEB_VIEW_SCREENS.includes(screen) ? screen : "/app"}${query}`;
 }
 
-export type QuickDonateStep = "amount" | "review" | "success";
+export type QuickDonateStep = "amount" | "success";
 
-/** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in). */
+/** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in).
+ *  An old Review link redirects to Donate (K2, 19 Dec 2026), so it reads as Donate while it does. */
 export function quickDonateStep(path: string, donatePath: string): QuickDonateStep | null {
   const base = donatePath.split("?")[0];
-  if (path === base) return "amount";
-  if (path === `${base}/review`) return "review";
+  if (path === base || path === `${base}/review`) return "amount";
   if (path === `${base}/success`) return "success";
   return null;
 }
 
 /** A gift is on its way from a popup's donation frame, read from what the frame shows for the whole send. Until then
- *  nothing has been sent, so the popup closes from Review like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
+ *  nothing has been sent, so the popup closes from Donate like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
  *  back tapi gabisa saya klik X").
- *  - Cause: Confirm gives way to the Sending screen in the same render (CauseV2DonationScreen `showSending`), which stays
- *    until Thank you or an error. Its busy Confirm is gone by then, so a rule on the button never matched (owner's QA,
- *    16 Dec 2026, 23:49 WIB: a $2 Quick donate closed mid-send).
+ *  - Cause: Donate is busy while it prepares (K2, one tap prepares and confirms), then gives way to the Sending screen
+ *    (CauseV2DonationScreen `showSending`), which stays until Thank you or an error (owner's QA, 16 Dec 2026, 23:49 WIB: a
+ *    $2 Quick donate closed mid-send). The extra tip that follows (K1) is its own send, marked on Thank you's tip line.
  *  - Vault: its Confirm stays on screen, busy while the contribution is sent, in PinnedBar's portal outside its Review
  *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB). */
-export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
+export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {

@@ -401,3 +401,137 @@
   .review[data-donate] .breakdown + .breakdown, .review[data-donate] .causeReceives, .review[data-donate] .showName { margin-top: clamp(1px, calc(1px + 1 * (100dvh - 440px) / 40), 2px); }
   .review[data-donate] .escrowNote { margin-top: clamp(0px, calc(0px + 2 * (100dvh - 440px) / 40), 2px); line-height: clamp(15px, calc(15px + 1 * (100dvh - 440px) / 40), 16px); }
 }
+
+/* K2 (Ariq, 19 Dec 2026, mockup R8/R9): one Donate screen. The amount card with the balance under its quick amounts, the
+   fees in the live Review's rows (the organizer's row carries the K1 tip), Cause receives in its blue frame, "Donate
+   anonymously", and a bottom panel with "You pay" over a Donate button as wide as the panel. Measured on the approved
+   390x844 board: the panel is 118 px tall, 12 px off the bottom, and the content ends 12 px above it. */
+.screen.donate[data-donate][data-one-page] { gap: 12px; padding-bottom: calc(142px + env(safe-area-inset-bottom)); }
+.donate .amountCard { padding: 12px 20px; }
+.donate .amountInput { margin: 0; }
+.donate .amountCard > p:empty { display: none; }
+.donate .presets { margin-top: 12px; }
+.donate .amountCard > .balanceLine { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.balanceLine > svg { flex: none; color: var(--sl-soft); }
+.balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.donate .causeReceives, .donate .showName { margin-top: 0; }
+.row[data-tall] { align-items: flex-start; }
+.row[data-tall] > .slot { margin-top: 2px; }
+.platformIcon { background: #476cff1a; }
+.platformIcon img { width: 24px; height: 24px; object-fit: contain; }
+/* The K1 tip: "Add an extra tip" under "Organizer fee", or the tip added, solid blue, with Edit beside it. */
+.tipLine { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.tipPill { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.006em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out; }
+.tipPill > svg { flex: none; }
+.tipPill[data-added] { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+.tipPill:active:not(:disabled) { scale: .96; }
+.tipEdit { padding: 4px 0; border: 0; background: none; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; cursor: pointer; }
+.tipPill:disabled, .tipEdit:disabled { cursor: default; opacity: .45; }
+/* The box sits in the 40 px column of the rows' icons, so its words line up with theirs. */
+.donate .showName { align-items: center; }
+.donate .showName input { width: 22px; height: 22px; margin: 0 9px; }
+/* The bottom panel (CauseSource's bar, drawn as a card). */
+.payPanel[data-pay][data-solo] { height: auto; gap: 8px; padding: 10px 6px 6px; border-color: var(--sl-line); border-radius: 32px; background: var(--sl-surface); }
+.payTotal { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px 0 16px; }
+.payTotal > span { display: grid; min-width: 0; }
+.payTotal strong { color: var(--sl-ink); font: 600 16px/22px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.011em; }
+.payTotal small { overflow: hidden; color: var(--sl-sub); font: 400 13px/18px var(--font-geist-sans), Outfit, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.payTotal em { color: var(--sl-primary-ink); font-style: normal; font-weight: 600; }
+.payTotal > b { flex: none; color: var(--sl-ink); font: 700 30px/36px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* Thank you's tip line (K1): sent, sending, or not sent with its own action. */
+.tipStatus { display: flex; width: 100%; box-sizing: border-box; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); text-align: left; --n: 3; }
+.tipIcon { display: grid; flex: none; place-items: center; color: var(--sl-primary-ink); }
+.tipIcon[data-tone="done"] { color: #1fc16b; }
+.tipIcon[data-tone="wait"] { color: #fa7319; }
+.tipText { display: grid; min-width: 0; flex: 1; }
+.tipText strong { color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 20px; }
+.tipText small { color: var(--sl-sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.tipAction { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; cursor: pointer; }
+.tipAction:disabled { cursor: default; opacity: .45; }
+.success > .tipHeld { max-width: 320px; font-size: 14px; line-height: 20px; }
+
+/* One page on a phone, as Review was (data-one-page): each shorter tier takes back first the spacing, then the size of
+   the big figures, then a little of the type, never a line of content. The computer's handset (790 px) takes the first. */
+@media (max-height: 880px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 880px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+  .screen.donate[data-donate][data-one-page] { gap: 8px; }
+  .donate .amountInput { min-height: 56px; }
+  .donate .amountInput input { font-size: 48px; line-height: 56px; }
+  .donate .row { min-height: 56px; padding-block: 8px; }
+}
+@media (max-height: 760px) and (max-width: 639px), (max-height: 784px) and (max-width: 389px), (max-height: 760px) and (pointer: coarse) {
+  .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
+  .donate .header { min-height: 40px; }
+  .donate .header h1 { font-size: 20px; line-height: 28px; }
+  .donate .amountCard { padding: 8px 16px; }
+  .donate .amountCard label { line-height: 20px; }
+  .donate .amountInput { min-height: 48px; }
+  .donate .amountInput > span { font-size: 30px; line-height: 36px; }
+  .donate .amountInput input { font-size: 42px; line-height: 48px; }
+  .donate .presets { margin-top: 6px; }
+  .donate .presets button { height: 32px; }
+  .donate .amountCard > .balanceLine { margin-top: 6px; }
+  .donate .breakdown { padding-block: 0; }
+  .donate .row { min-height: 0; padding-block: 4px; }
+  .donate .rowIcon, .donate .person { width: 32px; height: 32px; }
+  .donate .person [data-account-avatar], .donate .person [data-account-avatar] > * { width: 32px !important; height: 32px !important; }
+  .donate .rowMain strong, .donate .value, .donate .showName strong { font-size: 15px; line-height: 20px; }
+  .donate .rowMain small, .donate .showName small { font-size: 13px; line-height: 16px; }
+  .donate .value small { font-size: 11px; line-height: 14px; }
+  .donate .causeReceives .rowMain strong, .donate .causeReceives .value { font-size: 17px; line-height: 22px; }
+  .donate .tipLine { margin-top: 4px; }
+  .donate .tipPill { height: 26px; font-size: 13px; }
+  .donate .showName { padding: 6px 12px; }
+  .donate .showName input { margin-inline: 5px; }
+  .payPanel[data-pay][data-solo] { gap: 6px; padding-top: 8px; }
+  .payTotal strong { font-size: 15px; line-height: 20px; }
+  .payTotal small { font-size: 12px; line-height: 16px; }
+  .payTotal > b { font-size: 26px; line-height: 32px; }
+  .payPanel .btn, .payPanel > button { height: 48px; min-height: 48px; }
+}
+@media (max-height: 680px) and (max-width: 639px), (max-height: 680px) and (pointer: coarse) {
+  .donate .amountCard label { font-size: 14px; line-height: 18px; }
+  .donate .amountInput { min-height: 44px; }
+  .donate .amountInput input { font-size: 38px; line-height: 44px; }
+  .donate .row { padding-block: 3px; }
+  .donate .causeReceives .rowMain strong, .donate .causeReceives .value { font-size: 16px; line-height: 20px; }
+  .donate .showName { padding-block: 4px; }
+}
+
+/* The web version's Donate popup (components/web/WebQuickDonate.tsx, R9 web board): its steps name the screen, so the
+   frame drops this screen's header; the rows sit closer and "Donate anonymously" is one small line, so the whole form
+   and the panel fit the 440 px column without a scroll. */
+:global(html[data-web-popup="donate"]) .screen.donate[data-donate][data-one-page] { gap: 8px; padding: 8px 12px calc(102px + env(safe-area-inset-bottom)); }
+:global(html[data-web-popup="donate"]) .donate .header { display: none; }
+:global(html[data-web-popup="donate"]) .donate .amountCard { padding: 8px 16px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard label { font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 44px; margin: 0; }
+:global(html[data-web-popup="donate"]) .donate .amountInput > span { font-size: 26px; line-height: 32px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 40px; line-height: 44px; }
+:global(html[data-web-popup="donate"]) .donate .presets { margin-top: 6px; gap: 6px; }
+:global(html[data-web-popup="donate"]) .donate .presets button { height: 28px; font-size: 14px; line-height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard > .balanceLine { margin-top: 4px; font-size: 12px; line-height: 16px; min-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .breakdown { padding: 0 12px; }
+:global(html[data-web-popup="donate"]) .donate .row { min-height: 0; gap: 10px; padding-block: 4px; }
+:global(html[data-web-popup="donate"]) .donate .rowIcon, :global(html[data-web-popup="donate"]) .donate .person { width: 28px; height: 28px; }
+:global(html[data-web-popup="donate"]) .donate .person [data-account-avatar], :global(html[data-web-popup="donate"]) .donate .person [data-account-avatar] > * { width: 28px !important; height: 28px !important; }
+:global(html[data-web-popup="donate"]) .donate .vaultIcon img, :global(html[data-web-popup="donate"]) .donate .platformIcon img { width: 20px; height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .rowMain strong, :global(html[data-web-popup="donate"]) .donate .value { font-size: 14px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .rowMain small { font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .value small { font-size: 10px; line-height: 12px; }
+:global(html[data-web-popup="donate"]) .donate .causeReceives .rowMain strong, :global(html[data-web-popup="donate"]) .donate .causeReceives .value { font-size: 16px; line-height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .causeReceives .rowMain small { font-size: 11px; line-height: 14px; }
+:global(html[data-web-popup="donate"]) .donate .tipLine { margin-top: 4px; }
+:global(html[data-web-popup="donate"]) .donate .tipPill { height: 22px; gap: 4px; padding: 0 10px; font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .tipPill > svg { width: 13px; height: 13px; }
+:global(html[data-web-popup="donate"]) .donate .tipEdit { font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .showName { align-items: center; gap: 8px; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+:global(html[data-web-popup="donate"]) .donate .showName input { width: 18px; height: 18px; margin: 0 6px 0 2px; }
+:global(html[data-web-popup="donate"]) .donate .showName > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+:global(html[data-web-popup="donate"]) .donate .showName strong { font-size: 13px; font-weight: 600; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .showName small { font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .payPanel[data-pay][data-solo] { right: 12px; bottom: 8px; left: 12px; gap: 4px; padding: 8px 4px 4px; border-radius: 24px; }
+:global(html[data-web-popup="donate"]) .payTotal { padding: 0 12px; }
+:global(html[data-web-popup="donate"]) .payTotal strong { font-size: 14px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .payTotal small { font-size: 11px; line-height: 14px; }
+:global(html[data-web-popup="donate"]) .payTotal > b { font-size: 24px; line-height: 28px; }
+:global(html[data-web-popup="donate"]) .payPanel > button { height: 42px; min-height: 42px; }
