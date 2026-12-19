@@ -6,6 +6,7 @@ import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from ".
 import { causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, causeDaysLeft } from "../lib/cause-v2-view.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
+import { EXPIRED_INTENT, REVIEW_AUTO_REFRESHES, REVIEW_REFRESH_LEAD_MS, reviewRefreshDelay } from "../lib/cause-v2-donation-review.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = "a".repeat(64);
@@ -225,4 +226,27 @@ test("every screen counts whole days left the same way, rounded down (prototype:
     const text = source(path);
     assert.ok(!text.includes("86_399n") && !text.includes("Math.ceil(remainingMs"), path);
   }
+});
+
+test("Review prepares a donation again 15 s before its 120 s intent expires, at most 10 times on its own, never from a hidden tab", () => {
+  // Testers #13, #20, #28 (19 Dec 2026) read Review for over 2 minutes and Confirm sent them back to Amount.
+  const now = Date.parse("2026-12-19T05:00:00.000Z");
+  const expiresAt = new Date(now + 120_000).toISOString();
+  const shown = { visible: true, refreshes: 0 };
+  assert.equal(REVIEW_REFRESH_LEAD_MS, 15_000);
+  assert.equal(REVIEW_AUTO_REFRESHES, 10);
+  assert.equal(reviewRefreshDelay(expiresAt, now, shown), 105_000, "a fresh Review refreshes 15 s before its end");
+  assert.equal(reviewRefreshDelay(expiresAt, now + 105_000, shown), 0);
+  assert.equal(reviewRefreshDelay(expiresAt, now + 300_000, shown), 0, "past its expiry: now");
+  assert.equal(reviewRefreshDelay(expiresAt, now, { visible: false, refreshes: 0 }), null, "a hidden tab sets no timer");
+  assert.equal(reviewRefreshDelay(expiresAt, now, { visible: true, refreshes: 9 }), 105_000);
+  assert.equal(reviewRefreshDelay(expiresAt, now, { visible: true, refreshes: 10 }), null, "an idle tab stops after 10");
+  // The donor's own act (the tab back, Confirm) is held back by neither: due means prepare again, else Confirm sends.
+  assert.equal(reviewRefreshDelay(expiresAt, now + 110_000), 0);
+  assert.equal(reviewRefreshDelay(expiresAt, now + 60_000), 45_000, "time left: Confirm sends as before");
+  assert.equal(reviewRefreshDelay("not a date", now), 0, "an unreadable expiry is never sent");
+  // Confirm knows the server's own answer for an expired intent.
+  const thrown = /throw new Error\("(This confirmation expired[^"]*)"\)/.exec(source("../lib/server/confirmationIntent.ts"))?.[1] ?? "";
+  assert.match(thrown, EXPIRED_INTENT);
+  assert.ok(CAUSE_V42_COPY["Review refreshed. Check the amount and confirm again."].every(Boolean), "the notice in every language");
 });

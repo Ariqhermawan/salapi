@@ -323,6 +323,8 @@ export const CAUSE_V42_COPY = {
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
   "Checking your username…": ["Chine-check ang username mo…", "Mengecek username-mu…", "Đang kiểm tra tên người dùng…"],
   "Review updated after your username claim.": ["Na-update ang review pagkatapos mong kunin ang username.", "Ringkasan diperbarui setelah kamu klaim username.", "Đã cập nhật bước xem lại sau khi bạn tạo tên người dùng."],
+  // Review prepared again near its 2 minute expiry, after Confirm or with new figures (testers, 19 Dec 2026).
+  "Review refreshed. Check the amount and confirm again.": ["Na-refresh ang review. I-check ang halaga at i-confirm ulit.", "Ringkasan diperbarui. Cek jumlahnya lalu konfirmasi lagi.", "Đã làm mới bước xem lại. Kiểm tra số tiền rồi xác nhận lại nhé."],
   "Anonymous": ["Anonymous", "Anonim", "Ẩn danh"],
   "Donor activity": ["Activity ng mga donor", "Aktivitas donatur", "Hoạt động quyên góp"],
   "Confirmed app donations · Testnet": ["Confirmed na donations sa app · Testnet", "Donasi via aplikasi yang terkonfirmasi · Testnet", "Quyên góp qua ứng dụng đã xác nhận · Testnet"],

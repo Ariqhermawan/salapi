@@ -110,7 +110,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   account = stellarAccount(), owner = OWNER as string | null, prepareResult = undefined as Record<string, unknown> | undefined,
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
   check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null,
-  serverPhoto = undefined as string | null | undefined } = {}) {
+  serverPhoto = undefined as string | null | undefined, expiresAt = expiry() } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -139,21 +139,25 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     },
   };
   const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0 };
-  if (step === "review") session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt: expiry() }));
+  if (step === "review") session.setItem("salapi.cause-v2-donation-review.4.v1", JSON.stringify({ ...PREVIEW, expiresAt }));
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
   const stubs = { CauseSheet: named("CauseSheet"), UsernameOnboarding: named("UsernameOnboarding"), AccountAvatar: named("AccountAvatar") };
   const organizerLookups: (string | null)[] = [];
-  // Timers the screen starts (Sending's 15 s line change); a test runs them by hand.
+  // Timers the screen starts (Sending's 15 s line change, Review's refresh before its expiry) and their delays; a test runs them by hand.
   const timers: (() => void)[] = [];
+  const delays: number[] = [];
+  // The page's visibility: a test hides or shows the tab and fires what listens for it.
+  const page = { visibilityState: "visible", listeners: new Set<() => void>() };
   const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
   runInNewContext(reviewCode, {
     exports, Date, JSON, Math, Number, BigInt, Object, Promise,
     sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
-    document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }) },
+    document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }), get visibilityState() { return page.visibilityState; },
+      addEventListener: (_: string, listener: () => void) => page.listeners.add(listener), removeEventListener: (_: string, listener: () => void) => page.listeners.delete(listener) },
     window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
-      setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
+      setTimeout(callback: () => void, delay: number) { timers.push(callback); delays.push(delay); return timers.length; }, clearTimeout() {},
       location: { origin: "https://salapi.app" } },
     require(name: string) {
       if (name === "react") return hooks;
@@ -269,7 +273,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     await flush();
     return calls.confirms.at(-1);
   }
-  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters, timers };
+  return { settle, toggle, row, claimLink, confirmButton, claimSheet, claimForm, openClaim, confirm, calls, account, t, stubs, organizerLookups, posters, timers, delays, page };
 }
 
 test("Review: \"Donate anonymously\" starts unticked, so Confirm sends showName = true; ticked, it sends Anonymous", async () => {
@@ -310,8 +314,8 @@ test("a Confirm in flight is Figma 48a Sending (owner decision 9 Dec 2026): no h
   assert.ok(all.some(node => typeof node.type === "function" && node.type.name === "PoweredBy"), "Powered by Stellar on top");
   assert.equal(text(screen), "Sending $10 to Roofs for BantayanKeep this page open.");
   assert.ok(!/Toggle|Donate anonymously/.test(text(screen)));
-  assert.equal(ui.timers.length, 1, "one 15 s timer");
-  ui.timers[0]();
+  assert.equal(ui.delays.filter(delay => delay === 15_000).length, 1, "one 15 s timer");
+  ui.timers[ui.delays.indexOf(15_000)]();
   all = await ui.settle();
   const slow = all.find(node => node.props["data-testid"] === "cause-v2-donate-sending")!;
   assert.equal(text(slow), "Still sending to StellarThis is taking longer than usual. Keep this page open and don’t donate again.");
@@ -413,6 +417,78 @@ test("a username registered in the sheet: Review is prepared again, the box stay
   assert.ok(ui.calls.focused.includes("cause-v2-show-username"), "focus returns to the toggle, not the Claim link that is gone");
   assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
   assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"], "accepted on Stellar: Success, not 'did not accept this transaction'");
+});
+
+// Testers #13, #20, #28 (19 Dec 2026): the reviewed intent and transaction live 120 s, and reading Review longer ended in
+// "This review expired". Review now prepares the same amount again before that; only Confirm ever sends.
+const REFRESHED = "Review refreshed. Check the amount and confirm again.";
+const reviewShown = (all: Node[]) => text(all.find(node => node.props["data-testid"] === "cause-v2-donate-review"));
+
+test("Review prepares the same amount again 15 s before its intent expires: the choice stays, a hidden tab waits, nothing is sent", async () => {
+  const ui = review({ handle: "rina_p" });
+  let all = await ui.settle();
+  // The saved Review here expires in 600 s: one timer, 15 s before that.
+  const refresh = ui.delays.findIndex(delay => delay > 580_000 && delay <= 585_000);
+  assert.ok(refresh >= 0, `a refresh timer before the expiry (${ui.delays.join(", ")})`);
+  (ui.toggle(all).props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
+  await ui.settle();
+  ui.page.visibilityState = "hidden";
+  ui.timers[refresh]();
+  await ui.settle();
+  assert.deepEqual(ui.calls.prepares, [], "a hidden tab prepares nothing until it shows again");
+  ui.page.visibilityState = "visible";
+  ui.timers[refresh]();
+  all = await ui.settle();
+  assert.deepEqual(ui.account.state.cancelled, [INTENT], "the expiring intent is given up");
+  assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount is prepared again");
+  assert.deepEqual(ui.calls.confirms, [], "a refresh never confirms");
+  assert.deepEqual(ui.calls.toasts, [ui.t(REFRESHED)], "the network fee moved, so the donor is told to check");
+  assert.equal(ui.toggle(all).props.checked, true, "Donate anonymously keeps its tick");
+  assert.deepEqual(plain(await ui.confirm()), ["intent-2", false], "Confirm sends the refreshed intent, as chosen");
+  // The same figures again: the swap is quiet.
+  const quiet = review({ handle: "rina_p", prepareResult: { ...PREVIEW, intentId: "intent-9", expiresAt: expiry() } });
+  await quiet.settle();
+  quiet.timers[quiet.delays.findIndex(delay => delay > 580_000)]();
+  await quiet.settle();
+  assert.deepEqual(quiet.calls.prepares, ["10.00"]);
+  assert.deepEqual(quiet.calls.toasts, [], "nothing changed, nothing to say");
+  // Hidden while it ran out: no timer runs, and the tab coming back prepares it again.
+  const hidden = review({ handle: "rina_p", expiresAt: new Date(Date.now() + 10_000).toISOString() });
+  hidden.page.visibilityState = "hidden";
+  await hidden.settle();
+  assert.deepEqual(hidden.delays, [], "no timer in a hidden tab");
+  hidden.page.visibilityState = "visible";
+  for (const listener of hidden.page.listeners) listener();
+  await hidden.settle();
+  assert.deepEqual(hidden.calls.prepares, ["10.00"]);
+  assert.deepEqual(hidden.calls.confirms, []);
+});
+
+test("Confirm never sends an expired Review: at the expiry, or when the server finds it expired, the same amount comes back to confirm", async () => {
+  // At the expiry on this device's clock: Confirm prepares again instead of sending.
+  const late = review({ handle: "rina_p", expiresAt: new Date(Date.now() + 5_000).toISOString() });
+  assert.equal(await late.confirm(), undefined, "nothing was confirmed");
+  let all = await late.settle();
+  assert.deepEqual(late.calls.prepares, ["10.00"]);
+  assert.deepEqual(late.calls.toasts, [late.t(REFRESHED)]);
+  assert.ok(late.confirmButton(all), "the refreshed Review, with its Confirm button");
+  assert.deepEqual(plain(await late.confirm()), ["intent-2", true], "the donor's second press sends the fresh intent");
+  // The server's clock is ahead: it refuses the intent as expired; nothing was submitted and nothing is pending.
+  const account = stellarAccount();
+  const ui = review({ handle: "rina_p", account: { ...account, confirm(intentId: string) {
+    if (intentId !== INTENT) return account.confirm(intentId);
+    account.state.sent.push(intentId);
+    return { ok: false, error: "This confirmation expired or was already used. Review the action again." };
+  } } as ReturnType<typeof stellarAccount> });
+  assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
+  all = await ui.settle();
+  assert.doesNotMatch(reviewShown(all), /This review expired/);
+  assert.deepEqual(ui.calls.prepares, ["10.00"], "the same amount, prepared again");
+  assert.deepEqual(ui.calls.toasts, [ui.t(REFRESHED)]);
+  assert.deepEqual(ui.calls.confirms.length, 1, "never sent again by itself");
+  assert.deepEqual(ui.calls.routes, []);
+  assert.deepEqual(plain(await ui.confirm()), ["intent-2", true]);
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
 });
 
 test("an account that already had its username: nothing was sent, so the reviewed intent is kept", async () => {

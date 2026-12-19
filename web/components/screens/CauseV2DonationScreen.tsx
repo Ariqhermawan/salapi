@@ -29,7 +29,8 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonationCents, causeDonationShares, causeV2FundingOpen } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
-import { causeV2ReceiptKey, causeV2ReviewKey, readCauseV2Review, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
+import { causeV2ReceiptKey, causeV2ReviewKey, EXPIRED_INTENT, readCauseV2Review, readCauseV2SavedReceipt,
+  reviewRefreshDelay } from "@/lib/cause-v2-donation-review";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
@@ -90,6 +91,8 @@ const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const readCauseV2Preview = (value: string | null, page: { campaignId: string; routeId: string; contractId: string }) =>
   readCauseV2Review<DonationPreview>(value, page);
+/** What Review shows the donor; a refresh that moves any of them says so. */
+const REVIEW_FIGURES = ["amountStroops", "netStroops", "vaultFeeStroops", "salapiFeeStroops", "organizerFeeStroops", "feeStroops"] as const;
 
 function readReceipt(value: unknown, campaignId: string, transactionHash: string): DonationReceipt | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -505,9 +508,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
   /**
    * After a username registration from this account, the reviewed transaction carries a Stellar sequence that is
    * used up: it is cancelled and the same amount is prepared again (fresh fee and balance check, the claim's fee
-   * spent). A shortfall or an error is said here, as on Amount; nothing is sent.
+   * spent). A shortfall or an error is said here, as on Amount; nothing is sent. `why` "auto" and "confirm" are a
+   * Review nearing its 120 s expiry: the amount and the anonymity choice stay, and only Confirm sends the new one.
    */
-  const reprepare = async (old: DonationPreview) => {
+  const reprepare = async (old: DonationPreview, why: "claim" | "auto" | "confirm" = "claim") => {
     actionLock.current = true; setBusy(true); setRecoveryError("");
     try {
       try { await causeV2CancelDonation(old.intentId); } catch { /* An unused intent expires on the server. */ }
@@ -527,11 +531,39 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
         return;
       }
       setPreview(result); spending.refresh();
-      toast.show(t("Review updated after your username claim."));
+      if (why === "claim") toast.show(t("Review updated after your username claim."));
+      // A refresh the donor did not ask for stays quiet unless a figure moved (the XLM quote, the network fee).
+      else if (why === "confirm" || REVIEW_FIGURES.some(key => result[key] !== old[key]))
+        toast.show(t("Review refreshed. Check the amount and confirm again."));
     } catch (error) {
       setPreview(null); setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
     } finally { actionLock.current = false; setBusy(false); }
   };
+
+  // Testers #13, #20, #28 (19 Dec 2026): the prepared transaction and its intent live 120 s, so reading Review longer
+  // ended in "This review expired". While Review waits on the donor (nothing sending, no hash, no pending donation), the
+  // same amount is prepared again shortly before that, up to REVIEW_AUTO_REFRESHES times; a hidden tab waits until it
+  // shows again. Confirm checks the expiry too, so nothing is ever sent from an intent the server would refuse.
+  const autoRefreshes = useRef(0);
+  const reviewIdle = step === "review" && !!preview && !busy && !sending && !claiming && recovery === "ready" && auth === "signedIn";
+  useEffect(() => {
+    if (!reviewIdle || !preview) return;
+    const wait = reviewRefreshDelay(preview.expiresAt, Date.now(),
+      { visible: document.visibilityState !== "hidden", refreshes: autoRefreshes.current });
+    const timer = wait === null ? undefined : window.setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      autoRefreshes.current += 1; void reprepare(preview, "auto");
+    }, wait);
+    // Back on the tab, the donor is looking again: a Review near its expiry is prepared again now, and the count restarts.
+    const onVisible = () => {
+      if (document.visibilityState === "hidden" || reviewRefreshDelay(preview.expiresAt, Date.now()) !== 0) return;
+      autoRefreshes.current = 0; void reprepare(preview, "auto");
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+    // reprepare reads this render's cause and amount, which Review never changes; the timer is set again with each preview.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewIdle, preview]);
 
   const openClaim = () => { claimSubmitted.current = false; claimBusy.current = false; setClaiming(true); };
   /** The claim sheet closes: with the registry's name (the box keeps its state), or with nothing (still Anonymous). */
@@ -547,6 +579,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
 
   const confirm = async () => {
     if (!preview || busy || actionLock.current || recovery !== "ready" || auth !== "signedIn" || handlePending || checking) return;
+    // A Review at or near its expiry (a hidden tab, the refreshes used up) is not sent: the donor checks a fresh one first.
+    if (reviewRefreshDelay(preview.expiresAt, Date.now()) === 0) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); return; }
+    let expired = false;
     actionLock.current = true; setBusy(true); setRecoveryError(""); setSending("sending");
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     try {
@@ -575,6 +610,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       }
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) toSuccess(pending.pending.transactionHash);
+      // The server found the intent expired (this device's clock behind its own): nothing was submitted and no donation
+      // is pending, so the same amount is prepared again below for the donor to confirm, never sent by itself.
+      else if (pending.ok && EXPIRED_INTENT.test(result.error)) expired = true;
       else {
         try { sessionStorage.removeItem(causeV2ReviewKey(id)); } catch { /* The consumed intent cannot be used again. */ }
         setPreview(null); setRecoveryError(balanceMessage(locale, result.error));
@@ -587,6 +625,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       window.clearTimeout(slowTimer.current); setSending("");
       if (!leaving.current) { actionLock.current = false; setBusy(false); }
     }
+    if (expired) { autoRefreshes.current = 0; await reprepare(preview, "confirm"); }
   };
 
   // Back on Amount (or a cold donate link) returns to this cause, never to the catalog (prototype `useBack`).
@@ -820,8 +859,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine)}
           aria-busy={busy || undefined} onClick={() => void startReview()}>{busy ? t("Preparing…") : t("Review donation")}{busy ? <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" /> : <RiArrowRightSLine size={20} aria-hidden="true" />}</button>
         : step === "review" ? preview ? <>
+          {/* Confirm shows Sending in place of this bar, so a busy button here is the Review being prepared again. */}
           <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
-            disabled={busy || recovery !== "ready" || auth !== "signedIn" || handlePending || checking} aria-busy={busy || undefined} onClick={() => void confirm()}>{busy ? t("Confirming…") : t("Confirm donation")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
+            disabled={busy || recovery !== "ready" || auth !== "signedIn" || handlePending || checking} aria-busy={busy || undefined} onClick={() => void confirm()}>{busy ? t("Preparing…") : t("Confirm donation")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
         </> : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={!reviewLoaded} onClick={() => void backToAmount()}>{t("Back to amount")}</button>
           : receiptState === "confirmed" && receipt ? <>
             <button type="button" className={`${source.btn} ${source.btnSecondary}`} onClick={() => setSharing(true)}>

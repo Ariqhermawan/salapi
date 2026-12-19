@@ -39,6 +39,24 @@ export function readCauseV2Review<T extends CauseV2SavedReview>(value: string | 
   } catch { return null; }
 }
 
+/** Review prepares the donation again this long before its intent and transaction expire (120 s, lib/confirmation-intent.ts). */
+export const REVIEW_REFRESH_LEAD_MS = 15_000;
+/** Automatic refreshes per Review, so an idle tab stops preparing; the tab coming back or Confirm refreshes it after that. */
+export const REVIEW_AUTO_REFRESHES = 10;
+/** consumeConfirmationIntent's answer for an intent past its expiry (lib/server/confirmationIntent.ts): nothing was sent. */
+export const EXPIRED_INTENT = /expired or was already used/;
+
+/**
+ * Testers #13, #20 and #28 (19 Dec 2026) read Review for over 2 minutes and Confirm sent them back to Amount. Ms until
+ * Review prepares the same amount again (0 means now), or null when no automatic refresh may run: the tab is hidden or
+ * this Review used its refreshes up. Without `auto` it answers for the donor's own act (the tab back, Confirm).
+ */
+export function reviewRefreshDelay(expiresAt: string, now: number, auto?: { visible: boolean; refreshes: number }): number | null {
+  if (auto && (!auto.visible || auto.refreshes >= REVIEW_AUTO_REFRESHES)) return null;
+  const left = Date.parse(expiresAt) - REVIEW_REFRESH_LEAD_MS - now;
+  return left > 0 ? left : 0;
+}
+
 /**
  * The receipt Confirm returned (confirmed on Stellar before it answered), kept for the Success step this tab opens next
  * so Thank you shows at once instead of waiting for the status read. Keyed by the transaction; one read, then removed.
