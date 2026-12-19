@@ -97,6 +97,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
@@ -190,6 +191,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };

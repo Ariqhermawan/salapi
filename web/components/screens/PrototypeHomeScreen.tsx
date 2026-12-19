@@ -221,7 +221,7 @@ function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode 
   const direct = useGoogleDirect();
   const busy = direct.phase !== "idle";
   return <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={grant ? "true" : undefined}
-    data-testid="home-guest-signin" aria-busy={busy || undefined} aria-disabled={busy || undefined}
+    aria-busy={busy || undefined} aria-disabled={busy || undefined}
     onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // A new tab or window keeps the link.
       if (busy || direct.start("/app")) event.preventDefault();
