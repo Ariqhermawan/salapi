@@ -267,8 +267,9 @@ function WelcomeToast({ gift: { donation, cause }, prices }: { gift: WelcomeGift
   const name = handle ? `@${handle}` : welcomeCopy(locale, "A donor");
   const line = welcomeCopy(locale, "{name} just gave {amount}");
   return <div className={styles.toast} role="status" data-testid="welcome-toast">
-    {handle ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={32} alt="" />
-      : <span className={styles.av} aria-hidden="true"><RiHeart3Fill size={14} /></span>}
+    {/* The account's photo, else its initial in the brand circle (Welcome A v2 §6, mockup .toast .av). */}
+    {handle && photo ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={32} alt="" />
+      : <span className={styles.av} aria-hidden="true">{handle ? handle[0].toUpperCase() : <RiHeart3Fill size={14} />}</span>}
     <span className={styles.toastText}>
       <span>{line.split(/(\{name\}|\{amount\})/).map((bit, index) => bit === "{name}" ? <b key={index}>{name}</b>
         : bit === "{amount}" ? <b key={index}>{amount}</b> : bit)}</span>

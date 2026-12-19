@@ -152,7 +152,8 @@ test("a guest gets no donation frame: the amount, then Sign in to donate, which 
   assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);
   // No frame and no follower for a guest; the frame only for someone signed in.
   assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
-  assert.match(quick, /\{guest \? <div className=\{styles\.frameBox\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} \/>/);
+  // The column fills its box (Review at the foot, the gate in the middle) and its small card shows the photo on show.
+  assert.match(quick, /\{guest \? <div className=\{`\$\{styles\.frameBox\} \$\{styles\.guestBox\}`\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} photo=\{slides\[story\.at\] \?\? cause\.coverSrc\} \/>/);
   assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\}`\)/);
   // The guest column (Welcome A v2, Ariq 18 Dec 2026) asks for no wallet and sends nothing: chips, Review, the gate.
   const guest = read("../components/web/GuestDonate.tsx");

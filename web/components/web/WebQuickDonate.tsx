@@ -240,8 +240,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
             {body}<span className={styles.orgLink}>{webCopy(locale, "View profile")}</span>
           </Link> : <div className={styles.org}>{body}</div>;
         })() : null}
-        {guest ? <div className={styles.frameBox} data-ready="" data-testid="web-quick-guest">
-          <GuestDonate cause={cause} onSignIn={signIn} />
+        {guest ? <div className={`${styles.frameBox} ${styles.guestBox}`} data-ready="" data-testid="web-quick-guest">
+          <GuestDonate cause={cause} onSignIn={signIn} photo={slides[story.at] ?? cause.coverSrc} />
         </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
           <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}

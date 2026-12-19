@@ -303,9 +303,15 @@ test.describe("computer", () => {
     await expect(quick).toBeVisible();
     await expect(quick.getByTestId("web-quick-story")).toContainText("Solar lamps for a dark village lane in Central Lombok");
     await expect(quick.getByTestId("guest-donate")).toBeVisible();
+    // The guest column fills its box: Review at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
+    // under the organizer).
+    const fills = (testId: string) => quick.getByTestId("web-quick-guest").evaluate((box, id) =>
+      box.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight - box.clientHeight, testId);
+    expect(await fills("guest-donate")).toBe(0);
     await quick.getByRole("button", { name: "$10", exact: true }).click();
     await quick.getByRole("button", { name: "Review donation" }).click();
     await expect(quick.getByRole("heading", { name: "Sign in to donate $10" })).toBeVisible();
+    expect(await fills("guest-donate-gate")).toBe(0);
     await page.keyboard.press("Escape");
     await expect(quick).toBeHidden();
     await expect(welcome).toBeVisible();
@@ -333,6 +339,11 @@ test.describe("computer", () => {
     expect(layout).toEqual({ left: 80, clip: "hidden", inside: 1, ghosts: 2, peekRight: true, peekLeft: false, storyOnTop: true });
     await page.getByTestId("welcome-cause-title").click();
     await expect(page.getByTestId("web-quick-donate").getByRole("region", { name: "Photo 2 of 3" })).toBeVisible();
+    // The Donate column's small card shows that photo too, and a whole goal without its cents, as the mockup.
+    const mini = page.getByTestId("guest-donate");
+    await expect(mini.locator("img").first()).toHaveAttribute("src", /barangay-library/);
+    await expect(mini).toContainText("raised of $1,450");
+    await expect(mini).not.toContainText("$1,450.00");
   });
 
   test("Light shows pale Silk with dark words; Dark the blue Silk and its lighter Google button", async ({ page, baseURL }) => {
