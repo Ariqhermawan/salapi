@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 162,
     date: "2026-12-20",
     items: {
       en: ["On your phone, a cause's page now shows the newest three donor comments under the story. See all comments opens Activity, where each comment sits under its donation."],
       tl: ["Sa phone mo, makikita na sa page ng fundraiser ang tatlong pinakabagong komento ng mga donor sa ilalim ng kuwento. Binubuksan ng Tingnan lahat ng komento ang Aktibidad, kung saan nasa ilalim ng bawat donasyon ang komento nito."],
       id: ["Di ponsel, halaman galang dana kini menampilkan tiga komentar donatur terbaru di bawah cerita. Lihat semua komentar membuka Aktivitas, tempat setiap komentar ada di bawah donasinya."],
       vi: ["Trên điện thoại, trang mục đích giờ hiện ba bình luận mới nhất của nhà hảo tâm dưới câu chuyện. Xem tất cả bình luận mở Hoạt động, nơi mỗi bình luận nằm dưới khoản quyên góp của nó."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
     },
   },
   {
