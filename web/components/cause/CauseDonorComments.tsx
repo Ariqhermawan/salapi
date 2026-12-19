@@ -35,8 +35,8 @@ function Face({ who, size }: { who: CauseCommentWho; size: number }) {
  * fails says so in the sheet and the donor tries again there; the donation itself is never touched. Posted: the sheet
  * closes, a toast says so with a spark, and Done shows the comment under the gift (`preview`).
  */
-export function CauseDonorCommentButton({ routeId, transactionHash, who, check = false, preview = false, onPosted, onRefused, className }: {
-  routeId: string; transactionHash: string; who: CauseCommentWho; check?: boolean; preview?: boolean;
+export function CauseDonorCommentButton({ routeId, transactionHash, who, check = false, preview = false, card = false, onPosted, onRefused, className }: {
+  routeId: string; transactionHash: string; who: CauseCommentWho; check?: boolean; preview?: boolean; card?: boolean;
   onPosted?: () => void; onRefused?: () => void; className?: string;
 }) {
   const t = useCauseCopy();
@@ -86,7 +86,12 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
     : named ? t("Public with your @username · Can't be edited") : t("Shown as Anonymous · Can't be edited");
   const note = posted && preview ? <div className={styles.note} role="status" data-testid="cause-donor-comment-posted">
     <Face who={who} size={32} /><div><small>{t("Your comment")}</small><p>{posted}</p></div></div> : null;
-  const add = !posted && shown ? <button type="button" className={styles.add} onClick={() => { setOpen(true); setError(""); }}
+  const start = () => { setOpen(true); setError(""); };
+  // Done's card (K4 option B, Ariq 19 Dec 2026: the small button went unnoticed): the donor's photo, the line and a round button.
+  const add = !posted && shown ? card ? <button type="button" className={styles.card} onClick={start} data-testid="cause-donor-comment-add">
+    <Face who={who} size={40} /><span className={styles.cardText}><b>{t("Add a comment")}</b><small>{t("Say something to the organizer")}</small></span>
+    <i aria-hidden="true"><RiChat3Line size={20} /></i></button>
+    : <button type="button" className={styles.add} onClick={start}
     data-testid="cause-donor-comment-add"><RiChat3Line size={18} aria-hidden="true" />{t("Add a comment")}</button> : null;
   return <div ref={spot} className={className}>
     {note}{add}
