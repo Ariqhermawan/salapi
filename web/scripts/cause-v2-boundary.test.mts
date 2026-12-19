@@ -6,7 +6,8 @@ import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
-  causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign } from "../lib/cause-v2-manage.ts";
+  causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
+  causeKycSoon, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
@@ -590,5 +591,29 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
     const row = CAUSE_ORGANIZER_COPY[phrase as keyof typeof CAUSE_ORGANIZER_COPY];
     assert.equal(row?.length, 3, phrase);
     assert.ok(row.every(text => text.trim() && text !== phrase), phrase);
+  }
+});
+
+test("Manage says what Create says about the identity check until the provider is connected (tester #21, 19 Dec 2026)", () => {
+  // The one rule: before the provider is connected, a check that has not started, must restart or is unreadable waits.
+  for (const kyc of ["none", "retry", "unavailable"] as const) {
+    assert.equal(causeKycSoon(kyc, false), true, kyc);
+    assert.equal(causeKycSoon(kyc, true), false, kyc);
+  }
+  for (const kyc of ["pending", "approved", "rejected", "loading"] as const) assert.equal(causeKycSoon(kyc, false), false, kyc);
+  // Both pages pass the server's kycReady(), and both screens apply the same helper.
+  assert.match(source("../app/manage/[id]/[[...parts]]/page.tsx"), /kycReady=\{kycReady\(\)\}/);
+  assert.match(source("../components/screens/PrototypeCreateCauseScreen.tsx"), /const soon = !!gate && causeKycSoon\(kyc, gate === "required"\);/);
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  assert.match(manager, /const kycSoon = !view\?\.kycApproved && causeKycSoon\(kyc, kycReady\);/);
+  // Payout: the note says the Testnet waiver already opens the claim, and neither Verify sends anyone to a check that cannot start.
+  assert.match(manager, /view\?\.testnetKycWaiverEnabled \? CAUSE_KYC_SOON_WAIVER_NOTE : CAUSE_KYC_SOON_NOTE/);
+  assert.match(manager, /<span className=\{styles\.kycNote\}>\{c\(kycNote\)\}<\/span>/);
+  assert.match(manager, /disabled=\{kyc === "loading" \|\| kycSoon\} onClick=\{verify\}/);
+  assert.match(manager, /disabled=\{kycSoon\} onClick=\{verify\}/);
+  for (const phrase of [CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE] as const) {
+    const row: readonly string[] = CAUSE_ORGANIZER_COPY[phrase];
+    assert.equal(row.length, 3, phrase);
+    assert.ok(row.every(text => text.trim() && text !== phrase && !/[\u2013\u2014]/.test(text)), phrase);
   }
 });

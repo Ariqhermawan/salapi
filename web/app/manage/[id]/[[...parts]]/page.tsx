@@ -11,6 +11,7 @@ import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
 import { causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 import { causePayoutLineWarning } from "@/lib/server/causeUsdcLines";
+import { kycReady } from "@/lib/server/causeKyc";
 
 // Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
 // a 404, never a silent fallback that renders a different screen under its URL.
@@ -60,7 +61,7 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
       ? await causePayoutLineWarning(route.deployment, result.campaign) : false;
     return <CauseV2ManageScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign} section={section}
       goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents}
-      {...(asset === "USDC" ? { asset, payoutUsdcWarning } : {})} />;
+      kycReady={kycReady()} {...(asset === "USDC" ? { asset, payoutUsdcWarning } : {})} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.
   if (id.startsWith("v1-")) {
