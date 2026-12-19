@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 153,
+    id: 154,
     date: "2026-12-20",
     items: {
       en: ["Donate is one screen now: type an amount and every fee shows at once, with what the cause receives and what you pay above the Donate button. No separate review step.",
@@ -19,6 +19,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         "Kamu bisa menambah tip ekstra untuk penggalang dana saat berdonasi. Tip adalah pembayaran tersendiri yang dikirim tepat setelah donasimu. Kalau tip gagal, donasimu tetap masuk dan kamu bisa mengirim ulang tip-nya saja."],
       vi: ["Quyên góp giờ chỉ còn một màn hình: nhập số tiền là mọi khoản phí hiện ngay, cùng số tiền mục đích nhận được và tổng bạn trả ngay trên nút Quyên góp. Không còn bước xem lại riêng.",
         "Bạn có thể thêm tip cho người tổ chức khi quyên góp. Tip là khoản thanh toán riêng, gửi ngay sau khoản quyên góp. Nếu tip chưa gửi được, khoản quyên góp vẫn giữ nguyên và bạn có thể gửi lại riêng tip."],
+    },
+  },
+  {
+    id: 153,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, a cause's story in Quick donate reads more easily: Raised by and Goes to now sit side by side, as on a laptop, and the place and start date sit right under the title."],
+      tl: ["Sa phone, mas madali nang basahin ang kuwento ng fundraiser sa Mabilis na donasyon: magkatabi na ang Nilikom ni at Mapupunta kay, gaya sa laptop, at nasa ilalim na ng pamagat ang lugar at petsa ng simula."],
+      id: ["Di ponsel, cerita penggalangan di Donasi cepat kini lebih lega dibaca: Digalang oleh dan Untuk kini berdampingan seperti di laptop, dan lokasi serta tanggal mulai ada tepat di bawah judul."],
+      vi: ["Trên điện thoại, câu chuyện chiến dịch trong Quyên góp nhanh giờ dễ đọc hơn: Gây quỹ bởi và Dành cho nằm cạnh nhau như trên laptop, còn địa điểm và ngày bắt đầu nằm ngay dưới tiêu đề."],
     },
   },
   {
