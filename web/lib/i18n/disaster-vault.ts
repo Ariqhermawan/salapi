@@ -552,6 +552,9 @@ export const DISASTER_VAULT_COPY = {
   "{n} disasters running": ["{n} sakuna ang tumatakbo", "{n} bencana berjalan", "{n} thiên tai đang diễn ra"],
   "Running disasters": ["Mga sakunang tumatakbo", "Bencana yang berjalan", "Các thiên tai đang diễn ra"],
   "Play": ["I-play", "Putar", "Phát"],
+  // The banner's arrows either side of the pills (tester #27, 19 Dec 2026: "Cuma satu slide?").
+  "Previous disaster": ["Nakaraang sakuna", "Bencana sebelumnya", "Thiên tai trước"],
+  "Next disaster": ["Susunod na sakuna", "Bencana berikutnya", "Thiên tai tiếp theo"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 // Category names arrive as plain strings from the NGO catalog, so an unlisted
