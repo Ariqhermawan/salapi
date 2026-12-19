@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 144,
+    id: 147,
     date: "2026-12-19",
     items: {
       en: ["The install banner now says what installing does: Salapi opens faster from your home screen. Sending and donating still need a connection.",
@@ -23,6 +23,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       vi: ["Biểu ngữ cài đặt giờ nói rõ lợi ích: Salapi mở nhanh hơn từ màn hình chính. Gửi tiền và quyên góp vẫn cần kết nối mạng.",
         "Cho người tổ chức: khi xác minh danh tính chưa mở, mục Giải ngân và Nhận tiền của mục đích giờ báo điều đó như ở Tạo mục đích, kèm thông tin giải ngân Testnet đã mở mà không cần bước này, thay vì đưa bạn đến bước chưa thể bắt đầu.",
         "Trong Sửa hồ sơ, chạm vào Địa chỉ ví giờ sao chép toàn bộ địa chỉ của bạn, giống thẻ hồ sơ, thay vì mở màn hình Nhận."],
+    },
+  },
+  {
+    id: 144,
+    date: "2026-12-19",
+    items: {
+      en: ["On a computer, Read full story in Quick donate now shows the same story as the cause's own page, in your language."],
+      tl: ["Sa computer, ang Basahin ang buong kuwento sa Mabilis na donasyon ay nagpapakita na ng parehong kuwento gaya ng sariling pahina ng cause, sa wika mo."],
+      id: ["Di komputer, Baca cerita lengkap di Donasi cepat kini menampilkan cerita yang sama dengan halaman cause-nya sendiri, dalam bahasamu."],
+      vi: ["Trên máy tính, Đọc toàn bộ câu chuyện trong Quyên góp nhanh giờ hiện đúng câu chuyện như trang riêng của chiến dịch, bằng ngôn ngữ của bạn."],
     },
   },
   {
