@@ -9,6 +9,7 @@ import ts from "typescript";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { signupSourceCopy } from "../lib/i18n/signup-source.ts";
 import { accountDetailsCopy } from "../lib/i18n/account-details.ts";
+import { accountCopy } from "../lib/i18n/revamp-account.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import type { AccountDetails, AccountDetailsResult } from "../lib/account-details.ts";
 import type { AccountPhoto } from "../lib/account-photo.ts";
@@ -36,8 +37,9 @@ type PhotoState = { status: "ready" | "loading" | "error"; profile: AccountPhoto
 // A small hooks adapter executes the real screen's handlers/effects. The real
 // photo editor and React SSR render its returned JSX. Auth/action boundaries
 // alone are fixtures; these checks are not browser or Supabase E2E evidence.
-function setup({ locale = "en", initialPhoto = { status: "ready", profile: profile(), pending: false } }:
-  { locale?: Locale; initialPhoto?: PhotoState } = {}) {
+function setup({ locale = "en", initialPhoto = { status: "ready", profile: profile(), pending: false }, clipboardFails = false }:
+  { locale?: Locale; initialPhoto?: PhotoState; clipboardFails?: boolean } = {}) {
+  const copies: string[] = []; const toasts: string[] = []; const timers: (() => void)[] = [];
   let photo = initialPhoto;
   const cells: unknown[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   const reads: { owner: string; result: ReturnType<typeof deferred<AccountDetailsResult>> }[] = [];
@@ -72,6 +74,12 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
       }];
     },
   };
+  // The real shared copy hook (components/useCopyAddress.ts) on the same hooks, with a fixture clipboard and timer.
+  const copyHook = {};
+  runInNewContext(compile("../components/useCopyAddress.ts"), { exports: copyHook,
+    navigator: { clipboard: { writeText: async (text: string) => { if (clipboardFails) throw Error("Denied fixture"); copies.push(text); } } },
+    window: { setTimeout: (callback: () => void) => { timers.push(callback); return timers.length; } },
+    require(name: string) { assert.equal(name, "react"); return hooks; } });
   const Screen = {} as { default: () => React.ReactElement };
   runInNewContext(compile("../components/screens/AccountDetailsScreen.tsx"), { exports: Screen, require(name: string) {
     if (name === "react") return hooks;
@@ -86,6 +94,9 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
       React.createElement("button", { type: props.type, disabled: props.disabled }, props.children) };
     if (name === "@/lib/i18n/account-details") return { accountDetailsCopy };
     if (name === "@/lib/i18n/account-parity") return { accountParityCopy };
+    if (name === "@/lib/i18n/revamp-account") return { accountCopy };
+    if (name === "@/components/useCopyAddress") return copyHook;
+    if (name === "./AccountKit") return { useToast: () => [null, (text: string) => { toasts.push(text); }] };
     if (name === "@/lib/i18n/signup-source") return { signupSourceCopy };
     if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
@@ -113,7 +124,7 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
     const result = nodes(render()).find(node => node.type === "button" && node.props.children === accountDetailsCopy(locale).retry);
     assert.ok(result, "Actual retry control must exist"); (result.props.onClick as () => void)();
   };
-  return { render, html, nodes, clickRetry, reads, saves, calls,
+  return { render, html, nodes, clickRetry, reads, saves, calls, copies, toasts, timers,
     setPhoto(next: typeof photo) { photo = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
 }
@@ -124,7 +135,8 @@ for (const locale of LOCALES) {
     h.reads[0].result.resolve({ ok: true, account: account() }); await flush();
     const html = h.html(); const c = accountDetailsCopy(locale); const p = accountParityCopy(locale);
     assert.ok(html.includes(c.title)); assert.match(html, /@fixture_user/);
-    assert.ok(html.includes(p.walletAddress)); assert.match(html, /href="\/receive"/);
+    assert.ok(html.includes(p.walletAddress)); assert.doesNotMatch(html, /href="\/receive"/);
+    assert.ok(html.includes(`aria-label="${accountCopy(locale).copyWalletAddress}"`), "Wallet address is a copy button, as on the profile card");
     assert.ok(html.includes(p.limits)); assert.match(html, /href="\/you\/tiers"/); assert.ok(html.includes(p.levelZero));
     assert.doesNotMatch(html, /type="checkbox"|type="file"|fixture@example\.invalid|href="\/you\/kyc-tier"|stellar\.expert/);
     assert.doesNotMatch(html, /localStorage|sessionStorage/);
@@ -207,11 +219,31 @@ test("the actual route exports Account Details, and the photo controls open from
   assert.doesNotMatch(readFileSync(new URL("../components/screens/AccountDetailsScreen.tsx", import.meta.url), "utf8"), /AccountPhotoEditor|checkbox|consent/i);
 });
 
-test("Account60 rows: a claimed name is read-only, the wallet opens Receive, Limits shows Level 0, and a recorded source shows", () => {
+test("Account60 rows: a claimed name is read-only, the wallet copies its address, Limits shows Level 0, and a recorded source shows", () => {
   const source = readFileSync(new URL("../components/screens/AccountDetailsScreen.tsx", import.meta.url), "utf8");
   assert.match(source, /title=\{c\.username\} value=\{<span className=\{styles\.quiet\}>@\{account\.handle\}<\/span>\} \/>/);
   assert.match(source, /href="\/username" value=\{<span className=\{styles\.action\}>\{p\.claim\}/);
-  assert.match(source, /title=\{p\.walletAddress\} href="\/receive"/);
+  assert.match(source, /title=\{p\.walletAddress\} onClick=\{\(\) => void copyAddress\(\)\}/);
+  assert.doesNotMatch(source, /href="\/receive"/);
   assert.match(source, /title=\{p\.limits\} href="\/you\/tiers" value=\{<span className=\{styles\.quiet\}>\{p\.levelZero\}/);
   assert.match(source, /source === "invite_link" \? signupWords\.inviteLink/);
+});
+
+// Tester #4 (19 Dec 2026) tapped Wallet address in Edit profile to copy it and got Receive instead.
+test("tapping Wallet address copies the full address with the profile card's feedback, and a failure says so", async () => {
+  const h = setup(); h.render(); h.reads[0].result.resolve({ ok: true, account: account() }); await flush();
+  const words = accountCopy("en"); const title = accountParityCopy("en").walletAddress;
+  const walletRow = (harness: typeof h) => harness.nodes(harness.render()).find(node => node.props.title === title)!;
+  assert.equal(walletRow(h).props.label, words.copyWalletAddress);
+  (walletRow(h).props.onClick as () => void)(); await flush();
+  assert.deepEqual(h.copies, [publicKey], "the full address, never the shortened line");
+  assert.equal(walletRow(h).props.label, words.walletAddressCopied);
+  assert.ok(h.html().includes(`aria-label="${words.walletAddressCopied}"`)); assert.ok(h.html().includes(`>${words.copied}</span>`));
+  h.timers.forEach(run => run()); assert.equal(walletRow(h).props.label, words.copyWalletAddress);
+  assert.deepEqual(h.toasts, []);
+
+  const denied = setup({ clipboardFails: true }); denied.render(); denied.reads[0].result.resolve({ ok: true, account: account() }); await flush();
+  (walletRow(denied).props.onClick as () => void)(); await flush();
+  assert.deepEqual(denied.toasts, [accountParityCopy("en").copyAddressFailed]);
+  assert.doesNotMatch(denied.html(), new RegExp(`>${words.copied}<`));
 });

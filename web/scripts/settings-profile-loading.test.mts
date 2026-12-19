@@ -134,6 +134,8 @@ function loadScreen({
       if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
+      // The copy hook keeps its own state; tested with Account details (account-details-ui.test.mts).
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };

@@ -78,6 +78,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/MarketValue") return { default: box };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null, status: "ready" }) };
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return copyModule;
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };
