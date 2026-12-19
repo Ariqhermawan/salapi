@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 152,
+    date: "2026-12-20",
+    items: {
+      en: ["On Review donation and your donation receipts, the info button next to each fee now opens its own short illustrated story: why organizers keep a small share, what Salapi's 1% pays for, and where the rest of your donation goes."],
+      tl: ["Sa Suriin ang donasyon at sa mga resibo ng donation mo, may sarili nang maikling kuwentong may drawing ang info button sa tabi ng bawat fee: kung bakit may maliit na share ang mga organizer, saan napupunta ang 1% ng Salapi, at saan napupunta ang natitira sa donation mo."],
+      id: ["Di Cek donasi dan bukti donasimu, tombol info di samping tiap biaya kini membuka cerita bergambar sendiri: kenapa penggalang dana mendapat bagian kecil, untuk apa 1% Salapi, dan ke mana sisa donasimu disalurkan."],
+      vi: ["Ở Xem lại quyên góp và biên nhận quyên góp, nút thông tin cạnh mỗi khoản phí giờ mở một câu chuyện minh họa ngắn riêng: vì sao người tổ chức nhận một phần nhỏ, 1% của Salapi dùng vào việc gì, và phần còn lại của khoản quyên góp đi đâu."],
+    },
+  },
+  {
     id: 151,
     date: "2026-12-19",
     items: {
