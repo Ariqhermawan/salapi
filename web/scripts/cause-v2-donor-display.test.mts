@@ -126,7 +126,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
   check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null,
   serverPhoto = undefined as string | null | undefined, usdc = false, organizerFeeBps = 500, organizerUsername = "maria_s" as string | null,
-  tips = {} as Tips } = {}) {
+  tips = {} as Tips, readDonation = null as ((intentId: string) => unknown) | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -156,7 +156,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     },
   };
   const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0,
-    tipPrepares: [] as unknown[][], tipConfirms: [] as unknown[][], tipChecks: 0, cancelledSends: [] as string[], order: [] as string[] };
+    tipPrepares: [] as unknown[][], tipConfirms: [] as unknown[][], tipChecks: 0, cancelledSends: [] as string[], order: [] as string[],
+    donationReads: [] as string[] };
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
@@ -194,6 +195,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd);
           return account.prepare(amountUsd, prepareResult, usdc ? usdcPreview(amountUsd, organizerFeeBps) : PREVIEW); },
         causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
+        // What a review this tab confirmed did, read back (cause-v2-actions `causeV2ReadDonation`): nothing, by default.
+        async causeV2ReadDonation(intentId: string) { calls.donationReads.push(intentId); return readDonation ? readDonation(intentId) : { ok: true, donation: null }; },
         async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); calls.order.push(`donation ${args[0]}`); return account.confirm(String(args[0])); },
       };
       if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; },
@@ -1379,4 +1382,78 @@ test("the cause Activity feed shows one side without the switch when the web pan
   assert.doesNotMatch(news, /aria-pressed/);
   assert.match(news, /data-testid="cause-activity-update"[\s\S]*Lamps up/);
   assert.doesNotMatch(news, /cause-activity-donation/);
+});
+
+// salapi.app, 20 Dec 2026: an answer lost after the gift went through must never leave Donate offering a second gift. The
+// review this tab confirmed is marked until an answer comes; a lost answer, or a reload, reads it back (never sent again).
+const DONATING = "salapi:testnet:donating:v1:v2-4";
+const confirmedDonation = { ok: true, campaignId: "4", action: "donate", transactionHash: TX, amountUsd: "10.00", grossStroops: "400000000",
+  vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000", hash: TX,
+  link: `https://stellar.expert/explorer/testnet/tx/${TX}` };
+
+test("Confirm's answer lost after the gift confirmed: its review is read back and opens Thank you; Donate is not offered again", async () => {
+  const session = sessionStore();
+  const marks: Array<string | null> = [];
+  const ui = review({ handle: "rina_p", session, readDonation: () => ({ ok: true, donation: confirmedDonation }),
+    account: { ...stellarAccount(), confirm: () => { marks.push(session.map.get(DONATING) ?? null); throw new Error("Failed to fetch"); } } as unknown as ReturnType<typeof stellarAccount> });
+  await (ui.confirmButton(await ui.settle())!.props.onClick as () => Promise<void>)();
+  const all = await ui.settle();
+  assert.deepEqual(marks, ["intent-1"], "the review is marked before Confirm is sent");
+  assert.deepEqual(ui.calls.donationReads, ["intent-1"]);
+  assert.equal(ui.calls.confirms.length, 1, "Confirm is never sent again");
+  assert.ok(all.some(node => node.props["data-testid"] === "cause-v2-donate-success"), "Thank you");
+  assert.equal(ui.confirmButton(all), undefined, "no Donate");
+  assert.equal(session.map.has(DONATING), false, "the answer clears the marker");
+});
+
+test("Confirm's answer lost while the gift settles: its hash opens the status to check, and an unreadable one holds Donate", async () => {
+  const settling = review({ handle: "rina_p", readDonation: () => ({ ok: true, donation: { ok: false, pending: true, hash: TX, link: "", error: "Donation status is unknown." } }),
+    account: { ...stellarAccount(), confirm: () => { throw new Error("Failed to fetch"); } } as unknown as ReturnType<typeof stellarAccount> });
+  await (settling.confirmButton(await settling.settle())!.props.onClick as () => Promise<void>)();
+  assert.ok((await settling.settle()).some(node => node.props["data-testid"] === "cause-v2-donate-success"), "its status");
+  // The read-back cannot be read either: Donate stays held, and the marker stays for the next look.
+  const session = sessionStore();
+  const unread = review({ handle: "rina_p", session, readDonation: () => ({ ok: false, error: "Donation status could not be verified. Check it before trying again." }),
+    account: { ...stellarAccount(), confirm: () => { throw new Error("Failed to fetch"); } } as unknown as ReturnType<typeof stellarAccount> });
+  await (unread.confirmButton(await unread.settle())!.props.onClick as () => Promise<void>)();
+  const all = await unread.settle();
+  assert.equal(unread.confirmButton(all)!.props.disabled, true, "Donate is held");
+  assert.equal(session.map.get(DONATING), "intent-1");
+});
+
+test("a Confirm the server answers keeps no marker, and one it cannot resolve holds Donate with the marker kept", async () => {
+  const session = sessionStore();
+  const ui = review({ handle: "rina_p", session });
+  await (ui.confirmButton(await ui.settle())!.props.onClick as () => Promise<void>)();
+  await ui.settle();
+  assert.equal(session.map.has(DONATING), false);
+  const held = sessionStore();
+  const unresolved = review({ handle: "rina_p", session: held, account: { ...stellarAccount(),
+    confirm: () => ({ ok: false, pending: true, hash: null, link: null, error: "Donation status could not be verified. Check it before trying again." }) } as unknown as ReturnType<typeof stellarAccount> });
+  await (unresolved.confirmButton(await unresolved.settle())!.props.onClick as () => Promise<void>)();
+  const all = await unresolved.settle();
+  assert.equal(unresolved.confirmButton(all)!.props.disabled, true, "Donate is held");
+  assert.ok(text(all.find(node => node.props.role === "alert")).includes("could not be verified"));
+  assert.equal(held.map.get(DONATING), "intent-1");
+  assert.deepEqual(unresolved.calls.donationReads, [], "an answer is not read back");
+});
+
+test("a reload with a marked review reads it back first: a gift it sent opens its Thank you, one that sent nothing frees Donate", async () => {
+  const session = sessionStore([[DONATING, "intent-9"]]);
+  const ui = review({ handle: "rina_p", session, readDonation: () => ({ ok: true, donation: confirmedDonation }) });
+  await ui.settle();
+  assert.deepEqual(ui.calls.donationReads, ["intent-9"]);
+  assert.deepEqual(ui.calls.routes, ["/donate/v2-4/success"]);
+  assert.equal(session.map.has(DONATING), false);
+  const none = sessionStore([[DONATING, "intent-9"]]);
+  const free = review({ handle: "rina_p", session: none });
+  const all = await free.settle();
+  assert.deepEqual(free.calls.routes, []);
+  assert.equal(free.confirmButton(all)!.props.disabled, false, "nothing was sent: Donate is offered");
+  assert.equal(none.map.has(DONATING), false);
+  // The read itself fails: Donate waits, and the marker stays.
+  const kept = sessionStore([[DONATING, "intent-9"]]);
+  const wait = review({ handle: "rina_p", session: kept, readDonation: () => ({ ok: false, error: "down" }) });
+  assert.equal(wait.confirmButton(await wait.settle())!.props.disabled, true);
+  assert.equal(kept.map.get(DONATING), "intent-9");
 });

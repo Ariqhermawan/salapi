@@ -102,6 +102,37 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
+// salapi.app, 20 Dec 2026: Confirm's answer lost on the way must never leave Donate offering a second gift. The review is
+// read back (causeV2ReadDonation, never Confirmed again): a gift it sent opens Thank you, now or after a reload.
+test("USDC cause: a Confirm whose answer is lost is read back and opens Thank you; a reload does the same, and Donate waits until it can", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  const lost = { ...answers, causeV2ReadDonation: { ok: false, error: "Donation status could not be verified. Check it before trying again." } as unknown };
+  const calls = await mockActions(page, lost);
+  // Registered last, so asked first: Confirm's request reaches nothing and its answer never comes back.
+  await page.route("**/*", route => actionNames().get(route.request().headers()["next-action"] ?? "") === "causeV2ConfirmDonation"
+    ? route.abort("connectionreset") : route.fallback());
+  await page.goto("/donate/v3-90001?amount=10");
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId("cause-v2-confirm-donation").click();
+  // The read-back cannot be read: Donate waits, saying so, and nothing is sent again.
+  await expect(page.getByText("Donation status could not be verified. Check it before trying again.")).toBeVisible();
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
+  expect(calls.filter(call => call.name === "causeV2ReadDonation").map(call => call.args)).toEqual([["intent-usdc-1"]]);
+  // Reloaded once the gift is known: the review is read back first, and its Thank you opens.
+  lost.causeV2ReadDonation = { ok: true, donation: answers.causeV2ConfirmDonation };
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
+  await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
+  // A lost answer read back at once opens Thank you in place.
+  await page.goto("/donate/v3-90001?amount=10");
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId("cause-v2-confirm-donation").click();
+  await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
+  await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
+  expect(calls.filter(call => call.name === "causeV2ReadDonation")).toHaveLength(3);
+  expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(2);
+});
+
 // #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story; the vault keeps its sheet.
 test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");

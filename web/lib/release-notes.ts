@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 158,
+    date: "2026-12-20",
+    items: {
+      en: ["If your connection drops just as you donate, Salapi now finds that donation and opens its Thank you or its status, so you are never asked to donate twice."],
+      tl: ["Kapag naputol ang koneksyon mo habang nagdo-donate, hahanapin na ng Salapi ang donation na iyon at bubuksan ang Salamat o ang status nito, kaya hindi ka na hihilingang mag-donate nang dalawang beses."],
+      id: ["Kalau koneksimu putus saat berdonasi, Salapi kini menemukan donasi itu dan membuka layar Terima kasih atau statusnya, jadi kamu tidak diminta berdonasi dua kali."],
+      vi: ["Nếu mất kết nối ngay lúc bạn quyên góp, Salapi giờ sẽ tìm khoản quyên góp đó và mở màn hình Cảm ơn hoặc trạng thái của nó, nên bạn không bị yêu cầu quyên góp lần nữa."],
+    },
+  },
+  {
     id: 157,
     date: "2026-12-20",
     items: {
