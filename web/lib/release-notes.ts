@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 159,
+    id: 160,
     date: "2026-12-20",
     items: {
       en: ["When you donate anonymously, Thank you and the poster you share now show your gift as Anonymous with a heart, as everyone else sees it."],
       tl: ["Kapag nag-donate ka nang anonymous, Anonymous na may puso na ang regalo mo sa Salamat at sa poster na isine-share mo, gaya ng nakikita ng iba."],
       id: ["Kalau kamu berdonasi secara anonim, layar Terima kasih dan poster yang kamu bagikan kini menampilkan donasimu sebagai Anonim dengan ikon hati, sama seperti yang dilihat orang lain."],
       vi: ["Khi bạn quyên góp ẩn danh, màn hình Cảm ơn và poster bạn chia sẻ giờ hiện món quà của bạn là Ẩn danh kèm hình trái tim, giống như mọi người khác thấy."],
+    },
+  },
+  {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["How Salapi works answers four more questions: what USDC is, what happens when a cause gets fewer than three ratings, whether refunds are automatic, and what an organizer's Activity shows."],
+      tl: ["Apat pang tanong ang sinasagot ng Paano gumagana ang Salapi: ano ang USDC, ano ang nangyayari kapag kulang sa tatlong rating ang isang cause, awtomatiko ba ang refund, at ano ang ipinapakita ng Activity ng organizer."],
+      id: ["Cara kerja Salapi kini menjawab empat pertanyaan lagi: apa itu USDC, apa yang terjadi kalau galang dana mendapat kurang dari tiga penilaian, apakah refund otomatis, dan apa isi Aktivitas penggalang dana."],
+      vi: ["Cách Salapi hoạt động giờ trả lời thêm bốn câu hỏi: USDC là gì, chuyện gì xảy ra khi một mục đích gây quỹ nhận ít hơn ba đánh giá, hoàn tiền có tự động không, và mục Hoạt động của người tổ chức cho thấy gì."],
     },
   },
   {
