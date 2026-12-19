@@ -1,14 +1,14 @@
 /* Quick donate on the phone from the welcome (WelcomeSheet.tsx): the mockup's phone popup (.ph .wq), in the app's light
    tokens. A sheet 92% tall that rises in 320 ms; the cause above, the guest's donation column under it. */
 .back { position:absolute; inset:0; z-index:9; border:0; background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); cursor:pointer; }
-.sheet { position:absolute; right:0; bottom:0; left:0; z-index:10; height:92%; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; border-radius:24px 24px 0 0;
-  background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 32px 80px rgb(14 18 27 / .35); text-shadow:none; scrollbar-width:none;
+.sheet { position:absolute; right:0; bottom:0; left:0; z-index:10; display:flex; flex-direction:column; height:92%; overflow-x:hidden; overflow-y:auto;
+  overscroll-behavior:contain; border-radius:24px 24px 0 0; background:var(--sl-canvas); color:var(--sl-ink); box-shadow:0 32px 80px rgb(14 18 27 / .35); text-shadow:none; scrollbar-width:none;
   animation:up 320ms cubic-bezier(.32,.72,0,1); }
 .sheet::-webkit-scrollbar { display:none; }
 .sheet:focus { outline:none; }
 @keyframes up { from { transform:translateY(100%); } }
 
-.photos { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; min-height:430px; overflow:hidden; background:#0e121b; color:#fff; }
+.photos { flex:none; position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; min-height:430px; overflow:hidden; background:#0e121b; color:#fff; }
 .stage { position:absolute; inset:0; z-index:-1; isolation:isolate; }
 .shade { position:absolute; inset:0; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 24%, rgb(14 18 27 / 0) 40%, rgb(14 18 27 / .85) 100%); }
 .chips { display:flex; gap:6px; padding:24px 16px 12px; }
@@ -26,9 +26,9 @@
 .ghost:active { transform:scale(.98); }
 .ghost:focus-visible, .close:focus-visible, .orgLink:focus-visible { outline:2px solid var(--sl-focus, var(--sl-primary)); outline-offset:2px; }
 
-.story { background:var(--sl-surface); }
+.story { flex:none; background:var(--sl-surface); }
 
-.flow { display:flex; flex-direction:column; gap:12px; padding:14px 14px 16px; border-top:1px solid var(--sl-line); background:var(--sl-canvas); }
+.flow { flex:none; display:flex; flex-direction:column; gap:12px; padding:14px 14px 16px; border-top:1px solid var(--sl-line); background:var(--sl-canvas); }
 .head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .steps { display:flex; gap:4px; margin:0; padding:0; list-style:none; }
 .steps li { display:flex; align-items:center; gap:6px; height:32px; padding:0 8px 0 5px; border-radius:999px; color:var(--sl-sub); font-size:13px; font-weight:500; }
@@ -47,4 +47,30 @@
 .orgLink { margin-left:auto; color:var(--sl-primary); font-size:14px; font-weight:600; white-space:nowrap; text-decoration:none; }
 .frame { display:flex; flex-direction:column; margin:0 -14px; border-top:1px solid var(--sl-line); }
 
-@media (prefers-reduced-motion: reduce) { .sheet { animation:none; } .ghost { transition:none; } }
+
+/* Share and Donate at the sheet's foot (Ariq's Usulan C, 20 Dec 2026), copied from the cause page's pinned bar
+   (components/cause/CauseSource.module.css .ctaBar and .btn): it rides the sheet's scroll and stays at its foot. */
+.cta { position:sticky; z-index:2; bottom:calc(12px + env(safe-area-inset-bottom, 0px)); display:grid; flex:none; grid-template-columns:1fr 2fr; gap:6px; height:64px;
+  margin:auto 16px calc(12px + env(safe-area-inset-bottom, 0px)); padding:5px; border:1px solid var(--sl-glass-line); border-radius:32px; background:var(--sl-cta-fill);
+  box-shadow:inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / .09), inset 0 0 3px rgb(14 18 27 / .05), var(--sl-glass-shadow);
+  -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); }
+.btn { display:inline-flex; min-width:0; height:52px; align-items:center; justify-content:center; gap:6px; padding:0 10px; border:1px solid transparent; border-radius:999px;
+  font:500 16px/24px var(--font-sans); letter-spacing:-.011em; white-space:nowrap; cursor:pointer; transition-property:scale, border-color, background-color;
+  transition-duration:150ms; transition-timing-function:ease-out; }
+.btn:active { scale:.96; }
+.btn:focus-visible { outline:2px solid var(--sl-focus, var(--sl-primary)); outline-offset:2px; }
+.btnPrimary { background:linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color:#fff; }
+.btnSecondary { overflow:hidden; border-color:var(--sl-line); background:var(--sl-surface); color:var(--sl-sub); }
+@media (hover: hover) and (pointer: fine) { .btnSecondary:hover { background:var(--sl-surface-alt); } }
+
+/* Donate's sheet (Usulan C, Opsi 2): the guest's donation column rises over the story, the cause dimmed behind it. */
+.amountBack { position:absolute; inset:0; z-index:11; border:0; background:rgb(14 18 27 / .35); cursor:pointer; animation:fade 200ms ease-out; }
+.amount { position:absolute; right:0; bottom:0; left:0; z-index:12; display:flex; flex-direction:column; gap:12px; max-height:88%; overflow-y:auto; overscroll-behavior:contain;
+  padding:8px 14px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:24px 24px 0 0; background:var(--sl-canvas); color:var(--sl-ink); text-shadow:none;
+  box-shadow:0 -12px 40px rgb(14 18 27 / .25); scrollbar-width:none; animation:up 320ms cubic-bezier(.32,.72,0,1); }
+.amount::-webkit-scrollbar { display:none; }
+.amount:focus { outline:none; }
+.grabber { align-self:center; flex:none; width:36px; height:5px; border-radius:999px; background:var(--sl-fill); }
+@keyframes fade { from { opacity:0; } }
+
+@media (prefers-reduced-motion: reduce) { .sheet, .amount, .amountBack { animation:none; } .ghost, .btn { transition:none; } }

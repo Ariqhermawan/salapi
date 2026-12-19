@@ -166,7 +166,8 @@ test.describe("phone", () => {
     await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat for our Saturday river clean-up");
   });
 
-  test("a cause's title opens Quick donate on its photos; the amount leads to the sign-in gate, and nothing is sent", async ({ page, baseURL }) => {
+  // Usulan C, Opsi 2 (Ariq, 20 Dec 2026): Share and Donate float at the popup's foot; Donate raises the amount as its own sheet.
+  test("a cause's title opens Quick donate on its photos; Donate raises the amount, which leads to the sign-in gate, and nothing is sent", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!);
     await page.goto("/app");
@@ -178,17 +179,28 @@ test.describe("phone", () => {
     const sheet = page.getByTestId("welcome-sheet");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId("web-quick-recent")).toContainText("@reginadevitaarini");
-    await expect(sheet.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
-    const review = sheet.getByRole("button", { name: "Review donation" });
+    await expect(page.getByTestId("guest-donate")).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Share" })).toBeVisible();
+    const donate = sheet.getByTestId("welcome-sheet-donate");
+    // Escape closes the amount's sheet and hands focus back to Donate.
+    await donate.click();
+    await expect(page.getByTestId("welcome-sheet-amount")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("welcome-sheet-amount")).toHaveCount(0);
+    await expect(donate).toBeFocused();
+    await donate.click();
+    const amount = page.getByTestId("welcome-sheet-amount");
+    await expect(amount.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
+    const review = amount.getByRole("button", { name: "Review donation" });
     await expect(review).toHaveAttribute("aria-disabled", "true");
-    await sheet.getByRole("button", { name: "$5", exact: true }).click();
+    await amount.getByRole("button", { name: "$5", exact: true }).click();
     await expect(review).toHaveAttribute("aria-disabled", "false");
     await review.click();
-    const gate = sheet.getByTestId("guest-donate-gate");
+    const gate = amount.getByTestId("guest-donate-gate");
     await expect(gate.getByRole("heading", { name: "Sign in to donate $5" })).toBeVisible();
     await gate.getByRole("button", { name: "Back" }).click();
-    await expect(sheet.getByTestId("guest-donate")).toBeVisible();
-    await sheet.getByRole("button", { name: "Review donation" }).click();
+    await expect(amount.getByTestId("guest-donate")).toBeVisible();
+    await amount.getByRole("button", { name: "Review donation" }).click();
     await gate.getByRole("button", { name: "Continue with Google" }).click();
     await expect(page).toHaveURL(/\/signin\?next=%2Fdonate%2F[^&]*14%3Famount%3D5$/);
     expect(posts, "no Server Action, no money write").toEqual([]);

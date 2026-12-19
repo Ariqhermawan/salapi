@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 155,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Share and Donate now float at the bottom of Quick donate, so you can donate while you read the story. Donate opens the amount in its own sheet over the story."],
+      tl: ["Sa phone, nakalutang na sa ibaba ng Mabilis na donasyon ang I-share at Mag-donate, kaya puwede kang mag-donate habang binabasa ang kuwento. Binubuksan ng Mag-donate ang halaga sa sarili nitong sheet sa ibabaw ng kuwento."],
+      id: ["Di ponsel, tombol Bagikan dan Donasi kini melayang di bagian bawah Donasi cepat, jadi kamu bisa berdonasi sambil membaca ceritanya. Donasi membuka isian jumlah di lembar tersendiri di atas cerita."],
+      vi: ["Trên điện thoại, Chia sẻ và Quyên góp giờ nổi ở cuối Quyên góp nhanh, nên bạn có thể quyên góp ngay khi đang đọc câu chuyện. Quyên góp mở phần nhập số tiền trong một bảng riêng phía trên câu chuyện."],
+    },
+  },
+  {
     id: 154,
     date: "2026-12-20",
     items: {

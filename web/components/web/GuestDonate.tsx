@@ -21,10 +21,12 @@ import styles from "./GuestDonate.module.css";
  * donate page and the amount as where to come back to (lib/cause-v2-route.ts keeps a valid amount), and the gift then goes
  * through the signed-in Prepare → Confirm → Reconcile path as any other.
  */
-export default function GuestDonate({ cause, onSignIn, mini = true, photo = cause.coverSrc }: {
+export default function GuestDonate({ cause, onSignIn, mini = true, heading = true, photo = cause.coverSrc }: {
   cause: HomeCause; onSignIn: (amount: string) => void;
   /** The cause's small card above the amount (the popup on a computer); the phone's sheet shows the cause above instead. */
   mini?: boolean;
+  /** The Donate heading over the amount; the phone's Amount sheet names its step instead (Usulan C, 20 Dec 2026). */
+  heading?: boolean;
   /** The small card's photo: the one the popup shows beside it, as the Welcome A v2 mockup (19 Dec 2026), else the cover. */
   photo?: string | null;
 }) {
@@ -47,8 +49,8 @@ export default function GuestDonate({ cause, onSignIn, mini = true, photo = caus
   </div>;
 
   return <div className={styles.donate} data-testid="guest-donate">
-    <div className={styles.head}><span className={styles.circle} aria-hidden="true"><RiArrowLeftSLine size={18} /></span>
-      <h3>{welcomeCopy(locale, "Donate")}</h3></div>
+    {heading ? <div className={styles.head}><span className={styles.circle} aria-hidden="true"><RiArrowLeftSLine size={18} /></span>
+      <h3>{welcomeCopy(locale, "Donate")}</h3></div> : null}
     {mini ? <div className={styles.mini}>
       {photo ? <MediaImg src={photo} alt="" sizes="80px" minWidth={128} /> : <span />}
       <div><b>{cause.title}</b>{cause.organizer?.handle ? <span>@{cause.organizer.handle}</span> : null}
