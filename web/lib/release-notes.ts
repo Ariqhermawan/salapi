@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 162,
+    id: 163,
     date: "2026-12-20",
     items: {
       en: ["Receive explains itself in plain words: the sender scans your QR or pastes your address in their wallet, and Memo can stay empty because the address is yours alone."],
       tl: ["Mas malinaw na ang Tumanggap: ii-scan ng nagpapadala ang QR mo o ipe-paste ang address mo sa wallet niya, at puwedeng blangko ang Memo dahil sa iyo lang ang address."],
       id: ["Layar Terima kini menjelaskan dengan bahasa sederhana: pengirim scan QR-mu atau menempel alamatmu di wallet-nya, dan Memo boleh kosong karena alamat ini khusus untukmu."],
       vi: ["Màn hình Nhận giờ giải thích dễ hiểu hơn: người gửi quét mã QR hoặc dán địa chỉ của bạn vào ví của họ, và có thể để trống Memo vì địa chỉ này chỉ của riêng bạn."],
+    },
+  },
+  {
+    id: 160,
+    date: "2026-12-20",
+    items: {
+      en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
+      tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
+      id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
+      vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
     },
   },
   {
