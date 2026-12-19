@@ -23,7 +23,7 @@ import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null; routed?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
-type Row = { public_key: string; secret_cipher?: string };
+type Row = { public_key: string; secret_cipher?: string; custody?: string; signer_public_key?: string };
 type Read = { data: Row | null; error?: object | null };
 const hash = "a".repeat(64);
 const otherHash = "b".repeat(64);
