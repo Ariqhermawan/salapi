@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 162,
     date: "2026-12-20",
     items: {
       en: ["A cause's page now shows the organizer fee right under the organizer: the percent they set, from 0 to 5%, or No organizer fee. Quick donate's story shows it too."],
       tl: ["Makikita na sa page ng fundraiser ang organizer fee sa ilalim mismo ng organizer: ang porsiyentong itinakda nila, mula 0 hanggang 5%, o Walang organizer fee. Makikita rin ito sa kuwento ng Mabilis na donasyon."],
       id: ["Halaman galang dana kini menampilkan bagian penggalang dana tepat di bawah penggalangnya: persentase yang mereka tetapkan, dari 0 sampai 5%, atau Tanpa bagian penggalang dana. Cerita di Donasi cepat juga menampilkannya."],
       vi: ["Trang mục đích giờ hiện phí người tổ chức ngay dưới người tổ chức: mức phần trăm họ đặt, từ 0 đến 5%, hoặc Không có phí người tổ chức. Câu chuyện trong Quyên góp nhanh cũng hiện mức phí này."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
     },
   },
   {
