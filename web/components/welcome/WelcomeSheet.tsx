@@ -28,15 +28,16 @@ const STEPS = ["Amount", "Review", "Done"] as const;
  * and Read full story; on the story: the full article (WebQuickStory), with Recent donations under its figures. Under
  * either, a guest's donation column (GuestDonate): the amount, then the sign-in gate. Nothing is sent before sign-in.
  */
-export default function WelcomeSheet({ cause, story: startStory, onClose, onSignIn }: {
-  cause: HomeCause; story: boolean; onClose: () => void; onSignIn: (next: string) => void;
+export default function WelcomeSheet({ cause, story: startStory, photo = 0, onClose, onSignIn }: {
+  cause: HomeCause; story: boolean; /** The photo on show in the welcome: the sheet's story opens on it. */ photo?: number;
+  onClose: () => void; onSignIn: (next: string) => void;
 }) {
   const { locale, t } = useT();
   const giftAt = useLiveGiftAt("welcome-sheet");
   const [mode, setMode] = useState<"photos" | "story">(startStory ? "story" : "photos");
   const reading = mode === "story";
   const slides = causeStoryPhotos(cause);
-  const story = useWebStory(slides.length, { active: !reading });
+  const story = useWebStory(slides.length, { active: !reading, start: photo });
   const sheet = useRef<HTMLDivElement>(null);
   const wallet = cause.organizer?.wallet;
   const photos = usePublicAccountPhotos([wallet]);
