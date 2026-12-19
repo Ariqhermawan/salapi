@@ -16,8 +16,8 @@ const en = {
   step1Usdc: "Choose Stellar Testnet in the sending wallet and send only USDC.", inactiveUsdc: "USDC arrives only after you enable it for this wallet. Enabling it makes no transfer.", authorizationBlocked: "Circle has not authorized this wallet’s USDC trustline. This wallet cannot send or receive Circle USDC on Testnet. Use another wallet or contact support.", gotIt: "Got it", enable: "Enable USDC", enabling: "Enabling USDC…", enabled: "USDC is enabled for this wallet.",
   // Receive C4 (owner decision 12 Dec 2026): the blue card, its Memo tab and the "From another wallet" steps.
   walletSub: "Your Salapi crypto wallet", testnetPill: "Testnet", memoTab: "Memo · optional",
-  addressCaption: "Wallet address to receive USDC on Stellar", memoCaption: "Memo · optional, Salapi doesn’t need one", memoQr: "QR code of your memo", copyMemo: "Copy memo",
-  fromWallet: "From another wallet", blockchain: "blockchain", coin: "Coin", stepScan: "Scan the QR or paste the full address", stepMemo: "Memo can stay empty",
+  addressCaption: "Your address · another wallet pastes it to send you USDC", memoCaption: "Memo · a note some wallet apps ask for. Salapi doesn’t need one", memoQr: "QR code of your memo", copyMemo: "Copy memo",
+  fromWallet: "From another wallet", blockchain: "blockchain", coin: "Coin", stepScan: "Sender scans this QR or pastes the address", stepMemo: "Leave Memo empty: this address is yours alone",
   warnBody: "Not from an exchange or another network. Real money sent here won’t show in Salapi.", onSalapi: "On Salapi? Just send to",
 };
 
@@ -38,8 +38,8 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     inactive: "USDC baru bisa masuk setelah kamu mengaktifkannya untuk wallet ini. Mengaktifkan tidak mengirim dana apa pun. XLM tidak perlu diatur.",
     step1Usdc: "Pilih Stellar Testnet di wallet pengirim, lalu kirim USDC aja.", inactiveUsdc: "USDC baru bisa masuk setelah kamu mengaktifkannya untuk wallet ini. Mengaktifkan tidak mengirim dana apa pun.", authorizationBlocked: "Circle belum mengizinkan trustline USDC di wallet ini. Wallet ini tidak bisa kirim atau terima USDC Circle di Testnet. Pakai wallet lain atau hubungi tim support.", gotIt: "Oke, paham", enable: "Aktifkan USDC", enabling: "Mengaktifkan USDC…", enabled: "USDC sudah aktif di wallet ini.",
     walletSub: "Wallet crypto Salapi kamu", testnetPill: "Testnet", memoTab: "Memo · opsional",
-    addressCaption: "Alamat wallet untuk terima USDC di Stellar", memoCaption: "Memo · opsional, Salapi tidak butuh memo", memoQr: "Kode QR memo kamu", copyMemo: "Salin memo",
-    fromWallet: "Dari wallet lain", blockchain: "blockchain", coin: "Koin", stepScan: "Scan QR atau tempel alamat lengkap", stepMemo: "Memo boleh dikosongkan",
+    addressCaption: "Alamatmu · tempel di wallet lain untuk mengirimimu USDC", memoCaption: "Memo · catatan yang diminta sebagian aplikasi wallet. Salapi tidak butuh", memoQr: "Kode QR memo kamu", copyMemo: "Salin memo",
+    fromWallet: "Dari wallet lain", blockchain: "blockchain", coin: "Koin", stepScan: "Pengirim scan QR ini atau tempel alamatnya", stepMemo: "Kosongkan Memo: alamat ini khusus untukmu",
     warnBody: "Jangan dari exchange atau jaringan lain. Uang asli tidak akan muncul di Salapi.", onSalapi: "Pakai Salapi? Cukup kirim ke",
   },
   tl: {
@@ -56,8 +56,8 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     inactive: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable. Walang kailangang i-setup sa XLM.",
     step1Usdc: "Piliin ang Stellar Testnet sa wallet na magse-send, at USDC lang ang i-send.", inactiveUsdc: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable.", authorizationBlocked: "Hindi pa ina-authorize ng Circle ang USDC trustline ng wallet na ito. Hindi ito makakapag-send o maka-receive ng Circle USDC sa Testnet. Gumamit ng ibang wallet o i-contact ang support.", gotIt: "Sige, gets ko", enable: "I-enable ang USDC", enabling: "Ini-enable ang USDC…", enabled: "Enabled na ang USDC para sa wallet na ito.",
     walletSub: "Ang Salapi crypto wallet mo", testnetPill: "Testnet", memoTab: "Memo · optional",
-    addressCaption: "Wallet address para sa USDC sa Stellar", memoCaption: "Memo · optional, hindi kailangan ng Salapi", memoQr: "QR code ng memo mo", copyMemo: "I-copy ang memo",
-    fromWallet: "Mula sa ibang wallet", blockchain: "blockchain", coin: "Coin", stepScan: "I-scan ang QR o i-paste ang address", stepMemo: "Puwedeng iwanang blangko ang memo",
+    addressCaption: "Address mo · i-paste sa ibang wallet para padalhan ka ng USDC", memoCaption: "Memo · tala na hinihingi ng ilang wallet app. Hindi ito kailangan ng Salapi", memoQr: "QR code ng memo mo", copyMemo: "I-copy ang memo",
+    fromWallet: "Mula sa ibang wallet", blockchain: "blockchain", coin: "Coin", stepScan: "I-scan ng sender ang QR o i-paste ang address", stepMemo: "Iwanang blangko ang Memo: sa iyo lang ang address na ito",
     warnBody: "Huwag mula sa exchange o ibang network. Hindi lalabas sa Salapi ang totoong pera.", onSalapi: "Nasa Salapi? I-send lang sa",
   },
   vi: {
@@ -74,8 +74,8 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     inactive: "Bạn cần bật USDC cho ví này thì mới nhận được USDC. Thao tác bật không chuyển tiền. XLM không cần thiết lập.",
     step1Usdc: "Chọn mạng Stellar Testnet trong ví gửi và chỉ gửi USDC.", inactiveUsdc: "Bạn cần bật USDC cho ví này thì mới nhận được USDC. Thao tác bật không chuyển tiền.", authorizationBlocked: "Circle chưa cấp quyền trustline USDC cho ví này. Ví này không thể gửi hoặc nhận USDC của Circle trên Testnet. Hãy dùng ví khác hoặc liên hệ hỗ trợ.", gotIt: "Đã hiểu", enable: "Bật USDC", enabling: "Đang bật USDC…", enabled: "USDC đã được bật cho ví này.",
     walletSub: "Ví crypto Salapi của bạn", testnetPill: "Testnet", memoTab: "Memo · tùy chọn",
-    addressCaption: "Địa chỉ ví để nhận USDC trên Stellar", memoCaption: "Memo · tùy chọn, Salapi không cần memo", memoQr: "Mã QR memo của bạn", copyMemo: "Sao chép memo",
-    fromWallet: "Từ ví khác", blockchain: "blockchain", coin: "Coin", stepScan: "Quét mã QR hoặc dán toàn bộ địa chỉ", stepMemo: "Có thể để trống memo",
+    addressCaption: "Địa chỉ của bạn · dán vào ví khác để gửi USDC cho bạn", memoCaption: "Memo · ghi chú một số ứng dụng ví yêu cầu. Salapi không cần", memoQr: "Mã QR memo của bạn", copyMemo: "Sao chép memo",
+    fromWallet: "Từ ví khác", blockchain: "blockchain", coin: "Coin", stepScan: "Người gửi quét QR này hoặc dán địa chỉ", stepMemo: "Để trống Memo: địa chỉ này chỉ của riêng bạn",
     warnBody: "Không gửi từ sàn hay mạng khác. Tiền thật gửi tới đây sẽ không hiện trong Salapi.", onSalapi: "Dùng Salapi? Chỉ cần gửi tới",
   },
 };
