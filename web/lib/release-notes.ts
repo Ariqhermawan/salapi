@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 160,
+    id: 161,
     date: "2026-12-20",
     items: {
       en: ["Change the language right from Home: tap the flag at the top and pick English, Bahasa Indonesia, Filipino or Tiếng Việt. It is the same switch as in Settings."],
@@ -18,13 +18,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 159,
+    id: 160,
     date: "2026-12-20",
     items: {
       en: ["On Home, a small eye next to Total balance hides your balance or shows it again. It is the same choice as Hide balance in Security."],
       tl: ["Sa Home, itinatago o ipinapakita ulit ng maliit na mata sa tabi ng Kabuuang balanse ang balance mo. Ito rin ang Itago ang balance sa Security."],
       id: ["Di Beranda, ikon mata kecil di samping Total saldo menyembunyikan saldomu atau menampilkannya lagi. Pilihannya sama dengan Sembunyikan saldo di Keamanan."],
       vi: ["Ở Trang chủ, biểu tượng con mắt nhỏ cạnh Tổng số dư ẩn số dư của bạn hoặc hiện lại. Đây cũng là tùy chọn Ẩn số dư trong Bảo mật."],
+    },
+  },
+  {
+    id: 159,
+    date: "2026-12-20",
+    items: {
+      en: ["How Salapi works answers four more questions: what USDC is, what happens when a cause gets fewer than three ratings, whether refunds are automatic, and what an organizer's Activity shows."],
+      tl: ["Apat pang tanong ang sinasagot ng Paano gumagana ang Salapi: ano ang USDC, ano ang nangyayari kapag kulang sa tatlong rating ang isang cause, awtomatiko ba ang refund, at ano ang ipinapakita ng Activity ng organizer."],
+      id: ["Cara kerja Salapi kini menjawab empat pertanyaan lagi: apa itu USDC, apa yang terjadi kalau galang dana mendapat kurang dari tiga penilaian, apakah refund otomatis, dan apa isi Aktivitas penggalang dana."],
+      vi: ["Cách Salapi hoạt động giờ trả lời thêm bốn câu hỏi: USDC là gì, chuyện gì xảy ra khi một mục đích gây quỹ nhận ít hơn ba đánh giá, hoàn tiền có tự động không, và mục Hoạt động của người tổ chức cho thấy gì."],
     },
   },
   {
