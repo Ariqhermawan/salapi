@@ -182,9 +182,15 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   }
   for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen", "ReceiveScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
   const send = read("../components/screens/SendScreen.tsx");
-  assert.match(send, /const webSend = web && \(showingForm \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
-  assert.match(send, /data-web-send=\{webSend \? done \? "done" : "form" : undefined\}/);
+  assert.match(send, /const webSend = web && \(showingForm \|\| webSending \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
+  assert.match(send, /data-web-send=\{webSend \? done \? "done" : webSending \? "sending" : "form" : undefined\}/);
+  // K9 (Ariq, 20 Dec 2026): while sending, the card stays on the left ("ready when it arrives") and the third step reads
+  // Sending. Only what is shown changes: the same doSend confirms, and a check or an unresolved send keeps the phone column.
+  assert.match(send, /const webSending = web && !isLocalPreview && transferPhase === "send" && !!recipient;/);
+  assert.match(send, /<WebSendSteps step=\{done \|\| webSending \? 3 : reviewOpen \? 2 : 1\} sending=\{webSending\} \/>/);
   const preview = read("../components/web/WebSendPreview.tsx");
+  assert.match(preview, /webCopy\(locale, sending \? "Sending" : "Done"\)/);
+  assert.match(preview, /sending \? "Your share card · ready when it arrives"/);
   assert.match(preview, /data-web-only=""/);
   assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
 });
@@ -320,7 +326,9 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
     /:global\(html\[data-view="web"\]\) \.webTip\[data-web-send\] \{ --send-side: clamp\(480px, 42%, 640px\); position: relative;/);
   const send = read("../components/screens/SendScreen.tsx");
   // One photo for the recipient wherever Send shows them (owner's QA of #466: Review's "To" showed "A" beside the photo).
-  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? null;/);
+  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? searchPhoto \?\? null;/);
+  // K9 (20 Dec 2026): the search result's photo counts too, only for the exact username and the reviewed wallet.
+  assert.match(send, /const searchPhoto = exactMatch && exactMatch\.username === photoName && \(!recipient \|\| recipient\.address === exactMatch\.wallet\)\s+\? suggestionPhotos\.get\(exactMatch\.wallet\) : undefined;/);
   assert.equal(send.match(/shownIdentity\?\.photoUrl/g)?.length, 1, "no screen part reads the lookup's photo on its own");
   assert.equal(send.match(/photoUrl: recipientPhoto|photoUrl=\{recipientPhoto\}/g)?.length, 4, "Details card, Review, receipt and poster");
   assert.match(read("../components/screens/SendRevamp.module.css"),

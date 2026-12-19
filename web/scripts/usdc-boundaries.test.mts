@@ -116,7 +116,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
       async causeReleaseLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`release:${deployment.key}`); return null; },
       async causeRefundLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`refund:${deployment.key}`); return null; },
     },
-    "@/lib/server/causeV2Activity": strict("activity", {}), "@/lib/server/sumsub": strict("sumsub", {}),
+    "@/lib/server/causeV2Activity": strict("activity", { async causeV2DonorShown() { return true; } }), "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: (payload: unknown) => payload, checkedCauseV2GoalEdit: (payload: unknown) => payload,

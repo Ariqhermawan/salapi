@@ -25,7 +25,7 @@ export function previewAmount(text: string): string {
   return USD.format(Number.isFinite(value) && value > 0 ? value : 0);
 }
 
-export default function WebSendPreview({ amount, name, photoUrl = null, done = false, at }: {
+export default function WebSendPreview({ amount, name, photoUrl = null, done = false, sending = false, at }: {
   /** The amount as the card shows it ("$10.00"). */
   amount: string;
   /** The recipient's @username, or anything else, which the card then leaves out. */
@@ -33,6 +33,8 @@ export default function WebSendPreview({ amount, name, photoUrl = null, done = f
   photoUrl?: string | null;
   /** The confirmed transfer's card, no longer the one that follows the form. */
   done?: boolean;
+  /** The transfer is on its way (K9, 20 Dec 2026): the card waits for it, "ready when it arrives". */
+  sending?: boolean;
   /** When the transfer was confirmed; the form's card shows today. */
   at?: number;
 }) {
@@ -40,9 +42,10 @@ export default function WebSendPreview({ amount, name, photoUrl = null, done = f
   const today = useSyncExternalStore(noChange, browserDay, serverDay);
   const day = at ?? today;
   const words = transferShareWords(locale, { direction: "sent", amount, name });
+  const eyebrow = done ? "Your share card" : sending ? "Your share card · ready when it arrives" : "Your share card · updates as you type";
   return <aside className={styles.panel} data-web-only="" aria-label={webCopy(locale, "Your share card")}>
     <div className={styles.stage}>
-      <p className={styles.eyebrow}>{webCopy(locale, done ? "Your share card" : "Your share card · updates as you type")}</p>
+      <p className={styles.eyebrow}>{webCopy(locale, eyebrow)}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className={styles.brand} src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} />
       <article className={styles.card}>
@@ -58,10 +61,11 @@ export default function WebSendPreview({ amount, name, photoUrl = null, done = f
   </aside>;
 }
 
-/** The three steps over the web Send form: the one on screen is marked. */
-export function WebSendSteps({ step }: { step: 1 | 2 | 3 }) {
+/** The three steps over the web Send form: the one on screen is marked. While the transfer is on its way the third
+ *  step reads Sending, then Done. */
+export function WebSendSteps({ step, sending = false }: { step: 1 | 2 | 3; sending?: boolean }) {
   const { locale } = useT();
-  const labels = [webCopy(locale, "Details"), webCopy(locale, "Review"), webCopy(locale, "Done")];
+  const labels = [webCopy(locale, "Details"), webCopy(locale, "Review"), webCopy(locale, sending ? "Sending" : "Done")];
   return <ol className={styles.steps} data-web-only="" aria-label={webCopy(locale, "Steps")}>
     {labels.map((label, index) => <li key={label} aria-current={index + 1 === step ? "step" : undefined}><span aria-hidden>{index + 1}</span>{label}</li>)}
   </ol>;
