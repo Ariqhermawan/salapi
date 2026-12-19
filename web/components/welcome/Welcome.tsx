@@ -7,6 +7,7 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
+import { useGoogleDirect } from "@/components/useGoogleDirect";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
@@ -20,6 +21,7 @@ import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { homeCount } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import { WELCOME_TITLE, welcomeCopy } from "@/lib/i18n/welcome";
+import { entryCopy } from "@/lib/i18n/home-entry";
 import { causePeekAmounts, causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -119,11 +121,15 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const dollarsOnly = useCatalogDollarsOnly();
   const google = useRef<HTMLButtonElement>(null);
   const guest = useRef<HTMLButtonElement>(null);
-  // Google goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and nothing is
-  // marked seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
+  // On a computer Google opens in its popup from here, with no Sign in page between (components/useGoogleDirect).
+  // Elsewhere Google goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and
+  // nothing is marked seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
+  const direct = useGoogleDirect();
+  const googleBusy = direct.phase !== "idle";
   const signIn = useCallback((next: string) => {
+    if (direct.start(next)) return;
     router.push(`/signin?next=${encodeURIComponent(next)}`);
-  }, [router]);
+  }, [direct, router]);
   useEffect(() => { router.prefetch("/signin"); }, [router]);
   // Gifts waiting to toast go with the popup open: its own feed shows them.
   const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story" }); } };
@@ -224,8 +230,11 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
       </h1>
       <div className={styles.btns}>
         <button ref={google} type="button" className={`${styles.btn} ${styles.pri}`} data-testid="welcome-google"
+          disabled={googleBusy} aria-busy={googleBusy || undefined}
           onClick={() => { sparkAt(google.current, { color: "#fff" }); signIn(pathname || "/"); }}>
-          <span className={styles.gg} aria-hidden="true"><GoogleMark size={16} /></span>{welcomeCopy(locale, "Continue with Google")}</button>
+          <span className={styles.gg} aria-hidden="true"><GoogleMark size={16} /></span>{direct.phase === "signing"
+            ? entryCopy(locale, "Signing you in…") : direct.phase === "opening" ? entryCopy(locale, "Opening Google…")
+              : welcomeCopy(locale, "Continue with Google")}</button>
         <button ref={guest} type="button" className={`${styles.btn} ${styles.gst}`} data-testid="welcome-guest"
           onClick={() => { sparkAt(guest.current, { color: "#fff" }); dismiss(); }}>{welcomeCopy(locale, "Continue as guest")}</button>
         <p className={styles.pwr}><span>{welcomeCopy(locale, "Powered by")}</span>
