@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 165,
+    id: 166,
     date: "2026-12-20",
     items: {
       en: ["On a phone, Continue with Google on the welcome, in Quick donate and on Home's guest card now opens Google in one tap, as on a computer: pick your account and you're back, signed in. Signing in with email is still on the Sign in page."],
       tl: ["Sa phone, isang tap na lang ang Magpatuloy gamit ang Google sa welcome, sa Mabilis na donasyon at sa guest card ng Home, gaya sa computer: piliin ang account mo at babalik ka nang naka-sign in. Nasa Sign in page pa rin ang pag-sign in gamit ang email."],
       id: ["Di ponsel, Lanjutkan dengan Google di layar sambutan, Donasi cepat, dan kartu tamu Home kini langsung membuka Google dalam satu ketukan seperti di komputer: pilih akunmu, lalu kamu kembali dalam keadaan sudah masuk. Masuk dengan email tetap ada di halaman Masuk."],
       vi: ["Trên điện thoại, Tiếp tục với Google ở màn hình chào mừng, Quyên góp nhanh và thẻ khách ở Trang chủ giờ mở Google chỉ với một chạm, như trên máy tính: chọn tài khoản là bạn quay lại, đã đăng nhập. Đăng nhập bằng email vẫn ở trang Đăng nhập."],
+    },
+  },
+  {
+    id: 165,
+    date: "2026-12-20",
+    items: {
+      en: ["Before you sign in, Donate lets you type any amount from $1, not only $2, $5, $10 or $20, and its button now reads Donate."],
+      tl: ["Bago ka mag-sign in, puwede mo nang i-type sa Donate ang kahit anong halaga mula $1, hindi lang $2, $5, $10 o $20, at Mag-donate na ang nakasulat sa button nito."],
+      id: ["Sebelum masuk, kamu bisa mengetik nominal berapa pun mulai $1 di Donasi, bukan hanya $2, $5, $10, atau $20, dan tombolnya kini bertuliskan Donasi."],
+      vi: ["Trước khi đăng nhập, bạn có thể nhập bất kỳ số tiền nào từ $1 ở Quyên góp, không chỉ $2, $5, $10 hay $20, và nút của nó giờ ghi Quyên góp."],
     },
   },
   {
