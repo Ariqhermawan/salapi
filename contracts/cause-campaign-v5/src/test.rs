@@ -1,0 +1,935 @@
+#![cfg(test)]
+extern crate std;
+
+use super::*;
+use core::cell::Cell;
+use ed25519_dalek::{Signer, SigningKey};
+use soroban_sdk::{
+    testutils::{storage::Instance as _, storage::Persistent as _, Address as _, Events, Ledger},
+    TryFromVal,
+};
+
+const START: u64 = 1_000;
+const DEADLINE: u64 = START + 30 * DAY;
+const MAINNET_ID: [u8; 32] = [
+    0x7a, 0xc3, 0x39, 0x97, 0x54, 0x4e, 0x31, 0x75, 0xd2, 0x66, 0xbd, 0x02, 0x24, 0x39, 0xb2, 0x2c,
+    0xdb, 0x16, 0x50, 0x8c, 0x01, 0x16, 0x3f, 0x26, 0xe5, 0xcb, 0x2a, 0x3e, 0x10, 0x45, 0x97, 0x9e,
+];
+
+struct Setup {
+    env: Env,
+    id: Address,
+    token: Address,
+    cfg: Config,
+    vault: Address,
+    salapi: Address,
+    donors: Vec<Address>,
+    signing_key: SigningKey,
+    nonce: Cell<u8>,
+}
+
+impl Setup {
+    fn new() -> Self {
+        let env = Env::new_with_config(soroban_sdk::testutils::EnvTestConfig {
+            capture_snapshot_at_drop: false,
+        });
+        env.mock_all_auths();
+        env.ledger().with_mut(|ledger| {
+            ledger.timestamp = START;
+            ledger.sequence_number = 100;
+            ledger.network_id = TESTNET_NETWORK_ID;
+        });
+        let token = env
+            .register_stellar_asset_contract_v2(Address::generate(&env))
+            .address();
+        let vault = Address::generate(&env);
+        let salapi = Address::generate(&env);
+        let signing_key = SigningKey::from_bytes(&[42; 32]);
+        let attestor = BytesN::from_array(&env, &signing_key.verifying_key().to_bytes());
+        let cfg = Config {
+            creator: Address::generate(&env),
+            cause_wallet: Address::generate(&env),
+            token: token.clone(),
+            organizer_fee_bps: 500,
+            goal: 10_000,
+            deadline: DEADLINE,
+        };
+        let mut donors = Vec::new(&env);
+        let asset = token::StellarAssetClient::new(&env, &token);
+        for _ in 0..6 {
+            let donor = Address::generate(&env);
+            asset.mint(&donor, &1_000_000_000);
+            donors.push_back(donor);
+        }
+        asset.mint(&cfg.creator, &1_000_000_000);
+        let id = env.register(
+            CauseCampaignV5,
+            (token.clone(), vault.clone(), salapi.clone(), attestor),
+        );
+        Self {
+            env,
+            id,
+            token,
+            cfg,
+            vault,
+            salapi,
+            donors,
+            signing_key,
+            nonce: Cell::new(1),
+        }
+    }
+
+    fn client(&self) -> CauseCampaignV5Client<'_> {
+        CauseCampaignV5Client::new(&self.env, &self.id)
+    }
+    fn donor(&self, index: u32) -> Address {
+        self.donors.get(index).unwrap()
+    }
+    fn hash(&self, byte: u8) -> BytesN<32> {
+        BytesN::from_array(&self.env, &[byte; 32])
+    }
+    fn text(&self, value: &str) -> String {
+        String::from_str(&self.env, value)
+    }
+    fn time(&self, timestamp: u64) {
+        self.env
+            .ledger()
+            .with_mut(|ledger| ledger.timestamp = timestamp);
+    }
+    fn balance(&self, address: &Address) -> i128 {
+        token::Client::new(&self.env, &self.token).balance(address)
+    }
+
+    fn attestation(&self, config: &Config, testnet_waiver: bool) -> CreateAttestation {
+        let now = self.env.ledger().timestamp();
+        let nonce = self.nonce.get();
+        self.nonce.set(nonce + 1);
+        CreateAttestation {
+            domain: self.text(CREATE_ATTESTATION_DOMAIN),
+            network_id: self.env.ledger().network_id(),
+            contract_id: self.id.clone(),
+            creator: config.creator.clone(),
+            cause_wallet: config.cause_wallet.clone(),
+            metadata_hash: self.hash(7),
+            testnet_waiver,
+            issued_at: now,
+            expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
+            nonce: self.hash(nonce),
+        }
+    }
+    fn sign(&self, attestation: &CreateAttestation) -> BytesN<64> {
+        let message = self.client().create_attestation_message(attestation);
+        let signature = self
+            .signing_key
+            .sign(message.to_buffer::<1024>().as_slice())
+            .to_bytes();
+        BytesN::from_array(&self.env, &signature)
+    }
+    fn try_create_signed(
+        &self,
+        config: &Config,
+        attestation: &CreateAttestation,
+        signature: &BytesN<64>,
+    ) -> Result<Result<u64, soroban_sdk::Error>, Result<Error, soroban_sdk::InvokeError>> {
+        self.client().try_create(
+            config,
+            &self.text("Hip surgery for Nek Ijah"),
+            &self.text("Health"),
+            &self.text("Nek Ijah in Garut needs hip surgery and a month of care."),
+            &self.text("ipfs://bafy-cause-metadata"),
+            &self.hash(7),
+            &3,
+            attestation,
+            signature,
+        )
+    }
+    fn create_with(&self, config: &Config, testnet_waiver: bool) -> u64 {
+        let attestation = self.attestation(config, testnet_waiver);
+        let signature = self.sign(&attestation);
+        self.try_create_signed(config, &attestation, &signature)
+            .unwrap()
+            .unwrap()
+    }
+    fn create(&self) -> u64 {
+        self.create_with(&self.cfg, false)
+    }
+    fn donate(&self, id: u64, donor: u32, amount: i128) {
+        self.client().donate(&id, &self.donor(donor), &amount, &0);
+    }
+    fn withdraw(&self, id: u64, gross: i128) {
+        self.client()
+            .withdraw(&id, &gross, &self.text("Hospital deposit for the surgery"));
+    }
+    /// Contract balance owed to this cause: never-taken-out money not yet
+    /// refunded or swept, plus held and claimable income.
+    fn owed(&self, id: u64) -> i128 {
+        let c = self.client().campaign(&id);
+        let remainder = if c.swept_at.is_some() {
+            0
+        } else {
+            c.donated - c.withdrawn - c.refunded
+        };
+        remainder + c.income_held + c.income_claimable
+    }
+    fn event_data(&self, topic: &str) -> Val {
+        self.env
+            .events()
+            .all()
+            .iter()
+            .find(|event| {
+                event.0 == self.id
+                    && soroban_sdk::Symbol::try_from_val(&self.env, &event.1.get(0).unwrap()).ok()
+                        == Some(soroban_sdk::Symbol::new(&self.env, topic))
+            })
+            .unwrap_or_else(|| panic!("missing event: {topic}"))
+            .2
+    }
+}
+
+#[test]
+fn create_pins_terms_needs_a_signed_attestation_and_records_the_waiver() {
+    let s = Setup::new();
+    assert_eq!(s.client().version(), 5);
+    let (token, vault, salapi, attestor) = s.client().config();
+    assert_eq!(
+        (token, vault, salapi),
+        (s.token.clone(), s.vault.clone(), s.salapi.clone())
+    );
+    assert_eq!(
+        attestor.to_array(),
+        s.signing_key.verifying_key().to_bytes()
+    );
+
+    let id = s.create();
+    let auths = s.env.auths();
+    assert_eq!(auths[0].0, s.cfg.creator);
+    let c = s.client().campaign(&id);
+    assert_eq!(id, 1);
+    assert_eq!(c.config, s.cfg);
+    assert_eq!(c.state, State::Open);
+    assert!(!c.kyc_waived);
+    assert_eq!(c.metadata_hash, s.hash(7));
+
+    let waived = s.create_with(&s.cfg, true);
+    assert!(s.client().campaign(&waived).kyc_waived);
+    assert_eq!(s.client().campaigns(&0, &20).len(), 2);
+    assert_eq!(
+        s.client().try_campaigns(&0, &21),
+        Err(Ok(Error::InvalidTerms))
+    );
+
+    // The creator's own address may be the cause wallet (documented, allowed).
+    let mut same = s.cfg.clone();
+    same.cause_wallet = same.creator.clone();
+    s.create_with(&same, false);
+}
+
+#[test]
+fn create_rejects_bad_terms_metadata_and_deadline() {
+    let s = Setup::new();
+    let check = |config: &Config, error: Error| {
+        let attestation = s.attestation(config, false);
+        let signature = s.sign(&attestation);
+        assert_eq!(
+            s.try_create_signed(config, &attestation, &signature),
+            Err(Ok(error))
+        );
+    };
+    let mut c = s.cfg.clone();
+    c.organizer_fee_bps = 550;
+    check(&c, Error::InvalidTerms);
+    let mut c = s.cfg.clone();
+    c.organizer_fee_bps = 125;
+    check(&c, Error::InvalidTerms);
+    let mut c = s.cfg.clone();
+    c.token = Address::generate(&s.env);
+    check(&c, Error::InvalidTerms);
+    let mut c = s.cfg.clone();
+    c.cause_wallet = s.id.clone();
+    check(&c, Error::InvalidTerms);
+    let mut c = s.cfg.clone();
+    c.goal = 0;
+    check(&c, Error::InvalidGoal);
+    let mut c = s.cfg.clone();
+    c.deadline = START + DAY - 1;
+    check(&c, Error::InvalidDeadline);
+    let mut c = s.cfg.clone();
+    c.deadline = START + 365 * DAY + 1;
+    check(&c, Error::InvalidDeadline);
+
+    let attestation = s.attestation(&s.cfg, false);
+    let signature = s.sign(&attestation);
+    assert_eq!(
+        s.client().try_create(
+            &s.cfg,
+            &s.text("Hi"),
+            &s.text("Health"),
+            &s.text("Nek Ijah in Garut needs hip surgery and a month of care."),
+            &s.text("ipfs://x"),
+            &s.hash(7),
+            &3,
+            &attestation,
+            &signature,
+        ),
+        Err(Ok(Error::InvalidMetadata))
+    );
+    // No organizer fee is allowed.
+    let mut c = s.cfg.clone();
+    c.organizer_fee_bps = 0;
+    s.create_with(&c, false);
+}
+
+#[test]
+fn create_attestation_rejects_every_wrong_field_a_bad_signature_and_a_replay() {
+    let s = Setup::new();
+    let valid = s.attestation(&s.cfg, false);
+    let signature = s.sign(&valid);
+    let invalid = |attestation: CreateAttestation| {
+        assert_eq!(
+            s.try_create_signed(&s.cfg, &attestation, &signature),
+            Err(Ok(Error::InvalidAttestation))
+        );
+    };
+    let mut a = valid.clone();
+    a.domain = s.text("salapi:cause:v2:kyc:1");
+    invalid(a);
+    let mut a = valid.clone();
+    a.network_id = s.hash(9);
+    invalid(a);
+    let mut a = valid.clone();
+    a.contract_id = Address::generate(&s.env);
+    invalid(a);
+    let mut a = valid.clone();
+    a.creator = Address::generate(&s.env);
+    invalid(a);
+    let mut a = valid.clone();
+    a.cause_wallet = Address::generate(&s.env);
+    invalid(a);
+    let mut a = valid.clone();
+    a.metadata_hash = s.hash(8);
+    invalid(a);
+    let mut a = valid.clone();
+    a.issued_at += 1;
+    invalid(a);
+    let mut a = valid.clone();
+    a.expires_at = a.issued_at;
+    invalid(a);
+    let mut a = valid.clone();
+    a.expires_at += 1;
+    invalid(a);
+    let mut a = valid.clone();
+    a.nonce = s.hash(0);
+    invalid(a);
+
+    // A signature over different bytes fails in the host.
+    let mut flipped = valid.clone();
+    flipped.testnet_waiver = true;
+    assert!(s.try_create_signed(&s.cfg, &flipped, &signature).is_err());
+    assert!(s
+        .try_create_signed(&s.cfg, &valid, &BytesN::from_array(&s.env, &[0; 64]))
+        .is_err());
+
+    // Expired after five minutes.
+    s.time(valid.expires_at);
+    invalid(valid.clone());
+    s.time(START);
+
+    assert_eq!(s.try_create_signed(&s.cfg, &valid, &signature), Ok(Ok(1)));
+    assert_eq!(
+        s.try_create_signed(&s.cfg, &valid, &signature),
+        Err(Ok(Error::AttestationAlreadyUsed))
+    );
+}
+
+#[test]
+fn testnet_waiver_only_works_on_a_testnet_ledger() {
+    let s = Setup::new();
+    s.env.ledger().set_network_id(MAINNET_ID);
+    let waiver = s.attestation(&s.cfg, true);
+    let signature = s.sign(&waiver);
+    assert_eq!(
+        s.try_create_signed(&s.cfg, &waiver, &signature),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    // A real pass (no waiver) still works off Testnet.
+    let id = s.create_with(&s.cfg, false);
+    assert!(!s.client().campaign(&id).kyc_waived);
+}
+
+#[test]
+fn donations_pass_the_goal_and_close_at_the_deadline_or_pause() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 8_000);
+    s.donate(id, 1, 8_000);
+    s.donate(id, 0, 14_000);
+    let c = s.client().campaign(&id);
+    assert_eq!(c.donated, 30_000);
+    assert!(c.donated > c.config.goal);
+    assert_eq!(c.donor_count, 2);
+    assert_eq!(c.state, State::Open);
+    assert_eq!(s.client().donor(&id, &s.donor(0)).total, 22_000);
+    assert_eq!(s.balance(&s.id), 30_000);
+
+    assert_eq!(
+        s.client().try_donate(&id, &s.donor(2), &0, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(
+        s.client().try_donate(&id, &s.donor(2), &100, &-1),
+        Err(Ok(Error::InvalidAmount))
+    );
+
+    s.client().set_paused(&id, &true);
+    assert_eq!(s.client().campaign(&id).state, State::Paused);
+    assert_eq!(
+        s.client().try_donate(&id, &s.donor(2), &100, &0),
+        Err(Ok(Error::FundingClosed))
+    );
+    s.client().set_paused(&id, &false);
+    s.donate(id, 2, 100);
+
+    s.time(DEADLINE);
+    assert_eq!(s.client().campaign(&id).state, State::Ended);
+    assert_eq!(
+        s.client().try_donate(&id, &s.donor(2), &100, &0),
+        Err(Ok(Error::FundingClosed))
+    );
+}
+
+#[test]
+fn the_creator_may_donate_but_never_rate() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.cfg.creator, &5_000, &0);
+    assert_eq!(s.client().donor(&id, &s.cfg.creator).total, 5_000);
+    s.time(DEADLINE);
+    assert_eq!(
+        s.client().try_rate(&id, &s.cfg.creator, &5, &None),
+        Err(Ok(Error::OrganizerCannotRate))
+    );
+    assert_eq!(
+        s.client().try_rate(&id, &s.cfg.cause_wallet, &5, &None),
+        Err(Ok(Error::OrganizerCannotRate))
+    );
+}
+
+#[test]
+fn a_tip_pays_one_percent_each_at_once_and_holds_the_rest_for_the_organizer() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.donor(0), &10_000, &1_999);
+    let data: (i128, i128, i128, i128) =
+        TryFromVal::try_from_val(&s.env, &s.event_data("donated")).unwrap();
+    assert_eq!(data, (10_000, 1_999, 19, 19));
+    // floor(1_999 * 1%) = 19 each; 1_961 held.
+    assert_eq!(s.balance(&s.vault), 19);
+    assert_eq!(s.balance(&s.salapi), 19);
+    assert_eq!(s.balance(&s.id), 10_000 + 1_961);
+    let c = s.client().campaign(&id);
+    assert_eq!((c.donated, c.tips, c.income_held), (10_000, 1_999, 1_961));
+    let d = s.client().donor(&id, &s.donor(0));
+    assert_eq!((d.total, d.tips), (10_000, 1_999));
+    assert_eq!(s.client().income(&id), (1_961, 0, 0));
+    assert_eq!(s.owed(id), s.balance(&s.id));
+}
+
+#[test]
+fn withdraw_splits_fees_rounding_down_and_sends_the_rest_to_the_cause_wallet() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 50_000);
+    s.withdraw(id, 12_345);
+    let data: (i128, i128, i128, i128, i128, String) =
+        TryFromVal::try_from_val(&s.env, &s.event_data("withdrawn")).unwrap();
+    assert_eq!(
+        data,
+        (
+            12_345,
+            11_482,
+            123,
+            123,
+            617,
+            s.text("Hospital deposit for the surgery")
+        )
+    );
+    let auths = s.env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, s.cfg.creator);
+    // 1% = 123 (floor of 123.45) twice, 5% = 617 (floor of 617.25) held, 11_482 to the cause.
+    assert_eq!(s.balance(&s.vault), 123);
+    assert_eq!(s.balance(&s.salapi), 123);
+    assert_eq!(s.balance(&s.cfg.cause_wallet), 11_482);
+    assert_eq!(s.balance(&s.cfg.creator), 1_000_000_000);
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.withdrawn, c.withdrawal_count, c.income_held),
+        (12_345, 1, 617)
+    );
+    assert_eq!(s.balance(&s.id), 50_000 - 12_345 + 617);
+    assert_eq!(s.owed(id), s.balance(&s.id));
+
+    // Below 100 stroops every fee rounds to 0 and the cause gets it all.
+    s.withdraw(id, 19);
+    assert_eq!(s.balance(&s.cfg.cause_wallet), 11_482 + 19);
+
+    // The rest, exactly; then nothing is left.
+    let left = 50_000 - 12_345 - 19;
+    s.withdraw(id, left);
+    assert_eq!(
+        s.client().try_withdraw(&id, &1, &s.text("More")),
+        Err(Ok(Error::InsufficientFunds))
+    );
+    assert_eq!(
+        s.client().try_withdraw(&id, &0, &s.text("Zero")),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(s.owed(id), s.balance(&s.id));
+}
+
+#[test]
+fn withdraw_needs_a_note_of_one_to_140_characters() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 50_000);
+    let bad = |note: &str| {
+        assert_eq!(
+            s.client().try_withdraw(&id, &100, &s.text(note)),
+            Err(Ok(Error::InvalidNote))
+        );
+    };
+    bad("");
+    bad("   ");
+    bad(&"a".repeat(141));
+    bad(&"ệ".repeat(141));
+    // Characters, not bytes: 140 three-byte Vietnamese characters pass.
+    s.client().withdraw(&id, &100, &s.text(&"ệ".repeat(140)));
+    s.client().withdraw(&id, &100, &s.text(&"a".repeat(140)));
+    // Invalid UTF-8 is not a note.
+    let raw = String::from_bytes(&s.env, &[0xff, 0xfe, 0x41]);
+    assert_eq!(
+        s.client().try_withdraw(&id, &100, &raw),
+        Err(Ok(Error::InvalidNote))
+    );
+    assert_eq!(s.client().campaign(&id).withdrawal_count, 2);
+}
+
+#[test]
+fn only_the_creator_can_withdraw_prove_claim_or_manage() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 50_000);
+    s.withdraw(id, 10_000);
+    s.client().post_proof(&id, &s.hash(1));
+    assert_eq!(s.env.auths()[0].0, s.cfg.creator);
+    s.withdraw(id, 10_000);
+    // Every call below would succeed with the creator's signature.
+    let none = || s.client().mock_auths(&[]);
+    assert!(none().try_withdraw(&id, &100, &s.text("Rent")).is_err());
+    assert!(none().try_post_proof(&id, &s.hash(2)).is_err());
+    assert!(none().try_claim_income(&id).is_err());
+    assert!(none().try_set_paused(&id, &true).is_err());
+    assert!(none().try_set_unlisted(&id, &true).is_err());
+    assert!(none().try_update_goal(&id, &5_000).is_err());
+    assert!(none().try_end(&id).is_err());
+    assert!(none().try_donate(&id, &s.donor(1), &100, &0).is_err());
+    s.env.mock_all_auths();
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (
+            c.withdrawn,
+            c.proof_count,
+            c.income_held,
+            c.income_claimable
+        ),
+        (20_000, 1, 500, 500)
+    );
+    assert_eq!(
+        (c.paused, c.unlisted, c.config.goal, c.state),
+        (false, false, 10_000, State::Open)
+    );
+}
+
+#[test]
+fn refund_and_rate_need_the_donors_own_signature() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    s.time(DEADLINE + REFUND_DELAY_SECONDS);
+    let none = || s.client().mock_auths(&[]);
+    assert!(none().try_rate(&id, &s.donor(0), &5, &None).is_err());
+    assert!(none().try_refund(&id, &s.donor(0)).is_err());
+    s.env.mock_all_auths();
+    assert_eq!(s.client().rating(&id, &s.donor(0)), None);
+    assert_eq!(s.client().donor(&id, &s.donor(0)).refunded, 0);
+    s.client().rate(&id, &s.donor(0), &5, &None);
+    assert_eq!(s.env.auths()[0].0, s.donor(0));
+    s.client().refund(&id, &s.donor(0));
+    assert_eq!(s.env.auths()[0].0, s.donor(0));
+}
+
+#[test]
+fn income_waits_for_a_proof_and_is_claimed_once_by_the_creator() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.donor(0), &40_000, &1_000);
+    assert_eq!(
+        s.client().try_claim_income(&id),
+        Err(Ok(Error::NothingToClaim))
+    );
+    // A proof needs a take-out first.
+    assert_eq!(
+        s.client().try_post_proof(&id, &s.hash(1)),
+        Err(Ok(Error::NoWithdrawal))
+    );
+    s.withdraw(id, 20_000); // organizer fee 1_000
+    assert_eq!(s.client().income(&id), (980 + 1_000, 0, 0));
+    assert_eq!(
+        s.client().try_claim_income(&id),
+        Err(Ok(Error::NothingToClaim))
+    );
+    assert_eq!(
+        s.client().try_post_proof(&id, &s.hash(0)),
+        Err(Ok(Error::InvalidProof))
+    );
+
+    s.client().post_proof(&id, &s.hash(1));
+    assert_eq!(s.client().income(&id), (0, 1_980, 0));
+    let c = s.client().campaign(&id);
+    assert_eq!((c.proof_count, c.last_proof_at), (1, Some(START)));
+    let proofs = s.client().proofs(&id, &0, &20);
+    assert_eq!(proofs.len(), 1);
+    assert_eq!(proofs.get(0).unwrap().hash, s.hash(1));
+
+    // Fees accrued after the proof wait for the next proof.
+    s.withdraw(id, 10_000); // 500 more held
+    assert_eq!(s.client().income(&id), (500, 1_980, 0));
+
+    assert_eq!(s.client().claim_income(&id), 1_980);
+    let auths = s.env.auths();
+    assert_eq!(auths[0].0, s.cfg.creator);
+    assert_eq!(s.balance(&s.cfg.creator), 1_000_000_000 + 1_980);
+    assert_eq!(
+        s.client().try_claim_income(&id),
+        Err(Ok(Error::NothingToClaim))
+    );
+    assert_eq!(s.client().income(&id), (500, 0, 1_980));
+
+    s.time(START + DAY);
+    s.client().post_proof(&id, &s.hash(2));
+    assert_eq!(s.client().claim_income(&id), 500);
+    assert_eq!(s.client().income(&id), (0, 0, 2_480));
+    assert_eq!(
+        s.client().proofs(&id, &1, &20).get(0).unwrap().posted_at,
+        START + DAY
+    );
+    assert_eq!(s.owed(id), s.balance(&s.id));
+}
+
+#[test]
+fn rating_opens_after_a_proof_or_the_deadline_for_donors_only_once() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    s.donate(id, 1, 10_000);
+    assert_eq!(
+        s.client().try_rate(&id, &s.donor(0), &4, &None),
+        Err(Ok(Error::RatingClosed))
+    );
+    s.withdraw(id, 5_000);
+    s.client().post_proof(&id, &s.hash(1));
+    assert_eq!(
+        s.client().try_rate(&id, &s.donor(0), &0, &None),
+        Err(Ok(Error::InvalidRating))
+    );
+    assert_eq!(
+        s.client().try_rate(&id, &s.donor(0), &6, &None),
+        Err(Ok(Error::InvalidRating))
+    );
+    assert_eq!(
+        s.client().try_rate(&id, &s.donor(3), &5, &None),
+        Err(Ok(Error::NotDonor))
+    );
+    s.client().rate(&id, &s.donor(0), &4, &Some(s.hash(9)));
+    assert_eq!(
+        s.client().try_rate(&id, &s.donor(0), &1, &None),
+        Err(Ok(Error::AlreadyRated))
+    );
+    s.client().rate(&id, &s.donor(1), &2, &None);
+    let c = s.client().campaign(&id);
+    assert_eq!((c.ratings_count, c.ratings_sum), (2, 6));
+    assert_eq!(
+        s.client().rating(&id, &s.donor(0)),
+        Some(Rating {
+            stars: 4,
+            comment_hash: Some(s.hash(9))
+        })
+    );
+
+    // A cause with no proof opens rating at its deadline.
+    let quiet = s.create();
+    s.donate(quiet, 2, 10_000);
+    assert_eq!(
+        s.client().try_rate(&quiet, &s.donor(2), &3, &None),
+        Err(Ok(Error::RatingClosed))
+    );
+    s.time(DEADLINE);
+    s.client().rate(&quiet, &s.donor(2), &3, &None);
+}
+
+#[test]
+fn refunds_open_at_day_60_pro_rata_with_a_two_percent_cut_and_stop_withdrawals() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 100_000);
+    s.donate(id, 1, 200_000);
+    s.client().donate(&id, &s.donor(2), &300_000, &50_000); // the tip is outside the base
+    s.withdraw(id, 250_000);
+    // Take-outs continue after the deadline, until refunds open.
+    s.time(DEADLINE + DAY);
+    s.withdraw(id, 50_000);
+    let remainder = 600_000 - 300_000;
+
+    let open = DEADLINE + REFUND_DELAY_SECONDS;
+    s.time(open - 1);
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(0)),
+        Err(Ok(Error::TooEarly))
+    );
+    s.time(open);
+    assert_eq!(s.client().campaign(&id).state, State::Refunding);
+    assert_eq!(
+        s.client().try_withdraw(&id, &1, &s.text("Late")),
+        Err(Ok(Error::WithdrawalsClosed))
+    );
+
+    // Donor 0: 300_000 * 100_000 / 600_000 = 50_000; cut 500 + 500; 49_000 back.
+    let before = s.balance(&s.donor(0));
+    let vault = s.balance(&s.vault);
+    let salapi = s.balance(&s.salapi);
+    let quote = s.client().refund_quote(&id, &s.donor(0));
+    assert_eq!(
+        quote,
+        RefundQuote {
+            share: 50_000,
+            vault_fee: 500,
+            salapi_fee: 500,
+            payout: 49_000
+        }
+    );
+    assert_eq!(s.client().refund(&id, &s.donor(0)), quote);
+    assert_eq!(s.balance(&s.donor(0)) - before, 49_000);
+    assert_eq!(s.balance(&s.vault) - vault, 500);
+    assert_eq!(s.balance(&s.salapi) - salapi, 500);
+    assert_eq!(s.client().donor(&id, &s.donor(0)).refunded, 50_000);
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(0)),
+        Err(Ok(Error::AlreadyRefunded))
+    );
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(4)),
+        Err(Ok(Error::NothingToRefund))
+    );
+
+    // Donor 2: 300_000 * 300_000 / 600_000 = 150_000, the tip not counted.
+    assert_eq!(s.client().refund(&id, &s.donor(2)).payout, 147_000);
+    let c = s.client().campaign(&id);
+    assert_eq!(c.refunded, 200_000);
+    assert_eq!(remainder - c.refunded, 100_000);
+    // A refunded donor still donated, so may rate (the deadline has passed).
+    s.client().rate(&id, &s.donor(0), &3, &None);
+    assert_eq!(s.owed(id), s.balance(&s.id));
+}
+
+#[test]
+fn refund_shares_round_down_and_never_exceed_the_remainder() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 1);
+    s.donate(id, 1, 1);
+    s.donate(id, 2, 1);
+    s.withdraw(id, 1);
+    s.time(DEADLINE + REFUND_DELAY_SECONDS);
+    // 2 * 1 / 3 = 0 for everyone: nothing to refund, all of it is swept later.
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(0)),
+        Err(Ok(Error::NothingToRefund))
+    );
+
+    let other = s.create_with(
+        &Config {
+            deadline: DEADLINE + REFUND_DELAY_SECONDS + 2 * DAY,
+            ..s.cfg.clone()
+        },
+        false,
+    );
+    s.donate(other, 0, 333);
+    s.donate(other, 1, 333);
+    s.donate(other, 2, 334);
+    s.withdraw(other, 1);
+    s.time(DEADLINE + 2 * REFUND_DELAY_SECONDS + 2 * DAY);
+    let mut paid = 0;
+    for donor in 0..3 {
+        paid += s.client().refund(&other, &s.donor(donor)).share;
+    }
+    // 999 * 333 / 1000 = 332 twice and 999 * 334 / 1000 = 333: 997 of 999.
+    assert_eq!(paid, 997);
+    assert_eq!(s.owed(id) + s.owed(other), s.balance(&s.id));
+}
+
+#[test]
+fn after_one_year_anyone_sweeps_unclaimed_refunds_and_unproven_income_to_the_vault() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.donor(0), &100_000, &10_000); // 9_800 tip held
+    s.donate(id, 1, 100_000);
+    s.withdraw(id, 40_000); // 2_000 organizer fee held
+    s.client().post_proof(&id, &s.hash(1)); // unlocks 11_800
+    s.withdraw(id, 20_000); // 1_000 held, never proven
+
+    let open = DEADLINE + REFUND_DELAY_SECONDS;
+    let close = open + REFUND_WINDOW_SECONDS;
+    s.time(open);
+    s.client().refund(&id, &s.donor(0)); // 140_000 / 2 = 70_000
+    s.time(close - 1);
+    assert_eq!(s.client().try_sweep(&id), Err(Ok(Error::TooEarly)));
+    s.time(close);
+    assert_eq!(s.client().campaign(&id).state, State::Closed);
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(1)),
+        Err(Ok(Error::RefundUnavailable))
+    );
+    // A late proof cannot pull the held income out of the sweep.
+    assert_eq!(
+        s.client().try_post_proof(&id, &s.hash(2)),
+        Err(Ok(Error::ProofsClosed))
+    );
+    assert_eq!(s.client().income(&id), (1_000, 11_800, 0));
+
+    let vault = s.balance(&s.vault);
+    // Permissionless: no auth at all.
+    let swept = s.client().mock_auths(&[]).sweep(&id);
+    s.env.mock_all_auths();
+    assert_eq!(swept, 70_000 + 1_000);
+    assert_eq!(s.balance(&s.vault) - vault, 71_000);
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.swept, c.swept_at, c.income_held),
+        (71_000, Some(close), 0)
+    );
+    assert_eq!(s.client().try_sweep(&id), Err(Ok(Error::AlreadySwept)));
+    assert_eq!(
+        s.client().try_post_proof(&id, &s.hash(3)),
+        Err(Ok(Error::ProofsClosed))
+    );
+    // Proven income stays the creator's after the sweep.
+    assert_eq!(s.client().claim_income(&id), 11_800);
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+#[test]
+fn manage_actions_follow_the_deadline_and_end_moves_refund_timing() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().edit_metadata(
+        &id,
+        &s.text("Hip surgery and rehab for Nek Ijah"),
+        &s.text("Health"),
+        &s.text("Nek Ijah in Garut needs hip surgery and two months of care."),
+        &s.text("ipfs://bafy-cause-metadata-2"),
+        &s.hash(8),
+        &4,
+    );
+    s.client().update_goal(&id, &25_000);
+    assert_eq!(
+        s.client().try_update_goal(&id, &0),
+        Err(Ok(Error::InvalidGoal))
+    );
+    s.client().set_unlisted(&id, &true);
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.config.goal, c.photo_count, c.unlisted),
+        (25_000, 4, true)
+    );
+
+    s.donate(id, 0, 1_000);
+    s.time(START + 5 * DAY);
+    s.client().end(&id);
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.config.deadline, c.state),
+        (START + 5 * DAY, State::Ended)
+    );
+    assert_eq!(s.client().try_end(&id), Err(Ok(Error::InvalidState)));
+    assert_eq!(
+        s.client().try_update_goal(&id, &5),
+        Err(Ok(Error::InvalidState))
+    );
+    assert_eq!(
+        s.client().try_set_paused(&id, &true),
+        Err(Ok(Error::InvalidState))
+    );
+    s.time(START + 5 * DAY + REFUND_DELAY_SECONDS);
+    assert_eq!(s.client().refund(&id, &s.donor(0)).share, 1_000);
+}
+
+#[test]
+fn one_causes_refunds_and_sweep_never_touch_another_causes_money() {
+    let s = Setup::new();
+    let short = s.create();
+    let long = s.create_with(
+        &Config {
+            deadline: START + 365 * DAY,
+            ..s.cfg.clone()
+        },
+        false,
+    );
+    s.client().donate(&short, &s.donor(0), &10_000, &1_000);
+    s.client().donate(&long, &s.donor(1), &20_000, &2_000);
+    s.withdraw(long, 5_000);
+    s.time(DEADLINE + REFUND_DELAY_SECONDS + REFUND_WINDOW_SECONDS);
+    s.client().sweep(&short);
+    assert_eq!(s.client().campaign(&short).swept, 10_000 + 980);
+    assert_eq!(s.owed(long), s.balance(&s.id));
+    s.client().post_proof(&long, &s.hash(1));
+    assert_eq!(s.client().claim_income(&long), 1_960 + 250);
+    assert_eq!(s.owed(long), s.balance(&s.id));
+}
+
+#[test]
+fn reads_and_writes_keep_campaign_donor_rating_proof_and_instance_alive() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    s.withdraw(id, 1_000);
+    s.client().post_proof(&id, &s.hash(1));
+    s.client().rate(&id, &s.donor(0), &5, &None);
+    let keys = [
+        DataKey::Campaign(id),
+        DataKey::Donor(id, s.donor(0)),
+        DataKey::Rating(id, s.donor(0)),
+        DataKey::Proof(id, 0),
+    ];
+    s.env.as_contract(&s.id, || {
+        assert_eq!(s.env.storage().instance().get_ttl(), TTL_EXTEND);
+        for key in keys.iter() {
+            assert_eq!(s.env.storage().persistent().get_ttl(key), TTL_EXTEND);
+        }
+    });
+    // Age the entries below the threshold; a read extends them again.
+    s.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number += TTL_EXTEND - TTL_THRESHOLD + 1);
+    s.env.as_contract(&s.id, || {
+        assert!(s.env.storage().persistent().get_ttl(&DataKey::Campaign(id)) < TTL_THRESHOLD);
+    });
+    s.client().donor(&id, &s.donor(0));
+    s.client().rating(&id, &s.donor(0));
+    s.client().proofs(&id, &0, &1);
+    s.env.as_contract(&s.id, || {
+        assert_eq!(s.env.storage().instance().get_ttl(), TTL_EXTEND);
+        for key in keys.iter() {
+            assert_eq!(s.env.storage().persistent().get_ttl(key), TTL_EXTEND);
+        }
+    });
+}

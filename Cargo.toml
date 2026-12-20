@@ -14,6 +14,7 @@ members = [
     "contracts/cause-campaign",
     "contracts/cause-campaign-v2",
     "contracts/cause-campaign-v3",
+    "contracts/cause-campaign-v5",
     "contracts/tip-router",
 ]
 

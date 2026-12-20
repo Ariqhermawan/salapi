@@ -1,0 +1,1007 @@
+#![no_std]
+
+//! Salapi Cause v5 (`version()` 5): withdraw any time, the owner decisions of
+//! 13 and 20 Dec 2026 (docs/product/plan-v42.md row 93, "Pencairan Cause:
+//! tarik kapan saja"). No stages, no recurring, no admin.
+//!
+//! - Creating needs a fresh attestor signature bound to the creator, the
+//!   cause wallet and the first metadata hash: a Sumsub pass, or the explicit
+//!   Testnet waiver, which only a Testnet ledger accepts. Later metadata edits
+//!   need only the creator, as in Cause v2/v3.
+//! - Donations stay open until the deadline and may pass the goal. A tip pays
+//!   1% Disaster Vault and 1% Salapi at once (the tip router's 1% + 1%, but
+//!   rounded down like every fee here); the rest is held as the organizer's
+//!   income.
+//! - The creator takes out any amount of what was never taken out, any time
+//!   before refunds open, with a note of at most 140 characters and no proof.
+//!   Each take-out pays 1% to the Vault and 1% to Salapi, holds the organizer
+//!   fee as income, and sends the rest to the cause's own wallet.
+//! - A proof unlocks all held income (fees and tips so far) for
+//!   `claim_income`, which pays the creator. Proofs close with the refund
+//!   window, so unproven income cannot dodge the sweep.
+//! - From 60 days after the deadline each donor reclaims, once, their pro rata
+//!   share of what was never taken out, less 1% Vault and 1% Salapi. After one
+//!   year anyone can `sweep` the unclaimed rest and any income still held (never
+//!   proven) to the Vault.
+//!
+//! Amounts are token stroops. Fees round down; the cause wallet or the donor
+//! gets the remainder. Published content is anchored by SHA-256 digests;
+//! private documents never belong in this contract.
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, symbol_short, token, xdr::ToXdr, Address,
+    Bytes, BytesN, Env, IntoVal, String, TryFromVal, Val, Vec,
+};
+
+const TTL_THRESHOLD: u32 = 100_000;
+const TTL_EXTEND: u32 = 500_000;
+const DAY: u64 = 24 * 60 * 60;
+const MIN_FUNDING_DAYS: u64 = 1;
+const MAX_FUNDING_DAYS: u64 = 365;
+/// Refunds open 60 days after the deadline (Ariq, 13 Dec 2026; replaced 90).
+const REFUND_DELAY_SECONDS: u64 = 60 * DAY;
+/// Donors have one year from refund open to claim (Ariq, 13 Dec 2026).
+const REFUND_WINDOW_SECONDS: u64 = 365 * DAY;
+const MIN_PHOTOS: u32 = 3;
+const MAX_PHOTOS: u32 = 7;
+/// 1% each to the Disaster Vault and Salapi.
+const FEE_BPS: u32 = 100;
+const MAX_ORGANIZER_FEE_BPS: u32 = 500;
+const MAX_NOTE_CHARS: usize = 140;
+/// The UTF-8 bytes of 140 four-byte characters.
+const MAX_NOTE_BYTES: usize = MAX_NOTE_CHARS * 4;
+const MAX_ATTESTATION_AGE_SECONDS: u64 = 300;
+const MAX_PAGE: u32 = 20;
+const CREATE_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:create:1";
+// SHA-256("Test SDF Network ; September 2015"), as in Cause v2/v3.
+const TESTNET_NETWORK_ID: [u8; 32] = [
+    0xce, 0xe0, 0x30, 0x2d, 0x59, 0x84, 0x4d, 0x32, 0xbd, 0xca, 0x91, 0x5c, 0x82, 0x03, 0xdd, 0x44,
+    0xb3, 0x3f, 0xbb, 0x7e, 0xdc, 0x19, 0x05, 0x1e, 0xa3, 0x7a, 0xbe, 0xdf, 0x28, 0xec, 0xd4, 0x72,
+];
+const MAX_DONATION: i128 = 9_223_372_036_854_775_807;
+
+#[derive(Clone)]
+#[contracttype]
+pub enum DataKey {
+    Token,
+    Vault,
+    Salapi,
+    Attestor,
+    NextId,
+    Campaign(u64),
+    Donor(u64, Address),
+    Rating(u64, Address),
+    Proof(u64, u32),
+    UsedNonce(BytesN<32>),
+}
+
+/// The attestor signs this exact contract-type XDR when the creator may open a
+/// cause: a Sumsub pass, or (`testnet_waiver`) the explicit Testnet waiver.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct CreateAttestation {
+    pub domain: String,
+    pub network_id: BytesN<32>,
+    pub contract_id: Address,
+    pub creator: Address,
+    pub cause_wallet: Address,
+    pub metadata_hash: BytesN<32>,
+    pub testnet_waiver: bool,
+    pub issued_at: u64,
+    pub expires_at: u64,
+    pub nonce: BytesN<32>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct Config {
+    pub creator: Address,
+    /// Where take-outs go: the cause's own account, created by the server. The
+    /// contract treats it as any address, so it may even equal the creator.
+    pub cause_wallet: Address,
+    pub token: Address,
+    pub organizer_fee_bps: u32,
+    /// Display only: donations may pass it.
+    pub goal: i128,
+    /// `end` moves it to the moment donations were closed early.
+    pub deadline: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub enum State {
+    Open,
+    Paused,
+    /// Donations closed; take-outs continue until refunds open.
+    Ended,
+    Refunding,
+    /// The refund window is over (or the cause was swept).
+    Closed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct Campaign {
+    pub id: u64,
+    pub config: Config,
+    pub title: String,
+    pub category: String,
+    pub summary: String,
+    pub metadata_uri: String,
+    pub metadata_hash: BytesN<32>,
+    pub photo_count: u32,
+    pub created_at: u64,
+    /// Created under the Testnet waiver, not a Sumsub pass.
+    pub kyc_waived: bool,
+    /// Live in getters; as of the last write in storage.
+    pub state: State,
+    /// Every donation, tips excluded: the refund base.
+    pub donated: i128,
+    pub donor_count: u32,
+    /// Gross tips.
+    pub tips: i128,
+    /// Gross taken out; `donated - withdrawn` was never taken out.
+    pub withdrawn: i128,
+    pub withdrawal_count: u32,
+    /// Organizer fees and net tips waiting for a proof.
+    pub income_held: i128,
+    pub income_claimable: i128,
+    pub income_claimed: i128,
+    pub proof_count: u32,
+    pub last_proof_at: Option<u64>,
+    pub ratings_count: u32,
+    pub ratings_sum: u32,
+    /// Gross refund shares claimed (each includes its 1% + 1% cut).
+    pub refunded: i128,
+    /// What `sweep` moved to the Vault: unclaimed refunds plus held income.
+    pub swept: i128,
+    pub swept_at: Option<u64>,
+    pub paused: bool,
+    pub unlisted: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct Donor {
+    /// Donations, tips excluded.
+    pub total: i128,
+    pub tips: i128,
+    /// The gross refund share claimed; 0 until claimed.
+    pub refunded: i128,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct Proof {
+    pub hash: BytesN<32>,
+    pub posted_at: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct Rating {
+    pub stars: u32,
+    pub comment_hash: Option<BytesN<32>>,
+}
+
+/// A donor's refund: `share` is gross, `payout` is what reaches the donor.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct RefundQuote {
+    pub share: i128,
+    pub vault_fee: i128,
+    pub salapi_fee: i128,
+    pub payout: i128,
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    Missing = 1,
+    InvalidTerms = 2,
+    InvalidDeadline = 3,
+    InvalidAmount = 4,
+    FundingClosed = 5,
+    InvalidState = 6,
+    TooEarly = 7,
+    RatingClosed = 8,
+    InvalidProof = 9,
+    NotDonor = 10,
+    InvalidRating = 11,
+    AlreadyRated = 12,
+    OrganizerCannotRate = 13,
+    RefundUnavailable = 14,
+    NothingToRefund = 15,
+    Arithmetic = 16,
+    InsufficientFunds = 17,
+    InvalidMetadata = 18,
+    InvalidNote = 19,
+    InvalidGoal = 20,
+    InvalidAttestation = 21,
+    AttestationAlreadyUsed = 22,
+    AlreadyRefunded = 23,
+    NothingToClaim = 24,
+    WithdrawalsClosed = 25,
+    AlreadySwept = 26,
+    NoWithdrawal = 27,
+    ProofsClosed = 28,
+}
+
+fn touch(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+}
+
+fn read<V: TryFromVal<Env, Val>>(env: &Env, key: &DataKey) -> Option<V> {
+    let value = env.storage().persistent().get(key);
+    if value.is_some() {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
+    }
+    value
+}
+
+fn write<V: IntoVal<Env, Val>>(env: &Env, key: &DataKey, value: &V) {
+    env.storage().persistent().set(key, value);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
+}
+
+fn address(env: &Env, key: DataKey) -> Result<Address, Error> {
+    env.storage().instance().get(&key).ok_or(Error::Missing)
+}
+
+fn load(env: &Env, id: u64) -> Result<Campaign, Error> {
+    touch(env);
+    read(env, &DataKey::Campaign(id)).ok_or(Error::Missing)
+}
+
+fn save(env: &Env, campaign: &mut Campaign) {
+    campaign.state = effective_state(env, campaign);
+    write(env, &DataKey::Campaign(campaign.id), campaign);
+}
+
+fn donor_record(env: &Env, id: u64, donor: &Address) -> Donor {
+    read(env, &DataKey::Donor(id, donor.clone())).unwrap_or(Donor {
+        total: 0,
+        tips: 0,
+        refunded: 0,
+    })
+}
+
+/// `amount * bps / 10_000`, rounded down.
+fn fee(amount: i128, bps: u32) -> Result<i128, Error> {
+    amount
+        .checked_mul(i128::from(bps))
+        .map(|value| value / 10_000)
+        .ok_or(Error::Arithmetic)
+}
+
+fn sub(a: i128, b: i128) -> Result<i128, Error> {
+    a.checked_sub(b).ok_or(Error::Arithmetic)
+}
+
+fn add(a: i128, b: i128) -> Result<i128, Error> {
+    a.checked_add(b).ok_or(Error::Arithmetic)
+}
+
+// The deadline is at most a year ahead of a real ledger time, so these never saturate.
+fn refund_open(campaign: &Campaign) -> u64 {
+    campaign
+        .config
+        .deadline
+        .saturating_add(REFUND_DELAY_SECONDS)
+}
+
+fn refund_close(campaign: &Campaign) -> u64 {
+    refund_open(campaign).saturating_add(REFUND_WINDOW_SECONDS)
+}
+
+fn effective_state(env: &Env, campaign: &Campaign) -> State {
+    let now = env.ledger().timestamp();
+    if campaign.swept_at.is_some() || now >= refund_close(campaign) {
+        State::Closed
+    } else if now >= refund_open(campaign) {
+        State::Refunding
+    } else if now >= campaign.config.deadline {
+        State::Ended
+    } else if campaign.paused {
+        State::Paused
+    } else {
+        State::Open
+    }
+}
+
+fn require_open(env: &Env, campaign: &Campaign) -> Result<(), Error> {
+    if env.ledger().timestamp() >= campaign.config.deadline {
+        return Err(Error::InvalidState);
+    }
+    Ok(())
+}
+
+fn valid_text(value: &String, min: u32, max: u32) -> bool {
+    value.len() >= min && value.len() <= max
+}
+
+fn valid_metadata(
+    env: &Env,
+    title: &String,
+    category: &String,
+    summary: &String,
+    metadata_uri: &String,
+    metadata_hash: &BytesN<32>,
+    photo_count: u32,
+) -> bool {
+    valid_text(title, 3, 90)
+        && valid_text(category, 1, 40)
+        && valid_text(summary, 40, 280)
+        && valid_text(metadata_uri, 1, 512)
+        && *metadata_hash != BytesN::from_array(env, &[0; 32])
+        && (MIN_PHOTOS..=MAX_PHOTOS).contains(&photo_count)
+}
+
+/// 1 to 140 Unicode characters (code points, not bytes), valid UTF-8, not blank.
+fn valid_note(note: &String) -> bool {
+    let len = note.len() as usize;
+    if len == 0 || len > MAX_NOTE_BYTES {
+        return false;
+    }
+    let mut buffer = [0u8; MAX_NOTE_BYTES];
+    note.copy_into_slice(&mut buffer[..len]);
+    match core::str::from_utf8(&buffer[..len]) {
+        Ok(text) => !text.trim().is_empty() && text.chars().count() <= MAX_NOTE_CHARS,
+        Err(_) => false,
+    }
+}
+
+fn verify_create_attestation(
+    env: &Env,
+    config: &Config,
+    metadata_hash: &BytesN<32>,
+    attestation: &CreateAttestation,
+    signature: &BytesN<64>,
+) -> Result<(), Error> {
+    let now = env.ledger().timestamp();
+    let network_id = env.ledger().network_id();
+    let latest_expiry = attestation
+        .issued_at
+        .checked_add(MAX_ATTESTATION_AGE_SECONDS)
+        .ok_or(Error::InvalidAttestation)?;
+    if attestation.domain != String::from_str(env, CREATE_ATTESTATION_DOMAIN)
+        || attestation.network_id != network_id
+        || attestation.contract_id != env.current_contract_address()
+        || attestation.creator != config.creator
+        || attestation.cause_wallet != config.cause_wallet
+        || attestation.metadata_hash != *metadata_hash
+        // The ledger, not the claimed network ID, gates the waiver.
+        || (attestation.testnet_waiver && network_id != BytesN::from_array(env, &TESTNET_NETWORK_ID))
+        || attestation.issued_at > now
+        || now - attestation.issued_at > MAX_ATTESTATION_AGE_SECONDS
+        || attestation.expires_at <= now
+        || attestation.expires_at <= attestation.issued_at
+        || attestation.expires_at > latest_expiry
+        || attestation.nonce == BytesN::from_array(env, &[0; 32])
+    {
+        return Err(Error::InvalidAttestation);
+    }
+    let nonce_key = DataKey::UsedNonce(attestation.nonce.clone());
+    if env.storage().persistent().has(&nonce_key) {
+        return Err(Error::AttestationAlreadyUsed);
+    }
+    let attestor: BytesN<32> = env
+        .storage()
+        .instance()
+        .get(&DataKey::Attestor)
+        .ok_or(Error::Missing)?;
+    env.crypto()
+        .ed25519_verify(&attestor, &attestation.clone().to_xdr(env), signature);
+    write(env, &nonce_key, &true);
+    Ok(())
+}
+
+/// The donor's pro rata share of what was never taken out. Withdrawals stop
+/// when refunds open, so the base is fixed for the whole refund window.
+fn quote(campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
+    if campaign.donated <= 0 || donor.total <= 0 {
+        return Ok(RefundQuote {
+            share: 0,
+            vault_fee: 0,
+            salapi_fee: 0,
+            payout: 0,
+        });
+    }
+    let remainder = sub(campaign.donated, campaign.withdrawn)?;
+    let share = remainder
+        .checked_mul(donor.total)
+        .ok_or(Error::Arithmetic)?
+        / campaign.donated;
+    let vault_fee = fee(share, FEE_BPS)?;
+    let salapi_fee = fee(share, FEE_BPS)?;
+    let payout = sub(sub(share, vault_fee)?, salapi_fee)?;
+    Ok(RefundQuote {
+        share,
+        vault_fee,
+        salapi_fee,
+        payout,
+    })
+}
+
+fn pay(env: &Env, token: &token::Client, to: &Address, amount: i128) {
+    if amount > 0 {
+        token.transfer(&env.current_contract_address(), to, &amount);
+    }
+}
+
+#[contract]
+pub struct CauseCampaignV5;
+
+#[contractimpl]
+impl CauseCampaignV5 {
+    /// Asset, fee receivers and attestor key are immutable for this deployment.
+    /// Production must use a separately controlled production KYC signer.
+    pub fn __constructor(
+        env: Env,
+        token: Address,
+        vault: Address,
+        salapi: Address,
+        attestor: BytesN<32>,
+    ) {
+        if token == vault || token == salapi || vault == salapi {
+            panic!("token, vault and salapi must differ");
+        }
+        if attestor == BytesN::from_array(&env, &[0; 32]) {
+            panic!("empty attestor key");
+        }
+        env.storage().instance().set(&DataKey::Token, &token);
+        env.storage().instance().set(&DataKey::Vault, &vault);
+        env.storage().instance().set(&DataKey::Salapi, &salapi);
+        env.storage().instance().set(&DataKey::Attestor, &attestor);
+        env.storage().instance().set(&DataKey::NextId, &1u64);
+        touch(&env);
+    }
+
+    pub fn version() -> u32 {
+        5
+    }
+
+    /// (token, vault, salapi, attestor), for the app and the deploy read-back.
+    pub fn config(env: Env) -> Result<(Address, Address, Address, BytesN<32>), Error> {
+        touch(&env);
+        Ok((
+            address(&env, DataKey::Token)?,
+            address(&env, DataKey::Vault)?,
+            address(&env, DataKey::Salapi)?,
+            env.storage()
+                .instance()
+                .get(&DataKey::Attestor)
+                .ok_or(Error::Missing)?,
+        ))
+    }
+
+    pub fn clock(env: Env) -> u64 {
+        env.ledger().timestamp()
+    }
+
+    /// The canonical XDR message the attestor signs for `create`.
+    pub fn create_attestation_message(env: Env, attestation: CreateAttestation) -> Bytes {
+        attestation.to_xdr(&env)
+    }
+
+    pub fn create(
+        env: Env,
+        config: Config,
+        title: String,
+        category: String,
+        summary: String,
+        metadata_uri: String,
+        metadata_hash: BytesN<32>,
+        photo_count: u32,
+        attestation: CreateAttestation,
+        signature: BytesN<64>,
+    ) -> Result<u64, Error> {
+        config.creator.require_auth();
+        touch(&env);
+        let now = env.ledger().timestamp();
+        if config.deadline < now.saturating_add(MIN_FUNDING_DAYS * DAY)
+            || config.deadline > now.saturating_add(MAX_FUNDING_DAYS * DAY)
+        {
+            return Err(Error::InvalidDeadline);
+        }
+        let contract = env.current_contract_address();
+        if config.token != address(&env, DataKey::Token)?
+            || config.organizer_fee_bps > MAX_ORGANIZER_FEE_BPS
+            || config.organizer_fee_bps % 50 != 0
+            || config.creator == contract
+            || config.cause_wallet == contract
+            || config.cause_wallet == config.token
+        {
+            return Err(Error::InvalidTerms);
+        }
+        if config.goal <= 0 || config.goal > MAX_DONATION {
+            return Err(Error::InvalidGoal);
+        }
+        if !valid_metadata(
+            &env,
+            &title,
+            &category,
+            &summary,
+            &metadata_uri,
+            &metadata_hash,
+            photo_count,
+        ) {
+            return Err(Error::InvalidMetadata);
+        }
+        verify_create_attestation(&env, &config, &metadata_hash, &attestation, &signature)?;
+        let id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextId)
+            .ok_or(Error::Missing)?;
+        let next = id.checked_add(1).ok_or(Error::Arithmetic)?;
+        let mut campaign = Campaign {
+            id,
+            config,
+            title,
+            category,
+            summary,
+            metadata_uri,
+            metadata_hash,
+            photo_count,
+            created_at: now,
+            kyc_waived: attestation.testnet_waiver,
+            state: State::Open,
+            donated: 0,
+            donor_count: 0,
+            tips: 0,
+            withdrawn: 0,
+            withdrawal_count: 0,
+            income_held: 0,
+            income_claimable: 0,
+            income_claimed: 0,
+            proof_count: 0,
+            last_proof_at: None,
+            ratings_count: 0,
+            ratings_sum: 0,
+            refunded: 0,
+            swept: 0,
+            swept_at: None,
+            paused: false,
+            unlisted: false,
+        };
+        save(&env, &mut campaign);
+        env.storage().instance().set(&DataKey::NextId, &next);
+        env.events()
+            .publish((symbol_short!("created"), id), campaign);
+        Ok(id)
+    }
+
+    /// Open until the deadline, past the goal too. The creator may donate, as
+    /// in Cause v2/v3. A tip pays 1% Vault and 1% Salapi now; the rest is held
+    /// for the organizer.
+    pub fn donate(env: Env, id: u64, donor: Address, amount: i128, tip: i128) -> Result<(), Error> {
+        donor.require_auth();
+        let mut campaign = load(&env, id)?;
+        if effective_state(&env, &campaign) != State::Open {
+            return Err(Error::FundingClosed);
+        }
+        if amount <= 0
+            || amount > MAX_DONATION
+            || tip < 0
+            || tip > MAX_DONATION
+            || donor == env.current_contract_address()
+        {
+            return Err(Error::InvalidAmount);
+        }
+        let tip_vault = fee(tip, FEE_BPS)?;
+        let tip_salapi = fee(tip, FEE_BPS)?;
+        let tip_held = sub(sub(tip, tip_vault)?, tip_salapi)?;
+        let mut record = donor_record(&env, id, &donor);
+        if record.total == 0 {
+            campaign.donor_count = campaign
+                .donor_count
+                .checked_add(1)
+                .ok_or(Error::Arithmetic)?;
+        }
+        record.total = add(record.total, amount)?;
+        record.tips = add(record.tips, tip)?;
+        campaign.donated = add(campaign.donated, amount)?;
+        // Keeps `remainder * donor.total` inside i128, so a refund can never overflow.
+        if campaign.donated > MAX_DONATION {
+            return Err(Error::InvalidAmount);
+        }
+        campaign.tips = add(campaign.tips, tip)?;
+        campaign.income_held = add(campaign.income_held, tip_held)?;
+        save(&env, &mut campaign);
+        write(&env, &DataKey::Donor(id, donor.clone()), &record);
+        let token = token::Client::new(&env, &campaign.config.token);
+        token.transfer(
+            &donor,
+            &env.current_contract_address(),
+            &add(amount, tip_held)?,
+        );
+        if tip_vault > 0 {
+            token.transfer(&donor, &address(&env, DataKey::Vault)?, &tip_vault);
+        }
+        if tip_salapi > 0 {
+            token.transfer(&donor, &address(&env, DataKey::Salapi)?, &tip_salapi);
+        }
+        env.events().publish(
+            (symbol_short!("donated"), id, donor),
+            (amount, tip, tip_vault, tip_salapi),
+        );
+        Ok(())
+    }
+
+    /// Any amount of what was never taken out, any time before refunds open,
+    /// no proof needed. Split: 1% Vault, 1% Salapi, organizer fee held as
+    /// income, the rest to the cause wallet.
+    pub fn withdraw(env: Env, id: u64, gross: i128, note: String) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        if env.ledger().timestamp() >= refund_open(&campaign) {
+            return Err(Error::WithdrawalsClosed);
+        }
+        if !valid_note(&note) {
+            return Err(Error::InvalidNote);
+        }
+        if gross <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        if gross > sub(campaign.donated, campaign.withdrawn)? {
+            return Err(Error::InsufficientFunds);
+        }
+        let vault_fee = fee(gross, FEE_BPS)?;
+        let salapi_fee = fee(gross, FEE_BPS)?;
+        let organizer_fee = fee(gross, campaign.config.organizer_fee_bps)?;
+        let to_cause = sub(sub(sub(gross, vault_fee)?, salapi_fee)?, organizer_fee)?;
+        campaign.withdrawn = add(campaign.withdrawn, gross)?;
+        campaign.withdrawal_count = campaign
+            .withdrawal_count
+            .checked_add(1)
+            .ok_or(Error::Arithmetic)?;
+        campaign.income_held = add(campaign.income_held, organizer_fee)?;
+        save(&env, &mut campaign);
+        let token = token::Client::new(&env, &campaign.config.token);
+        pay(&env, &token, &address(&env, DataKey::Vault)?, vault_fee);
+        pay(&env, &token, &address(&env, DataKey::Salapi)?, salapi_fee);
+        pay(&env, &token, &campaign.config.cause_wallet, to_cause);
+        env.events().publish(
+            (symbol_short!("withdrawn"), id),
+            (gross, to_cause, vault_fee, salapi_fee, organizer_fee, note),
+        );
+        Ok(())
+    }
+
+    /// Records a proof of use and unlocks all income held so far (organizer
+    /// fees on past take-outs and tips) for `claim_income`. Needs at least one
+    /// take-out: a proof shows how taken-out money was used. Closes with the
+    /// refund window, so income still held then goes to `sweep`.
+    pub fn post_proof(env: Env, id: u64, proof_hash: BytesN<32>) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        if effective_state(&env, &campaign) == State::Closed {
+            return Err(Error::ProofsClosed);
+        }
+        if campaign.withdrawn == 0 {
+            return Err(Error::NoWithdrawal);
+        }
+        if proof_hash == BytesN::from_array(&env, &[0; 32]) {
+            return Err(Error::InvalidProof);
+        }
+        let now = env.ledger().timestamp();
+        let index = campaign.proof_count;
+        write(
+            &env,
+            &DataKey::Proof(id, index),
+            &Proof {
+                hash: proof_hash.clone(),
+                posted_at: now,
+            },
+        );
+        campaign.proof_count = index.checked_add(1).ok_or(Error::Arithmetic)?;
+        campaign.last_proof_at = Some(now);
+        let unlocked = campaign.income_held;
+        campaign.income_claimable = add(campaign.income_claimable, unlocked)?;
+        campaign.income_held = 0;
+        save(&env, &mut campaign);
+        env.events()
+            .publish((symbol_short!("proof"), id, index), (proof_hash, unlocked));
+        Ok(())
+    }
+
+    /// Pays the unlocked income to the creator (the organizer's Personal wallet).
+    pub fn claim_income(env: Env, id: u64) -> Result<i128, Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        let amount = campaign.income_claimable;
+        if amount <= 0 {
+            return Err(Error::NothingToClaim);
+        }
+        campaign.income_claimable = 0;
+        campaign.income_claimed = add(campaign.income_claimed, amount)?;
+        save(&env, &mut campaign);
+        let token = token::Client::new(&env, &campaign.config.token);
+        pay(&env, &token, &campaign.config.creator, amount);
+        env.events().publish((symbol_short!("claimed"), id), amount);
+        Ok(amount)
+    }
+
+    /// One immutable 1 to 5 star rating per donor, open after the first proof,
+    /// or after the deadline when no proof was posted. The organizer (creator
+    /// or cause wallet) cannot rate. A refunded donor still donated, so may rate.
+    pub fn rate(
+        env: Env,
+        id: u64,
+        donor: Address,
+        stars: u32,
+        comment_hash: Option<BytesN<32>>,
+    ) -> Result<(), Error> {
+        donor.require_auth();
+        let mut campaign = load(&env, id)?;
+        if donor == campaign.config.creator || donor == campaign.config.cause_wallet {
+            return Err(Error::OrganizerCannotRate);
+        }
+        if campaign.proof_count == 0 && env.ledger().timestamp() < campaign.config.deadline {
+            return Err(Error::RatingClosed);
+        }
+        if !(1..=5).contains(&stars) {
+            return Err(Error::InvalidRating);
+        }
+        let key = DataKey::Rating(id, donor.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyRated);
+        }
+        if donor_record(&env, id, &donor).total <= 0 {
+            return Err(Error::NotDonor);
+        }
+        write(
+            &env,
+            &key,
+            &Rating {
+                stars,
+                comment_hash: comment_hash.clone(),
+            },
+        );
+        campaign.ratings_count = campaign
+            .ratings_count
+            .checked_add(1)
+            .ok_or(Error::Arithmetic)?;
+        campaign.ratings_sum = campaign
+            .ratings_sum
+            .checked_add(stars)
+            .ok_or(Error::Arithmetic)?;
+        save(&env, &mut campaign);
+        env.events()
+            .publish((symbol_short!("rated"), id, donor), (stars, comment_hash));
+        Ok(())
+    }
+
+    /// Once per donor, from 60 days after the deadline for one year.
+    pub fn refund(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
+        donor.require_auth();
+        let mut campaign = load(&env, id)?;
+        let now = env.ledger().timestamp();
+        if now < refund_open(&campaign) {
+            return Err(Error::TooEarly);
+        }
+        if now >= refund_close(&campaign) || campaign.swept_at.is_some() {
+            return Err(Error::RefundUnavailable);
+        }
+        let mut record = donor_record(&env, id, &donor);
+        if record.refunded > 0 {
+            return Err(Error::AlreadyRefunded);
+        }
+        let quote = quote(&campaign, &record)?;
+        if quote.share <= 0 {
+            return Err(Error::NothingToRefund);
+        }
+        record.refunded = quote.share;
+        campaign.refunded = add(campaign.refunded, quote.share)?;
+        save(&env, &mut campaign);
+        write(&env, &DataKey::Donor(id, donor.clone()), &record);
+        let token = token::Client::new(&env, &campaign.config.token);
+        pay(&env, &token, &donor, quote.payout);
+        pay(
+            &env,
+            &token,
+            &address(&env, DataKey::Vault)?,
+            quote.vault_fee,
+        );
+        pay(
+            &env,
+            &token,
+            &address(&env, DataKey::Salapi)?,
+            quote.salapi_fee,
+        );
+        env.events().publish(
+            (symbol_short!("refunded"), id, donor),
+            (quote.share, quote.vault_fee, quote.salapi_fee, quote.payout),
+        );
+        Ok(quote)
+    }
+
+    /// After the refund window anyone may move the unclaimed refunds and any
+    /// income still held (never proven) to the Vault, once. Claimable income
+    /// stays the creator's.
+    pub fn sweep(env: Env, id: u64) -> Result<i128, Error> {
+        let mut campaign = load(&env, id)?;
+        if campaign.swept_at.is_some() {
+            return Err(Error::AlreadySwept);
+        }
+        let now = env.ledger().timestamp();
+        if now < refund_close(&campaign) {
+            return Err(Error::TooEarly);
+        }
+        let unclaimed = sub(
+            sub(campaign.donated, campaign.withdrawn)?,
+            campaign.refunded,
+        )?;
+        let held = campaign.income_held;
+        let amount = add(unclaimed, held)?;
+        campaign.income_held = 0;
+        campaign.swept = amount;
+        campaign.swept_at = Some(now);
+        save(&env, &mut campaign);
+        let token = token::Client::new(&env, &campaign.config.token);
+        pay(&env, &token, &address(&env, DataKey::Vault)?, amount);
+        env.events()
+            .publish((symbol_short!("swept"), id), (unclaimed, held));
+        Ok(amount)
+    }
+
+    pub fn edit_metadata(
+        env: Env,
+        id: u64,
+        title: String,
+        category: String,
+        summary: String,
+        metadata_uri: String,
+        metadata_hash: BytesN<32>,
+        photo_count: u32,
+    ) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        require_open(&env, &campaign)?;
+        if !valid_metadata(
+            &env,
+            &title,
+            &category,
+            &summary,
+            &metadata_uri,
+            &metadata_hash,
+            photo_count,
+        ) {
+            return Err(Error::InvalidMetadata);
+        }
+        campaign.title = title;
+        campaign.category = category;
+        campaign.summary = summary;
+        campaign.metadata_uri = metadata_uri;
+        campaign.metadata_hash = metadata_hash.clone();
+        campaign.photo_count = photo_count;
+        save(&env, &mut campaign);
+        env.events()
+            .publish((symbol_short!("edited"), id), metadata_hash);
+        Ok(())
+    }
+
+    /// The goal is display only here: it never closes donations.
+    pub fn update_goal(env: Env, id: u64, amount: i128) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        require_open(&env, &campaign)?;
+        if amount <= 0 || amount > MAX_DONATION {
+            return Err(Error::InvalidGoal);
+        }
+        campaign.config.goal = amount;
+        save(&env, &mut campaign);
+        env.events().publish((symbol_short!("goal"), id), amount);
+        Ok(())
+    }
+
+    /// Pauses new donations only; take-outs, proofs and claims go on.
+    pub fn set_paused(env: Env, id: u64, paused: bool) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        require_open(&env, &campaign)?;
+        campaign.paused = paused;
+        save(&env, &mut campaign);
+        env.events().publish((symbol_short!("paused"), id), paused);
+        Ok(())
+    }
+
+    pub fn set_unlisted(env: Env, id: u64, unlisted: bool) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        campaign.unlisted = unlisted;
+        save(&env, &mut campaign);
+        env.events()
+            .publish((symbol_short!("unlisted"), id), unlisted);
+        Ok(())
+    }
+
+    /// Closes donations now: the deadline becomes now, so rating (without a
+    /// proof) opens now and refunds open 60 days from now.
+    pub fn end(env: Env, id: u64) -> Result<(), Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.config.creator.require_auth();
+        require_open(&env, &campaign)?;
+        let now = env.ledger().timestamp();
+        campaign.config.deadline = now;
+        save(&env, &mut campaign);
+        env.events().publish((symbol_short!("ended"), id), now);
+        Ok(())
+    }
+
+    pub fn campaign(env: Env, id: u64) -> Result<Campaign, Error> {
+        let mut campaign = load(&env, id)?;
+        campaign.state = effective_state(&env, &campaign);
+        Ok(campaign)
+    }
+
+    /// Newest first, up to 20 before `before` (0 = from the newest).
+    pub fn campaigns(env: Env, before: u64, limit: u32) -> Result<Vec<Campaign>, Error> {
+        touch(&env);
+        if limit == 0 || limit > MAX_PAGE {
+            return Err(Error::InvalidTerms);
+        }
+        let next: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextId)
+            .ok_or(Error::Missing)?;
+        let mut cursor = if before == 0 { next } else { before.min(next) };
+        let mut page = Vec::new(&env);
+        while cursor > 1 && page.len() < limit {
+            cursor -= 1;
+            page.push_back(Self::campaign(env.clone(), cursor)?);
+        }
+        Ok(page)
+    }
+
+    pub fn donor(env: Env, id: u64, donor: Address) -> Result<Donor, Error> {
+        load(&env, id)?;
+        Ok(donor_record(&env, id, &donor))
+    }
+
+    /// (held, claimable, claimed).
+    pub fn income(env: Env, id: u64) -> Result<(i128, i128, i128), Error> {
+        let campaign = load(&env, id)?;
+        Ok((
+            campaign.income_held,
+            campaign.income_claimable,
+            campaign.income_claimed,
+        ))
+    }
+
+    /// Proofs in posting order, up to 20 from index `start`.
+    pub fn proofs(env: Env, id: u64, start: u32, limit: u32) -> Result<Vec<Proof>, Error> {
+        let campaign = load(&env, id)?;
+        if limit == 0 || limit > MAX_PAGE {
+            return Err(Error::InvalidTerms);
+        }
+        let mut page = Vec::new(&env);
+        let end = start.saturating_add(limit).min(campaign.proof_count);
+        for index in start..end {
+            page.push_back(read(&env, &DataKey::Proof(id, index)).ok_or(Error::Missing)?);
+        }
+        Ok(page)
+    }
+
+    pub fn rating(env: Env, id: u64, donor: Address) -> Result<Option<Rating>, Error> {
+        load(&env, id)?;
+        Ok(read(&env, &DataKey::Rating(id, donor)))
+    }
+
+    /// The donor's refund as of now: before refunds open it assumes nothing
+    /// more is taken out. For the Review screen and the receipt.
+    pub fn refund_quote(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
+        let campaign = load(&env, id)?;
+        quote(&campaign, &donor_record(&env, id, &donor))
+    }
+}
+
+mod test;
