@@ -22,6 +22,7 @@ import * as causeV2View from "../lib/cause-v2-view.ts";
 import * as organizerTip from "../lib/organizer-tip.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import * as route from "../lib/cause-v2-route.ts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
@@ -242,7 +243,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
       if (name === "@/lib/cause-v2-view") return causeV2View;
-      if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
+      if (name === "@/lib/cause-v2-route") return { ...route, causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
       if (name === "@/lib/cause-v2-donation-review") return donationReview;
       if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
@@ -830,6 +831,7 @@ function store() {
   const server = {} as {
     recordCauseV2DonorDisplay(input: { ownerId: string; contractId: string; campaignId: string; transactionHash: string; showUsername: boolean }): Promise<boolean>;
     publicCauseV2Donations(contractId: string, campaignId: string): Promise<{ ok: boolean; donations: activity.CauseV2ActivityDonation[] }>;
+    causeV2DonorShown(input: { ownerId: string; contractId: string; transactionHash: string }): Promise<boolean | null>;
   };
   runInNewContext(transpile("../lib/server/causeV2Activity.ts"), { exports: server, AbortSignal, Promise, Map, Set, Date, JSON, URL,
     require(name: string) {
@@ -872,6 +874,16 @@ test("an explicit OFF is stored as Anonymous: no name, no photo, and no username
   assert.deepEqual(plain(s.photoLookups.map(lookup => [...lookup])), [[["ben_g", WALLETS[1]]]]);
   // The confirm action stores a name only for an explicit true.
   assert.match(read("../app/cause-v2-actions.ts"), /const showUsername = showUsernameValue === true;/);
+});
+
+// K15 (Ariq, 20 Dec 2026): Thank you opened by a reload asks the stored choice, so the gift card and poster say Anonymous.
+test("the donor's own stored choice reads back for Thank you: shown only for an explicit ON of that owner", async () => {
+  const s = store();
+  await s.server.recordCauseV2DonorDisplay({ ownerId: owner(2), contractId: CONTRACT, campaignId: "4", transactionHash: hash(2), showUsername: true });
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(2), contractId: CONTRACT, transactionHash: hash(2) }), true);
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(4), contractId: CONTRACT, transactionHash: hash(4) }), false, "stored OFF");
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(3), contractId: CONTRACT, transactionHash: hash(3) }), false, "no row is Anonymous");
+  assert.equal(await s.server.causeV2DonorShown({ ownerId: owner(1), contractId: CONTRACT, transactionHash: hash(2) }), false, "another owner's row");
 });
 
 test("donations stored as Anonymous before 4 Dec still read Anonymous, with no photo lookup", async () => {
@@ -1366,6 +1378,30 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.equal(bare.some(node => node.props.className === "giftName"), false);
   assert.deepEqual(bare.filter(node => node.type === nameless.stubs.AccountAvatar).map(node => node.props.photoUrl), [photo]);
   assert.equal(text(bare.find(node => node.props.className === "giftAmount")), "I gave $10");
+});
+
+// K15 (Ariq, 20 Dec 2026, replacing the 9 Dec card): a gift given anonymously reads Anonymous with the heart on the card and
+// the poster, with the badge under the line; the greeting keeps the donor's own @username. A reload learns it from the check.
+test("Thank you for an anonymous gift: Anonymous with the heart, the badge, and the poster drawn the same", async () => {
+  const mine = "https://salapi.app/api/account/photo?v=1";
+  const receipt = (hash: string) => ({ ok: true, shown: false, receipt: { campaignId: "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+    grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } });
+  const ui = review({ handle: "rina_p", step: "success", ownPhoto: mine, check: async (hash: string) => receipt(hash) });
+  const all = await ui.settle();
+  assert.match(text(all.find(node => node.type === "h2")), /@rina_p/, "the greeting keeps the name");
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-anon-badge")), "Given anonymously · others see Anonymous");
+  const card = nodes(all.find(node => node.type === "figure"));
+  assert.equal(text(card.find(node => node.props.className === "giftName")), "Anonymous");
+  assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
+  assert.ok(card.some(node => node.props.className === "giftHeart"), "the heart");
+  assert.ok(!card.some(node => node.type === ui.stubs.AccountAvatar && node.props.photoUrl === mine), "no donor photo");
+  await (all.find(node => typeof node.props.draw === "function")!.props.draw as () => Promise<unknown>)();
+  assert.deepEqual(plain(ui.posters.map(poster => poster.donor)), [{ name: "Anonymous", anonymous: true }]);
+  // Shown (or a check that cannot say): the card keeps the name and photo, with no badge.
+  const named = review({ handle: "rina_p", step: "success", ownPhoto: mine, check: async (hash: string) => ({ ...receipt(hash), shown: true }) });
+  const shown = await named.settle();
+  assert.equal(shown.some(node => node.props["data-testid"] === "cause-v2-anon-badge"), false);
+  assert.equal(text(nodes(shown.find(node => node.type === "figure")).find(node => node.props.className === "giftName")), "@rina_p");
 });
 
 // The web Activity's cause panel gives each side a tab of its own: `only` shows that side, with no User / Organizer switch.

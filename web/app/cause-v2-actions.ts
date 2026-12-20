@@ -18,7 +18,7 @@ import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, spendShortfall
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
-import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
+import { causeV2DonorShown, recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { readApprovedKycPassForWallet } from "@/lib/server/causeKyc";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
@@ -958,7 +958,9 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     const contractId = await verifiedCauseDeployment(deployment);
     // [C2] The cause the row belongs to, in full: a screen shows a receipt only under that same cause (v2-5 is not v3-5).
     const routeId = `${deployment!.key}-${String(data.campaign_id)}`;
-    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
+    // K15: a donate row says whether its donor showed their @username, so Thank you after a reload draws Anonymous right.
+    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)),
+      shown: data.action === "donate" ? await causeV2DonorShown({ ownerId: wallet.ownerId, contractId, transactionHash: String(data.transaction_hash) }) : null };
     if (data.status === "failed") return { ok: false as const, error: "This cause transaction failed. Review and try again.", hash: data.transaction_hash };
     const status = await submittedTransactionStatus(String(data.transaction_hash));
     if (!status.ok) {

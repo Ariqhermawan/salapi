@@ -11,9 +11,13 @@
 .bar { position:relative; display:block; height:4px; overflow:hidden; border-radius:999px; background:var(--sl-line); }
 .bar i { position:absolute; inset:0 auto 0 0; border-radius:inherit; background:var(--sl-primary); }
 .amount { display:grid; justify-items:center; gap:12px; padding:18px 20px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); }
-.amount small { color:var(--sl-sub); font-size:16px; }
-.big { display:flex; align-items:baseline; gap:4px; color:var(--sl-ink); font-size:56px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; }
+.amount > label { color:var(--sl-sub); font-size:16px; }
+.big { display:flex; align-items:baseline; justify-content:center; gap:4px; width:100%; color:var(--sl-ink); font-size:56px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; cursor:text; }
 .big > span:first-child { font-size:.5em; }
+/* C09: the typed amount, as the signed-in Donate's field (PrototypeDonationScreen.module.css .amountInput input). */
+.big input { min-width:1ch; max-width:100%; padding:0; border:0; outline:0; box-shadow:none; background:transparent; color:inherit; caret-color:var(--sl-primary); font:inherit; letter-spacing:inherit; text-align:left; }
+.big input::placeholder { color:var(--sl-sub); opacity:.55; }
+.amount > .error { color:#fa7319; }
 .chips { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; width:100%; }
 .chips button { height:44px; border:0; border-radius:10px; background:var(--sl-tint); color:var(--sl-primary); font-family:inherit; font-size:18px; font-weight:600; cursor:pointer; transition:background .15s, color .15s, transform .15s; }
 .chips button:active { transform:scale(.96); }
@@ -56,7 +60,7 @@
   .mini > div { gap:clamp(2px, calc(2px + 3 * (100cqh - 420px) / 100), 5px); }
   .mini > img, .mini > span { width:clamp(48px, calc(48px + 12 * (100cqh - 420px) / 100), 60px); height:clamp(48px, calc(48px + 12 * (100cqh - 420px) / 100), 60px); }
   .amount { gap:clamp(4px, calc(4px + 4 * (100cqh - 420px) / 100), 8px); padding-block:clamp(6px, calc(6px + 4 * (100cqh - 420px) / 100), 10px) clamp(8px, calc(8px + 4 * (100cqh - 420px) / 100), 12px); }
-  .amount small { line-height:clamp(20px, calc(20px + 4 * (100cqh - 420px) / 100), 24px); }
+  .amount > label { line-height:clamp(20px, calc(20px + 4 * (100cqh - 420px) / 100), 24px); }
   .big { font-size:clamp(32px, calc(32px + 8 * (100cqh - 420px) / 100), 40px); }
   .chips button { height:clamp(36px, calc(36px + 8 * (100cqh - 420px) / 100), 44px); }
   .pay { padding-block:clamp(8px, calc(8px + 4 * (100cqh - 420px) / 100), 12px); }

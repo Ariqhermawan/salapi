@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
-import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath } from "../lib/cause-v2-route.ts";
+import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent,
   causeV2Reach, causeV2StatusWord, causeDaysLeft, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
@@ -138,6 +138,30 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /\{usd\(split\?\.organizerFee \?\? 0\)\}/);
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
   assert.doesNotMatch(detail, /\} stroops|feeStroops\}/);
+});
+
+// C09 (tester feedback, 19 Dec 2026): a guest types an amount in Quick donate and the phone's Amount sheet too, under
+// the same rules as the signed-in Donate, read from one place, and its button reads Donate as that screen's does.
+test("a guest's typed amount follows the signed-in Donate's rules and its button reads Donate", () => {
+  assert.ok(["", "5", "12.", "12.5", "123456789.99"].every(text => DONATE_AMOUNT_DRAFT.test(text)));
+  assert.ok(!["1.234", "1234567890", "-1", "1e3", "$5", "5,5"].some(text => DONATE_AMOUNT_DRAFT.test(text)));
+  assert.deepEqual(["", "12.", "7.5", "0.99", "1", "19.99"].map(donateAmountCents), [null, null, 750, 99, 100, 1999]);
+  assert.equal(DONATE_MIN_CENTS, 100);
+  const guest = source("../components/web/GuestDonate.tsx");
+  assert.match(guest, /import \{ DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents \} from "@\/lib\/cause-v2-route";/);
+  assert.match(guest, /const ready = cents !== null && cents >= DONATE_MIN_CENTS;/);
+  assert.match(guest, /<AmountTapArea className=\{styles\.big\}><span>\$<\/span><input id=\{field\} data-testid="guest-donate-amount" inputMode="decimal"/);
+  assert.match(guest, /onChange=\{event => \{ if \(DONATE_AMOUNT_DRAFT\.test\(event\.target\.value\)\) setAmount\(event\.target\.value\); \}\}/);
+  assert.match(guest, /t\("Enter \$1 or more\."\)/);
+  assert.match(guest, /aria-disabled=\{!ready\} onClick=\{\(\) => \{ if \(ready\) setGate\(true\); \}\}>\n\s*\{t\("Donate"\)\}/);
+  assert.doesNotMatch(guest, /Review donation/);
+  // The gate's heading prints the typed amount as a heading does ($7.50), and the sign-in link carries it as typed.
+  assert.match(guest, /\{ amount: usdShort\(amount\) \}/);
+  assert.match(guest, /onSignIn\(amount\)/);
+  // The signed-in Donate reads the same rules.
+  const screen = source("../components/screens/CauseV2DonationScreen.tsx");
+  assert.match(screen, /DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents/);
+  assert.match(screen, /const tooSmall = cents === null \|\| cents < DONATE_MIN_CENTS;/);
 });
 
 test("figures, status words and reach come from the verified campaign and the server clock", () => {

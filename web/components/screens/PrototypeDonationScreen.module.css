@@ -171,6 +171,11 @@
 /* Without a cover the band is 56 px: the brand sits on its right, so the donor's photo on the band's edge never covers it. */
 .giftPhoto[data-bare] > .giftBrand { top: 16px; right: 12px; left: auto; }
 .giftAvatar { position: absolute; bottom: -23px; left: 10px; display: flex; padding: 3px; border-radius: 999px; background: #2f55f0; }
+/* K15 (Ariq, 20 Dec 2026): Anonymous wears the comment sheet's heart (CauseDonorComments .face) at the avatar's 40 px. */
+.giftHeart { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: #f2f2f2; color: #5c5c5c; }
+/* Under the line, a small grey pill: the gift was given anonymously, so others read Anonymous. */
+.success > .anonBadge { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 12px; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 20px; letter-spacing: 0; }
+.anonBadge > svg { flex: none; }
 .giftBody { display: block; padding: 0 8px; }
 .giftBody > p { margin: 0; }
 .giftBody > .giftName { overflow: hidden; margin: 3px 0 0 56px; font-size: 18px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }

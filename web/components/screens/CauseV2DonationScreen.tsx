@@ -1,8 +1,8 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleFill, RiCloseCircleFill, RiHandHeartLine, RiHeartFill, RiHeartLine,
-  RiInformationFill, RiLoader4Line, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleFill, RiCloseCircleFill, RiHandHeartLine, RiHeart3Fill, RiHeartFill, RiHeartLine,
+  RiInformationFill, RiLoader4Line, RiLockLine, RiShareLine, RiTimeLine, RiWallet3Line } from "@remixicon/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
@@ -28,7 +28,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, preparedDonationMatches } from "@/lib/cause-v2-view";
-import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
+import { causeV2DonatePath, DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
@@ -109,8 +109,6 @@ const usdcFigures = (result: UsdcShortfallResult): UsdcShortfallFigures => ({ re
   xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
-const AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
-const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** `text` with `amount` in the gift card's chip. */
 function withChip(text: string, amount: string, className: string) {
@@ -328,7 +326,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const presetOff = (value: number) => usdcCause ? usdcAvailable !== null && usdCentsToUsdcUnits(BigInt(value)) > usdcAvailable
     : usableStroops !== null && !!price
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
-  const tooSmall = cents === null || cents < 100;
+  const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
   // amount is typed each row reads $0.00 with its share (taken from a $100 example).
@@ -452,6 +450,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           showConfirmed(confirmed);
           // A donation this tab submitted while it was still settling counts once it confirms (lib/analytics).
           trackExpected(tx, "donate", donationParams(confirmed));
+          // K15: a reload or another tab learns the stored choice here (Confirm in this tab already set it).
+          if ("shown" in result && typeof result.shown === "boolean") { const shown = result.shown; setGaveAnonymously(current => current ?? !shown); }
         }
         else if (!quiet) { setReceiptState("unavailable"); setReceiptError(t("The confirmed donation receipt could not be read. Check its status again.")); }
       } else if (quiet) return;
@@ -539,11 +539,15 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // "Thank you, @name" with the name in blue: the sentence is split where the name goes.
   const thankYou = t("Thank you, @{name}", { name: "\u0000" }).split("@\u0000");
   const giftLine = handle ? t("gave {amount}", { amount: given }) : t("I gave {amount}", { amount: given });
+  // K15 (Ariq, 20 Dec 2026, replacing the 9 Dec card): a gift given anonymously reads "Anonymous" with the heart on the card
+  // and the poster, as everyone else sees it; only the greeting above keeps the donor's @username.
+  const anon = !!handle && gaveAnonymously === true;
   const giftPoster = useCallback(() => receiptSplit ? drawGiftPoster({ cover, title: campaign.title, amount: given, amountLine: giftLine,
-    destinationLine: t("to {title}", { title: campaign.title }), donor: handle ? { name: `@${handle}`, photoUrl: ownPhoto } : null,
+    destinationLine: t("to {title}", { title: campaign.title }),
+    donor: !handle ? null : anon ? { name: t("Anonymous"), anonymous: true } : { name: `@${handle}`, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizer, photoUrl: organizerPhoto },
     vault: { label: t("Disaster Vault"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
-  }) : Promise.resolve(null), [campaign.title, cover, giftLine, given, handle, organizer, organizerPhoto, ownPhoto, receiptSplit, t]);
+  }) : Promise.resolve(null), [anon, campaign.title, cover, giftLine, given, handle, organizer, organizerPhoto, ownPhoto, receiptSplit, t]);
 
   /** One place prepares the donation, so a later option (how the donor appears in Activity) is one argument away. */
   const prepareDonation = (amountUsd: string) => causeV2PrepareDonation(id, amountUsd);
@@ -918,15 +922,17 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           <ThanksBadge />
           <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
+          {anon && <p className={styles.anonBadge} data-testid="cause-v2-anon-badge"><RiLockLine size={14} aria-hidden="true" />{t("Given anonymously · others see Anonymous")}</p>}
           <figure className={styles.gift}>
             <div className={styles.giftPhoto} data-bare={cover ? undefined : ""} aria-hidden="true">
               {cover && <MediaImg src={cover} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} />}
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <span className={styles.giftBrand}><img src="/salapi-mark-prototype.svg" alt="" width={24} height={24} />Salapi</span>
-              {handle && <span className={styles.giftAvatar}><AccountAvatar name={handle} photoUrl={ownPhoto} size={40} alt="" /></span>}
+              {handle && <span className={styles.giftAvatar}>{anon ? <span className={styles.giftHeart}><RiHeart3Fill size={16} /></span>
+                : <AccountAvatar name={handle} photoUrl={ownPhoto} size={40} alt="" />}</span>}
             </div>
             <figcaption className={styles.giftBody}>
-              {handle && <p className={styles.giftName}>@{handle}</p>}
+              {handle && <p className={styles.giftName}>{anon ? t("Anonymous") : `@${handle}`}</p>}
               <p className={styles.giftAmount}>{withChip(giftLine, given, styles.giftChip)}</p>
               <p className={styles.giftTitle}>{t("to {title}", { title: campaign.title })}</p>
               <div className={styles.giftFoot}>
