@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
+  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_CAUSES, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
   welcomeSeenCookie,
 } from "../lib/welcome.ts";
 import { WELCOME_COPY, welcomeCopy, WELCOME_TITLE } from "../lib/i18n/welcome.ts";
@@ -115,7 +115,9 @@ test("the seen cookie lasts a year, for the whole site, first-party", () => {
   assert.match(layout, /frame: requestHeaders\.get\("sec-fetch-dest"\)/);
 });
 
-test("the welcome tells Home's Trending causes, in Trending's order, and falls back to the open causes", () => {
+test("the welcome tells Home's Trending causes first, then the other open causes in the Causes list's order, five at most", () => {
+  // Welcome B (Ariq, 20 Dec 2026): one Trending cause no longer loops on itself, so Up next always has a cause.
+  assert.equal(WELCOME_CAUSES, 5);
   const catalog = { now: String(NOW), causes: [
     cause("v3-1", { recentDonorCount: 3 }),
     cause("v3-2", { recentDonorCount: 9 }),
@@ -123,12 +125,19 @@ test("the welcome tells Home's Trending causes, in Trending's order, and falls b
     cause("v3-4", { recentDonorCount: 12, paused: true }),
     cause("v3-5", { recentDonorCount: 20, netTotal: "1000000000" }),
   ] };
-  assert.deepEqual(welcomeCauses(catalog).map(item => item.id), ["v3-2", "v3-1"], "open Trending causes only, most donors first");
+  assert.deepEqual(welcomeCauses(catalog).map(item => item.id), ["v3-2", "v3-1", "v3-3"],
+    "Trending first, most donors first, then the open causes left; never a paused or full one");
+  // One Trending cause among quiet ones (Production, 20 Dec 2026): it leads, the newest open causes follow, five in all.
+  const one = { now: String(NOW), causes: [
+    cause("v3-20"), cause("v3-19"), cause("v3-18", { recentDonorCount: 6 }), cause("v3-17"), cause("v3-16"), cause("v3-15"), cause("v3-14"),
+  ] };
+  assert.deepEqual(welcomeCauses(one).map(item => item.id), ["v3-18", "v3-20", "v3-19", "v3-17", "v3-16"]);
   const quiet = { now: String(NOW), causes: [cause("v3-7"), cause("v3-8"), cause("v3-9", { fundingDeadline: String(NOW - 1) })] };
-  assert.deepEqual(welcomeCauses(quiet).map(item => item.id), ["v3-7", "v3-8"], "no Trending cause: the open ones (default to confirm)");
+  assert.deepEqual(welcomeCauses(quiet).map(item => item.id), ["v3-7", "v3-8"], "no Trending cause: the open ones, in the list's order");
   assert.deepEqual(welcomeCauses({ now: String(NOW), causes: [] }), []);
-  const many = { now: String(NOW), causes: Array.from({ length: 12 }, (_, index) => cause(`v3-${index + 1}`, { recentDonorCount: 3 + index })) };
-  assert.equal(welcomeCauses(many).length, 8, "at most as many as Home's LIVE strip reads");
+  // Trending already fills the story: nothing is added, and the rest of Trending waits.
+  const many = { now: String(NOW), causes: [cause("v3-30"), ...Array.from({ length: 12 }, (_, index) => cause(`v3-${index + 1}`, { recentDonorCount: 3 + index }))] };
+  assert.deepEqual(welcomeCauses(many).map(item => item.id), ["v3-12", "v3-11", "v3-10", "v3-9", "v3-8"]);
 });
 
 test("a live gift toasts once, oldest first; gifts already there when the welcome opened never toast", () => {
