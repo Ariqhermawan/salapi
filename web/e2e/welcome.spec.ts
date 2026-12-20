@@ -214,18 +214,28 @@ test.describe("phone", () => {
     await donate.click();
     const amount = page.getByTestId("welcome-sheet-amount");
     await expect(amount.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
-    const review = amount.getByRole("button", { name: "Review donation" });
-    await expect(review).toHaveAttribute("aria-disabled", "true");
+    // C09 (19 Dec 2026): the button reads Donate, as the signed-in Donate's since K2, and any amount can be typed.
+    const go = amount.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true });
+    await expect(go).toHaveAttribute("aria-disabled", "true");
     await amount.getByRole("button", { name: "$5", exact: true }).click();
-    await expect(review).toHaveAttribute("aria-disabled", "false");
-    await review.click();
+    await expect(go).toHaveAttribute("aria-disabled", "false");
+    await go.click();
     const gate = amount.getByTestId("guest-donate-gate");
     await expect(gate.getByRole("heading", { name: "Sign in to donate $5" })).toBeVisible();
     await gate.getByRole("button", { name: "Back" }).click();
     await expect(amount.getByTestId("guest-donate")).toBeVisible();
-    await amount.getByRole("button", { name: "Review donation" }).click();
+    // Under $1 is held, as on the signed-in Donate; a typed amount goes through to the gate and the sign-in link.
+    const field = amount.getByTestId("guest-donate-amount");
+    await field.fill("0.5");
+    await expect(amount.getByText("Enter $1 or more.")).toBeVisible();
+    await expect(go).toHaveAttribute("aria-disabled", "true");
+    await expect(amount.getByRole("button", { name: "$5", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await field.fill("7.5");
+    await expect(amount.getByText("Enter $1 or more.")).toHaveCount(0);
+    await go.click();
+    await expect(gate.getByRole("heading", { name: "Sign in to donate $7.50" })).toBeVisible();
     await gate.getByRole("button", { name: "Continue with Google" }).click();
-    await expect(page).toHaveURL(/\/signin\?next=%2Fdonate%2F[^&]*14%3Famount%3D5$/);
+    await expect(page).toHaveURL(/\/signin\?next=%2Fdonate%2F[^&]*14%3Famount%3D7\.5$/);
     expect(posts, "no Server Action, no money write").toEqual([]);
   });
 
@@ -368,13 +378,13 @@ test.describe("computer", () => {
     await expect(quick).toBeVisible();
     await expect(quick.getByTestId("web-quick-story")).toContainText("Solar lamps for a dark village lane in Central Lombok");
     await expect(quick.getByTestId("guest-donate")).toBeVisible();
-    // The guest column fills its box: Review at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
+    // The guest column fills its box: Donate at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
     // under the organizer).
     const fills = (testId: string) => quick.getByTestId("web-quick-guest").evaluate((box, id) =>
       box.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight - box.clientHeight, testId);
     expect(await fills("guest-donate")).toBe(0);
     await quick.getByRole("button", { name: "$10", exact: true }).click();
-    await quick.getByRole("button", { name: "Review donation" }).click();
+    await quick.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true }).click();
     await expect(quick.getByRole("heading", { name: "Sign in to donate $10" })).toBeVisible();
     expect(await fills("guest-donate-gate")).toBe(0);
     await page.keyboard.press("Escape");
