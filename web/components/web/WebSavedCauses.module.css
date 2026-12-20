@@ -1,0 +1,38 @@
+/* Saved causes in the web version (WebSavedCauses, owner 20 Dec 2026): Donate's page and cards (WebCauses.module.css
+   .page sets the column, the colours and the cards' motion), with the web pages' title row and a grid of its own. */
+.page { padding-bottom: 48px; }
+.head { position: relative; display: flex; align-items: baseline; gap: 16px; height: 56px; margin-bottom: 24px; }
+.head h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
+.head small { color: var(--sl-sub); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.back { display: grid; width: 40px; height: 40px; flex: none; place-items: center; align-self: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); cursor: pointer; }
+/* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */
+@media (min-width: 1416px) { .head > .back { position: absolute; top: 8px; left: -52px; } }
+.page a:focus-visible, .page button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.skel { display: block; height: 520px; border-radius: 24px; }
+/* The bookmark sits on the photo's lower right, over its link (the town chip takes the lower left). */
+.save { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .94); color: var(--sl-primary); cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / .22); transition: transform .25s cubic-bezier(.16, 1, .3, 1); }
+.save:hover { transform: scale(1.06); }
+.save:active { transform: scale(.92); }
+.save[aria-busy="true"] { opacity: .6; cursor: progress; }
+.elsewhere { position: relative; display: flex; min-height: 220px; border: 1.5px dashed var(--sl-fill); border-radius: 24px; background: var(--sl-surface); }
+.elsewhere > a { display: grid; align-content: center; gap: 6px; flex: 1; padding: 28px 72px 28px 28px; color: inherit; text-decoration: none; }
+.elsewhere strong { font-size: 21px; font-weight: 600; line-height: 27px; letter-spacing: -.01em; }
+.elsewhere span { color: var(--sl-sub); font-size: 15px; line-height: 22px; }
+.elsewhere > a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.elsewhere .save { top: 16px; right: 16px; bottom: auto; box-shadow: inset 0 0 0 1px var(--sl-line); background: var(--sl-primary-10); }
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding: 16px 20px; border-radius: 18px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.notice p { color: var(--sl-sub); font-size: 15px; line-height: 22px; }
+.action { display: inline-flex; flex: none; align-items: center; justify-content: center; height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--sl-primary); color: #fff; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: 0 8px 20px rgb(49 85 220 / .28); }
+.action:hover { box-shadow: 0 12px 26px rgb(49 85 220 / .4); }
+.empty { display: grid; justify-items: center; gap: 8px; max-width: 720px; margin: 24px auto 0; padding: 56px 32px; border-radius: 28px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); text-align: center; }
+.emptyMark { display: grid; width: 88px; height: 88px; margin-bottom: 8px; place-items: center; border-radius: 50%; background: var(--sl-primary-10); color: var(--sl-primary); }
+.empty h2 { font-size: 24px; font-weight: 600; line-height: 32px; letter-spacing: -.015em; }
+.empty p { max-width: 420px; color: var(--sl-sub); font-size: 16px; line-height: 24px; }
+.empty .action { margin-top: 12px; }
+.archive { display: inline-block; margin-top: 24px; color: var(--sl-primary); font-size: 14px; font-weight: 600; }
+
+@media (max-width: 1279px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .save { transition: none; } .save:hover, .save:active { transform: none; } }

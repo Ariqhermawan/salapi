@@ -697,8 +697,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   /* Its last row ends above the dock, as the dock in board C sits under the page (owner, 16 Dec 2026: the dock covered the
      last cards of Causes, Activity and You). Activity is one window tall and keeps the room inside its own list. */
   html[data-view="web"] .sl-main:has([data-web-wide]):not(:has([data-web-activity])):has(~ .sl-tabbar) { padding-bottom:104px; }
-  /* A screen with its own web layout (Causes, the Vault) keeps its phone screen mounted underneath, out of sight. */
-  html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs]) ~ * { display:none; }
+  /* A screen with its own web layout (Causes, the Vault, Docs, Notifications, Your causes, Saved causes) keeps its phone
+     screen mounted underneath, out of sight. */
+  html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-manage],[data-web-saved]) ~ * { display:none; }
   /* One column and one header for every web page (owner, 17 Dec 2026, header option A): the page is at most 1296 px wide
      with a 32-72 px gutter, so Home, Donate, Activity, You and the Vault start their 48 px title at the same x, in a 56 px
      row 24 px from the top. A Back button hangs in the gutter once the gutter has room for it (1416 px and up). */

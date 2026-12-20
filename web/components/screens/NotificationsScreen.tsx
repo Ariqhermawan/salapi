@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine, RiStarLine } from "@remixicon/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RiApps2Line, RiArrowDownLine, RiArrowLeftDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine, RiStarLine, RiWallet3Line } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import { inboxTime, receiptCopy } from "@/lib/i18n/activity-receipts";
 import { isCauseReportId, isCauseReportStatus, isReportEntityType, isReportUuid, isVaultNgoReport, VAULT_REPORT_SCOPE, type CauseReportStatus } from "@/lib/cause-reports";
@@ -22,10 +23,10 @@ import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
-  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", ngo: "NGO {id}", recorded: "Recorded on Stellar" },
-  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Lagi cek notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu sudah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu sudah selesai ditangani", no_action: "Laporanmu ditutup tanpa tindakan" }, cause: "Galang dana #{id}", ngo: "LSM {id}", recorded: "Tercatat di Stellar" },
-  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", ngo: "NGO {id}", recorded: "Naka-record sa Stellar" },
-  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", ngo: "NGO {id}", recorded: "Đã ghi trên Stellar" },
+  en: { title: "Notifications", back: "Back", guestTitle: "Sign in to see notifications", help: "Payments and cause news show up here.", signIn: "Sign in", emptyTitle: "No notifications yet", emptyHelp: "Payments and cause news show up here.", today: "Today", earlier: "Earlier", loading: "Checking your notifications…", unavailable: "Some notifications could not be verified.", retry: "Try again", open: "Open", report: { received: "Your report was received", under_review: "Your report is under review", resolved: "Your report was resolved", no_action: "No action was taken on your report" }, cause: "Cause #{id}", ngo: "NGO {id}", recorded: "Recorded on Stellar", filter: "Filter", all: "All", payments: "Payments", causes: "Causes" },
+  id: { title: "Notifikasi", back: "Kembali", guestTitle: "Masuk untuk melihat notifikasi", help: "Pembayaran dan kabar galang dana muncul di sini.", signIn: "Masuk", emptyTitle: "Belum ada notifikasi", emptyHelp: "Pembayaran dan kabar galang dana muncul di sini.", today: "Hari ini", earlier: "Sebelumnya", loading: "Lagi cek notifikasimu…", unavailable: "Sebagian notifikasi belum bisa diverifikasi.", retry: "Coba lagi", open: "Buka", report: { received: "Laporanmu sudah diterima", under_review: "Laporanmu sedang ditinjau", resolved: "Laporanmu sudah selesai ditangani", no_action: "Laporanmu ditutup tanpa tindakan" }, cause: "Galang dana #{id}", ngo: "LSM {id}", recorded: "Tercatat di Stellar", filter: "Filter", all: "Semua", payments: "Pembayaran", causes: "Galang dana" },
+  tl: { title: "Mga notification", back: "Bumalik", guestTitle: "Mag-sign in para makita ang notifications", help: "Dito lalabas ang mga payment at update ng fundraiser.", signIn: "Mag-sign in", emptyTitle: "Wala pang notification", emptyHelp: "Dito lalabas ang mga payment at update ng fundraiser.", today: "Ngayon", earlier: "Mas maaga", loading: "Chine-check ang notifications…", unavailable: "Hindi ma-verify ang ilang notification.", retry: "Subukan ulit", open: "Buksan", report: { received: "Natanggap na ang report mo", under_review: "Nire-review ang report mo", resolved: "Na-resolve na ang report mo", no_action: "Walang action na ginawa sa report mo" }, cause: "Fundraiser #{id}", ngo: "NGO {id}", recorded: "Naka-record sa Stellar", filter: "I-filter", all: "Lahat", payments: "Mga payment", causes: "Mga fundraiser" },
+  vi: { title: "Thông báo", back: "Quay lại", guestTitle: "Đăng nhập để xem thông báo", help: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", signIn: "Đăng nhập", emptyTitle: "Chưa có thông báo", emptyHelp: "Thông báo thanh toán và tin gây quỹ sẽ hiện ở đây.", today: "Hôm nay", earlier: "Trước đó", loading: "Đang kiểm tra thông báo…", unavailable: "Chưa xác minh được một số thông báo.", retry: "Thử lại", open: "Mở", report: { received: "Báo cáo của bạn đã được nhận", under_review: "Báo cáo của bạn đang được xem xét", resolved: "Báo cáo của bạn đã được xử lý", no_action: "Không có hành động nào được thực hiện" }, cause: "Mục đích gây quỹ #{id}", ngo: "NGO {id}", recorded: "Đã ghi trên Stellar", filter: "Lọc", all: "Tất cả", payments: "Thanh toán", causes: "Gây quỹ" },
 } as const;
 /** The screen's words, also drawn by its route loading frame (components/route-loading/NotificationsLoading.tsx). */
 export { labels as notificationLabels };
@@ -241,8 +242,84 @@ const FEED_ICON: Record<InboxKind, typeof RiMegaphoneLine> = {
   rate: RiStarLine, live: RiMegaphoneLine,
 };
 
+type WebFilter = "all" | "payments" | "causes";
+const WEB_FILTERS = ["all", "payments", "causes"] as const;
+/** Which filter of the web rail a kind falls under: money that moved in or out of the wallet is Payments, a gift to a
+ *  cause and a cause's own news (live, proof to rate, a report's outcome) is Causes. The Disaster Vault and Arisan rooms
+ *  are neither, so they show under All only. */
+const KIND_FILTER: Record<InboxKind, Exclude<WebFilter, "all"> | null> = {
+  sent: "payments", received: "payments", topup: "payments", withdraw: "payments", payout: "payments",
+  donated: "causes", live: "causes", rate: "causes", report: "causes",
+  vault: null, room: null, arisan: null,
+};
+const FILTER_ICON: Record<WebFilter, typeof RiMegaphoneLine> = { all: RiApps2Line, payments: RiWallet3Line, causes: RiHandHeartLine };
+
+/** Notifications across a computer's window (owner, 20 Dec 2026: "jangan seperti tampilan hp"): the web pages' title row,
+ *  a sticky rail of filters (All, Payments, Causes) read from the rows the screen already has, and the day groups with
+ *  wider rows beside it. The guest, loading, warning and empty states are the phone screen's, in the main column. */
+export function WebNotifications({ copy, locale, onBack, guest, loading, pending, unavailable, entries, seenAt, onRetry }: {
+  copy: (typeof labels)[Locale]; locale: Locale; onBack: () => void; guest: boolean; loading: boolean; pending: boolean;
+  unavailable: boolean; entries: InboxEntry[]; seenAt: number | null; onRetry: () => void;
+}) {
+  const [filter, setFilter] = useState<WebFilter>("all");
+  const shown = filter === "all" ? entries : entries.filter(entry => KIND_FILTER[entry.kind] === filter);
+  const groups = notificationGroups(shown, locale, copy.today, copy.earlier);
+  const count = (key: WebFilter) => key === "all" ? entries.length : entries.filter(entry => KIND_FILTER[entry.kind] === key).length;
+  const empty = (title: string, help: string | null, action: ReactNode = null) => <section className={styles.webEmpty}>
+    <Image className={styles.webEmptyArt} src="/illustrations/empty-bell.png" alt="" width={200} height={200} />
+    <h2>{title}</h2>
+    {help ? <p>{help}</p> : null}
+    {action}
+  </section>;
+  return <div className={styles.webPage} data-web-only data-web-wide data-web-notifications>
+    <header className={styles.webHead}>
+      <button type="button" className={styles.webBack} aria-label={copy.back} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+      <h1>{copy.title}</h1>
+    </header>
+    <div className={styles.webColumns} data-guest={guest ? "" : undefined}>
+      {guest ? null : <nav className={styles.webRail} aria-label={copy.filter}>
+        <p>{copy.filter}</p>
+        <ol>{WEB_FILTERS.map(key => {
+          const Icon = FILTER_ICON[key];
+          return <li key={key}><button type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+            <span aria-hidden="true"><Icon size={20} /></span>{copy[key]}{loading ? null : <b>{count(key)}</b>}
+          </button></li>;
+        })}</ol>
+      </nav>}
+      <div className={styles.webMain}>
+        {guest ? empty(copy.guestTitle, copy.help, <Link className={styles.signIn} href="/signin?next=%2Fnotifications">{copy.signIn}</Link>) : loading ? <p className={styles.loading} role="status">{copy.loading}</p> : <>
+          {unavailable ? <p className={styles.error} role="alert">
+            {copy.unavailable} <button type="button" onClick={onRetry}>{copy.retry}</button>
+          </p> : null}
+          {!entries.length && !unavailable && !pending ? empty(copy.emptyTitle, copy.emptyHelp)
+            : entries.length && !groups.length && !pending ? empty(copy.emptyTitle, null) : null}
+          {groups.map(group => <section className={styles.webGroup} aria-label={group.title} key={group.title}>
+            <h2>{group.title}</h2>
+            <ul className={styles.webList}>{group.entries.map(entry => {
+              const Icon = FEED_ICON[entry.kind];
+              return <li key={entry.id}>
+                <Link className={styles.webRow} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>
+                  <span className={styles.webIcon} data-filter={KIND_FILTER[entry.kind] ?? undefined} aria-hidden="true"><Icon size={22} /></span>
+                  <span className={styles.webText}>
+                    <strong>{entry.title}</strong>
+                    <span>{entry.subtitle}</span>
+                  </span>
+                  <span className={styles.webTime}>{entry.unread ?? isNewNotice(entry.createdAt, seenAt) ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale]} /> : null}<time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale)}</time></span>
+                  <RiArrowRightSLine className={styles.webChev} size={20} aria-hidden="true" />
+                </Link>
+              </li>;
+            })}</ul>
+          </section>)}
+          {pending && !unavailable ? <p className={styles.loading} role="status">{copy.loading}</p> : null}
+        </>}
+      </div>
+    </div>
+  </div>;
+}
+
 export default function NotificationsScreen() {
   const { locale } = useT();
+  const web = useWebView();
   const copy = labels[locale as Locale] ?? labels.en;
   const goBack = useGoBack("/");
   const walletActivity = useOwnedAccountRead("/api/account/activity", validWalletActivity);
@@ -332,7 +409,7 @@ export default function NotificationsScreen() {
   const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
 
   // With nothing to list (signed out, loading, empty) the screen is one page (data-one-page, app/globals.css).
-  return <div className={styles.screen} data-one-page={groups.length ? undefined : ""}>
+  const phone = <div className={styles.screen} data-one-page={groups.length ? undefined : ""}>
     <ScreenHeader title={copy.title} onBack={goBack} backLabel={copy.back} />
     <div className={styles.body}>
       {guest ? <section className={styles.empty}>
@@ -370,4 +447,8 @@ export default function NotificationsScreen() {
       </>}
     </div>
   </div>;
+  // The web version on a computer: its own layout (WebNotifications), the phone screen kept underneath out of sight
+  // (globals.css [data-web-notifications] ~ *), as Causes, the Vault and Docs do. One set of reads drives both.
+  return web ? <><WebNotifications copy={copy} locale={locale as Locale} onBack={goBack} guest={guest} loading={loading} pending={pending}
+    unavailable={unavailable} entries={entries} seenAt={seenAt} onRetry={refresh} />{phone}</> : phone;
 }

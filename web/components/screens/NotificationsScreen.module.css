@@ -33,3 +33,53 @@
 .error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--sl-warning-tint); color: #a03e27; font-size: 14px; line-height: 20px; }
 .error button { flex: none; min-height: 36px; padding: 6px 8px; border: 0; background: transparent; color: #a03e27; font: inherit; font-weight: 600; cursor: pointer; }
 .screen button:focus-visible, .screen a:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+
+/* The web version on a computer (WebNotifications, owner 20 Dec 2026): the web pages' shared column (globals.css
+   --web-col) and 48 px title row, a sticky filter rail on the left (as Donate's Browse and Docs), the day groups beside it. */
+.webPage { width: var(--web-col); margin: 0 auto; padding: 24px 0 64px; color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+.webPage h1, .webPage h2, .webPage p { margin: 0; }
+.webHead { position: relative; display: flex; align-items: center; gap: 16px; height: 56px; margin-bottom: 24px; }
+.webHead h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
+.webBack { display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); cursor: pointer; }
+/* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */
+@media (min-width: 1416px) { .webHead > .webBack { position: absolute; top: 8px; left: -52px; } }
+.webColumns { display: grid; grid-template-columns: 232px minmax(0, 880px); gap: 48px; align-items: start; }
+.webColumns[data-guest] { grid-template-columns: minmax(0, 720px); justify-content: center; }
+.webRail { position: sticky; top: 24px; }
+.webRail > p { margin: 0 0 8px 10px; color: var(--sl-sub); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.webRail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.webRail button { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: var(--sl-ink); font: inherit; font-size: 16px; font-weight: 500; line-height: 24px; text-align: left; cursor: pointer; transition: background-color .3s cubic-bezier(.16, 1, .3, 1), color .3s cubic-bezier(.16, 1, .3, 1); }
+.webRail button > span { display: grid; place-items: center; color: var(--sl-primary); }
+.webRail button > b { min-width: 24px; padding: 0 7px; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); font-size: 13px; font-weight: 600; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+.webRail button:hover { color: var(--sl-primary); }
+.webRail button[aria-pressed="true"] { background: var(--sl-primary-10); color: var(--sl-primary); }
+.webRail button[aria-pressed="true"] > b { background: var(--sl-primary); color: #fff; }
+.webRail button:focus-visible, .webMain a:focus-visible, .webMain button:focus-visible, .webBack:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.webMain { display: grid; gap: 32px; min-width: 0; }
+.webMain > .loading { padding: 48px 0; font-size: 15px; }
+.webMain > .error { margin: 0; }
+.webGroup { display: grid; gap: 12px; }
+.webGroup > h2 { font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -.01em; }
+.webList { margin: 0; padding: 6px; border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
+.webList > li + li { border-top: 1px solid var(--sl-line); }
+/* A hovered row is its own rounded tile, so the lines above and under it give way. */
+.webList > li:hover, .webList > li:hover + li { border-top-color: transparent; }
+.webRow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 20px; align-items: center; gap: 16px; min-height: 76px; padding: 14px 16px; border-radius: 18px; color: inherit; text-decoration: none; transition: background-color 150ms ease-out; }
+.webRow:hover { background: var(--sl-surface-alt); }
+.webRow:active { background: var(--sl-fill); }
+.webIcon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); }
+.webIcon[data-filter="payments"] { background: var(--sl-primary-10); color: var(--sl-primary); }
+.webIcon[data-filter="causes"] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.webText { display: grid; min-width: 0; gap: 2px; }
+.webText > strong { overflow: hidden; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; text-overflow: ellipsis; white-space: nowrap; }
+.webText > span { overflow: hidden; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; text-overflow: ellipsis; white-space: nowrap; }
+.webTime { display: flex; align-items: center; gap: 8px; color: var(--sl-soft); font-size: 14px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.webChev { color: var(--sl-soft); transition: translate 150ms ease-out, color 150ms ease-out; }
+.webRow:hover .webChev { color: var(--sl-ink); translate: 2px 0; }
+.webEmpty { display: grid; justify-items: center; gap: 8px; padding: 56px 32px; border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); text-align: center; }
+.webEmptyArt { width: 200px; height: 200px; margin-bottom: 8px; object-fit: contain; opacity: .32; }
+.webEmpty h2 { font-size: 22px; font-weight: 600; line-height: 30px; letter-spacing: -.015em; }
+.webEmpty p { max-width: 420px; color: var(--sl-sub); font-size: 16px; line-height: 24px; }
+.webEmpty .signIn { margin-top: 12px; padding: 0 24px; }
+@media (max-width: 1279px) { .webColumns { grid-template-columns: 200px minmax(0, 1fr); gap: 32px; } }
+@media (prefers-reduced-motion: reduce) { .webRow, .webChev, .webRail button { transition: none; } .webRow:hover .webChev { translate: none; } }
