@@ -14,6 +14,10 @@
 //!   income.
 //! - The creator takes out any amount of what was never taken out, any time
 //!   before refunds open, with a note of at most 140 characters and no proof.
+//!   Each take-out also needs a fresh attestor signature over the cause, the
+//!   amount and the note's SHA-256 (row 93: "Syarat itu ditegakkan lewat izin
+//!   penarikan bertanda tangan server (attestation) yang diverifikasi
+//!   kontrak"), so the server can stop take-outs by refusing to sign.
 //!   Each take-out pays 1% to the Vault and 1% to Salapi, holds the organizer
 //!   fee as income, and sends the rest to the cause's own wallet.
 //! - A proof unlocks all held income (fees and tips so far) for
@@ -49,9 +53,13 @@ const MAX_ORGANIZER_FEE_BPS: u32 = 500;
 const MAX_NOTE_CHARS: usize = 140;
 /// The UTF-8 bytes of 140 four-byte characters.
 const MAX_NOTE_BYTES: usize = MAX_NOTE_CHARS * 4;
+/// Every attestation, as in Cause v2/v3: issued at most 5 minutes ago and
+/// expiring at most 5 minutes after it was issued, so a signed permission
+/// cannot sit around.
 const MAX_ATTESTATION_AGE_SECONDS: u64 = 300;
 const MAX_PAGE: u32 = 20;
 const CREATE_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:create:1";
+const WITHDRAW_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:withdraw:1";
 // SHA-256("Test SDF Network ; September 2015"), as in Cause v2/v3.
 const TESTNET_NETWORK_ID: [u8; 32] = [
     0xce, 0xe0, 0x30, 0x2d, 0x59, 0x84, 0x4d, 0x32, 0xbd, 0xca, 0x91, 0x5c, 0x82, 0x03, 0xdd, 0x44,
@@ -86,6 +94,22 @@ pub struct CreateAttestation {
     pub cause_wallet: Address,
     pub metadata_hash: BytesN<32>,
     pub testnet_waiver: bool,
+    pub issued_at: u64,
+    pub expires_at: u64,
+    pub nonce: BytesN<32>,
+}
+
+/// The attestor signs this exact contract-type XDR to permit one take-out.
+/// `note_hash` is SHA-256 of the note's UTF-8 bytes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct WithdrawAttestation {
+    pub domain: String,
+    pub network_id: BytesN<32>,
+    pub contract_id: Address,
+    pub campaign_id: u64,
+    pub gross: i128,
+    pub note_hash: BytesN<32>,
     pub issued_at: u64,
     pub expires_at: u64,
     pub nonce: BytesN<32>,
@@ -343,18 +367,63 @@ fn valid_metadata(
         && (MIN_PHOTOS..=MAX_PHOTOS).contains(&photo_count)
 }
 
-/// 1 to 140 Unicode characters (code points, not bytes), valid UTF-8, not blank.
-fn valid_note(note: &String) -> bool {
+/// SHA-256 of a note of 1 to 140 Unicode characters (code points, not bytes),
+/// valid UTF-8, not blank; `None` for any other note.
+fn note_hash(env: &Env, note: &String) -> Option<BytesN<32>> {
     let len = note.len() as usize;
     if len == 0 || len > MAX_NOTE_BYTES {
-        return false;
+        return None;
     }
     let mut buffer = [0u8; MAX_NOTE_BYTES];
     note.copy_into_slice(&mut buffer[..len]);
-    match core::str::from_utf8(&buffer[..len]) {
-        Ok(text) => !text.trim().is_empty() && text.chars().count() <= MAX_NOTE_CHARS,
-        Err(_) => false,
+    let text = core::str::from_utf8(&buffer[..len]).ok()?;
+    if text.trim().is_empty() || text.chars().count() > MAX_NOTE_CHARS {
+        return None;
     }
+    Some(
+        env.crypto()
+            .sha256(&Bytes::from_slice(env, &buffer[..len]))
+            .to_bytes(),
+    )
+}
+
+/// The checks every attestation shares (v3's scheme): the time window, a
+/// single-use non-zero nonce and the attestor's ed25519 signature over
+/// `message`. The nonce entry outlives the 5-minute window by weeks, and a
+/// replay after it lapses fails the window anyway.
+fn verify_signed(
+    env: &Env,
+    issued_at: u64,
+    expires_at: u64,
+    nonce: &BytesN<32>,
+    message: &Bytes,
+    signature: &BytesN<64>,
+) -> Result<(), Error> {
+    let now = env.ledger().timestamp();
+    let latest_expiry = issued_at
+        .checked_add(MAX_ATTESTATION_AGE_SECONDS)
+        .ok_or(Error::InvalidAttestation)?;
+    if issued_at > now
+        || now - issued_at > MAX_ATTESTATION_AGE_SECONDS
+        || expires_at <= now
+        || expires_at <= issued_at
+        || expires_at > latest_expiry
+        || *nonce == BytesN::from_array(env, &[0; 32])
+    {
+        return Err(Error::InvalidAttestation);
+    }
+    let nonce_key = DataKey::UsedNonce(nonce.clone());
+    if env.storage().persistent().has(&nonce_key) {
+        return Err(Error::AttestationAlreadyUsed);
+    }
+    let attestor: BytesN<32> = env
+        .storage()
+        .instance()
+        .get(&DataKey::Attestor)
+        .ok_or(Error::Missing)?;
+    env.crypto().ed25519_verify(&attestor, message, signature);
+    write(env, &nonce_key, &true);
+    Ok(())
 }
 
 fn verify_create_attestation(
@@ -364,12 +433,7 @@ fn verify_create_attestation(
     attestation: &CreateAttestation,
     signature: &BytesN<64>,
 ) -> Result<(), Error> {
-    let now = env.ledger().timestamp();
     let network_id = env.ledger().network_id();
-    let latest_expiry = attestation
-        .issued_at
-        .checked_add(MAX_ATTESTATION_AGE_SECONDS)
-        .ok_or(Error::InvalidAttestation)?;
     if attestation.domain != String::from_str(env, CREATE_ATTESTATION_DOMAIN)
         || attestation.network_id != network_id
         || attestation.contract_id != env.current_contract_address()
@@ -378,28 +442,44 @@ fn verify_create_attestation(
         || attestation.metadata_hash != *metadata_hash
         // The ledger, not the claimed network ID, gates the waiver.
         || (attestation.testnet_waiver && network_id != BytesN::from_array(env, &TESTNET_NETWORK_ID))
-        || attestation.issued_at > now
-        || now - attestation.issued_at > MAX_ATTESTATION_AGE_SECONDS
-        || attestation.expires_at <= now
-        || attestation.expires_at <= attestation.issued_at
-        || attestation.expires_at > latest_expiry
-        || attestation.nonce == BytesN::from_array(env, &[0; 32])
     {
         return Err(Error::InvalidAttestation);
     }
-    let nonce_key = DataKey::UsedNonce(attestation.nonce.clone());
-    if env.storage().persistent().has(&nonce_key) {
-        return Err(Error::AttestationAlreadyUsed);
+    verify_signed(
+        env,
+        attestation.issued_at,
+        attestation.expires_at,
+        &attestation.nonce,
+        &attestation.clone().to_xdr(env),
+        signature,
+    )
+}
+
+fn verify_withdraw_attestation(
+    env: &Env,
+    id: u64,
+    gross: i128,
+    note_hash: &BytesN<32>,
+    attestation: &WithdrawAttestation,
+    signature: &BytesN<64>,
+) -> Result<(), Error> {
+    if attestation.domain != String::from_str(env, WITHDRAW_ATTESTATION_DOMAIN)
+        || attestation.network_id != env.ledger().network_id()
+        || attestation.contract_id != env.current_contract_address()
+        || attestation.campaign_id != id
+        || attestation.gross != gross
+        || attestation.note_hash != *note_hash
+    {
+        return Err(Error::InvalidAttestation);
     }
-    let attestor: BytesN<32> = env
-        .storage()
-        .instance()
-        .get(&DataKey::Attestor)
-        .ok_or(Error::Missing)?;
-    env.crypto()
-        .ed25519_verify(&attestor, &attestation.clone().to_xdr(env), signature);
-    write(env, &nonce_key, &true);
-    Ok(())
+    verify_signed(
+        env,
+        attestation.issued_at,
+        attestation.expires_at,
+        &attestation.nonce,
+        &attestation.clone().to_xdr(env),
+        signature,
+    )
 }
 
 /// The donor's pro rata share of what was never taken out. Withdrawals stop
@@ -487,6 +567,11 @@ impl CauseCampaignV5 {
 
     /// The canonical XDR message the attestor signs for `create`.
     pub fn create_attestation_message(env: Env, attestation: CreateAttestation) -> Bytes {
+        attestation.to_xdr(&env)
+    }
+
+    /// The canonical XDR message the attestor signs for one `withdraw`.
+    pub fn withdraw_attestation_message(env: Env, attestation: WithdrawAttestation) -> Bytes {
         attestation.to_xdr(&env)
     }
 
@@ -636,23 +721,30 @@ impl CauseCampaignV5 {
     }
 
     /// Any amount of what was never taken out, any time before refunds open,
-    /// no proof needed. Split: 1% Vault, 1% Salapi, organizer fee held as
+    /// no proof needed, with a fresh attestor permission for this cause, this
+    /// gross and this note. Split: 1% Vault, 1% Salapi, organizer fee held as
     /// income, the rest to the cause wallet.
-    pub fn withdraw(env: Env, id: u64, gross: i128, note: String) -> Result<(), Error> {
+    pub fn withdraw(
+        env: Env,
+        id: u64,
+        gross: i128,
+        note: String,
+        attestation: WithdrawAttestation,
+        signature: BytesN<64>,
+    ) -> Result<(), Error> {
         let mut campaign = load(&env, id)?;
         campaign.config.creator.require_auth();
         if env.ledger().timestamp() >= refund_open(&campaign) {
             return Err(Error::WithdrawalsClosed);
         }
-        if !valid_note(&note) {
-            return Err(Error::InvalidNote);
-        }
+        let note_hash = note_hash(&env, &note).ok_or(Error::InvalidNote)?;
         if gross <= 0 {
             return Err(Error::InvalidAmount);
         }
         if gross > sub(campaign.donated, campaign.withdrawn)? {
             return Err(Error::InsufficientFunds);
         }
+        verify_withdraw_attestation(&env, id, gross, &note_hash, &attestation, &signature)?;
         let vault_fee = fee(gross, FEE_BPS)?;
         let salapi_fee = fee(gross, FEE_BPS)?;
         let organizer_fee = fee(gross, campaign.config.organizer_fee_bps)?;

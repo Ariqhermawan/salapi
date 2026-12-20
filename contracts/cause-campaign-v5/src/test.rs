@@ -102,8 +102,7 @@ impl Setup {
 
     fn attestation(&self, config: &Config, testnet_waiver: bool) -> CreateAttestation {
         let now = self.env.ledger().timestamp();
-        let nonce = self.nonce.get();
-        self.nonce.set(nonce + 1);
+        let nonce = self.next_nonce();
         CreateAttestation {
             domain: self.text(CREATE_ATTESTATION_DOMAIN),
             network_id: self.env.ledger().network_id(),
@@ -114,7 +113,7 @@ impl Setup {
             testnet_waiver,
             issued_at: now,
             expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
-            nonce: self.hash(nonce),
+            nonce,
         }
     }
     fn sign(&self, attestation: &CreateAttestation) -> BytesN<64> {
@@ -156,9 +155,72 @@ impl Setup {
     fn donate(&self, id: u64, donor: u32, amount: i128) {
         self.client().donate(&id, &self.donor(donor), &amount, &0);
     }
-    fn withdraw(&self, id: u64, gross: i128) {
+    fn next_nonce(&self) -> BytesN<32> {
+        let nonce = self.nonce.get();
+        self.nonce.set(nonce + 1);
+        self.hash(nonce)
+    }
+    /// What the server signs: SHA-256 of the note's UTF-8 bytes.
+    fn note_digest(&self, note: &String) -> BytesN<32> {
+        let mut bytes = std::vec![0u8; note.len() as usize];
+        note.copy_into_slice(&mut bytes);
+        self.env
+            .crypto()
+            .sha256(&Bytes::from_slice(&self.env, &bytes))
+            .to_bytes()
+    }
+    fn withdraw_attestation(&self, id: u64, gross: i128, note: &String) -> WithdrawAttestation {
+        let now = self.env.ledger().timestamp();
+        WithdrawAttestation {
+            domain: self.text(WITHDRAW_ATTESTATION_DOMAIN),
+            network_id: self.env.ledger().network_id(),
+            contract_id: self.id.clone(),
+            campaign_id: id,
+            gross,
+            note_hash: self.note_digest(note),
+            issued_at: now,
+            expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
+            nonce: self.next_nonce(),
+        }
+    }
+    fn sign_withdraw(&self, attestation: &WithdrawAttestation) -> BytesN<64> {
+        let message = self.client().withdraw_attestation_message(attestation);
+        let signature = self
+            .signing_key
+            .sign(message.to_buffer::<1024>().as_slice())
+            .to_bytes();
+        BytesN::from_array(&self.env, &signature)
+    }
+    fn permit(&self, id: u64, gross: i128, note: &String) -> (WithdrawAttestation, BytesN<64>) {
+        let attestation = self.withdraw_attestation(id, gross, note);
+        let signature = self.sign_withdraw(&attestation);
+        (attestation, signature)
+    }
+    /// A take-out with a fresh, valid server permission.
+    fn try_withdraw(
+        &self,
+        id: u64,
+        gross: i128,
+        note: &str,
+    ) -> Result<Result<(), soroban_sdk::ConversionError>, Result<Error, soroban_sdk::InvokeError>>
+    {
+        self.try_withdraw_raw(id, gross, &self.text(note))
+    }
+    fn try_withdraw_raw(
+        &self,
+        id: u64,
+        gross: i128,
+        note: &String,
+    ) -> Result<Result<(), soroban_sdk::ConversionError>, Result<Error, soroban_sdk::InvokeError>>
+    {
+        let (attestation, signature) = self.permit(id, gross, note);
         self.client()
-            .withdraw(&id, &gross, &self.text("Hospital deposit for the surgery"));
+            .try_withdraw(&id, &gross, note, &attestation, &signature)
+    }
+    fn withdraw(&self, id: u64, gross: i128) {
+        self.try_withdraw(id, gross, "Hospital deposit for the surgery")
+            .unwrap()
+            .unwrap();
     }
     /// Contract balance owed to this cause: never-taken-out money not yet
     /// refunded or swept, plus held and claimable income.
@@ -477,13 +539,10 @@ fn withdraw_splits_fees_rounding_down_and_sends_the_rest_to_the_cause_wallet() {
     let left = 50_000 - 12_345 - 19;
     s.withdraw(id, left);
     assert_eq!(
-        s.client().try_withdraw(&id, &1, &s.text("More")),
+        s.try_withdraw(id, 1, "More"),
         Err(Ok(Error::InsufficientFunds))
     );
-    assert_eq!(
-        s.client().try_withdraw(&id, &0, &s.text("Zero")),
-        Err(Ok(Error::InvalidAmount))
-    );
+    assert_eq!(s.try_withdraw(id, 0, "Zero"), Err(Ok(Error::InvalidAmount)));
     assert_eq!(s.owed(id), s.balance(&s.id));
 }
 
@@ -493,25 +552,143 @@ fn withdraw_needs_a_note_of_one_to_140_characters() {
     let id = s.create();
     s.donate(id, 0, 50_000);
     let bad = |note: &str| {
-        assert_eq!(
-            s.client().try_withdraw(&id, &100, &s.text(note)),
-            Err(Ok(Error::InvalidNote))
-        );
+        assert_eq!(s.try_withdraw(id, 100, note), Err(Ok(Error::InvalidNote)));
     };
     bad("");
     bad("   ");
     bad(&"a".repeat(141));
     bad(&"ệ".repeat(141));
     // Characters, not bytes: 140 three-byte Vietnamese characters pass.
-    s.client().withdraw(&id, &100, &s.text(&"ệ".repeat(140)));
-    s.client().withdraw(&id, &100, &s.text(&"a".repeat(140)));
+    s.try_withdraw(id, 100, &"ệ".repeat(140)).unwrap().unwrap();
+    s.try_withdraw(id, 100, &"a".repeat(140)).unwrap().unwrap();
     // Invalid UTF-8 is not a note.
     let raw = String::from_bytes(&s.env, &[0xff, 0xfe, 0x41]);
     assert_eq!(
-        s.client().try_withdraw(&id, &100, &raw),
+        s.try_withdraw_raw(id, 100, &raw),
         Err(Ok(Error::InvalidNote))
     );
     assert_eq!(s.client().campaign(&id).withdrawal_count, 2);
+}
+
+#[test]
+fn withdraw_needs_a_fresh_server_permission_for_this_cause_amount_and_note() {
+    let s = Setup::new();
+    let id = s.create();
+    let other = s.create();
+    s.donate(id, 0, 50_000);
+    s.donate(other, 1, 50_000);
+    let note = s.text("abc");
+    let valid = s.withdraw_attestation(id, 1_000, &note);
+    // The server hashes the note as plain SHA-256 of its UTF-8 bytes.
+    let sha256_abc: [u8; 32] = [
+        0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22,
+        0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00,
+        0x15, 0xad,
+    ];
+    assert_eq!(valid.note_hash.to_array(), sha256_abc);
+    assert_eq!(
+        s.client().withdraw_attestation_message(&valid),
+        valid.clone().to_xdr(&s.env)
+    );
+    let signature = s.sign_withdraw(&valid);
+    let attempt = |gross: i128, note: &String, a: &WithdrawAttestation, sig: &BytesN<64>| {
+        s.client().try_withdraw(&id, &gross, note, a, sig)
+    };
+    let invalid = |a: WithdrawAttestation| {
+        assert_eq!(
+            attempt(1_000, &note, &a, &signature),
+            Err(Ok(Error::InvalidAttestation))
+        );
+    };
+
+    // Every bound field.
+    let mut a = valid.clone();
+    a.domain = s.text(CREATE_ATTESTATION_DOMAIN);
+    invalid(a);
+    let mut a = valid.clone();
+    a.network_id = s.hash(9);
+    invalid(a);
+    let mut a = valid.clone();
+    a.contract_id = Address::generate(&s.env);
+    invalid(a);
+    let mut a = valid.clone();
+    a.campaign_id = other;
+    invalid(a);
+    let mut a = valid.clone();
+    a.gross = 999;
+    invalid(a);
+    let mut a = valid.clone();
+    a.note_hash = s.note_digest(&s.text("abd"));
+    invalid(a);
+    let mut a = valid.clone();
+    a.nonce = s.hash(0);
+    invalid(a);
+    // The window: not issued in the future, no expiry more than 5 minutes ahead.
+    let mut a = valid.clone();
+    a.issued_at += 1;
+    invalid(a);
+    let mut a = valid.clone();
+    a.expires_at = a.issued_at;
+    invalid(a);
+    let mut a = valid.clone();
+    a.expires_at += 1;
+    invalid(a);
+
+    // A permit for one take-out never covers another amount, note or cause.
+    assert_eq!(
+        attempt(2_000, &note, &valid, &signature),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    assert_eq!(
+        attempt(1_000, &s.text("abd"), &valid, &signature),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    assert_eq!(
+        s.client()
+            .try_withdraw(&other, &1_000, &note, &valid, &signature),
+        Err(Ok(Error::InvalidAttestation))
+    );
+
+    // No signature, another key's signature, or a signature over other bytes.
+    assert!(attempt(1_000, &note, &valid, &BytesN::from_array(&s.env, &[0; 64])).is_err());
+    let stranger = SigningKey::from_bytes(&[7; 32]);
+    let message = s.client().withdraw_attestation_message(&valid);
+    let forged = BytesN::from_array(
+        &s.env,
+        &stranger
+            .sign(message.to_buffer::<1024>().as_slice())
+            .to_bytes(),
+    );
+    assert!(attempt(1_000, &note, &valid, &forged).is_err());
+    let mut changed = valid.clone();
+    changed.expires_at -= 1;
+    assert!(attempt(1_000, &note, &changed, &signature).is_err());
+
+    // Expired at the five-minute mark.
+    s.time(valid.expires_at);
+    invalid(valid.clone());
+    s.time(START);
+    assert_eq!(s.client().campaign(&id).withdrawn, 0);
+
+    // The real permit works once; a replay is refused and moves nothing.
+    assert_eq!(attempt(1_000, &note, &valid, &signature), Ok(Ok(())));
+    assert_eq!(
+        attempt(1_000, &note, &valid, &signature),
+        Err(Ok(Error::AttestationAlreadyUsed))
+    );
+    let c = s.client().campaign(&id);
+    assert_eq!((c.withdrawn, c.withdrawal_count), (1_000, 1));
+    assert_eq!(s.balance(&s.cfg.cause_wallet), 1_000 - 10 - 10 - 50);
+    // The used nonce outlives the window by weeks.
+    s.env.as_contract(&s.id, || {
+        assert_eq!(
+            s.env
+                .storage()
+                .persistent()
+                .get_ttl(&DataKey::UsedNonce(valid.nonce.clone())),
+            TTL_EXTEND
+        );
+    });
 }
 
 #[test]
@@ -525,7 +702,11 @@ fn only_the_creator_can_withdraw_prove_claim_or_manage() {
     s.withdraw(id, 10_000);
     // Every call below would succeed with the creator's signature.
     let none = || s.client().mock_auths(&[]);
-    assert!(none().try_withdraw(&id, &100, &s.text("Rent")).is_err());
+    let rent = s.text("Rent");
+    let (permit, signature) = s.permit(id, 100, &rent);
+    assert!(none()
+        .try_withdraw(&id, &100, &rent, &permit, &signature)
+        .is_err());
     assert!(none().try_post_proof(&id, &s.hash(2)).is_err());
     assert!(none().try_claim_income(&id).is_err());
     assert!(none().try_set_paused(&id, &true).is_err());
@@ -699,7 +880,7 @@ fn refunds_open_at_day_60_pro_rata_with_a_two_percent_cut_and_stop_withdrawals()
     s.time(open);
     assert_eq!(s.client().campaign(&id).state, State::Refunding);
     assert_eq!(
-        s.client().try_withdraw(&id, &1, &s.text("Late")),
+        s.try_withdraw(id, 1, "Late"),
         Err(Ok(Error::WithdrawalsClosed))
     );
 
