@@ -280,7 +280,7 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
   assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
-  assert.match(tabs, /const tab: Tab = picked \?\? \(web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
+  assert.match(tabs, /const tab: Tab = picked \?\? \(showOrganized \? "organized" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });

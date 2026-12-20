@@ -3,11 +3,12 @@
 import { walletState } from "./actions";
 import { settingsHandle } from "./account-actions";
 import { readAccountSavedCauses } from "./cause-saved-actions";
+import { readOrganizedCauses } from "@/lib/server/causeOrganizer";
 import { readOwnedCauseCount } from "@/lib/server/ownedCauseCount";
 import { currentUserId, storedWalletPublicKey } from "@/lib/server/userWallet";
 import { readYouCauses } from "@/lib/server/youCauses";
 import { readYouProfile } from "@/lib/server/youProfile";
-import { YOU_TAB_CAUSES, supportedCauses, youCauseRoutes, type YouTabsResult } from "@/lib/you-causes";
+import { YOU_TAB_CAUSES, organizedCauses, supportedCauses, youCauseRoutes, type YouOrganizedCause, type YouTabsResult } from "@/lib/you-causes";
 import type { YouProfile } from "@/lib/you-profile";
 
 type HandleResult = Awaited<ReturnType<typeof settingsHandle>>;
@@ -32,17 +33,28 @@ async function readSavedList(owner: Promise<string | null>): Promise<SavedList> 
   return { ownerId, ids };
 }
 
-/** You's News, Supported and Saved tabs (board Y1v3): the newest supported and saved causes and their News. */
-async function youTabs(profile: Promise<YouProfile | null>, savedList: Promise<SavedList>): Promise<YouTabsResult> {
-  const [read, { ids }] = await Promise.all([profile, savedList]);
-  if (!read?.gifts) return { ok: false };
+/** The causes the account started (owner, 20 Dec 2026: an organizer's causes show on You), read only when its launch
+ *  rows say it started any (or cannot tell): [] for none, null when unread. */
+async function organized(counts: Promise<YouCounts>, address: Promise<string | null>): Promise<YouOrganizedCause[] | null> {
+  const [{ causes }, wallet] = await Promise.all([counts, address]);
+  if (!wallet || causes === 0) return [];
+  const read = await readOrganizedCauses(wallet);
+  return read ? organizedCauses(read.causes, wallet, read.handle) : null;
+}
+
+/** You's Your causes, News, Supported and Saved tabs (board Y1v3): the causes it started, the newest supported and saved
+ *  causes and their News. */
+async function youTabs(profile: Promise<YouProfile | null>, savedList: Promise<SavedList>, started: Promise<YouOrganizedCause[] | null>): Promise<YouTabsResult> {
+  const [read, { ids }, mine] = await Promise.all([profile, savedList, started.catch(() => null)]);
+  const organizedPart = { organized: mine };
+  if (!read?.gifts) return { ok: false, ...organizedPart };
   const routes = youCauseRoutes({
     supported: supportedCauses(read.gifts).slice(0, YOU_TAB_CAUSES).map(cause => cause.route),
     saved: (ids ?? []).slice(0, YOU_TAB_CAUSES),
   });
-  if (!routes) return { ok: false };
+  if (!routes) return { ok: false, ...organizedPart };
   const result = await readYouCauses(routes.supported, routes.saved);
-  return result.ok ? { ...result, saved: ids } : result;
+  return result.ok ? { ...result, saved: ids, ...organizedPart } : { ...result, ...organizedPart };
 }
 
 /**
@@ -64,12 +76,13 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
   // which took 0.3 to 1.1 s from sin1. Without a saved wallet (a guest, or a first sign-in still setting it up),
   // walletState as before.
   const address = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null);
+  const counts = accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null }));
   return {
     handle: settingsHandle().catch((): HandleResult => ({ ok: false })),
     wallet: address.then((saved): WalletResult | Promise<WalletResult> => saved ? { address: saved } : walletState())
       .catch((): WalletResult => WALLET_UNAVAILABLE),
-    counts: accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null })),
+    counts,
     profile,
-    tabs: wantTabs ? youTabs(profile, savedList).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
+    tabs: wantTabs ? youTabs(profile, savedList, organized(counts, address)).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
   };
 }
