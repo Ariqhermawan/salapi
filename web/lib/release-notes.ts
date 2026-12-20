@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 161,
+    id: 165,
     date: "2026-12-20",
     items: {
       en: ["When you create a cause you can name a partner NGO, with its logo, one line and website. Donors see it under your name, marked as named by you, and can open its page."],
@@ -18,13 +18,53 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 160,
+    id: 164,
     date: "2026-12-20",
     items: {
       en: ["When you create a cause you can add a budget, item by item, and it has to add up to the goal. Donors see it on the cause page above the story."],
       tl: ["Kapag gumagawa ka ng fundraiser, puwede kang maglagay ng budget, bawat item, at dapat itong umabot nang eksakto sa goal. Makikita ito ng mga donor sa page ng fundraiser, sa itaas ng kuwento."],
       id: ["Saat membuat galang dana, kamu bisa menambahkan anggaran per barang, dan jumlahnya harus sama dengan target. Donatur melihatnya di halaman galang dana, di atas cerita."],
       vi: ["Khi tạo mục đích, bạn có thể thêm ngân sách theo từng món, và tổng phải đúng bằng mục tiêu. Người quyên góp thấy ngân sách trên trang mục đích, phía trên câu chuyện."],
+    },
+  },
+  {
+    id: 163,
+    date: "2026-12-20",
+    items: {
+      en: ["Receive explains itself in plain words: the sender scans your QR or pastes your address in their wallet, and Memo can stay empty because the address is yours alone."],
+      tl: ["Mas malinaw na ang Tumanggap: ii-scan ng nagpapadala ang QR mo o ipe-paste ang address mo sa wallet niya, at puwedeng blangko ang Memo dahil sa iyo lang ang address."],
+      id: ["Layar Terima kini menjelaskan dengan bahasa sederhana: pengirim scan QR-mu atau menempel alamatmu di wallet-nya, dan Memo boleh kosong karena alamat ini khusus untukmu."],
+      vi: ["Màn hình Nhận giờ giải thích dễ hiểu hơn: người gửi quét mã QR hoặc dán địa chỉ của bạn vào ví của họ, và có thể để trống Memo vì địa chỉ này chỉ của riêng bạn."],
+    },
+  },
+  {
+    id: 162,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, sending money keeps your share card on the left while the paper plane flies on the right, with the steps Details, Review and Sending above it."],
+      tl: ["Sa computer, habang nagpapadala ka ng pera, nananatili sa kaliwa ang share card mo habang lumilipad ang papel na eroplano sa kanan, kasama ang mga hakbang na Detalye, Suriin at Ipinapadala sa itaas."],
+      id: ["Di komputer, saat mengirim uang, kartu bagikanmu tetap di kiri sementara pesawat kertas terbang di kanan, dengan langkah Detail, Cek, dan Mengirim di atasnya."],
+      vi: ["Trên máy tính, khi bạn gửi tiền, thẻ chia sẻ vẫn ở bên trái trong lúc chiếc máy bay giấy bay ở bên phải, với các bước Chi tiết, Xem lại và Đang gửi ở phía trên."],
+    },
+  },
+  {
+    id: 161,
+    date: "2026-12-20",
+    items: {
+      en: ["When you send money, the share card, Review and receipt now show the person's profile photo as soon as they show up in your search, not only their initials."],
+      tl: ["Kapag nagpapadala ka ng pera, makikita na agad ang profile photo ng tao sa share card, Review at resibo pagkalabas nila sa paghahanap mo, hindi lang ang initials nila."],
+      id: ["Saat mengirim uang, kartu share, layar Cek, dan bukti kini langsung menampilkan foto profil penerima begitu ia muncul di hasil carimu, bukan hanya inisialnya."],
+      vi: ["Khi bạn gửi tiền, thẻ chia sẻ, màn hình Xem lại và biên nhận giờ hiện ảnh đại diện của người nhận ngay khi họ xuất hiện trong kết quả tìm kiếm, không chỉ chữ viết tắt tên."],
+    },
+  },
+  {
+    id: 160,
+    date: "2026-12-20",
+    items: {
+      en: ["The Disaster Vault now shows what goes in and out at a glance: 1% of every cause gift comes in, and 20% goes out to two aid groups when a disaster hits. Under it: 2 of 3 Salapi leaders sign each payout, and no partner NGO has signed yet."],
+      tl: ["Makikita na agad sa Disaster Vault ang pumapasok at lumalabas: pumapasok ang 1% ng bawat donasyon sa cause, at 20% ang lumalabas sa dalawang aid group kapag may sakuna. Sa ilalim nito: 2 sa 3 lider ng Salapi ang pumipirma sa bawat payout, at wala pang partner NGO na pumirma."],
+      id: ["Disaster Vault kini menunjukkan uang masuk dan keluar sekilas: 1% dari setiap donasi galang dana masuk, dan 20% keluar ke dua kelompok bantuan saat bencana terjadi. Di bawahnya: 2 dari 3 petinggi Salapi menandatangani setiap pencairan, dan belum ada NGO mitra yang tanda tangan."],
+      vi: ["Disaster Vault giờ cho thấy ngay tiền vào và ra: 1% mỗi khoản quyên góp cho mục đích đi vào, và 20% đi ra cho hai nhóm cứu trợ khi thiên tai xảy ra. Bên dưới: 2 trong 3 lãnh đạo Salapi ký mỗi lần chi trả, và chưa có NGO đối tác nào ký."],
     },
   },
   {
