@@ -23,7 +23,7 @@ import {
   SorobanDataBuilder,
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
-import { pesosToStroopsExact, xlmToStroopsExact } from "@/lib/money";
+import { pesosToStroopsExact } from "@/lib/money";
 import { STELLAR_TESTNET_USDC, USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -148,21 +148,6 @@ export type PreparedContractCallsExpectation = {
   feeStroops?: string;
 };
 
-export type PreparedNativePaymentExpectation = {
-  source: string;
-  destination: string;
-  amountStroops: string;
-  memoType: "none" | "text" | "id";
-  memo: string;
-  feeStroops?: string;
-};
-
-export type PreparedNativePayment = {
-  transactionXdr: string;
-  feeStroops: string;
-  maxTime: string;
-};
-
 export type PreparedUsdcPaymentExpectation = {
   source: string;
   destination: string;
@@ -180,13 +165,6 @@ export type PreparedUsdcPayment = {
   maxTime: string;
 };
 
-function stroopsAsXlm(stroops: string): string {
-  const amount = BigInt(stroops);
-  const whole = amount / 10_000_000n;
-  const fraction = (amount % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
-}
-
 /** The prepared memo is exactly the reviewed one. SDK 17 reads MEMO_TEXT back from XDR as a plain Uint8Array, not a
  *  Buffer, so text is compared as UTF-8 bytes (ArrayBuffer.isView also holds across realms). */
 function preparedMemoMatches(memo: Memo, expectedType: "none" | "text" | "id", expected: string): boolean {
@@ -195,29 +173,6 @@ function preparedMemoMatches(memo: Memo, expectedType: "none" | "text" | "id", e
   if (expectedType === "text") return type === "text" && (typeof value === "string" ? value
     : ArrayBuffer.isView(value) ? Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString("utf8") : null) === expected;
   return type === "id" && value === BigInt(expected).toString();
-}
-
-function parsedPreparedNativePayment(
-  transactionXdr: string,
-  expected: PreparedNativePaymentExpectation,
-): Transaction {
-  if (typeof transactionXdr !== "string" || transactionXdr.length > 128_000)
-    throw new Error("The prepared withdrawal is invalid. Review it again.");
-  const transaction = TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET);
-  if (!(transaction instanceof Transaction) || transaction.source !== expected.source
-    || transaction.operations.length !== 1 || !transaction.timeBounds
-    || Number(transaction.timeBounds.maxTime) <= Math.floor(Date.now() / 1000))
-    throw new Error("The prepared withdrawal expired or changed. Review it again.");
-  if (expected.feeStroops !== undefined && transaction.fee !== expected.feeStroops)
-    throw new Error("The prepared withdrawal fee changed. Review it again.");
-  const operation = transaction.operations[0];
-  if (operation.type !== "payment" || operation.source !== undefined
-    || operation.destination !== expected.destination || xlmToStroopsExact(operation.amount) !== BigInt(expected.amountStroops)
-    || !operation.asset.isNative())
-    throw new Error("The prepared transaction does not match the reviewed XLM withdrawal.");
-  if (!preparedMemoMatches(transaction.memo, expected.memoType, expected.memo))
-    throw new Error("The prepared withdrawal memo changed. Review it again.");
-  return transaction;
 }
 
 function parsedPreparedUsdcPayment(
@@ -407,42 +362,6 @@ export async function prepareContractCallsAs(
   };
 }
 
-/** Build the exact unsigned native XLM payment shown in the withdrawal review. */
-export async function prepareNativePaymentAs(
-  source: string,
-  destination: string,
-  amountStroops: string,
-  memoType: "none" | "text" | "id",
-  memo: string,
-): Promise<PreparedNativePayment> {
-  if (isLocalPreview) throw new Error("Local preview cannot prepare Testnet transactions.");
-  if (!StrKey.isValidEd25519PublicKey(source) || !StrKey.isValidEd25519PublicKey(destination)
-    || !/^[1-9]\d{0,15}$/.test(amountStroops) || BigInt(amountStroops) > 10_000_000_000_000_000n
-    || typeof memo !== "string"
-    || (memoType === "text" && Buffer.byteLength(memo, "utf8") > 28)
-    || (memoType === "id" && (!/^(?:0|[1-9]\d{0,19})$/.test(memo) || BigInt(memo) > 18_446_744_073_709_551_615n))
-    || (memoType === "none" && memo !== "") || (memo !== "" && memoType === "none"))
-    throw new Error("The withdrawal details are invalid.");
-  const srv = server();
-  const sourceAccount = await testnetSourceAccount(srv, source);
-  const builder = new TransactionBuilder(sourceAccount, {
-    fee: BASE_FEE,
-    networkPassphrase: Networks.TESTNET,
-  }).addOperation(Operation.payment({
-    destination,
-    asset: Asset.native(),
-    amount: stroopsAsXlm(amountStroops),
-  }));
-  if (memoType === "text") builder.addMemo(Memo.text(memo));
-  else if (memoType === "id") builder.addMemo(Memo.id(memo));
-  const transaction = builder.setTimeout(CONFIRMATION_TTL_SECONDS).build();
-  const preparedXdr = transaction.toXDR();
-  const verified = parsedPreparedNativePayment(preparedXdr, { source, destination, amountStroops, memoType, memo });
-  if (!/^[1-9]\d{0,15}$/.test(verified.fee))
-    throw new Error("The network fee could not be verified.");
-  return { transactionXdr: preparedXdr, feeStroops: verified.fee, maxTime: verified.timeBounds!.maxTime };
-}
-
 /** Build the exact unsigned Circle-issued Testnet USDC payment shown in review. */
 export async function prepareUsdcPaymentAs(
   source: string,
@@ -568,28 +487,6 @@ export async function submitPreparedContractCallsAs(
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared transaction could not be signed." };
-  }
-}
-
-/** Sign and submit only the exact native XLM payment confirmed by its owner. */
-export async function submitPreparedNativePaymentAs(
-  secret: string,
-  transactionXdr: string,
-  expected: PreparedNativePaymentExpectation,
-): Promise<TxResult> {
-  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
-  try {
-    const srv = server();
-    if (await rpcPassphrase(srv) !== Networks.TESTNET)
-      throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const kp = Keypair.fromSecret(secret);
-    if (kp.publicKey() !== expected.source)
-      return { ok: false, error: "The signed-in wallet changed. Review the withdrawal again." };
-    const transaction = parsedPreparedNativePayment(transactionXdr, expected);
-    transaction.sign(kp);
-    return await submitUserSigned(srv, transaction);
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "The prepared withdrawal could not be signed." };
   }
 }
 

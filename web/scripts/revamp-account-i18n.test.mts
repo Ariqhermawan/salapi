@@ -17,7 +17,6 @@ import { LOCALES, LOCALE_META, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_RECIPIENT, PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { xlmToStroopsExact } from "../lib/money.ts";
 import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts";
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
@@ -122,7 +121,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "./PaymentChannelOptions") return { default: () => React.createElement("span", null, paymentChannelText(locale, "notMoney")) };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
       if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };
-      if (dependency === "@/lib/money") return { xlmToStroopsExact };
+      if (dependency === "@/lib/money") return {};
       if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "issuer", network: "Stellar Testnet" }, usdcToUnitsExact: () => 0n, usdcUnitsToAmount: () => "0" };
       if (dependency === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
       if (dependency === "@/lib/payment-channels") return paymentChannels;

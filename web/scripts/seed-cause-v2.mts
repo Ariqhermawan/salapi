@@ -363,7 +363,7 @@ export function createSeedRuntime(input: {
       },
       prepareContractCallsAs: refuse("prepareContractCallsAs"), submitPreparedContractCallAs: refuse("submitPreparedContractCallAs"),
       submitPreparedContractCallsAs: refuse("submitPreparedContractCallsAs"), invoke: refuse("invoke"), invokeAs: refuse("invokeAs"),
-      invokeSponsored: refuse("invokeSponsored"), prepareNativePaymentAs: refuse("prepareNativePaymentAs") };
+      invokeSponsored: refuse("invokeSponsored") };
   }
   if (input.mode === "execute" && input.marketPrices) overrides["lib/server/marketPrices"] = { getMarketPrices: input.marketPrices };
   const loader = createAppModuleLoader(WEB_ROOT, overrides);

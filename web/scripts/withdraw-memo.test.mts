@@ -1,5 +1,5 @@
-// Withdrawal memos through the real Prepare and Confirm parsers in lib/server/stellar.ts. SDK 17 reads a MEMO_TEXT
-// back from XDR as a plain Uint8Array, not a Buffer; every text-memo withdrawal used to fail "memo changed".
+// USDC withdrawal memos through the real Prepare and Confirm parser in lib/server/stellar.ts. SDK 17 reads a
+// MEMO_TEXT back from XDR as a plain Uint8Array, not a Buffer; every text-memo withdrawal used to fail "memo changed".
 // Isolated fixtures only: a fake RPC, keys made here, nothing leaves the process.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -33,9 +33,7 @@ function load<T>(path: string, dependencies: Record<string, unknown>, globals: R
 type MemoType = "none" | "text" | "id";
 type Result = { ok: boolean; hash?: string; error?: string };
 type Api = {
-  prepareNativePaymentAs(source: string, destination: string, amountStroops: string, memoType: MemoType, memo: string): Promise<{ transactionXdr: string; feeStroops: string }>;
   prepareUsdcPaymentAs(source: string, destination: string, amountUnits: string, feeDestination: string, feeUnits: string, memoType: MemoType, memo: string): Promise<{ transactionXdr: string; feeStroops: string }>;
-  submitPreparedNativePaymentAs(secret: string, xdr: string, expected: Record<string, string>): Promise<Result>;
   submitPreparedUsdcPaymentAs(secret: string, xdr: string, expected: Record<string, string>): Promise<Result>;
 };
 
@@ -59,36 +57,30 @@ const api = load<Api>("../lib/server/stellar.ts", {
 }, { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; } });
 
 const MEMOS: Array<[MemoType, string]> = [["text", "104729"], ["text", "Café ☕ tag-7"], ["id", "18446744073709551615"], ["none", ""]];
+const expectedFor = (memoType: MemoType, memo: string, feeStroops: string) => ({ source: user.publicKey(), destination: exchange.publicKey(),
+  amountUnits: "50000000", feeDestination: feeWallet.publicKey(), feeUnits: "500000", memoType, memo, feeStroops });
 
 for (const [memoType, memo] of MEMOS) {
-  test(`XLM withdrawal with a ${memoType} memo ${JSON.stringify(memo)} prepares, confirms and sends that memo`, async () => {
-    const intent = await api.prepareNativePaymentAs(user.publicKey(), exchange.publicKey(), "25000000", memoType, memo);
-    const expected = { source: user.publicKey(), destination: exchange.publicKey(), amountStroops: "25000000", memoType, memo, feeStroops: intent.feeStroops };
-    const result = await api.submitPreparedNativePaymentAs(user.secret(), intent.transactionXdr, expected);
+  test(`USDC withdrawal with a ${memoType} memo ${JSON.stringify(memo)} prepares, confirms and sends that memo`, async () => {
+    const intent = await api.prepareUsdcPaymentAs(user.publicKey(), exchange.publicKey(), "50000000", feeWallet.publicKey(), "500000", memoType, memo);
+    const result = await api.submitPreparedUsdcPaymentAs(user.secret(), intent.transactionXdr, expectedFor(memoType, memo, intent.feeStroops));
     assert.equal(result.ok, true, result.error);
     const tx = TransactionBuilder.fromXDR(sent.at(-1)!.toXDR(), Networks.TESTNET) as Transaction;
     assert.equal(tx.memo.type, memoType);
     if (memoType === "text") assert.equal(Buffer.from(tx.memo.value as Uint8Array).toString("utf8"), memo);
     if (memoType === "id") assert.equal(tx.memo.value, memo);
   });
-
-  test(`USDC withdrawal with a ${memoType} memo ${JSON.stringify(memo)} prepares, confirms and sends that memo`, async () => {
-    const intent = await api.prepareUsdcPaymentAs(user.publicKey(), exchange.publicKey(), "50000000", feeWallet.publicKey(), "500000", memoType, memo);
-    const expected = { source: user.publicKey(), destination: exchange.publicKey(), amountUnits: "50000000",
-      feeDestination: feeWallet.publicKey(), feeUnits: "500000", memoType, memo, feeStroops: intent.feeStroops };
-    const result = await api.submitPreparedUsdcPaymentAs(user.secret(), intent.transactionXdr, expected);
-    assert.equal(result.ok, true, result.error);
-    assert.equal((TransactionBuilder.fromXDR(sent.at(-1)!.toXDR(), Networks.TESTNET) as Transaction).memo.type, memoType);
-  });
 }
 
 test("a prepared withdrawal whose text memo changed is still refused before signing", async () => {
-  const intent = await api.prepareNativePaymentAs(user.publicKey(), exchange.publicKey(), "25000000", "text", "104729");
-  const tampered = TransactionBuilder.cloneFrom(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction,
-    { fee: intent.feeStroops, memo: Memo.text("999999"), networkPassphrase: Networks.TESTNET }).build();
+  const intent = await api.prepareUsdcPaymentAs(user.publicKey(), exchange.publicKey(), "50000000", feeWallet.publicKey(), "500000", "text", "104729");
+  const prepared = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction;
+  // cloneFrom takes the fee per operation; the total stays the reviewed one so only the memo differs.
+  const tampered = TransactionBuilder.cloneFrom(prepared, { fee: (BigInt(intent.feeStroops) / BigInt(prepared.operations.length)).toString(),
+    memo: Memo.text("999999"), networkPassphrase: Networks.TESTNET }).build();
+  assert.equal(tampered.fee, intent.feeStroops);
   const before = sent.length;
-  const result = await api.submitPreparedNativePaymentAs(user.secret(), tampered.toXDR(),
-    { source: user.publicKey(), destination: exchange.publicKey(), amountStroops: "25000000", memoType: "text", memo: "104729", feeStroops: intent.feeStroops });
+  const result = await api.submitPreparedUsdcPaymentAs(user.secret(), tampered.toXDR(), expectedFor("text", "104729", intent.feeStroops));
   assert.equal(result.ok, false);
   assert.match(result.error ?? "", /memo changed/);
   assert.equal(sent.length, before, "nothing is sent");
