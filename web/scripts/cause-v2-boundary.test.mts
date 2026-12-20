@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { StrKey } from "@stellar/stellar-sdk";
 import { causeFeeClaimStatus, causeHeldFeeStroops, parseCauseFeeClaims, parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
@@ -42,6 +43,14 @@ test("Cause v2 owner history skips malformed legacy rows owned by another wallet
   const page = parseCauseV2OwnedCampaignPage([owned, legacy], ownerWallet, "0");
   assert.deepEqual(page.causes.map(cause => cause.id), ["4"]);
   assert.equal(page.nextBefore, null);
+});
+
+test("Cause v2 owner history keeps a row a smart wallet (C account) created, as someone else's", () => {
+  const contractCreator = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const page = parseCauseV2OwnedCampaignPage([v2Campaign(18, contractCreator), v2Campaign(17, ownerWallet)], ownerWallet, "0");
+  assert.deepEqual(page.causes.map(cause => cause.id), ["17"]);
+  assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(18, "not-an-account"), v2Campaign(17, ownerWallet)], ownerWallet, "0"),
+    /owner history/);
 });
 
 test("Cause v2 owner history keeps the on-chain cursor and rejects invalid ordering", () => {

@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 182,
+    date: "2026-12-20",
+    items: {
+      en: ["Your causes lists every USDC cause you started again, without the line saying some history could not be loaded."],
+      tl: ["Nakalista na ulit sa Mga fundraiser mo ang lahat ng USDC fundraiser na sinimulan mo, nang walang linyang nagsasabing hindi na-load ang ilang history."],
+      id: ["Galang dana kamu kembali menampilkan semua galang dana USDC yang kamu mulai, tanpa tulisan bahwa sebagian riwayat gagal dimuat."],
+      vi: ["Mục đích gây quỹ của bạn lại hiển thị mọi mục đích USDC bạn đã tạo, không còn dòng báo một phần lịch sử không tải được."],
+    },
+  },
+  {
     id: 180,
     date: "2026-12-20",
     items: {
