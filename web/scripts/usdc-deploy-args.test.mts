@@ -575,3 +575,26 @@ test("doc fixes: the Cause v2 deploy hash is the real 64-character one and the i
   assert.doesNotMatch(source("CLAUDE.md"), /CAUSE_CAMPAIGN_V2_CONTRACT_ID/);
   assert.doesNotMatch(source("web/.env.example"), /CAUSE_CAMPAIGN_V2_CONTRACT_ID/);
 });
+
+test("Cause v3 read-back (K14): --cause-wasm-hash expects that bytecode and version() 3", () => {
+  const V3_HASH = "ab".repeat(32);
+  const parsed = parseVerifyArgs(["--vault", NEW_VAULT, "--cause", NEW_CAUSE, "--fee-receiver", FEE_RECEIVER, "--attestor", ATTESTOR,
+    "--cause-wasm-hash", V3_HASH, "--vault-state-info"]);
+  assert.ok(parsed.ok, JSON.stringify(parsed));
+  const expected = verifyExpectations(parsed.value).cause!;
+  assert.equal(expected.wasmHash, V3_HASH);
+  const v3 = causeReads(causeStorage(), { instance: ok({ wasmHash: V3_HASH, liveUntil: 9_000_000, storage: causeStorage() } as InstanceRead), version: ok(3) });
+  assert.equal(summarize(causeChecks(v3, expected).checks).fail, 0, JSON.stringify(causeChecks(v3, expected).checks));
+  // The Cause v2 bytecode, or version() 2, is not the K14 contract.
+  const asV2 = statuses(causeChecks(causeReads(), expected).checks);
+  assert.equal(asV2["Cause instance runs the audited WASM"], "FAIL");
+  assert.equal(asV2["Cause version() == 3"], "FAIL");
+  // Without the flag nothing changes for the Cause v2 deployments.
+  assert.equal(statuses(causeChecks(causeReads(), { vault: NEW_VAULT, feeReceiver: FEE_RECEIVER, attestor: ATTESTOR, fresh: true }).checks)["Cause version() == 2"], "PASS");
+  for (const argv of [
+    ["--vault", NEW_VAULT, "--cause-wasm-hash", V3_HASH],
+    ["--vault", NEW_VAULT, "--cause", NEW_CAUSE, "--fee-receiver", FEE_RECEIVER, "--attestor", ATTESTOR, "--cause-wasm-hash", "AB".repeat(32)],
+    ["--vault", NEW_VAULT, "--cause", NEW_CAUSE, "--fee-receiver", FEE_RECEIVER, "--attestor", ATTESTOR, "--cause-wasm-hash", CAUSE_V2_WASM_HASH],
+    ["--predeploy", "cause", "--vault", NEW_VAULT, "--signers", JSON.stringify(GUARDIANS), "--fee-receiver", FEE_RECEIVER, "--attestor", ATTESTOR, "--cause-wasm-hash", V3_HASH],
+  ]) assert.equal(parseVerifyArgs(argv).ok, false, argv.join(" "));
+});

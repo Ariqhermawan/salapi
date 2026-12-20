@@ -13,6 +13,7 @@ members = [
     "contracts/recurring-campaign",
     "contracts/cause-campaign",
     "contracts/cause-campaign-v2",
+    "contracts/cause-campaign-v3",
     "contracts/tip-router",
 ]
 
