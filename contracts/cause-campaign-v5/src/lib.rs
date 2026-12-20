@@ -38,7 +38,7 @@
 //! - The admin (Ariq, 20 Dec 2026: a dedicated key, apart from the attestor)
 //!   may `freeze` a reported cause, once and for good. Gifts, take-outs and
 //!   proofs stop; refunds open at once for one year with no cut; the income
-//!   still held (never proven) joins the refund pool, split by refund share.
+//!   still held (never proven) goes to the donors, split by donation amount.
 //!   Income already claimable stays the creator's. The admin moves no money.
 //!
 //! Amounts are token stroops. Fees round down; the cause wallet or the donor
@@ -230,8 +230,10 @@ pub struct Campaign {
     /// When the admin froze the cause; refunds run one year from then.
     pub frozen_at: Option<u64>,
     pub frozen_ledger: Option<u32>,
-    /// Held income `freeze` moved into the refund pool.
+    /// Held income `freeze` set aside for donors, split by gift size.
     pub frozen_income: i128,
+    /// How much of `frozen_income` donors have taken; `sweep` sends the rest.
+    pub frozen_income_refunded: i128,
     pub paused: bool,
     pub unlisted: bool,
 }
@@ -239,11 +241,14 @@ pub struct Campaign {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[contracttype]
 pub struct Donor {
-    /// Donations, tips excluded: for ratings and display, not refunds.
+    /// Donations, tips excluded, never reduced: for ratings, display and a
+    /// frozen cause's income split, not for the pool refund.
     pub total: i128,
     pub tips: i128,
     /// The gross refund share claimed; 0 until claimed.
     pub refunded: i128,
+    /// The part of a frozen cause's income claimed; 0 until claimed.
+    pub income_refunded: i128,
     /// Refund shares, valid only while `epoch` is the cause's `share_epoch`,
     /// in units of `shift` halvings (`sync` brings them up to date).
     pub shares: i128,
@@ -265,13 +270,16 @@ pub struct Rating {
     pub comment_hash: Option<BytesN<32>>,
 }
 
-/// A donor's refund: `share` is gross, `payout` is what reaches the donor.
+/// A donor's refund: `share` is the gross pool part, `income` the part of a
+/// frozen cause's held income (never cut), `payout` what reaches the donor:
+/// `share - vault_fee - salapi_fee + income`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[contracttype]
 pub struct RefundQuote {
     pub share: i128,
     pub vault_fee: i128,
     pub salapi_fee: i128,
+    pub income: i128,
     pub payout: i128,
 }
 
@@ -359,6 +367,7 @@ fn donor_record(env: &Env, id: u64, donor: &Address) -> Donor {
         total: 0,
         tips: 0,
         refunded: 0,
+        income_refunded: 0,
         shares: 0,
         epoch: 0,
         shift: 0,
@@ -380,21 +389,16 @@ fn sync(campaign: &Campaign, donor: &mut Donor) {
     donor.shift = campaign.share_shift;
 }
 
-/// Gifts (plus held income a freeze moved in) never taken out or refunded:
-/// what `sweep` sends to the Vault, forfeited dust included.
-fn remainder(campaign: &Campaign) -> Result<i128, Error> {
+/// Never taken out, refunded or forfeited: what the current shares split.
+/// Income moved by a freeze is kept apart (see `quote`).
+fn pool(campaign: &Campaign) -> Result<i128, Error> {
     sub(
         sub(
-            add(campaign.donated, campaign.frozen_income)?,
-            campaign.withdrawn,
+            sub(campaign.donated, campaign.withdrawn)?,
+            campaign.refunded,
         )?,
-        campaign.refunded,
+        campaign.forfeited,
     )
-}
-
-/// The remainder less forfeited dust: what the current shares split.
-fn pool(campaign: &Campaign) -> Result<i128, Error> {
-    sub(remainder(campaign)?, campaign.forfeited)
 }
 
 /// `a * b / c`, rounded down, through 256 bits so the product never overflows.
@@ -609,21 +613,33 @@ fn verify_withdraw_attestation(
     )
 }
 
-/// The donor's part of the pool: `pool * donor shares / all shares`, less
-/// 1% + 1%, or whole from a frozen cause. Zero once refunded, after a sweep or
-/// the claim window, and for shares of an ended epoch. Tips never buy shares.
+/// The donor's refund, in two parts, each paid at most once:
+/// - `share`, their part of the pool, `pool * donor shares / all shares`, less
+///   1% + 1%, or whole from a frozen cause. Zero for shares of an ended epoch.
+///   Tips never buy shares.
+/// - `income`, only from a frozen cause: `frozen_income * donor total /
+///   donated`, by gift size (Ariq, 20 Dec 2026), so it reaches donors whose
+///   shares an emptied pool wiped out and donors who refunded before the
+///   freeze. Rounded down; the dust goes to the sweep.
+///
+/// Both are zero after a sweep or the claim window.
 fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
     let mut donor = donor.clone();
     sync(campaign, &mut donor);
-    let share = if donor.refunded > 0
-        || campaign.swept_at.is_some()
-        || env.ledger().timestamp() >= refund_close(campaign)
-        || donor.shares <= 0
-    {
+    let open = campaign.swept_at.is_none() && env.ledger().timestamp() < refund_close(campaign);
+    let share = if !open || donor.refunded > 0 || donor.shares <= 0 {
         0
     } else {
         mul_div(env, pool(campaign)?, donor.shares, campaign.shares)?
     };
+    // `donated` is the sum of every donor's `total`, so the parts never sum
+    // past `frozen_income`.
+    let income =
+        if !open || campaign.frozen_at.is_none() || donor.income_refunded > 0 || donor.total <= 0 {
+            0
+        } else {
+            mul_div(env, campaign.frozen_income, donor.total, campaign.donated)?
+        };
     // A frozen cause refunds with no cut (Ariq, 20 Dec 2026).
     let cut = if campaign.frozen_at.is_some() {
         0
@@ -632,11 +648,12 @@ fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, E
     };
     let vault_fee = fee(share, cut)?;
     let salapi_fee = fee(share, cut)?;
-    let payout = sub(sub(share, vault_fee)?, salapi_fee)?;
+    let payout = add(sub(sub(share, vault_fee)?, salapi_fee)?, income)?;
     Ok(RefundQuote {
         share,
         vault_fee,
         salapi_fee,
+        income,
         payout,
     })
 }
@@ -801,6 +818,7 @@ impl CauseCampaignV5 {
             frozen_at: None,
             frozen_ledger: None,
             frozen_income: 0,
+            frozen_income_refunded: 0,
             paused: false,
             unlisted: false,
         };
@@ -1061,8 +1079,10 @@ impl CauseCampaignV5 {
         Ok(())
     }
 
-    /// Once per donor, from 60 days after the deadline for one year, or from a
-    /// freeze for one year with no cut.
+    /// From 60 days after the deadline for one year, or from a freeze for one
+    /// year with no cut. Pays the pool part and (frozen only) the income part,
+    /// each once: a donor who refunded before the freeze, or whose shares are
+    /// 0, may call again for the income part.
     pub fn refund(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
         donor.require_auth();
         let mut campaign = load(&env, id)?;
@@ -1074,18 +1094,27 @@ impl CauseCampaignV5 {
             return Err(Error::RefundUnavailable);
         }
         let mut record = donor_record(&env, id, &donor);
-        if record.refunded > 0 {
-            return Err(Error::AlreadyRefunded);
-        }
         sync(&campaign, &mut record);
         let quote = quote(&env, &campaign, &record)?;
-        if quote.share <= 0 {
-            return Err(Error::NothingToRefund);
+        if quote.share <= 0 && quote.income <= 0 {
+            return Err(if record.refunded > 0 || record.income_refunded > 0 {
+                Error::AlreadyRefunded
+            } else {
+                Error::NothingToRefund
+            });
         }
-        record.refunded = quote.share;
-        campaign.shares = sub(campaign.shares, record.shares)?;
-        record.shares = 0;
-        campaign.refunded = add(campaign.refunded, quote.share)?;
+        // Each part once. A share that rounds to 0 keeps its shares, so it
+        // can still be claimed if the pool's rounding dust lifts it later.
+        if quote.share > 0 {
+            record.refunded = quote.share;
+            campaign.shares = sub(campaign.shares, record.shares)?;
+            record.shares = 0;
+            campaign.refunded = add(campaign.refunded, quote.share)?;
+        }
+        if quote.income > 0 {
+            record.income_refunded = quote.income;
+            campaign.frozen_income_refunded = add(campaign.frozen_income_refunded, quote.income)?;
+        }
         save(&env, &mut campaign);
         write(&env, &DataKey::Donor(id, donor.clone()), &record);
         let token = token::Client::new(&env, &campaign.config.token);
@@ -1104,14 +1133,20 @@ impl CauseCampaignV5 {
         );
         env.events().publish(
             (symbol_short!("refunded"), id, donor),
-            (quote.share, quote.vault_fee, quote.salapi_fee, quote.payout),
+            (
+                quote.share,
+                quote.vault_fee,
+                quote.salapi_fee,
+                quote.income,
+                quote.payout,
+            ),
         );
         Ok(quote)
     }
 
-    /// After the refund window anyone may move the unclaimed refunds and any
-    /// income still held (never proven) to the Vault, once. Claimable income
-    /// stays the creator's.
+    /// After the refund window anyone may move the unclaimed refunds, any
+    /// income still held (never proven) and a frozen cause's income no donor
+    /// took to the Vault, once. Claimable income stays the creator's.
     pub fn sweep(env: Env, id: u64) -> Result<i128, Error> {
         let mut campaign = load(&env, id)?;
         if campaign.swept_at.is_some() {
@@ -1121,8 +1156,15 @@ impl CauseCampaignV5 {
         if now < refund_close(&campaign) {
             return Err(Error::TooEarly);
         }
-        // Includes the forfeited dust of ended epochs.
-        let unclaimed = remainder(&campaign)?;
+        // Includes the forfeited dust of ended epochs and, after a freeze,
+        // the income part no donor took (its rounding dust too).
+        let unclaimed = add(
+            sub(
+                sub(campaign.donated, campaign.withdrawn)?,
+                campaign.refunded,
+            )?,
+            sub(campaign.frozen_income, campaign.frozen_income_refunded)?,
+        )?;
         let held = campaign.income_held;
         let amount = add(unclaimed, held)?;
         campaign.income_held = 0;
@@ -1140,10 +1182,12 @@ impl CauseCampaignV5 {
     /// 2026), at any time before the sweep (even after a refund window closed,
     /// which reopens refunds). Gifts, take-outs, proofs and edits (metadata,
     /// goal, pause, end) stop; `set_unlisted` stays the creator's. Refunds
-    /// open now for one year with no cut; donors who
-    /// already took theirs keep it. The income still held (never proven)
-    /// joins the refund pool, split by refund share like the rest of it; with
-    /// no shares left it goes to the Vault at the sweep. Income already
+    /// open now for one year with no cut; donors who already took their pool
+    /// part keep it. The income still held (never proven) is set aside for
+    /// donors and split by donation amount (`Donor.total / donated`), apart
+    /// from the pool, so it reaches every donor: also those whose shares an
+    /// emptied pool wiped out and those who refunded before the freeze. What
+    /// no donor takes goes to the Vault at the sweep. Income already
     /// claimable stays the creator's. The admin receives and moves nothing:
     /// money still only reaches donors, the creator or the Vault.
     pub fn freeze(env: Env, id: u64) -> Result<(), Error> {
