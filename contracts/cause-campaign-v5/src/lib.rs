@@ -2,7 +2,8 @@
 
 //! Salapi Cause v5 (`version()` 5): withdraw any time, the owner decisions of
 //! 13 and 20 Dec 2026 (docs/product/plan-v42.md row 93, "Pencairan Cause:
-//! tarik kapan saja"). No stages, no recurring, no admin.
+//! tarik kapan saja"). No stages, no recurring; one admin key that can only
+//! freeze (last point below).
 //!
 //! - Creating needs a fresh attestor signature bound to the creator, the
 //!   cause wallet and the first metadata hash: a Sumsub pass, or the explicit
@@ -38,8 +39,10 @@
 //! - The admin (Ariq, 20 Dec 2026: a dedicated key, apart from the attestor)
 //!   may `freeze` a reported cause, once and for good. Gifts, take-outs and
 //!   proofs stop; refunds open at once for one year with no cut; the income
-//!   still held (never proven) goes to the donors, split by donation amount.
-//!   Income already claimable stays the creator's. The admin moves no money.
+//!   still held (never proven) goes to the donors who had given when it
+//!   accrued, split by donation amount, never to the creator's own gifts.
+//!   Income already claimable (proven) stays the creator's (Ariq, 21 Dec
+//!   2026). The admin moves no money.
 //!
 //! Amounts are token stroops. Fees round down; the cause wallet or the donor
 //! gets the remainder. Published content is anchored by SHA-256 digests;
@@ -52,8 +55,9 @@ use soroban_sdk::{
 /// Data entries (Campaign, Donor, Proof, Rating) extend to `TTL_EXTEND`
 /// whenever a call reads or writes one below `TTL_THRESHOLD`. The threshold
 /// sits above Testnet's minimum persistent TTL (120,960 ledgers), so a new
-/// entry is extended at birth instead of archiving 7 days later. One data
-/// entry's extension costs well under 1 Testnet XLM, inside the fee sponsor's
+/// entry is extended at birth instead of archiving 7 days later. The
+/// review's estimate for the costliest user call (`rate`, which writes and
+/// extends several entries) is about 1 Testnet XLM, under the fee sponsor's
 /// 2.5 XLM cap. Instance and code are never extended by a user call (see
 /// `extend_instance_and_code`).
 const TTL_THRESHOLD: u32 = 150_000;
@@ -97,6 +101,11 @@ const TESTNET_NETWORK_ID: [u8; 32] = [
     0xb3, 0x3f, 0xbb, 0x7e, 0xdc, 0x19, 0x05, 0x1e, 0xa3, 0x7a, 0xbe, 0xdf, 0x28, 0xec, 0xd4, 0x72,
 ];
 const MAX_DONATION: i128 = 9_223_372_036_854_775_807;
+/// `Campaign.income_acc` counts held income per stroop of gifts in units of
+/// 1/`INCOME_SCALE`. Bound: the accumulator restarts at every proof, so it is
+/// at most held income (< 2^127) times the scale (< 2^60), and a donor total
+/// is at most `MAX_DONATION` (< 2^63): every U256 product stays under 2^250.
+const INCOME_SCALE: u128 = 1_000_000_000_000_000_000;
 
 #[derive(Clone)]
 #[contracttype]
@@ -199,6 +208,9 @@ pub struct Campaign {
     pub state: State,
     /// Every donation, tips excluded: the refund base.
     pub donated: i128,
+    /// The creator's own gifts within `donated`. They earn no part of held
+    /// income on a freeze.
+    pub creator_donated: i128,
     pub donor_count: u32,
     /// Gross tips.
     pub tips: i128,
@@ -216,6 +228,10 @@ pub struct Campaign {
     pub forfeited: i128,
     /// Organizer fees and net tips waiting for a proof.
     pub income_held: i128,
+    /// Held income per stroop of the donors' gifts at the time it accrued,
+    /// scaled by `INCOME_SCALE` (the creator's gifts excluded). Restarts at 0
+    /// with every proof, which moves all held income to the creator.
+    pub income_acc: U256,
     pub income_claimable: i128,
     pub income_claimed: i128,
     pub proof_count: u32,
@@ -230,7 +246,7 @@ pub struct Campaign {
     /// When the admin froze the cause; refunds run one year from then.
     pub frozen_at: Option<u64>,
     pub frozen_ledger: Option<u32>,
-    /// Held income `freeze` set aside for donors, split by gift size.
+    /// Held income `freeze` set aside for the donors it accrued to.
     pub frozen_income: i128,
     /// How much of `frozen_income` donors have taken; `sweep` sends the rest.
     pub frozen_income_refunded: i128,
@@ -249,6 +265,12 @@ pub struct Donor {
     pub refunded: i128,
     /// The part of a frozen cause's income claimed; 0 until claimed.
     pub income_refunded: i128,
+    /// `total * income_acc` at each gift since the last proof seen: the
+    /// income that accrued before those gifts, which they never earned.
+    pub income_debt: U256,
+    /// The cause's `proof_count` when `income_debt` was last brought up to
+    /// date (see `sync_income`).
+    pub proof_seen: u32,
     /// Refund shares, valid only while `epoch` is the cause's `share_epoch`,
     /// in units of `shift` halvings (`sync` brings them up to date).
     pub shares: i128,
@@ -318,7 +340,9 @@ pub enum Error {
     AlreadyFrozen = 29,
 }
 
-/// Only the constructor calls this, so the deployer pays. No user call
+/// Only the constructor calls this, so the deployer pays, up to the
+/// network's maximum TTL so a missed keeper day cannot archive the contract.
+/// No user call
 /// extends the instance: `instance().extend_ttl` also extends the WASM code,
 /// which costs tens of Testnet XLM (about 45 XLM measured for Cause v2), far
 /// over the fee sponsor's 2.5 XLM cap. The first user write below the
@@ -327,9 +351,8 @@ pub enum Error {
 /// (web/lib/server/contractTtl.ts) keeps instance and code alive instead,
 /// with a v5 entry added on the day of deploy.
 fn extend_instance_and_code(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    let max = env.storage().max_ttl();
+    env.storage().instance().extend_ttl(max, max);
 }
 
 fn read<V: TryFromVal<Env, Val>>(env: &Env, key: &DataKey) -> Option<V> {
@@ -368,10 +391,51 @@ fn donor_record(env: &Env, id: u64, donor: &Address) -> Donor {
         tips: 0,
         refunded: 0,
         income_refunded: 0,
+        income_debt: U256::from_u32(env, 0),
+        proof_seen: 0,
         shares: 0,
         epoch: 0,
         shift: 0,
     })
+}
+
+/// A proof moves every held stroop to the creator and restarts
+/// `income_acc` at 0, so a donor last seen before it owes nothing.
+fn sync_income(env: &Env, campaign: &Campaign, donor: &mut Donor) {
+    if donor.proof_seen != campaign.proof_count {
+        donor.income_debt = U256::from_u32(env, 0);
+        donor.proof_seen = campaign.proof_count;
+    }
+}
+
+/// Holds `income` for the organizer and credits it to the gifts already made,
+/// by size, the creator's excluded (the review of 21 Dec 2026: a gift made
+/// just before a freeze must not take income that accrued before it). With
+/// no such gift yet it is nobody's: a freeze leaves it out of every claim and
+/// the sweep sends it to the Vault. `income_acc` rounds down, so the claims
+/// never sum past what was held.
+fn accrue_income(env: &Env, campaign: &mut Campaign, income: i128) -> Result<(), Error> {
+    campaign.income_held = add(campaign.income_held, income)?;
+    let base = sub(campaign.donated, campaign.creator_donated)?;
+    if income > 0 && base > 0 {
+        let step = U256::from_u128(env, income as u128)
+            .mul(&U256::from_u128(env, INCOME_SCALE))
+            .div(&U256::from_u128(env, base as u128));
+        campaign.income_acc = campaign.income_acc.add(&step);
+    }
+    Ok(())
+}
+
+/// The held income that accrued to this donor's gifts since the last proof,
+/// rounded down. The donor must be synced (`sync_income`).
+fn income_owed(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<i128, Error> {
+    U256::from_u128(env, donor.total as u128)
+        .mul(&campaign.income_acc)
+        .sub(&donor.income_debt)
+        .div(&U256::from_u128(env, INCOME_SCALE))
+        .to_u128()
+        .and_then(|value| i128::try_from(value).ok())
+        .ok_or(Error::Arithmetic)
 }
 
 /// Brings a donor's shares into the cause's current units: zero for an ended
@@ -617,29 +681,37 @@ fn verify_withdraw_attestation(
 /// - `share`, their part of the pool, `pool * donor shares / all shares`, less
 ///   1% + 1%, or whole from a frozen cause. Zero for shares of an ended epoch.
 ///   Tips never buy shares.
-/// - `income`, only from a frozen cause: `frozen_income * donor total /
-///   donated`, by gift size (Ariq, 20 Dec 2026), so it reaches donors whose
-///   shares an emptied pool wiped out and donors who refunded before the
-///   freeze. Rounded down; the dust goes to the sweep.
+/// - `income`, only from a frozen cause: the held income that accrued while
+///   the donor's gifts were in, split by gift size (Ariq, 20 Dec 2026; see
+///   `accrue_income`). It reaches donors whose shares an emptied pool wiped
+///   out and donors who refunded before the freeze, never the creator.
+///   Rounded down; the dust goes to the sweep.
 ///
 /// Both are zero after a sweep or the claim window.
-fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
+fn quote(
+    env: &Env,
+    campaign: &Campaign,
+    who: &Address,
+    donor: &Donor,
+) -> Result<RefundQuote, Error> {
     let mut donor = donor.clone();
     sync(campaign, &mut donor);
+    sync_income(env, campaign, &mut donor);
     let open = campaign.swept_at.is_none() && env.ledger().timestamp() < refund_close(campaign);
     let share = if !open || donor.refunded > 0 || donor.shares <= 0 {
         0
     } else {
         mul_div(env, pool(campaign)?, donor.shares, campaign.shares)?
     };
-    // `donated` is the sum of every donor's `total`, so the parts never sum
-    // past `frozen_income`.
-    let income =
-        if !open || campaign.frozen_at.is_none() || donor.income_refunded > 0 || donor.total <= 0 {
-            0
-        } else {
-            mul_div(env, campaign.frozen_income, donor.total, campaign.donated)?
-        };
+    let income = if !open
+        || campaign.frozen_at.is_none()
+        || donor.income_refunded > 0
+        || *who == campaign.config.creator
+    {
+        0
+    } else {
+        income_owed(env, campaign, &donor)?
+    };
     // A frozen cause refunds with no cut (Ariq, 20 Dec 2026).
     let cut = if campaign.frozen_at.is_some() {
         0
@@ -797,6 +869,7 @@ impl CauseCampaignV5 {
             kyc_waived: attestation.testnet_waiver,
             state: State::Open,
             donated: 0,
+            creator_donated: 0,
             donor_count: 0,
             tips: 0,
             withdrawn: 0,
@@ -806,6 +879,7 @@ impl CauseCampaignV5 {
             share_shift: 0,
             forfeited: 0,
             income_held: 0,
+            income_acc: U256::from_u32(&env, 0),
             income_claimable: 0,
             income_claimed: 0,
             proof_count: 0,
@@ -860,6 +934,7 @@ impl CauseCampaignV5 {
                 .ok_or(Error::Arithmetic)?;
         }
         sync(&campaign, &mut record);
+        sync_income(&env, &campaign, &mut record);
         let minted = if campaign.shares == 0 {
             amount
         } else {
@@ -870,15 +945,23 @@ impl CauseCampaignV5 {
         }
         record.shares = add(record.shares, minted)?;
         campaign.shares = add(campaign.shares, minted)?;
+        // This gift earns only income that accrues from now on.
+        let debt = U256::from_u128(&env, amount as u128).mul(&campaign.income_acc);
+        record.income_debt = record.income_debt.add(&debt);
         record.total = add(record.total, amount)?;
         record.tips = add(record.tips, tip)?;
         campaign.donated = add(campaign.donated, amount)?;
+        if donor == campaign.config.creator {
+            campaign.creator_donated = add(campaign.creator_donated, amount)?;
+        }
         // Keeps every pool amount inside i64, as in Cause v2/v3.
         if campaign.donated > MAX_DONATION {
             return Err(Error::InvalidAmount);
         }
         campaign.tips = add(campaign.tips, tip)?;
-        campaign.income_held = add(campaign.income_held, tip_held)?;
+        // After the gift is counted, so a tip is shared by the gifts made so
+        // far, this one included.
+        accrue_income(&env, &mut campaign, tip_held)?;
         save(&env, &mut campaign);
         write(&env, &DataKey::Donor(id, donor.clone()), &record);
         let token = token::Client::new(&env, &campaign.config.token);
@@ -933,7 +1016,7 @@ impl CauseCampaignV5 {
         let to_cause = sub(sub(sub(gross, vault_fee)?, salapi_fee)?, organizer_fee)?;
         campaign.withdrawn = add(campaign.withdrawn, gross)?;
         campaign.withdrawal_count = index.checked_add(1).ok_or(Error::Arithmetic)?;
-        campaign.income_held = add(campaign.income_held, organizer_fee)?;
+        accrue_income(&env, &mut campaign, organizer_fee)?;
         // Shares keep their count and lose value with the pool. An (almost)
         // empty pool ends the epoch: the dust goes to the Vault at the sweep.
         let left = sub(pool, gross)?;
@@ -1002,6 +1085,7 @@ impl CauseCampaignV5 {
         let unlocked = campaign.income_held;
         campaign.income_claimable = add(campaign.income_claimable, unlocked)?;
         campaign.income_held = 0;
+        campaign.income_acc = U256::from_u32(&env, 0);
         save(&env, &mut campaign);
         env.events()
             .publish((symbol_short!("proof"), id, index), (proof_hash, unlocked));
@@ -1095,7 +1179,8 @@ impl CauseCampaignV5 {
         }
         let mut record = donor_record(&env, id, &donor);
         sync(&campaign, &mut record);
-        let quote = quote(&env, &campaign, &record)?;
+        sync_income(&env, &campaign, &mut record);
+        let quote = quote(&env, &campaign, &donor, &record)?;
         if quote.share <= 0 && quote.income <= 0 {
             return Err(if record.refunded > 0 || record.income_refunded > 0 {
                 Error::AlreadyRefunded
@@ -1180,16 +1265,19 @@ impl CauseCampaignV5 {
 
     /// The admin freezes a reported cause, once and for good (Ariq, 20 Dec
     /// 2026), at any time before the sweep (even after a refund window closed,
-    /// which reopens refunds). Gifts, take-outs, proofs and edits (metadata,
-    /// goal, pause, end) stop; `set_unlisted` stays the creator's. Refunds
-    /// open now for one year with no cut; donors who already took their pool
-    /// part keep it. The income still held (never proven) is set aside for
-    /// donors and split by donation amount (`Donor.total / donated`), apart
-    /// from the pool, so it reaches every donor: also those whose shares an
-    /// emptied pool wiped out and those who refunded before the freeze. What
-    /// no donor takes goes to the Vault at the sweep. Income already
-    /// claimable stays the creator's. The admin receives and moves nothing:
-    /// money still only reaches donors, the creator or the Vault.
+    /// which reopens refunds). Gifts, take-outs, proofs and every edit
+    /// (metadata, goal, pause, end, unlisting) stop. Refunds open now for one
+    /// year with no cut; donors who already took their pool part keep it. The
+    /// income still held (never proven) is set aside, apart from the pool,
+    /// for the donors whose gifts were in when it accrued, split by donation
+    /// amount (`accrue_income`): a gift made just before the freeze gets none
+    /// of it, the creator's own gifts never do, and it still reaches donors
+    /// whose shares an emptied pool wiped out or who refunded before the
+    /// freeze. Income nobody was owed, rounding dust and parts never claimed
+    /// go to the Vault at the sweep. Income already claimable (proven) stays
+    /// the creator's and `claim_income` keeps working (Ariq, 21 Dec 2026). The
+    /// admin receives and moves nothing: money still only reaches donors, the
+    /// creator or the Vault.
     pub fn freeze(env: Env, id: u64) -> Result<(), Error> {
         address(&env, DataKey::Admin)?.require_auth();
         let mut campaign = load(&env, id)?;
@@ -1270,9 +1358,13 @@ impl CauseCampaignV5 {
         Ok(())
     }
 
+    /// Refused once frozen, so a reported organizer cannot hide the cause.
     pub fn set_unlisted(env: Env, id: u64, unlisted: bool) -> Result<(), Error> {
         let mut campaign = load(&env, id)?;
         campaign.config.creator.require_auth();
+        if campaign.frozen_at.is_some() {
+            return Err(Error::InvalidState);
+        }
         campaign.unlisted = unlisted;
         save(&env, &mut campaign);
         env.events()
@@ -1356,7 +1448,7 @@ impl CauseCampaignV5 {
     /// more is taken out. For the Review screen and the receipt.
     pub fn refund_quote(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
         let campaign = load(&env, id)?;
-        quote(&env, &campaign, &donor_record(&env, id, &donor))
+        quote(&env, &campaign, &donor, &donor_record(&env, id, &donor))
     }
 }
 

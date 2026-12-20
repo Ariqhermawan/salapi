@@ -93,7 +93,11 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   v3 in `web/lib/server/causeUsdcLines.ts`.
 - **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
   a real receipt from noise; the app decides which proof is posted, and one
-  proof unlocks all held income.
+  proof unlocks all held income. The app blocks `post_proof` for a cause under
+  report review (Ariq, 21 Dec 2026; built with the v5 app screens, not in the
+  contract PR): organizer wallets are server-held, so a reported organizer
+  cannot rush a fake proof through the app to turn held income into
+  claimable income before a freeze.
 - **Soft freeze:** the server refuses to sign withdraw permits. It stops
   take-outs but opens nothing.
 - **Admin freeze (Ariq, 20 Dec 2026).** A dedicated Testnet admin account,
@@ -101,18 +105,22 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   it back). Its only power is `freeze(id)`: one way (no unfreeze, a second
   freeze is an error), any time before the sweep, even after a refund window
   closed (that reopens refunds for a year). A frozen cause takes no gifts,
-  take-outs, proofs or edits. Refunds open at once for one year with
-  no 1% + 1% cut, then the sweep sends what is left to the Vault. The income
-  still held (never proven) goes to the donors, split by donation amount
-  (each donor's lifetime gifts over all gifts, rounded down); the organizer
-  gets none of it.
+  take-outs, proofs or edits, and cannot be unlisted (so a reported organizer
+  cannot hide it). Refunds open at once for one year with no 1% + 1% cut,
+  then the sweep sends what is left to the Vault. The income still held
+  (never proven) goes to the donors whose gifts were in when it accrued,
+  split by donation amount; the organizer gets none of it, and the creator's
+  own gifts earn none of it.
   - **Freeze only, it cannot move funds.** `freeze` transfers nothing, and the
     admin is never a payee: money still only reaches donors (refunds), the
-    creator (income already claimable before the freeze, which stays theirs;
-    Ariq ruled only on held income, so this can be revisited) or the fixed
-    Vault. A leaked admin key can freeze every live v5 cause (organizers lose
-    take-outs, donors get early refunds) but take nothing. A lost key only
-    loses the freeze.
+    creator or the fixed Vault. Income already claimable (proven) but not yet
+    claimed when a cause is frozen stays the creator's, and `claim_income`
+    keeps working after a freeze (Ariq, 21 Dec 2026, fixed for this
+    deployment). A leaked admin key can freeze every live v5 cause
+    (organizers lose take-outs, donors get early refunds) but take nothing:
+    a gift made just before a freeze, from the admin's address or any other,
+    gets exactly its pool part back and no held income (see the split
+    below). A lost key only loses the freeze.
   - **Custody.** The key lives in the WSL Stellar CLI keystore as
     `salapi-cause-v5-admin-20261220` (created and Friendbot-funded 20 Dec 2026
     with Ariq's approval), public address
@@ -120,22 +128,37 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
     constructor's `admin` argument. The secret never enters the repo, a log or chat:
     Ariq exports it himself (`stellar keys show salapi-cause-v5-admin-20261220`
     inside WSL) into Vercel Production as `CAUSE_V5_ADMIN_SECRET`, never a
-    Preview deployment. A freeze button in admin.salapi.app comes later.
-  - **How the split works.** The held income is kept apart from the refund
-    pool and its shares. A frozen refund pays two parts, each at most once:
-    the pool part (refund shares, no cut) and the income part,
-    `frozen_income * Donor.total / donated`. Because it follows gifts, not
-    shares, it also reaches donors whose shares an emptied pool wiped out (the
-    organizer took everything) and donors who took a normal refund before the
-    freeze; those call `refund` again for the income part alone. Rounding
-    leaves under one stroop per donor, and that dust plus any income part
-    never claimed goes to the Vault at the sweep.
+    Preview deployment. That is the same Vercel Production env that holds the
+    attestor secret and the custodial wallet keys: a separate key in the same
+    store, so a breach of that env leaks all of them together. A freeze
+    button in admin.salapi.app comes later.
+  - **How the split works, and why by accrual.** A split of all held income
+    by lifetime gifts (the first version, 20 Dec) let anyone give a large gift
+    just before a freeze: a frozen refund has no cut, so the gift came back
+    whole and took nearly all held income with it (the review of 21 Dec
+    showed 9,948 of 9,950 stroops, from the admin's address and from a fresh
+    one). Now each stroop of income is credited, when it accrues (a tip's
+    held part, an organizer fee), to the gifts already in, by size, the
+    creator's excluded: `income_acc` grows by `income * 1e18 / base` and
+    each gift records `amount * income_acc` as debt, so it earns only what
+    accrues after it. A tip is shared by the gifts made so far, its own
+    included. A proof moves all held income to the creator and restarts the
+    count. The held income is kept apart from the refund pool and its
+    shares. A frozen refund pays two parts, each at most once: the pool part
+    (refund shares, no cut) and the income part. The income part also
+    reaches donors whose shares an emptied pool wiped out and donors who took
+    a normal refund before the freeze; those call `refund` again for the
+    income part alone. Income that accrued while only the creator had given
+    is nobody's. That income, rounding dust (under one stroop per donor) and
+    any income part never claimed go to the Vault at the sweep; the `swept`
+    event reports them inside `unclaimed`, next to the pool remainder.
 - **TTL: no user call extends the instance or code.** In Soroban,
   `instance().extend_ttl` also extends the WASM code, which costs tens of
   Testnet XLM (about 45 XLM measured for Cause v2), far over the fee sponsor's
   2.5 XLM cap; Tip died for every user on 15-16 Dec 2026 for that reason
   (`docs/operations/contract-ttl.md`). v5 extends instance and code only in
-  its constructor (the deployer pays), and the daily keeper
+  its constructor, to the network's maximum TTL (the deployer pays), so a
+  missed keeper day cannot archive them, and the daily keeper
   (`web/lib/server/contractTtl.ts`, which gets a v5 entry on the day of
   deploy) keeps them alive after that. If the keeper fails long enough for
   instance or code to archive, the next user write pays the restore (14 to 19
@@ -143,7 +166,8 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   58 days) left. User calls still extend the data entries they read or write
   (Campaign, Donor, Proof, Rating) below 150,000 ledgers to 500,000, which
   is above Testnet's 120,960-ledger minimum, so a new entry is extended at
-  birth. One such extension costs well under 1 XLM.
+  birth. The review's estimate for the costliest user transaction (`rate`)
+  is about 1 XLM, under the 2.5 XLM cap.
 
 ## Contract upgradeability
 
