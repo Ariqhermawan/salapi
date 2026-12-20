@@ -79,6 +79,19 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   assert.match(cards, /unoptimized=\{!optimize\}/);
 });
 
+// C50 (tester feedback, 19 Dec 2026): on a phone the first pick's cover is the Donate list's largest paint, and it waited
+// as a lazy image behind the rest. Only that one cover is eager and high priority; every other photo stays lazy.
+test("the Donate list's first pick asks for its cover at once and ahead of the rest, and only that cover", () => {
+  const cards = source("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
+  // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
+  assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
+  assert.match(cards, /<CausePhoto cause=\{cause\} large live=\{live\} first=\{first\} \/>/);
+  assert.match(cards, /reason=\{reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
+  assert.equal((cards.match(/first=\{/g) ?? []).length, 3, "no other card is marked first");
+  assert.doesNotMatch(cards, /<Image[^>]*\spriority[\s/>=]/, "Next 16 deprecates priority");
+});
+
 test("no screen downloads a public Storage photo at its upload size (Supabase egress, 3 and 9 Dec 2026)", () => {
   // Cached egress hit 12.71 GB on 3 Dec and 27.14 GB on 9 Dec, almost all of it cause photos fetched whole from
   // Supabase. Every photo that can be in the public bucket goes through the optimizer, with a fallback to the original.

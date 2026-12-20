@@ -8,6 +8,13 @@ export type CauseV2DonateStep = "amount" | "review" | "success";
 const AMOUNT = /^\d{1,9}(?:\.\d{1,2})?$/;
 const HASH = /^[a-f0-9]{64}$/;
 
+/** What a donate amount field takes while it is typed: up to nine whole dollars and two cents ("", "12.", "12.5"). */
+export const DONATE_AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
+/** A gift starts at $1 (Donate's "Enter $1 or more."), in cents. */
+export const DONATE_MIN_CENTS = 100;
+/** A typed amount in whole cents, or null while it is not an amount yet. Signed in and guest Donate read it alike. */
+export const donateAmountCents = (text: string) => AMOUNT.test(text) ? Math.round(Number(text) * 100) : null;
+
 export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount", query: { amount?: string; tx?: string } = {}) {
   const params = new URLSearchParams();
   if (step !== "success" && query.amount && AMOUNT.test(query.amount)) params.set("amount", query.amount);
