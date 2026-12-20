@@ -1,6 +1,6 @@
 "use client";
 
-import { RiArrowRightSLine, RiBankLine, RiShieldCheckFill } from "@remixicon/react";
+import { RiBankLine, RiShieldCheckFill } from "@remixicon/react";
 import { vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
@@ -16,8 +16,8 @@ type Copy = (phrase: string) => string;
  * when its stage is paid out; a release is balance / 5, halved between the two accepted partners; three distinct signers,
  * two approvals, then the release timelock. The rows read as the board does (owner, 20 Dec 2026: "buat seperti mockup dulu
  * saja"), though the live vault's three guardians are still Testnet keys Salapi's server holds until a new vault is deployed
- * with the leaders' addresses (plan-v42, 13 Dec 2026); no address shows here. Their chevrons open nothing yet. The web page
- * keeps its Aid groups strip instead of the partners row.
+ * with the leaders' addresses (plan-v42, 13 Dec 2026); no address shows here. The rows open nothing, so they carry no
+ * chevron (owner, 20 Dec 2026: "Hapus panahnya"). The web page keeps its Aid groups strip instead of the partners row.
  */
 export function VaultFacts({ copy }: { copy: Copy }) {
   return <div className={vault.facts}>
@@ -29,12 +29,10 @@ export function VaultFacts({ copy }: { copy: Copy }) {
       <li>
         <span className={vault.shields} aria-hidden="true">{[0, 1, 2].map(key => <i key={key}><RiShieldCheckFill size={14} /></i>)}</span>
         <span><strong>{copy("Guarded by 3 Salapi leaders")}</strong><small>{copy("2 of 3 sign each payout, then a wait")}</small></span>
-        <RiArrowRightSLine className={vault.rowChev} size={20} aria-hidden="true" />
       </li>
       <li data-partners="">
         <span className={vault.partnerIcon} aria-hidden="true"><RiBankLine size={18} /></span>
         <span><strong>{copy("Partner NGOs")}</strong><small>{copy("None signed yet · logo and profile once signed")}</small></span>
-        <RiArrowRightSLine className={vault.rowChev} size={20} aria-hidden="true" />
       </li>
     </ul>
   </div>;
