@@ -8,7 +8,7 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   checkCauseV2ManageAction, parseCauseV2ManageAction,
   type CauseV2ManageMethod } from "@/lib/cause-v2-manage";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet, readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
@@ -18,7 +18,7 @@ import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, spendShortfall
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
-import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
+import { causeV2DonorShown, recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
 import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { readApprovedKycPassForWallet } from "@/lib/server/causeKyc";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
@@ -638,6 +638,36 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
 }
 
 /**
+ * What a donation review this account already confirmed did, read back from the operation Confirm saved before submitting
+ * it (salapi.app, 20 Dec 2026: an answer lost on the way, a Confirm sent again, a reload). Confirmed answers as Confirm did,
+ * with its receipt; submitting or pending with its hash to check; failed with its hash (nothing moved). Nothing is signed
+ * or sent. Null when this owner never confirmed the review, or nothing was saved for it, so nothing was submitted.
+ */
+async function earlierDonation(intentId: unknown) {
+  const intent = await readConsumedConfirmationIntent(intentId, "cause_v2_donate");
+  if (!intent) return null;
+  const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("status,transaction_hash,receipt")
+    .eq("owner_id", intent.ownerId).eq("wallet_address", intent.walletAddress).in("contract_id", operationContractIds())
+    .eq("action", "donate").eq("transaction_xdr", intent.transactionXdr).limit(1);
+  if (error || !Array.isArray(data)) throw new Error("Donation status could not be verified. Check it before trying again.");
+  const row = data[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const hash = row.transaction_hash;
+  if (typeof hash !== "string" || !TX_HASH.test(hash)) throw new Error("The saved donation is invalid.");
+  const link = txLink(hash);
+  if (row.status === "confirmed" && record(row.receipt) && row.receipt.transactionHash === hash)
+    return { ok: true as const, ...(row.receipt as { amountUsd?: unknown; asset?: unknown }), hash, link };
+  if (row.status === "failed") return { ok: false as const, pending: false as const, hash, link, error: "This donation failed. Nothing was sent." };
+  return { ok: false as const, pending: true as const, hash, link, error: `Donation status is unknown. Do not donate again. Check Testnet hash ${hash}.` };
+}
+
+/** Read-only, for a Donate screen that never got Confirm's answer: what its review did (earlierDonation), never sent again. */
+export async function causeV2CheckDonation(intentId: unknown) {
+  try { return { ok: true as const, donation: await earlierDonation(intentId) }; }
+  catch (error) { return fail(error); }
+}
+
+/**
  * `showUsernameValue` is the opposite of Review's "Donate anonymously" box (owner decision, 7 Dec 2026): unticked by
  * default, so Review sends `true` for a donor with a @username unless they tick it. Only an explicit `true` shows the name: a missing or
  * any other value (an older client, a malformed call) stays Anonymous, so no request that asked for Anonymous is ever
@@ -646,7 +676,16 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
 export async function causeV2ConfirmDonation(intentId: string, showUsernameValue: unknown = false) {
   try {
     const showUsername = showUsernameValue === true;
-    const intent = await consumeConfirmationIntent(intentId, "cause_v2_donate");
+    let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
+    try { intent = await consumeConfirmationIntent(intentId, "cause_v2_donate"); }
+    catch (error) {
+      // A review already used is answered with what it did, never a refusal that invites a second gift.
+      let earlier: Awaited<ReturnType<typeof earlierDonation>>;
+      try { earlier = await earlierDonation(intentId); }
+      catch { return { ok: false as const, pending: true as const, hash: null, link: null, error: "Donation status could not be verified. Check it before trying again." }; }
+      if (earlier) return earlier;
+      throw error;
+    }
     // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
     const confirm = await getConfirmSigning(intent);
     const signer = { publicKey: confirm.publicKey, demo: false };
@@ -919,7 +958,9 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     const contractId = await verifiedCauseDeployment(deployment);
     // [C2] The cause the row belongs to, in full: a screen shows a receipt only under that same cause (v2-5 is not v3-5).
     const routeId = `${deployment!.key}-${String(data.campaign_id)}`;
-    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
+    // K15: a donate row says whether its donor showed their @username, so Thank you after a reload draws Anonymous right.
+    if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)),
+      shown: data.action === "donate" ? await causeV2DonorShown({ ownerId: wallet.ownerId, contractId, transactionHash: String(data.transaction_hash) }) : null };
     if (data.status === "failed") return { ok: false as const, error: "This cause transaction failed. Review and try again.", hash: data.transaction_hash };
     const status = await submittedTransactionStatus(String(data.transaction_hash));
     if (!status.ok) {

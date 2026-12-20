@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
+import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
@@ -34,6 +35,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
 import CauseBudget from "@/components/cause/CauseBudget";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import type { CauseBudgetLine } from "@/lib/cause-budget";
@@ -482,6 +484,11 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       </section>
 
       {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+      {/* C14 (Ariq, 20 Dec 2026): the newest three donor comments on the phone too, as the web popup shows them; See all
+          opens Activity right below, where every comment sits under its donation. Nothing while there are none. */}
+      {!web && /^v[23]-\d+$/.test(routeId) && <CauseDonorComments routeId={routeId} preview={3}
+        className={`${styles.card} ${styles.mt3} ${styles.comments}`}
+        onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
 
   const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
@@ -578,8 +585,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </Link>
       </section>}
 
-      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
-        photoUrl={display?.organizerPhotoUrl} />
+      {/* K3 (Ariq, 20 Dec 2026): the organizer fee under the organizer, in the same card. */}
+      <CauseOrganizerCard>
+        <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
+          photoUrl={display?.organizerPhotoUrl} />
+        <CauseFeeRow bps={campaign.config.organizerFeeBps} />
+      </CauseOrganizerCard>
 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>

@@ -8,13 +8,113 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 164,
+    id: 174,
     date: "2026-12-20",
     items: {
       en: ["When you create a cause you can add a budget, item by item, and it has to add up to the goal. Donors see it on the cause page above the story."],
       tl: ["Kapag gumagawa ka ng fundraiser, puwede kang maglagay ng budget, bawat item, at dapat itong umabot nang eksakto sa goal. Makikita ito ng mga donor sa page ng fundraiser, sa itaas ng kuwento."],
       id: ["Saat membuat galang dana, kamu bisa menambahkan anggaran per barang, dan jumlahnya harus sama dengan target. Donatur melihatnya di halaman galang dana, di atas cerita."],
       vi: ["Khi tạo mục đích, bạn có thể thêm ngân sách theo từng món, và tổng phải đúng bằng mục tiêu. Người quyên góp thấy ngân sách trên trang mục đích, phía trên câu chuyện."],
+    },
+  },
+  {
+    id: 173,
+    date: "2026-12-20",
+    items: {
+      en: ["On your phone, a cause's page now shows the newest three donor comments under the story. See all comments opens Activity, where each comment sits under its donation."],
+      tl: ["Sa phone mo, makikita na sa page ng fundraiser ang tatlong pinakabagong komento ng mga donor sa ilalim ng kuwento. Binubuksan ng Tingnan lahat ng komento ang Aktibidad, kung saan nasa ilalim ng bawat donasyon ang komento nito."],
+      id: ["Di ponsel, halaman galang dana kini menampilkan tiga komentar donatur terbaru di bawah cerita. Lihat semua komentar membuka Aktivitas, tempat setiap komentar ada di bawah donasinya."],
+      vi: ["Trên điện thoại, trang mục đích giờ hiện ba bình luận mới nhất của nhà hảo tâm dưới câu chuyện. Xem tất cả bình luận mở Hoạt động, nơi mỗi bình luận nằm dưới khoản quyên góp của nó."],
+    },
+  },
+  {
+    id: 172,
+    date: "2026-12-20",
+    items: {
+      en: ["The welcome's story no longer loops on one cause: after Trending it goes on to the other open causes, up to five, and Up next on the last photo shows the next one."],
+      tl: ["Hindi na umuulit sa iisang cause ang kuwento ng welcome: pagkatapos ng Patok, tumutuloy ito sa iba pang bukas na cause, hanggang lima, at ipinapakita ng Susunod sa huling larawan ang kasunod."],
+      id: ["Cerita di layar sambutan tidak lagi berputar di satu galang dana: setelah Lagi ramai, cerita berlanjut ke galang dana lain yang masih dibuka, sampai lima, dan Berikutnya di foto terakhir menunjukkan galang dana selanjutnya."],
+      vi: ["Câu chuyện ở màn hình chào mừng không còn lặp lại một chiến dịch: sau Đang thịnh hành, nó chuyển sang các chiến dịch khác đang mở, tối đa năm, và Tiếp theo ở ảnh cuối cho biết chiến dịch kế tiếp."],
+    },
+  },
+  {
+    id: 171,
+    date: "2026-12-20",
+    items: {
+      en: ["A cause's page now shows the organizer fee right under the organizer: the percent they set, from 0 to 5%, or No organizer fee. Quick donate's story shows it too."],
+      tl: ["Makikita na sa page ng fundraiser ang organizer fee sa ilalim mismo ng organizer: ang porsiyentong itinakda nila, mula 0 hanggang 5%, o Walang organizer fee. Makikita rin ito sa kuwento ng Mabilis na donasyon."],
+      id: ["Halaman galang dana kini menampilkan bagian penggalang dana tepat di bawah penggalangnya: persentase yang mereka tetapkan, dari 0 sampai 5%, atau Tanpa bagian penggalang dana. Cerita di Donasi cepat juga menampilkannya."],
+      vi: ["Trang mục đích giờ hiện phí người tổ chức ngay dưới người tổ chức: mức phần trăm họ đặt, từ 0 đến 5%, hoặc Không có phí người tổ chức. Câu chuyện trong Quyên góp nhanh cũng hiện mức phí này."],
+    },
+  },
+  {
+    id: 170,
+    date: "2026-12-20",
+    items: {
+      en: ["Send lets you type the amount in your own currency (Rupiah, Peso or Dong) while a live rate is available. Review shows the exact USDC that will be sent, fixed at that rate, and a button switches back to USD."],
+      tl: ["Sa Send, puwede mo nang i-type ang halaga sa sarili mong currency (Peso, Rupiah o Dong) habang may live na rate. Ipinapakita ng Review ang eksaktong USDC na ipapadala, nakatakda sa rate na iyon, at may button para bumalik sa USD."],
+      id: ["Di Kirim, kamu bisa mengetik nominal dalam mata uangmu sendiri (Rupiah, Peso, atau Dong) selama kurs live tersedia. Layar Tinjau menampilkan jumlah USDC persis yang akan dikirim, dikunci pada kurs itu, dan ada tombol untuk kembali ke USD."],
+      vi: ["Ở mục Gửi, bạn có thể nhập số tiền bằng đồng tiền của mình (Đồng, Peso hoặc Rupiah) khi có tỷ giá trực tiếp. Màn hình Xem lại hiện đúng số USDC sẽ gửi, chốt theo tỷ giá đó, và có nút để quay lại USD."],
+    },
+  },
+  {
+    id: 169,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Continue with Google on the welcome, in Quick donate and on Home's guest card now opens Google in one tap, as on a computer: pick your account and you're back, signed in. Signing in with email is still on the Sign in page."],
+      tl: ["Sa phone, isang tap na lang ang Magpatuloy gamit ang Google sa welcome, sa Mabilis na donasyon at sa guest card ng Home, gaya sa computer: piliin ang account mo at babalik ka nang naka-sign in. Nasa Sign in page pa rin ang pag-sign in gamit ang email."],
+      id: ["Di ponsel, Lanjutkan dengan Google di layar sambutan, Donasi cepat, dan kartu tamu Home kini langsung membuka Google dalam satu ketukan seperti di komputer: pilih akunmu, lalu kamu kembali dalam keadaan sudah masuk. Masuk dengan email tetap ada di halaman Masuk."],
+      vi: ["Trên điện thoại, Tiếp tục với Google ở màn hình chào mừng, Quyên góp nhanh và thẻ khách ở Trang chủ giờ mở Google chỉ với một chạm, như trên máy tính: chọn tài khoản là bạn quay lại, đã đăng nhập. Đăng nhập bằng email vẫn ở trang Đăng nhập."],
+    },
+  },
+  {
+    id: 168,
+    date: "2026-12-20",
+    items: {
+      en: ["If your connection drops just as you donate, Salapi now finds that donation and opens its Thank you or its status, so you are never asked to donate twice."],
+      tl: ["Kapag naputol ang koneksyon mo habang nagdo-donate, hahanapin na ng Salapi ang donation na iyon at bubuksan ang Salamat o ang status nito, kaya hindi ka na hihilingang mag-donate nang dalawang beses."],
+      id: ["Kalau koneksimu putus saat berdonasi, Salapi kini menemukan donasi itu dan membuka layar Terima kasih atau statusnya, jadi kamu tidak diminta berdonasi dua kali."],
+      vi: ["Nếu mất kết nối ngay lúc bạn quyên góp, Salapi giờ sẽ tìm khoản quyên góp đó và mở màn hình Cảm ơn hoặc trạng thái của nó, nên bạn không bị yêu cầu quyên góp lần nữa."],
+    },
+  },
+  {
+    id: 167,
+    date: "2026-12-20",
+    items: {
+      en: ["On Home, a small eye next to Total balance hides your balance or shows it again. It is the same choice as Hide balance in Security."],
+      tl: ["Sa Home, itinatago o ipinapakita ulit ng maliit na mata sa tabi ng Kabuuang balanse ang balance mo. Ito rin ang Itago ang balance sa Security."],
+      id: ["Di Beranda, ikon mata kecil di samping Total saldo menyembunyikan saldomu atau menampilkannya lagi. Pilihannya sama dengan Sembunyikan saldo di Keamanan."],
+      vi: ["Ở Trang chủ, biểu tượng con mắt nhỏ cạnh Tổng số dư ẩn số dư của bạn hoặc hiện lại. Đây cũng là tùy chọn Ẩn số dư trong Bảo mật."],
+    },
+  },
+  {
+    id: 166,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Donate loads the first cause's photo before the rest, so the top of the list shows sooner."],
+      tl: ["Sa phone, inuuna ng Donate ang larawan ng unang layunin bago ang iba, kaya mas maagang lumalabas ang itaas ng listahan."],
+      id: ["Di ponsel, Donasi kini memuat foto galang dana pertama lebih dulu, jadi bagian atas daftar tampil lebih cepat."],
+      vi: ["Trên điện thoại, Quyên góp tải ảnh của chiến dịch đầu tiên trước các ảnh khác, nên phần đầu danh sách hiện ra sớm hơn."],
+    },
+  },
+  {
+    id: 165,
+    date: "2026-12-20",
+    items: {
+      en: ["Before you sign in, Donate lets you type any amount from $1, not only $2, $5, $10 or $20, and its button now reads Donate."],
+      tl: ["Bago ka mag-sign in, puwede mo nang i-type sa Donate ang kahit anong halaga mula $1, hindi lang $2, $5, $10 o $20, at Mag-donate na ang nakasulat sa button nito."],
+      id: ["Sebelum masuk, kamu bisa mengetik nominal berapa pun mulai $1 di Donasi, bukan hanya $2, $5, $10, atau $20, dan tombolnya kini bertuliskan Donasi."],
+      vi: ["Trước khi đăng nhập, bạn có thể nhập bất kỳ số tiền nào từ $1 ở Quyên góp, không chỉ $2, $5, $10 hay $20, và nút của nó giờ ghi Quyên góp."],
+    },
+  },
+  {
+    id: 164,
+    date: "2026-12-20",
+    items: {
+      en: ["When you donate anonymously, Thank you and the poster you share now show your gift as Anonymous with a heart, as everyone else sees it."],
+      tl: ["Kapag nag-donate ka nang anonymous, Anonymous na may puso na ang regalo mo sa Salamat at sa poster na isine-share mo, gaya ng nakikita ng iba."],
+      id: ["Kalau kamu berdonasi secara anonim, layar Terima kasih dan poster yang kamu bagikan kini menampilkan donasimu sebagai Anonim dengan ikon hati, sama seperti yang dilihat orang lain."],
+      vi: ["Khi bạn quyên góp ẩn danh, màn hình Cảm ơn và poster bạn chia sẻ giờ hiện món quà của bạn là Ẩn danh kèm hình trái tim, giống như mọi người khác thấy."],
     },
   },
   {

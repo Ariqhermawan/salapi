@@ -35,10 +35,11 @@ function preparedFor(args: unknown[]) {
 }
 
 async function fixture(page: Page, baseURL: string | undefined, options: {
-  phase?: "default"; usdc?: string; xlm?: string; quote?: "fresh" | "unavailable";
+  phase?: "default"; usdc?: string; xlm?: string; quote?: "fresh" | "unavailable"; currency?: "id";
   prepare?: (args: unknown[]) => unknown; confirm?: (args: unknown[]) => unknown;
 } = {}) {
-  const cookies = [["salapi_e2e_phase", options.phase], ["salapi_e2e_usdc", options.usdc], ["salapi_e2e_balance", options.xlm]]
+  const cookies = [["salapi_e2e_phase", options.phase], ["salapi_e2e_usdc", options.usdc], ["salapi_e2e_balance", options.xlm],
+    ["salapi_currency", options.currency]]
     .filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([name, value]) => ({ name, value, url: baseURL! }));
   if (cookies.length) await page.context().addCookies(cookies);
   const preparations: unknown[][] = [], confirmations: unknown[][] = [], unexpected: string[] = [];
@@ -232,4 +233,50 @@ test("phase `default`: a Send whose asset changed on the server is refused in wo
   await expect(f.main.getByRole("alert")).toContainText("Send now uses Testnet XLM. Review again.");
   await expect(f.main.getByRole("article", { name: "Transfer review details" })).toHaveCount(0);
   expect(f.confirmations).toEqual([]);
+});
+
+// K10 (Ariq, 20 Dec 2026): with a Currency setting, USDC Send is typed in it while a CoinGecko rate is known. The local
+// amount is only how it is typed: Review fixes exact USDC at a fresh rate, and the intent and receipt carry that USDC.
+test("K10: typed in IDR, Review fixes the USDC at the rate (Rp 200.000 at Rp 16.000 is $12.50) and sends that USDC", async ({ page, baseURL }) => {
+  const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "fresh", currency: "id",
+    confirm: args => args.length === 2 && args[0] === intentId && args[1] === "USDC"
+      ? { ok: true, asset: "USDC", to: address, hash, link, amountUnits: "125000000" }
+      : { ok: false, error: "Unexpected confirmation" } });
+  const amount = f.main.getByLabel("Amount · IDR", { exact: true });
+  await expect(amount).toBeVisible();
+  // Available in both currencies, the typed one first; local quick amounts.
+  await expect.poll(moneyLine(f.main, "≈ Rp 400.000")).toMatch(/^Available ≈ Rp\s400\.000 · \$25\.00$/);
+  await expect(page.getByRole("button", { name: "Rp 50k", exact: true })).toBeVisible();
+  await expect(f.main).toContainText(/Rate 1 USDC ≈ Rp\s16\.000 from CoinGecko\. Review fixes the exact USDC\. Testnet USDC has no real value\./);
+  await f.to.fill("imam");
+  await amount.fill("200000");
+  await expect(f.main.getByRole("img", { name: "≈ 12.50 USDC", exact: true })).toBeVisible();
+  await expect(f.review).toBeEnabled();
+  await f.review.click();
+
+  const review = f.main.getByRole("article", { name: "Transfer review details" });
+  await expect(review.locator('[class*="summaryAmount"]')).toHaveText("$12.50");
+  await expect(review).toContainText(/Rp\s200\.000 at 1 USDC ≈ Rp\s16\.000/);
+  // [C9] The server gets the locked dollars, never the local text or a rate.
+  expect(f.preparations).toEqual([["imam", { asset: "USDC", usd: "12.50" }, address]]);
+  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(f.main.getByRole("status")).toContainText("You sent $12.50 to @imam");
+  expect(f.confirmations).toEqual([[intentId, "USDC"]]);
+  expect(f.unexpected).toEqual([]);
+});
+
+test("K10: the chip flips the amount to USD and back, and without a rate only USD is offered", async ({ page, baseURL }) => {
+  const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "fresh", currency: "id" });
+  await f.main.getByLabel("Amount · IDR", { exact: true }).fill("200000");
+  await page.getByRole("button", { name: "Type in USD", exact: true }).click();
+  await expect(f.amount).toHaveValue("12.50");
+  await expect(f.main.getByRole("img", { name: "≈ Rp 200.000", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Type in IDR", exact: true }).click();
+  await expect(f.main.getByLabel("Amount · IDR", { exact: true })).toHaveValue("200000");
+  expect(f.preparations).toEqual([]);
+
+  const none = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable", currency: "id" });
+  await expect(none.amount).toBeVisible();
+  await expect(page.getByRole("button", { name: "Type in IDR", exact: true })).toHaveCount(0);
+  await expect(none.main).toContainText("Send Testnet USDC with no real value. Review the amount and username before confirming.");
 });

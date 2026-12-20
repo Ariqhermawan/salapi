@@ -721,7 +721,10 @@ test("a cold start draws Home's kept card before the first paint, for the sessio
   // device and from the screen, and that answer is not shown as the account's either.
   assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
   const screen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /useLayoutEffect\(\(\) => \{\s*try \{ setHidden\(window\.localStorage\.getItem\(isLive \? LIVE_BALANCE_KEY : BALANCE_KEY\) === "1"\); \}/,
+  // Home reads Hide balance through Security's one choice (lib/ui/hide-balance.ts, K11), in a layout effect.
+  assert.match(screen, /const \[hidden, setHidden\] = useHideBalance\(\);/);
+  const hideBalance = readFileSync(new URL("../lib/ui/hide-balance.ts", import.meta.url), "utf8");
+  assert.match(hideBalance, /useLayoutEffect\(\(\) => \{\s*const sync = \(\) => setHidden\(readHideBalance\(\)\);\s*sync\(\);/,
     "Hide balance applies in the same pre-paint pass as the kept card");
 });
 
