@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 179,
+    date: "2026-12-20",
+    items: {
+      en: ["On new causes, organizers claim the cause funds first and their own benefit as a separate step, and the cause page shows donors whether the organizer fee has been claimed and when."],
+      tl: ["Sa mga bagong fundraiser, kine-claim muna ng organizer ang pondo ng fundraiser at hiwalay na hakbang ang sarili niyang share, at makikita ng mga donor sa page ng fundraiser kung na-claim na ang organizer fee at kailan."],
+      id: ["Di galang dana baru, penggalang mengklaim dana galang dana lebih dulu, lalu bagiannya sendiri sebagai langkah terpisah, dan halaman galang dana menunjukkan kepada donatur apakah fee penggalang sudah diklaim dan kapan."],
+      vi: ["Ở các mục đích mới, người tổ chức nhận tiền của mục đích trước, rồi nhận phần của mình ở một bước riêng, và trang mục đích cho người quyên góp thấy phí người tổ chức đã được nhận hay chưa và khi nào."],
+    },
+  },
+  {
     id: 178,
     date: "2026-12-20",
     items: {
