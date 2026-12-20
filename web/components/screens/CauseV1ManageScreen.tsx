@@ -11,6 +11,8 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebYourCauses, { type WebOwnedCause, type WebYourCausesState } from "@/components/web/WebYourCauses";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
@@ -95,6 +97,13 @@ function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
   return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
+/** How a status reads on the web card's chip: still taking gifts, a proof step, refunds, or at rest. */
+function toneFor(label: ReturnType<typeof labelFor>): WebOwnedCause["tone"] {
+  if (label === "Live" || label === "Proof approved" || label === "Released") return "live";
+  if (label === "Awaiting proof" || label === "In review" || label === "Next stage scheduled") return "proof";
+  return label === "Refunds open" ? "refund" : "quiet";
+}
+
 /** A stroop amount USD first (market estimate), with the exact XLM under it. `unavailable` (the "Value unavailable" copy)
  *  is passed for a viewer whose money is USDC (owner decision, 7 Dec 2026): the estimate alone, or that copy without a
  *  quote, never the XLM. */
@@ -161,6 +170,7 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
 export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
   const router = useRouter();
   const { locale } = useT();
+  const web = useWebView();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const known = (text: string) => causeOrganizerText(locale, text);
   const { prices } = useMarketPrices();
@@ -332,6 +342,22 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   ].sort((a, b) => BigInt(a.campaign.createdAt) > BigInt(b.campaign.createdAt) ? -1
     : BigInt(a.campaign.createdAt) < BigInt(b.campaign.createdAt) ? 1 : 0);
 
+  // A USDC cause's total is exact dollars, never an XLM estimate.
+  const amountOf = (source: (typeof ownedRows)[number]["source"], stroops: string) => source === "v3" || source === "v4"
+    ? { primary: `${formatUsdcList(stroops).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(stroops, prices, unavailable);
+  const hasOlder = Boolean(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore || v4List?.nextBefore);
+  // The web version on a computer draws Your causes as cards (WebYourCauses) over the phone list, kept underneath out of
+  // sight (globals.css [data-web-manage] ~ *); both read the same state.
+  const webList = (state: WebYourCausesState) => <WebYourCauses c={c} state={state} warning={historyWarning ? known(historyWarning) : ""}
+    older={hasOlder} olderLoading={olderLoading} onOlder={() => void loadOlderCauses()} onRetry={refresh} onBack={back} />;
+  const webCauses = (): WebOwnedCause[] => ownedRows.map(({ source, campaign }) => {
+    const raised = amountOf(source, campaign.netTotal);
+    const label = labelFor(campaign);
+    return { key: `${source}-${campaign.id}`, href: `/manage/${source}-${campaign.id}`, title: campaign.title, category: campaign.category,
+      status: c(label), tone: toneFor(label), raised: BigInt(campaign.netTotal) === 0n ? "0 USDC" : raised.primary,
+      goal: amountOf(source, campaign.goal).primary, percent: causeV1ProgressPercent(campaign.netTotal, campaign.goal), donors: campaign.donorCount };
+  });
+
   const perform = async (action: ManageAction, value: boolean | null) => {
     if (!cause || busyAction || pendingHash) return;
     setBusyAction(action); setError(""); setPendingError("");
@@ -449,9 +475,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
-  if (loading) return <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
+  if (loading) {
+    const phone = <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
+    return web && listMode ? <>{webList({ kind: "loading" })}{phone}</> : phone;
+  }
 
-  if (listMode) return <div className={hub.screen}>
+  if (listMode) {
+    const phone = <div className={hub.screen}>
     <CauseScreenHeader title={c("Your causes")} onBack={back} backLabel={c("Back")} />
     {error ? <section className={styles.emptyState} role="alert">
         <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
@@ -467,8 +497,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
         <section className={hub.navRows} aria-label={c("Your causes")}>
           {ownedRows.map(({ source, campaign }) => {
-            // A USDC cause's total is exact dollars, never an XLM estimate.
-            const raised = source === "v3" || source === "v4" ? { primary: `${formatUsdcList(campaign.netTotal).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(campaign.netTotal, prices, unavailable);
+            const raised = amountOf(source, campaign.netTotal);
             return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
               onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
               <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
@@ -493,6 +522,9 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       </section>}
     <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
+    if (!web) return phone;
+    return <>{webList(error ? { kind: "error", message: known(error) } : signedOut ? { kind: "signed-out" } : { kind: "list", causes: webCauses() })}{phone}</>;
+  }
 
   if (!cause) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyState} role="alert">

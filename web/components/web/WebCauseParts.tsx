@@ -181,10 +181,12 @@ function Foot({ cause }: { cause: PrototypeCause }) {
 }
 
 /** One cause card (Galeri v2.6): its photo story with the badge, days left and town, then organizer, title, money, actions. */
-export function WebCauseCard({ cause, mark, reason, toGo = false }: {
+export function WebCauseCard({ cause, mark, reason, toGo = false, children }: {
   cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason;
   /** In the Closest to goal (or Almost there) chapter, what it still needs, where For you gives its reason. */
   toGo?: boolean;
+  /** Drawn over the photo, above its link (Saved causes' bookmark). */
+  children?: ReactNode;
 }) {
   const { locale } = useT();
   const open = cause.status === "Funding";
@@ -195,6 +197,7 @@ export function WebCauseCard({ cause, mark, reason, toGo = false }: {
         : mark ? <Badge kind={mark} /> : null}</span>
       {open && days ? <span className={styles.chipsEnd}><span className={styles.chip}><RiTimeLine size={14} aria-hidden="true" />{days}</span></span> : null}
       {cause.place ? <span className={styles.chipsBottom}><span className={styles.chip}><RiMapPinLine size={14} aria-hidden="true" />{town(cause.place)}</span></span> : null}
+      {children}
     </StoryFrame>
     <div className={styles.cardBody}>
       <OrganizerRow cause={cause} />
