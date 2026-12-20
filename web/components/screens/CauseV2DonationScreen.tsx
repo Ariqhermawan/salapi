@@ -28,7 +28,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, preparedDonationMatches } from "@/lib/cause-v2-view";
-import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
+import { causeV2DonatePath, DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
@@ -84,8 +84,6 @@ const usdcFigures = (result: UsdcShortfallResult): UsdcShortfallFigures => ({ re
   xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
-const AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
-const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** `text` with `amount` in the gift card's chip. */
 function withChip(text: string, amount: string, className: string) {
@@ -303,7 +301,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const presetOff = (value: number) => usdcCause ? usdcAvailable !== null && usdCentsToUsdcUnits(BigInt(value)) > usdcAvailable
     : usableStroops !== null && !!price
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
-  const tooSmall = cents === null || cents < 100;
+  const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
   // amount is typed each row reads $0.00 with its share (taken from a $100 example).
