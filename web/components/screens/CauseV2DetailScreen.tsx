@@ -34,9 +34,11 @@ import {
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
+import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
+import type { CauseBudgetLine } from "@/lib/cause-budget";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
@@ -76,6 +78,8 @@ export type CauseV2Display = {
   goalUsdCents?: number | null; organizerUsername?: string | null;
   /** The organizer's public photo URL (null: initials), read with the page. */
   organizerPhotoUrl?: string | null;
+  /** K13: the organizer's budget from Create, [] or absent when they set none. */
+  budget?: CauseBudgetLine[];
 };
 
 /**
@@ -458,6 +462,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // and the news, story and aid groups follow the cover on the left. Phones keep the one column in this same order.
   const storyBlock = <>
       {showcase && <ShowcaseNews showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+
+      {/* K13 (Ariq, 20 Dec 2026): the organizer's budget above the story, when they set one at Create. */}
+      {display?.budget && <CauseBudget lines={display.budget} goalCents={display.goalUsdCents} web={web} />}
 
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
