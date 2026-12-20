@@ -121,7 +121,7 @@ test("a news card names the exact local day and clock, then how long ago while f
 test("News is read only for You's profile view, from the causes the account gave to", () => {
   const actions = readFileSync(new URL("../app/you-read-actions.ts", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
-  assert.match(actions, /tabs: wantTabs \? youTabs\(profile, savedList\)/);
+  assert.match(actions, /tabs: wantTabs \? youTabs\(profile, savedList, organized\(counts, address\)\)/);
   assert.match(actions, /supportedCauses\(read\.gifts\)\.slice\(0, YOU_TAB_CAUSES\)/);
   assert.match(screen, /youOverview\(\{ tabs: profileView \}\)/);
   assert.match(screen, /profileView && signedIn \? <YouTabs/);
@@ -364,4 +364,24 @@ test("News reads a payout's amount on Stellar when it shows it, never from a kep
   const causes = (plain(feeds) as Array<{ causes: Array<{ id: string; stageFunded: string[] }> }>)[0].causes;
   assert.deepEqual(causes.map(cause => [cause.id, cause.stageFunded]), [["1", ["7000000", "0"]], ["4", ["0", "0"]]]);
   assert.equal(reads, 3, "one fresh read, only for the cause with a payout");
+});
+
+test("Your causes: each cause the account started, with its Manage page, first among You's tabs", () => {
+  const wallet = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57";
+  const base = { title: "Clean water", category: "Health", location: "Cebu", coverSrc: "/c.png", createdAt: "1", paused: false, goal: "500000000",
+    fundingDeadline: "0", donorCount: 3, goalUsdCents: 5000, proofDocumented: false, ratings: { count: 0, total: 0 } };
+  const rows = youCauses.organizedCauses([
+    { ...base, id: "1", version: "v4", asset: "USDC", state: "Funding", netTotal: "540000000" },
+    { ...base, id: "7", version: "v1", state: "Released", netTotal: "10" },
+  ] as never, wallet, "ariq");
+  assert.deepEqual(rows.map(row => [row.route, row.manage, row.asset, row.done, row.raised]), [
+    ["v4-1", "/manage/v4-1", "USDC", false, "540000000"],
+    ["7", "/manage/v1-7", "XLM", true, "10"],
+  ]);
+  assert.deepEqual(rows[0].organizer, { wallet, handle: "ariq" });
+  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
+  assert.match(tabs, /const showOrganized = organized === null \|\| \(organized\?\.length \?\? 0\) > 0;/);
+  assert.match(tabs, /picked \?\? \(showOrganized \? "organized" :/);
+  assert.match(tabs, /href=\{cause\.manage\}/);
+  for (const key of ["Started", "Manage", "Manage {title}", "Manage all causes"]) assert.equal((YOU_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
 });

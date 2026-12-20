@@ -76,7 +76,7 @@ type YouOverviewExports = { youOverview(options?: unknown): Promise<{ handle: Pr
 function youOverviewHarness() {
   const started: string[] = [];
   const parts = { handle: deferred<unknown>(), wallet: deferred<unknown>(), owner: deferred<string | null>(), saved: deferred<unknown>(),
-    address: deferred<string | null>(), count: deferred<number | null>(), profile: deferred<unknown>() };
+    address: deferred<string | null>(), count: deferred<number | null>(), profile: deferred<unknown>(), organized: deferred<unknown>() };
   const call = (name: keyof typeof parts) => { started.push(name); return parts[name].promise; };
   const exports = {} as YouOverviewExports;
   // The owned-cause Stellar reads (./cause-v1-actions, ./cause-v2-actions) are not in this map: requiring them throws.
@@ -90,7 +90,10 @@ function youOverviewHarness() {
       storedWalletPublicKey: (owner: string) => { assert.equal(owner, ownerA); return call("address"); } };
     if (name === "@/lib/server/youProfile") return { readYouProfile: () => call("profile") };
     if (name === "@/lib/server/youCauses") return { readYouCauses: () => { started.push("causes"); return Promise.resolve({ ok: false }); } };
-    if (name === "@/lib/you-causes") return { YOU_TAB_CAUSES: 12, supportedCauses: () => [], youCauseRoutes: (value: unknown) => value };
+    if (name === "@/lib/you-causes") return { YOU_TAB_CAUSES: 12, supportedCauses: () => [], youCauseRoutes: (value: unknown) => value,
+      organizedCauses: (causes: unknown[], wallet: string, handle: string | null) => causes.map(cause => ({ cause, wallet, handle })) };
+    // Your causes reads the public organizer profile only for You's tabs, never for this overview without them.
+    if (name === "@/lib/server/causeOrganizer") return { readOrganizedCauses: (wallet: string) => { assert.equal(wallet, walletA); return call("organized"); } };
     throw new Error(`Unexpected dependency: ${name}`);
   } });
   return { started, parts, exports };
@@ -242,4 +245,27 @@ test("the proxy refreshes the session with getClaims, never an Auth server getUs
 test("the desktop introduction's links do not prefetch their routes on every page load", () => {
   const aside = readFileSync(new URL("../components/MarketingAside.tsx", import.meta.url), "utf8");
   for (const href of ["/causes", "/send", "/docs"]) assert.match(aside, new RegExp(`<Link href="${href}" prefetch=\\{false\\}>`));
+});
+
+test("Your causes: the public organizer profile is read only for an account whose launch rows say it started causes", async () => {
+  async function tabsWith(count: number | null) {
+    const { started, parts, exports } = youOverviewHarness();
+    const overview = await exports.youOverview({ tabs: true });
+    parts.owner.resolve(ownerA); parts.address.resolve(walletA); parts.saved.resolve({ ok: true, causeIds: [] });
+    parts.profile.resolve({ gifts: [] }); parts.count.resolve(count); for (let i = 0; i < 5; i++) await flush();
+    return { started, parts, tabs: overview.tabs };
+  }
+  const none = await tabsWith(0);
+  assert.deepEqual(plain(await none.tabs), { ok: false, organized: [] });
+  assert.ok(!none.started.includes("organized"), "no organizer read for an account that started no cause");
+
+  const some = await tabsWith(2);
+  assert.ok(some.started.includes("organized"));
+  some.parts.organized.resolve({ handle: "ariq", causes: ["v4-1"] });
+  assert.deepEqual(plain(await some.tabs), { ok: false, organized: [{ cause: "v4-1", wallet: walletA, handle: "ariq" }] });
+
+  // A count the rows cannot confirm (null) still reads; an unread profile is null, never an empty list.
+  const unknown = await tabsWith(null);
+  unknown.parts.organized.resolve(null);
+  assert.deepEqual(plain(await unknown.tabs), { ok: false, organized: null });
 });
