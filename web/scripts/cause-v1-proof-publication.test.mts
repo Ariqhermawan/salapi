@@ -7,6 +7,7 @@ import sharp from "sharp";
 import ts from "typescript";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import * as causeBudget from "../lib/cause-budget.ts";
+import * as causePartner from "../lib/cause-partner.ts";
 
 type TestApiResult = { ok: boolean; error?: string; beneficiaryProofCount?: number;
   beneficiaryProofs?: Array<{ url: string; [key: string]: unknown }>; [key: string]: unknown };
@@ -83,7 +84,7 @@ function harness() {
     },
   };
   const exports = {} as TestApi;
-  runInNewContext(compiled, { exports, Buffer, Blob, URL, TextEncoder, AbortSignal, Date,
+  runInNewContext(compiled, { exports, Buffer, Blob, File, FormData, URL, TextEncoder, AbortSignal, Date,
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "node:crypto") return { createHash, randomUUID };
@@ -96,6 +97,7 @@ function harness() {
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
       if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
       if (name === "@/lib/cause-budget") return causeBudget;
+      if (name === "@/lib/cause-partner") return causePartner;
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -305,4 +307,35 @@ test("reconciliation publishes proof only after the confirmed transaction and ma
     await unconfirmed.api.causeV1ReconcilePublish(owner, draftId);
     assert.ok(!unconfirmed.calls.includes("publish-proofs"), "pending or failed creates do not publish proof");
   }
+});
+
+test("K7: a partner NGO logo becomes Salapi's own 256 px JPEG for that draft, and a draft keeps a partner only with such a logo", async () => {
+  const h = harness();
+  const png = await sharp({ create: { width: 600, height: 300, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  const form = new FormData(); form.set("logo", new File([new Uint8Array(png)], "logo.png", { type: "image/png" }));
+  const result = await h.api.uploadCauseV1PartnerLogo(owner, draftId, form);
+  assert.equal(result.ok, true, result.error);
+  const url = String(result.logo);
+  assert.ok(causePartner.causePartnerLogoOk(url, origin), url);
+  const path = decodeURIComponent(new URL(url).pathname.split(`/${publicBucketName}/`)[1]);
+  assert.match(path, new RegExp(`^public/${draftId}/partner-[0-9a-f-]{36}\\.jpg$`));
+  const stored = h.objects.get(publicBucketName)!.get(path)!;
+  const meta = await sharp(stored.bytes).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height, meta.hasAlpha], ["jpeg", 256, 256, false]);
+
+  const text = new FormData(); text.set("logo", new File([new TextEncoder().encode("not an image, only words")], "x.png", { type: "image/png" }));
+  assert.equal((await h.api.uploadCauseV1PartnerLogo(owner, draftId, text)).ok, false);
+  assert.equal((await h.api.uploadCauseV1PartnerLogo("00000000-0000-4000-8000-000000000009", draftId, form)).ok, false);
+  h.row.status = "published";
+  assert.equal((await h.api.uploadCauseV1PartnerLogo(owner, draftId, form)).ok, false);
+  h.row.status = "draft";
+
+  const partner = { name: "Rumah Baca Nusantara", line: "Runs the reading room", website: "https://rumahbaca.org", logo: url };
+  assert.equal((await h.api.saveCauseV1Draft(owner, draftId, { title: "Books", partner })).ok, true);
+  assert.deepEqual(structuredClone((h.row.form_data as { partner: unknown }).partner), partner);
+  for (const bad of [{ ...partner, logo: "https://elsewhere.example/storage/v1/object/public/cause-campaign-v1-media/public/x/partner-y.jpg" },
+    { ...partner, website: "http://rumahbaca.org" }, { ...partner, name: "" }, { ...partner, name: "R" }])
+    assert.equal((await h.api.saveCauseV1Draft(owner, draftId, { title: "Books", partner: bad })).ok, false, JSON.stringify(bad));
+  assert.equal((await h.api.saveCauseV1Draft(owner, draftId, { title: "Books" })).ok, true);
+  assert.equal((h.row.form_data as { partner: unknown }).partner, null);
 });

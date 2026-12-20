@@ -47,6 +47,15 @@ export const CAUSE_V42_COPY = {
   "Story": ["Kuwento", "Cerita", "Câu chuyện"],
   "Read less": ["Mas maikli", "Lebih sedikit", "Thu gọn"],
   "Read more": ["Magbasa pa", "Selengkapnya", "Xem thêm"],
+  // K7 (Ariq, 20 Dec 2026): the partner NGO the organizer named in Create, its card and its page.
+  "Partner NGO": ["Partner na NGO", "LSM mitra", "Tổ chức đối tác"],
+  "Named by the organizer": ["Pinangalanan ng organizer", "Disebut oleh penggalang dana", "Do người tổ chức nêu tên"],
+  "Partner of the cause: {title}": ["Partner ng fundraiser: {title}", "Mitra galang dana: {title}", "Đối tác của mục đích: {title}"],
+  "Website": ["Website", "Situs web", "Trang web"],
+  "The organizer named this NGO and wrote this page. Salapi has not checked the link between them, and pays the NGO nothing.": [
+    "Ang organizer ang nagpangalan sa NGO na ito at sumulat ng page na ito. Hindi pa sinusuri ng Salapi ang ugnayan nila, at wala itong ibinabayad sa NGO.",
+    "Penggalang dana yang menyebut LSM ini dan menulis halaman ini. Salapi belum memeriksa hubungan mereka, dan tidak membayar apa pun ke LSM ini.",
+    "Người tổ chức đã nêu tên tổ chức này và viết trang này. Salapi chưa kiểm tra mối liên hệ giữa họ, và không trả gì cho tổ chức này."],
   // K13 (Ariq, 20 Dec 2026): the organizer's budget above the story.
   "Budget": ["Budget", "Anggaran", "Ngân sách"],
   "Adds up to the goal": ["Tugma sa goal ang kabuuan", "Sesuai target", "Khớp với mục tiêu"],

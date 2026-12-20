@@ -20,7 +20,7 @@ import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
-  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft } from "@/app/cause-v1-actions";
+  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft, causeV2UploadPartnerLogo } from "@/app/cause-v1-actions";
 import type { causeV1ReadDraft } from "@/app/cause-v1-actions";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
@@ -39,6 +39,7 @@ import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTIC
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
+import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_MAX, parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 import { trackOnce } from "@/lib/analytics";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
 import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
@@ -146,6 +147,7 @@ const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
 const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () => ({ title: "", amountCents: null, dueDate: "" }));
+const NO_PARTNER: CausePartner = { name: "", line: "", website: "", logo: "" };
 /** K13: a budget row as typed, quantity and unit price kept as text like the goal. */
 type BudgetDraft = { item: string; qty: string; unit: string };
 /** A row's finished line, "blank" when nothing is typed (it is left out), or null while it is half filled. */
@@ -200,6 +202,7 @@ function savedDraftForm(saved: SavedDraft) {
     stages, stageDues: savedStages?.map(stage => instant(stage.dueAt)) ?? [],
     budget: (parseCauseBudget(form.budget) ?? []).map((line): BudgetDraft => ({ item: line.item, qty: String(line.qty),
       unit: `${Math.floor(line.unitCents / 100)}.${String(line.unitCents % 100).padStart(2, "0")}` })),
+    partner: parseCausePartner(form.partner) ?? NO_PARTNER,
     photos, mainPhotoUrl: typeof cover?.url === "string" ? cover.url : photos.find(photo => photo.kind === "image")?.url ?? null,
     proofFiles: Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
       const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -485,6 +488,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [recurring, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
   const [stages, setStages] = useState<StageDraft[]>(restored?.stages ?? recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
   const [budget, setBudget] = useState<BudgetDraft[]>(restored?.budget ?? []);
+  const [partner, setPartner] = useState<CausePartner>(restored?.partner ?? NO_PARTNER);
+  // The logo as picked, shown in a preview (no account) where nothing is uploaded; live, partner.logo is the stored copy.
+  const [previewLogo, setPreviewLogo] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState("");
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const deadline = restored?.deadline;
@@ -606,6 +614,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         if (restoredForm.recurring !== undefined) setRecurring(restoredForm.recurring);
         if (restoredForm.stages) setStages(withDueDates(restoredForm.stages, restoredForm.stageDues));
         setBudget(restoredForm.budget);
+        setPartner(restoredForm.partner);
         setPhotos(restoredForm.photos);
         setMainPhotoUrl(restoredForm.mainPhotoUrl);
         setProofFiles(restoredForm.proofFiles);
@@ -713,7 +722,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const validName = beneficiaryName.trim().length >= 2;
   const validPlace = location.trim().length >= 2;
   const validLink = !links.trim() || httpsLink(links.trim());
-  const validBeneficiary = validKind && validName && validPlace && validLink && (!live || !!payout);
+  // K7 (Ariq, 20 Dec 2026): optional; a partner needs a name, and its website, when given, a full https:// link.
+  const partnerValue = parseCausePartner(partner);
+  const partnerTyped = !!(partner.name.trim() || partner.line.trim() || partner.website.trim() || partner.logo || previewLogo);
+  const partnerNameMissing = partnerTyped && partner.name.trim().length < 2;
+  const partnerLinkBad = !!partner.website.trim() && !httpsLink(partner.website.trim());
+  const validPartner = partnerValue !== undefined && !partnerNameMissing;
+  const validBeneficiary = validKind && validName && validPlace && validLink && validPartner && (!live || !!payout);
   const canContinue = step === 1 ? validTitle && validStory && !!category
     : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
       : step === 3 ? photoCount >= MEDIA_MIN
@@ -730,7 +745,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const localDeadline = new Date(`${endDate}T${endTime}:00`);
     return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
       goalCents, fundingDeadline: Number.isFinite(localDeadline.getTime()) ? localDeadline.toISOString() : "",
-      organizerFeeBps: Math.round(fee * 100), recurring, budget: budgetLines,
+      organizerFeeBps: Math.round(fee * 100), recurring, budget: budgetLines, partner: partnerValue ?? null,
       stages: recurring ? stages.map(stage => ({ title: stage.title, amountCents: stage.amountCents ?? 0,
         dueAt: stage.dueDate ? new Date(`${stage.dueDate}T12:00:00`).toISOString() : "" }))
         : [{ title: "One-time payout", amountCents: goalCents, dueAt: "" }] };
@@ -756,6 +771,26 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const returnTo = draftPath(draftId, step);
     router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(returnTo)}`);
   }
+
+  /** K7: the partner's logo, shrunk here (shrinkPhoto) and stored for this draft at once (public, as Create says). */
+  async function pickPartnerLogo(file: File | undefined) {
+    if (!file || logoBusy) return;
+    setLogoError("");
+    let logo: File;
+    try { logo = await shrinkPhoto(file, { maxEdge: 512, maxBytes: 256 * 1024 }); }
+    catch (failure) { setLogoError(c(photoProblemText(failure))); return; }
+    if (!live) { setPreviewLogo(URL.createObjectURL(logo)); return; }
+    if (!ownerId || !draftId) { setLogoError(c("Sign in before uploading cause photos.")); return; }
+    setLogoBusy(true);
+    const data = new FormData(); data.set("logo", logo);
+    const result = await causeV2UploadPartnerLogo(ownerId, draftId, data, v2Contract)
+      .catch(() => ({ ok: false as const, error: "The logo could not be uploaded. Try again." }));
+    setLogoBusy(false);
+    if (!result.ok) { setLogoError(causeOrganizerText(locale, result.error)); return; }
+    setPartner(current => ({ ...current, logo: result.logo }));
+  }
+  const removePartnerLogo = () => { setPartner(current => ({ ...current, logo: "" })); setPreviewLogo(""); setLogoError(""); };
+  const partnerLogoShown = partner.logo || previewLogo;
 
   async function uploadCauseMedia() {
     if (!live || mediaReady) return true;
@@ -1117,6 +1152,36 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <input id="beneficiary-links" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={240} value={links} placeholder={c("A website, a page or a news story")}
           aria-invalid={!validLink || undefined} onChange={event => setLinks(event.target.value)} />
         {!validLink && <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>}
+        {/* K7 (Ariq, 20 Dec 2026): an optional partner NGO; the cause page shows it under the organizer, as named by them.
+            No board for this form: the plainest fields, in step 2's own label, input and hint. */}
+        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="partner-ngo">{c("Partner NGO")}</p><small>{c("Optional")}</small></div>
+        <div className={styles.partnerRow} role="group" aria-labelledby="partner-ngo">
+          <span className={styles.partnerLogo}>
+            {partnerLogoShown ? <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the logo just picked, or Salapi's 256 px copy of it */}
+              <img src={partnerLogoShown} alt="" width={64} height={64} />
+              <button className={styles.removePhoto} type="button" aria-label={c("Remove the logo")} onClick={removePartnerLogo}>×</button>
+            </> : <button className={styles.photoAdd} type="button" disabled={logoBusy} aria-busy={logoBusy || undefined}
+              onClick={() => document.getElementById("partner-logo")?.click()}><RiAddLine size={18} aria-hidden="true" /><small>{logoBusy ? c("Saving…") : c("Logo")}</small></button>}
+          </span>
+          <span className={styles.partnerName}>
+            <label htmlFor="partner-name">{c("NGO name")}</label>
+            <input id="partner-name" maxLength={CAUSE_PARTNER_NAME_MAX} value={partner.name} autoComplete="organization"
+              aria-invalid={partnerNameMissing || undefined} onChange={event => setPartner(current => ({ ...current, name: event.target.value }))} />
+          </span>
+        </div>
+        <input id="partner-logo" className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp"
+          onChange={event => { void pickPartnerLogo(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+        {logoError && <p className={styles.error} role="alert">{logoError}</p>}
+        {partnerNameMissing && <FieldHint tone="error">{c("Add the NGO's name, or clear the partner fields.")}</FieldHint>}
+        <label htmlFor="partner-line">{c("One line about them")}</label>
+        <input id="partner-line" maxLength={CAUSE_PARTNER_LINE_MAX} value={partner.line} placeholder={c("What they do for this cause")}
+          onChange={event => setPartner(current => ({ ...current, line: event.target.value }))} />
+        <label htmlFor="partner-website">{c("Website")}</label>
+        <input id="partner-website" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={CAUSE_PARTNER_WEBSITE_MAX} value={partner.website}
+          placeholder="https://" aria-invalid={partnerLinkBad || undefined} onChange={event => setPartner(current => ({ ...current, website: event.target.value }))} />
+        {partnerLinkBad ? <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>
+          : <FieldHint>{c("Donors see it under your name, marked as named by you; Salapi does not check it. A logo is public once you add it.")}</FieldHint>}
         <p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>
         <div className={styles.photoGrid} role="group" aria-label={c("Proof for the beneficiary")}>
           {proofFiles.map((file, index) => <div className={styles.photo} key={`${file.name}-${index}`}>

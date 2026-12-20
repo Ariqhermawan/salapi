@@ -8,6 +8,7 @@ import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import { causeV1DraftPath, causeV1DraftReturnPath } from "../lib/cause-v1-route.ts";
 import { applyOncePerMount, type OncePerMount } from "../lib/ui/once-per-mount.ts";
 import * as causeBudget from "../lib/cause-budget.ts";
+import * as causePartner from "../lib/cause-partner.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherOwnerId = "00000000-0000-4000-8000-000000000002";
@@ -24,6 +25,7 @@ function load<T>(path: string, imports: Record<string, unknown>, context: Record
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "@/lib/cause-budget") return causeBudget;
+      if (name === "@/lib/cause-partner") return causePartner;
       if (name === "node:crypto") return { createHash, randomUUID };
       if (Object.hasOwn(imports, name)) return imports[name];
       throw new Error(`Unexpected import ${name}`);
