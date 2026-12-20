@@ -94,7 +94,6 @@
 .keeps > li { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 .keeps > li + li { border-top: 1px solid var(--sl-line); }
 .keeps > li > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
-.rowChev { flex: none; margin-right: -4px; color: var(--sl-soft); }
 .keeps strong { color: var(--sl-ink); font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -0.006em; }
 .keeps small { color: var(--sl-sub); font-size: 12px; line-height: 16px; }
 .shields { display: flex; flex: none; }

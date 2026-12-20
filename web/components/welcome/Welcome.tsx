@@ -7,7 +7,6 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
-import { useThemeChoice } from "@/lib/ui/theme-store";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
@@ -65,7 +64,6 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const pathname = usePathname();
   const web = useWebView();
   const computer = useWebLayoutShown();
-  const { theme } = useThemeChoice();
   const causes = useMemo(() => catalog ? welcomeCauses(catalog).map(cause => localizeHomeCause(cause, locale)) : [], [catalog, locale]);
   const [index, setIndex] = useState(0);
   const at = causes.length ? Math.min(index, causes.length - 1) : 0;
@@ -174,7 +172,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     data-web={web || undefined} data-web-wide={web || undefined} data-paused={popup ? "" : undefined}
     data-empty={catalog && !causes.length ? "" : undefined} data-testid="welcome">
     {web ? <div className={styles.silk} aria-hidden="true">
-      {computer ? <SilkDrift className={styles.silkCanvas} palette={theme === "dark" ? "landing" : "pale"} paused={Boolean(popup)} /> : null}<i />
+      {computer ? <SilkDrift className={styles.silkCanvas} palette="landing" paused={Boolean(popup)} /> : null}<i />
     </div> : null}
     {web && photos[story.at] ? <div className={styles.ghosts} aria-hidden="true">
       <MediaImg className={styles.glow} src={photos[story.at]} alt="" sizes="480px" minWidth={384} loading="lazy" />
