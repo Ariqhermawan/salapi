@@ -437,7 +437,7 @@ test.describe("computer", () => {
     expect(Math.abs(offCentre)).toBeLessThanOrEqual(2);
   });
 
-  test("Light shows pale Silk with dark words; Dark the blue Silk and its lighter Google button", async ({ page, baseURL }) => {
+  test("Light and Dark both show the blue Silk with white words, as Sign in does; Dark has the lighter Google button", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!, { web: true });
     const colours = () => page.getByTestId("welcome").evaluate(root => ({
@@ -447,10 +447,31 @@ test.describe("computer", () => {
     }));
     await page.goto("/app");
     await expect(page.getByTestId("welcome")).toBeVisible();
-    expect(await colours()).toEqual({ title: "rgb(23, 23, 23)", google: "rgb(51, 92, 255)", guest: "rgb(23, 23, 23)" });
+    expect(await colours()).toEqual({ title: "rgb(255, 255, 255)", google: "rgb(51, 92, 255)", guest: "rgb(255, 255, 255)" });
     await page.context().addCookies([{ name: "salapi-theme", value: "dark", url: baseURL! }]);
     await page.goto("/app");
     await expect(page.getByTestId("welcome")).toBeVisible();
     expect(await colours()).toEqual({ title: "rgb(255, 255, 255)", google: "rgb(77, 130, 255)", guest: "rgb(255, 255, 255)" });
+  });
+
+  test("a guest's Sign in on the profile opens the welcome again over Home, not the Sign in page", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { web: true });
+    await page.goto("/app");
+    const welcome = page.getByTestId("welcome");
+    await welcome.getByTestId("welcome-guest").click();
+    await expect(welcome).toBeHidden();
+    await page.getByRole("button", { name: "Profile and settings" }).click();
+    const panel = page.getByTestId("settings-panel");
+    await panel.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("welcome")).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    // From the profile page it goes to Home's door first.
+    await page.getByTestId("welcome-guest").click();
+    await page.goto("/you");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("welcome")).toBeVisible();
   });
 });
