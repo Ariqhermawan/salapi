@@ -5,6 +5,7 @@ import {
   MAX_I128_UNITS, MAX_I64_UNITS, MAX_USD_CENTS, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR,
   formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, formatXlmList,
   usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact, usdcUnitsToXlmStroopsEstimate,
+  localTextToUsdcCents, usdCentsToText, usdcUnitsToLocalText,
 } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
@@ -276,4 +277,56 @@ test("XLM available (a USDC wallet's network-fee balance) is rounded toward zero
   assert.equal(formatXlmAvailableAmount("99985050000"), "9,998.50", "9,998.505 XLM");
   assert.equal(formatXlmAvailableAmount(99_985_099_999n), "9,998.50");
   assert.throws(() => formatXlmAvailableAmount(-1n), RangeError);
+});
+
+// K10 (Ariq, 20 Dec 2026): Send typed in the reader's Currency. The local text is only how the amount is typed; it
+// becomes whole USDC cents at the CoinGecko USDC quote (half-up, bigint), and Review locks those exact units.
+test("a typed local amount becomes whole USDC cents at the USDC quote, half-up, in bigint math", () => {
+  // Rp 200.000 at Rp 18.420,81 per USDC = 1,085.73… cents → $10.86 (board R2 K10).
+  assert.equal(localTextToUsdcCents("200000", quote({ idr: 18_420.81 }), "id", nowMs), 1086n);
+  assert.equal(usdCentsToUsdcUnits(1086n), 108_600_000n);
+  // ₱580.25 at ₱58 = 1,000.43… cents → $10.00; 255.000 ₫ at 25.500 ₫ = exactly $10.00.
+  assert.equal(localTextToUsdcCents("580.25", quote({}), "tl", nowMs), 1000n);
+  assert.equal(localTextToUsdcCents("255000", quote({}), "vi", nowMs), 1000n);
+  // Exactly half a cent rounds up: ₱0.29 at ₱58 = 0.5 cents → 1 cent.
+  assert.equal(localTextToUsdcCents("0.29", quote({}), "tl", nowMs), 1n);
+  assert.equal(localTextToUsdcCents("0.28", quote({}), "tl", nowMs), 0n);
+  // A huge amount keeps every digit; one past an i128 in units is refused.
+  assert.equal(localTextToUsdcCents("16000000000000000000000000", quote({}), "id", nowMs), 100_000_000_000_000_000_000_000n * 100n / 100n);
+  assert.equal(localTextToUsdcCents("9".repeat(40), quote({ idr: 1e-7 }), "id", nowMs), null);
+});
+
+test("local text that is not an amount, English and an unusable quote give no cents; a locked rate must be fresh", () => {
+  for (const text of ["", "0", "0.00", "1.5", "1,000", "1.000", "-5", "1e5", " ", "Rp 200000", "12.345"]) {
+    assert.equal(localTextToUsdcCents(text, quote({}), text === "1.5" || text === "0.00" || text === "12.345" ? "id" : "vi", nowMs), null, text);
+  }
+  assert.equal(localTextToUsdcCents("12.345", quote({}), "tl", nowMs), null, "pesos keep two decimals at most");
+  assert.equal(localTextToUsdcCents(200000, quote({}), "id", nowMs), null);
+  assert.equal(localTextToUsdcCents("200000", quote({}), "en", nowMs), null);
+  assert.equal(localTextToUsdcCents("200000", { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }, "id", nowMs), null);
+  assert.equal(localTextToUsdcCents("200000", quote({}, "fresh", 301), "id", nowMs), null);
+  assert.equal(localTextToUsdcCents("200000", quote({ idr: 0 }), "id", nowMs), null);
+  // A stale quote (under five minutes) still shows the ≈ USDC line, but cannot be the rate a review locks.
+  assert.equal(localTextToUsdcCents("16000", quote({}, "stale", 200), "id", nowMs), 100n);
+  assert.equal(localTextToUsdcCents("16000", quote({}, "stale", 200), "id", nowMs, true), null);
+  assert.equal(localTextToUsdcCents("16000", quote({}), "id", nowMs, true), 100n);
+});
+
+test("the locked USDC amount is a plain bigint: a later rate changes the estimate, never the locked units", () => {
+  const locked = usdCentsToUsdcUnits(localTextToUsdcCents("200000", quote({ idr: 18_420.81 }), "id", nowMs, true)!);
+  const later = localTextToUsdcCents("200000", quote({ idr: 20_000 }), "id", nowMs, true);
+  assert.equal(later, 1000n);
+  assert.equal(locked, 108_600_000n);
+  assert.equal(formatUsdcExact(locked), "$10.86");
+});
+
+test("USDC flips back to plain local text, and cents print as the dollar text Send's server reads", () => {
+  // $10.86 × 18,420.81 = 200,049.99… → 200050 rupiah; $10.00 at ₱58 = 580.00.
+  assert.equal(usdcUnitsToLocalText(108_600_000n, quote({ idr: 18_420.81 }), "id", nowMs), "200050");
+  assert.equal(usdcUnitsToLocalText(100_000_000n, quote({}), "tl", nowMs), "580.00");
+  assert.equal(usdcUnitsToLocalText(100_000_000n, quote({}), "en", nowMs), null);
+  assert.equal(usdCentsToText(1086n), "10.86");
+  assert.equal(usdCentsToText(1000n), "10.00");
+  assert.equal(usdCentsToText(5n), "0.05");
+  assert.throws(() => usdCentsToText(-1n), RangeError);
 });

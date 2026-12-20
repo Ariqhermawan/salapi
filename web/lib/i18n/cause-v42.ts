@@ -157,6 +157,7 @@ export const CAUSE_V42_COPY = {
   "This browser could not keep the donation review. No transaction was submitted.": ["Hindi na-save ng browser ang donation review. Walang na-send na transaction.", "Browser ini gagal menyimpan ringkasan donasi. Belum ada transaksi yang dikirim.", "Trình duyệt không lưu được bước xem lại. Chưa có giao dịch nào được gửi."],
   "The donation could not be prepared.": ["Hindi maihanda ang donation.", "Donasi gagal disiapkan.", "Chưa chuẩn bị được khoản quyên góp."],
   "Donation status could not be verified. Check it before trying again.": ["Hindi ma-verify ang status ng donation. I-check muna bago subukan ulit.", "Status donasi belum bisa dicek. Cek dulu sebelum mencoba lagi.", "Chưa xác minh được trạng thái quyên góp. Kiểm tra trước khi thử lại nhé."],
+  "This donation failed. Nothing was sent.": ["Hindi natuloy ang donation na ito. Walang naipadala.", "Donasi ini gagal. Tidak ada dana yang terkirim.", "Khoản quyên góp này không thành công. Chưa có gì được gửi."],
   "Donations are paused": ["Naka-pause muna ang donations", "Donasi sedang dijeda", "Tạm dừng nhận quyên góp"],
   "This cause has ended": ["Tapos na ang fundraiser na ito", "Galang dana ini sudah berakhir", "Mục đích này đã kết thúc"],
   "The organizer isn't taking donations right now.": ["Hindi muna tumatanggap ng donations ang organizer.", "Penggalang dana sedang tidak menerima donasi.", "Người tổ chức tạm thời không nhận quyên góp."],
@@ -365,6 +366,8 @@ export const CAUSE_V42_COPY = {
   // Option C (Ariq, 17 Dec 2026): Add a comment opens a sheet; the comment then shows under the gift and its donation.
   "Say something to the organizer and donors": ["Mag-iwan ng mensahe para sa organizer at mga donor", "Tulis sesuatu untuk penggalang dana dan para donatur", "Gửi đôi lời đến người tổ chức và các nhà hảo tâm"],
   "Public with your @username · Can't be edited": ["Public kasama ang @username mo · Hindi na mae-edit", "Tampil publik dengan @username-mu · Tidak bisa diubah", "Công khai kèm @username của bạn · Không thể sửa"],
+  // K15 (Ariq, 20 Dec 2026): Thank you's badge when the donor ticked Donate anonymously.
+  "Given anonymously · others see Anonymous": ["Ibinigay nang anonymous · Anonymous ang makikita ng iba", "Diberikan secara anonim · orang lain melihat Anonim", "Đã tặng ẩn danh · người khác thấy Ẩn danh"],
   "Shown as Anonymous · Can't be edited": ["Ipapakita bilang Anonymous · Hindi na mae-edit", "Tampil sebagai Anonim · Tidak bisa diubah", "Hiển thị là Ẩn danh · Không thể sửa"],
   "Your comment": ["Ang komento mo", "Komentarmu", "Bình luận của bạn"],
   "Post": ["I-post", "Kirim", "Đăng"],

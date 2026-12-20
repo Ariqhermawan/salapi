@@ -38,16 +38,18 @@ type Props = {
   off?: boolean;
   /** The amount field's own validation: the default lets through what isAmountDraft allows. */
   accept?: (text: string) => boolean;
+  /** The currency sign before the figure: "$" unless the screen types in another currency (Send, K10). */
+  symbol?: string;
 };
 
-export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, accept = isAmountDraft }: Props) {
+export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, accept = isAmountDraft, symbol = "$" }: Props) {
   const [typing, setTyping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   return <Typing.Provider value={typing}>
     <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
       <AmountTapArea className={styles.figure} data-amount-row="">
-        <span className={styles.dollar} aria-hidden>$</span>
+        <span className={styles.dollar} aria-hidden>{symbol}</span>
         <span className={styles.field} data-rolling={!typing || undefined}>
           <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" value={text} placeholder="0"
             aria-invalid={invalid || undefined} disabled={off} style={{ width: `${Math.max(1, text.length)}ch` }}

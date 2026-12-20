@@ -115,11 +115,33 @@ const initial = (name: string) => name.replace(/^@/, "").charAt(0).toUpperCase()
 /** A person on the poster: the @username (or short address) and the photo the screen shows, when there is one. */
 export type GiftPosterPerson = { name: string; photoUrl?: string | null };
 
+/** Remix's heart-3-fill, the mark an Anonymous gift wears on the Thank you card and in the comment sheet. */
+const HEART = "M16.5 3C19.5376 3 22 5.5 22 9C22 16 14.5 20 12 21.5C9.5 20 2 16 2 9C2 5.5 4.5 3 7.5 3C9.35997 3 11 4 12 5C13 4 14.64 3 16.5 3Z";
+
+/** K15 (Ariq, 20 Dec 2026): an Anonymous donor's avatar, a grey heart on the light fill inside the same white ring. */
+function heartAvatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
+  c.beginPath();
+  c.arc(cx, cy, size / 2 + 3, 0, Math.PI * 2);
+  c.fillStyle = "#fff";
+  c.fill();
+  c.beginPath();
+  c.arc(cx, cy, size / 2, 0, Math.PI * 2);
+  c.fillStyle = "#f2f2f2";
+  c.fill();
+  const k = size / 2.5 / 24;
+  c.save();
+  c.translate(cx - 12 * k, cy - 12 * k);
+  c.scale(k, k);
+  c.fillStyle = "#5c5c5c";
+  c.fill(new Path2D(HEART));
+  c.restore();
+}
+
 export type GiftPosterInput = {
   cover?: string | null;
   title: string;
-  /** The donor; null draws no name and no avatar. */
-  donor: GiftPosterPerson | null;
+  /** The donor; null draws no name and no avatar. `anonymous` (K15) draws the heart and no photo is asked for. */
+  donor: (GiftPosterPerson & { anonymous?: boolean }) | null;
   /** The amount as written in `amountLine` ("$1"), drawn in a chip. */
   amount: string;
   amountLine: string;
@@ -142,7 +164,7 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   const c = canvas.getContext("2d");
   if (!c) return null;
   const [photo, logo, mesh, face, host, pig] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
-    input.donor?.photoUrl ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null,
+    input.donor?.photoUrl && !input.donor.anonymous ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null,
     input.vault.art ? load(input.vault.art) : null]);
   const width = 350;
   const height = width * H / W;
@@ -220,7 +242,8 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   c.restore();
 
   if (input.donor) {
-    avatar(c, textX + 23, cardY + photoH, 46, face, initial(input.donor.name), "#fff");
+    if (input.donor.anonymous) heartAvatar(c, textX + 23, cardY + photoH, 46);
+    else avatar(c, textX + 23, cardY + photoH, 46, face, initial(input.donor.name), "#fff");
     c.textAlign = "left";
     c.textBaseline = "top";
     c.fillStyle = INK;
