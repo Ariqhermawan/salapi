@@ -61,3 +61,10 @@ a.navRow:active, button.navRow:active { opacity: .7; }
 :global([data-theme="dark"]) .card button { border-color: var(--sl-line); background-color: var(--sl-tint); }
 :global([data-theme="dark"]) .details > div { border-bottom-color: var(--sl-line); }
 :global([data-theme="dark"]) .details dt { color: var(--sl-sub); }
+
+/* The web version (WebSettings): the same rows and social links in the settings page's pane. */
+.web { min-width: 0; }
+.web .rows { margin-bottom: 0; padding-inline: 24px; border-radius: 24px; }
+.web .socials { margin-top: 32px; }
+.web .socials h2 { font-size: 20px; line-height: 28px; }
+.web .card { margin: 0; }

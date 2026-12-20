@@ -11,6 +11,8 @@ import { earnPreviewReferralReward, isLocalPreview, previewReferralRewardEarned 
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { useWebView } from "@/components/WebView";
+import WebSettings from "@/components/web/WebSettings";
 import type { readOwnReferral } from "@/lib/server/referrals";
 import styles from "./PrototypeReferralsScreen.module.css";
 
@@ -57,6 +59,7 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
   const [actionPending, startTransition] = useTransition();
   // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the trustline reserve is named without it.
   const usdcViewer = useXlmDollarsOnly();
+  const webView = useWebView();
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (isLocalPreview && earnedRoute) earnPreviewReferralReward();
@@ -138,14 +141,11 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
     });
   }
 
-  // One page (data-one-page, app/globals.css) until friends join: their list then grows past it (source Invite58).
-  return <div className={styles.screen} data-one-page={orderedFriends.length ? undefined : ""}>
-    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Invite friends" />
-    <div className={styles.body}>
-      {referral.status === "guest" ? <section className={styles.panel}><p>Sign in to see your invite link and referrals.</p><Link href="/signin?next=%2Fyou%2Finvite">Sign in</Link></section>
-        : referral.status === "unavailable" ? <section className={styles.panel} role="status"><p>Your referral information could not be loaded. Try again later.</p></section>
-          : <>
-            <section className={styles.summary}>
+  // The screen's parts, drawn by the phone screen and, in the web version on a computer, by the settings page too.
+  const blocked = referral.status === "guest" ? <section className={styles.panel}><p>Sign in to see your invite link and referrals.</p><Link href="/signin?next=%2Fyou%2Finvite">Sign in</Link></section>
+    : referral.status === "unavailable" ? <section className={styles.panel} role="status"><p>Your referral information could not be loaded. Try again later.</p></section> : null;
+  const parts = referral.status === "guest" || referral.status === "unavailable" ? null : {
+    reward: <section className={styles.summary}>
               <div className={styles.summaryHead}><span>Referral reward</span><span>{rewardEarned ? "Earned" : `${Math.max(0, 10 - (isLocalPreview ? count : realCount))} to go`}</span></div>
               <strong>{isLocalPreview ? `${count} of 10` : rewardProgressReady ? `${Math.min(realCount, 10)} of 10` : "— of 10"}</strong>
               <span className={styles.progress} role="img" aria-label={`${isLocalPreview ? count : rewardProgressReady ? realCount : 0} of 10`}><i style={{ width: `${isLocalPreview ? Math.min(count * 10, 100) : rewardProgressReady ? Math.min(realCount * 10, 100) : 0}%` }} /></span>
@@ -168,8 +168,8 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
                 : "Setting up USDC adds a Testnet trustline and uses some Testnet XLM as account reserve. The reserve is not a transaction fee."}</p>}
               {!isLocalPreview && rewardProgressReady && realCount >= 10 && referral.rewardStatus === "failed" && referral.rewardHash && <a className={styles.rewardExplorer} href={`https://stellar.expert/explorer/testnet/tx/${referral.rewardHash}`} target="_blank" rel="noreferrer">View failed Testnet transaction</a>}
               {!isLocalPreview && referral.rewardStatus === "submitted" && referral.rewardHash && <a className={styles.rewardExplorer} href={`https://stellar.expert/explorer/testnet/tx/${referral.rewardHash}`} target="_blank" rel="noreferrer">View Testnet transaction</a>}
-            </section>
-            {code ? <section className={`${styles.summary} ${styles.inviteDetails}`}>
+            </section>,
+    inviteDetails: code ? <section className={`${styles.summary} ${styles.inviteDetails}`}>
               <div className={styles.inviteRow}>
                 <span><small>Referral link</small><strong>{link || "Loading link…"}</strong></span>
                 <button type="button" aria-label="Copy referral link" disabled={!link} onClick={() => void copy("link")}>{copied === "link" ? "Copied" : "Copy"}</button>
@@ -178,20 +178,41 @@ export default function PrototypeReferralsScreen({ referral }: { referral: Refer
                 <span><small>Referral code</small><strong className={styles.code}>{code.replace(/^(.{4})(.+)$/, "$1 $2")}</strong></span>
                 <button type="button" aria-label="Copy referral code" onClick={() => void copy("code")}>{copied === "code" ? "Copied" : "Copy"}</button>
               </div>
-            </section> : null}
+            </section> : null,
+    friends: <>
             <h2 className={styles.groupTitle}>Invited friends{inviteCount ? ` · ${inviteCount}` : ""}</h2>
             {orderedFriends.length ? <section className={styles.rows}>
               {orderedFriends.map((friend, index) => <FriendRow key={`${friend.username ?? "friend"}-${friend.joined}-${index}`} friend={friend} />)}
             </section> : <section className={styles.panel}><p>No one has joined yet. Friends who sign up with your link or code will show here.</p></section>}
             {!isLocalPreview && orderedFriends.length > 0 && <p className={styles.backendNote}>{referral.status === "ready" && referral.publicDonationsReady ? "Only donations shared publicly appear in friend rows. Private donations may still count toward your reward." : "Public donation details are temporarily unavailable. Private donations may still count toward your reward."}</p>}
             {referral.status === "ready" && referral.invitedFriendsTruncated && <p className={styles.backendNote}>Showing the 100 most recent invited friends.</p>}
-          </>}
+    </>,
+  };
+  const actions = <>
+    <Btn kind="secondary" disabled={!link} onClick={() => void copy("link")}>Copy link</Btn>
+    <Btn kind="primary" disabled={!link} onClick={() => void share()}>Share</Btn>
+  </>;
+
+  // One page (data-one-page, app/globals.css) until friends join: their list then grows past it (source Invite58).
+  const phone = <div className={styles.screen} data-one-page={orderedFriends.length ? undefined : ""}>
+    <AppBar leading={<IconButton ariaLabel="Back" onClick={back}>{Ico.back({})}</IconButton>} title="Invite friends" />
+    <div className={styles.body}>
+      {parts ? <>{parts.reward}{parts.inviteDetails}{parts.friends}</> : blocked}
     </div>
-    {code ? <div className={styles.actions}>
-      <Btn kind="secondary" disabled={!link} onClick={() => void copy("link")}>Copy link</Btn>
-      <Btn kind="primary" disabled={!link} onClick={() => void share()}>Share</Btn>
-    </div> : null}
+    {code ? <div className={styles.actions}>{actions}</div> : null}
   </div>;
+  if (!webView) return phone;
+  // The web version on a computer (WebSettings): the reward beside the link and code with Copy link and Share, the invited
+  // friends under them across the pane; the phone screen kept out of sight.
+  return <><WebSettings current="invite" onBack={back}>
+    {parts ? <div className={styles.web}>
+      <div className={styles.webTop}>
+        {parts.reward}
+        <div className={styles.webShare}>{parts.inviteDetails}{code ? <div className={styles.webActions}>{actions}</div> : null}</div>
+      </div>
+      {parts.friends}
+    </div> : <div className={styles.web}>{blocked}</div>}
+  </WebSettings>{phone}</>;
 }
 
 function FriendRow({ friend }: { friend: Friend }) {

@@ -1148,6 +1148,25 @@ test("Sign in in the web version on a computer is a card on the welcome's stage,
   assert.match(css, /@media \(min-width:1024px\) and \(pointer:fine\) \{\s*\.web \{/);
 });
 
+// Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp!"): the settings pages,
+// Learn and the legal pages have a web layout; each draws it before its phone screen, which the rule hides behind it.
+test("web Settings, Learn and the legal pages draw their web layout first and hide the phone screen behind it", () => {
+  const rule = /html\[data-view="web"\] :is\(([^)]*)\) ~ \* \{ display:none; \}/.exec(read("../app/globals.css"))?.[1] ?? "";
+  for (const name of ["settings", "learn", "legal"]) assert.ok(rule.includes(`[data-web-${name}]`), name);
+  assert.match(read("../components/web/WebSettings.tsx"), /data-web-only data-web-wide data-web-settings>/);
+  assert.match(read("../components/web/WebReader.tsx"), /data-web-only data-web-wide \{\.\.\.\{ \[`data-web-\$\{name\}`\]: "" \}\}>/);
+  const screens: [string, string][] = [["CurrencyPickerScreen", 'WebSettings current="currency"'], ["LanguagePickerScreen", 'WebSettings current="language"'],
+    ["AppearancePickerScreen", 'WebSettings current="appearance"'], ["SecurityScreen", 'WebSettings current="security"'], ["AccountDetailsScreen", 'WebSettings current="account"'],
+    ["PrototypeReferralsScreen", 'WebSettings current="invite"'], ["PrototypeLearnScreen", 'WebReader name="learn"'], ["LegalScreen", 'WebReader name="legal"']];
+  for (const [file, web] of screens) {
+    const source = read(`../components/screens/${file}.tsx`);
+    assert.match(source, /const webView = useWebView\(\);/, file);
+    assert.match(source, new RegExp(`if \\(!webView\\) return phone;[\\s\\S]*?return <><${web}[\\s\\S]*\\{phone\\}</>;\\n\\}`), file);
+  }
+  // A picker keeps its radio group and applies on tap, as the phone rows do.
+  assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
+});
+
 // Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications, Your causes and Saved causes have their own web layout
 // and hide their phone screen behind it, only in the web view.
 test("web Notifications, Your causes and Saved causes hide the phone screen behind them, only in the web view", () => {
@@ -1165,4 +1184,12 @@ test("web Notifications, Your causes and Saved causes hide the phone screen behi
 test("web Docs hides the phone Docs behind it, only in the web view", () => {
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
   assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
+});
+
+// Owner, 20 Dec 2026 ("currency kalau bisa pake bendera nya"): each web currency card shows its country's flag.
+test("web Currency cards show each currency's flag, served from public/flags", () => {
+  const src = read("../components/screens/CurrencyPickerScreen.tsx");
+  assert.match(src, /const FLAG: Record<Locale, string> = \{ en: "us", tl: "ph", id: "id", vi: "vn" \};/);
+  assert.match(src, /<img className=\{web\.flag\} src=\{`\/flags\/\$\{FLAG\[code\]\}\.svg`\} alt=""/);
+  for (const flag of ["us", "ph", "id", "vn"]) assert.match(read(`../public/flags/${flag}.svg`), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 60 40">/, flag);
 });
