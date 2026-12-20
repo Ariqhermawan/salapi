@@ -14,6 +14,8 @@ import { signupSourceCopy } from "@/lib/i18n/signup-source";
 import type { SignupSource } from "@/lib/referral";
 import { useT } from "@/components/I18nProvider";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useWebLayoutShown, useWebView } from "@/components/WebView";
+import WebSettings from "@/components/web/WebSettings";
 import { useCopyAddress } from "@/components/useCopyAddress";
 import { useToast } from "./AccountKit";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -126,6 +128,8 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const [toast, showToast] = useToast();
   const [copied, copyAddress] = useCopyAddress(account?.address, () => showToast(p.copyAddressFailed));
   const ready = !!account && photo.status === "ready";
+  const webView = useWebView();
+  const webShown = useWebLayoutShown();
   // Only a recorded answer shows. The inviter's handle is not part of the account's own record, so a
   // referral reads "Joined via Referral link" rather than naming someone it cannot verify here.
   const signupWords = signupSourceCopy[locale] ?? signupSourceCopy.en;
@@ -133,18 +137,14 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const joined = source === "direct" ? signupWords.direct : source === "referral" ? signupWords.referral
     : source === "community" ? signupWords.community : source === "invite_link" ? signupWords.inviteLink : null;
 
-  // One page (owner, 14 Dec 2026; data-one-page, app/globals.css): the rows and the social links fit above the tab bar.
-  return <div className={styles.screen} data-one-page="">
-    <header className={styles.header}>
-      <button type="button" onClick={back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{c.title}</h1>
-    </header>
+  const status = <>
     {photo.status === "loading" || ownerId && !account && !state.error ? <p role="status" className={styles.notice}>{c.loading}</p> : null}
     {photo.status === "ready" && !ownerId ? <section className={styles.card}><p>{c.guest}</p><Link href="/signin">{c.signIn}</Link></section> : null}
     {photo.status === "error" || state.error ? <section className={styles.card}>
       <p role="alert">{c.unavailable}</p><button type="button" onClick={() => start(() => { if (ownerId) void load(); else void photo.reload(); })}>{c.retry}</button>
     </section> : null}
-    {ready && account ? <section className={styles.rows} aria-label={c.title}>
+  </>;
+  const rows = ready && account ? <section className={styles.rows} aria-label={c.title}>
       {account.handle
         ? <DetailRow icon={<RiAtLine size={20} />} title={c.username} value={<span className={styles.quiet}>@{account.handle}</span>} />
         : account.identityUnavailable ? <DetailRow icon={<RiAtLine size={20} />} title={c.username} value={<span className={styles.quiet}>{c.unavailable}</span>} />
@@ -156,10 +156,24 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
             : <RiFileCopyLine size={20} className={styles.rowChev} aria-hidden="true" />}</>} /> : null}
       <DetailRow icon={<RiShieldCheckLine size={20} />} title={p.limits} href="/you/tiers" value={<span className={styles.quiet}>{p.levelZero}</span>} />
       {joined ? <DetailRow icon={<RiUserAddLine size={20} />} title={p.joinedVia} value={<span className={styles.quiet}>{joined}</span>} /> : null}
-    </section> : null}
-    {ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null}
+    </section> : null;
+  // The form keeps what is typed, so it is drawn once: in the web layout while that is on screen, else in the phone screen.
+  const socials = ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null;
+
+  // One page (owner, 14 Dec 2026; data-one-page, app/globals.css): the rows and the social links fit above the tab bar.
+  const phone = <div className={styles.screen} data-one-page="">
+    <header className={styles.header}>
+      <button type="button" onClick={back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+      <h1>{c.title}</h1>
+    </header>
+    {status}
+    {rows}
+    {webShown ? null : socials}
     {/* The row's label changes silently; this says "copied" aloud. */}
     <span aria-live="polite" className="sr-only">{copied ? words.walletAddressCopied : ""}</span>
     {toast}
   </div>;
+  // The web version on a computer: the same rows and social links in the settings page, the phone screen kept out of sight.
+  if (!webView) return phone;
+  return <><WebSettings current="account" onBack={back}><div className={styles.web}>{status}{rows}{webShown ? socials : null}</div></WebSettings>{phone}</>;
 }

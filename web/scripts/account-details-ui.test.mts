@@ -102,6 +102,9 @@ function setup({ locale = "en", initialPhoto = { status: "ready", profile: profi
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
     if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ ...photo, code: null, message: null,
       reload() { calls.reloads++; }, upload: forbidden, restore: forbidden }) };
+    // The phone screen alone: the web version is off (its settings page is tested in e2e/web-settings.spec.ts).
+    if (name === "@/components/WebView") return { useWebView: () => false, useWebLayoutShown: () => false };
+    if (name === "@/components/web/WebSettings") return { __esModule: true, default: () => null };
     if (name === "@/lib/ui/useGoBack") return { useGoBack(fallback: string) { assert.equal(fallback, "/settings"); return () => { calls.backs++; }; } };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected Account Details dependency ${name}`);

@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RiEyeOffLine, RiFingerprintLine, RiKey2Line, RiLockPasswordLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebSettings, { webSettingsStyles as web } from "@/components/web/WebSettings";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { isLocalPreview } from "@/lib/local-preview";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -43,22 +45,35 @@ export default function SecurityScreen() {
   const signedIn = isLocalPreview || Boolean(photo.profile?.ownerId);
   const guest = !isLocalPreview && (!supabaseConfigured() || (photo.status === "ready" && !photo.profile));
   const unavailable = <span className={styles.unavailable}>{p.notAvailable}</span>;
+  const webView = useWebView();
+  const signIn = <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => router.push("/signin?next=%2Fyou%2Fsecurity")}>{p.signIn}</button>;
+  const checking = <p className={styles.note} role="status">{photo.status === "error" ? accountCopy(locale).profileUnavailable : p.checking}</p>;
+  const rows = <section className={kit.rows} aria-label={p.security}>
+    <NavRow icon={<RiFingerprintLine size={20} />} title={p.faceId} sub={p.faceIdSub} value={unavailable} />
+    <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
+    <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
+      value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={() => setHideBalance(!hideBalance)} />} />
+    {passkey && (passkey.allowed || passkey.custody === "turnkey") ? <NavRow icon={<RiKey2Line size={20} />} title="Passkey wallet (beta)"
+      sub={passkey.custody === "turnkey" ? "Your wallet signs with your passkey" : "Move your wallet to a passkey"}
+      onClick={() => { window.location.href = passkeyWalletOrigins().wallet; }} /> : null}
+  </section>;
 
-  return <div className={kit.screen}>
+  const phone = <div className={kit.screen}>
     <ScreenHeader title={p.security} onBack={back} backLabel={accountCopy(locale).back} />
     {guest ? <EmptyState art="wallet" title={p.signInSecurity}>
-      <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => router.push("/signin?next=%2Fyou%2Fsecurity")}>{p.signIn}</button>
-    </EmptyState> : !signedIn ? <p className={styles.note} role="status">{photo.status === "error" ? accountCopy(locale).profileUnavailable : p.checking}</p> : <>
-      <section className={kit.rows} aria-label={p.security}>
-        <NavRow icon={<RiFingerprintLine size={20} />} title={p.faceId} sub={p.faceIdSub} value={unavailable} />
-        <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
-        <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
-          value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={() => setHideBalance(!hideBalance)} />} />
-        {passkey && (passkey.allowed || passkey.custody === "turnkey") ? <NavRow icon={<RiKey2Line size={20} />} title="Passkey wallet (beta)"
-          sub={passkey.custody === "turnkey" ? "Your wallet signs with your passkey" : "Move your wallet to a passkey"}
-          onClick={() => { window.location.href = passkeyWalletOrigins().wallet; }} /> : null}
-      </section>
+      {signIn}
+    </EmptyState> : !signedIn ? checking : <>
+      {rows}
       <p className={styles.note}>{p.securityNote}</p>
     </>}
   </div>;
+  // The web version on a computer: the same switches in the settings page's card, the phone screen kept out of sight.
+  if (!webView) return phone;
+  return <><WebSettings current="security" onBack={back}>
+    {guest ? <div className={web.card}><EmptyState art="wallet" title={p.signInSecurity} page={false}>{signIn}</EmptyState></div>
+      : !signedIn ? checking : <>
+        {rows}
+        <p className={web.note}>{p.securityNote}</p>
+      </>}
+  </WebSettings>{phone}</>;
 }

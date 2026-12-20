@@ -8,6 +8,8 @@
 import { RiCheckLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebSettings, { ThemePreview, WebOptions } from "@/components/web/WebSettings";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { THEME_CHOICES } from "@/lib/ui/theme";
 import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
@@ -19,8 +21,9 @@ export default function AppearancePickerScreen() {
   const c = accountCopy(locale);
   const goBack = useGoBack("/settings");
   const { choice } = useThemeChoice();
+  const webView = useWebView();
 
-  return <div className={kit.screen}>
+  const phone = <div className={kit.screen}>
     <ScreenHeader title={c.appearance} onBack={goBack} backLabel={c.back} />
     <section className={kit.rows} role="radiogroup" aria-label={c.appearance}>
       {THEME_CHOICES.map(option => {
@@ -36,4 +39,10 @@ export default function AppearancePickerScreen() {
       })}
     </section>
   </div>;
+  // The web version on a computer: Device, Light and Dark as cards, each with the app drawn in that look.
+  if (!webView) return phone;
+  return <><WebSettings current="appearance" onBack={goBack}>
+    <WebOptions label={c.appearance} looks options={THEME_CHOICES.map(option => ({ key: option.id, title: c[option.name], sub: option.line ? c[option.line] : undefined,
+      preview: <ThemePreview look={option.id} />, active: option.id === choice, onPick: () => setThemeChoice(option.id) }))} />
+  </WebSettings>{phone}</>;
 }

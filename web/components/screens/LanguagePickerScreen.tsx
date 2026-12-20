@@ -8,6 +8,8 @@ import { RiCheckLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { LOCALES, LOCALE_META } from "@/lib/i18n/config";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebSettings, { WebOptions } from "@/components/web/WebSettings";
 import { accountCopy, accountLanguageName } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { ScreenHeader, accountKitStyles as kit } from "./AccountKit";
@@ -18,8 +20,9 @@ export default function LanguagePickerScreen() {
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
   const goBack = useGoBack("/settings");
+  const webView = useWebView();
 
-  return <div className={kit.screen}>
+  const phone = <div className={kit.screen}>
     <ScreenHeader title={p.language} onBack={goBack} backLabel={c.back} />
     <section className={kit.rows} role="radiogroup" aria-label={p.language}>
       {LOCALES.map(code => {
@@ -35,4 +38,10 @@ export default function LanguagePickerScreen() {
       })}
     </section>
   </div>;
+  // The web version on a computer: the languages as cards in the settings page, the phone screen kept out of sight.
+  if (!webView) return phone;
+  return <><WebSettings current="language" onBack={goBack}>
+    <WebOptions label={p.language} options={LOCALES.map(code => ({ key: code, title: LOCALE_META[code].native, sub: accountLanguageName(locale, code),
+      mark: code.toUpperCase(), active: code === locale, onPick: () => setLocale(code) }))} />
+  </WebSettings>{phone}</>;
 }
