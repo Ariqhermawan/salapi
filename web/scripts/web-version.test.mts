@@ -1167,6 +1167,20 @@ test("web Settings, Learn and the legal pages draw their web layout first and hi
   assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
 });
 
+// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications, Your causes and Saved causes have their own web layout
+// and hide their phone screen behind it, only in the web view.
+test("web Notifications, Your causes and Saved causes hide the phone screen behind them, only in the web view", () => {
+  const css = read("../app/globals.css");
+  for (const name of ["notifications", "manage", "saved"])
+    assert.match(css, new RegExp(`html\\[data-view="web"\\] :is\\([^)]*\\[data-web-${name}\\][^)]*\\) ~ \\* \\{ display:none; \\}`), name);
+  assert.match(read("../components/screens/NotificationsScreen.tsx"), /data-web-only data-web-wide data-web-notifications/);
+  assert.match(read("../components/web/WebYourCauses.tsx"), /data-web-only data-web-wide data-web-manage/);
+  assert.match(read("../components/web/WebSavedCauses.tsx"), /data-web-only data-web-wide data-web-saved/);
+  // Your causes' web cards come only in its list mode; Saved only on the /saved page.
+  assert.match(read("../components/screens/CauseV1ManageScreen.tsx"), /return web && listMode \? <>\{webList\(\{ kind: "loading" \}\)\}\{phone\}<\/> : phone;/);
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /return web && initialSavedOnly \? <>/);
+});
+
 test("web Docs hides the phone Docs behind it, only in the web view", () => {
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
   assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
