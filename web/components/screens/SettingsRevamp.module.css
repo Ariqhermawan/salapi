@@ -37,6 +37,8 @@
 .sheet, .support { border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); overflow: hidden; }
 .sheet { margin-bottom: 0; }
 .support { margin-top: 16px; padding: 4px 20px; }
+/* The web drawer's All settings button, just under the account card (owner pick B, 20 Dec 2026). */
+.allSettings { margin-top: 12px; }
 .rows { padding: 4px 20px; }
 
 /* The settings row (NavRow): a doodle in a tinted circle, title and line, a value, then the chevron. Every row is one

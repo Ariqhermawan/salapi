@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 187,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, the menu behind your photo is shorter: All settings opens every setting on one page, and Your causes, Saved causes, Currency and Help & legal stay in the menu."],
+      tl: ["Sa computer, mas maikli na ang menu sa likod ng iyong larawan: binubuksan ng Lahat ng settings ang bawat setting sa isang page, at nananatili sa menu ang Mga fundraiser mo, Mga naka-save na fundraiser, Currency at Tulong at legal."],
+      id: ["Di komputer, menu di balik foto akunmu kini lebih ringkas: Semua pengaturan membuka seluruh pengaturan di satu halaman, sedangkan Galang dana kamu, Galang dana tersimpan, Mata uang, serta Bantuan & legal tetap ada di menu."],
+      vi: ["Trên máy tính, menu sau ảnh của bạn gọn hơn: Tất cả cài đặt mở mọi cài đặt trên một trang, còn Mục đích gây quỹ của bạn, Mục đích đã lưu, Tiền tệ và Trợ giúp & pháp lý vẫn ở trong menu."],
+    },
+  },
+  {
     id: 186,
     date: "2026-12-20",
     items: {

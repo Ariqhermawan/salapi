@@ -47,7 +47,7 @@ import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
-import { WebColumn, useWebView } from "@/components/WebView";
+import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
@@ -170,6 +170,11 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const p = accountParityCopy(locale);
   const router = useRouter();
   const web = useWebView();
+  // The web drawer on a computer is short (owner pick B, 20 Dec 2026, board B1): the card, "All settings" to the Settings page,
+  // the Salapi app rows, your causes, Currency, Help & legal and Sign out. The rest lives on that page's rail, and the
+  // header already holds the language, the look and the bell. The phone panel and /settings keep every row.
+  const webLayout = useWebLayoutShown();
+  const slim = inPanel && webLayout;
   const welcome = useWelcome();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
@@ -488,6 +493,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
 
       {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}
+      {slim ? <Btn kind="primary" className={styles.allSettings} trailing={Ico.chev({ size: 18, c: "currentColor" })} onClick={() => router.push("/settings/account")}>{c.allSettings}</Btn> : null}
       <SectionLabel id="app-title">{c.salapiApp}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="app-title">
         <div className={styles.rows}>
@@ -546,6 +552,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         </div>
       </section>
 
+      {slim ? null : <>
       <SectionLabel id="account-title">{p.account}</SectionLabel>
       {/* Busy while its held rows (a session cookie, the account still on its way) cannot be opened yet. */}
       <section className={styles.sheet} aria-labelledby="account-title" aria-busy={accountRows && !signedIn ? true : undefined}>
@@ -575,6 +582,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           </> : null}
         </div>
       </section>
+      </>}
 
       <SectionLabel id="fundraising-title">{c.fundraising}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="fundraising-title">
@@ -597,18 +605,19 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       <SectionLabel id="preferences-title">{t("settings.preferences")}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="preferences-title">
         <div className={styles.rows}>
-          <SettingRow
+          {slim ? null : <SettingRow
             icon={doodle("language")}
             title={t("settings.language")}
             onClick={() => router.push("/settings/language")}
             trailing={<>{quiet(LOCALE_META[locale].native)}{chevron}</>}
-          />
+          />}
           <SettingRow
             icon={doodle("currency")}
             title={p.currency}
             onClick={() => router.push("/settings/currency")}
             trailing={<>{quiet(CURRENCY[currency].code)}{chevron}</>}
           />
+          {slim ? null : <>
           <SettingRow
             icon={doodle("appearance")}
             title={c.appearance}
@@ -628,6 +637,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
             onClick={() => router.push("/you/security")}
             trailing={chevron}
           />
+          </>}
         </div>
       </section>
 
