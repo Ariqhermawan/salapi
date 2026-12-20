@@ -18,6 +18,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 181,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Docs now opens across the window, with its sections in a menu on the left and each contract's full address."],
+      tl: ["Sa computer, buong window na ang Docs, may menu ng mga seksyon sa kaliwa at buong address ng bawat kontrata."],
+      id: ["Di komputer, Docs kini terbuka selebar jendela, dengan menu bagian di kiri dan alamat lengkap setiap kontrak."],
+      vi: ["Trên máy tính, Docs giờ mở rộng hết cửa sổ, với menu các mục ở bên trái và địa chỉ đầy đủ của từng hợp đồng."],
+    },
+  },
+  {
     id: 180,
     date: "2026-12-20",
     items: {
