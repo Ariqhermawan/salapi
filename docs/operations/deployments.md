@@ -280,6 +280,29 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
 ```
 
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze), Testnet deployment pending
+
+**Status: not deployed.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
+on 20 Dec 2026: the same token, Vault, Salapi receiver and attestor as Cause v3 · USDC (K14), plus the admin below. The
+constructor has no setter or upgrade, so these arguments are permanent. The constructor extends the instance and the
+code to the network's maximum TTL, paid once by the deployer: the deploy simulation must show that fee before submitting
+(the upload alone simulated at about 46 Testnet XLM on 21 Dec 2026; the deploy is expected to cost several hundred).
+
+| Item | Value |
+|---|---|
+| Contract | pending |
+| Source | pending (CI's `contract-wasm` artifact for the merged commit, never a local build) |
+| WASM hash | pending |
+| Upload transaction | pending |
+| Deploy transaction | pending |
+| Constructor arguments (planned, in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
+| Deployer | pending: a new Friendbot account with its own Stellar CLI alias, holding no authority over the contract |
+| Pre-deploy checks | pending (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
+| Read-back | pending (`version()` 5, `config()` = token, vault, salapi, attestor, `admin()`, instance runs this WASM, instance TTL near the maximum) |
+| TTL keeper | pending: add a v5 entry to `web/lib/server/contractTtl.ts` in the PR that pins the contract id |
+| Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
+
 ## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
 
 **Status: deployed on Stellar Testnet on 13 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`

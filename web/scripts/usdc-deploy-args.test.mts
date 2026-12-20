@@ -598,3 +598,63 @@ test("Cause v3 read-back (K14): --cause-wasm-hash expects that bytecode and vers
     ["--predeploy", "cause", "--vault", NEW_VAULT, "--signers", JSON.stringify(GUARDIANS), "--fee-receiver", FEE_RECEIVER, "--attestor", ATTESTOR, "--cause-wasm-hash", V3_HASH],
   ]) assert.equal(parseVerifyArgs(argv).ok, false, argv.join(" "));
 });
+
+test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by sha256, refusals before any CLI call", () => {
+  const path = "scripts/deploy-cause-campaign-v5-usdc-testnet.sh";
+  const syntax = spawnSync("bash", ["-n", join(root, path)], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+  const code = source(path);
+  const body = code.split("\n").filter(line => !line.trimStart().startsWith("#")).join("\n");
+  const pinned = { VAULT: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", SALAPI: FEE_RECEIVER, ATTESTOR,
+    ADMIN: "GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI" };
+  for (const line of [`TOKEN="${USDC_SAC}"`, ...Object.entries(pinned).map(([name, value]) => `${name}="${value}"`),
+    `RPC_URL="${TESTNET_RPC_URL}"`, `PASSPHRASE="${TESTNET_PASSPHRASE}"`]) assert.ok(code.includes(line), line);
+  // The constructor arguments follow lib.rs's __constructor order.
+  assert.match(source("contracts/cause-campaign-v5/src/lib.rs"),
+    /fn __constructor\(\s*env: Env,\s*token: Address,\s*vault: Address,\s*salapi: Address,\s*attestor: BytesN<32>,\s*admin: Address,\s*\)/);
+  assert.match(body, /ctor=\(-- --token "\$TOKEN" --vault "\$VAULT" --salapi "\$SALAPI" --attestor "\$ATTESTOR" --admin "\$ADMIN"\)/);
+  // Never builds, skips checks, aliases, touches app config, writes a file or leaves Testnet.
+  assert.doesNotMatch(body, /cargo |--ignore-checks|--alias|\.env|vercel|web\/lib|sed -i|\btee\b|mainnet|Public Global/i);
+  for (const match of body.matchAll(/\d?>+(?:&\d+|[^\s;|)&]*)/g)) assert.match(match[0], /^(?:>&2|2>&1|>\/dev\/null)$/, match[0]);
+  // Order: the pre-deploy checks, then the dry-run exit, then the upload, the fee cap and the only deploy.
+  const dryExit = body.indexOf("exit 0", body.indexOf('if [[ "$EXECUTE" != "1" ]]; then'));
+  const upload = body.indexOf('uploaded="$("${upload[@]}"');
+  const cap = body.indexOf('if [[ "$fee" -gt $(( MAX_FEE_XLM * 10000000 )) ]]; then');
+  const deploy = body.indexOf('output="$("${deploy[@]}")"');
+  assert.ok(body.indexOf("--predeploy cause") > 0 && body.indexOf("--predeploy cause") < dryExit, "checks before the dry-run exit");
+  assert.ok(dryExit < upload && upload < cap && cap < deploy, "upload, then the fee cap, then the deploy");
+  // Printed once for the operator, run once.
+  assert.equal(body.match(/"\$\{deploy\[@\]\}"/g)?.length, 2);
+  assert.ok(body.includes("printf ' %q' \"${deploy[@]}\"; echo"), "the deploy command is printed");
+  assert.match(body, /--send=no/);
+
+  const bin = mkdtempSync(join(tmpdir(), "salapi-v5-wasm-"));
+  try {
+    const wasm = join(bin, "cause_campaign_v5.wasm");
+    writeFileSync(wasm, "not a real wasm");
+    const sha = "0".repeat(64);
+    const good = { STELLAR_SOURCE: "salapi-cause-v5-deployer", USDC_VAULT_ID: pinned.VAULT, USDC_VAULT_SIGNERS: JSON.stringify(GUARDIANS),
+      USDC_CAUSE_SALAPI_FEE_RECEIVER: pinned.SALAPI, USDC_CAUSE_ATTESTOR_HEX: ATTESTOR, CAUSE_V5_ADMIN_PUBLIC: pinned.ADMIN };
+    const args = ["--wasm", wasm, "--wasm-sha256", sha];
+    const cases: [Record<string, string>, string[], number, RegExp][] = [
+      [{ ...good, USDC_VAULT_ID: LEGACY_XLM_VAULT }, args, 2, /not the pinned Disaster Vault/],
+      [{ ...good, USDC_CAUSE_SALAPI_FEE_RECEIVER: account(5) }, args, 2, /USDC_CAUSE_SALAPI_FEE_RECEIVER is not the pinned/],
+      [{ ...good, USDC_CAUSE_ATTESTOR_HEX: ATTESTOR.toUpperCase() }, args, 2, /not the pinned attestor/],
+      [{ ...good, CAUSE_V5_ADMIN_PUBLIC: "GBZOL54MAORZJKEDFGRIK25QZWBXLO2B4FKSSIOOZAYU7E4XOKQ4OBN5" }, args, 2, /not the pinned admin/],
+      [Object.fromEntries(Object.entries(good).filter(([name]) => name !== "CAUSE_V5_ADMIN_PUBLIC")), args, 1, /CAUSE_V5_ADMIN_PUBLIC/],
+      [good, ["--wasm-sha256", sha], 2, /--wasm PATH is required/],
+      [good, ["--wasm", wasm, "--wasm-sha256", "AB".repeat(32)], 2, /64 lowercase hex/],
+      [good, [...args, "--execute"], 2, /--max-fee-xlm/],
+      [good, [...args, "--execute", "--max-fee-xlm", "0"], 2, /--max-fee-xlm/],
+      [good, args, 1, /is not the expected 0{64}/],
+      [good, [...args, "--yes"], 2, /Unknown argument: --yes/],
+    ];
+    for (const [env, argv, status, message] of cases) {
+      const result = runScript(path, env, argv);
+      assert.equal(result.status, status, result.output);
+      assert.match(result.output, message);
+      assert.equal(result.stellarCalled, false, "refused before any CLI call");
+      assert.doesNotMatch(result.output, /Commands:|PASS {2}/);
+    }
+  } finally { rmSync(bin, { recursive: true, force: true }); }
+});
