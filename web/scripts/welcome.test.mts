@@ -41,7 +41,13 @@ test("only Home's door shows it, also when a guest taps Home from another screen
   assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\([^;]*;\s*setDismissed\(true\);/);
   // Open wherever the current path is Home's door, not only for a document that opened there (Farrel, 18 Dec 2026:
   // a guest who came in by /causes and tapped Home got Home without it).
-  assert.match(provider, /const open = due && top && !dismissed && isWelcomeEntry\(pathname\);/);
+  assert.match(provider, /const open = \(due \|\| asked\) && top && !dismissed && isWelcomeEntry\(pathname\);/);
+  // The web version's Sign in on the profile opens it again (Ariq, 20 Dec 2026); Continue as guest closes it again.
+  assert.match(provider, /const reopen = useCallback\(\(\) => \{ setDismissed\(false\); setAsked\(true\); \}, \[\]\);/);
+  assert.match(provider, /setDismissed\(true\);\s*setAsked\(false\);/);
+  const settings = read("../components/screens/SettingsScreen.tsx");
+  assert.match(settings, /function signInGuest\(\) \{\s*if \(!web\) \{ router\.push\("\/signin\?next=%2Fyou"\); return; \}\s*welcome\.reopen\(\);/);
+  assert.match(read("../components/HomeAccountButton.tsx"), /if \(welcomeOpen && open\) setOpen\(false\);/);
   assert.doesNotMatch(provider, /useState\(\(\) => isWelcomeEntry/);
 });
 
