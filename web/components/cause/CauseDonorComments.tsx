@@ -168,8 +168,11 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     onPosted={onChange} onRefused={onChange} /> : null;
 }
 
-/** The web story popup's newest few comments, read only, and nothing while there are none. */
-export default function CauseDonorComments({ routeId, preview = 3, className }: { routeId: string; preview?: number; className?: string }) {
+/** The web story popup's newest few comments, read only, and nothing while there are none. On the cause page itself
+ *  (C14, phone) `onSeeAll` opens its own Activity tab in place instead of loading the page again. */
+export default function CauseDonorComments({ routeId, preview = 3, className, onSeeAll }: {
+  routeId: string; preview?: number; className?: string; onSeeAll?: () => void;
+}) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const [rows, setRows] = useState<CauseDonorComment[]>([]);
@@ -191,6 +194,7 @@ export default function CauseDonorComments({ routeId, preview = 3, className }: 
         <p className={styles.bubble}>{comment.text}</p>
       </div>
     </article>)}
-    <Link className={styles.link} href={`/cause/${routeId}?tab=activity`}>{t("See all comments")}</Link>
+    {onSeeAll ? <button type="button" className={styles.link} onClick={onSeeAll}>{t("See all comments")}</button>
+      : <Link className={styles.link} href={`/cause/${routeId}?tab=activity`}>{t("See all comments")}</Link>}
   </section>;
 }

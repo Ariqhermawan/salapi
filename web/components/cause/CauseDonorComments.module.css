@@ -37,5 +37,5 @@
 .body { min-width: 0; flex: 1; }
 .who { margin: 0 0 8px; color: var(--sl-ink); font: 500 14px/20px var(--font-sans); }
 .who span { color: var(--sl-sub); font-size: 12px; font-weight: 400; }
-.link { justify-self: start; margin-top: 12px; color: var(--sl-primary); font: 500 14px/20px var(--font-sans); text-decoration: none; }
+.link { justify-self: start; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 14px/20px var(--font-sans); text-decoration: none; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .note { animation: none; } .add, .card { transition: none; } }
