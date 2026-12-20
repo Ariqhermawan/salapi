@@ -102,7 +102,7 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
   // The same chapters and order as the phone, and the same search over titles and organizers.
   assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
@@ -258,7 +258,7 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
   assert.match(web, /\{group \? <AidGroupDetails slug=\{group\} \/> : null\}/);
   assert.doesNotMatch(web, /@\/lib\/server|@\/app\/actions|use server/);
   assert.match(read("../components/vault/AidGroupScreen.tsx"), /<AidGroupDetails slug=\{slug\} \/>/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
 });
 
 // Owner, 16 Dec 2026 (board C-Home and the login tests of #461/#462): the Home Vault tile is short with the whole piggy
@@ -1146,4 +1146,9 @@ test("Sign in in the web version on a computer is a card on the welcome's stage,
   assert.match(stage, /<figure className=\{styles\.cause\} data-shown=/);
   // The card's frame is drawn only on a computer.
   assert.match(css, /@media \(min-width:1024px\) and \(pointer:fine\) \{\s*\.web \{/);
+});
+
+test("web Docs hides the phone Docs behind it, only in the web view", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
+  assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
 });
