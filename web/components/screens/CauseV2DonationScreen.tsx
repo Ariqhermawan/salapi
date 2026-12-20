@@ -6,7 +6,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleFill, RiCloseCircl
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
-import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation,
+import { causeV2CancelDonation, causeV2CheckOperation, causeV2ConfirmDonation, causeV2PrepareDonation, causeV2CheckDonation,
   causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
 import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, organizerTipsAvailable, prepareOrganizerTip } from "@/app/organizer-tip-actions";
@@ -28,7 +28,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, preparedDonationMatches } from "@/lib/cause-v2-view";
-import { causeV2DonatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
+import { causeV2DonatePath, DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
@@ -64,6 +64,31 @@ import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type Pa
 
 /** The prepared donation that Donate confirms at once. */
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV2PrepareDonation>>, { ok: true }>;
+type DonationAnswer = Awaited<ReturnType<typeof causeV2ConfirmDonation>>;
+
+/**
+ * This tab's marker for a donation review sent to Confirm whose answer it may never get (lost on the way, a reload):
+ * Donate reads that review back before offering another (salapi.app, 20 Dec 2026). The server reads only the signed-in
+ * account's own reviews, so a marker is a hint and never moves money.
+ */
+const donatingKey = (routeId: string) => `salapi:testnet:donating:v1:${routeId}`;
+function markDonating(routeId: string, intentId: string | null) {
+  try { if (intentId) sessionStorage.setItem(donatingKey(routeId), intentId); else sessionStorage.removeItem(donatingKey(routeId)); }
+  catch { /* Storage blocked: a reload still finds a donation pending on the server. */ }
+}
+
+/** The marked review's donation: its hash to open (confirmed or settling), null when it sent nothing or failed. */
+async function readMarkedDonation(routeId: string): Promise<string | null> {
+  let intentId: string | null = null;
+  try { intentId = sessionStorage.getItem(donatingKey(routeId)); } catch { return null; }
+  if (!intentId) return null;
+  const read = await causeV2CheckDonation(intentId);
+  // Unreadable: the review may have sent a gift, so Donate waits (the screen's own "could not be verified").
+  if (!read.ok) throw new Error(read.error);
+  markDonating(routeId, null);
+  const found = read.donation;
+  return found && (found.ok || found.pending) ? found.hash : null;
+}
 type DonationReceipt = { campaignId: string; amountUsd: string; grossStroops: string; vaultFeeStroops: string;
   salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string; transactionHash: string };
 type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailable";
@@ -84,8 +109,6 @@ const usdcFigures = (result: UsdcShortfallResult): UsdcShortfallFigures => ({ re
   xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
 
 const PRESETS = [200, 500, 1000, 2000];
-const AMOUNT_DRAFT = /^\d{0,9}(?:\.\d{0,2})?$/;
-const amountCents = (text: string) => /^\d{1,9}(?:\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** `text` with `amount` in the gift card's chip. */
 function withChip(text: string, amount: string, className: string) {
@@ -303,7 +326,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const presetOff = (value: number) => usdcCause ? usdcAvailable !== null && usdCentsToUsdcUnits(BigInt(value)) > usdcAvailable
     : usableStroops !== null && !!price
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
-  const tooSmall = cents === null || cents < 100;
+  const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
   // amount is typed each row reads $0.00 with its share (taken from a $100 example).
@@ -395,14 +418,17 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     let active = true;
     const started = firstReads.current?.pending;
     if (firstReads.current) firstReads.current = { ...firstReads.current, pending: null };
-    void (started ? Promise.resolve(started).then(result => result ?? causeV2ReadPendingOperation(id, "donate")) : causeV2ReadPendingOperation(id, "donate")).then(result => {
+    // A donation this tab sent whose answer never came (a reload) is read back first: confirmed or settling, it opens.
+    const readPending = () => started ? Promise.resolve(started).then(result => result ?? causeV2ReadPendingOperation(id, "donate")) : causeV2ReadPendingOperation(id, "donate");
+    void (async () => await readMarkedDonation(routeId) ?? readPending())().then(result => {
       if (!active) return;
-      if (!result.ok) { setRecovery("blocked"); setRecoveryError(result.error); }
+      if (typeof result === "string") router.replace(causeV2DonatePath(id, "success", { tx: result }));
+      else if (!result.ok) { setRecovery("blocked"); setRecoveryError(result.error); }
       else if (result.pending) router.replace(causeV2DonatePath(id, "success", { tx: result.pending.transactionHash }));
       else { setRecovery("ready"); setRecoveryError(""); }
     }).catch(() => { if (active) { setRecovery("blocked"); setRecoveryError(t("Donation status could not be verified. Try again before donating.")); } });
     return () => { active = false; };
-  }, [auth, id, router, step, t]);
+  }, [auth, id, routeId, router, step, t]);
   const showConfirmed = useCallback((confirmed: DonationReceipt) => {
     setReceipt(confirmed); setReceiptState("confirmed");
     // The cause page opened next lists this confirmed donation even if it shows a copy from before it.
@@ -634,14 +660,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     slowTimer.current = window.setTimeout(() => setSending(current => current && "slow"), 15_000);
     // A donation still settling holds its tip: nothing is sent for the tip until the donation is known (K1).
     const settling = (hash: string) => { toSuccess(hash, prepared); if (tipUsd) setTip({ state: "held", usd: tipUsd }); };
-    try {
-      // A passkey wallet approves on wallet.salapi.app first, in the window Donate's tap opened (lib/passkey-approval.ts).
-      if (passkey) {
-        const approval = passkey.approve(prepared.intentId);
-        const outcome = await approval.wait();
-        if (outcome !== "signed") { setPreview(null); setRecoveryError(t.text(passkeyApprovalMessage(outcome))); return; }
-      }
-      const result = await causeV2ConfirmDonation(prepared.intentId, tipShowName.current).finally(invalidateMoneyReads);
+    /** Confirm's answer, or the read-back of what its review did: a receipt opens Thank you, a hash still settling its status. */
+    const answer = async (result: DonationAnswer) => {
       if (result.ok) {
         trackOnce(result.hash, "donate", donationParams(result)); toSuccess(result.hash, prepared, result); void keepActivityAfterWrite(result.hash);
         // A passkey wallet approves each payment in a window opened by a tap, so its tip waits for its own Send tip.
@@ -655,18 +675,39 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       if (isInsufficientBalance(result)) { setPreview(null); setServerShortfall({ amount, ...figures(result) }); return; }
       // Only a submission still being confirmed has a receipt to follow. A rejected or failed one (tx_insufficient_fee,
       // a trapped call…) moved nothing: it stays on Donate and says why, and never opens Success.
-      const hash = "hash" in result && typeof result.hash === "string" && /^[a-f0-9]{64}$/.test(result.hash) ? result.hash : null;
+      const sent = "hash" in result ? result.hash : null;
+      const hash = typeof sent === "string" && /^[a-f0-9]{64}$/.test(sent) ? sent : null;
       if (hash && "pending" in result && result.pending === true) { settling(hash); return; }
-      if (hash) { setPreview(null); setRecoveryError(balanceMessage(locale, result.error)); return; }
-      // Refused before submission (the intent expired or was used in another tab): nothing is pending, so Donate prepares
-      // a fresh one on the next tap; one that is pending after all opens its status.
+      if (hash) { setPreview(null); setRecoveryError(t.text(balanceMessage(locale, result.error))); return; }
+      // Refused before submission (the intent expired or was cancelled): nothing is pending, so Donate prepares a fresh one
+      // on the next tap; one that is pending after all opens its status.
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) settling(pending.pending.transactionHash);
       else { setPreview(null); setRecoveryError(balanceMessage(locale, result.error)); }
-    } catch (error) {
+    };
+    try {
+      // A passkey wallet approves on wallet.salapi.app first, in the window Donate's tap opened (lib/passkey-approval.ts).
+      if (passkey) {
+        const approval = passkey.approve(prepared.intentId);
+        const outcome = await approval.wait();
+        if (outcome !== "signed") { setPreview(null); setRecoveryError(t.text(passkeyApprovalMessage(outcome))); return; }
+      }
+      // Kept until an answer says what this review did: a lost answer or a reload reads it back before Donate is offered.
+      markDonating(routeId, prepared.intentId);
+      const result = await causeV2ConfirmDonation(prepared.intentId, tipShowName.current).finally(invalidateMoneyReads);
+      // An answer that cannot say what happened (its status read failed) keeps the marker and holds Donate until it can.
+      if (!result.ok && "pending" in result && result.pending === true && !result.hash) {
+        setPreview(null); setRecovery("blocked"); setRecoveryError(t.text(result.error)); return;
+      }
+      markDonating(routeId, null);
+      await answer(result);
+    } catch {
+      // The answer was lost on the way: what this review did is read back (never sent again), else any pending donation.
+      const earlier = await causeV2CheckDonation(prepared.intentId).catch(() => null);
+      if (earlier?.ok && earlier.donation) { markDonating(routeId, null); await answer(earlier.donation); return; }
       const pending = await causeV2ReadPendingOperation(id, "donate").catch(() => null);
-      if (pending?.ok && pending.pending) settling(pending.pending.transactionHash);
-      else { setPreview(null); setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : t("Donation status could not be verified. Check it before trying again.")); }
+      if (pending?.ok && pending.pending) { markDonating(routeId, null); settling(pending.pending.transactionHash); }
+      else { setPreview(null); setRecovery("blocked"); setRecoveryError(t("Donation status could not be verified. Check it before trying again.")); }
     } finally {
       window.clearTimeout(slowTimer.current); setSending("");
       actionLock.current = false; setBusy(false);

@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 167,
+    id: 170,
     date: "2026-12-20",
     items: {
       en: ["A short tour on Home now shows what Top up, Withdraw, Send and Receive do, and where to find causes, your activity and the Disaster Vault. It shows once per account, and Skip ends it."],
@@ -18,7 +18,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 166,
+    id: 169,
     date: "2026-12-20",
     items: {
       en: ["Change the language right from Home: tap the flag at the top and pick English, Bahasa Indonesia, Filipino or Tiếng Việt. It is the same switch as in Settings."],
@@ -28,13 +28,43 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 165,
+    id: 168,
+    date: "2026-12-20",
+    items: {
+      en: ["If your connection drops just as you donate, Salapi now finds that donation and opens its Thank you or its status, so you are never asked to donate twice."],
+      tl: ["Kapag naputol ang koneksyon mo habang nagdo-donate, hahanapin na ng Salapi ang donation na iyon at bubuksan ang Salamat o ang status nito, kaya hindi ka na hihilingang mag-donate nang dalawang beses."],
+      id: ["Kalau koneksimu putus saat berdonasi, Salapi kini menemukan donasi itu dan membuka layar Terima kasih atau statusnya, jadi kamu tidak diminta berdonasi dua kali."],
+      vi: ["Nếu mất kết nối ngay lúc bạn quyên góp, Salapi giờ sẽ tìm khoản quyên góp đó và mở màn hình Cảm ơn hoặc trạng thái của nó, nên bạn không bị yêu cầu quyên góp lần nữa."],
+    },
+  },
+  {
+    id: 167,
     date: "2026-12-20",
     items: {
       en: ["On Home, a small eye next to Total balance hides your balance or shows it again. It is the same choice as Hide balance in Security."],
       tl: ["Sa Home, itinatago o ipinapakita ulit ng maliit na mata sa tabi ng Kabuuang balanse ang balance mo. Ito rin ang Itago ang balance sa Security."],
       id: ["Di Beranda, ikon mata kecil di samping Total saldo menyembunyikan saldomu atau menampilkannya lagi. Pilihannya sama dengan Sembunyikan saldo di Keamanan."],
       vi: ["Ở Trang chủ, biểu tượng con mắt nhỏ cạnh Tổng số dư ẩn số dư của bạn hoặc hiện lại. Đây cũng là tùy chọn Ẩn số dư trong Bảo mật."],
+    },
+  },
+  {
+    id: 166,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Donate loads the first cause's photo before the rest, so the top of the list shows sooner."],
+      tl: ["Sa phone, inuuna ng Donate ang larawan ng unang layunin bago ang iba, kaya mas maagang lumalabas ang itaas ng listahan."],
+      id: ["Di ponsel, Donasi kini memuat foto galang dana pertama lebih dulu, jadi bagian atas daftar tampil lebih cepat."],
+      vi: ["Trên điện thoại, Quyên góp tải ảnh của chiến dịch đầu tiên trước các ảnh khác, nên phần đầu danh sách hiện ra sớm hơn."],
+    },
+  },
+  {
+    id: 165,
+    date: "2026-12-20",
+    items: {
+      en: ["Before you sign in, Donate lets you type any amount from $1, not only $2, $5, $10 or $20, and its button now reads Donate."],
+      tl: ["Bago ka mag-sign in, puwede mo nang i-type sa Donate ang kahit anong halaga mula $1, hindi lang $2, $5, $10 o $20, at Mag-donate na ang nakasulat sa button nito."],
+      id: ["Sebelum masuk, kamu bisa mengetik nominal berapa pun mulai $1 di Donasi, bukan hanya $2, $5, $10, atau $20, dan tombolnya kini bertuliskan Donasi."],
+      vi: ["Trước khi đăng nhập, bạn có thể nhập bất kỳ số tiền nào từ $1 ở Quyên góp, không chỉ $2, $5, $10 hay $20, và nút của nó giờ ghi Quyên góp."],
     },
   },
   {
