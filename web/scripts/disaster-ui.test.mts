@@ -36,6 +36,8 @@ test("v4 explains the shared fund with a small safe illustration and live contra
   assert.match(pending, /<strong>20%<\/strong>/);
   // No guardian address under the pool until Ariq names them at a new vault deploy (plan-v42, 13 Dec 2026).
   assert.doesNotMatch(pending, /\bG[A-Z2-7]{55}\b|stellar\.expert|config\.signers/);
+  // The rows open nothing, so no chevron (owner, 20 Dec 2026: "Hapus panahnya").
+  assert.doesNotMatch(pending, /RiArrowRightSLine|rowChev/);
   // The web page keeps its Aid groups strip in place of the partners row.
   assert.match(vaultCss, /:global\(\[data-web-vault\]\) \.keeps > \[data-partners\] \{ display: none; \}/);
   assert.match(controls, /<VaultFacts copy=\{copy\} \/>/);

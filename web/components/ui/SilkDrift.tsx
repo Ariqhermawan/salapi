@@ -9,8 +9,7 @@ import { useEffect, useRef, useState } from "react";
 // background shows. Reduced motion: one still frame, as the landing draws. Off screen or in a hidden tab: no frames.
 // `palette="landing"` is the landing's own field (the guest welcome, Ariq 18 Dec 2026): its colours, and one unit per
 // canvas height as the landing's window. A lost WebGL context paints the canvas white (grey under a scrim, seen in the
-// desktop app's preview on 18 Dec 2026), so the canvas goes and the CSS background behind it shows. `palette="pale"` is the
-// same field in pale blues with a white sheen, for the welcome's Light theme (Welcome A v2 mockup, SILK.pale).
+// desktop app's preview on 18 Dec 2026), so the canvas goes and the CSS background behind it shows.
 const VERT = `#version 300 es
 in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
@@ -42,12 +41,10 @@ const rgb = (hex: string) => {
   return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 };
 
-/** The landing's colours (public/landing/landing.js): deep, mid, and the sheen mixed 65% from #eef2ff to #5b8cff, unless a
- *  palette names its own. */
-const PALETTES: Record<"vault" | "landing" | "pale", { deep: string; mid: string; sheen?: string }> = {
+/** The landing's colours (public/landing/landing.js): deep, mid, and the sheen mixed 65% from #eef2ff to #5b8cff. */
+const PALETTES: Record<"vault" | "landing", { deep: string; mid: string }> = {
   vault: { deep: "#12279a", mid: "#2f5cf0" },
   landing: { deep: "#08102e", mid: "#2448d6" },
-  pale: { deep: "#d3ddff", mid: "#eef2ff", sheen: "#ffffff" },
 };
 
 export default function SilkDrift({ className, palette = "vault", paused = false }: { className?: string;
@@ -86,7 +83,7 @@ export default function SilkDrift({ className, palette = "vault", paused = false
     const sheen = rgb("#eef2ff"), accent = rgb("#5b8cff");
     const colours = PALETTES[palette];
     gl.uniform3fv(uniform("u_deep"), rgb(colours.deep)); gl.uniform3fv(uniform("u_mid"), rgb(colours.mid));
-    gl.uniform3fv(uniform("u_sheen"), colours.sheen ? rgb(colours.sheen) : sheen.map((value, index) => value + (accent[index] - value) * 0.65));
+    gl.uniform3fv(uniform("u_sheen"), sheen.map((value, index) => value + (accent[index] - value) * 0.65));
     // Device pixels, at most 2 per CSS px: the folds keep the board's size and the grain stays fine on a phone.
     const density = Math.min(2, window.devicePixelRatio || 1);
     const scale = uniform("u_scale");

@@ -243,6 +243,43 @@ fresh deployment. Every transfer to a `G…` account needs an authorized Circle
 USDC trustline with enough limit headroom, or the whole invocation reverts with
 SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
+## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (not pinned yet)
+
+**Status: deployed and read back on Stellar Testnet on 20 Dec 2026. Not pinned in code yet:** the app's `v4` route
+generation pins it in a later PR. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
+release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
+(outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
+cause money first, then the fee), pays once, and emits `("feeclaim", id, stage)` with the fee. `fee_claims(id)` returns
+when each stage's fee was claimed. Campaign and Stage keep the Cause v2 shape, `version()` is 3, and the `released`
+event's organizer value is 0. Ariq named the constructor arguments on 20 Dec 2026: the same as Cause v2 · USDC
+(`CAJB74…`). The constructor has no admin, setter or upgrade, so they are permanent.
+
+| Item | Value |
+|---|---|
+| Contract | `CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55` |
+| Source | `contracts/cause-campaign-v3` at `b2cae2ab` (PR #611, 26 unit tests); the WASM is CI's `contract-wasm` artifact from run 50577392609 (`cargo build --workspace --target wasm32v1-none --release --locked`, ubuntu-latest, stable) |
+| WASM hash | `0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2` (72,196 bytes) |
+| Upload transaction | [`1f8ac7d9…9a5a`](https://stellar.expert/explorer/testnet/tx/1f8ac7d943bf9646a20b2c971447d7e61c4698e96502c8a767e015806bbc9a5a) (ledger 6343057) |
+| Deploy transaction | [`f0b78a7d…724f`](https://stellar.expert/explorer/testnet/tx/f0b78a7d25c2bcfe62292348414ada03b9dca851908b81f9c36de3a4cac0724f) (ledger 6343058, 2026-12-20T03:55:46Z) |
+| Constructor arguments | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`) |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v3-deployer-20261220` = `GDKV4EWIH6P52ER3MIN5GD6T2UCRZVF7AUHFRY6DPIOTNNWVUF2VJRZW` (it holds no authority over the contract) |
+| Pre-deploy checks | 15 PASS · 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`: vault token USDC, its three guardians, fee receiver trustline, attestor funded) |
+| Read-back | 27 PASS · 0 FAIL · 0 WARN, after the TTL extension (instance runs this WASM, `version()` 3, `token()`, `payout_attestation_key()`, storage Token / Vault / Salapi / Attestor, `NextId` 1, vault pairing) |
+| TTL | code and instance extended by 3,000,000 ledgers ([`d6040dd6…a7d`](https://stellar.expert/explorer/testnet/tx/d6040dd676e36b7e1017cccc1bf7d020132142661ef22567f38e2fd9dc6bda7d), [`4d2b4da6…a90`](https://stellar.expert/explorer/testnet/tx/4d2b4da60e5f6f37c8e4c8493d9494996757219a22f6d949059f2536fdc53a90)): live until ledger about 9,343,060 (about 173 days). Add it to the daily keeper ([contract-ttl.md](contract-ttl.md)) when it is pinned |
+| Script | `scripts/deploy-cause-campaign-v3-usdc-testnet.sh` (dry run unless `--execute`) |
+
+Read-back command (from `web/`):
+
+```bash
+node --experimental-strip-types scripts/verify-usdc-deployments.mts \
+  --vault CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75 --cause CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55 \
+  --signers '["GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG","GAYGDYJRVVIHTKV67E2IAY2HAO5G77PACNYER3U3E6RRHYDMFLPAE6XS","GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE"]' \
+  --fee-receiver GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT \
+  --attestor 72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7 \
+  --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
+```
+
 ## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
 
 **Status: deployed on Stellar Testnet on 13 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`

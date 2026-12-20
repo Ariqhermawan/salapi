@@ -7,6 +7,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import SettingsPanel from "@/components/SettingsPanel";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
 import { useT } from "@/components/I18nProvider";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
@@ -36,6 +37,9 @@ export default function HomeAccountButton({ guest, handle, photoUrl, photoLoadin
   const { locale } = useT();
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const [open, setOpen] = useState(false);
+  // The welcome over Home (a guest's Sign in from the panel, web version) takes the panel away.
+  const welcomeOpen = useWelcome().open;
+  if (welcomeOpen && open) setOpen(false);
   const [tip, setTip] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
