@@ -108,14 +108,15 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   take-outs, proofs or edits, and cannot be unlisted (so a reported organizer
   cannot hide it). Refunds open at once for one year with no 1% + 1% cut,
   then the sweep sends what is left to the Vault. Of the income still held
-  (never proven), each held tip goes back to the donor who gave it (Ariq,
-  21 Dec 2026), and the organizer fees go to the donors whose gifts were in
-  when they were charged, split by donation amount. The cause's
-  `config.creator` address gets none of it: its own gifts earn no fee share
-  and its own tips go to the Vault. Another account the organizer controls is
-  an ordinary donor to the contract, so it can receive a fee share, but only
-  a fair one: that gift was really in the pool and lost its share of every
-  take-out the fee came from.
+  (never proven), each held tip goes back to the donor who gave it, and each
+  organizer fee goes to the donors whose money its take-out took, in
+  proportion to their pool share at that moment (Ariq, 21 Dec 2026). The
+  cause's `config.creator` address gets none of it: the fee on its own taken
+  money and its own tips go to the Vault. Another account the organizer
+  controls is an ordinary donor to the contract, so it can receive a fee
+  part, but only the fee on its own money that take-outs really took: that
+  is 5% at most of money the organizer already paid 2% to take out, and it
+  never comes out of an honest donor's part.
   - **Freeze only, it cannot move funds.** `freeze` transfers nothing, and the
     admin is never a payee: money still only reaches donors (refunds), the
     creator or the fixed Vault. Income already claimable (proven) but not yet
@@ -137,37 +138,51 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
     attestor secret and the custodial wallet keys: a separate key in the same
     store, so a breach of that env leaks all of them together. A freeze
     button in admin.salapi.app comes later.
-  - **How the split works, and why by accrual.** A split of all held income
+  - **How the split works (Ariq, 21 Dec 2026).** A split of all held income
     by lifetime gifts (the first version, 20 Dec) let anyone give a large gift
     just before a freeze: a frozen refund has no cut, so the gift came back
     whole and took nearly all held income with it (the review of 21 Dec
     showed 9,948 of 9,950 stroops, from the admin's address and from a fresh
-    one). Now each organizer fee is credited, when it is charged, to the
-    gifts already in, by size, the creator's excluded: `income_acc` grows by
-    `fee * 1e18 / base` and each gift records `amount * income_acc` as debt,
-    so it earns only fees charged after it. Tips do not go through that
-    count: each donor's held tips (the 98% kept) are recorded on the donor
-    (`tips_held`) and come back to that donor as themselves (Ariq, 21 Dec
-    2026). Sharing tips by gift size let an early gift from a second account
-    of the organizer take most of later donors' tips at no cost (the second
-    review of 21 Dec showed 82%). A proof moves all held income to the
-    creator and restarts both counts, so tips and fees from before the last
-    proof never come back. The held income is kept apart from the refund pool and its
-    shares. A frozen refund pays two parts, each at most once: the pool part
-    (refund shares, no cut) and the income part. The income part also
-    reaches donors whose shares an emptied pool wiped out and donors who took
-    a normal refund before the freeze; those call `refund` again for the
-    income part alone. A fee charged while only the creator had given is
-    nobody's. Those fees, the creator's own held tips, rounding dust (under
-    one stroop per donor) and any income part never claimed go to the Vault
-    at the sweep; the `swept` event reports them inside `unclaimed`, next to
-    the pool remainder.
-  - **Known limit, accepted (21 Dec 2026).** On a cause only the creator
-    funded, a 1-stroop gift from any other account collects the whole held
-    organizer fee on a freeze, because it is the only gift the fee can be
-    credited to. No honest donor loses anything (their money was never in
-    that fee), and a creator doing it through a second account paid the
-    1% + 1% take-out cut to make the fee, so it ends with less than it gave.
+    one). The next version credited each fee to the gifts already in, by
+    lifetime size. That still let a gift that a take-out had already emptied
+    keep its full weight in every later fee: a second account cycled once
+    took 95,454 of the 550,000 held on the third review's case, where its own
+    money paid 50,000. Now each donor records the pool money take-outs took
+    from it since the last proof (`fee_taken`): the drop in its pool value
+    between two touches (`value_mark`). Only take-outs, and an epoch end's
+    forfeited dust, lower a donor's value. Others' gifts and refunds round in
+    the stayers' favour, and the donor's own gifts and refunds re-mark it.
+    The cause counts the fees held since the last proof (`fee_held`) and the
+    money those take-outs took (`fee_base`, gross plus forfeited dust), and a
+    donor's fee part is `fee_held * fee_taken / fee_base`, rounded down. Each
+    fee is charged at one rate on its take-out, so this is the fee on the
+    donor's taken money: on the third review's case the second account now
+    gets exactly 50,000 and the honest donor exactly 500,000. A gift made
+    after a take-out gets nothing of its fee, and a gift taken out in full
+    shares only in the fees of the take-outs that took it. The creator's
+    money counts in the base, so a 1-stroop outside gift on a cause only the
+    creator funded gets nothing (the second review's L2, closed). Fee parts
+    can drift from the exact per-take-out split by under a stroop per
+    take-out (each fee rounds down, and forfeited dust carries no fee), and a
+    part is also capped at the held fees not yet paid, so the parts never sum
+    past `fee_held`. Tips do not go through that count: each donor's held
+    tips (the 98% kept) are recorded on the donor (`tips_held`) and come back
+    to that donor as themselves. Sharing tips by gift size let an early gift
+    from a second account of the organizer take most of later donors' tips
+    at no cost (the second review of 21 Dec showed 82%). A proof moves all
+    held income to the creator and restarts both counts: the cause keeps the
+    pool and its shares at the latest proof (`proof_mark`), so a donor not
+    touched since restarts from its value then, and tips and fees from before
+    the last proof never come back. The `donor` getter returns the record
+    brought up to date the same way. The held income is kept apart from the
+    refund pool and its shares. A frozen refund pays two parts, each at most
+    once: the pool part (refund shares, no cut) and the income part. The
+    income part also reaches donors whose shares an emptied pool wiped out
+    and donors who took a normal refund before the freeze; those call
+    `refund` again for the income part alone. The creator's fee parts and
+    held tips, rounding dust and any income part never claimed go to the
+    Vault at the sweep; the `swept` event reports them inside `unclaimed`,
+    next to the pool remainder.
 - **TTL: no user call extends the instance or code.** In Soroban,
   `instance().extend_ttl` also extends the WASM code, which costs tens of
   Testnet XLM (about 45 XLM measured for Cause v2), far over the fee sponsor's

@@ -1390,15 +1390,16 @@ fn check_shares(s: &Setup, id: u64, donors: &[Address], before_refunds: bool) {
 fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
     let mut worst_over = 0f64;
     let mut worst_under = 0f64;
+    let mut worst_income = 0f64;
     for seed in 1..=16u64 {
         let s = Setup::new();
         let id = s.create();
         let mut rng = Lcg(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let donors: std::vec::Vec<Address> = (0..6).map(|_| s.rich()).collect();
         let mut value = std::vec![0f64; donors.len()];
-        // Each organizer fee, split by the gifts in when it was charged.
+        // Each organizer fee, split by pool share when it was charged.
         let mut fair_income = std::vec![0f64; donors.len()];
-        let mut given = std::vec![0f64; donors.len()];
+        let mut takes = 0f64;
         for _ in 0..260 {
             let pool = s.pool(id);
             if rng.below(10) < 5 || pool == 0 {
@@ -1406,7 +1407,6 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
                 let amount = (1 + rng.below(9)) as i128 * 10i128.pow(rng.below(12) as u32);
                 s.client().donate(&id, &donors[i], &amount, &0);
                 value[i] += amount as f64;
-                given[i] += amount as f64;
             } else {
                 let gross = match rng.below(10) {
                     0 => pool / 10,
@@ -1426,10 +1426,10 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
                 let held = s.client().income(&id).0;
                 s.withdraw(id, gross);
                 let charged = (s.client().income(&id).0 - held) as f64;
-                let base: f64 = given.iter().sum();
-                for (fair, gift) in fair_income.iter_mut().zip(&given) {
-                    *fair += charged * gift / base;
+                for (fair, v) in fair_income.iter_mut().zip(&value) {
+                    *fair += charged * v / pool as f64;
                 }
+                takes += 1.0;
                 let left = pool - gross;
                 let kept = if left < DUST {
                     0.0
@@ -1440,8 +1440,7 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
             }
             check_shares(&s, id, &donors, true);
         }
-        // Every gift is counted once: the income accumulator's base is
-        // exactly the donors' totals.
+        // Every gift is counted once in the donors' totals.
         let totals: std::vec::Vec<i128> = donors
             .iter()
             .map(|d| s.client().donor(&id, d).total)
@@ -1451,9 +1450,9 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
             s.client().campaign(&id).donated
         );
         // Even seeds end with a freeze: the pool and its shares stay as they
-        // are (no cut), and the held organizer fees go to the gifts they were
-        // charged on. A large gift just before the freeze gets its pool part
-        // back and none of the income.
+        // are (no cut), and each held organizer fee goes to the donors its
+        // take-out took from. A large gift just before the freeze gets its
+        // pool part back and none of the income.
         let frozen = seed % 2 == 0;
         let jit = s.rich();
         let jit_gift = (1 + rng.below(9)) as i128 * 10i128.pow(rng.below(13) as u32);
@@ -1483,7 +1482,9 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
             order.swap(k, rng.below(k as u64 + 1) as usize);
         }
         // Every possible income claim, before any is paid, fits in what was
-        // held, and each is its fair part to within a stroop.
+        // held, and each is its fair part to within a stroop per take-out
+        // (each fee was rounded down by under a stroop, and the parts share
+        // that rounding by the money taken).
         let incomes: std::vec::Vec<i128> = donors
             .iter()
             .map(|d| s.client().refund_quote(&id, d).income)
@@ -1497,9 +1498,10 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
         for (income, fair) in incomes.iter().zip(&fair_income) {
             let fair = if frozen { *fair } else { 0.0 };
             assert!(
-                (*income as f64 - fair).abs() <= 1.0 + fair * 1e-9,
+                (*income as f64 - fair).abs() <= 1.0 + takes + fair * 1e-9,
                 "seed {seed}: income {income} vs fair {fair}"
             );
+            worst_income = worst_income.max((*income as f64 - fair).abs());
         }
         let (mut paid, mut paid_income) = (jit_share, 0i128);
         for &i in &order {
@@ -1537,6 +1539,7 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
         "a donor got {worst_over} stroops above fair"
     );
     assert!(worst_under <= 1_000.0, "a donor lost {worst_under} stroops");
+    std::println!("fair-value run: worst income gap {worst_income} stroops");
 }
 
 #[test]
@@ -1977,7 +1980,7 @@ fn an_emptied_cause_frozen_later_pays_its_held_income_by_donation_amount() {
 }
 
 #[test]
-fn a_freeze_after_several_epochs_pays_income_to_the_gifts_that_were_in_and_sweeps_the_dust() {
+fn a_freeze_after_several_epochs_pays_each_fee_to_the_money_it_took() {
     let s = Setup::new();
     let id = s.create();
     s.donate(id, 0, 100_000);
@@ -1996,22 +1999,16 @@ fn a_freeze_after_several_epochs_pays_income_to_the_gifts_that_were_in_and_sweep
         .sum();
     assert_eq!(total, c.donated);
     s.client().freeze(&id);
-    // The 20_000 fee accrued to 100_000 : 300_000 (5_000, 15_000), the 10_000
-    // fee to 100_000 : 300_000 : 200_000 (1_666, 5_000, 3_333 and change);
-    // donor 0's last 50_000 came after both and earns none. Rounded down:
-    // 6_666, 19_999 and 3_333, leaving 2 stroops.
-    for (donor, share, income) in [(0, 50_000, 6_666), (1, 0, 19_999), (2, 0, 3_333)] {
+    // The 20_000 fee took 100_000 : 300_000 (5_000, 15_000), the 10_000 fee
+    // took donor 2's money alone; donor 0's last 50_000 came after both and
+    // gets none of them.
+    for (donor, share, income) in [(0, 50_000, 5_000), (1, 0, 15_000), (2, 0, 10_000)] {
         let quote = s.client().refund(&id, &s.donor(donor));
         assert_eq!(
             (quote.share, quote.income, quote.payout),
             (share, income, share + income)
         );
     }
-    let frozen_at = s.client().campaign(&id).frozen_at.unwrap();
-    s.time(frozen_at + REFUND_WINDOW_SECONDS);
-    let vault = s.balance(&s.vault);
-    assert_eq!(s.client().sweep(&id), 2);
-    assert_eq!(s.balance(&s.vault) - vault, 2);
     assert_eq!(s.balance(&s.id), 0);
 }
 
@@ -2046,15 +2043,15 @@ fn a_gift_just_before_a_freeze_gets_itself_back_and_none_of_the_held_income() {
 }
 
 /// Ariq lets the creator give to their own cause, but rule (2) of 20 Dec
-/// gives the organizer none of the held income: the creator's gifts earn no
-/// income part and do not dilute the donors'.
+/// gives the organizer none of the held income: the creator's part of each
+/// fee (the creator's own money it took) goes to the Vault at the sweep.
 #[test]
 fn the_creators_own_gifts_earn_no_part_of_the_held_income() {
     let s = Setup::new();
     let id = s.create();
     s.client().donate(&id, &s.cfg.creator, &100_000, &0);
     s.donate(id, 0, 100_000);
-    s.withdraw(id, 200_000); // 10_000 held, the epoch ends
+    s.withdraw(id, 200_000); // 10_000 held, half on each gift; the epoch ends
     s.client().freeze(&id);
     // The emptied pool left the creator's shares worth 0, and no income part.
     assert_eq!(s.client().refund_quote(&id, &s.cfg.creator).payout, 0);
@@ -2062,13 +2059,16 @@ fn the_creators_own_gifts_earn_no_part_of_the_held_income() {
         s.client().try_refund(&id, &s.cfg.creator),
         Err(Ok(Error::NothingToRefund))
     );
-    assert_eq!(s.client().refund(&id, &s.donor(0)).income, 10_000);
+    assert_eq!(s.client().refund(&id, &s.donor(0)).income, 5_000);
+    let frozen_at = s.client().campaign(&id).frozen_at.unwrap();
+    s.time(frozen_at + REFUND_WINDOW_SECONDS);
+    assert_eq!(s.client().sweep(&id), 5_000);
     assert_eq!(s.balance(&s.id), 0);
 }
 
-/// The creator's own held tip never comes back to the creator, and a fee
-/// charged while only the creator had given is nobody's: on a freeze no claim
-/// includes them and the sweep sends them to the Vault.
+/// The creator's own held tip never comes back to the creator, and the fee on
+/// the creator's own taken money is nobody's: on a freeze no claim includes
+/// them and the sweep sends them to the Vault.
 #[test]
 fn the_creators_own_tips_and_fees_nobody_was_owed_go_to_the_vault() {
     let s = Setup::new();
@@ -2076,7 +2076,7 @@ fn the_creators_own_tips_and_fees_nobody_was_owed_go_to_the_vault() {
     s.client().donate(&id, &s.cfg.creator, &100_000, &10_000); // 9_800, the creator's tip
     s.withdraw(id, 50_000); // 2_500, nobody's
     s.donate(id, 0, 100_000); // buys 200_000 shares at 0.5
-    s.withdraw(id, 100_000); // 5_000, donor 0's
+    s.withdraw(id, 100_000); // 5_000: two thirds took donor 0's money
     s.client().freeze(&id);
     let c = s.client().campaign(&id);
     assert_eq!(c.frozen_income, 17_300);
@@ -2092,11 +2092,12 @@ fn the_creators_own_tips_and_fees_nobody_was_owed_go_to_the_vault() {
         }
     );
     let quote = s.client().refund(&id, &s.donor(0));
-    assert_eq!((quote.share, quote.income), (33_334, 5_000));
+    // 66_667 of the 150_000 taken: 3_333 of the 7_500 held fees.
+    assert_eq!((quote.share, quote.income), (33_334, 3_333));
     s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
     let vault = s.balance(&s.vault);
-    assert_eq!(s.client().sweep(&id), 12_300);
-    assert_eq!(s.balance(&s.vault) - vault, 12_300);
+    assert_eq!(s.client().sweep(&id), 17_300 - 3_333);
+    assert_eq!(s.balance(&s.vault) - vault, 17_300 - 3_333);
     assert_eq!(s.balance(&s.id), 0);
 }
 
@@ -2175,38 +2176,50 @@ fn tip_held_of(tip: i128) -> i128 {
 
 /// Credits an organizer fee to the gifts in, by size, the creator's
 /// excluded; with no such gift it is nobody's (`orphan`).
-fn credit_fee(gifts: &[i128], creator: usize, model: &mut [f64], orphan: &mut f64, fee: i128) {
-    let base: i128 = gifts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| *i != creator)
-        .map(|(_, gift)| *gift)
-        .sum();
-    if base == 0 {
-        *orphan += fee as f64;
-        return;
-    }
-    for (i, gift) in gifts.iter().enumerate() {
-        if i != creator {
-            model[i] += fee as f64 * *gift as f64 / base as f64;
+/// The model's take-out: each holder's part of `fee` is its pool share before
+/// it (the creator's to `orphan`), then every value shrinks with the pool, or
+/// ends with the epoch.
+fn credit_take(
+    value: &mut [f64],
+    pool: i128,
+    gross: i128,
+    fee: i128,
+    creator: usize,
+    model: &mut [f64],
+    orphan: &mut f64,
+) {
+    let left = pool - gross;
+    for (i, v) in value.iter_mut().enumerate() {
+        let part = fee as f64 * *v / pool as f64;
+        if i == creator {
+            *orphan += part;
+        } else {
+            model[i] += part;
         }
+        *v = if left < DUST {
+            0.0
+        } else {
+            *v * left as f64 / pool as f64
+        };
     }
 }
 
 /// The reviews' randomized run (21 Dec 2026): three causes, every entry point
 /// in random order and time, freezes at random phases, the creator among the
 /// donors, and an independent float model of the income rule (each held tip
-/// to its tipper, each fee to the gifts in when it was charged, the
+/// to its tipper, each fee to the holders by pool share at its take-out, the
 /// creator's to nobody, all reset by a proof). After every step the contract
 /// holds exactly what it owes and only expected errors occur; no part is paid
-/// twice. At a freeze every income part matches the model to within a
-/// stroop, rounded down, the creator's is 0, the claims fit in what was held
-/// and a gift made just before it gets its pool part back and no income. At
-/// the end everything is paid out but the creator's claimable income.
+/// twice. At a freeze every income part matches the model to within a stroop
+/// per take-out since the proof, the creator's is 0, the claims fit in what
+/// was held and a gift made just before it gets its pool part back and no
+/// income. At the end everything is paid out but the creator's claimable
+/// income.
 #[test]
 fn randomized_entry_points_and_freezes_match_the_income_model() {
     use std::collections::BTreeMap;
     let mut checked = 0u32;
+    let mut worst = 0f64;
     for seed in 1..=12u64 {
         let s = Setup::new();
         let mut rng = Lcg(seed.wrapping_mul(0xA24B_AED4_963E_E407) ^ 0x1234);
@@ -2225,8 +2238,9 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
         let creator = donors.len() - 1;
         let n = donors.len();
         s.mint(&s.cfg.creator, i64::MAX as i128 / 4);
-        let mut gifts: BTreeMap<u64, std::vec::Vec<i128>> =
-            causes.iter().map(|&c| (c, std::vec![0; n])).collect();
+        let mut value: BTreeMap<u64, std::vec::Vec<f64>> =
+            causes.iter().map(|&c| (c, std::vec![0.0; n])).collect();
+        let mut takes: BTreeMap<u64, f64> = causes.iter().map(|&c| (c, 0.0)).collect();
         let mut model: BTreeMap<u64, std::vec::Vec<f64>> =
             causes.iter().map(|&c| (c, std::vec![0.0; n])).collect();
         let mut orphan: BTreeMap<u64, f64> = causes.iter().map(|&c| (c, 0.0)).collect();
@@ -2244,7 +2258,7 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                 };
                 match s.client().try_donate(&id, &donors[d], &amount, &tip) {
                     Ok(Ok(())) => {
-                        gifts.get_mut(&id).unwrap()[d] += amount;
+                        value.get_mut(&id).unwrap()[d] += amount as f64;
                         if d == creator {
                             *orphan.get_mut(&id).unwrap() += tip_held_of(tip) as f64;
                         } else {
@@ -2267,8 +2281,16 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                 match s.try_withdraw(id, gross, "Rent") {
                     Ok(Ok(())) => {
                         let fee = s.client().income(&id).0 - held;
-                        let m = model.get_mut(&id).unwrap();
-                        credit_fee(&gifts[&id], creator, m, orphan.get_mut(&id).unwrap(), fee);
+                        credit_take(
+                            value.get_mut(&id).unwrap(),
+                            pool,
+                            gross,
+                            fee,
+                            creator,
+                            model.get_mut(&id).unwrap(),
+                            orphan.get_mut(&id).unwrap(),
+                        );
+                        *takes.get_mut(&id).unwrap() += 1.0;
                     }
                     Err(Ok(
                         Error::WithdrawalsClosed | Error::InsufficientFunds | Error::InvalidAmount,
@@ -2280,6 +2302,7 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                     Ok(Ok(())) => {
                         model.insert(id, std::vec![0.0; n]);
                         orphan.insert(id, 0.0);
+                        takes.insert(id, 0.0);
                     }
                     Err(Ok(Error::NoWithdrawal | Error::ProofsClosed)) => {}
                     other => panic!("seed {seed}: proof {other:?}"),
@@ -2308,17 +2331,19 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                                 continue;
                             }
                             let m = model[&id][i];
-                            let tol = m * 1e-9 + 0.01;
+                            let tol = m * 1e-9 + 0.01 + takes[&id];
                             assert!(
                                 q as f64 <= m + tol && q as f64 >= m - 1.0 - tol,
                                 "seed {seed} step {step}: donor {i} income {q} vs model {m}"
                             );
+                            worst = worst.max((q as f64 - m).abs());
                             checked += 1;
                         }
                         assert!(sum <= c.frozen_income, "seed {seed}: over-claim");
                         let dust = c.frozen_income as f64 - sum as f64 - orphan[&id];
+                        let slack = 2.0 * takes[&id] + 0.01;
                         assert!(
-                            dust > -0.01 && dust < n as f64 + 0.01,
+                            dust > -slack && dust < n as f64 + slack,
                             "seed {seed}: dust {dust}"
                         );
                         if open {
@@ -2339,6 +2364,9 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                             assert_eq!(q.vault_fee + q.salapi_fee, 0);
                         } else {
                             assert_eq!(q.income, 0);
+                        }
+                        if q.share > 0 {
+                            value.get_mut(&id).unwrap()[d] = 0.0;
                         }
                         for (part, amount) in [(false, q.share), (true, q.income)] {
                             if amount > 0 {
@@ -2381,7 +2409,6 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
                 let camp = s.client().campaign(&c);
                 assert!(camp.frozen_income_refunded <= camp.frozen_income);
                 assert!(camp.frozen_at.is_none() || camp.income_held == 0);
-                assert_eq!(camp.creator_donated, gifts[&c][creator], "seed {seed}");
                 owed += s.owed(c);
             }
             assert_eq!(owed, s.balance(&s.id), "seed {seed} step {step}: owed");
@@ -2405,6 +2432,7 @@ fn randomized_entry_points_and_freezes_match_the_income_model() {
         assert_eq!(s.balance(&s.id), 0, "seed {seed}: stranded");
     }
     assert!(checked > 30, "only {checked} income parts checked");
+    std::println!("income model: {checked} parts, worst gap {worst} stroops");
 }
 
 /// The second review's M1 (21 Dec 2026): an account the organizer controls
@@ -2449,8 +2477,8 @@ fn a_tipper_gets_its_held_tip_back_on_a_freeze() {
 }
 
 /// A gift before and after a proof: the proof turns held tips and fees into
-/// the creator's income, so they never come back, and the stale debt is reset
-/// before the new gift's debt is added.
+/// the creator's income, so they never come back, and each donor's fee count
+/// restarts from their pool value at the proof.
 #[test]
 fn a_proof_makes_earlier_tips_and_fees_the_creators_and_resets_each_donors_count() {
     let s = Setup::new();
@@ -2458,30 +2486,36 @@ fn a_proof_makes_earlier_tips_and_fees_the_creators_and_resets_each_donors_count
     let (a, b, c) = (s.donor(0), s.donor(1), s.donor(2));
     s.client().donate(&id, &a, &100_000, &0);
     s.client().donate(&id, &b, &100_000, &10_000); // 9_800, b's tip
-    s.withdraw(id, 50_000); // 2_500 over 200_000
-    s.client().donate(&id, &a, &50_000, &0); // a's debt is now non-zero
+    s.withdraw(id, 50_000); // 2_500; the pool is 150_000 on 200_000 shares
+    s.client().donate(&id, &a, &60_000, &0); // 80_000 shares at 0.75
+    let before = s.client().donor(&id, &a);
+    assert_eq!((before.fee_taken, before.value_mark), (25_000, 135_000));
     s.client().post_proof(&id, &s.hash(1));
     assert_eq!(s.client().income(&id), (0, 12_300, 0));
-    s.client().donate(&id, &a, &50_000, &0);
-    let record = s.client().donor(&id, &a);
-    assert_eq!(record.proof_seen, 1);
-    assert_eq!(record.income_debt, U256::from_u32(&s.env, 0));
-    s.client().donate(&id, &c, &100_000, &20_000); // 19_600, c's tip
-    s.client().donate(&id, &a, &25_000, &0);
-    s.withdraw(id, 85_000); // 4_250 over 425_000: a 2_250, b 1_000, c 1_000
+    // Read lazily: the proof restarted a's count from its value then.
+    let after = s.client().donor(&id, &a);
+    assert_eq!(
+        (after.proof_seen, after.fee_taken, after.value_mark),
+        (1, 0, 135_000)
+    );
+    s.client().donate(&id, &a, &30_000, &0); // a 220_000 shares
+    s.client().donate(&id, &c, &120_000, &20_000); // 160_000 shares; 19_600, c's tip
+    s.client().donate(&id, &a, &15_000, &0); // a 240_000 shares; pool 375_000 on 500_000
+    s.withdraw(id, 75_000); // 3_750: 20% of each value, a 36_000, b 15_000, c 24_000
     s.client().freeze(&id);
     let incomes: std::vec::Vec<i128> = [&a, &b, &c]
         .iter()
         .map(|d| s.client().refund_quote(&id, d).income)
         .collect();
-    // b's 9_800 tip came before the proof: it is in the creator's 12_300.
-    assert_eq!(incomes, std::vec![2_250, 1_000, 20_600]);
-    assert_eq!(s.client().campaign(&id).frozen_income, 19_600 + 4_250);
+    // b's 9_800 tip and the first 2_500 came before the proof: the creator's 12_300.
+    assert_eq!(incomes, std::vec![1_800, 750, 1_200 + 19_600]);
+    assert_eq!(s.client().campaign(&id).frozen_income, 19_600 + 3_750);
     assert_eq!(s.client().claim_income(&id), 12_300);
 }
 
 /// A donor last seen before two proofs is brought up to date lazily: only
-/// the fees charged after the last proof count.
+/// the fee charged after the last proof counts, split by pool share then
+/// (donor 2 bought its shares below 1 stroop each, so it owns more).
 #[test]
 fn a_donor_last_seen_before_two_proofs_only_shares_later_fees() {
     let s = Setup::new();
@@ -2498,7 +2532,7 @@ fn a_donor_last_seen_before_two_proofs_only_shares_later_fees() {
     let incomes: std::vec::Vec<i128> = (0..3)
         .map(|i| s.client().refund(&id, &s.donor(i)).income)
         .collect();
-    assert_eq!(incomes, std::vec![500, 500, 1_000]);
+    assert_eq!(incomes, std::vec![487, 487, 1_025]);
 }
 
 /// Fees cannot be gamed by giving just before a take-out: the gift's pool
@@ -2518,27 +2552,38 @@ fn a_gift_just_before_a_take_out_loses_more_than_its_fee_share() {
     assert_eq!(s.balance(&x) - start, -475_000);
 }
 
-/// A known limit, accepted (the second review's L2): on a cause only the
-/// creator funded, a 1-stroop outside gift collects the whole organizer fee
-/// on a freeze. No honest donor loses anything, and a creator doing it through
-/// a second account has paid 2% on the take-out to make that fee.
+/// The second review's L2, closed by Ariq's rule (21 Dec 2026): on a cause
+/// only the creator funded, a 1-stroop outside gift gets nothing of the fee on
+/// the creator's money; the creator's part goes to the Vault at the sweep.
 #[test]
-fn known_limit_a_tiny_outside_gift_collects_the_fee_on_creator_money() {
+fn a_tiny_outside_gift_gets_none_of_the_fee_on_creator_money() {
     let s = Setup::new();
     let id = s.create();
     s.client().donate(&id, &s.cfg.creator, &1_000_000, &0);
     let x = s.rich();
     let start = s.balance(&x);
     s.client().donate(&id, &x, &1, &0);
-    s.withdraw(id, 1_000_000); // 50_000 fee over a base of 1 stroop
+    s.withdraw(id, 1_000_000); // 50_000 fee; the 1 stroop left ends the epoch
     s.client().freeze(&id);
-    let quote = s.client().refund(&id, &x);
-    assert_eq!((quote.share, quote.income), (0, 50_000));
-    assert_eq!(s.balance(&x) - start, 49_999);
+    assert_eq!(s.client().refund_quote(&id, &x).income, 0);
+    assert_eq!(
+        s.client().try_refund(&id, &x),
+        Err(Ok(Error::NothingToRefund))
+    );
+    assert_eq!(s.client().refund_quote(&id, &s.cfg.creator).payout, 0);
+    assert_eq!(s.balance(&x) - start, -1);
+    let c = s.client().campaign(&id);
+    s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
+    let vault = s.balance(&s.vault);
+    assert_eq!(s.client().sweep(&id), 50_001);
+    assert_eq!(s.balance(&s.vault) - vault, 50_001);
+    assert_eq!(s.balance(&s.id), 0);
 }
 
-/// Extreme magnitudes: a base of 1 stroop, fees near 2^57, a 2^61 gift after,
-/// an i64::MAX creator tip. No U256 overflow, and the claims fit.
+/// Extreme magnitudes: a 1-stroop gift, a 2^61 creator gift with an i64::MAX
+/// tip, an epoch-ending take-out, a 2^61 gift after. No U256 overflow; the
+/// 1-stroop gift gets nothing of the fee on the creator's money, the whale the
+/// fee on its own taken money to within a stroop, the Vault the rest.
 #[test]
 fn extreme_fee_magnitudes_never_overflow_or_over_pay() {
     let s = Setup::new();
@@ -2550,18 +2595,25 @@ fn extreme_fee_magnitudes_never_overflow_or_over_pay() {
     s.mint(&s.cfg.creator, big);
     s.mint(&s.cfg.creator, max);
     s.client().donate(&id, &s.cfg.creator, &big, &max);
-    let first_fee = big / 20;
-    s.withdraw(id, big); // the creator's money, credited to the 1-stroop gift
+    s.withdraw(id, big); // 1 stroop left: the epoch ends
     s.client().donate(&id, &whale, &big, &0);
-    s.withdraw(id, big / 2);
+    s.withdraw(id, big / 2); // the whale's money only
     s.client().freeze(&id);
-    let it = s.client().refund(&id, &tiny).income;
-    let iw = s.client().refund(&id, &whale).income;
     let c = s.client().campaign(&id);
-    let creator_tip = tip_held_of(max);
-    assert!(it >= first_fee);
-    assert!(it + iw <= c.frozen_income - creator_tip);
-    assert!(c.frozen_income - creator_tip - it - iw <= 10);
+    let (first_fee, whale_fee) = (big / 20, big / 2 / 20);
+    assert_eq!(c.frozen_income, tip_held_of(max) + first_fee + whale_fee);
+    assert_eq!(s.client().refund_quote(&id, &tiny).income, 0);
+    assert_eq!(
+        s.client().try_refund(&id, &tiny),
+        Err(Ok(Error::NothingToRefund))
+    );
+    let quote = s.client().refund(&id, &whale);
+    assert_eq!(quote.share, big / 2);
+    assert!(quote.income <= whale_fee && whale_fee - quote.income <= 1);
+    s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
+    let swept = s.client().sweep(&id);
+    assert_eq!(swept, 1 + c.frozen_income - quote.income);
+    assert_eq!(s.balance(&s.id), 0);
 }
 
 /// Many donors and many 1-stroop incomes on a large base: each donor gets
@@ -2627,6 +2679,7 @@ fn user_calls_on_aged_entries_stay_under_the_fee_sponsor_cap() {
             + (r.contract_events_size_bytes as i64 * 2_500 + 1_023) / 1_024
             + r.instructions * 3 / 10_000;
         let rent = r.persistent_rent_ledger_bytes * 10_000 / (1_024 * 1_215);
+        std::println!("fee cap check {what}: rent {rent} + other {other} stroops");
         assert!(
             rent + other < 25_000_000,
             "{what}: {} stroops",
@@ -2663,6 +2716,9 @@ fn user_calls_on_aged_entries_stay_under_the_fee_sponsor_cap() {
     s.client().rate(&id, &s.donor(0), &5, &Some(s.hash(3)));
     under_cap("rate");
     age();
+    s.withdraw(id, 1_000);
+    under_cap("withdraw");
+    age();
     s.client().donate(&id, &s.donor(1), &100_000, &1_000);
     under_cap("donate");
     age();
@@ -2670,7 +2726,402 @@ fn user_calls_on_aged_entries_stay_under_the_fee_sponsor_cap() {
     under_cap("post_proof");
     s.client().donor(&id, &s.donor(1));
     s.client().freeze(&id);
+    under_cap("freeze");
     age();
     s.client().refund(&id, &s.donor(1));
     under_cap("refund");
+}
+
+/// The third review's L1, closed by Ariq's rule (21 Dec 2026): each held fee
+/// belongs to the donors whose money its take-out took. A second account's
+/// gift, once taken out in full, shares only in that take-out's fee, so
+/// cycling it costs the organizer the 2% cut and wins back nothing of the
+/// honest donor's fee (the old split by lifetime gifts paid 95_454 and
+/// 454_545 here).
+#[test]
+fn each_fee_goes_to_the_donors_its_take_out_took_from() {
+    let s = Setup::new();
+    let id = s.create(); // organizer fee 5%
+    let second = s.rich();
+    let second_start = s.balance(&second);
+    s.client().donate(&id, &second, &1_000_000, &0);
+    s.withdraw(id, 1_000_000); // 50_000 held, all on the second account's money
+    let honest = s.rich();
+    let honest_start = s.balance(&honest);
+    s.client().donate(&id, &honest, &10_000_000, &0);
+    s.withdraw(id, 10_000_000); // 500_000 held, all on the honest donor's money
+    s.client().freeze(&id);
+    let quote = s.client().refund(&id, &second);
+    assert_eq!((quote.share, quote.income), (0, 50_000));
+    let quote = s.client().refund(&id, &honest);
+    assert_eq!((quote.share, quote.income), (0, 500_000));
+    // 930_000 of the second account's 1_000_000 reached the cause wallet.
+    assert_eq!(s.balance(&second) - second_start + 930_000, -20_000);
+    assert_eq!(s.balance(&honest) - honest_start, -9_500_000);
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// A gift made after a take-out gets nothing of that take-out's fee, and a
+/// later take-out's fee is split by pool share at that moment.
+#[test]
+fn a_gift_after_a_take_out_gets_none_of_its_fee() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 100_000);
+    s.withdraw(id, 50_000); // 2_500, all donor 0's
+    s.donate(id, 1, 1_000_000); // 2_000_000 shares at 0.5
+    s.withdraw(id, 105_000); // 5_250: 10% of each value, 5_000 and 100_000
+    s.client().freeze(&id);
+    let q0 = s.client().refund(&id, &s.donor(0));
+    let q1 = s.client().refund(&id, &s.donor(1));
+    assert_eq!((q0.share, q0.income), (45_000, 2_500 + 250));
+    assert_eq!((q1.share, q1.income), (900_000, 5_000));
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// Take-outs across a halving and an epoch end, with donors left untouched
+/// in between: each fee still goes to the donors its take-out took from, to
+/// the stroop (every gross is a multiple of 20, so every 5% fee is exact).
+#[test]
+fn fees_follow_the_taken_money_across_a_halving_and_an_epoch_end() {
+    let s = Setup::new();
+    let id = s.create();
+    let (a, b, c) = (s.rich(), s.rich(), s.rich());
+    let big = 20i128 << 58;
+    s.client().donate(&id, &a, &big, &0);
+    s.withdraw(id, big - 1_000); // 1_000 left: every share halved 52 times
+    assert_eq!(s.client().campaign(&id).share_shift, 52);
+    s.client().donate(&id, &b, &1_000, &0); // a and b own 1_000 each
+    s.withdraw(id, 1_000); // 50: 25 on each
+    s.withdraw(id, 1_000); // the epoch ends; 50: 25 on each
+    s.client().donate(&id, &c, &10_000, &0);
+    s.withdraw(id, 5_000); // 250, all on c's money
+    let camp = s.client().campaign(&id);
+    assert_eq!(
+        (camp.share_epoch, camp.income_held),
+        (1, (big - 1_000) / 20 + 350)
+    );
+    s.client().freeze(&id);
+    let parts: std::vec::Vec<(i128, i128)> = [&a, &b, &c]
+        .iter()
+        .map(|d| {
+            let quote = s.client().refund(&id, d);
+            (quote.share, quote.income)
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        std::vec![(0, (big - 1_000) / 20 + 50), (0, 50), (5_000, 250)]
+    );
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// A donor who refunded (with the cut) before a late freeze still gets the
+/// fee on its taken money, and the order of the refunds changes no part.
+#[test]
+fn a_donor_who_refunded_before_a_late_freeze_still_gets_its_fee_part() {
+    for donor_0_first in [true, false] {
+        let s = Setup::new();
+        let id = s.create();
+        s.client().donate(&id, &s.donor(0), &100_000, &10_000);
+        s.donate(id, 1, 100_000);
+        s.withdraw(id, 40_000);
+        s.client().post_proof(&id, &s.hash(1)); // 11_800 claimable
+        s.client().donate(&id, &s.donor(1), &1_000, &3_000); // 2_940 donor 1's own
+        s.withdraw(id, 20_000); // 1_000: 80_000 : 81_000 of the pool
+        let close = DEADLINE + REFUND_DELAY_SECONDS + REFUND_WINDOW_SECONDS;
+        s.time(DEADLINE + REFUND_DELAY_SECONDS);
+        s.client().refund(&id, &s.donor(0));
+        s.time(close + 10 * DAY);
+        s.client().freeze(&id);
+        let order = if donor_0_first { [0, 1] } else { [1, 0] };
+        let mut incomes = [0i128; 2];
+        for i in order {
+            incomes[i] = s.client().refund(&id, &s.donor(i as u32)).income;
+        }
+        assert_eq!(incomes, [496, 2_940 + 503]);
+        assert_eq!(s.owed(id), s.balance(&s.id));
+        s.time(close + 10 * DAY + REFUND_WINDOW_SECONDS);
+        assert_eq!(s.client().sweep(&id), 3_940 - 496 - 3_443);
+        assert_eq!(s.client().claim_income(&id), 11_800);
+        assert_eq!(s.balance(&s.id), 0);
+    }
+}
+
+/// From the third review: a second account's gift on a pool that is mostly
+/// the creator's own money. Its fee part is the fee on its own taken money
+/// only, so it loses money; the creator's part goes to the Vault.
+#[test]
+fn a_second_account_on_a_creator_funded_pool_loses_money() {
+    let s = Setup::new();
+    let id = s.create();
+    let honest = s.donor(0);
+    let second = s.rich();
+    let honest_start = s.balance(&honest);
+    s.client().donate(&id, &honest, &100_000, &5_000); // 4_900 honest's tip
+    s.mint(&s.cfg.creator, 10_000_000);
+    s.client().donate(&id, &s.cfg.creator, &10_000_000, &0);
+    let second_start = s.balance(&second);
+    s.client().donate(&id, &second, &100_000, &0);
+    s.withdraw(id, 10_100_000); // 505_000 fee; 99_020 taken from each 100_000
+    s.client().freeze(&id);
+    let qs = s.client().refund(&id, &second);
+    let qh = s.client().refund(&id, &honest);
+    assert_eq!((qs.share, qs.income), (980, 4_951));
+    assert_eq!((qh.share, qh.income), (980, 4_900 + 4_951));
+    assert_eq!(s.balance(&second) - second_start, -94_069);
+    assert_eq!(s.balance(&honest) - honest_start, -94_169);
+}
+
+/// From the third review: random tips from eight donors and the creator.
+/// Each donor gets back exactly its own held tips, the creator none, and
+/// the sweep takes exactly the creator's own held tips.
+#[test]
+fn no_address_receives_another_donors_tip() {
+    for seed in 1..=20u64 {
+        let s = Setup::new();
+        let mut rng = Lcg(seed * 7_919 + 3);
+        let id = s.create();
+        let mut addrs: std::vec::Vec<Address> = (0..8).map(|_| s.rich()).collect();
+        addrs.push(s.cfg.creator.clone());
+        s.mint(&s.cfg.creator, i64::MAX as i128 / 4);
+        let creator = addrs.len() - 1;
+        let k = addrs.len();
+        let (mut own, mut cut, mut tipped) = (
+            std::vec![0i128; k],
+            std::vec![0i128; k],
+            std::vec![0i128; k],
+        );
+        let starts: std::vec::Vec<i128> = addrs.iter().map(|a| s.balance(a)).collect();
+        for _ in 0..60 {
+            let d = rng.below(k as u64) as usize;
+            let amount = 1 + rng.below(1_000_000_000) as i128;
+            let tip = match rng.below(4) {
+                0 => 0,
+                1 => rng.below(300) as i128,
+                2 => rng.below(1_000_000) as i128,
+                _ => rng.below(1u64 << 40) as i128,
+            };
+            s.client().donate(&id, &addrs[d], &amount, &tip);
+            own[d] += tip_held_of(tip);
+            cut[d] += tip - tip_held_of(tip);
+            tipped[d] += tip;
+        }
+        assert_eq!(s.client().income(&id).0, own.iter().sum::<i128>());
+        s.client().freeze(&id);
+        for (i, a) in addrs.iter().enumerate() {
+            let expect = if i == creator { 0 } else { own[i] };
+            assert_eq!(
+                s.client().refund_quote(&id, a).income,
+                expect,
+                "seed {seed} addr {i}"
+            );
+        }
+        for a in &addrs {
+            match s.client().try_refund(&id, a) {
+                Ok(Ok(q)) => assert_eq!(q.vault_fee + q.salapi_fee, 0),
+                Err(Ok(Error::NothingToRefund)) => {}
+                other => panic!("seed {seed}: {other:?}"),
+            }
+        }
+        for i in 0..k {
+            let net = s.balance(&addrs[i]) - starts[i];
+            let expect = if i == creator { -tipped[i] } else { -cut[i] };
+            assert_eq!(net, expect, "seed {seed}: addr {i} net");
+        }
+        let c = s.client().campaign(&id);
+        s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
+        assert_eq!(s.client().sweep(&id), own[creator], "seed {seed}: sweep");
+        assert_eq!(s.balance(&s.id), 0);
+    }
+}
+
+/// From the third review, with its L2b closed: tips before the last proof
+/// never come back, a donor's next gift resets before adding its new tip,
+/// and the `donor` getter shows an untouched donor's record brought up to
+/// date (no stale pre-proof tips or fee count).
+#[test]
+fn tips_before_the_last_proof_never_come_back_and_the_getter_is_up_to_date() {
+    let s = Setup::new();
+    let id = s.create();
+    let (a, b, c) = (s.donor(0), s.donor(1), s.donor(2));
+    s.client().donate(&id, &a, &100_000, &10_000); // 9_800
+    s.client().donate(&id, &a, &100_000, &20_000); // 19_600
+    s.client().donate(&id, &b, &100_000, &5_000); // 4_900
+    s.client().donate(&id, &c, &100_000, &7_000); // 6_860
+    s.withdraw(id, 40_000); // 2_000 fee
+    let rb = s.client().donor(&id, &b);
+    assert_eq!((rb.tips_held, rb.fee_taken), (4_900, 10_000));
+    s.client().post_proof(&id, &s.hash(1));
+    assert_eq!(s.client().income(&id), (0, 43_160, 0));
+    s.client().donate(&id, &a, &1_000, &1_000); // reset, then 980
+    let ra = s.client().donor(&id, &a);
+    assert_eq!((ra.tips_held, ra.fee_taken, ra.proof_seen), (980, 0, 1));
+    s.client().donate(&id, &c, &1_000, &0); // reset, no new tip
+    assert_eq!(s.client().donor(&id, &c).tips_held, 0);
+    let rb = s.client().donor(&id, &b);
+    assert_eq!(
+        (rb.tips_held, rb.fee_taken, rb.proof_seen, rb.value_mark),
+        (0, 0, 1, 90_000)
+    );
+    s.client().freeze(&id);
+    assert_eq!(s.client().campaign(&id).frozen_income, 980);
+    assert_eq!(s.client().refund_quote(&id, &a).income, 980);
+    assert_eq!(s.client().refund_quote(&id, &b).income, 0);
+    assert_eq!(s.client().refund_quote(&id, &c).income, 0);
+    assert_eq!(s.client().refund(&id, &b).income, 0);
+    assert_eq!(s.client().refund(&id, &a).income, 980);
+    s.client().refund(&id, &c);
+    assert_eq!(s.client().claim_income(&id), 43_160);
+    assert_eq!(s.owed(id), s.balance(&s.id));
+}
+
+/// From the third review: 98% / 1% / 1% to the stroop for edge tips; the
+/// frozen refund returns exactly the held part recorded.
+#[test]
+fn the_tip_split_is_exact_to_the_stroop() {
+    let s = Setup::new();
+    let id = s.create();
+    let max = i64::MAX as i128;
+    let tips = [
+        0i128,
+        1,
+        2,
+        49,
+        50,
+        99,
+        100,
+        101,
+        149,
+        150,
+        199,
+        200,
+        201,
+        9_999,
+        10_000,
+        10_001,
+        123_456_789,
+        max - 1,
+        max,
+    ];
+    let mut who = std::vec::Vec::new();
+    let mut total = 0i128;
+    for tip in tips {
+        let d = s.rich();
+        s.mint(&d, 7);
+        let (b0, c0, v0, sa0) = (
+            s.balance(&d),
+            s.balance(&s.id),
+            s.balance(&s.vault),
+            s.balance(&s.salapi),
+        );
+        let h0 = s.client().income(&id).0;
+        s.client().donate(&id, &d, &7, &tip);
+        let held = tip_held_of(tip);
+        assert_eq!(b0 - s.balance(&d), 7 + tip);
+        assert_eq!(s.balance(&s.id) - c0, 7 + held);
+        assert_eq!(s.balance(&s.vault) - v0, tip / 100);
+        assert_eq!(s.balance(&s.salapi) - sa0, tip / 100);
+        assert_eq!(held + 2 * (tip / 100), tip);
+        assert_eq!(s.client().income(&id).0 - h0, held);
+        assert_eq!(s.client().donor(&id, &d).tips_held, held);
+        total += held;
+        who.push((d, held));
+    }
+    s.client().freeze(&id);
+    assert_eq!(s.client().campaign(&id).frozen_income, total);
+    for (d, held) in &who {
+        let q = s.client().refund(&id, d);
+        assert_eq!((q.share, q.income), (7, *held));
+    }
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// From the third review: a donor that took a normal refund (cut, no income)
+/// calls again after a freeze for its held tip, never twice.
+#[test]
+fn a_normal_refund_then_a_freeze_pays_the_held_tip_once() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.donor(0), &100_000, &10_000);
+    s.donate(id, 1, 100_000);
+    s.time(DEADLINE + REFUND_DELAY_SECONDS);
+    let q = s.client().refund(&id, &s.donor(0));
+    assert_eq!((q.share, q.income, q.payout), (100_000, 0, 98_000));
+    s.client().freeze(&id);
+    let q = s.client().refund(&id, &s.donor(0));
+    assert_eq!((q.share, q.income, q.payout), (0, 9_800, 9_800));
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(0)),
+        Err(Ok(Error::AlreadyRefunded))
+    );
+    let q = s.client().refund(&id, &s.donor(1));
+    assert_eq!((q.share, q.income), (100_000, 0));
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// From the third review: unclaimed post-proof tips and the creator's own
+/// reach the Vault at the sweep; pre-proof ones stay the creator's
+/// claimable income.
+#[test]
+fn unclaimed_tips_and_creator_tips_reach_the_vault() {
+    let s = Setup::new();
+    let id = s.create();
+    s.client().donate(&id, &s.donor(0), &100_000, &10_000);
+    s.client().donate(&id, &s.cfg.creator, &100_000, &1_000);
+    s.client().donate(&id, &s.donor(1), &100_000, &500);
+    s.withdraw(id, 30_000);
+    s.client().post_proof(&id, &s.hash(1));
+    assert_eq!(s.client().income(&id), (0, 12_770, 0));
+    s.client().donate(&id, &s.donor(0), &1, &3_000); // 2_940, never claimed
+    s.client().donate(&id, &s.cfg.creator, &1, &3_000); // 2_940, the creator's
+    s.client().donate(&id, &s.donor(1), &1, &700); // 686, claimed
+    s.client().freeze(&id);
+    let c = s.client().campaign(&id);
+    assert_eq!(c.frozen_income, 2_940 * 2 + 686);
+    assert_eq!(s.client().refund_quote(&id, &s.cfg.creator).income, 0);
+    assert_eq!(s.client().refund(&id, &s.donor(1)).income, 686);
+    s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
+    let vault = s.balance(&s.vault);
+    let pool = s.pool(id);
+    let swept = s.client().sweep(&id);
+    assert_eq!(swept, pool + 2_940 * 2);
+    assert_eq!(s.balance(&s.vault) - vault, swept);
+    assert_eq!(s.balance(&s.id), 12_770);
+    s.client().claim_income(&id);
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+/// Rounding can make the fee parts quoted before any is paid sum past the
+/// fees held: 40 donors of 100 each, a take-out of 780 (fee 39) leaves each
+/// value at 80.5, read as 80, so each counts 20 taken and is quoted 1. The
+/// parts paid never pass the fees held: each refund leaves its rounding dust
+/// in the pool, which lifts the later donors back to the 19.5 really taken
+/// (quoted 0), and a part is capped at the fees not yet paid anyway.
+#[test]
+fn fee_parts_paid_never_sum_past_the_fees_held() {
+    let s = Setup::new();
+    let id = s.create();
+    let donors: std::vec::Vec<Address> = (0..40).map(|_| s.rich()).collect();
+    for d in &donors {
+        s.client().donate(&id, d, &100, &0);
+    }
+    s.withdraw(id, 780);
+    s.client().freeze(&id);
+    let c = s.client().campaign(&id);
+    assert_eq!(c.frozen_income, 39);
+    let quoted: i128 = donors
+        .iter()
+        .map(|d| s.client().refund_quote(&id, d).income)
+        .sum();
+    assert_eq!(quoted, 40);
+    let paid: i128 = donors
+        .iter()
+        .map(|d| s.client().refund(&id, d).income)
+        .sum();
+    assert!(paid <= 39, "paid {paid}");
+    assert_eq!(s.client().campaign(&id).frozen_income_refunded, paid);
+    s.time(c.frozen_at.unwrap() + REFUND_WINDOW_SECONDS);
+    s.client().sweep(&id);
+    assert_eq!(s.balance(&s.id), 0);
 }
