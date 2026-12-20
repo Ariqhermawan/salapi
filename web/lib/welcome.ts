@@ -1,5 +1,5 @@
 import {
-  homeCausePickLists, homeTickerCauses, openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomePublicDonation,
+  homeCausePickLists, openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomePublicDonation,
   type HomeRecentDonations,
 } from "./home-campaigns.ts";
 
@@ -35,16 +35,20 @@ export function welcomeSeenCookie(secure: boolean): string {
   return `${WELCOME_COOKIE}=1; Path=/; Max-Age=${WELCOME_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
+/** The most causes the welcome tells (Welcome B, Ariq 20 Dec 2026). */
+export const WELCOME_CAUSES = 5;
+
 /**
- * The causes the welcome tells as a story: Home's Trending causes, in Trending's order, at most as many as Home's LIVE
- * strip reads (homeTickerCauses). Open causes only, as Home shows. With no Trending cause the open causes in Home's own
- * order stand in: a default until Ariq answers (handoff §1.2, recorded in the PR), so the welcome never shows an empty
- * story while causes are open.
+ * The causes the welcome tells as a story (Welcome B, Ariq 20 Dec 2026): Home's Trending causes first, in Trending's
+ * order, then the other open causes in the Causes list's order (newest first, as Home's catalog reads them), up to
+ * WELCOME_CAUSES in all. So one Trending cause never loops on itself, and Up next shows on its last photo. Open causes
+ * only, as Home shows; when Trending already fills the story nothing is added.
  */
 export function welcomeCauses(catalog: HomeCauseCatalog): HomeCause[] {
   const open = openHomeCauses(catalog);
   const trending = homeCausePickLists(open, catalog.now).trending;
-  return homeTickerCauses(trending.length ? trending : open);
+  const told = new Set(trending.map(cause => cause.id));
+  return [...trending, ...open.filter(cause => !told.has(cause.id))].slice(0, WELCOME_CAUSES);
 }
 
 export type WelcomeGift = { donation: HomePublicDonation; cause: HomeCause };

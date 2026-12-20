@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 171,
+    id: 175,
     date: "2026-12-20",
     items: {
       en: ["A short tour on Home now shows what Top up, Withdraw, Send and Receive do, and where to find causes, your activity and the Disaster Vault. It shows once per account, and Skip ends it."],
@@ -18,13 +18,53 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 170,
+    id: 174,
     date: "2026-12-20",
     items: {
       en: ["Change the language right from Home: tap the flag at the top and pick English, Bahasa Indonesia, Filipino or Tiếng Việt. It is the same switch as in Settings."],
       tl: ["Palitan ang wika mula mismo sa Home: i-tap ang bandila sa itaas at piliin ang English, Bahasa Indonesia, Filipino o Tiếng Việt. Ito rin ang switch sa Mga Setting."],
       id: ["Ganti bahasa langsung dari Beranda: ketuk bendera di bagian atas lalu pilih English, Bahasa Indonesia, Filipino, atau Tiếng Việt. Pilihannya sama dengan di Pengaturan."],
       vi: ["Đổi ngôn ngữ ngay từ Trang chủ: chạm vào lá cờ ở trên cùng rồi chọn English, Bahasa Indonesia, Filipino hoặc Tiếng Việt. Đây cũng là nút chuyển trong Cài đặt."],
+    },
+  },
+  {
+    id: 173,
+    date: "2026-12-20",
+    items: {
+      en: ["On your phone, a cause's page now shows the newest three donor comments under the story. See all comments opens Activity, where each comment sits under its donation."],
+      tl: ["Sa phone mo, makikita na sa page ng fundraiser ang tatlong pinakabagong komento ng mga donor sa ilalim ng kuwento. Binubuksan ng Tingnan lahat ng komento ang Aktibidad, kung saan nasa ilalim ng bawat donasyon ang komento nito."],
+      id: ["Di ponsel, halaman galang dana kini menampilkan tiga komentar donatur terbaru di bawah cerita. Lihat semua komentar membuka Aktivitas, tempat setiap komentar ada di bawah donasinya."],
+      vi: ["Trên điện thoại, trang mục đích giờ hiện ba bình luận mới nhất của nhà hảo tâm dưới câu chuyện. Xem tất cả bình luận mở Hoạt động, nơi mỗi bình luận nằm dưới khoản quyên góp của nó."],
+    },
+  },
+  {
+    id: 172,
+    date: "2026-12-20",
+    items: {
+      en: ["The welcome's story no longer loops on one cause: after Trending it goes on to the other open causes, up to five, and Up next on the last photo shows the next one."],
+      tl: ["Hindi na umuulit sa iisang cause ang kuwento ng welcome: pagkatapos ng Patok, tumutuloy ito sa iba pang bukas na cause, hanggang lima, at ipinapakita ng Susunod sa huling larawan ang kasunod."],
+      id: ["Cerita di layar sambutan tidak lagi berputar di satu galang dana: setelah Lagi ramai, cerita berlanjut ke galang dana lain yang masih dibuka, sampai lima, dan Berikutnya di foto terakhir menunjukkan galang dana selanjutnya."],
+      vi: ["Câu chuyện ở màn hình chào mừng không còn lặp lại một chiến dịch: sau Đang thịnh hành, nó chuyển sang các chiến dịch khác đang mở, tối đa năm, và Tiếp theo ở ảnh cuối cho biết chiến dịch kế tiếp."],
+    },
+  },
+  {
+    id: 171,
+    date: "2026-12-20",
+    items: {
+      en: ["A cause's page now shows the organizer fee right under the organizer: the percent they set, from 0 to 5%, or No organizer fee. Quick donate's story shows it too."],
+      tl: ["Makikita na sa page ng fundraiser ang organizer fee sa ilalim mismo ng organizer: ang porsiyentong itinakda nila, mula 0 hanggang 5%, o Walang organizer fee. Makikita rin ito sa kuwento ng Mabilis na donasyon."],
+      id: ["Halaman galang dana kini menampilkan bagian penggalang dana tepat di bawah penggalangnya: persentase yang mereka tetapkan, dari 0 sampai 5%, atau Tanpa bagian penggalang dana. Cerita di Donasi cepat juga menampilkannya."],
+      vi: ["Trang mục đích giờ hiện phí người tổ chức ngay dưới người tổ chức: mức phần trăm họ đặt, từ 0 đến 5%, hoặc Không có phí người tổ chức. Câu chuyện trong Quyên góp nhanh cũng hiện mức phí này."],
+    },
+  },
+  {
+    id: 170,
+    date: "2026-12-20",
+    items: {
+      en: ["Send lets you type the amount in your own currency (Rupiah, Peso or Dong) while a live rate is available. Review shows the exact USDC that will be sent, fixed at that rate, and a button switches back to USD."],
+      tl: ["Sa Send, puwede mo nang i-type ang halaga sa sarili mong currency (Peso, Rupiah o Dong) habang may live na rate. Ipinapakita ng Review ang eksaktong USDC na ipapadala, nakatakda sa rate na iyon, at may button para bumalik sa USD."],
+      id: ["Di Kirim, kamu bisa mengetik nominal dalam mata uangmu sendiri (Rupiah, Peso, atau Dong) selama kurs live tersedia. Layar Tinjau menampilkan jumlah USDC persis yang akan dikirim, dikunci pada kurs itu, dan ada tombol untuk kembali ke USD."],
+      vi: ["Ở mục Gửi, bạn có thể nhập số tiền bằng đồng tiền của mình (Đồng, Peso hoặc Rupiah) khi có tỷ giá trực tiếp. Màn hình Xem lại hiện đúng số USDC sẽ gửi, chốt theo tỷ giá đó, và có nút để quay lại USD."],
     },
   },
   {
