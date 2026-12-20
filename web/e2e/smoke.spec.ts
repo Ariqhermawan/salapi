@@ -57,8 +57,12 @@ for (const route of ROUTES) {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
       await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible({ timeout: 12000 });
       // Contract ids are short with copy and Stellar Expert, never a 56-character line (owner, 10 Dec 2026).
+      // K14: new causes run on the split-claims contract; earlier USDC causes keep their row, marked earlier.
+      await expect(page.getByText("CAMC…PV55", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open Causes · USDC on Stellar Expert", exact: true }))
+        .toHaveAttribute("href", "https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55");
       await expect(page.getByText("CAJB…TLBH", { exact: true })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Open Causes · USDC on Stellar Expert" }))
+      await expect(page.getByRole("link", { name: "Open Causes · USDC · earlier on Stellar Expert", exact: true }))
         .toHaveAttribute("href", "https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH");
       expect(await page.locator("#app-content").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } else if (route === "/privacy" || route === "/terms") {
