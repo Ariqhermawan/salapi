@@ -153,7 +153,7 @@ add(...issuerFlagChecks(await account(USDC_ISSUER)));
 const codeHashes = args.mode === "predeploy-vault" ? [["Vault v4", VAULT_V4_WASM_HASH]]
   : args.mode === "predeploy-cause" ? [["Cause v2", CAUSE_V2_WASM_HASH]]
   : args.mode === "verify" && !args.cause ? [["Vault v4", VAULT_V4_WASM_HASH]]
-  : [["Vault v4", VAULT_V4_WASM_HASH], ["Cause v2", CAUSE_V2_WASM_HASH]];
+  : [["Vault v4", VAULT_V4_WASM_HASH], args.causeWasmHash ? ["Cause v3", args.causeWasmHash] : ["Cause v2", CAUSE_V2_WASM_HASH]];
 for (const [name, hash] of codeHashes) {
   const label = `${name} WASM code entry is live`;
   add(latest === null ? { status: "FAIL", label, detail: "no latest ledger to compare with" } : codeTtlCheck(label, hash, await codeLiveUntil(hash), latest));
