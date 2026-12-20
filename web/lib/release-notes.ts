@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 183,
+    date: "2026-12-20",
+    items: {
+      en: ["If you started a cause, it now shows first on your profile under Started, with Manage beside it, the way everyone already sees it on your public profile."],
+      tl: ["Kung nagsimula ka ng fundraiser, nauuna na ito sa profile mo sa ilalim ng Sinimulan, may Pamahalaan sa tabi, gaya ng nakikita ng lahat sa public profile mo."],
+      id: ["Kalau kamu memulai galang dana, kini galang dana itu tampil paling depan di profilmu pada tab Dibuat, dengan tombol Kelola di sampingnya, sama seperti yang sudah dilihat semua orang di profil publikmu."],
+      vi: ["Nếu bạn đã tạo một mục gây quỹ, giờ mục đó hiện đầu tiên trên hồ sơ của bạn ở thẻ Đã tạo, kèm nút Quản lý bên cạnh, giống như mọi người đã thấy trên hồ sơ công khai của bạn."],
+    },
+  },
+  {
     id: 182,
     date: "2026-12-20",
     items: {
