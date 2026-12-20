@@ -35,6 +35,7 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
+import HomeLanguageMenu from "@/components/HomeLanguageMenu";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
 import { Ico } from "@/components/ui/icons";
 import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
@@ -331,6 +332,8 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       {/* The wordmark (owner pick H-D, 14 Dec 2026): the greeting stays as the page heading for screen readers only. */}
       <span className={styles.wordmark} aria-hidden="true" data-testid="home-wordmark">Salapi</span>
       <h1 className="sr-only">{greeting}</h1>
+      {/* K8 (owner pick, 20 Dec 2026): the language pill, before the web version's theme button and the bell. */}
+      <HomeLanguageMenu />
       {web && <WebThemeToggle label={copy("Dark theme")} />}
       <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
