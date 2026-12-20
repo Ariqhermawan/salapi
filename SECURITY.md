@@ -52,6 +52,157 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
+## Cause v5 (withdraw any time, not deployed)
+
+- `contracts/cause-campaign-v5` lets the creator take out money at any time.
+  Every take-out needs two signatures: the creator's, and a fresh attestor
+  permit. The permit is valid for 5 minutes, works once, and is bound to the
+  cause, its withdrawal index, the amount and the note.
+- Both signatures sit on one server today. Wallets are custodial, so the
+  managed-wallet service can decrypt every creator's key, and the server also
+  creates each `cause_wallet`. The same server holds the attestor key (see
+  Authority below), so a breach of that server could sign permits for every
+  live v5 cause. It could then take out each remaining pool, less the 1% + 1% fees,
+  to cause wallets the server also controls. It could also take the organizer
+  fees and tips: `post_proof` with any hash unlocks them, and `claim_income`
+  pays them to the creator key the server holds. The attestor permit adds no
+  protection against that attacker.
+- The attestor key is fixed per deployment and cannot be rotated. A leaked key
+  stays valid until the causes move to a new deployment. A lost key stops all
+  take-outs; donors still get refunds from deadline + 60 days.
+- **Authority (Ariq, 20 Dec 2026): the same as Cause v3 and K14.** Token: the
+  USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Vault:
+  `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`. Salapi receiver:
+  `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`. Attestor:
+  `GBZOL54M…OBN5`, the key the app already signs with as
+  `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`.
+- **Blast radius of that one attestor key.** It signs every attestation Cause
+  v2, v3 and v5 accept: KYC passes and Testnet waivers, v2/v3 payout
+  attestations, and v5 create and withdraw permits. The custodial creator keys
+  sit on the same server. Whoever holds that server holds both halves of every
+  gate in all three contracts: every live v5 pool (less 1% + 1%) and all v5
+  income, plus whatever the v2/v3 attestations unlock. Acceptable on Testnet,
+  where the tokens have no value. **Not acceptable on Mainnet:** there the
+  attestor must be a separate key, held apart from the app server and the
+  managed-wallet service.
+- **Fees go straight to the Salapi G account.** Every take-out, tip and
+  refund (except from a frozen cause) pays 1% to it. If its USDC trustline
+  is removed or deauthorized, those transfers trap, so refunds, withdraws and tips fail until the line is back.
+  The app must pre-check that trustline (and each `G…` recipient's: the cause
+  wallet, the donor) before it prepares a withdraw or refund, as it does for
+  v3 in `web/lib/server/causeUsdcLines.ts`.
+- **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
+  a real receipt from noise; the app decides which proof is posted, and one
+  proof unlocks all held income. The app blocks `post_proof` for a cause under
+  report review (Ariq, 21 Dec 2026; built with the v5 app screens, not in the
+  contract PR): organizer wallets are server-held, so a reported organizer
+  cannot rush a fake proof through the app to turn held income into
+  claimable income before a freeze.
+- **Soft freeze:** the server refuses to sign withdraw permits. It stops
+  take-outs but opens nothing.
+- **Admin freeze (Ariq, 20 Dec 2026).** A dedicated Testnet admin account,
+  separate from the attestor, is set once in the constructor (`admin()` reads
+  it back). Its only power is `freeze(id)`: one way (no unfreeze, a second
+  freeze is an error), any time before the sweep, even after a refund window
+  closed (that reopens refunds for a year). A frozen cause takes no gifts,
+  take-outs, proofs or edits, and cannot be unlisted (so a reported organizer
+  cannot hide it). Refunds open at once for one year with no 1% + 1% cut,
+  then the sweep sends what is left to the Vault. Of the income still held
+  (never proven), each held tip goes back to the donor who gave it, and each
+  organizer fee goes to the donors whose money its take-out took, in
+  proportion to their pool share at that moment (Ariq, 21 Dec 2026). The
+  cause's `config.creator` address gets none of it: the fee on its own taken
+  money and its own tips go to the Vault. Another account the organizer
+  controls is an ordinary donor to the contract, so it can receive a fee
+  part, but only the fee on its own money that take-outs really took: that
+  is 5% at most of money the organizer already paid 2% to take out, and it
+  never comes out of an honest donor's part beyond rounding dust: a donor who
+  gives again after a take-out is settled early, so the last claimer can get
+  up to about 1 stroop less (the cap in `fee_part` keeps the total within the
+  held fee).
+  - **Freeze only, it cannot move funds.** `freeze` transfers nothing, and the
+    admin is never a payee: money still only reaches donors (refunds), the
+    creator or the fixed Vault. Income already claimable (proven) but not yet
+    claimed when a cause is frozen stays the creator's, and `claim_income`
+    keeps working after a freeze (Ariq, 21 Dec 2026, fixed for this
+    deployment). A leaked admin key can freeze every live v5 cause
+    (organizers lose take-outs, donors get early refunds) but take nothing:
+    a gift made just before a freeze, from the admin's address or any other,
+    gets exactly its pool part back and no held income (see the split
+    below). A lost key only loses the freeze.
+  - **Custody.** The key lives in the WSL Stellar CLI keystore as
+    `salapi-cause-v5-admin-20261220` (created and Friendbot-funded 20 Dec 2026
+    with Ariq's approval), public address
+    `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI`, the v5
+    constructor's `admin` argument. The secret never enters the repo, a log or chat:
+    Ariq exports it himself (`stellar keys show salapi-cause-v5-admin-20261220`
+    inside WSL) into Vercel Production as `CAUSE_V5_ADMIN_SECRET`, never a
+    Preview deployment. That is the same Vercel Production env that holds the
+    attestor secret and the custodial wallet keys: a separate key in the same
+    store, so a breach of that env leaks all of them together. A freeze
+    button in admin.salapi.app comes later.
+  - **How the split works (Ariq, 21 Dec 2026).** A split of all held income
+    by lifetime gifts (the first version, 20 Dec) let anyone give a large gift
+    just before a freeze: a frozen refund has no cut, so the gift came back
+    whole and took nearly all held income with it (the review of 21 Dec
+    showed 9,948 of 9,950 stroops, from the admin's address and from a fresh
+    one). The next version credited each fee to the gifts already in, by
+    lifetime size. That still let a gift that a take-out had already emptied
+    keep its full weight in every later fee: a second account cycled once
+    took 95,454 of the 550,000 held on the third review's case, where its own
+    money paid 50,000. Now each donor records the pool money take-outs took
+    from it since the last proof (`fee_taken`): the drop in its pool value
+    between two touches (`value_mark`). Only take-outs, and an epoch end's
+    forfeited dust, lower a donor's value. Others' gifts and refunds round in
+    the stayers' favour, and the donor's own gifts and refunds re-mark it.
+    The cause counts the fees held since the last proof (`fee_held`) and the
+    money those take-outs took (`fee_base`, gross plus forfeited dust), and a
+    donor's fee part is `fee_held * fee_taken / fee_base`, rounded down. Each
+    fee is charged at one rate on its take-out, so this is the fee on the
+    donor's taken money: on the third review's case the second account now
+    gets exactly 50,000 and the honest donor exactly 500,000. A gift made
+    after a take-out gets nothing of its fee, and a gift taken out in full
+    shares only in the fees of the take-outs that took it. The creator's
+    money counts in the base, so a 1-stroop outside gift on a cause only the
+    creator funded gets nothing (the second review's L2, closed). Fee parts
+    can drift from the exact per-take-out split by under a stroop per
+    take-out (each fee rounds down, and forfeited dust carries no fee), and a
+    part is also capped at the held fees not yet paid, so the parts never sum
+    past `fee_held`. Tips do not go through that count: each donor's held
+    tips (the 98% kept) are recorded on the donor (`tips_held`) and come back
+    to that donor as themselves. Sharing tips by gift size let an early gift
+    from a second account of the organizer take most of later donors' tips
+    at no cost (the second review of 21 Dec showed 82%). A proof moves all
+    held income to the creator and restarts both counts: the cause keeps the
+    pool and its shares at the latest proof (`proof_mark`), so a donor not
+    touched since restarts from its value then, and tips and fees from before
+    the last proof never come back. The `donor` getter returns the record
+    brought up to date the same way. The held income is kept apart from the
+    refund pool and its shares. A frozen refund pays two parts, each at most
+    once: the pool part (refund shares, no cut) and the income part. The
+    income part also reaches donors whose shares an emptied pool wiped out
+    and donors who took a normal refund before the freeze; those call
+    `refund` again for the income part alone. The creator's fee parts and
+    held tips, rounding dust and any income part never claimed go to the
+    Vault at the sweep; the `swept` event reports them inside `unclaimed`,
+    next to the pool remainder.
+- **TTL: no user call extends the instance or code.** In Soroban,
+  `instance().extend_ttl` also extends the WASM code, which costs tens of
+  Testnet XLM (about 45 XLM measured for Cause v2), far over the fee sponsor's
+  2.5 XLM cap; Tip died for every user on 15-16 Dec 2026 for that reason
+  (`docs/operations/contract-ttl.md`). v5 extends instance and code only in
+  its constructor, to the network's maximum TTL (the deployer pays), so a
+  missed keeper day cannot archive them, and the daily keeper
+  (`web/lib/server/contractTtl.ts`, which gets a v5 entry on the day of
+  deploy) keeps them alive after that. If the keeper fails long enough for
+  instance or code to archive, the next user write pays the restore (14 to 19
+  XLM) and fails under the cap; the keeper alerts at 1,000,000 ledgers (about
+  58 days) left. User calls still extend the data entries they read or write
+  (Campaign, Donor, Proof, Rating) below 150,000 ledgers to 500,000, which
+  is above Testnet's 120,960-ledger minimum, so a new entry is extended at
+  birth. The review's estimate for the costliest user transaction (`rate`)
+  is about 1 XLM, under the 2.5 XLM cap.
+
 ## Contract upgradeability
 
 - The contracts are currently **immutable**: no `set_admin` / `transfer_admin` and no WASM upgrade entry point. A lost admin key cannot be rotated. This is an intentional simplicity/immutability tradeoff for the prototype.
