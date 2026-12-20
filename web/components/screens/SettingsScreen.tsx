@@ -63,6 +63,13 @@ const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: 
 const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
 /** Local preview only, like PREVIEW_PROFILE: sample causes and News so the tabs can be seen. */
 const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
+  // Your causes (owner, 20 Dec 2026): a local preview account that started two causes.
+  organized: [
+    { route: "v4-1", title: "Solar lamps for a Bohol night school", coverSrc: PREVIEW_IMG("bohol-reading-shelves"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
+      done: false, asset: "USDC", raised: "540000000", manage: "/manage/v4-1" },
+    { route: "v3-4", title: "School shoes for 40 kids in Leyte", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
+      done: true, asset: "USDC", raised: "2000000000", manage: "/manage/v3-4" },
+  ],
   causes: [
     { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" }, done: true },
     { route: "v3-2", title: "Free clinic day for elders in Bohol", coverSrc: PREVIEW_IMG("bohol-clinic-day"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
