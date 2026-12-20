@@ -70,8 +70,9 @@ function secretOf(row: { public_key: string; secret_cipher: string }): string {
 /**
  * Records the contract and campaign the wallet serves, makes sure its account exists on Testnet (the fee sponsor's
  * sponsored account with NETWORK_FEE_SPONSOR_MODE=on, else Friendbot: the user-wallet rule) and holds a Circle USDC
- * trustline, then marks it ready. Idempotent: safe to call again at any time; a failed step leaves it pending to retry.
- * A wallet already recorded for another contract or campaign is refused, never moved.
+ * trustline, then marks it ready. Only for a published draft whose own contract and campaign (written by the confirmed
+ * launch, markCauseV1Published) are the ones given, owned by the wallet's owner. Idempotent: safe to call again at any
+ * time; a failed step leaves it pending to retry. A wallet already recorded for another cause is refused, never moved.
  */
 export async function ensureCauseWalletReady(
   { draftId, contractId, campaignId }: { draftId: string; contractId: string; campaignId: bigint },
@@ -80,13 +81,19 @@ export async function ensureCauseWalletReady(
     || typeof campaignId !== "bigint" || campaignId < 1n || campaignId > MAX_I64) throw new Error("The cause details are invalid.");
   const admin = db();
   const campaign = campaignId.toString();
-  // bigint read as text: PostgREST would send it as a JSON number.
-  const read = await admin.from(TABLE).select("public_key, secret_cipher, contract_id, campaign_id::text, state")
-    .eq("draft_id", draftId).maybeSingle();
-  if (read.error) throw new Error(UNAVAILABLE);
+  const [draft, read] = await Promise.all([
+    admin.from(DRAFTS).select("owner_id, status, contract_id, campaign_id").eq("draft_id", draftId).maybeSingle(),
+    // bigint read as text: PostgREST would send it as a JSON number.
+    admin.from(TABLE).select("owner_id, public_key, secret_cipher, contract_id, campaign_id::text, state")
+      .eq("draft_id", draftId).maybeSingle(),
+  ]);
+  if (draft.error || read.error) throw new Error(UNAVAILABLE);
   const row = read.data;
   if (!row || typeof row.public_key !== "string" || typeof row.secret_cipher !== "string")
     throw new Error("This cause has no cause wallet yet.");
+  if (draft.data?.status !== "published" || draft.data.owner_id !== row.owner_id
+    || draft.data.contract_id !== contractId || draft.data.campaign_id !== campaign)
+    throw new Error("This cause is not published as this campaign yet.");
   if ((row.contract_id ?? contractId) !== contractId || (row.campaign_id ?? campaign) !== campaign)
     throw new Error("This cause wallet belongs to another cause.");
   if (row.state === "ready") return { publicKey: row.public_key };
@@ -104,7 +111,7 @@ export async function ensureCauseWalletReady(
     if (!trustline.ok) throw new Error(trustline.error);
   } else if (line !== "ok") throw new Error("The cause wallet cannot hold USDC yet. Try again.");
 
-  // Filtered on the recorded contract and campaign, so a concurrent call that recorded another cause cannot be marked.
+  // Filtered on the recorded contract and campaign; the write-once trigger also refuses any other cause in the database.
   // ponytail: two concurrent calls may both mark it; the second only moves ready_at by moments.
   const ready = await admin.from(TABLE).update({ state: "ready", ready_at: new Date().toISOString() })
     .eq("draft_id", draftId).eq("contract_id", contractId).eq("campaign_id", campaign).select("draft_id");

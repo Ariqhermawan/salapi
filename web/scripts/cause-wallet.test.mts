@@ -43,9 +43,21 @@ const U64_MAX = 18_446_744_073_709_551_615n;
 // ── Migration ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MIGRATION = "20261220140000_cause_wallets.sql";
-/** What Postgres runs: comments dropped, split on ";", whitespace collapsed. (No ";" or "--" inside this file's SQL.) */
-const statementsOf = (sql: string) => sql.split("\n").map(line => line.replace(/--.*$/, "")).join("\n")
-  .split(";").map(statement => statement.replace(/\s+/g, " ").trim()).filter(Boolean);
+/** What Postgres runs: comments dropped, split on ";" outside $$ bodies, whitespace collapsed. (No "--" inside this
+ *  file's SQL, and no ";" inside its string literals.) */
+function statementsOf(sql: string): string[] {
+  const code = sql.split("\n").map(line => line.replace(/--.*$/, "")).join("\n");
+  const out: string[] = [];
+  let current = "";
+  let body = false;
+  for (let i = 0; i < code.length; i++) {
+    if (code.startsWith("$$", i)) { body = !body; current += "$$"; i++; }
+    else if (code[i] === ";" && !body) { out.push(current); current = ""; }
+    else current += code[i];
+  }
+  assert.equal(body, false, "unterminated $$ body");
+  return [...out, current].map(statement => statement.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
 
 test("the migration is additive, sorts last and runs exactly these statements", () => {
   const all = readdirSync(new URL("supabase/migrations/", root)).filter(name => name.endsWith(".sql")).sort();
@@ -53,7 +65,13 @@ test("the migration is additive, sorts last and runs exactly these statements", 
   assert.equal(new Set(all.map(name => name.slice(0, 14))).size, all.length, "one file per schema_migrations version");
   assert.deepEqual(statementsOf(read(`supabase/migrations/${MIGRATION}`)), [
     "begin",
-    "create table if not exists public.cause_wallets ( id uuid primary key default gen_random_uuid(), draft_id uuid not null unique references public.cause_campaign_v2_drafts (draft_id) on delete restrict, owner_id uuid not null, contract_id text check (contract_id ~ '^C[A-Z2-7]{55}$'), campaign_id bigint check (campaign_id > 0), public_key text not null unique check (public_key ~ '^G[A-Z2-7]{55}$'), secret_cipher text not null check (secret_cipher ~ '^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'), state text not null default 'pending' check (state in ('pending', 'ready')), created_at timestamptz not null default now(), ready_at timestamptz, check (state = 'pending' or (contract_id is not null and campaign_id is not null and ready_at is not null)) )",
+    // Every check is named, so a later migration can find and replace it.
+    "create table if not exists public.cause_wallets ( id uuid primary key default gen_random_uuid(), draft_id uuid not null unique references public.cause_campaign_v2_drafts (draft_id) on delete restrict, owner_id uuid not null, contract_id text constraint cause_wallets_contract_id_check check (contract_id ~ '^C[A-Z2-7]{55}$'), campaign_id bigint constraint cause_wallets_campaign_id_check check (campaign_id > 0), public_key text not null unique constraint cause_wallets_public_key_check check (public_key ~ '^G[A-Z2-7]{55}$'), secret_cipher text not null constraint cause_wallets_cipher_check check (secret_cipher ~ '^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'), state text not null default 'pending' constraint cause_wallets_state_check check (state in ('pending', 'ready')), created_at timestamptz not null default now(), ready_at timestamptz, constraint cause_wallets_ready_check check (state = 'pending' or (contract_id is not null and campaign_id is not null and ready_at is not null)) )",
+    // Write-once, for every role: the key, draft and owner never change, a recorded contract or campaign never changes,
+    // and 'ready' never goes back. A plain (invoker) function with an empty search_path, like the newer migrations.
+    "create or replace function public.cause_wallets_write_once() returns trigger language plpgsql security invoker set search_path = '' as $$ begin if new.draft_id is distinct from old.draft_id or new.owner_id is distinct from old.owner_id or new.public_key is distinct from old.public_key or new.secret_cipher is distinct from old.secret_cipher or old.contract_id is not null and new.contract_id is distinct from old.contract_id or old.campaign_id is not null and new.campaign_id is distinct from old.campaign_id or old.state = 'ready' and new.state is distinct from 'ready' then raise exception 'cause_wallets rows are write-once: the key, the draft and the recorded cause never change'; end if; return new; end; $$",
+    "drop trigger if exists cause_wallets_write_once on public.cause_wallets",
+    "create trigger cause_wallets_write_once before update on public.cause_wallets for each row execute function public.cause_wallets_write_once()",
     "alter table public.cause_wallets enable row level security",
     // service_role too: Supabase's default privileges would otherwise leave it delete.
     "revoke all on public.cause_wallets from public, anon, authenticated, service_role",
@@ -80,14 +98,17 @@ function sources(directory: string): string[] {
   return readdirSync(new URL(directory, root)).flatMap(name => {
     const path = `${directory}${name}`;
     if (statSync(new URL(path, root)).isDirectory()) return sources(`${path}/`);
-    return /\.(ts|tsx|mts|mjs|js)$/.test(name) ? [path] : [];
+    return /\.(ts|tsx|mts|mjs|js|sql)$/.test(name) ? [path] : [];
   });
 }
 
-test("only causeWallet.ts decrypts with the cause-wallet associated data, and it exports nothing that returns a secret", () => {
-  const files = ["app/", "components/", "lib/", "scripts/"].flatMap(sources)
+test("only causeWallet.ts and the migration name the table or the cipher context, and causeWallet.ts returns no secret", () => {
+  const files = ["app/", "components/", "lib/", "scripts/", "supabase/"].flatMap(sources)
     .filter(path => path !== "scripts/cause-wallet.test.mts");
-  assert.deepEqual(files.filter(path => read(path).includes("cause-wallet:")), ["lib/server/causeWallet.ts"]);
+  assert.deepEqual(files.filter(path => /cause_wallets|cause-wallet/.test(read(path))),
+    ["lib/server/causeWallet.ts", `supabase/migrations/${MIGRATION}`]);
+  // package.json names only this test file (its suite entry).
+  assert.deepEqual(read("package.json").match(/cause_wallets|cause-wallet[^"\s]*/g), ["cause-wallet.test.mts"]);
   const code = read("lib/server/causeWallet.ts");
   assert.deepEqual([...code.matchAll(/decryptSecret\(([^)]*)\)/g)].map(match => match[1]),
     ["row.secret_cipher, associatedData(row.public_key"]);
@@ -221,12 +242,28 @@ test("the output fits the sponsor fee-bump path: signed by the cause wallet, wra
 // ── Forward payment parser: each envelope below carries its own valid hash, so only the named rule can refuse it ──
 
 function envelope({ operations = [Operation.payment({ destination: exchange.publicKey(), asset: USDC, amount: "15" })],
-  memo = Memo.id("123456") as sdk.Memo, network = Networks.TESTNET, source = wallet.publicKey(), fee = BASE_FEE, timeout = 60 } = {}) {
-  const builder = new TransactionBuilder(new Account(source, "41"), { fee, networkPassphrase: network });
+  memo = Memo.id("123456") as sdk.Memo, network = Networks.TESTNET, source = wallet.publicKey(), fee = BASE_FEE, timeout = 60,
+  maxTime = undefined as number | undefined } = {}) {
+  const builder = new TransactionBuilder(new Account(source, "41"), { fee, networkPassphrase: network,
+    ...maxTime === undefined ? {} : { timebounds: { minTime: 0, maxTime } } });
   for (const operation of operations) builder.addOperation(operation);
-  const transaction = builder.addMemo(memo).setTimeout(timeout).build();
+  builder.addMemo(memo);
+  const transaction = (maxTime === undefined ? builder.setTimeout(timeout) : builder).build();
   return { xdr: transaction.toXDR(), hash: Buffer.from(transaction.hash()).toString("hex") };
 }
+
+test("the parser refuses an expired envelope or one that lives more than 300 s (30 s of clock skew allowed)", () => {
+  const { api } = forwardModule();
+  const now = Math.floor(Date.now() / 1000);
+  for (const maxTime of [now + 5, now + 300, now + 325]) {
+    const candidate = envelope({ maxTime });
+    assert.equal(api.parsedCauseForwardPayment(candidate.xdr, { ...base, hash: candidate.hash }).timeBounds?.maxTime, `${maxTime}`);
+  }
+  for (const maxTime of [0, now - 60, now, now + 400, now + 86_400]) {
+    const candidate = envelope({ maxTime });
+    assert.throws(() => api.parsedCauseForwardPayment(candidate.xdr, { ...base, hash: candidate.hash }), /expired or lives too long/, `${maxTime - now}`);
+  }
+});
 
 test("the parser accepts the exact recorded forward and refuses every other envelope", () => {
   const { api } = forwardModule();
@@ -257,7 +294,7 @@ test("the parser accepts the exact recorded forward and refuses every other enve
     ["garbage", { xdr: "AAAA", hash: exact.hash }],
   ];
   for (const [name, candidate, expected = {}] of refused)
-    assert.throws(() => api.parsedCauseForwardPayment(candidate.xdr, { ...base, ...expected, hash: candidate.hash }), /does not match|invalid/, name);
+    assert.throws(() => api.parsedCauseForwardPayment(candidate.xdr, { ...base, ...expected, hash: candidate.hash }), /does not match|invalid|expired/, name);
   // A MEMO_TEXT is compared as UTF-8 text, so the matching one passes.
   const text = envelope({ memo: Memo.text("dépôt 42") });
   assert.equal(api.parsedCauseForwardPayment(text.xdr, { ...base, memo: { type: "text", value: "dépôt 42" }, hash: text.hash }).memo.type, "text");
@@ -277,10 +314,14 @@ const STRANGER = "33333333-3333-4333-8333-333333333333";
 const CONTRACT = sdk.StrKey.encodeContract(Buffer.alloc(32, 84));
 const OTHER_CONTRACT = sdk.StrKey.encodeContract(Buffer.alloc(32, 85));
 const UPDATABLE = new Set(["contract_id", "campaign_id", "state", "ready_at"]);
+type Draft = { owner_id: string; status: string; contract_id: string; campaign_id: string | null };
+/** A Cause v2/v3/v4 draft after markCauseV1Published: published, its contract and campaign recorded as text. */
+const PUBLISHED: Draft = { owner_id: OWNER, status: "published", contract_id: CONTRACT, campaign_id: "7" };
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 
-/** The supabase-js calls causeWallet.ts makes, over in-memory rows; update only touches the columns the grant allows. */
-function fakeSupabase(drafts: Record<string, string>) {
+/** The supabase-js calls causeWallet.ts makes, over in-memory rows. Update only touches the columns the grant allows,
+ *  and refuses what the write-once trigger refuses. */
+function fakeSupabase(drafts: Record<string, Draft>) {
   const rows: Row[] = [];
   const calls = { upserts: 0, updates: [] as Record<string, unknown>[] };
   const from = (table: string) => {
@@ -288,8 +329,8 @@ function fakeSupabase(drafts: Record<string, string>) {
     let columns = "";
     let update: Record<string, unknown> | null = null;
     let returning = false;
-    const source = () => table === "cause_campaign_v2_drafts"
-      ? Object.entries(drafts).map(([draft_id, owner_id]) => ({ draft_id, owner_id }))
+    const source = (): Array<Record<string, unknown>> => table === "cause_campaign_v2_drafts"
+      ? Object.entries(drafts).map(([draft_id, draft]) => ({ draft_id, ...draft }))
       : (assert.equal(table, "cause_wallets"), rows);
     const project = (row: Record<string, unknown>) => Object.fromEntries(columns.split(",")
       .map(column => column.trim().replace(/::text$/, "")).map(column => [column, row[column]]));
@@ -298,8 +339,12 @@ function fakeSupabase(drafts: Record<string, string>) {
       const hits = source().filter(row => filters.every(filter => filter(row)));
       if (!update) return { data: hits.map(project), error: null };
       for (const key of Object.keys(update)) assert.ok(UPDATABLE.has(key), `update of ${key} is not granted`);
-      calls.updates.push(update);
-      for (const row of hits) Object.assign(row, update);
+      const changes = update;
+      for (const row of hits) for (const column of ["contract_id", "campaign_id"])
+        if (row[column] !== null && column in changes && changes[column] !== row[column]) return { data: null, error: { message: "write-once" } };
+      if (hits.some(row => row.state === "ready" && "state" in changes && changes.state !== "ready")) return { data: null, error: { message: "write-once" } };
+      calls.updates.push(changes);
+      for (const row of hits) Object.assign(row, changes);
       return { data: returning ? hits.map(row => ({ draft_id: row.draft_id })) : null, error: null };
     };
     const query = {
@@ -325,7 +370,7 @@ function fakeSupabase(drafts: Record<string, string>) {
   return { client: { from }, rows, calls };
 }
 
-function walletModule({ drafts = { [DRAFT]: OWNER }, line = "no_trustline", trustline = { ok: true, hash: "a".repeat(64), value: null } as unknown } = {}) {
+function walletModule({ drafts = { [DRAFT]: PUBLISHED } as Record<string, Draft>, line = "no_trustline", trustline = { ok: true, hash: "a".repeat(64), value: null } as unknown } = {}) {
   const db = fakeSupabase(drafts);
   const chain = { mints: 0, accounts: [] as string[], lineReads: 0, trustlines: [] as string[], secrets: new Set<string>(), line };
   const api = load<WalletApi>("lib/server/causeWallet.ts", {
@@ -417,9 +462,48 @@ test("ensureCauseWalletReady records the cause, creates the account and trustlin
   assert.equal(chain.accounts.length, 1);
   assert.equal(chain.trustlines.length, 1);
   assert.equal(db.calls.updates.length, 2);
-  // Recorded for one cause, it is never moved to another.
+  // Arguments that are not the draft's own cause are refused.
   for (const input of [{ contractId: CONTRACT, campaignId: 8n }, { contractId: OTHER_CONTRACT, campaignId: 7n }])
-    await assert.rejects(api.ensureCauseWalletReady({ draftId: DRAFT, ...input }), /another cause/);
+    await assert.rejects(api.ensureCauseWalletReady({ draftId: DRAFT, ...input }), /not published as this campaign/);
+});
+
+test("ensureCauseWalletReady requires the draft published as exactly this contract and campaign, by the wallet's owner", async () => {
+  const drafts: Record<string, Draft> = { [DRAFT]: { ...PUBLISHED, status: "submitted", campaign_id: null } };
+  const { api, db, chain } = walletModule({ drafts });
+  await api.causeWalletForDraft({ draftId: DRAFT, ownerId: OWNER });
+  const args = { draftId: DRAFT, contractId: CONTRACT, campaignId: 7n };
+  for (const draft of [
+    { ...PUBLISHED, status: "submitted", campaign_id: null }, // launch sent, not confirmed yet
+    { ...PUBLISHED, status: "prepared", campaign_id: null },
+    { ...PUBLISHED, status: "failed" },
+    { ...PUBLISHED, contract_id: OTHER_CONTRACT }, // published on another deployment
+    { ...PUBLISHED, campaign_id: "8" }, // published as another campaign
+    { ...PUBLISHED, owner_id: STRANGER }, // not the wallet owner's draft
+  ]) {
+    drafts[DRAFT] = draft;
+    await assert.rejects(api.ensureCauseWalletReady(args), /not published as this campaign/, JSON.stringify(draft));
+  }
+  // Nothing was recorded or touched on chain by any refusal.
+  assert.equal(db.rows[0].contract_id, null);
+  assert.equal(db.calls.updates.length, 0);
+  assert.equal(chain.accounts.length + chain.trustlines.length + chain.lineReads, 0);
+  drafts[DRAFT] = PUBLISHED;
+  assert.equal((await api.ensureCauseWalletReady(args)).publicKey, db.rows[0].public_key);
+  assert.equal(db.rows[0].state, "ready");
+});
+
+test("a wallet recorded for one cause is never moved, in code and by the write-once rule", async () => {
+  const drafts: Record<string, Draft> = { [DRAFT]: PUBLISHED };
+  const { api, db, chain } = walletModule({ drafts, line: "unauthorized" });
+  await api.causeWalletForDraft({ draftId: DRAFT, ownerId: OWNER });
+  // The first try records the cause, then stops (the line is frozen): pending, recorded as campaign 7.
+  await assert.rejects(api.ensureCauseWalletReady({ draftId: DRAFT, contractId: CONTRACT, campaignId: 7n }), /cannot hold USDC/);
+  assert.equal(db.rows[0].campaign_id, "7");
+  // Even if the draft then read campaign 8, the wallet stays bound to 7.
+  drafts[DRAFT] = { ...PUBLISHED, campaign_id: "8" };
+  await assert.rejects(api.ensureCauseWalletReady({ draftId: DRAFT, contractId: CONTRACT, campaignId: 8n }), /another cause/);
+  assert.equal(db.rows[0].campaign_id, "7");
+  assert.equal(chain.accounts.length, 1);
 });
 
 test("ensureCauseWalletReady skips a trustline that exists, and stays pending (keyless errors) when a step fails", async () => {

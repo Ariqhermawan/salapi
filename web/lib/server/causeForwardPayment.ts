@@ -31,6 +31,8 @@ const MAX_U64 = 18_446_744_073_709_551_615n;
 const MAX_MEMO_TEXT_BYTES = 28;
 /** The server builds, records and submits a forward in one go, so its envelope lives at most 5 minutes. */
 const MAX_LIFETIME_SECONDS = 300;
+/** Leeway for this server's clock against the one that built the envelope. */
+const CLOCK_SKEW_SECONDS = 30;
 const INVALID = "The exchange payment details are invalid. Nothing was sent.";
 const MISMATCH = "The exchange payment does not match the recorded withdrawal. Nothing was sent.";
 
@@ -80,7 +82,11 @@ export async function prepareCauseForwardPayment(
 /**
  * The strict check before signing: `xdr` must be exactly the recorded forward. Its Testnet hash must equal `hash` (an
  * envelope made for another network hashes differently), with one USDC payment, no operation source, the recorded
- * source, destination, amount and memo, fee BASE_FEE and an expiry. Throws on anything else.
+ * source, destination, amount and memo, fee BASE_FEE, and an expiry that has not passed and is at most
+ * MAX_LIFETIME_SECONDS (plus CLOCK_SKEW_SECONDS) away. Throws on anything else.
+ *
+ * `expected` (the hash included) must come from the stored withdrawal row, never from the XDR being checked: a hash
+ * taken from the envelope itself proves nothing.
  */
 export function parsedCauseForwardPayment(xdr: string, expected: CauseForwardPayment & { hash: string }): Transaction {
   if (typeof xdr !== "string" || xdr.length > 4_096 || !valid(expected) || !/^[a-f0-9]{64}$/.test(expected.hash))
@@ -95,9 +101,13 @@ export function parsedCauseForwardPayment(xdr: string, expected: CauseForwardPay
     || transaction.source !== expected.source || transaction.fee !== BASE_FEE
     || payment.destination !== expected.destination || payment.asset.isNative()
     || payment.asset.code !== STELLAR_TESTNET_USDC.code || payment.asset.issuer !== STELLAR_TESTNET_USDC.issuer
-    || usdcToUnitsExact(payment.amount) !== expected.amountStroops
-    || !transaction.timeBounds || transaction.timeBounds.maxTime === "0")
+    || usdcToUnitsExact(payment.amount) !== expected.amountStroops || !transaction.timeBounds)
     throw new Error(MISMATCH);
+  const now = BigInt(Date.now()) / 1000n;
+  const maxTime = BigInt(transaction.timeBounds.maxTime);
+  // 0 (no expiry) is in the past too.
+  if (maxTime <= now || maxTime > now + BigInt(MAX_LIFETIME_SECONDS + CLOCK_SKEW_SECONDS))
+    throw new Error("The exchange payment expired or lives too long. Nothing was sent.");
   const { type, value } = transaction.memo;
   // MEMO_TEXT parses as bytes (a Uint8Array, not always a Buffer); compare it as UTF-8.
   const text = typeof value === "string" ? value
