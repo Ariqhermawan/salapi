@@ -8,6 +8,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 184,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Notifications, Your causes and Saved causes now open across the window: notifications with filters for payments and causes, and your causes and saved causes as cards."],
+      tl: ["Sa computer, buong window na ang Notifications, Mga fundraiser mo at mga naka-save: may filter ang notifications para sa payment at fundraiser, at mga card na ang mga fundraiser mo at ang mga naka-save."],
+      id: ["Di komputer, Notifikasi, Galang dana kamu, dan galang dana yang disimpan kini terbuka selebar jendela: notifikasi punya filter pembayaran dan galang dana, sedangkan galang dana kamu dan yang disimpan tampil sebagai kartu."],
+      vi: ["Trên máy tính, Thông báo, Mục đích gây quỹ của bạn và các mục đã lưu giờ mở rộng hết cửa sổ: thông báo có bộ lọc thanh toán và gây quỹ, còn mục của bạn và mục đã lưu hiện dạng thẻ."],
+    },
+  },
+  {
+    id: 181,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Docs now opens across the window, with its sections in a menu on the left and each contract's full address."],
+      tl: ["Sa computer, buong window na ang Docs, may menu ng mga seksyon sa kaliwa at buong address ng bawat kontrata."],
+      id: ["Di komputer, Docs kini terbuka selebar jendela, dengan menu bagian di kiri dan alamat lengkap setiap kontrak."],
+      vi: ["Trên máy tính, Docs giờ mở rộng hết cửa sổ, với menu các mục ở bên trái và địa chỉ đầy đủ của từng hợp đồng."],
+    },
+  },
+  {
     id: 180,
     date: "2026-12-20",
     items: {

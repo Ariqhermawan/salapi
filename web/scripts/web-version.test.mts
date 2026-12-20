@@ -1161,3 +1161,8 @@ test("web Notifications, Your causes and Saved causes hide the phone screen behi
   assert.match(read("../components/screens/CauseV1ManageScreen.tsx"), /return web && listMode \? <>\{webList\(\{ kind: "loading" \}\)\}\{phone\}<\/> : phone;/);
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /return web && initialSavedOnly \? <>/);
 });
+
+test("web Docs hides the phone Docs behind it, only in the web view", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
+  assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
+});
