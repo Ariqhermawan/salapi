@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 166,
+    id: 167,
     date: "2026-12-20",
     items: {
       en: ["On Home, a small eye next to Total balance hides your balance or shows it again. It is the same choice as Hide balance in Security."],
       tl: ["Sa Home, itinatago o ipinapakita ulit ng maliit na mata sa tabi ng Kabuuang balanse ang balance mo. Ito rin ang Itago ang balance sa Security."],
       id: ["Di Beranda, ikon mata kecil di samping Total saldo menyembunyikan saldomu atau menampilkannya lagi. Pilihannya sama dengan Sembunyikan saldo di Keamanan."],
       vi: ["Ở Trang chủ, biểu tượng con mắt nhỏ cạnh Tổng số dư ẩn số dư của bạn hoặc hiện lại. Đây cũng là tùy chọn Ẩn số dư trong Bảo mật."],
+    },
+  },
+  {
+    id: 166,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Donate loads the first cause's photo before the rest, so the top of the list shows sooner."],
+      tl: ["Sa phone, inuuna ng Donate ang larawan ng unang layunin bago ang iba, kaya mas maagang lumalabas ang itaas ng listahan."],
+      id: ["Di ponsel, Donasi kini memuat foto galang dana pertama lebih dulu, jadi bagian atas daftar tampil lebih cepat."],
+      vi: ["Trên điện thoại, Quyên góp tải ảnh của chiến dịch đầu tiên trước các ảnh khác, nên phần đầu danh sách hiện ra sớm hơn."],
     },
   },
   {
