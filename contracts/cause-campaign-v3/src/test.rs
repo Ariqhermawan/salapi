@@ -6,6 +6,21 @@ use soroban_sdk::{
     vec, TryFromVal,
 };
 
+/// The data of this contract's first event with the given topic in the last invocation.
+fn event_data(s: &Setup, topic: &str) -> soroban_sdk::Val {
+    s.env
+        .events()
+        .all()
+        .iter()
+        .find(|event| {
+            event.0 == s.id
+                && soroban_sdk::Symbol::try_from_val(&s.env, &event.1.get(0).unwrap()).ok()
+                    == Some(soroban_sdk::Symbol::new(&s.env, topic))
+        })
+        .unwrap_or_else(|| panic!("missing event: {topic}"))
+        .2
+}
+
 struct Setup {
     env: Env,
     id: Address,
@@ -417,6 +432,8 @@ fn donation_crossing_net_goal_closes_funding_and_releases_nearest_stroop_fees() 
     s.proof_and_three_ratings(id, 0, 11, &[0, 1, 2]);
     assert_eq!(s.client().campaign(&id).state, State::Approved);
     s.release(id, 11);
+    let released = <(i128, i128, i128, i128)>::try_from_val(&s.env, &event_data(&s, "released")).unwrap();
+    assert_eq!(released, (27_900, 300, 300, 0));
     assert_eq!(s.balance(&s.vault), 300);
     assert_eq!(s.balance(&s.salapi), 300);
     assert_eq!(s.balance(&s.cfg.creator), 0);
@@ -428,6 +445,7 @@ fn donation_crossing_net_goal_closes_funding_and_releases_nearest_stroop_fees() 
 
     let claimed_at = s.env.ledger().timestamp();
     s.client().claim_fee(&id, &0);
+    assert_eq!(i128::try_from_val(&s.env, &event_data(&s, "feeclaim")).unwrap(), 1_500);
     assert_eq!(s.balance(&s.cfg.creator), 1_500);
     assert_eq!(s.balance(&s.id), 0);
     assert_eq!(s.balance(&s.vault) + s.balance(&s.salapi) + s.balance(&s.cfg.creator)
@@ -1151,11 +1169,10 @@ fn organizer_fee_opens_only_after_the_stage_release_and_needs_the_creator() {
     assert_eq!(s.balance(&s.id), 1_500);
     s.env.mock_all_auths();
     s.client().claim_fee(&id, &0);
-    assert!(s.env.events().all().iter().any(|event| {
-        event.0 == s.id
-            && soroban_sdk::Symbol::try_from_val(&s.env, &event.1.get(0).unwrap()).ok()
-                == Some(soroban_sdk::Symbol::new(&s.env, "feeclaim"))
-    }));
+    let auths = s.env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, s.cfg.creator);
+    event_data(&s, "feeclaim");
     assert_eq!(s.balance(&s.cfg.creator), 1_500);
 }
 
@@ -1198,5 +1215,31 @@ fn staged_fee_claims_stay_aligned_with_their_stages() {
     let second = s.env.ledger().timestamp();
     s.client().claim_fee(&id, &1);
     assert_eq!(s.client().fee_claims(&id), vec![&s.env, Some(first), Some(second)]);
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+#[test]
+fn one_cause_refunds_never_reach_another_causes_held_organizer_fee() {
+    let s = Setup::new();
+    let paid = s.create(&s.cfg, &s.one_time_terms(27_000));
+    let failing = s.create(&s.cfg, &s.one_time_terms(30_000));
+    for donor in 0..3 {
+        s.donate(paid, donor, 10_000);
+    }
+    s.donate(failing, 3, 10_000);
+    s.donate(failing, 4, 10_000);
+    s.proof_and_three_ratings(paid, 0, 75, &[0, 1, 2]);
+    s.release(paid, 75);
+    assert_eq!(s.balance(&s.id), 1_500 + 20_000);
+
+    s.time(s.cfg.funding_deadline + REVIEW_WINDOW_SECONDS);
+    assert_eq!(s.client().campaign(&failing).state, State::Refundable);
+    s.client().refund(&failing, &s.donors.get(3).unwrap());
+    s.client().refund(&failing, &s.donors.get(4).unwrap());
+    assert_eq!(s.client().campaign(&failing).state, State::Closed);
+    // Only the paid cause's organizer fee is left, and it still pays its creator.
+    assert_eq!(s.balance(&s.id), 1_500);
+    s.client().claim_fee(&paid, &0);
+    assert_eq!(s.balance(&s.cfg.creator), 1_500);
     assert_eq!(s.balance(&s.id), 0);
 }
