@@ -32,7 +32,7 @@ Two protocol features, both already on Testnet and Mainnet:
 
 | Write | Path | How |
 |---|---|---|
-| Every prepared, user-confirmed write: Send (XLM and USDC) and the organizer Tip, Cause v1/v2/v3 donate, create, edit, proof, rate, release, refund; vault contribute (USDC and XLM); Withdraw (XLM and USDC) | `submitPreparedContractCall(s)As`, `submitPreparedNativePaymentAs`, `submitPreparedUsdcPaymentAs` (`web/lib/server/stellar.ts`) | fee-bump |
+| Every prepared, user-confirmed write: Send (XLM and USDC) and the organizer Tip, Cause v1/v2/v3 donate, create, edit, proof, rate, release, refund; vault contribute (USDC and XLM); Withdraw (USDC) | `submitPreparedContractCall(s)As`, `submitPreparedUsdcPaymentAs` (`web/lib/server/stellar.ts`) | fee-bump |
 | Writes signed directly with the user's key: vault guardian and partner actions, D4/Circle donate, Arisan, username register/rename | `invokeAs` | fee-bump |
 | Enable USDC (manual trustline) | `setupUsdcTrustlineAs` | sponsored-reserve sandwich inside a fee-bump: inner source = user; ops `begin` (source sponsor) → `changeTrust` (user) → `end` (user); inner signed by user and sponsor |
 | New wallet (first sign-in, wallet-setup retry, and the 100 USDC grant when the account is missing) | `userWallet.readyBalance` (the grant through `ensureWalletAccount`) → `createSponsoredAccountAs` | sponsor-sourced sandwich: `begin` → `createAccount(startingBalance 0)` → `end` (source user); signed by sponsor and user. No Friendbot. |
