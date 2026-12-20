@@ -42,3 +42,49 @@
   .linkRow:hover { opacity: .7; }
 }
 @media (prefers-reduced-motion: reduce) { .icon, .fold > summary svg, .linkRow { transition: none; } }
+
+/* The web version on a computer (WebDocs, owner 20 Dec 2026): Donate's shape (components/web/WebCauses.module.css), the
+   page in the shared column (globals.css --web-col), a 48 px title row, a sticky section rail and the content beside it. */
+.webPage { width: var(--web-col); margin: 0 auto; padding: 24px 0 64px; color: var(--sl-ink); }
+.webPage h1, .webPage h2, .webPage h3, .webPage p { margin: 0; }
+.webHead { position: relative; display: flex; align-items: center; gap: 16px; height: 56px; margin-bottom: 24px; }
+.webHead h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
+.webBack { display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); cursor: pointer; }
+/* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */
+@media (min-width: 1416px) { .webHead > .webBack { position: absolute; top: 8px; left: -52px; } }
+.webColumns { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; align-items: start; }
+.webRail { position: sticky; top: 24px; }
+.webRail > p { margin: 0 0 8px 10px; color: var(--sl-sub); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.webRail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.webRail button { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: var(--sl-ink); font: inherit; font-size: 16px; font-weight: 500; line-height: 24px; text-align: left; cursor: pointer; transition: background-color .3s cubic-bezier(.16, 1, .3, 1), color .3s cubic-bezier(.16, 1, .3, 1); }
+.webRail button > span { display: grid; place-items: center; color: var(--sl-primary); }
+.webRail button:hover { color: var(--sl-primary); }
+.webRail button[aria-current="true"] { background: var(--sl-primary-10); color: var(--sl-primary); }
+.webMain { display: grid; gap: 48px; min-width: 0; }
+.webIntro { display: grid; justify-items: start; gap: 12px; max-width: 760px; }
+.webIntro h2 { font-size: 36px; font-weight: 600; line-height: 44px; letter-spacing: -.02em; text-wrap: balance; }
+.webIntro p { color: var(--sl-sub); font-size: 18px; line-height: 28px; letter-spacing: -.011em; }
+.webSection { display: grid; gap: 16px; scroll-margin-top: 24px; }
+.webSection > h2 { font-size: 28px; font-weight: 600; line-height: 34px; letter-spacing: -.01em; }
+.webCard { padding: 20px 24px; border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.webCard > h3 { margin-bottom: 8px; font-size: 18px; font-weight: 600; line-height: 26px; }
+.webCard > p { color: var(--sl-sub); font-size: 15px; line-height: 23px; }
+.webCard > p + p { margin-top: 10px; }
+.webRules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.webRules .webCard > a { margin-top: 12px; }
+.webTable { width: 100%; border-collapse: collapse; }
+.webTable tr + tr > * { border-top: 1px solid var(--sl-line); }
+.webTable th, .webTable td { padding: 12px 0; text-align: left; vertical-align: middle; font-weight: inherit; }
+.webTable th { width: 38%; padding-right: 24px; }
+.webId { color: var(--sl-sub); font: 500 13px/20px var(--font-geist-mono), ui-monospace, monospace; overflow-wrap: anywhere; }
+.webActions { width: 88px; white-space: nowrap; text-align: right !important; }
+.webActions > * { display: inline-grid; margin-left: 8px; }
+.webTable .icon[data-done] { border-color: var(--sl-primary); color: var(--sl-primary); }
+.webSection > .fold { margin-top: 0; }
+.webEvidence { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.webEvidence > a { min-height: 96px; }
+.webFoot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 8px; color: var(--sl-sub); }
+@media (max-width: 1279px) {
+  .webColumns { grid-template-columns: 190px minmax(0, 1fr); gap: 28px; }
+  .webEvidence { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
