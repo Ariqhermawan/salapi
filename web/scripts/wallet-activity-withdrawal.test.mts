@@ -93,10 +93,12 @@ test("only the recipient leg of a tagged USDC withdrawal is classified as a wall
   assert.deepEqual(await unavailable.api.attachConfirmedWalletWithdrawals(ownerId, address, [sent]), [sent]);
 });
 
-test("withdrawal action saves a label for confirmed or pending hashes, but not a failed submission", async () => {
-  const source = compiled("../app/withdraw-actions.ts");
-  const intent = { id: "intent", action: "wallet_withdrawal", ownerId, walletAddress: address, transactionXdr: "xdr", feeStroops: "100", expiresAt: "2026-11-28T00:00:00.000Z",
-    payload: { network: "Testnet", sender: address, recipient, amountStroops: "10000000", memoType: "none", memo: "" } };
+test("USDC withdrawal action saves a label for confirmed or pending hashes, but not a failed submission", async () => {
+  const source = compiled("../app/usdc-wallet-actions.ts");
+  const usdc = usdcExports as { STELLAR_TESTNET_USDC: { code: string; issuer: string } };
+  const intent = { id: "intent", action: "wallet_usdc_withdrawal", ownerId, walletAddress: address, transactionXdr: "xdr", feeStroops: "100", expiresAt: "2026-11-28T00:00:00.000Z",
+    payload: { network: "Testnet", assetCode: usdc.STELLAR_TESTNET_USDC.code, assetIssuer: usdc.STELLAR_TESTNET_USDC.issuer, sender: address, recipient,
+      feeDestination: feeWallet, amountUnits: "10000000", feeUnits: "2500000", memoType: "text", memo: "104729" } };
   async function invoke(submission: unknown) {
     const calls: unknown[] = [];
     const exports = {};
@@ -105,33 +107,35 @@ test("withdrawal action saves a label for confirmed or pending hashes, but not a
       require(name: string) {
         if (name === "@stellar/stellar-sdk") return { StrKey };
         if (name === "@/lib/local-preview") return { isLocalPreview: false };
-        if (name === "@/lib/money") return { xlmToStroopsExact: () => 10_000_000n };
+        if (name === "@/lib/usdc") return usdcExports;
         if (name === "@/lib/server/stellar") return {
-          STELLAR_BASE_FEE_STROOPS: "100", prepareNativePaymentAs() { throw Error("unexpected prepare"); },
-          async submitPreparedNativePaymentAs(...args: unknown[]) { calls.push(["submit", ...args]); return submission; }, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
+          async submitPreparedUsdcPaymentAs(...args: unknown[]) { calls.push(["submit", ...args]); return submission; }, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
         };
         if (name === "@/lib/server/userWallet") return { async getAuthenticatedSigner(id: string) { calls.push(["signer", id]); return { demo: false, publicKey: address, secret: "test-secret" }; } };
-        if (name === "@/lib/server/walletReadiness") return { WalletAccountMissingError: class WalletAccountMissingError extends Error {}, getTestnetNativeBalance() { throw Error("unexpected balance read"); } };
         if (name === "@/lib/server/confirmationIntent") return { async consumeConfirmationIntent(id: string, action: string) { calls.push(["consume", id, action]); return intent; }, createConfirmationIntent() { throw Error("unexpected create"); }, cancelConfirmationIntent() { throw Error("unexpected cancel"); }, getConfirmationWallet() { throw Error("unexpected wallet"); } };
         if (name === "@/lib/server/walletActivityWithdrawal") return { async recordWalletWithdrawalLabel(input: unknown) { calls.push(["label", input]); return true; } };
+        // Reads the confirm step never reaches.
+        if (name.startsWith("@/lib/server/")) return {};
         throw Error(`Unexpected withdrawal-action dependency: ${name}`);
       },
     });
-    return { api: exports as { confirmWalletWithdrawal(id: string): Promise<Record<string, unknown>> }, calls };
+    return { api: exports as { confirmWalletUsdcWithdrawal(id: string): Promise<Record<string, unknown>> }, calls };
   }
 
   const confirmed = await invoke({ ok: true, hash });
-  assert.deepEqual(plain(await confirmed.api.confirmWalletWithdrawal("intent")), { ok: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, activityLabelSaved: true });
+  const done = plain(await confirmed.api.confirmWalletUsdcWithdrawal("intent"));
+  assert.equal(done.ok, true); assert.equal(done.hash, hash); assert.equal(done.activityLabelSaved, true);
+  assert.deepEqual(plain(confirmed.calls.filter(call => Array.isArray(call) && call[0] === "consume")), [["consume", "intent", "wallet_usdc_withdrawal"]]);
   assert.deepEqual(plain(confirmed.calls.filter(call => Array.isArray(call) && call[0] === "label")), [["label", { ownerId, walletAddress: address, hash }]]);
 
   const uncertain = await invoke({ ok: false, pending: true, hash });
-  const pending = plain(await uncertain.api.confirmWalletWithdrawal("intent"));
+  const pending = plain(await uncertain.api.confirmWalletUsdcWithdrawal("intent"));
   assert.equal(pending.ok, false); assert.equal(pending.pending, true); assert.equal(pending.activityLabelSaved, true);
   assert.deepEqual(plain(uncertain.calls.filter(call => Array.isArray(call) && call[0] === "label")), [["label", { ownerId, walletAddress: address, hash }]]);
 
   for (const submission of [{ ok: false, hash }]) {
     const notConfirmed = await invoke(submission);
-    const result = await notConfirmed.api.confirmWalletWithdrawal("intent");
+    const result = await notConfirmed.api.confirmWalletUsdcWithdrawal("intent");
     assert.equal(result.ok, false);
     assert.equal(notConfirmed.calls.some(call => Array.isArray(call) && call[0] === "label"), false);
   }
