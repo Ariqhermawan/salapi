@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usdcAsDollars } from "@/lib/ui/cause-amounts";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
-import { useWebLayoutShown } from "@/components/WebView";
+import { useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
@@ -31,6 +32,9 @@ import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/
 import type { ForYouPick, ForYouReason } from "@/lib/for-you";
 import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
 import styles from "./PrototypeCausesScreen.module.css";
+
+/** Saved causes in the web version (components/web/WebSavedCauses): loaded only for it, drawn by the server with the page. */
+const WebSavedCauses = dynamic(() => import("@/components/web/WebSavedCauses"));
 
 const pickLabels = { foryou: "For you", trending: "Trending", almost: "Almost there", new: "New" };
 type PickList = { kind: keyof typeof pickLabels; causes: PrototypeCause[]; reasons?: ReadonlyMap<string, ForYouReason> };
@@ -562,6 +566,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   archiveLinks?: boolean;
 }) {
   const { locale } = useT();
+  const web = useWebView();
   const copy = (phrase: string) => causesCopy(locale, phrase);
   const params = useSearchParams();
   const pathname = usePathname();
@@ -665,7 +670,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).
-  return <div ref={main} className={`${styles.screen} sl-stagger`}>
+  const phone = <div ref={main} className={`${styles.screen} sl-stagger`}>
     {savedOnly || categorySlugParam ? <header className={styles.header}>
       <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       {headerCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={headerCategory} /></span>}
@@ -734,4 +739,12 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     {live && archiveLinks && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
   </div>;
+  // Saved causes in the web version on a computer: Donate's cards in a grid (WebSavedCauses), the phone screen kept
+  // underneath out of sight (globals.css [data-web-saved] ~ *). The /saved page only: Donate's own web page covers the rest.
+  return web && initialSavedOnly ? <>
+    <WebSavedCauses catalogLoading={loading} catalogError={!!loadError} onRetryCatalog={onRetry} status={savedCauseList.status} onRetrySaved={savedCauseList.retry}
+      saved={savedCauses} offCatalog={offCatalog} pending={savedCauseList.pending} live={live} onRemove={id => void toggleSaved(id)}
+      archiveLink={live && archiveLinks} onBack={goBack} />
+    {phone}
+  </> : phone;
 }
