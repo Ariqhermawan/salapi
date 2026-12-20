@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
 import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
-import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -298,7 +298,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const pageTitle = section === "hub" ? c("Manage cause") : section === "proof" ? c("Upload proof")
     : section === "claim" ? campaign.feeClaims ? c("Claim the cause funds") : c("Claim your benefit") : section === "refund" ? c("Claim a refund")
       : section === "settings" ? c("Edit cause") : c("Payout");
-  const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
+  // K14: a released stage's organizer fee stays in the contract until claim_fee, so it is held, not released.
+  const heldFee = causeHeldFeeStroops(campaign);
+  const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n) - heldFee;
   const benefitStroops = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
   const feePercent = `${(campaign.config.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const payTo = payoutUsername ? `@${payoutUsername}` : `${campaign.config.beneficiary.slice(0, 4)}…${campaign.config.beneficiary.slice(-4)}`;
@@ -452,7 +454,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
-  const inEscrow = amount(campaign.escrow);
+  const inEscrow = amount((BigInt(campaign.escrow) + heldFee).toString());
   const exactAmount = (stroops: string) => asset === "USDC" ? formatUsdcExact(stroops) : dollarsOnly ? amount(stroops).primary : `${formatStroops(stroops)} XLM`;
   const reviewAmount = review && review.kind !== "proof" ? exactAmount(review.value.amountStroops) : null;
   const reviewFee = review ? review.value.feeStroops : "0";
@@ -566,7 +568,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <div className={styles.stepStack}>
             <ol className={styles.steps}>
               {STEP_NAMES.map((name, index) => {
-                const status = STEPS[proofState][index];
+                // K14: the benefit is claimed on its own after release, so its step waits for claim_fee.
+                const status = index === 2 && proofState === "released" && feeStage >= 0 ? "Waiting" : STEPS[proofState][index];
                 const noteText = index === 0 ? staged && turn > 0 ? c("After stage {n} is paid.", { n: turn }) : c("After the goal is reached or the deadline passes.")
                   : index === 1 ? c("3 ratings minimum, from donors.") : "";
                 return <li key={name} className={styles.step}>
@@ -717,7 +720,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     <CauseSheet open={!!review} onClose={() => { if (!loading) { setReview(null); setReceipt(null); } }}
       title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : review?.kind === "fee" ? c("Claim your benefit?") : c("Review refund")} closeLabel={c("Close")}>
       {review?.kind === "proof" ? <p className={styles.sheetLine}>{c("{title} · stage {n}. The photo hash and note will be anchored on Stellar.", { title: review.value.title, n: review.value.stageIndex + 1 })}</p>
-        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: dollarsOnly ? amount(toYouStroops).primary : `${formatStroops(toYouStroops)} XLM`, to: payTo, service: dollarsOnly ? amount(serviceStroops).primary : `${formatStroops(serviceStroops)} XLM` })}</p>
+        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: exactAmount(toYouStroops), to: payTo, service: exactAmount(serviceStroops) })}</p>
           : review?.kind === "fee" ? <p className={styles.sheetLine}>{c("{amount} goes to your wallet. Donors see this claim on the cause page.", { amount: reviewAmount ?? "" })}</p>
             : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
       {review?.kind === "release" && campaign.feeClaims && campaign.config.organizerFeeBps > 0 &&

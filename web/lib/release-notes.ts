@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 180,
+    date: "2026-12-20",
+    items: {
+      en: ["On USDC causes, the payout review now shows the amounts in dollars, and until the organizer claims their benefit it counts as still held in escrow."],
+      tl: ["Sa mga USDC fundraiser, dolyar na ang mga halaga sa review ng payout, at habang hindi pa kine-claim ng organizer ang kanyang share, bilang pa rin itong nasa escrow."],
+      id: ["Di galang dana USDC, tinjauan pencairan kini menampilkan nominal dalam dolar, dan selama penggalang belum mengklaim bagiannya, bagian itu tetap dihitung tertahan di escrow."],
+      vi: ["Ở các mục đích USDC, phần xem lại khi rút tiền giờ hiển thị số tiền bằng đô la, và khi người tổ chức chưa nhận phần của mình thì phần đó vẫn được tính là đang giữ trong ký quỹ."],
+    },
+  },
+  {
     id: 179,
     date: "2026-12-20",
     items: {

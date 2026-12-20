@@ -11,7 +11,7 @@ import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { causeFeeClaimStatus, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeFeeClaimStatus, causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -249,7 +249,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const reach = causeV2Reach(campaign, now);
   const status = causeV2StatusWord(campaign, now);
   const released = causeV2ReleasedStroops(campaign);
-  const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(campaign.escrow), released: amountWords(released) });
+  // K14: an organizer fee not claimed yet is still in the contract, so donors see it as held.
+  const escrow = (BigInt(campaign.escrow) + causeHeldFeeStroops(campaign)).toString();
+  const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(escrow), released: amountWords(released) });
   const categories = [campaign.category];
   const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
@@ -441,7 +443,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const steps = causeV2PayoutSteps(campaign, now);
   const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
-  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
+  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(escrow) * 100n / BigInt(campaign.total)) : 0;
   // Donor comments sit under their donation in Activity (Ariq, 17 Dec 2026, option C: no Comments tab).
   const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
   const commentBox = <>
@@ -640,7 +642,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
-          {([["confirmed", campaign.netTotal], ["escrow", campaign.escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
+          {([["confirmed", campaign.netTotal], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
             <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
               <button type="button" className={styles.info} aria-haspopup="dialog"
                 aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
@@ -656,7 +658,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>
-        {(BigInt(campaign.netTotal) > 0n || BigInt(campaign.escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
+        {(BigInt(campaign.netTotal) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
       </section>}
 
       {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
