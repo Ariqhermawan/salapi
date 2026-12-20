@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 165,
+    id: 166,
     date: "2026-12-20",
     items: {
       en: ["On a phone, Donate loads the first cause's photo before the rest, so the top of the list shows sooner."],
       tl: ["Sa phone, inuuna ng Donate ang larawan ng unang layunin bago ang iba, kaya mas maagang lumalabas ang itaas ng listahan."],
       id: ["Di ponsel, Donasi kini memuat foto galang dana pertama lebih dulu, jadi bagian atas daftar tampil lebih cepat."],
       vi: ["Trên điện thoại, Quyên góp tải ảnh của chiến dịch đầu tiên trước các ảnh khác, nên phần đầu danh sách hiện ra sớm hơn."],
+    },
+  },
+  {
+    id: 165,
+    date: "2026-12-20",
+    items: {
+      en: ["Before you sign in, Donate lets you type any amount from $1, not only $2, $5, $10 or $20, and its button now reads Donate."],
+      tl: ["Bago ka mag-sign in, puwede mo nang i-type sa Donate ang kahit anong halaga mula $1, hindi lang $2, $5, $10 o $20, at Mag-donate na ang nakasulat sa button nito."],
+      id: ["Sebelum masuk, kamu bisa mengetik nominal berapa pun mulai $1 di Donasi, bukan hanya $2, $5, $10, atau $20, dan tombolnya kini bertuliskan Donasi."],
+      vi: ["Trước khi đăng nhập, bạn có thể nhập bất kỳ số tiền nào từ $1 ở Quyên góp, không chỉ $2, $5, $10 hay $20, và nút của nó giờ ghi Quyên góp."],
     },
   },
   {

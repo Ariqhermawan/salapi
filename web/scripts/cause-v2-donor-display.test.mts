@@ -22,6 +22,7 @@ import * as causeV2View from "../lib/cause-v2-view.ts";
 import * as organizerTip from "../lib/organizer-tip.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import * as route from "../lib/cause-v2-route.ts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
@@ -239,7 +240,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
       if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
       if (name === "@/lib/cause-v2-view") return causeV2View;
-      if (name === "@/lib/cause-v2-route") return { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
+      if (name === "@/lib/cause-v2-route") return { ...route, causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
       if (name === "@/lib/cause-deployment") return causeDeploymentIds;
       if (name === "@/lib/cause-v2-donation-review") return donationReview;
       if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
