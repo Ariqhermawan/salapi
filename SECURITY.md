@@ -52,6 +52,28 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
+## Cause v5 (withdraw any time, not deployed)
+
+- `contracts/cause-campaign-v5` lets the creator take out money at any time.
+  Every take-out needs two signatures: the creator's, and a fresh attestor
+  permit. The permit is valid for 5 minutes, works once, and is bound to the
+  cause, its withdrawal index, the amount and the note.
+- Both signatures sit on one server today. Wallets are custodial, so the
+  managed-wallet service can decrypt every creator's key, and the server also
+  creates each `cause_wallet`. If v5 is signed by the same server that holds
+  the attestor key, a breach of that server could sign permits for every live
+  v5 cause. It could then take out each remaining pool, less the 1% + 1% fees
+  and the organizer fee, to cause wallets the server also controls. The
+  attestor permit adds no protection against that attacker.
+- The attestor key is fixed per deployment and cannot be rotated. A leaked key
+  stays valid until the causes move to a new deployment. A lost key stops all
+  take-outs; donors still get refunds from deadline + 60 days.
+- The server can stop take-outs by refusing to sign (a soft freeze). Opening
+  refunds early needs an admin freeze key, which is still undecided.
+- **Ariq's choice before deploy:** a separate attestor key for v5, held apart
+  from the app server and the managed-wallet service, or the Cause v2/v3
+  attestor key.
+
 ## Contract upgradeability
 
 - The contracts are currently **immutable**: no `set_admin` / `transfer_admin` and no WASM upgrade entry point. A lost admin key cannot be rotated. This is an intentional simplicity/immutability tradeoff for the prototype.

@@ -5,7 +5,10 @@ use super::*;
 use core::cell::Cell;
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
-    testutils::{storage::Instance as _, storage::Persistent as _, Address as _, Events, Ledger},
+    testutils::{
+        storage::Instance as _, storage::Persistent as _, storage::Temporary as _, Address as _,
+        Events, Ledger,
+    },
     TryFromVal,
 };
 
@@ -96,6 +99,9 @@ impl Setup {
             .ledger()
             .with_mut(|ledger| ledger.timestamp = timestamp);
     }
+    fn mint(&self, to: &Address, amount: i128) {
+        token::StellarAssetClient::new(&self.env, &self.token).mint(to, &amount);
+    }
     fn balance(&self, address: &Address) -> i128 {
         token::Client::new(&self.env, &self.token).balance(address)
     }
@@ -177,6 +183,7 @@ impl Setup {
             contract_id: self.id.clone(),
             campaign_id: id,
             gross,
+            withdrawal_index: self.client().campaign(&id).withdrawal_count,
             note_hash: self.note_digest(note),
             issued_at: now,
             expires_at: now + MAX_ATTESTATION_AGE_SECONDS,
@@ -465,6 +472,12 @@ fn the_creator_may_donate_but_never_rate() {
     let id = s.create();
     s.client().donate(&id, &s.cfg.creator, &5_000, &0);
     assert_eq!(s.client().donor(&id, &s.cfg.creator).total, 5_000);
+    // A loop through the cause wallet would inflate the totals.
+    s.mint(&s.cfg.cause_wallet, 10_000);
+    assert_eq!(
+        s.client().try_donate(&id, &s.cfg.cause_wallet, &5_000, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
     s.time(DEADLINE);
     assert_eq!(
         s.client().try_rate(&id, &s.cfg.creator, &5, &None),
@@ -670,25 +683,55 @@ fn withdraw_needs_a_fresh_server_permission_for_this_cause_amount_and_note() {
     s.time(START);
     assert_eq!(s.client().campaign(&id).withdrawn, 0);
 
+    // A permit for another withdrawal index (the cause has had none yet).
+    let mut a = valid.clone();
+    a.withdrawal_index = 1;
+    invalid(a);
+
     // The real permit works once; a replay is refused and moves nothing.
     assert_eq!(attempt(1_000, &note, &valid, &signature), Ok(Ok(())));
     assert_eq!(
         attempt(1_000, &note, &valid, &signature),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    // Even re-signed for the next index, the used nonce is refused.
+    let mut reused = valid.clone();
+    reused.withdrawal_index = 1;
+    let resigned = s.sign_withdraw(&reused);
+    assert_eq!(
+        attempt(1_000, &note, &reused, &resigned),
         Err(Ok(Error::AttestationAlreadyUsed))
     );
     let c = s.client().campaign(&id);
     assert_eq!((c.withdrawn, c.withdrawal_count), (1_000, 1));
     assert_eq!(s.balance(&s.cfg.cause_wallet), 1_000 - 10 - 10 - 50);
-    // The used nonce outlives the window by weeks.
+    // The used nonce is temporary and outlives the 5-minute window.
+    let nonce_key = DataKey::UsedNonce(valid.nonce.clone());
     s.env.as_contract(&s.id, || {
-        assert_eq!(
-            s.env
-                .storage()
-                .persistent()
-                .get_ttl(&DataKey::UsedNonce(valid.nonce.clone())),
-            TTL_EXTEND
-        );
+        assert!(!s.env.storage().persistent().has(&nonce_key));
+        assert_eq!(s.env.storage().temporary().get_ttl(&nonce_key), NONCE_TTL);
     });
+}
+
+#[test]
+fn parallel_permits_apply_in_order_so_a_server_limit_holds() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 50_000);
+    // Two permits signed while the cause had no take-out yet.
+    let note = s.text("Hospital deposit for the surgery");
+    let (first, first_sig) = s.permit(id, 10_000, &note);
+    let (second, second_sig) = s.permit(id, 10_000, &note);
+    assert_eq!((first.withdrawal_index, second.withdrawal_index), (0, 0));
+    s.client().withdraw(&id, &10_000, &note, &first, &first_sig);
+    assert_eq!(
+        s.client()
+            .try_withdraw(&id, &10_000, &note, &second, &second_sig),
+        Err(Ok(Error::InvalidAttestation))
+    );
+    // The server signs the next take-out for index 1.
+    s.withdraw(id, 10_000);
+    assert_eq!(s.client().campaign(&id).withdrawal_count, 2);
 }
 
 #[test]
@@ -903,6 +946,7 @@ fn refunds_open_at_day_60_pro_rata_with_a_two_percent_cut_and_stop_withdrawals()
     assert_eq!(s.balance(&s.vault) - vault, 500);
     assert_eq!(s.balance(&s.salapi) - salapi, 500);
     assert_eq!(s.client().donor(&id, &s.donor(0)).refunded, 50_000);
+    assert_eq!(s.client().refund_quote(&id, &s.donor(0)).share, 0);
     assert_eq!(
         s.client().try_refund(&id, &s.donor(0)),
         Err(Ok(Error::AlreadyRefunded))
@@ -931,7 +975,9 @@ fn refund_shares_round_down_and_never_exceed_the_remainder() {
     s.donate(id, 2, 1);
     s.withdraw(id, 1);
     s.time(DEADLINE + REFUND_DELAY_SECONDS);
-    // 2 * 1 / 3 = 0 for everyone: nothing to refund, all of it is swept later.
+    // 2 stroops left is under DUST: the epoch ended, so nothing to refund and
+    // the 2 stroops are swept later.
+    assert_eq!(s.client().campaign(&id).forfeited, 2);
     assert_eq!(
         s.client().try_refund(&id, &s.donor(0)),
         Err(Ok(Error::NothingToRefund))
@@ -949,13 +995,128 @@ fn refund_shares_round_down_and_never_exceed_the_remainder() {
     s.donate(other, 2, 334);
     s.withdraw(other, 1);
     s.time(DEADLINE + 2 * REFUND_DELAY_SECONDS + 2 * DAY);
-    let mut paid = 0;
+    let mut paid = std::vec::Vec::new();
     for donor in 0..3 {
-        paid += s.client().refund(&other, &s.donor(donor)).share;
+        paid.push(s.client().refund(&other, &s.donor(donor)).share);
     }
-    // 999 * 333 / 1000 = 332 twice and 999 * 334 / 1000 = 333: 997 of 999.
-    assert_eq!(paid, 997);
+    // 999 * 333 / 1000 = 332; then 667 * 333 / 667 = 333; the last takes the
+    // rest, 334. Each rounds down and the pool is paid out exactly.
+    assert_eq!(paid, std::vec![332, 333, 334]);
+    assert_eq!(s.client().campaign(&other).shares, 0);
     assert_eq!(s.owed(id) + s.owed(other), s.balance(&s.id));
+}
+
+#[test]
+fn a_later_donor_never_pays_for_an_earlier_donors_refund() {
+    let s = Setup::new();
+    let (sock, honest) = (s.donor(0), s.donor(1));
+    // The review's probe: a sock gives 10_000, one permit takes it all out, an
+    // honest donor gives 10_000, the server stops signing and the creator ends.
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    s.withdraw(id, 10_000);
+    let c = s.client().campaign(&id);
+    assert_eq!((c.shares, c.share_epoch, c.forfeited), (0, 1, 0));
+    s.donate(id, 1, 10_000);
+    s.client().end(&id);
+
+    // Partial: 9_000 of the sock's 10_000 out, then the honest 10_000.
+    let partial = s.create();
+    s.donate(partial, 0, 10_000);
+    s.withdraw(partial, 9_000);
+    s.donate(partial, 1, 10_000);
+    // Shares at 0.1 stroop each: 10_000 for the sock, 100_000 for the honest gift.
+    assert_eq!(s.client().donor(&partial, &honest).shares, 100_000);
+    s.client().end(&partial);
+
+    // Dust: a take-out that leaves 99 ends the epoch; the 99 is forfeited.
+    let dusty = s.create();
+    s.donate(dusty, 2, 10_000);
+    s.withdraw(dusty, 9_901);
+    let c = s.client().campaign(&dusty);
+    assert_eq!((c.shares, c.share_epoch, c.forfeited), (0, 1, 99));
+    assert_eq!(
+        s.try_withdraw(dusty, 1, "Rent"),
+        Err(Ok(Error::InsufficientFunds))
+    );
+    assert_eq!(s.client().refund_quote(&dusty, &s.donor(2)).share, 0);
+    s.client().end(&dusty);
+
+    s.time(START + REFUND_DELAY_SECONDS);
+    // The honest donor gets their full 10_000 less 2%; the sock gets nothing.
+    assert_eq!(
+        s.client().try_refund(&id, &sock),
+        Err(Ok(Error::NothingToRefund))
+    );
+    let before = s.balance(&honest);
+    assert_eq!(
+        s.client().refund(&id, &honest),
+        RefundQuote {
+            share: 10_000,
+            vault_fee: 100,
+            salapi_fee: 100,
+            payout: 9_800
+        }
+    );
+    assert_eq!(s.balance(&honest) - before, 9_800);
+    // Partial: the honest gift is whole, the sock gets the 1_000 left of theirs.
+    assert_eq!(s.client().refund(&partial, &honest).share, 10_000);
+    assert_eq!(s.client().refund(&partial, &sock).share, 1_000);
+    assert_eq!(
+        s.client().try_refund(&dusty, &s.donor(2)),
+        Err(Ok(Error::NothingToRefund))
+    );
+    assert_eq!(s.client().donor(&id, &honest).total, 10_000);
+    assert_eq!(
+        s.owed(id) + s.owed(partial) + s.owed(dusty),
+        s.balance(&s.id)
+    );
+
+    // The forfeited dust reaches the Vault at the sweep.
+    s.time(START + REFUND_DELAY_SECONDS + REFUND_WINDOW_SECONDS);
+    assert_eq!(s.client().sweep(&dusty), 99 + 495);
+}
+
+#[test]
+fn share_math_stays_exact_over_tiny_pools_and_fails_closed_instead_of_overflowing() {
+    let s = Setup::new();
+    let id = s.create();
+    s.mint(&s.donor(0), 10_000_000_000);
+    // Four rounds of 1e9 in and all but 100 out: each multiplies the share
+    // count by about 1e7, to about 1e30 shares over a 100-stroop pool.
+    for _ in 0..4 {
+        s.donate(id, 0, 1_000_000_000);
+        let left = s.client().campaign(&id).donated - s.client().campaign(&id).withdrawn;
+        s.withdraw(id, left - 100);
+    }
+    let c = s.client().campaign(&id);
+    assert_eq!((c.share_epoch, c.donated - c.withdrawn), (0, 100));
+    assert!(c.shares > 100_000_000_000_000_000_000_000_000_000);
+    // These gifts need more than 128 bits mid-way (1e9 * 1e30).
+    s.donate(id, 1, 1_000_000_000);
+    s.donate(id, 2, 500_000_000);
+    // A gift whose shares would not fit in i128 is refused, and nothing moves.
+    s.mint(&s.donor(3), 1_000_000_000_000);
+    let before = s.client().campaign(&id);
+    assert_eq!(
+        s.client()
+            .try_donate(&id, &s.donor(3), &100_000_000_000, &0),
+        Err(Ok(Error::Arithmetic))
+    );
+    assert_eq!(s.client().campaign(&id), before);
+
+    s.client().end(&id);
+    s.time(START + REFUND_DELAY_SECONDS);
+    let one = s.client().refund(&id, &s.donor(1)).share;
+    let two = s.client().refund(&id, &s.donor(2)).share;
+    let old = s.client().refund(&id, &s.donor(0)).share;
+    // Each gift comes back whole, less under a stroop of rounding; the old
+    // shares get only the 100 they left, plus that rounding.
+    assert!((999_999_999..=1_000_000_000).contains(&one));
+    assert!((499_999_999..=500_000_000).contains(&two));
+    assert!((100..=102).contains(&old));
+    assert_eq!(one + two + old, 1_500_000_100);
+    assert_eq!(s.owed(id), s.balance(&s.id));
 }
 
 #[test]
@@ -980,6 +1141,7 @@ fn after_one_year_anyone_sweeps_unclaimed_refunds_and_unproven_income_to_the_vau
         s.client().try_refund(&id, &s.donor(1)),
         Err(Ok(Error::RefundUnavailable))
     );
+    assert_eq!(s.client().refund_quote(&id, &s.donor(1)).share, 0);
     // A late proof cannot pull the held income out of the sweep.
     assert_eq!(
         s.client().try_post_proof(&id, &s.hash(2)),

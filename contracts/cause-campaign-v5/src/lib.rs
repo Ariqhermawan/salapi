@@ -14,26 +14,32 @@
 //!   income.
 //! - The creator takes out any amount of what was never taken out, any time
 //!   before refunds open, with a note of at most 140 characters and no proof.
-//!   Each take-out also needs a fresh attestor signature over the cause, the
-//!   amount and the note's SHA-256 (row 93: "Syarat itu ditegakkan lewat izin
-//!   penarikan bertanda tangan server (attestation) yang diverifikasi
-//!   kontrak"), so the server can stop take-outs by refusing to sign.
+//!   Each take-out also needs a fresh attestor signature over the cause, its
+//!   withdrawal index, the amount and the note's SHA-256 (row 93: "Syarat
+//!   itu ditegakkan lewat izin penarikan bertanda tangan server (attestation)
+//!   yang diverifikasi kontrak"), so the server can stop take-outs by
+//!   refusing to sign.
 //!   Each take-out pays 1% to the Vault and 1% to Salapi, holds the organizer
 //!   fee as income, and sends the rest to the cause's own wallet.
 //! - A proof unlocks all held income (fees and tips so far) for
 //!   `claim_income`, which pays the creator. Proofs close with the refund
 //!   window, so unproven income cannot dodge the sweep.
-//! - From 60 days after the deadline each donor reclaims, once, their pro rata
-//!   share of what was never taken out, less 1% Vault and 1% Salapi. After one
-//!   year anyone can `sweep` the unclaimed rest and any income still held (never
-//!   proven) to the Vault.
+//! - From 60 days after the deadline each donor reclaims, once, their part of
+//!   the pool (what was never taken out), less 1% Vault and 1% Salapi. The part
+//!   is measured in shares, like a vault: a gift buys shares at the pool's
+//!   current value, so a take-out only shrinks the gifts that were in the pool
+//!   when it happened, and a later donor never pays for an earlier one. A
+//!   take-out that leaves less than `DUST` stroops ends the share epoch: older
+//!   shares are worth 0 and new gifts start fresh. After one year anyone can
+//!   `sweep` the unclaimed rest and any income still held (never proven) to
+//!   the Vault.
 //!
 //! Amounts are token stroops. Fees round down; the cause wallet or the donor
 //! gets the remainder. Published content is anchored by SHA-256 digests;
 //! private documents never belong in this contract.
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, token, xdr::ToXdr, Address,
-    Bytes, BytesN, Env, IntoVal, String, TryFromVal, Val, Vec,
+    Bytes, BytesN, Env, IntoVal, String, TryFromVal, Val, Vec, U256,
 };
 
 const TTL_THRESHOLD: u32 = 100_000;
@@ -57,6 +63,13 @@ const MAX_NOTE_BYTES: usize = MAX_NOTE_CHARS * 4;
 /// expiring at most 5 minutes after it was issued, so a signed permission
 /// cannot sit around.
 const MAX_ATTESTATION_AGE_SECONDS: u64 = 300;
+/// Used nonces live in temporary storage for 1,000 ledgers (over an hour),
+/// far past the 5-minute window; a replay after that fails the window.
+const NONCE_TTL: u32 = 1_000;
+/// A take-out that leaves less than this in the pool (0.00001 USDC) ends the
+/// share epoch, so share counts never balloon over a few stroops. The dust
+/// goes to the Vault at the sweep.
+const DUST: i128 = 100;
 const MAX_PAGE: u32 = 20;
 const CREATE_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:create:1";
 const WITHDRAW_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:withdraw:1";
@@ -109,6 +122,9 @@ pub struct WithdrawAttestation {
     pub contract_id: Address,
     pub campaign_id: u64,
     pub gross: i128,
+    /// Must equal the cause's `withdrawal_count`, so permits apply in order
+    /// and parallel permits cannot get around a cumulative server limit.
+    pub withdrawal_index: u32,
     pub note_hash: BytesN<32>,
     pub issued_at: u64,
     pub expires_at: u64,
@@ -166,6 +182,13 @@ pub struct Campaign {
     /// Gross taken out; `donated - withdrawn` was never taken out.
     pub withdrawn: i128,
     pub withdrawal_count: u32,
+    /// Refund shares outstanding in the current epoch.
+    pub shares: i128,
+    /// Bumped when a take-out leaves less than `DUST`: older shares are worth 0.
+    pub share_epoch: u32,
+    /// Pool dust left when an epoch ended. No share can claim it, the creator
+    /// cannot take it out, and `sweep` sends it to the Vault.
+    pub forfeited: i128,
     /// Organizer fees and net tips waiting for a proof.
     pub income_held: i128,
     pub income_claimable: i128,
@@ -186,11 +209,14 @@ pub struct Campaign {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[contracttype]
 pub struct Donor {
-    /// Donations, tips excluded.
+    /// Donations, tips excluded: for ratings and display, not refunds.
     pub total: i128,
     pub tips: i128,
     /// The gross refund share claimed; 0 until claimed.
     pub refunded: i128,
+    /// Refund shares, valid only while `epoch` is the cause's `share_epoch`.
+    pub shares: i128,
+    pub epoch: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -293,7 +319,34 @@ fn donor_record(env: &Env, id: u64, donor: &Address) -> Donor {
         total: 0,
         tips: 0,
         refunded: 0,
+        shares: 0,
+        epoch: 0,
     })
+}
+
+/// Never taken out, refunded or forfeited: what the current shares split.
+fn pool(campaign: &Campaign) -> Result<i128, Error> {
+    sub(
+        sub(
+            sub(campaign.donated, campaign.withdrawn)?,
+            campaign.refunded,
+        )?,
+        campaign.forfeited,
+    )
+}
+
+/// `a * b / c`, rounded down, through 256 bits so the product never overflows.
+fn mul_div(env: &Env, a: i128, b: i128, c: i128) -> Result<i128, Error> {
+    if a < 0 || b < 0 || c <= 0 {
+        return Err(Error::Arithmetic);
+    }
+    let wide = |value: i128| U256::from_u128(env, value as u128);
+    wide(a)
+        .mul(&wide(b))
+        .div(&wide(c))
+        .to_u128()
+        .and_then(|value| i128::try_from(value).ok())
+        .ok_or(Error::Arithmetic)
 }
 
 /// `amount * bps / 10_000`, rounded down.
@@ -389,8 +442,8 @@ fn note_hash(env: &Env, note: &String) -> Option<BytesN<32>> {
 
 /// The checks every attestation shares (v3's scheme): the time window, a
 /// single-use non-zero nonce and the attestor's ed25519 signature over
-/// `message`. The nonce entry outlives the 5-minute window by weeks, and a
-/// replay after it lapses fails the window anyway.
+/// `message`. The nonce entry outlives the 5-minute window (`NONCE_TTL`), and
+/// a replay after it lapses fails the window anyway.
 fn verify_signed(
     env: &Env,
     issued_at: u64,
@@ -413,7 +466,7 @@ fn verify_signed(
         return Err(Error::InvalidAttestation);
     }
     let nonce_key = DataKey::UsedNonce(nonce.clone());
-    if env.storage().persistent().has(&nonce_key) {
+    if env.storage().temporary().has(&nonce_key) {
         return Err(Error::AttestationAlreadyUsed);
     }
     let attestor: BytesN<32> = env
@@ -422,7 +475,10 @@ fn verify_signed(
         .get(&DataKey::Attestor)
         .ok_or(Error::Missing)?;
     env.crypto().ed25519_verify(&attestor, message, signature);
-    write(env, &nonce_key, &true);
+    env.storage().temporary().set(&nonce_key, &true);
+    env.storage()
+        .temporary()
+        .extend_ttl(&nonce_key, NONCE_TTL, NONCE_TTL);
     Ok(())
 }
 
@@ -458,6 +514,7 @@ fn verify_create_attestation(
 fn verify_withdraw_attestation(
     env: &Env,
     id: u64,
+    withdrawal_index: u32,
     gross: i128,
     note_hash: &BytesN<32>,
     attestation: &WithdrawAttestation,
@@ -468,6 +525,7 @@ fn verify_withdraw_attestation(
         || attestation.contract_id != env.current_contract_address()
         || attestation.campaign_id != id
         || attestation.gross != gross
+        || attestation.withdrawal_index != withdrawal_index
         || attestation.note_hash != *note_hash
     {
         return Err(Error::InvalidAttestation);
@@ -482,22 +540,20 @@ fn verify_withdraw_attestation(
     )
 }
 
-/// The donor's pro rata share of what was never taken out. Withdrawals stop
-/// when refunds open, so the base is fixed for the whole refund window.
-fn quote(campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
-    if campaign.donated <= 0 || donor.total <= 0 {
-        return Ok(RefundQuote {
-            share: 0,
-            vault_fee: 0,
-            salapi_fee: 0,
-            payout: 0,
-        });
-    }
-    let remainder = sub(campaign.donated, campaign.withdrawn)?;
-    let share = remainder
-        .checked_mul(donor.total)
-        .ok_or(Error::Arithmetic)?
-        / campaign.donated;
+/// The donor's part of the pool: `pool * donor shares / all shares`, less
+/// 1% + 1%. Zero once refunded, after a sweep or the claim window, and for
+/// shares of an ended epoch. Tips never buy shares.
+fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
+    let share = if donor.refunded > 0
+        || campaign.swept_at.is_some()
+        || env.ledger().timestamp() >= refund_close(campaign)
+        || donor.epoch != campaign.share_epoch
+        || donor.shares <= 0
+    {
+        0
+    } else {
+        mul_div(env, pool(campaign)?, donor.shares, campaign.shares)?
+    };
     let vault_fee = fee(share, FEE_BPS)?;
     let salapi_fee = fee(share, FEE_BPS)?;
     let payout = sub(sub(share, vault_fee)?, salapi_fee)?;
@@ -643,6 +699,9 @@ impl CauseCampaignV5 {
             tips: 0,
             withdrawn: 0,
             withdrawal_count: 0,
+            shares: 0,
+            share_epoch: 0,
+            forfeited: 0,
             income_held: 0,
             income_claimable: 0,
             income_claimed: 0,
@@ -664,8 +723,9 @@ impl CauseCampaignV5 {
     }
 
     /// Open until the deadline, past the goal too. The creator may donate, as
-    /// in Cause v2/v3. A tip pays 1% Vault and 1% Salapi now; the rest is held
-    /// for the organizer.
+    /// in Cause v2/v3; the cause wallet may not. A tip pays 1% Vault and 1%
+    /// Salapi now; the rest is held for the organizer. The amount buys refund
+    /// shares at the pool's current value.
     pub fn donate(env: Env, id: u64, donor: Address, amount: i128, tip: i128) -> Result<(), Error> {
         donor.require_auth();
         let mut campaign = load(&env, id)?;
@@ -677,6 +737,8 @@ impl CauseCampaignV5 {
             || tip < 0
             || tip > MAX_DONATION
             || donor == env.current_contract_address()
+            // A loop through the cause wallet would inflate the totals.
+            || donor == campaign.config.cause_wallet
         {
             return Err(Error::InvalidAmount);
         }
@@ -690,10 +752,25 @@ impl CauseCampaignV5 {
                 .checked_add(1)
                 .ok_or(Error::Arithmetic)?;
         }
+        // Shares of an ended epoch are worth nothing; this gift starts fresh.
+        if record.epoch != campaign.share_epoch {
+            record.shares = 0;
+            record.epoch = campaign.share_epoch;
+        }
+        let minted = if campaign.shares == 0 {
+            amount
+        } else {
+            mul_div(&env, amount, campaign.shares, pool(&campaign)?)?
+        };
+        if minted <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        record.shares = add(record.shares, minted)?;
+        campaign.shares = add(campaign.shares, minted)?;
         record.total = add(record.total, amount)?;
         record.tips = add(record.tips, tip)?;
         campaign.donated = add(campaign.donated, amount)?;
-        // Keeps `remainder * donor.total` inside i128, so a refund can never overflow.
+        // Keeps every pool amount inside i64, as in Cause v2/v3.
         if campaign.donated > MAX_DONATION {
             return Err(Error::InvalidAmount);
         }
@@ -722,7 +799,7 @@ impl CauseCampaignV5 {
 
     /// Any amount of what was never taken out, any time before refunds open,
     /// no proof needed, with a fresh attestor permission for this cause, this
-    /// gross and this note. Split: 1% Vault, 1% Salapi, organizer fee held as
+    /// withdrawal index, this gross and this note. Split: 1% Vault, 1% Salapi, organizer fee held as
     /// income, the rest to the cause wallet.
     pub fn withdraw(
         env: Env,
@@ -741,10 +818,19 @@ impl CauseCampaignV5 {
         if gross <= 0 {
             return Err(Error::InvalidAmount);
         }
-        if gross > sub(campaign.donated, campaign.withdrawn)? {
+        let pool = pool(&campaign)?;
+        if gross > pool {
             return Err(Error::InsufficientFunds);
         }
-        verify_withdraw_attestation(&env, id, gross, &note_hash, &attestation, &signature)?;
+        verify_withdraw_attestation(
+            &env,
+            id,
+            campaign.withdrawal_count,
+            gross,
+            &note_hash,
+            &attestation,
+            &signature,
+        )?;
         let vault_fee = fee(gross, FEE_BPS)?;
         let salapi_fee = fee(gross, FEE_BPS)?;
         let organizer_fee = fee(gross, campaign.config.organizer_fee_bps)?;
@@ -755,6 +841,17 @@ impl CauseCampaignV5 {
             .checked_add(1)
             .ok_or(Error::Arithmetic)?;
         campaign.income_held = add(campaign.income_held, organizer_fee)?;
+        // Shares keep their count and lose value with the pool. An (almost)
+        // empty pool ends the epoch: the dust goes to the Vault at the sweep.
+        let left = sub(pool, gross)?;
+        if left < DUST {
+            campaign.forfeited = add(campaign.forfeited, left)?;
+            campaign.shares = 0;
+            campaign.share_epoch = campaign
+                .share_epoch
+                .checked_add(1)
+                .ok_or(Error::Arithmetic)?;
+        }
         save(&env, &mut campaign);
         let token = token::Client::new(&env, &campaign.config.token);
         pay(&env, &token, &address(&env, DataKey::Vault)?, vault_fee);
@@ -886,11 +983,13 @@ impl CauseCampaignV5 {
         if record.refunded > 0 {
             return Err(Error::AlreadyRefunded);
         }
-        let quote = quote(&campaign, &record)?;
+        let quote = quote(&env, &campaign, &record)?;
         if quote.share <= 0 {
             return Err(Error::NothingToRefund);
         }
         record.refunded = quote.share;
+        campaign.shares = sub(campaign.shares, record.shares)?;
+        record.shares = 0;
         campaign.refunded = add(campaign.refunded, quote.share)?;
         save(&env, &mut campaign);
         write(&env, &DataKey::Donor(id, donor.clone()), &record);
@@ -927,6 +1026,7 @@ impl CauseCampaignV5 {
         if now < refund_close(&campaign) {
             return Err(Error::TooEarly);
         }
+        // Includes the forfeited dust of ended epochs.
         let unclaimed = sub(
             sub(campaign.donated, campaign.withdrawn)?,
             campaign.refunded,
@@ -1092,7 +1192,7 @@ impl CauseCampaignV5 {
     /// more is taken out. For the Review screen and the receipt.
     pub fn refund_quote(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
         let campaign = load(&env, id)?;
-        quote(&campaign, &donor_record(&env, id, &donor))
+        quote(&env, &campaign, &donor_record(&env, id, &donor))
     }
 }
 
