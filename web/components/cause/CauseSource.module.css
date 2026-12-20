@@ -118,6 +118,8 @@ a.organizer:active { scale: 0.98; }
 /* Beneficiary proof from Create step 2, under the story: photo thumbnails (they open the gallery) and one video. */
 .needProof { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
 .needProof h3 { margin: 0; color: var(--sl-ink); font: 500 16px/22px var(--font-sans); letter-spacing: -0.011em; }
+/* C14: the donor comments preview on the phone cause page, titled like the cards around it. */
+.comments h3 { margin: 0 0 8px; color: var(--sl-ink); font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; }
 .needProofVideo { display: block; width: 100%; max-height: 320px; margin-top: 12px; border-radius: 12px; background: #000; }
 
 /* ---- Activity | Proof switch ---- */
