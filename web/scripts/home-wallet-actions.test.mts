@@ -81,6 +81,7 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       if (name === "@/components/HomeLanguageMenu") return { default: () => null };
+      if (name === "@/components/HomeTour") return { default: () => null };
       // The guest pill signs in from Home where Google can (components/useGoogleDirect); here, as in an in-app browser, it opens Sign in.
       if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
