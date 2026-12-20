@@ -71,6 +71,7 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
+  webLayout = false,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -85,6 +86,8 @@ function loadScreen({
   cookie?: string;
   /** The root layout found no session cookie in the request (a guest's page load). */
   serverNoSession?: boolean;
+  /** The web version's layout is on screen (a computer). */
+  webLayout?: boolean;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
@@ -122,7 +125,7 @@ function loadScreen({
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
-      if (dependency === "@/components/WebView") return { useWebView: () => false, WebColumn: ({ children }: { children: unknown }) => children };
+      if (dependency === "@/components/WebView") return { useWebView: () => webLayout, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
@@ -766,4 +769,29 @@ test("any Supabase session cookie, whole or in chunks, keeps You neutral until i
   const unconfigured = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie: "", configured: false })));
   // Without Supabase the cookie decides nothing: You stays as it was.
   profileState(unconfigured, "loading");
+});
+
+// Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the
+// Settings page's rail. The phone panel and the /settings page keep every row.
+test("the web drawer on a computer keeps only the card, All settings, Salapi app, causes, Currency and Help & legal", () => {
+  const c = accountCopy("en");
+  const p = accountParityCopy("en");
+  type Props = { inPanel?: boolean };
+  const render = (webLayout: boolean, props: Props) =>
+    renderToStaticMarkup(React.createElement(loadScreen({ webLayout }) as React.ComponentType<Props>, props));
+  const hidden = [translate("en", "settings.language"), c.appearance, translate("en", "settings.notifications"), translate("en", "settings.security")];
+
+  const slim = render(true, { inPanel: true });
+  assert.ok(slim.includes(`>${c.allSettings}<`), "the drawer offers All settings");
+  for (const kept of [c.salapiApp, c.fundraising, c.yourCauses, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.privacy, c.terms]) {
+    assert.ok(slim.includes(kept.replaceAll("&", "&amp;")), `the web drawer keeps ${kept}`);
+  }
+  assert.ok(!slim.includes('id="account-title"'), "Username, Account details and Invite friends live on the Settings page");
+  for (const gone of hidden) assert.ok(!slim.includes(`>${gone}<`), `${gone} lives on the Settings page and in the header`);
+
+  for (const [name, html] of [["phone panel", render(false, { inPanel: true })], ["web /settings page", render(true, {})]] as const) {
+    assert.ok(!html.includes(`>${c.allSettings}<`), `the ${name} has no All settings button`);
+    assert.ok(html.includes('id="account-title"'), `the ${name} keeps the Account group`);
+    for (const row of hidden) assert.ok(html.includes(`>${row}<`), `the ${name} keeps ${row}`);
+  }
 });

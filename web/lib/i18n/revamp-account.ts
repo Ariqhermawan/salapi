@@ -290,6 +290,8 @@ const rows = {
   // You's groups (owner pick A, 10 Dec 2026): the app rows first, help and legal last.
   salapiApp: ["Salapi app", "Salapi app", "Aplikasi Salapi", "Ứng dụng Salapi"],
   helpLegal: ["Help & legal", "Tulong at legal", "Bantuan & legal", "Trợ giúp & pháp lý"],
+  // The web drawer's button to the Settings page (owner pick B, 20 Dec 2026).
+  allSettings: ["All settings", "Lahat ng settings", "Semua pengaturan", "Tất cả cài đặt"],
   // The profile card's sign-up month, from the account's Supabase Auth record.
   joined: ["Joined {date}", "Sumali noong {date}", "Bergabung {date}", "Tham gia {date}"],
   privacy: ["Privacy", "Privacy", "Privasi", "Quyền riêng tư"],
