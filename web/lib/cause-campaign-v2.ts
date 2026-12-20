@@ -69,7 +69,12 @@ export function parseCauseFeeClaims(value: unknown, stageCount: number): (string
   });
 }
 
-/** Validate the chain cursor for every row, then strictly parse only this wallet's causes. */
+/**
+ * Validate the chain cursor for every row, then strictly parse only this wallet's causes. A creator may be an account
+ * (`G…`) or a contract (`C…`): Soroban accepts both, and causes #17/#18 of the USDC deployment were made by a smart
+ * wallet. A contract-created row still counts for the cursor and ordering checks; it never matches the signed-in
+ * account wallet, so it is skipped. Any other creator value fails the page.
+ */
 export function parseCauseV2OwnedCampaignPage(value: unknown, wallet: string, before: string) {
   if (!Array.isArray(value) || value.length > 20 || !StrKey.isValidEd25519PublicKey(wallet)
     || typeof before !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(before) || BigInt(before) > U64_MAX)
@@ -81,7 +86,7 @@ export function parseCauseV2OwnedCampaignPage(value: unknown, wallet: string, be
       : typeof rawId === "number" && Number.isSafeInteger(rawId) ? BigInt(rawId) : null;
     const creator = item.config.creator;
     if (id === null || id < 1n || id > U64_MAX
-      || typeof creator !== "string" || !StrKey.isValidEd25519PublicKey(creator))
+      || typeof creator !== "string" || !(StrKey.isValidEd25519PublicKey(creator) || StrKey.isValidContract(creator)))
       throw new Error("Invalid Cause v2 owner history.");
     return { item, id, creator };
   });
