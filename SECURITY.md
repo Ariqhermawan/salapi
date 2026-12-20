@@ -60,9 +60,9 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   cause, its withdrawal index, the amount and the note.
 - Both signatures sit on one server today. Wallets are custodial, so the
   managed-wallet service can decrypt every creator's key, and the server also
-  creates each `cause_wallet`. If v5 is signed by the same server that holds
-  the attestor key, a breach of that server could sign permits for every live
-  v5 cause. It could then take out each remaining pool, less the 1% + 1% fees,
+  creates each `cause_wallet`. The same server holds the attestor key (see
+  Authority below), so a breach of that server could sign permits for every
+  live v5 cause. It could then take out each remaining pool, less the 1% + 1% fees,
   to cause wallets the server also controls. It could also take the organizer
   fees and tips: `post_proof` with any hash unlocks them, and `claim_income`
   pays them to the creator key the server holds. The attestor permit adds no
@@ -70,11 +70,47 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 - The attestor key is fixed per deployment and cannot be rotated. A leaked key
   stays valid until the causes move to a new deployment. A lost key stops all
   take-outs; donors still get refunds from deadline + 60 days.
-- The server can stop take-outs by refusing to sign (a soft freeze). Opening
-  refunds early needs an admin freeze key, which is still undecided.
-- **Ariq's choice before deploy:** a separate attestor key for v5, held apart
-  from the app server and the managed-wallet service, or the Cause v2/v3
-  attestor key.
+- **Authority (Ariq, 20 Dec 2026): the same as Cause v3 and K14.** Token: the
+  USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Vault:
+  `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`. Salapi receiver:
+  `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`. Attestor:
+  `GBZOL54M…OBN5`, the key the app already signs with as
+  `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`.
+- **Blast radius of that one attestor key.** It signs every attestation Cause
+  v2, v3 and v5 accept: KYC passes and Testnet waivers, v2/v3 payout
+  attestations, and v5 create and withdraw permits. The custodial creator keys
+  sit on the same server. Whoever holds that server holds both halves of every
+  gate in all three contracts: every live v5 pool (less 1% + 1%) and all v5
+  income, plus whatever the v2/v3 attestations unlock. Acceptable on Testnet,
+  where the tokens have no value. **Not acceptable on Mainnet:** there the
+  attestor must be a separate key, held apart from the app server and the
+  managed-wallet service.
+- **Fees go straight to the Salapi G account.** Every take-out, refund and tip
+  pays 1% to it. If its USDC trustline is removed or deauthorized, those
+  transfers trap, so refunds, withdraws and tips fail until the line is back.
+  The app must pre-check that trustline (and each `G…` recipient's: the cause
+  wallet, the donor) before it prepares a withdraw or refund, as it does for
+  v3 in `web/lib/server/causeUsdcLines.ts`.
+- **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
+  a real receipt from noise; the app decides which proof is posted, and one
+  proof unlocks all held income.
+- **No admin freeze in the contract.** The soft freeze is the server refusing
+  to sign withdraw permits. A hard freeze (opening refunds early) is
+  undecided, waiting on Ariq.
+- **TTL: no user call extends the instance or code.** In Soroban,
+  `instance().extend_ttl` also extends the WASM code, which costs tens of
+  Testnet XLM (about 45 XLM measured for Cause v2), far over the fee sponsor's
+  2.5 XLM cap; Tip died for every user on 15-16 Dec 2026 for that reason
+  (`docs/operations/contract-ttl.md`). v5 extends instance and code only in
+  its constructor (the deployer pays), and the daily keeper
+  (`web/lib/server/contractTtl.ts`, which gets a v5 entry on the day of
+  deploy) keeps them alive after that. If the keeper fails long enough for
+  instance or code to archive, the next user write pays the restore (14 to 19
+  XLM) and fails under the cap; the keeper alerts at 1,000,000 ledgers (about
+  58 days) left. User calls still extend the data entries they read or write
+  (Campaign, Donor, Proof, Rating) below 150,000 ledgers to 500,000, which
+  is above Testnet's 120,960-ledger minimum, so a new entry is extended at
+  birth. One such extension costs well under 1 XLM.
 
 ## Contract upgradeability
 

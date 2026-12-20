@@ -28,7 +28,7 @@ struct Setup {
     salapi: Address,
     donors: Vec<Address>,
     signing_key: SigningKey,
-    nonce: Cell<u8>,
+    nonce: Cell<u32>,
 }
 
 impl Setup {
@@ -41,6 +41,9 @@ impl Setup {
             ledger.timestamp = START;
             ledger.sequence_number = 100;
             ledger.network_id = TESTNET_NETWORK_ID;
+            // Testnet's real limits (16 Dec 2026), not the testutils defaults.
+            ledger.min_persistent_entry_ttl = 120_960;
+            ledger.max_entry_ttl = 3_110_400;
         });
         let token = env
             .register_stellar_asset_contract_v2(Address::generate(&env))
@@ -161,10 +164,23 @@ impl Setup {
     fn donate(&self, id: u64, donor: u32, amount: i128) {
         self.client().donate(&id, &self.donor(donor), &amount, &0);
     }
+    /// Distinct and never zero, for runs of hundreds of take-outs.
     fn next_nonce(&self) -> BytesN<32> {
         let nonce = self.nonce.get();
         self.nonce.set(nonce + 1);
-        self.hash(nonce)
+        let mut bytes = [0u8; 32];
+        bytes[..4].copy_from_slice(&nonce.to_be_bytes());
+        BytesN::from_array(&self.env, &bytes)
+    }
+    /// A new donor holding more than any gift a test makes.
+    fn rich(&self) -> Address {
+        let donor = Address::generate(&self.env);
+        self.mint(&donor, i64::MAX as i128);
+        donor
+    }
+    fn pool(&self, id: u64) -> i128 {
+        let c = self.client().campaign(&id);
+        c.donated - c.withdrawn - c.refunded - c.forfeited
     }
     /// What the server signs: SHA-256 of the note's UTF-8 bytes.
     fn note_digest(&self, note: &String) -> BytesN<32> {
@@ -240,8 +256,10 @@ impl Setup {
         };
         remainder + c.income_held + c.income_claimable
     }
-    fn event_data(&self, topic: &str) -> Val {
-        self.env
+    /// (topics, data) of this contract's first event named `topic`.
+    fn event(&self, topic: &str) -> (Vec<Val>, Val) {
+        let event = self
+            .env
             .events()
             .all()
             .iter()
@@ -250,8 +268,11 @@ impl Setup {
                     && soroban_sdk::Symbol::try_from_val(&self.env, &event.1.get(0).unwrap()).ok()
                         == Some(soroban_sdk::Symbol::new(&self.env, topic))
             })
-            .unwrap_or_else(|| panic!("missing event: {topic}"))
-            .2
+            .unwrap_or_else(|| panic!("missing event: {topic}"));
+        (event.1, event.2)
+    }
+    fn event_data(&self, topic: &str) -> Val {
+        self.event(topic).1
     }
 }
 
@@ -515,8 +536,12 @@ fn withdraw_splits_fees_rounding_down_and_sends_the_rest_to_the_cause_wallet() {
     let id = s.create();
     s.donate(id, 0, 50_000);
     s.withdraw(id, 12_345);
+    let (topics, data) = s.event("withdrawn");
+    // Topics (name, cause, withdrawal index): the first take-out is index 0.
+    let index: u32 = TryFromVal::try_from_val(&s.env, &topics.get(2).unwrap()).unwrap();
+    assert_eq!((topics.len(), index), (3, 0));
     let data: (i128, i128, i128, i128, i128, String) =
-        TryFromVal::try_from_val(&s.env, &s.event_data("withdrawn")).unwrap();
+        TryFromVal::try_from_val(&s.env, &data).unwrap();
     assert_eq!(
         data,
         (
@@ -546,6 +571,9 @@ fn withdraw_splits_fees_rounding_down_and_sends_the_rest_to_the_cause_wallet() {
 
     // Below 100 stroops every fee rounds to 0 and the cause gets it all.
     s.withdraw(id, 19);
+    let index: u32 =
+        TryFromVal::try_from_val(&s.env, &s.event("withdrawn").0.get(2).unwrap()).unwrap();
+    assert_eq!(index, 1);
     assert_eq!(s.balance(&s.cfg.cause_wallet), 11_482 + 19);
 
     // The rest, exactly; then nothing is left.
@@ -1248,7 +1276,7 @@ fn one_causes_refunds_and_sweep_never_touch_another_causes_money() {
 }
 
 #[test]
-fn reads_and_writes_keep_campaign_donor_rating_proof_and_instance_alive() {
+fn data_entries_outlive_the_testnet_minimum_and_no_user_call_extends_the_instance() {
     let s = Setup::new();
     let id = s.create();
     s.donate(id, 0, 10_000);
@@ -1261,26 +1289,218 @@ fn reads_and_writes_keep_campaign_donor_rating_proof_and_instance_alive() {
         DataKey::Rating(id, s.donor(0)),
         DataKey::Proof(id, 0),
     ];
-    s.env.as_contract(&s.id, || {
-        assert_eq!(s.env.storage().instance().get_ttl(), TTL_EXTEND);
-        for key in keys.iter() {
-            assert_eq!(s.env.storage().persistent().get_ttl(key), TTL_EXTEND);
-        }
-    });
-    // Age the entries below the threshold; a read extends them again.
-    s.env
-        .ledger()
-        .with_mut(|ledger| ledger.sequence_number += TTL_EXTEND - TTL_THRESHOLD + 1);
-    s.env.as_contract(&s.id, || {
-        assert!(s.env.storage().persistent().get_ttl(&DataKey::Campaign(id)) < TTL_THRESHOLD);
-    });
-    s.client().donor(&id, &s.donor(0));
+    let ttls = || {
+        s.env.as_contract(&s.id, || {
+            let storage = s.env.storage();
+            let data: std::vec::Vec<u32> = keys
+                .iter()
+                .map(|key| storage.persistent().get_ttl(key))
+                .collect();
+            (storage.instance().get_ttl(), data)
+        })
+    };
+    // Born under Testnet's 120,960-ledger minimum, every entry is extended at
+    // once; the instance (and code) carry the constructor's extension.
+    assert_eq!(ttls(), (TTL_EXTEND, std::vec![TTL_EXTEND; 4]));
+    // Age everything below the threshold, in steps so the token's own
+    // entries stay alive (each mint extends them).
+    let step = (TTL_EXTEND - TTL_THRESHOLD) / 4 + 1;
+    for _ in 0..4 {
+        s.env
+            .ledger()
+            .with_mut(|ledger| ledger.sequence_number += step);
+        s.mint(&s.donor(0), 1);
+    }
+    let aged = TTL_EXTEND - 4 * step;
+    assert!(aged < TTL_THRESHOLD);
+    assert_eq!(ttls(), (aged, std::vec![aged; 4]));
+    // User writes and reads extend the data entries again...
+    s.donate(id, 0, 1_000);
+    s.withdraw(id, 500);
     s.client().rating(&id, &s.donor(0));
     s.client().proofs(&id, &0, &1);
-    s.env.as_contract(&s.id, || {
-        assert_eq!(s.env.storage().instance().get_ttl(), TTL_EXTEND);
-        for key in keys.iter() {
-            assert_eq!(s.env.storage().persistent().get_ttl(key), TTL_EXTEND);
+    // ...but never the instance and code, whose rent the keeper pays: no user
+    // transaction can be charged tens of XLM for it.
+    assert_eq!(ttls(), (aged, std::vec![TTL_EXTEND; 4]));
+}
+
+/// A fixed-seed generator, so a failing run replays exactly.
+struct Lcg(u64);
+impl Lcg {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 11) % n
+    }
+}
+
+/// Donors' shares, brought up to date, never sum past the cause's. Before
+/// refunds, shares exist exactly when the pool is non-empty, at 1 or more per
+/// stroop, and stay far from overflow.
+fn check_shares(s: &Setup, id: u64, donors: &[Address], before_refunds: bool) {
+    let c = s.client().campaign(&id);
+    let mut sum = 0i128;
+    for donor in donors {
+        let mut record = s.client().donor(&id, donor);
+        sync(&c, &mut record);
+        sum += record.shares;
+    }
+    assert!(sum <= c.shares, "donor shares {sum} > total {}", c.shares);
+    let pool = s.pool(id);
+    assert!(pool >= 0);
+    if !before_refunds {
+        return;
+    }
+    if c.shares > 0 {
+        assert!(
+            c.shares >= pool && pool > 0,
+            "shares {} pool {pool}",
+            c.shares
+        );
+    } else {
+        assert_eq!(pool, 0, "no shares but pool {pool}");
+    }
+    assert!(c.shares < 1 << 110, "shares {}", c.shares);
+}
+
+/// The review's randomized run: gifts from 1 stroop to 9 * 10^11 stroops,
+/// re-donations and take-outs of every size (epoch-ending ones included), then
+/// refunds in a random order. Each refund stays within a few stroops of the
+/// donor's fair value, tracked in floating point.
+#[test]
+fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
+    let mut worst_over = 0f64;
+    let mut worst_under = 0f64;
+    for seed in 1..=16u64 {
+        let s = Setup::new();
+        let id = s.create();
+        let mut rng = Lcg(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let donors: std::vec::Vec<Address> = (0..6).map(|_| s.rich()).collect();
+        let mut value = std::vec![0f64; donors.len()];
+        for _ in 0..260 {
+            let pool = s.pool(id);
+            if rng.below(10) < 5 || pool == 0 {
+                let i = rng.below(donors.len() as u64) as usize;
+                let amount = (1 + rng.below(9)) as i128 * 10i128.pow(rng.below(12) as u32);
+                s.client().donate(&id, &donors[i], &amount, &0);
+                value[i] += amount as f64;
+            } else {
+                let gross = match rng.below(10) {
+                    0 => pool / 10,
+                    1 => pool / 2,
+                    2 => pool * 9 / 10,
+                    3 => pool * 99 / 100,
+                    4 => pool - pool / 10_000,
+                    5 => pool - DUST,
+                    6 => pool - (DUST - 1),
+                    7 => 1,
+                    8 => pool - pool / 1_000_000_000,
+                    _ => pool,
+                };
+                if gross <= 0 || gross > pool {
+                    continue;
+                }
+                s.withdraw(id, gross);
+                let left = pool - gross;
+                let kept = if left < DUST {
+                    0.0
+                } else {
+                    left as f64 / pool as f64
+                };
+                value.iter_mut().for_each(|v| *v *= kept);
+            }
+            check_shares(&s, id, &donors, true);
         }
-    });
+        s.client().end(&id);
+        s.time(START + REFUND_DELAY_SECONDS);
+        let pool = s.pool(id);
+        let mut order: std::vec::Vec<usize> = (0..donors.len()).collect();
+        for k in (1..order.len()).rev() {
+            order.swap(k, rng.below(k as u64 + 1) as usize);
+        }
+        let mut paid = 0i128;
+        for &i in &order {
+            let quoted = s.client().refund_quote(&id, &donors[i]).share;
+            let share = match s.client().try_refund(&id, &donors[i]) {
+                Ok(Ok(quote)) => quote.share,
+                Err(Ok(Error::NothingToRefund)) => 0,
+                other => panic!("seed {seed}: refund {other:?}"),
+            };
+            assert_eq!(quoted, share);
+            let diff = share as f64 - value[i];
+            let tolerance = value[i] * 1e-9;
+            worst_over = worst_over.max(diff - tolerance);
+            worst_under = worst_under.max(-diff - tolerance);
+            paid += share;
+            check_shares(&s, id, &donors, false);
+        }
+        assert!(paid <= pool, "seed {seed}: paid {paid} > pool {pool}");
+    }
+    assert!(
+        worst_over <= 6.0,
+        "a donor got {worst_over} stroops above fair"
+    );
+    assert!(worst_under <= 1_000.0, "a donor lost {worst_under} stroops");
+}
+
+#[test]
+fn extreme_magnitudes_never_lock_donations() {
+    let s = Setup::new();
+    let id = s.create();
+    let (a, b) = (s.rich(), s.rich());
+    // Exactly 2^40 shares per stroop at 100 left: no halving (strict >), then
+    // a gift of 2^62 stroops.
+    let x = 100i128 << 40;
+    s.client().donate(&id, &a, &x, &0);
+    s.withdraw(id, x - 100);
+    let c = s.client().campaign(&id);
+    assert_eq!((c.share_shift, c.shares), (0, x));
+    s.client().donate(&id, &b, &(1i128 << 62), &0);
+    check_shares(&s, id, &[a.clone(), b.clone()], true);
+    for _ in 0..60 {
+        s.withdraw(id, s.pool(id) - 100);
+        s.client().donate(&id, &a, &1, &0);
+        s.client().donate(&id, &b, &12_345_678_901, &0);
+        check_shares(&s, id, &[a.clone(), b.clone()], true);
+    }
+    s.client().end(&id);
+    s.time(START + REFUND_DELAY_SECONDS);
+    let pool = s.pool(id);
+    let refunded = s.client().refund(&id, &b).share + s.client().refund(&id, &a).share;
+    assert!(refunded <= pool);
+}
+
+#[test]
+fn a_redonation_across_two_halvings_is_refunded_fairly() {
+    let s = Setup::new();
+    let id = s.create();
+    let (a, b) = (s.rich(), s.rich());
+    s.client().donate(&id, &a, &1_000_000_000_000_000, &0);
+    s.client().donate(&id, &b, &3_000_000_000_000_000, &0);
+    // 1e13 shares per stroop > 2^40: the first halving.
+    s.withdraw(id, 4_000_000_000_000_000 - 400);
+    let first = s.client().campaign(&id).share_shift;
+    // a gives again between the halvings; b's record is never touched.
+    s.client().donate(&id, &a, &10_000_000_000_000_000, &0);
+    s.withdraw(id, s.pool(id) - 1_000);
+    let second = s.client().campaign(&id).share_shift;
+    assert!(second > first && first > 0);
+    s.client().donate(&id, &a, &500, &0);
+    s.client().donate(&id, &b, &500, &0);
+    s.client().end(&id);
+    s.time(START + REFUND_DELAY_SECONDS);
+    let fair_a = (100f64 + 1e16) / (1e16 + 400.0) * 1000.0 + 500.0;
+    let fair_b = 300f64 / (1e16 + 400.0) * 1000.0 + 500.0;
+    let quote_a = s.client().refund_quote(&id, &a).share as f64;
+    let quote_b = s.client().refund_quote(&id, &b).share as f64;
+    assert!(
+        quote_a <= fair_a + 1.0 && quote_a >= fair_a - 3.0,
+        "{quote_a} vs {fair_a}"
+    );
+    assert!(
+        quote_b <= fair_b + 1.0 && quote_b >= fair_b - 3.0,
+        "{quote_b} vs {fair_b}"
+    );
 }

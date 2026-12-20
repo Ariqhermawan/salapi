@@ -44,7 +44,14 @@ use soroban_sdk::{
     Bytes, BytesN, Env, IntoVal, String, TryFromVal, Val, Vec, U256,
 };
 
-const TTL_THRESHOLD: u32 = 100_000;
+/// Data entries (Campaign, Donor, Proof, Rating) extend to `TTL_EXTEND`
+/// whenever a call reads or writes one below `TTL_THRESHOLD`. The threshold
+/// sits above Testnet's minimum persistent TTL (120,960 ledgers), so a new
+/// entry is extended at birth instead of archiving 7 days later. One data
+/// entry's extension costs well under 1 Testnet XLM, inside the fee sponsor's
+/// 2.5 XLM cap. Instance and code are never extended by a user call (see
+/// `extend_instance_and_code`).
+const TTL_THRESHOLD: u32 = 150_000;
 const TTL_EXTEND: u32 = 500_000;
 const DAY: u64 = 24 * 60 * 60;
 const MIN_FUNDING_DAYS: u64 = 1;
@@ -287,7 +294,15 @@ pub enum Error {
     ProofsClosed = 28,
 }
 
-fn touch(env: &Env) {
+/// Only the constructor calls this, so the deployer pays. No user call
+/// extends the instance: `instance().extend_ttl` also extends the WASM code,
+/// which costs tens of Testnet XLM (about 45 XLM measured for Cause v2), far
+/// over the fee sponsor's 2.5 XLM cap. The first user write below the
+/// threshold would then fail for everyone, as Tip did on 15-16 Dec 2026
+/// (docs/operations/contract-ttl.md). The daily keeper
+/// (web/lib/server/contractTtl.ts) keeps instance and code alive instead,
+/// with a v5 entry added on the day of deploy.
+fn extend_instance_and_code(env: &Env) {
     env.storage()
         .instance()
         .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
@@ -315,7 +330,6 @@ fn address(env: &Env, key: DataKey) -> Result<Address, Error> {
 }
 
 fn load(env: &Env, id: u64) -> Result<Campaign, Error> {
-    touch(env);
     read(env, &DataKey::Campaign(id)).ok_or(Error::Missing)
 }
 
@@ -623,7 +637,7 @@ impl CauseCampaignV5 {
         env.storage().instance().set(&DataKey::Salapi, &salapi);
         env.storage().instance().set(&DataKey::Attestor, &attestor);
         env.storage().instance().set(&DataKey::NextId, &1u64);
-        touch(&env);
+        extend_instance_and_code(&env);
     }
 
     pub fn version() -> u32 {
@@ -632,7 +646,6 @@ impl CauseCampaignV5 {
 
     /// (token, vault, salapi, attestor), for the app and the deploy read-back.
     pub fn config(env: Env) -> Result<(Address, Address, Address, BytesN<32>), Error> {
-        touch(&env);
         Ok((
             address(&env, DataKey::Token)?,
             address(&env, DataKey::Vault)?,
@@ -671,7 +684,6 @@ impl CauseCampaignV5 {
         signature: BytesN<64>,
     ) -> Result<u64, Error> {
         config.creator.require_auth();
-        touch(&env);
         let now = env.ledger().timestamp();
         if config.deadline < now.saturating_add(MIN_FUNDING_DAYS * DAY)
             || config.deadline > now.saturating_add(MAX_FUNDING_DAYS * DAY)
@@ -846,24 +858,14 @@ impl CauseCampaignV5 {
         if gross > pool {
             return Err(Error::InsufficientFunds);
         }
-        verify_withdraw_attestation(
-            &env,
-            id,
-            campaign.withdrawal_count,
-            gross,
-            &note_hash,
-            &attestation,
-            &signature,
-        )?;
+        let index = campaign.withdrawal_count;
+        verify_withdraw_attestation(&env, id, index, gross, &note_hash, &attestation, &signature)?;
         let vault_fee = fee(gross, FEE_BPS)?;
         let salapi_fee = fee(gross, FEE_BPS)?;
         let organizer_fee = fee(gross, campaign.config.organizer_fee_bps)?;
         let to_cause = sub(sub(sub(gross, vault_fee)?, salapi_fee)?, organizer_fee)?;
         campaign.withdrawn = add(campaign.withdrawn, gross)?;
-        campaign.withdrawal_count = campaign
-            .withdrawal_count
-            .checked_add(1)
-            .ok_or(Error::Arithmetic)?;
+        campaign.withdrawal_count = index.checked_add(1).ok_or(Error::Arithmetic)?;
         campaign.income_held = add(campaign.income_held, organizer_fee)?;
         // Shares keep their count and lose value with the pool. An (almost)
         // empty pool ends the epoch: the dust goes to the Vault at the sweep.
@@ -889,8 +891,10 @@ impl CauseCampaignV5 {
         pay(&env, &token, &address(&env, DataKey::Vault)?, vault_fee);
         pay(&env, &token, &address(&env, DataKey::Salapi)?, salapi_fee);
         pay(&env, &token, &campaign.config.cause_wallet, to_cause);
+        // The index (the permit's `withdrawal_index`) lets the app reconcile a
+        // take-out by index, as the proof event does.
         env.events().publish(
-            (symbol_short!("withdrawn"), id),
+            (symbol_short!("withdrawn"), id, index),
             (gross, to_cause, vault_fee, salapi_fee, organizer_fee, note),
         );
         Ok(())
@@ -1169,7 +1173,6 @@ impl CauseCampaignV5 {
 
     /// Newest first, up to 20 before `before` (0 = from the newest).
     pub fn campaigns(env: Env, before: u64, limit: u32) -> Result<Vec<Campaign>, Error> {
-        touch(&env);
         if limit == 0 || limit > MAX_PAGE {
             return Err(Error::InvalidTerms);
         }
