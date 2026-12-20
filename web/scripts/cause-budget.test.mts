@@ -53,9 +53,9 @@ test("Create step 4: optional, and once a line is filled Continue and launch wai
 test("the server keeps a budget with the draft, refuses one that does not add up at launch, and publishes it only when set", () => {
   const drafts = read("../lib/server/causeV1Drafts.ts");
   assert.match(drafts, /if \(budget\.length && causeBudgetTotal\(budget\) !== goalCents\) throw new Error\("The budget must add up exactly to the goal\."\);/);
-  assert.match(drafts, /budget: draftBudget\(raw\.budget\) \};/);
+  assert.match(drafts, /budget: draftBudget\(raw\.budget\),/);
   assert.match(read("../app/cause-v1-actions.ts"), /\.\.\.\(draft\.formData\.budget\.length \? \{ budget: draft\.formData\.budget \} : \{\}\),/);
-  assert.match(read("../lib/server/causeCampaignV2.ts"), /budget: parseCauseBudget\(publication\.metadata\.budget\) \?\? \[\] \};/);
+  assert.match(read("../lib/server/causeCampaignV2.ts"), /budget: parseCauseBudget\(publication\.metadata\.budget\) \?\? \[\],/);
 });
 
 test("the cause page shows the budget above the story, phone and web, and says it adds up only while it does", () => {

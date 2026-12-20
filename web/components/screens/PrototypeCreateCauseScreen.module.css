@@ -581,3 +581,10 @@
 @media (min-width:1024px) and (pointer:fine) {
   :global(html[data-view="web"]) .screen[data-web-create] .photoGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+/* K7: the partner NGO's logo tile beside its name, in step 2's photo tile and field styles. */
+.partnerRow { display:grid; grid-template-columns:64px minmax(0,1fr); gap:12px; align-items:end; }
+.partnerLogo { position:relative; display:block; width:64px; height:64px; }
+.partnerLogo > img { width:64px; height:64px; border-radius:12px; background:#fff; object-fit:contain; outline:1px solid var(--sl-img-outline); outline-offset:-1px; }
+.partnerLogo > .photoAdd { width:64px; height:64px; padding:4px; }
+.partnerLogo > .removePhoto { top:-6px; right:-6px; width:22px; height:22px; font-size:15px; }
+.partnerName { display:grid; min-width:0; }
