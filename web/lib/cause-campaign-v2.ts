@@ -6,6 +6,9 @@ export type CauseV2Campaign = Omit<CauseV1Campaign, "stages" | "state"> & {
   state: CauseV1Campaign["state"] | "TestnetWaived";
   stages: CauseV2Stage[];
   refundStarted: boolean;
+  /** K14 contract (version 3, route prefix v4): when each stage's organizer fee was claimed (unix seconds), null while
+   *  unclaimed. Absent for earlier contracts, whose release pays the fee in the same transaction. */
+  feeClaims?: (string | null)[];
 };
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -30,6 +33,30 @@ export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
     return { ...campaign.stages[index], approvedAt: typeof approvedAt === "bigint" ? approvedAt.toString() : null };
   });
   return { ...campaign, ...(testnetWaived ? { state: "TestnetWaived" as const } : {}), stages, refundStarted: raw.refund_started };
+}
+
+/**
+ * What donors read about the organizer fee on the K14 contract: null when nothing is due yet (no stage with a fee is
+ * released) or the fee is not held apart; otherwise the latest claim time once every due fee is claimed, or null claimedAt
+ * while one is still unclaimed.
+ */
+export function causeFeeClaimStatus(campaign: Pick<CauseV2Campaign, "stages" | "feeClaims">): { claimedAt: string | null } | null {
+  const claims = campaign.feeClaims;
+  if (!claims) return null;
+  const due = campaign.stages.flatMap((stage, index) => stage.released && BigInt(stage.organizerFee) > 0n ? [claims[index] ?? null] : []);
+  if (!due.length) return null;
+  if (due.includes(null)) return { claimedAt: null };
+  return { claimedAt: due.reduce((latest, at) => BigInt(at!) > BigInt(latest!) ? at : latest) };
+}
+
+/** `fee_claims(id)` of the K14 contract: one entry per stage, a u64 claim time or None. */
+export function parseCauseFeeClaims(value: unknown, stageCount: number): (string | null)[] {
+  if (!Array.isArray(value) || value.length !== stageCount) throw new Error("Invalid organizer fee claims.");
+  return value.map(item => {
+    if (item === null || item === undefined) return null;
+    if (typeof item !== "bigint" || item <= 0n || item > U64_MAX) throw new Error("Invalid organizer fee claim time.");
+    return item.toString();
+  });
 }
 
 /** Validate the chain cursor for every row, then strictly parse only this wallet's causes. */

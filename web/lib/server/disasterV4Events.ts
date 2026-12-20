@@ -20,8 +20,9 @@ export async function readDisasterV4Events(vaultKey: unknown, since = 0) {
     const causeV2 = causeDeployment(vault.causeKey)?.contractId;
     if (!causeV2) throw new Error("Cause v2 is unavailable");
     // The whole RPC retention window (seven days on Testnet), not the last hour.
+    const causeV4 = (vault.splitCauseKey && causeDeployment(vault.splitCauseKey)?.contractId) || undefined;
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
-      { vaultId: id, causeV2Id: causeV2, sacId: vault.tokenSac, tipRouterId: vault.tipRouter }, since);
+      { vaultId: id, causeV2Id: causeV2, causeV4Id: causeV4, sacId: vault.tokenSac, tipRouterId: vault.tipRouter }, since);
     // Direct contributors by @username and photo, as the source names them; best effort, never holds the feed.
     const events = await withVaultContributorIdentities(activity.events);
     return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };

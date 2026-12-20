@@ -273,11 +273,13 @@ test("Cause v2 Vault activity requires both its release record and matching nati
   const scanner = readFileSync(new URL("../lib/server/disasterV4Activity.ts", import.meta.url), "utf8");
   // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund the vault, in its token.
   assert.match(action, /causeDeployment\(vault\.causeKey\)\?\.contractId/);
-  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: vault\.tokenSac/);
+  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, causeV4Id: causeV4, sacId: vault\.tokenSac/);
   assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
   assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
   assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(from\), addr\(vaultId\), "\*"\]\]/);
-  assert.match(scanner, /return description \? \[\{ event, description, from: causeV2Id \}\] : \[\];/);
+  assert.match(scanner, /return description \? \[\{ event, description: causeKey \? \{ \.\.\.description, causeKey \} : description, from \}\] : \[\];/);
+  // K14: the split-claims contract's releases are read too, each fee checked against its own contract's transfer.
+  assert.match(scanner, /\.\.\.causeFees\(releases\.events, causeV2Id\), \.\.\.\(causeV4Id \? causeFees\(splitReleases\.events, causeV4Id, "v4"\) : \[\]\)/);
   // The tip router's 1%: its `tipped` event, checked against the tipper's own transfer to the vault in the same ledger.
   assert.match(scanner, /topics: \[\[sym\("tipped"\), "\*", "\*"\]\]/);
   assert.match(scanner, /describeTipVaultFee\(scValToNative\(event\.topic\[1\]\), scValToNative\(event\.value\)\)/);

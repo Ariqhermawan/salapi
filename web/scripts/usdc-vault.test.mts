@@ -589,7 +589,7 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
   // #209 → PR-10: "Cause #N" only under the rollout (or on the USDC vault); "Cause v2 #N" stays the off-path literal.
   const controls = source("../components/DisasterControls.tsx");
   assert.match(controls, /causeFee \? \(plainCauseLabel \? t\("Cause #\{id\}", \{ id: event\.causeId as string \}\) : `Cause v2 #\$\{event\.causeId\}`\)/);
-  assert.match(controls, /const causeLink = causeFee \? `\/cause\/\$\{causeKey\}-\$\{event\.causeId\}` : null;/);
+  assert.match(controls, /const causeLink = causeFee \? `\/cause\/\$\{"causeKey" in event && event\.causeKey === "v4" \? "v4" : causeKey\}-\$\{event\.causeId\}` : null;/);
   const screen = source("../components/screens/TransparencyScreen.tsx");
   assert.match(screen, /contribute: contributeOffered = true, rollout = false/);
   assert.match(screen, /const plainCauseLabel = rollout \|\| usdc;/);

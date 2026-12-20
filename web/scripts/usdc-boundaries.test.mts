@@ -115,6 +115,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     "@/lib/server/causeUsdcLines": {
       async causeReleaseLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`release:${deployment.key}`); return null; },
       async causeRefundLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`refund:${deployment.key}`); return null; },
+      async causeClaimFeeLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`claim_fee:${deployment.key}`); return null; },
     },
     "@/lib/server/causeV2Activity": strict("activity", { async causeV2DonorShown() { return true; } }), "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
@@ -149,7 +150,9 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
 
 const intent = (payload: Record<string, unknown>): Intent => ({ ownerId, walletAddress: wallet, payload, transactionXdr: "AAAA", feeStroops: "100" });
 const metadataJson = "{}";
-const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (contractId: string, token: string) => Record<string, unknown>; invalid: RegExp }> = [
+const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (contractId: string, token: string) => Record<string, unknown>; invalid: RegExp;
+  /** K14: exists only on the split-claims contract (route prefix v4); v2 and v3 intents are refused unread. */
+  splitOnly?: true }> = [
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRating", invalid: /The saved rating review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_rate", contractId, campaignId: "5", stageIndex: 0, donor: wallet, stars: 5 }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRefund", invalid: /The saved refund review is invalid\./,
@@ -157,6 +160,8 @@ const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRelease", invalid: /The saved claim review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_release", contractId, creator: wallet, campaignId: "5", stageIndex: 0,
       amountStroops: "10", kycMode: "sumsub", testnetWaiverOptIn: false }) },
+  { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmClaimFee", invalid: /The saved fee claim review is invalid\./, splitOnly: true,
+    payload: contractId => ({ kind: "cause_v2_claim_fee", contractId, creator: wallet, campaignId: "5", stageIndex: 0, amountStroops: "10" }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmProof", invalid: /The saved proof review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_submit_proof", contractId, creator: wallet, campaignId: "5", stageIndex: 0,
       proofHash: crypto.createHash("sha256").update(metadataJson).digest("hex"), proofUri: "uri", storagePath: "path",
@@ -178,7 +183,8 @@ const NEW_MONEY = new Set(["causeV2ConfirmDonation", "causeV2ConfirmMetadataEdit
 
 test("[C1] each confirm resolves the contract its intent names (causeDeploymentByContract), never current, and refuses an unpinned one", async () => {
   for (const confirm of confirms) {
-    const registry = flipped();
+    const registry = confirm.splitOnly
+      ? loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } }) : flipped();
     const run = async (contractId: string, token: string) => {
       const harness = causeActions(confirm.path, registry, intent(confirm.payload(contractId, token)));
       const result = await harness.api[confirm.name]("intent-1", ...(confirm.args ?? []));
@@ -190,6 +196,15 @@ test("[C1] each confirm resolves the contract its intent names (causeDeploymentB
       assert.equal(refused.result.ok, false, `${confirm.name} ${contractId}`);
       assert.match(String(refused.result.error), confirm.invalid, `${confirm.name} ${contractId}`);
       assert.deepEqual(refused.reads, [], `${confirm.name} reads no campaign for an unpinned contract`);
+    }
+    if (confirm.splitOnly) {
+      for (const [contractId, token] of [[IDS.v2, IDS.xlmSac], [IDS.v3, IDS.usdcSac]]) {
+        const refused = await run(contractId, token);
+        assert.match(String(refused.result.error), confirm.invalid, `${confirm.name} ${contractId}`);
+        assert.deepEqual(refused.reads, [], `${confirm.name} reads nothing on a contract without a separate fee`);
+      }
+      assert.equal((await run(IDS.v4, IDS.usdcSac)).result.error, "STOP:v4", confirm.name);
+      continue;
     }
     // A v2 intent confirmed while v3 is current: refund, release, rate, proof and settings stay on v2 [C24]; new money
     // (donate, edit cause, edit goal) is refused by the archive role re-checked at confirm.

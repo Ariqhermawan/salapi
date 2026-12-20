@@ -189,7 +189,7 @@ function savedDraftForm(saved: SavedDraft) {
   });
   const beneficiaryKind = text("beneficiaryKind");
   const savedKey: unknown = "routeKey" in saved ? saved.routeKey : undefined;
-  const routeKey: "v2" | "v3" | undefined = savedKey === "v2" || savedKey === "v3" ? savedKey : undefined;
+  const routeKey: CreateRouteKey | undefined = savedKey === "v2" || savedKey === "v3" || savedKey === "v4" ? savedKey : undefined;
   return {
     routeKey,
     title: text("title"), story: text("story"), category: text("category") || undefined,
@@ -396,7 +396,9 @@ async function previewCoverDataUrl(file: File) {
 }
 
 /** The launched screen, the source's `/create/live/:id`, under the deployment the cause launched on (`v2-N`, `v3-N`). */
-const causeV2LivePath = (id: string, key: "v2" | "v3" = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
+/** The Cause v2-WASM deployment a cause is created on: v2 (XLM), v3 (USDC) or v4 (USDC, K14 split claims). */
+type CreateRouteKey = "v2" | "v3" | "v4";
+const causeV2LivePath = (id: string, key: CreateRouteKey = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
 /** useSyncExternalStore for a DOM node that is there for the page's life: nothing to subscribe to. */
 const noStore = () => () => {};
 /** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
@@ -408,8 +410,8 @@ const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up be
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
   deploymentKey = "v2", initialDraft = null, initialKyc = null, kycRequired = false }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
-  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM) or `v3` (USDC). Every action names its contract. */
-  deploymentKey?: "v2" | "v3";
+  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM), `v3` or `v4` (USDC; v4 = K14 split claims). Every action names its contract. */
+  deploymentKey?: CreateRouteKey;
   /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
    *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
   initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null;
@@ -524,7 +526,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // A USDC launch's own note (DESIGN [C26]): the payout wallet can't receive USDC yet, or is not on Stellar yet. Not a block.
   const [launchNote, setLaunchNote] = useState("");
   // A resumed launch still confirming on another deployment (a Cause v2 draft submitted before the switch, [C23]).
-  const [launchedKey, setLaunchedKey] = useState<"v2" | "v3">(restored?.routeKey ?? deploymentKey);
+  const [launchedKey, setLaunchedKey] = useState<CreateRouteKey>(restored?.routeKey ?? deploymentKey);
   const [liveError, setLiveError] = useState("");
   const [pendingPublish, setPendingPublish] = useState(restored?.pending ?? false);
   const [transactionLink, setTransactionLink] = useState(restored?.pending ? restored.transactionLink : "");

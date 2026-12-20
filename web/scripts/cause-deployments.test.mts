@@ -120,6 +120,22 @@ test("roles per phase once v3 is pinned: preview owners only, then everyone; a g
   assert.equal(causes.causeDeploymentListed(v2), true, "v2 stays listed under Earlier causes");
 });
 
+test("K14: once the split-claims contract is pinned, new USDC causes go to v4 while v3 causes keep taking gifts", () => {
+  const registry = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const { causes } = registry;
+  const v3 = causes.causeDeployment("v3")!;
+  const v4 = causes.causeDeployment("v4")!;
+  assert.equal(v4.contractId, IDS.v4);
+  assert.equal(v4.version, 3, "its version() is 3: the app compares that, not the ABI family");
+  for (const user of ["owner", null]) assert.equal(causes.currentCauseDeployment(user).key, "v4");
+  assert.equal(causes.causeDeploymentRole(v3, "owner"), "current", "a v3 cause still takes gifts");
+  assert.equal(causes.causeDeploymentRole(v4, "owner"), "current");
+  assert.equal(causes.causeDeploymentListed(v4), true);
+  // XLM rollout: nothing moves to USDC, v4 included.
+  registry.env.SALAPI_USDC_ROLLOUT = "off";
+  assert.equal(causes.currentCauseDeployment("owner").key, "v2");
+});
+
 test("preview with an empty owners list on production resolves to off; unknown values are off", () => {
   const registry = loadRegistry();
   const { rollout, env } = registry;

@@ -101,7 +101,7 @@ export function pinnedCauseV2ContractIds(): string[] {
 }
 
 /**
- * Where this user's new causes are created. v3 only when usdcForUser(userId) and v3 is pinned. In `default` an
+ * Where this user's new causes are created. v4 (K14), else v3, only when usdcForUser(userId) and it is pinned. In `default` an
  * unpinned v3 fails closed ("Causes are temporarily unavailable."); there is never a silent fallback to XLM for new
  * writes then.
  *
@@ -112,7 +112,8 @@ export function pinnedCauseV2ContractIds(): string[] {
  */
 export function currentCauseDeployment(userId: string | null): CauseDeployment {
   if (usdcForUser(userId)) {
-    const usdc = causeDeployment("v3");
+    // K14 (20 Dec 2026): new causes go to the split-claims contract (route prefix v4); v3 keeps its causes and gifts.
+    const usdc = causeDeployment("v4") ?? causeDeployment("v3");
     if (usdc) return usdc;
     if (usdcRolloutPhase() === "default") throw new Error("Causes are temporarily unavailable.");
   }

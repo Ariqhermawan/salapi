@@ -101,8 +101,9 @@ export async function causeReleaseLineRefusal(deployment: CauseDeployment, contr
     if (beneficiary) return beneficiary;
     checked.add(campaign.config.beneficiary);
   }
-  // The organizer fee goes to the creator; when the creator is the beneficiary, that line was just read.
-  if (BigInt(stage.organizerFee) > 0n && !checked.has(campaign.config.creator)) {
+  // The organizer fee goes to the creator; when the creator is the beneficiary, that line was just read. The K14
+  // contract (version 3) pays it later, through claim_fee (causeClaimFeeLineRefusal).
+  if (BigInt(stage.organizerFee) > 0n && deployment.version !== 3 && !checked.has(campaign.config.creator)) {
     const organizer = await lineRefusal("organizer", campaign.config.creator);
     if (organizer) return organizer;
   }
@@ -111,6 +112,11 @@ export async function causeReleaseLineRefusal(deployment: CauseDeployment, contr
     catch (error) { return error instanceof CauseUsdcLineError ? error.refusal : refusal("salapi", "unavailable"); }
   }
   return null;
+}
+
+/** K14 claim_fee pays the stage's organizer fee to the creator: their USDC line must be authorized. Null for XLM. */
+export async function causeClaimFeeLineRefusal(deployment: CauseDeployment, campaign: CauseV2Campaign): Promise<CauseUsdcLineRefusal | null> {
+  return deployment.asset === "USDC" ? lineRefusal("organizer", campaign.config.creator) : null;
 }
 
 /** Refund pays the donor back: their own USDC line must be authorized. Null for an XLM deployment. */

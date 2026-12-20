@@ -260,7 +260,8 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
       readContract(draft.contractId, "version"), readContract(draft.contractId, "token"),
       readContract(draft.contractId, "clock"), usdc ? Promise.resolve(null) : getMarketPrices({ forceRefresh: true }),
     ]);
-    if (onChainVersion !== version || token !== target.tokenSac || typeof nowValue !== "bigint" || nowValue <= 0n)
+    // version() is the deployment's own (3 on K14's split-claims contract, route prefix v4), not its ABI family.
+    if (onChainVersion !== (deployment ? deployment.version : 1) || token !== target.tokenSac || typeof nowValue !== "bigint" || nowValue <= 0n)
       throw new Error("Cause deployment is unavailable. No transaction was prepared.");
     if (!usdc && quote?.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before launch.");
     const usdPerXlm = quote?.status === "fresh" ? quote.assets.xlm.prices.usd : 0;
@@ -1492,10 +1493,20 @@ async function legacyDraftToResume(ownerId: string, contractId: string) {
 }
 
 async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftId: unknown) {
+  const target = causeV2DeploymentByContract(contractId);
+  // An unfinished draft from an earlier deployment continues on this one: v3 (USDC) before K14's v4, then v2 (XLM).
+  for (const key of target?.key === "v4" ? ["v3", "v2"] as const : target?.key === "v3" ? ["v2"] as const : []) {
+    const resumed = await resumedCauseV2DraftFrom(key, ownerId, contractId, draftId);
+    if (resumed) return resumed;
+  }
+  return null;
+}
+
+async function resumedCauseV2DraftFrom(key: "v2" | "v3", ownerId: unknown, contractId: unknown, draftId: unknown) {
   try {
     const target = causeV2DeploymentByContract(contractId);
-    const legacy = causeDeployment("v2");
-    if (!target || !legacy?.contractId || target.key === "v2" || typeof ownerId !== "string"
+    const legacy = causeDeployment(key);
+    if (!target || !legacy?.contractId || typeof ownerId !== "string"
       || currentCauseDeployment(ownerId).contractId !== target.contractId) return null;
     const found = draftId === null ? await legacyDraftToResume(ownerId, legacy.contractId)
       : await readOwnedCauseV1Draft(ownerId, draftId, legacy.contractId).then(read => read.ok ? read : null);

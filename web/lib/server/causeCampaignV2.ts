@@ -4,7 +4,7 @@ import { parseCausePartner } from "@/lib/cause-partner";
 
 import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
-import { parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { parseCauseFeeClaims, parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -106,10 +106,11 @@ export async function publicCauseV2Detail(idValue: unknown, options: { allowUnli
 export async function checkedCauseV2Campaign(id: bigint, deployment: CauseDeployment | null, allowUnlisted = false) {
   // The campaign is read alongside the deployment check, not after it (one Stellar round, ~300 ms, instead of two
   // whenever the check is not memoized); it is only used once the check passes for that same contract.
-  const [contractId, raw] = await Promise.all([verifiedCauseDeployment(deployment),
-    deployment?.contractId ? readContract(deployment.contractId, "campaign", [sc.u64(id)]) : null]);
+  const [contractId, raw, claims] = await Promise.all([verifiedCauseDeployment(deployment),
+    deployment?.contractId ? readContract(deployment.contractId, "campaign", [sc.u64(id)]) : null,
+    deployment?.contractId ? readFeeClaims(deployment, id) : null]);
   let campaign: CauseV2Campaign;
-  try { campaign = parseCauseV2Campaign(raw); } catch { return null; }
+  try { campaign = withFeeClaims(parseCauseV2Campaign(raw), claims); } catch { return null; }
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac || campaign.unlisted && !allowUnlisted) return null;
   return { ok: true as const, contractId, campaign };
 }
@@ -441,13 +442,22 @@ export async function readCauseV2Campaign(deployment: CauseDeployment | null, id
   const id = parseCauseV1Id(idValue);
   if (id === null) throw new Error("Invalid cause ID.");
   const contractId = await verifiedCauseDeployment(deployment);
-  const [raw, nowValue] = await Promise.all([
-    readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"),
+  const [raw, nowValue, claims] = await Promise.all([
+    readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"), readFeeClaims(deployment, id),
   ]);
-  const campaign = parseCauseV2Campaign(raw);
+  const campaign = withFeeClaims(parseCauseV2Campaign(raw), claims);
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
     || typeof nowValue !== "bigint") throw new Error("Cause v2 is unavailable.");
   return { contractId, campaign, now: nowValue };
+}
+
+/** K14 (contract version 3): the stage organizer-fee claims, read beside the campaign. null for earlier contracts. */
+function readFeeClaims(deployment: CauseDeployment | null, id: bigint): Promise<unknown> | null {
+  return deployment?.version === 3 && deployment.contractId ? readContract(deployment.contractId, "fee_claims", [sc.u64(id)]) : null;
+}
+
+function withFeeClaims(campaign: CauseV2Campaign, claims: unknown): CauseV2Campaign {
+  return claims === null ? campaign : { ...campaign, feeClaims: parseCauseFeeClaims(claims, campaign.stages.length) };
 }
 
 /** The server-only seed that signs this deployment's attestations, or undefined when it is not configured. */
