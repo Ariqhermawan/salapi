@@ -1,0 +1,18 @@
+/* What the organizer set on a cause, shown on its page (K3, Ariq 20 Dec 2026, board R3): the organizer and their fee in
+   one card. Theme colours are --sl-* tokens, so Light and Dark follow together. */
+.organizer { overflow: hidden; border: 1px solid var(--sl-line); border-radius: 14px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+/* The organizer row keeps its own layout; the card around it draws the edge once. */
+.organizer > :first-child { border: 0; border-radius: 0; box-shadow: none; }
+
+.fee { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--sl-line); background: var(--sl-surface-alt); color: var(--sl-ink); }
+.feeMark { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-fill); color: var(--sl-ink); }
+.feeCopy { display: grid; min-width: 0; flex: 1; }
+.feeCopy b { font-size: 15px; font-weight: 500; line-height: 22px; }
+.feeCopy small { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.feeFigure { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.feeInfo { position: relative; display: grid; flex: none; place-items: center; margin: -4px; padding: 4px; border: 0; background: none; color: var(--sl-sub); transition: scale 150ms ease-out; }
+.feeInfo::after { position: absolute; inset: -10px; content: ""; }
+.feeInfo:active { scale: 0.96; }
+/* In Quick donate's Raised by / Goes to box the row sits under a line of its own, edge to edge. */
+.feeInBox { grid-column: 1 / -1; margin: 4px -16px -14px; border-radius: 0 0 17px 17px; }
+.feeAlone { border: 1px solid var(--sl-line); border-radius: 14px; }
