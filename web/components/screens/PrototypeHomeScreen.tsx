@@ -36,6 +36,7 @@ import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
 import HomeLanguageMenu from "@/components/HomeLanguageMenu";
+import HomeTour from "@/components/HomeTour";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
 import { Ico } from "@/components/ui/icons";
 import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
@@ -413,7 +414,7 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       </>}
     </section>
 
-    <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")}>
+    <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")} data-tour="wallet-actions">
       <Action href={walletHref("/topup")} label={copy("Top up")}><RiArrowDownLine size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/withdraw")} label={copy("Withdraw")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiArrowUpLine size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/send")} label={copy("Send")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiSendPlaneLine size={20} aria-hidden="true" /></Action>
@@ -469,6 +470,9 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
     </section>
+
+    {/* K12: once per account after sign-in (components/HomeTour.tsx checks the session; never a guest). */}
+    {liveData?.guest ? null : <HomeTour />}
 
     {updateReady ? <div className={styles.update} role="status">
       <span aria-hidden="true">↓</span><strong>Update ready</strong>
