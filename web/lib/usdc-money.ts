@@ -150,21 +150,65 @@ const LOCAL_DISPLAY: Record<Exclude<Locale, "en">, { intl: string; decimals: 0 |
  * there is no estimate to show and the result is null. Also null when the quote is unavailable or too old.
  */
 export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResult, locale: Locale, nowMs = Date.now()): string | null {
-  const amount = units(value);
-  if (locale === "en") return null;
+  const text = usdcUnitsToLocalText(value, prices, locale, nowMs);
+  return text === null || locale === "en" ? null : `≈ ${formatLocalText(text, locale)}`;
+}
+
+/** A local amount's exact decimal text ("200000", "580.25") with the currency's sign and grouping, "Rp 200.000": the
+ *  text goes to Intl as a string, so it never passes through a float. Display only. */
+export function formatLocalText(text: string, locale: Exclude<Locale, "en">): string {
   const display = LOCAL_DISPLAY[locale];
-  const checked = validateMarketPrices(prices, nowMs);
-  if (!display || checked.status === "unavailable") return null;
-  const currency = marketCurrency(locale);
-  const price = priceRatio(checked.assets.usdc.prices[currency]);
-  if (!price) return null;
-  const minor = roundHalfUp(amount * price.numerator * display.scale, USDC_UNITS_PER_DOLLAR * price.denominator);
-  const text = display.decimals === 0 ? minor.toString()
-    : `${minor / display.scale}.${(minor % display.scale).toString().padStart(display.decimals, "0")}`;
-  // The exact decimal string goes to Intl as text, so grouping and the currency sign never pass through a float.
-  const formatted = new Intl.NumberFormat(display.intl, { style: "currency", currency: currency.toUpperCase(),
+  return new Intl.NumberFormat(display.intl, { style: "currency", currency: marketCurrency(locale).toUpperCase(),
     minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals }).format(text as `${number}`);
-  return `≈ ${formatted}`;
+}
+
+/** The USDC price in the reader's currency, as an exact ratio; null for English, an unusable quote or a price that is
+ *  not above zero. `freshOnly` takes a fresh quote only: the rate a Send review locks (K10). */
+function localUsdcPrice(prices: MarketPriceResult, locale: Locale, nowMs: number, freshOnly: boolean): Ratio | null {
+  if (locale === "en" || !LOCAL_DISPLAY[locale]) return null;
+  const checked = validateMarketPrices(prices, nowMs);
+  if (checked.status === "unavailable" || freshOnly && checked.status !== "fresh") return null;
+  return priceRatio(checked.assets.usdc.prices[marketCurrency(locale)]);
+}
+
+/** A USDC amount in the reader's currency as plain decimal text ("184208", "580.25"), half-up to that currency's
+ *  decimals in bigint math, with no sign or grouping: what the Send amount field holds when it flips to the local
+ *  currency (K10). Null where `formatUsdcLocal` gives none. */
+export function usdcUnitsToLocalText(value: bigint | string, prices: MarketPriceResult, locale: Locale, nowMs = Date.now()): string | null {
+  const amount = units(value);
+  const price = localUsdcPrice(prices, locale, nowMs, false);
+  if (!price || locale === "en") return null;
+  const display = LOCAL_DISPLAY[locale];
+  const minor = roundHalfUp(amount * price.numerator * display.scale, USDC_UNITS_PER_DOLLAR * price.denominator);
+  return display.decimals === 0 ? minor.toString()
+    : `${minor / display.scale}.${(minor % display.scale).toString().padStart(display.decimals, "0")}`;
+}
+
+/** Cents as the dollar text USDC Send's server reads: "10.86", "10.00". */
+export function usdCentsToText(cents: bigint): string {
+  if (typeof cents !== "bigint" || cents < 0n || cents > MAX_USD_CENTS) throw new RangeError("Invalid USD cents");
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
+/**
+ * K10 (Ariq, 20 Dec 2026): Send typed in the reader's Currency. A typed local amount (whole rupiah or dong, pesos with
+ * up to two decimals; no grouping, sign or other text) to whole USDC cents at the CoinGecko USDC quote, half-up to the
+ * cent in bigint math: Rp 200.000 at Rp 18.420,81 is 1,085.73… cents, so $10.86. The local text is only how the amount
+ * was typed: these cents become exact USDC units (`usdCentsToUsdcUnits`), and a Send review locks those units, so a
+ * later rate never changes what is sent. Null for English, text that is not a local amount above zero, more than an
+ * i128 holds, or a quote that cannot be used (with `freshOnly`, any quote that is not fresh).
+ */
+export function localTextToUsdcCents(text: unknown, prices: MarketPriceResult, locale: Locale, nowMs = Date.now(), freshOnly = false): bigint | null {
+  if (typeof text !== "string" || locale === "en" || !LOCAL_DISPLAY[locale]) return null;
+  const display = LOCAL_DISPLAY[locale];
+  const value = text.trim();
+  if (!(display.decimals === 0 ? /^\d{1,40}$/ : /^\d{1,40}(?:\.\d{1,2})?$/).test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const minor = BigInt(whole) * display.scale + (fraction ? BigInt(fraction.padEnd(display.decimals, "0")) : 0n);
+  const price = localUsdcPrice(prices, locale, nowMs, freshOnly);
+  if (minor === 0n || !price) return null;
+  const cents = roundHalfUp(minor * 100n * price.denominator, display.scale * price.numerator);
+  return cents <= MAX_USD_CENTS ? cents : null;
 }
 
 /**

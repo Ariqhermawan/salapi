@@ -185,7 +185,10 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   uses(donate, /<span>\{t\("Salapi balance"\)\}<\/span>\{balanceValue && <strong>\{balanceValue\}<\/strong>\}/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
-  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} checking=\{balanceChecking\} \/>/);
+  // K10 (20 Dec 2026): with a Currency setting both figures roll, the typed currency first.
+  uses("../components/screens/SendScreen.tsx", /const availableUsd = usableUsdcUnits !== null \? formatUsdcAvailable\(usableUsdcUnits\) : null;/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{localTyped \? availableLocal \?\? availableUsd! : availableUsd!\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /\{availableLocal \? <> · <MoneyFlow value=\{localTyped \? availableUsd! : availableLocal\} checking=\{balanceChecking\} \/><\/> : null\}/);
   uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} checking=\{checking\} \/>/);
