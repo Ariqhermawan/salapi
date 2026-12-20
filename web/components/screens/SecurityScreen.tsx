@@ -15,11 +15,10 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useHideBalance } from "@/lib/ui/hide-balance";
 import { passkeyWalletOrigins, passkeyWalletsConfigured } from "@/lib/passkey-wallet";
 import { EmptyState, NavRow, ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./SecurityScreen.module.css";
-
-const HIDE_BALANCE_KEY = "salapi.security.hide-home-balance.v1";
 
 export default function SecurityScreen() {
   const { locale } = useT();
@@ -27,7 +26,8 @@ export default function SecurityScreen() {
   const router = useRouter();
   const back = useGoBack("/you");
   const photo = useAccountPhoto();
-  const [hideBalance, setHideBalance] = useState(false);
+  // The same choice as the eye on Home's balance card (lib/ui/hide-balance.ts).
+  const [hideBalance, setHideBalance] = useHideBalance();
   // Passkey wallet (allowlist only, lib/server/passkeyWallet.ts): the row shows only for an account allowed to move.
   const [passkey, setPasskey] = useState<{ allowed: boolean; custody: string } | null>(null);
   useEffect(() => {
@@ -39,18 +39,6 @@ export default function SecurityScreen() {
       .catch(() => undefined);
     return () => { live = false; };
   }, []);
-  useEffect(() => {
-    try { setHideBalance(localStorage.getItem(HIDE_BALANCE_KEY) === "1"); }
-    catch { setHideBalance(false); }
-  }, []);
-  function toggleHideBalance() {
-    setHideBalance(current => {
-      const next = !current;
-      try { localStorage.setItem(HIDE_BALANCE_KEY, next ? "1" : "0"); }
-      catch { /* Keep the control usable in private browsing for this visit. */ }
-      return next;
-    });
-  }
   // Sign-in is checked with the account read every account screen uses; an unconfigured build is a guest.
   const signedIn = isLocalPreview || Boolean(photo.profile?.ownerId);
   const guest = !isLocalPreview && (!supabaseConfigured() || (photo.status === "ready" && !photo.profile));
@@ -65,7 +53,7 @@ export default function SecurityScreen() {
         <NavRow icon={<RiFingerprintLine size={20} />} title={p.faceId} sub={p.faceIdSub} value={unavailable} />
         <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
         <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
-          value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={toggleHideBalance} />} />
+          value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={() => setHideBalance(!hideBalance)} />} />
         {passkey && (passkey.allowed || passkey.custody === "turnkey") ? <NavRow icon={<RiKey2Line size={20} />} title="Passkey wallet (beta)"
           sub={passkey.custody === "turnkey" ? "Your wallet signs with your passkey" : "Move your wallet to a passkey"}
           onClick={() => { window.location.href = passkeyWalletOrigins().wallet; }} /> : null}
