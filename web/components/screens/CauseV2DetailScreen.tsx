@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
+import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
@@ -577,8 +578,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </Link>
       </section>}
 
-      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
-        photoUrl={display?.organizerPhotoUrl} />
+      {/* K3 (Ariq, 20 Dec 2026): the organizer fee under the organizer, in the same card. */}
+      <CauseOrganizerCard>
+        <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
+          photoUrl={display?.organizerPhotoUrl} />
+        <CauseFeeRow bps={campaign.config.organizerFeeBps} />
+      </CauseOrganizerCard>
 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>

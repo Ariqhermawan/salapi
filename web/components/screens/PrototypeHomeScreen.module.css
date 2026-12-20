@@ -19,6 +19,13 @@
 .balanceHeader > span { display:flex; align-items:center; gap:8px; white-space:nowrap; }
 .balanceLabel { letter-spacing:-.011em; }
 .balanceHeader img { width:68px; height:17px; object-fit:contain; opacity:.88; }
+/* K11: the eye after "Total balance", the Testnet chip's glass, a 28 px circle that keeps the 24 px header row (negative
+   block margin); its tap area reaches 44 px around it. */
+.eye { position:relative; display:grid; flex:none; width:28px; height:28px; margin-block:-2px; place-items:center; padding:0; border:0; border-radius:50%; background:#ffffff29; color:#fff; transition:scale 150ms ease-out; }
+.eye::after { position:absolute; inset:-8px; content:""; }
+.eye:active { scale:.92; }
+.eye:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (hover:hover) and (pointer:fine) { .eye:hover { background:#ffffff40; } }
 .testnet { height:24px; padding:0 10px; border-radius:999px; background:#ffffff29; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; }
 .stellar { display:block; flex:none; width:68px; height:17px; background:currentColor; opacity:.85; -webkit-mask:url('/illustrations/home-stellar-mask.png') center/contain no-repeat; mask:url('/illustrations/home-stellar-mask.png') center/contain no-repeat; }
 .balanceAmount { display:flex; align-items:center; gap:9px; min-height:44px; margin-top:12px; }
