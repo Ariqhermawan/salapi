@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 188,
+    date: "2026-12-21",
+    items: {
+      en: ["Withdrawing XLM or USDC to an exchange that needs a text memo goes through again, instead of stopping with \"The prepared withdrawal memo changed\"."],
+      tl: ["Tuloy na ulit ang pag-withdraw ng XLM o USDC sa exchange na humihingi ng text memo, sa halip na huminto sa \"The prepared withdrawal memo changed\"."],
+      id: ["Tarik dana XLM atau USDC ke exchange yang meminta memo teks kini berhasil lagi, tidak lagi berhenti dengan pesan \"The prepared withdrawal memo changed\"."],
+      vi: ["Rút XLM hoặc USDC về sàn giao dịch cần memo dạng chữ giờ lại thực hiện được, không còn dừng với thông báo \"The prepared withdrawal memo changed\"."],
+    },
+  },
+  {
     id: 187,
     date: "2026-12-20",
     items: {
