@@ -188,18 +188,8 @@
   .root[data-web] .pwr::before, .root[data-web] .pwr::after { max-width:120px; }
   .root[data-web] .pwr img { height:18px; filter:brightness(0) invert(1) drop-shadow(0 0 10px rgb(157 184 255 / .6)); }
 
-  /* Light: the same folds in pale blues (SilkDrift palette="pale"), dark words. */
-  :global([data-theme="light"]) .root[data-web] { background:#f7f7f7; color:#171717; }
-  :global([data-theme="light"]) .root[data-web] .silk { background:radial-gradient(60% 70% at 100% 0%, #c7d5ff 0%, transparent 75%),
-    radial-gradient(55% 75% at 0% 100%, #d9e3ff 0%, transparent 80%), #eef2ff; }
-  :global([data-theme="light"]) .root[data-web] .silk > i { background:transparent; }
-  :global([data-theme="light"]) .root[data-web] .glow { opacity:.4; }
-  :global([data-theme="light"]) .root[data-web] .panel { color:#171717; }
-  :global([data-theme="light"]) .root[data-web] .tk, :global([data-theme="light"]) .root[data-web] .pwr { --pl:rgb(23 23 23 / .22); color:rgb(23 23 23 / .62); }
-  :global([data-theme="light"]) .root[data-web] .dim { color:rgb(23 23 23 / .45); }
-  :global([data-theme="light"]) .root[data-web] .gst { background:rgb(255 255 255 / .72); color:#171717; }
-  :global([data-theme="light"]) .root[data-web] .pwr img { filter:brightness(0); }
-  :global([data-theme="light"]) .root[data-web] .btn:focus-visible { outline-color:#171717; }
+  /* Light draws the same deep silk and white words as Dark, as Sign in's web stage does (Ariq, 20 Dec 2026), not the
+     mockup's pale folds. */
 }
 
 /* Reduced motion: the story stands still (a tap steps it), no float, no slide-away, no blur-in, no rolling line or toast. */

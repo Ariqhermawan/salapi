@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 178,
+    date: "2026-12-20",
+    items: {
+      en: ["On the web, Sign in on your profile as a guest now opens the welcome page, and the welcome has the same deep blue background as Sign in, in Light and Dark."],
+      tl: ["Sa web, ang Mag-sign in sa iyong profile bilang bisita ay nagbubukas na ng welcome page, at ang welcome ay may parehong malalim na asul na background gaya ng Mag-sign in, sa Light at Dark."],
+      id: ["Di web, Masuk di profil saat masih tamu kini membuka halaman sambutan, dan halaman sambutan memakai latar biru tua yang sama dengan halaman Masuk, di tema Terang maupun Gelap."],
+      vi: ["Trên web, Đăng nhập ở hồ sơ khi là khách giờ mở trang chào mừng, và trang chào mừng có cùng nền xanh đậm như trang Đăng nhập, ở cả giao diện Sáng và Tối."],
+    },
+  },
+  {
     id: 177,
     date: "2026-12-20",
     items: {
