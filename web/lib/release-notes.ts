@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 168,
+    id: 169,
     date: "2026-12-20",
     items: {
       en: ["On a phone, Continue with Google on the welcome, in Quick donate and on Home's guest card now opens Google in one tap, as on a computer: pick your account and you're back, signed in. Signing in with email is still on the Sign in page."],
       tl: ["Sa phone, isang tap na lang ang Magpatuloy gamit ang Google sa welcome, sa Mabilis na donasyon at sa guest card ng Home, gaya sa computer: piliin ang account mo at babalik ka nang naka-sign in. Nasa Sign in page pa rin ang pag-sign in gamit ang email."],
       id: ["Di ponsel, Lanjutkan dengan Google di layar sambutan, Donasi cepat, dan kartu tamu Home kini langsung membuka Google dalam satu ketukan seperti di komputer: pilih akunmu, lalu kamu kembali dalam keadaan sudah masuk. Masuk dengan email tetap ada di halaman Masuk."],
       vi: ["Trên điện thoại, Tiếp tục với Google ở màn hình chào mừng, Quyên góp nhanh và thẻ khách ở Trang chủ giờ mở Google chỉ với một chạm, như trên máy tính: chọn tài khoản là bạn quay lại, đã đăng nhập. Đăng nhập bằng email vẫn ở trang Đăng nhập."],
+    },
+  },
+  {
+    id: 168,
+    date: "2026-12-20",
+    items: {
+      en: ["If your connection drops just as you donate, Salapi now finds that donation and opens its Thank you or its status, so you are never asked to donate twice."],
+      tl: ["Kapag naputol ang koneksyon mo habang nagdo-donate, hahanapin na ng Salapi ang donation na iyon at bubuksan ang Salamat o ang status nito, kaya hindi ka na hihilingang mag-donate nang dalawang beses."],
+      id: ["Kalau koneksimu putus saat berdonasi, Salapi kini menemukan donasi itu dan membuka layar Terima kasih atau statusnya, jadi kamu tidak diminta berdonasi dua kali."],
+      vi: ["Nếu mất kết nối ngay lúc bạn quyên góp, Salapi giờ sẽ tìm khoản quyên góp đó và mở màn hình Cảm ơn hoặc trạng thái của nó, nên bạn không bị yêu cầu quyên góp lần nữa."],
     },
   },
   {
