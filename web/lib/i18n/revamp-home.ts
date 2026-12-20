@@ -145,6 +145,7 @@ export const HOME_COPY = {
   "Public proof on Stellar Testnet": ["Public proof sa Stellar Testnet", "Bukti publik di Stellar Testnet", "Bằng chứng công khai trên Stellar Testnet"],
   "How Salapi works": ["Paano gumagana ang Salapi", "Cara kerja Salapi", "Cách Salapi hoạt động"],
   "Show balance": ["Ipakita ang balance", "Tampilkan saldo", "Hiện số dư"],
+  "Hide balance": ["Itago ang balance", "Sembunyikan saldo", "Ẩn số dư"],
   "Hidden. Show it in Security": ["Nakatago. Ipakita sa Security", "Tersembunyi. Tampilkan di Security", "Đã ẩn. Hiện trong Bảo mật"],
   "Price details": ["Detalye ng presyo", "Detail harga", "Chi tiết giá"],
   "EXAMPLES": ["MGA HALIMBAWA", "CONTOH", "VÍ DỤ"],
