@@ -8,6 +8,7 @@ import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { causeDeploymentByContract, causeV2DeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
 import { causeBudgetTotal, parseCauseBudget, type CauseBudgetLine } from "@/lib/cause-budget";
+import { parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 
 const TABLE = "cause_campaign_v1_drafts";
 const V2_TABLE = "cause_campaign_v2_drafts";
@@ -44,6 +45,8 @@ type CauseV1DraftForm = {
   stages: Array<{ title: string; amountCents: number; dueAt: string }>;
   /** K13: optional; [] when the organizer set none. When set, its lines add up exactly to `goalCents`. */
   budget: CauseBudgetLine[];
+  /** K7: optional; null when the organizer named none. Its logo is one uploadCauseV1PartnerLogo wrote. */
+  partner: CausePartner | null;
 };
 type PartialCauseV1DraftForm = Omit<CauseV1DraftForm, "stages"> & { stages: CauseV1DraftForm["stages"] };
 type DraftRow = {
@@ -117,7 +120,7 @@ function parseDraftForm(value: unknown): CauseV1DraftForm {
   if (!budget) throw new Error("Check the cause budget.");
   if (budget.length && causeBudgetTotal(budget) !== goalCents) throw new Error("The budget must add up exactly to the goal.");
   return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
-    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages, budget };
+    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages, budget, partner: draftPartner(raw.partner) };
 }
 
 function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
@@ -154,7 +157,18 @@ function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
     location: text(raw.location, 60), about: text(raw.about, 400), links: text(raw.links, 240),
     payout: /^[a-z0-9_]{3,32}$/.test(payout) ? payout : "", goalCents: goal, fundingDeadline: deadline,
     organizerFeeBps: fee, recurring: typeof raw.recurring === "boolean" ? raw.recurring : false, stages,
-    budget: draftBudget(raw.budget) };
+    budget: draftBudget(raw.budget), partner: draftPartner(raw.partner) };
+}
+
+/** K7: a partner NGO is all or nothing; its logo must be one Salapi wrote to its own storage. */
+function draftPartner(value: unknown): CausePartner | null {
+  const partner = parseCausePartner(value, storageOrigin());
+  if (partner === undefined) throw new Error("Check the partner NGO.");
+  return partner;
+}
+
+function storageOrigin(): string | undefined {
+  try { return new URL(SUPABASE_URL).origin; } catch { return undefined; }
 }
 
 /** Create saves only finished budget lines; launch (parseDraftForm) also checks they add up to the goal. */
@@ -364,6 +378,38 @@ export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: u
   }
 }
 
+const PARTNER_LOGO_MAX_BYTES = 512 * 1024;
+
+/** K7: the partner NGO's logo. The device shrinks it first (shrinkPhoto); here it becomes a 256 px square JPEG on white,
+ *  so the cause page only ever shows a file Salapi wrote, with no metadata. It is public at once, as cause photos are
+ *  once a cause launches: Create says so beside the picker. */
+// ponytail: a replaced or abandoned logo stays in the bucket (a few KB); sweep public/<draft>/partner-* if it ever matters.
+export async function uploadCauseV1PartnerLogo(expectedOwnerId: unknown, draftIdValue: unknown, data: unknown, contractIdValue?: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
+    const file = data instanceof FormData ? data.get("logo") : null;
+    if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      || file.size < 1 || file.size > PARTNER_LOGO_MAX_BYTES) throw new Error("Choose a JPG, PNG or WebP logo.");
+    const contractId = draftContractId(contractIdValue);
+    const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
+    if (row.creator_wallet !== wallet.address || ["published", "submitted"].includes(String(row.status))) throw new Error("This account cannot upload to the cause draft.");
+    const input = Buffer.from(await file.arrayBuffer());
+    if (input.length !== file.size || !imageSignature(input)) throw new Error("Choose a JPG, PNG or WebP logo.");
+    const logo = await sharp(input, { limitInputPixels: 40_000_000 }).rotate()
+      .resize({ width: 256, height: 256, fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" })
+      .jpeg({ quality: 86 }).toBuffer();
+    const { admin, origin } = adminOrThrow();
+    const path = `public/${draftIdValue}/partner-${randomUUID()}.jpg`;
+    const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, logo,
+      { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+    if (uploaded.error || uploaded.data?.path !== path) throw new Error("The logo could not be uploaded. Try again.");
+    return { ok: true as const, logo: publicUrl(origin, path) };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "The logo could not be uploaded." };
+  }
+}
+
 export async function createCauseV1UploadTickets(
   expectedOwnerId: unknown,
   draftIdValue: unknown,
@@ -381,7 +427,7 @@ export async function createCauseV1UploadTickets(
     const proofFiles = normalizeFileDescriptors(proofFilesValue, "proof");
     const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
-    if (row.creator_wallet !== wallet.address || row.status === "published") throw new Error("This account cannot upload to the cause draft.");
+    if (row.creator_wallet !== wallet.address || ["published", "submitted"].includes(String(row.status))) throw new Error("This account cannot upload to the cause draft.");
     const { admin } = adminOrThrow();
     const previousPublic = ownerPaths(row.public_media, wallet.ownerId, draftIdValue, "public") ?? [];
     const previousProofs = ownerPaths(row.beneficiary_proofs, wallet.ownerId, draftIdValue, "proof") ?? [];

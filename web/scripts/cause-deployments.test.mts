@@ -7,6 +7,7 @@ import * as memoize from "../lib/server/memoize-success.ts";
 import { memoizeSuccessByKey } from "../lib/server/memoize-success.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
 import * as causeBudget from "../lib/cause-budget.ts";
+import * as causePartner from "../lib/cause-partner.ts";
 
 // DESIGN.md §1.2 / PR-04: the cause and vault registries, the rollout switch, and the one keyed deployment check.
 // The fixture loads the registry with no USDC id unless a test pins one (PR-06 pinned them in code: usdc-pins.test.mts),
@@ -267,6 +268,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
   };
   runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Buffer, URL, Uint8Array, process: { env: registry.env },
     require: (name: string) => { if (name === "@/lib/cause-budget") return causeBudget;
+      if (name === "@/lib/cause-partner") return causePartner;
       if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
   return { api: exports, rpc };
 }

@@ -36,9 +36,11 @@ import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
 import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
+import CausePartnerCard from "@/components/cause/CausePartner";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import type { CauseBudgetLine } from "@/lib/cause-budget";
+import type { CausePartner } from "@/lib/cause-partner";
 import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
@@ -80,6 +82,8 @@ export type CauseV2Display = {
   organizerPhotoUrl?: string | null;
   /** K13: the organizer's budget from Create, [] or absent when they set none. */
   budget?: CauseBudgetLine[];
+  /** K7: the partner NGO the organizer named in Create; null or absent when they named none. */
+  partner?: CausePartner | null;
 };
 
 /**
@@ -591,6 +595,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           photoUrl={display?.organizerPhotoUrl} />
         <CauseFeeRow bps={campaign.config.organizerFeeBps} />
       </CauseOrganizerCard>
+      {display?.partner && <CausePartnerCard partner={{ ...display.partner, cause: campaign.title }} web={web} />}
 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>

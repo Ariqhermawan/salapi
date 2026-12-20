@@ -50,3 +50,5 @@ section.got { display: flex; align-items: center; justify-content: space-between
   .got strong { font-size: 15px; }
   .foot { margin-top: 10px; font-size: 12px; line-height: 16px; }
 }
+/* K7: a cause's partner NGO logo (or its first letter), the size and frame of the aid group's (DisasterShowcase .logo). */
+.partnerLogo { display: grid; flex: none; place-items: center; border-radius: 8px; background: #fff; color: var(--sl-primary); font-weight: 700; object-fit: contain; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; }

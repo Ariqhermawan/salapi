@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 176,
+    date: "2026-12-20",
+    items: {
+      en: ["When you create a cause you can name a partner NGO, with its logo, one line and website. Donors see it under your name, marked as named by you, and can open its page."],
+      tl: ["Kapag gumagawa ka ng fundraiser, puwede mong pangalanan ang isang partner na NGO, kasama ang logo, isang linya at website nito. Makikita ito ng mga donor sa ilalim ng pangalan mo, may markang ikaw ang nagpangalan, at mabubuksan nila ang page nito."],
+      id: ["Saat membuat galang dana, kamu bisa menyebut LSM mitra beserta logo, satu kalimat, dan situs webnya. Donatur melihatnya di bawah namamu, ditandai sebagai disebut olehmu, dan bisa membuka halamannya."],
+      vi: ["Khi tạo mục đích, bạn có thể nêu tên một tổ chức đối tác, kèm logo, một dòng giới thiệu và trang web. Người quyên góp thấy nó dưới tên bạn, ghi là do bạn nêu tên, và có thể mở trang của tổ chức."],
+    },
+  },
+  {
     id: 175,
     date: "2026-12-20",
     items: {

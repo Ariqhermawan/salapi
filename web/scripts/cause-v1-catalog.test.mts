@@ -19,6 +19,7 @@ import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import * as causeDeploymentRoutes from "../lib/cause-deployment.ts";
 import * as causeTrending from "../lib/cause-trending.ts";
 import * as causeBudget from "../lib/cause-budget.ts";
+import * as causePartner from "../lib/cause-partner.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -37,6 +38,7 @@ function load<T>(path: string, imports: Record<string, unknown>): T {
   runInNewContext(code, { exports, URL, Response, AbortSignal, Buffer, process: { env: { NEXT_PUBLIC_SITE_URL: site } }, require(name: string) {
     if (name === "server-only") return {};
     if (name === "@/lib/cause-budget") return causeBudget;
+    if (name === "@/lib/cause-partner") return causePartner;
     if (name === "@stellar/stellar-sdk") return sdk;
     if (name === "node:crypto") return { createHash };
     if (name === "react/jsx-runtime") return jsxRuntime;

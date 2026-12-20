@@ -16,7 +16,7 @@ import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prep
   submitPreparedContractCallsAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
   readCauseCreateDrafts, readLatestOwnedCauseV1Draft, readOwnedCauseV1Draft, readSubmittedCauseV1Draft, saveCauseV1Draft,
-  savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media,
+  savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media, uploadCauseV1PartnerLogo,
   publishCauseV1BeneficiaryProofs, readOwnedPublishedCauseV1Metadata,
   saveEditedPublishedCauseV1Metadata, createCauseV1CoverEditTicket,
   finalizeCauseV1CoverEdit, discardCauseV1CoverEditAsset, copyCauseV2DraftToDeployment,
@@ -310,6 +310,7 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
         sizeBytes: item.sizeBytes, sha256: item.sha256 })),
       // K13: the organizer's budget, only when they set one (it adds up to the goal: parseDraftForm checked it).
       ...(draft.formData.budget.length ? { budget: draft.formData.budget } : {}),
+      ...(draft.formData.partner ? { partner: draft.formData.partner } : {}),
       publicContentNotice: "Cause photos, beneficiary details, and beneficiary proof files are public.",
     };
     const metadataJson = JSON.stringify(metadata);
@@ -1424,6 +1425,11 @@ export async function causeV2CreateUploadTickets(ownerId: unknown, draftId: unkn
   const contractId = causeV2Contract(contractIdValue);
   return draftWriteRefused(ownerId, contractId)
     ?? createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractId);
+}
+/** K7: the partner NGO logo picked in Create, re-encoded and stored for this draft (FormData field "logo"). */
+export async function causeV2UploadPartnerLogo(ownerId: unknown, draftId: unknown, data: FormData, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  return draftWriteRefused(ownerId, contractId) ?? uploadCauseV1PartnerLogo(ownerId, draftId, data, contractId);
 }
 export async function causeV2FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown, contractIdValue?: unknown) {
   const contractId = causeV2Contract(contractIdValue);

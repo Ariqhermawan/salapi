@@ -1,5 +1,6 @@
 import "server-only";
 import { parseCauseBudget } from "@/lib/cause-budget";
+import { parseCausePartner } from "@/lib/cause-partner";
 
 import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
@@ -218,7 +219,9 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
     goalUsdCents: publication.projected.goalUsdCents, organizerUsername, organizerPhotoUrl: await photoRead,
     // K13: the organizer's published budget; none (or one that is not a budget) shows no card.
-    budget: parseCauseBudget(publication.metadata.budget) ?? [] };
+    budget: parseCauseBudget(publication.metadata.budget) ?? [],
+    // K7: the partner NGO the organizer named, as they wrote it; none (or an invalid one) shows no card.
+    partner: parseCausePartner(publication.metadata.partner) ?? null };
 }
 
 /** A report can target only a verified published v2 cause and its on-chain organizer/beneficiary. */
