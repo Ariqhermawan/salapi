@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { causeFeeClaimStatus, parseCauseFeeClaims, parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
+import { causeFeeClaimStatus, causeHeldFeeStroops, parseCauseFeeClaims, parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
@@ -639,4 +639,26 @@ test("K14: fee_claims parses one entry per stage and donors read whether the org
   assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(false, "10")], feeClaims: [null, null] }), { claimedAt: null });
   assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", null] }), { claimedAt: null });
   assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", "9"] }), { claimedAt: "9" });
+});
+
+test("K14: an unclaimed organizer fee still counts as held in escrow, and Manage never names XLM on a USDC cause", () => {
+  const stage = (released: boolean, organizerFee: string) => ({ released, organizerFee }) as never;
+  // Earlier contracts pay the fee inside release, so nothing is held after it.
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")] }), 0n);
+  // The K14 contract drops the fee from `escrow` at release but keeps it until claim_fee.
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")], feeClaims: [null] }), 27000000n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")], feeClaims: ["1797747951"] }), 0n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(false, "27000000")], feeClaims: [null] }), 0n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "10"), stage(true, "5"), stage(false, "7")], feeClaims: ["9", null, null] }), 5n);
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  // The release review names the cause's own asset through exactAmount, like every other figure on the screen.
+  assert.match(manager, /toYou: exactAmount\(toYouStroops\), to: payTo, service: exactAmount\(serviceStroops\)/);
+  assert.doesNotMatch(manager, /\$\{formatStroops\(toYouStroops\)\} XLM|\$\{formatStroops\(serviceStroops\)\} XLM/);
+  // Released and escrow move the held fee back; Benefit claimed waits for claim_fee.
+  assert.match(manager, /const heldFee = causeHeldFeeStroops\(campaign\);/);
+  assert.match(manager, /BigInt\(stage\.grossFunded\) : 0n\), 0n\) - heldFee;/);
+  assert.match(manager, /const inEscrow = amount\(\(BigInt\(campaign\.escrow\) \+ heldFee\)\.toString\(\)\);/);
+  assert.match(manager, /index === 2 && proofState === "released" && feeStage >= 0 \? "Waiting"/);
+  assert.match(detail, /const escrow = \(BigInt\(campaign\.escrow\) \+ causeHeldFeeStroops\(campaign\)\)\.toString\(\);/);
 });

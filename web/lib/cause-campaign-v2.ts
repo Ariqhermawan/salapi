@@ -49,6 +49,16 @@ export function causeFeeClaimStatus(campaign: Pick<CauseV2Campaign, "stages" | "
   return { claimedAt: due.reduce((latest, at) => BigInt(at!) > BigInt(latest!) ? at : latest) };
 }
 
+/**
+ * K14: organizer fees of released stages that are not claimed yet. The split-claims contract drops them from
+ * `escrow` at release but keeps them until claim_fee, so every screen adds them back to what is held.
+ */
+export function causeHeldFeeStroops(campaign: Pick<CauseV2Campaign, "stages" | "feeClaims">): bigint {
+  const claims = campaign.feeClaims;
+  if (!claims) return 0n;
+  return campaign.stages.reduce((sum, stage, index) => stage.released && claims[index] === null ? sum + BigInt(stage.organizerFee) : sum, 0n);
+}
+
 /** `fee_claims(id)` of the K14 contract: one entry per stage, a u64 claim time or None. */
 export function parseCauseFeeClaims(value: unknown, stageCount: number): (string | null)[] {
   if (!Array.isArray(value) || value.length !== stageCount) throw new Error("Invalid organizer fee claims.");
