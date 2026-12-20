@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 170,
+    id: 171,
     date: "2026-12-20",
     items: {
       en: ["A short tour on Home now shows what Top up, Withdraw, Send and Receive do, and where to find causes, your activity and the Disaster Vault. It shows once per account, and Skip ends it."],
@@ -18,13 +18,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 169,
+    id: 170,
     date: "2026-12-20",
     items: {
       en: ["Change the language right from Home: tap the flag at the top and pick English, Bahasa Indonesia, Filipino or Tiếng Việt. It is the same switch as in Settings."],
       tl: ["Palitan ang wika mula mismo sa Home: i-tap ang bandila sa itaas at piliin ang English, Bahasa Indonesia, Filipino o Tiếng Việt. Ito rin ang switch sa Mga Setting."],
       id: ["Ganti bahasa langsung dari Beranda: ketuk bendera di bagian atas lalu pilih English, Bahasa Indonesia, Filipino, atau Tiếng Việt. Pilihannya sama dengan di Pengaturan."],
       vi: ["Đổi ngôn ngữ ngay từ Trang chủ: chạm vào lá cờ ở trên cùng rồi chọn English, Bahasa Indonesia, Filipino hoặc Tiếng Việt. Đây cũng là nút chuyển trong Cài đặt."],
+    },
+  },
+  {
+    id: 169,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Continue with Google on the welcome, in Quick donate and on Home's guest card now opens Google in one tap, as on a computer: pick your account and you're back, signed in. Signing in with email is still on the Sign in page."],
+      tl: ["Sa phone, isang tap na lang ang Magpatuloy gamit ang Google sa welcome, sa Mabilis na donasyon at sa guest card ng Home, gaya sa computer: piliin ang account mo at babalik ka nang naka-sign in. Nasa Sign in page pa rin ang pag-sign in gamit ang email."],
+      id: ["Di ponsel, Lanjutkan dengan Google di layar sambutan, Donasi cepat, dan kartu tamu Home kini langsung membuka Google dalam satu ketukan seperti di komputer: pilih akunmu, lalu kamu kembali dalam keadaan sudah masuk. Masuk dengan email tetap ada di halaman Masuk."],
+      vi: ["Trên điện thoại, Tiếp tục với Google ở màn hình chào mừng, Quyên góp nhanh và thẻ khách ở Trang chủ giờ mở Google chỉ với một chạm, như trên máy tính: chọn tài khoản là bạn quay lại, đã đăng nhập. Đăng nhập bằng email vẫn ở trang Đăng nhập."],
     },
   },
   {
