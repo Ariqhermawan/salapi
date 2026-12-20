@@ -23,7 +23,7 @@ import {
   SorobanDataBuilder,
 } from "@stellar/stellar-sdk";
 import { bufferedFundingResourceFee, FUNDING_FEE_LIMIT_ERROR, transactionFeeWithinCap, validTransactionFee } from "@/lib/arisan-funding-fees";
-import { pesosToStroopsExact } from "@/lib/money";
+import { pesosToStroopsExact, xlmToStroopsExact } from "@/lib/money";
 import { STELLAR_TESTNET_USDC, USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { disasterV4ContractId } from "@/lib/disaster-v4-contract";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -187,6 +187,16 @@ function stroopsAsXlm(stroops: string): string {
   return fraction ? `${whole}.${fraction}` : whole.toString();
 }
 
+/** The prepared memo is exactly the reviewed one. SDK 17 reads MEMO_TEXT back from XDR as a plain Uint8Array, not a
+ *  Buffer, so text is compared as UTF-8 bytes (ArrayBuffer.isView also holds across realms). */
+function preparedMemoMatches(memo: Memo, expectedType: "none" | "text" | "id", expected: string): boolean {
+  const { type, value } = memo;
+  if (expectedType === "none") return type === "none";
+  if (expectedType === "text") return type === "text" && (typeof value === "string" ? value
+    : ArrayBuffer.isView(value) ? Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString("utf8") : null) === expected;
+  return type === "id" && value === BigInt(expected).toString();
+}
+
 function parsedPreparedNativePayment(
   transactionXdr: string,
   expected: PreparedNativePaymentExpectation,
@@ -202,18 +212,11 @@ function parsedPreparedNativePayment(
     throw new Error("The prepared withdrawal fee changed. Review it again.");
   const operation = transaction.operations[0];
   if (operation.type !== "payment" || operation.source !== undefined
-    || operation.destination !== expected.destination || operation.amount !== stroopsAsXlm(expected.amountStroops)
+    || operation.destination !== expected.destination || xlmToStroopsExact(operation.amount) !== BigInt(expected.amountStroops)
     || !operation.asset.isNative())
     throw new Error("The prepared transaction does not match the reviewed XLM withdrawal.");
-  const memoValue = transaction.memo.value;
-  const memoText = typeof memoValue === "string" ? memoValue
-    : Buffer.isBuffer(memoValue) ? memoValue.toString("utf8") : null;
-  const memoMatches = expected.memoType === "none"
-    ? transaction.memo.type === "none"
-    : expected.memoType === "text"
-      ? transaction.memo.type === "text" && memoText === expected.memo
-      : transaction.memo.type === "id" && transaction.memo.value === BigInt(expected.memo).toString();
-  if (!memoMatches) throw new Error("The prepared withdrawal memo changed. Review it again.");
+  if (!preparedMemoMatches(transaction.memo, expected.memoType, expected.memo))
+    throw new Error("The prepared withdrawal memo changed. Review it again.");
   return transaction;
 }
 
@@ -244,15 +247,8 @@ function parsedPreparedUsdcPayment(
     || !assetPayment(payments[0], expected.destination, amount - feeAmount)
     || !assetPayment(payments[1], expected.feeDestination, feeAmount))
     throw new Error("The prepared transaction does not match the reviewed USDC withdrawal.");
-  const memoValue = transaction.memo.value;
-  const memoText = typeof memoValue === "string" ? memoValue
-    : Buffer.isBuffer(memoValue) ? memoValue.toString("utf8") : null;
-  const memoMatches = expected.memoType === "none"
-    ? transaction.memo.type === "none"
-    : expected.memoType === "text"
-      ? transaction.memo.type === "text" && memoText === expected.memo
-      : transaction.memo.type === "id" && transaction.memo.value === BigInt(expected.memo).toString();
-  if (!memoMatches) throw new Error("The prepared withdrawal memo changed. Review it again.");
+  if (!preparedMemoMatches(transaction.memo, expected.memoType, expected.memo))
+    throw new Error("The prepared withdrawal memo changed. Review it again.");
   return transaction;
 }
 
