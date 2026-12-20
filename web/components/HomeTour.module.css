@@ -1,0 +1,25 @@
+/* K12: the MenuTip's dim layer (HomeAccountButton.module.css) with one part lit and a card that says what it does. */
+.layer { position: absolute; inset: 0; z-index: 21; overflow: hidden; pointer-events: auto; animation: layerIn 220ms cubic-bezier(.32, .72, 0, 1) both; }
+.spot { position: absolute; border-radius: 22px; box-shadow: 0 0 0 4px #ffffff8c, 0 0 0 9999px rgb(8 12 24 / .62);
+  transition: left 260ms cubic-bezier(.32, .72, 0, 1), top 260ms cubic-bezier(.32, .72, 0, 1), width 260ms cubic-bezier(.32, .72, 0, 1), height 260ms cubic-bezier(.32, .72, 0, 1); }
+.bubble { position: absolute; padding: 16px 16px 14px; border-radius: 24px; background: var(--sl-surface); color: var(--sl-ink);
+  box-shadow: 0 12px 32px -8px rgb(8 12 24 / .45); animation: bubbleIn 260ms cubic-bezier(.32, .72, 0, 1) 60ms both; }
+.arrow { position: absolute; top: -6px; width: 12px; height: 12px; border-radius: 2px; background: var(--sl-surface); rotate: 45deg; }
+.bubble:not([data-below]) .arrow { top: auto; bottom: -6px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.head strong { font-size: 17px; font-weight: 600; line-height: 24px; }
+.head span { flex: none; color: var(--sl-sub); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bubble p { margin: 6px 0 14px; color: var(--sl-sub); font-size: 15px; line-height: 22px; text-wrap: pretty; }
+.foot { display: flex; align-items: center; gap: 8px; }
+.dots { display: flex; flex: 1; gap: 5px; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--sl-line); transition: width 200ms ease-out, background-color 200ms ease-out; }
+.dots i[data-on] { width: 18px; background: var(--sl-primary); }
+.skip, .next { height: 40px; padding: 0 18px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 150ms ease-out; }
+.skip { padding: 0 10px; background: none; color: var(--sl-sub); }
+.next { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+.skip:active, .next:active { scale: .96; }
+.skip:focus-visible, .next:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .skip:hover { color: var(--sl-ink); } }
+@keyframes layerIn { from { opacity: 0; } }
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .layer, .bubble { animation: none; } .spot, .dots i { transition: none; } }
