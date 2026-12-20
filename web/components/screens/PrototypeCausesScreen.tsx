@@ -110,22 +110,25 @@ export function Raised({ cause, flow = false, dollars = false }: { cause: Protot
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
-function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
+function CausePhoto({ cause, large = false, live, first = false }: { cause: PrototypeCause; large?: boolean; live: boolean; first?: boolean }) {
   // The cover, joined side by side by the cause's next photos when the card fits more than one (Opsi 3 Kolase).
   const photos = cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)].slice(0, COLLAGE_MAX) : [];
   return <span className={styles.photo}>
     {photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
-      <CardImage src={src} sizes={sizes ?? (large ? "(max-width: 500px) 100vw, 480px" : "180px")} live={live} />} />
+      <CardImage src={src} sizes={sizes ?? (large ? "(max-width: 500px) 100vw, 480px" : "180px")} live={live} first={first && sizes === null} />} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
 }
 
-function CardImage({ src, sizes, live }: { src: string; sizes: string; live: boolean }) {
+function CardImage({ src, sizes, live, first = false }: { src: string; sizes: string; live: boolean; first?: boolean }) {
   // A live cause's photo is resized only when it is in the public media bucket (lib/ui/optimized-media.ts); if the
   // resized file fails, the original is drawn.
   const [failed, setFailed] = useState(false);
   const optimize = !live || (isOptimizableMedia(src) && !failed);
-  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} onError={live && optimize ? () => setFailed(true) : undefined} />;
+  // C50 (tester feedback, 19 Dec 2026): the first pick's cover is the page's largest paint on a phone, so it is asked for
+  // at once and ahead of the rest (Next 16 deprecates `priority`; HomeCausePicks does the same for Home's first pick).
+  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} loading={first ? "eager" : undefined}
+    fetchPriority={first ? "high" : undefined} onError={live && optimize ? () => setFailed(true) : undefined} />;
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {
@@ -183,9 +186,11 @@ function reachLine(locale: ReturnType<typeof useT>["locale"], cause: PrototypeCa
   return [donors, deadline].filter(Boolean).join(" · ");
 }
 
-export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false, reason }: {
+export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false, reason, first = false }: {
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string; busy?: boolean;
   reason?: ForYouReason;
+  /** The first pick on the page: its cover loads eagerly, at high priority (C50). */
+  first?: boolean;
 }) {
   const { locale } = useT();
   const prefetch = useConnectionAllowsExtras();
@@ -194,7 +199,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
   const dollars = useWebLayoutShown();
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
     <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
-      <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
+      <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} first={first} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
       {reason && <ReasonLine reason={reason} organizer={cause.organizer} />}
@@ -335,7 +340,7 @@ function PickTrack({ causes, reasons, live, saved, pending, onSave }: {
       {causes.map((cause, index) => <div key={cause.id} role="group" aria-roledescription="slide"
         aria-label={of(index)} inert={index !== active} className={styles.slide}>
         <FeaturedCard cause={cause} saved={saved.includes(cause.id)} busy={pending === cause.id} onSave={() => onSave(cause)} live={live} embedded
-          reason={reasons?.get(cause.id)} />
+          reason={reasons?.get(cause.id)} first={index === 0} />
       </div>)}
     </div>
     {causes.length > 1 && <div className={styles.dots} role="group" aria-label={causesCopy(locale, "Go to cause")}>
