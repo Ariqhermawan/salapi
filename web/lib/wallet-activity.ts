@@ -25,8 +25,8 @@ export type WalletActivityContext = {
   title: string | null;
   circleId?: string;
   /** The campaign's Cause deployment, from the verified invocation's contract, and its route prefix (`/cause/v3-1`):
-   *  1 and 2 are the XLM deployments (Cause v1, Cause v2), 3 the USDC one (the Cause v2 WASM, route prefix `v3`). */
-  causeVersion?: 1 | 2 | 3;
+   *  1 and 2 are the XLM deployments (Cause v1, Cause v2), 3 and 4 the USDC ones (route prefixes `v3` and `v4`, K14). */
+  causeVersion?: 1 | 2 | 3 | 4;
   /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). */
   organizerFeeBps?: number;
   /** The campaign's on-chain category, for its mark on the card. */

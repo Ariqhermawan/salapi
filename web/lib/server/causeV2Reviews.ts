@@ -114,7 +114,7 @@ export const ORGANIZER_RATINGS_LIMIT = 100;
  * public photo, or Anonymous (lib/cause-v2-reviews.ts causeV2RatingRows). null when the ratings or comments cannot be
  * read; the profile then keeps the on-chain totals. Names and photos are best effort.
  */
-export async function readOrganizerV2Reviews(contractId: string | null, causeIds: string[], version: "v2" | "v3" = "v2"): Promise<OrganizerReview[] | null> {
+export async function readOrganizerV2Reviews(contractId: string | null, causeIds: string[], version: "v2" | "v3" | "v4" = "v2"): Promise<OrganizerReview[] | null> {
   if (!causeIds.length) return [];
   if (!contractId || isLocalPreview || !supabaseAdminConfigured()) return null;
   try {

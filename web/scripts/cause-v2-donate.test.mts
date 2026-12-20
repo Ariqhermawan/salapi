@@ -52,10 +52,10 @@ test("donate steps live on their own routes and a guest signs in before the amou
   const detailAlias = source("../app/cause/[id]/page.tsx");
   assert.match(detailAlias, /if \(donate === "1"\) redirect\(`\/donate\/\$\{id\}`\);/);
   for (const step of ["donate/[id]/(amount)/page.tsx", "donate/[id]/success/page.tsx"])
-    assert.match(source(`../app/${step}`), /if \(\/\^v\[23\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
+    assert.match(source(`../app/${step}`), /if \(\/\^v\[234\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
   // K2 (19 Dec 2026): one Donate screen; an old Review link opens it with its amount, and nothing on it is confirmed.
   assert.match(source("../app/donate/[id]/review/page.tsx"),
-    /if \(\/\^v\[23\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
+    /if \(\/\^v\[234\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
   assert.doesNotMatch(source("../app/donate/[id]/review/page.tsx"), /CauseV2DonationRoute/);
   assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id, "amount"/);
   assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id, value,/);

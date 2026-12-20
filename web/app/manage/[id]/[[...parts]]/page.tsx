@@ -24,7 +24,7 @@ const UPDATE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 export default async function ManageCauseAliasPage({ params }: { params: Promise<{ id: string; parts?: string[] }> }) {
   const { id, parts = [] } = await params;
   // `v2-N` (XLM) and `v3-N` (USDC) manage the cause of that deployment [C2]; an unpinned or malformed one is not found.
-  if (/^v[23]-/.test(id)) {
+  if (/^v[234]-/.test(id)) {
     const route = causeV2Route(id);
     if (!route) notFound();
     const causeId = route.id;

@@ -5,20 +5,21 @@
  * - `v1-N`: Cause v1 (XLM). `v2-N`: Cause v2 (XLM), forever (saved causes, reports, proof URIs, posters, notices).
  * - `v3-N`: the USDC Cause v2 deployment. "v3" is a route and API generation only: the contract still reports
  *   `version() = 2`, and users never see "v3" except in URLs.
+ * - `v4-N`: Cause v3 · USDC (K14): the Cause v2 ABI with the organizer fee claimed apart, `version() = 3`.
  * - [C18] A bare number is returned as `{ bare }`: each caller keeps its own legacy meaning. In `/cause/<n>` it is a D4
  *   campaign redirect, in saved-cause and report ids it is Cause v1, and in the Cause v2 server actions it is v2 for one
  *   grace release ([C2], `causeActionRouteId`). It never resolves to "current".
  */
 
-export type CauseRouteKey = "v1" | "v2" | "v3";
+export type CauseRouteKey = "v1" | "v2" | "v3" | "v4";
 /** The route generations the Cause v2 WASM serves (the Cause v2 actions, tables and API handlers). */
-export type CauseV2RouteKey = "v2" | "v3";
+export type CauseV2RouteKey = "v2" | "v3" | "v4";
 export type ParsedCauseRouteId = { key: CauseRouteKey; id: bigint } | { bare: bigint };
 /** A prefixed Cause v2-WASM route id, split: `{ key: "v3", id: "12", routeId: "v3-12" }`. */
 export type CauseV2RouteId = { key: CauseV2RouteKey; id: string; routeId: string };
 
 const MAX_U64 = (1n << 64n) - 1n;
-const ROUTE_ID = /^(?:(v[123])-)?([1-9]\d{0,19})$/;
+const ROUTE_ID = /^(?:(v[1234])-)?([1-9]\d{0,19})$/;
 
 /** `"v3-12"` → `{ key: "v3", id: 12n }`; `"12"` → `{ bare: 12n }`; anything else (zero, padding, > u64) → null. */
 export function parseCauseRouteId(value: unknown): ParsedCauseRouteId | null {
@@ -40,6 +41,11 @@ export function causeV2RouteId(value: unknown): CauseV2RouteId | null {
   const parsed = parseCauseRouteId(value);
   if (!parsed || "bare" in parsed || parsed.key === "v1") return null;
   return { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
+}
+
+/** Whether a route generation holds USDC (v3 and v4; every other one holds Testnet XLM). */
+export function isUsdcCauseRouteKey(key: unknown): key is "v3" | "v4" {
+  return key === "v3" || key === "v4";
 }
 
 /** The public API namespace a route generation is served from: `cause-campaign-v2` stays bound to the XLM contract. */
@@ -79,6 +85,6 @@ export function causeStorageId(routeId: string): string {
  * lands on "This cause doesn't exist" rather than on another cause.
  */
 export function causeV2LinkId(value: string): string {
-  if (/^v[23]-/.test(value)) return `${value.slice(0, 3)}${encodeURIComponent(value.slice(3))}`;
+  if (/^v[234]-/.test(value)) return `${value.slice(0, 3)}${encodeURIComponent(value.slice(3))}`;
   return `v2-${encodeURIComponent(value)}`;
 }

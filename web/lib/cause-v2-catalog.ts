@@ -23,12 +23,13 @@ export type CauseCatalogListing = { role: "current" | "archive"; listed: boolean
 
 /**
  * A Cause v1 or v2 page without the fields (a server from before them, or a fixture) is a listed main-list page, as it
- * always was. The USDC (v3) catalog is listed only when its page says so, so nothing but an explicit `listed: true`
+ * always was. A USDC (v3, v4) catalog is listed only when its page says so, so nothing but an explicit `listed: true`
  * from the server ever shows it.
  */
-export function causeCatalogListing(body: unknown, key: "v1" | "v2" | "v3"): CauseCatalogListing {
+export function causeCatalogListing(body: unknown, key: "v1" | "v2" | "v3" | "v4"): CauseCatalogListing {
   const value = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
-  return { role: value.role === "archive" ? "archive" : "current", listed: key === "v3" ? value.listed === true : value.listed !== false };
+  const usdc = key === "v3" || key === "v4";
+  return { role: value.role === "archive" ? "archive" : "current", listed: usdc ? value.listed === true : value.listed !== false };
 }
 
 /**

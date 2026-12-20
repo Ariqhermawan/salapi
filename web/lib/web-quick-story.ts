@@ -52,9 +52,9 @@ const read = new Map<string, Promise<QuickStoryRead | null>>();
 export function readQuickStory(id: string): Promise<QuickStoryRead | null> {
   const known = read.get(id);
   if (known) return known;
-  const route = /^(v[23])-([1-9]\d{0,19})$/.exec(id);
+  const route = /^(v[234])-([1-9]\d{0,19})$/.exec(id);
   if (!route) return Promise.resolve(null);
-  const namespace = causeApiNamespace(route[1] as "v2" | "v3");
+  const namespace = causeApiNamespace(route[1] as "v2" | "v3" | "v4");
   const get = async (path: string) => {
     const response = await fetch(path, { credentials: "same-origin", redirect: "error", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("Cause story unavailable");
@@ -63,7 +63,7 @@ export function readQuickStory(id: string): Promise<QuickStoryRead | null> {
   const story = (async () => {
     const detail = await get(`/api/public/${namespace}/${route[2]}`) as { campaign?: { title?: unknown; metadataUri?: unknown; config?: { organizerFeeBps?: unknown } } };
     const uri = typeof detail?.campaign?.metadataUri === "string" ? detail.campaign.metadataUri : "";
-    const path = /^https:\/\/[^/]+(\/api\/public\/cause-campaign-v[23]\/metadata\/[A-Za-z0-9-]{1,64})$/.exec(uri)?.[1];
+    const path = /^https:\/\/[^/]+(\/api\/public\/cause-campaign-v[234]\/metadata\/[A-Za-z0-9-]{1,64})$/.exec(uri)?.[1];
     if (!path?.startsWith(`/api/public/${namespace}/`)) return null;
     const story = quickStoryFrom(await get(path));
     return story && { ...story, title: typeof detail.campaign?.title === "string" ? detail.campaign.title : "",

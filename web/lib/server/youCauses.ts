@@ -39,7 +39,7 @@ type CardAnswer = { ok: boolean; card: Read | null };
  * viewer is read. A read that failed is never kept. Keyed by the contract too, since the data cache
  * outlives deployments.
  */
-const causeCard = publicCatalogSnapshot(["you-cause-card", "1"], async (key: "v2" | "v3", contractId: string, id: string): Promise<CardAnswer> => {
+const causeCard = publicCatalogSnapshot(["you-cause-card", "1"], async (key: "v2" | "v3" | "v4", contractId: string, id: string): Promise<CardAnswer> => {
   const deployment = causeDeployment(key);
   const campaignId = parseCauseV1Id(id);
   if (!deployment?.contractId || deployment.contractId !== contractId || campaignId === null) return { ok: true, card: null };
@@ -149,9 +149,9 @@ async function news(reads: Read[]): Promise<OrganizerActivityItem[] | null> {
 /** The causes behind these route ids (checked ones, lib/you-causes.ts), with their organizers' @usernames. */
 async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: YouCause[] }> {
   const cards = routes.flatMap(route => {
-    const match = /^(v2|v3)-(\d+)$/.exec(route);
-    const contractId = match ? causeDeployment(match[1] as "v2" | "v3")?.contractId : null;
-    return match && contractId ? [causeCard(match[1] as "v2" | "v3", contractId, match[2]).catch((): CardAnswer => ({ ok: false, card: null }))] : [];
+    const match = /^(v2|v3|v4)-(\d+)$/.exec(route);
+    const contractId = match ? causeDeployment(match[1] as "v2" | "v3" | "v4")?.contractId : null;
+    return match && contractId ? [causeCard(match[1] as "v2" | "v3" | "v4", contractId, match[2]).catch((): CardAnswer => ({ ok: false, card: null }))] : [];
   });
   const [answers, v1] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
   // Nothing could be read (Supabase or Stellar down): the tab says so, instead of listing every cause as one it cannot

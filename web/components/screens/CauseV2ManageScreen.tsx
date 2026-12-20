@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
-import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
@@ -111,7 +111,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const { prices } = useMarketPrices();
   const routeId = causeV2LinkId(routeIdProp);
   const storageId = causeStorageId(routeId);
-  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const namespace = causeApiNamespace(causeV2RouteId(routeId)?.key ?? "v2");
   const hubPath = `/manage/${routeId}`;
   const payoutPath = `${hubPath}/payout`;
   const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"

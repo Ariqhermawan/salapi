@@ -115,7 +115,7 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   // [C2] `v2-N` and `v3-N` name their deployment (lib/cause-deployment.ts); `v1-N` stays Cause v1.
   assert.match(causeAlias, /const route = causeV2RouteId\(id\);/);
   assert.match(causeAlias, /id\.startsWith\("v1-"\)/);
-  assert.match(manageAlias, /if \(\/\^v\[23\]-\/\.test\(id\)\) \{\n[\s\S]*?const route = causeV2Route\(id\);\n\s+if \(!route\) notFound\(\);/);
+  assert.match(manageAlias, /if \(\/\^v\[234\]-\/\.test\(id\)\) \{\n[\s\S]*?const route = causeV2Route\(id\);\n\s+if \(!route\) notFound\(\);/);
   assert.match(manageAlias, /id\.startsWith\("v1-"\)/);
   for (const action of ["donate", "submit_proof", "rate", "release", "refund"])
     assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));

@@ -165,7 +165,7 @@ export function WebActivityHistory({ name, picture, href, linkLabel, items, pick
   name: string; picture: ReactNode; href: string | null; linkLabel: string; items: WalletActivityItem[]; picked: string;
   when: (item: WalletActivityItem) => string; kind: (item: WalletActivityItem) => string; amount: (item: WalletActivityItem) => string;
   onOpen: (id: string) => void; canOpen: (item: WalletActivityItem) => boolean;
-  /** A gift to a USDC cause ("v3-14"): its card and tabs take the panel (WebActivityCause). */
+  /** A gift to a USDC cause ("v3-14", "v4-2"): its card and tabs take the panel (WebActivityCause). */
   cause?: string | null;
 }) {
   const { locale } = useT();

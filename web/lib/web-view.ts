@@ -96,5 +96,5 @@ export function quickDonateCauseId(href: string, here: string, donate = false): 
   try { url = new URL(href, here); } catch { return null; }
   const at = new URL(here);
   if (url.origin !== at.origin || url.pathname === at.pathname) return null;
-  return (donate ? /^\/(?:cause|donate)\/(v[23]-[^/]+)\/?$/ : /^\/cause\/(v[23]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
+  return (donate ? /^\/(?:cause|donate)\/(v[234]-[^/]+)\/?$/ : /^\/cause\/(v[234]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
 }

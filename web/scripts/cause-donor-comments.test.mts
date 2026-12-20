@@ -366,7 +366,7 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.match(screen, /\["Activity", "Proof", "Reviews"\] : \["Activity", "Proof"\]/);
   assert.doesNotMatch(screen, /"Comments"/);
   // C14 (Ariq, 20 Dec 2026): the phone page shows the newest three as the web popup does; See all opens Activity in place.
-  assert.match(screen, /\{!web && \/\^v\[23\]-\\d\+\$\/\.test\(routeId\) && <CauseDonorComments routeId=\{routeId\} preview=\{3\}/);
+  assert.match(screen, /\{!web && \/\^v\[234\]-\\d\+\$\/\.test\(routeId\) && <CauseDonorComments routeId=\{routeId\} preview=\{3\}/);
   assert.match(screen, /onSeeAll=\{\(\) => \{ setTab\("Activity"\); tabsRef\.current\?\.scrollIntoView/);
   assert.equal(screen.match(/<CauseDonorComments /g)?.length, 1, "once, phone only: the web page has Activity beside the story");
   assert.match(screen, /causeId=\{causeStorageId\(routeId\)\} routeId=\{routeId\}/);

@@ -15,7 +15,7 @@ export default async function DonateAliasPage({ params, searchParams }: { params
   // Sample causes are a local-preview fixture; production has no donate step for them.
   if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeDonationScreen id={id} step="amount" amount={typeof amount === "string" ? amount : ""} />;
-  if (/^v[23]-/.test(id))
+  if (/^v[234]-/.test(id))
     return <CauseV2DonationRoute routeId={id} step="amount" amount={causeV2DonateAmount(amount)} transactionHash={typeof tx === "string" ? tx : undefined} />;
   // Cause v1 is closed to new donations (2 Dec 2026): its page keeps the record, refunds and payouts.
   if (id.startsWith("v1-")) redirect(causeV1DetailPath(id.slice(3)));

@@ -39,8 +39,8 @@ function causesCatalog(at: string): Promise<Catalog> {
   return read;
 }
 
-async function causeFeed(id: string, at: string, signal: AbortSignal): Promise<Feed | null> {
-  const response = await fetch(`/api/public/cause-campaign-v3/${id}/activity${at ? `?at=${at}` : ""}`, { signal, cache: "no-store" });
+async function causeFeed(key: "v3" | "v4", id: string, at: string, signal: AbortSignal): Promise<Feed | null> {
+  const response = await fetch(`/api/public/${causeApiNamespace(key)}/${id}/activity${at ? `?at=${at}` : ""}`, { signal, cache: "no-store" });
   const value = await response.json() as { ok?: unknown; campaign?: CauseV2Campaign; activity?: CauseV2Activity } | null;
   return value?.ok === true && value.campaign && Array.isArray(value.activity?.donations) && Array.isArray(value.activity?.updates)
     ? { campaign: value.campaign, activity: value.activity } : null;
@@ -57,7 +57,9 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
   wait: ReactNode }) {
   const { locale } = useT();
   const t = useCauseCopy();
-  const id = causeId.slice("v3-".length);
+  // A USDC cause: v3 or v4 (K14), each read from its own namespace.
+  const key = causeId.startsWith("v4-") ? "v4" : "v3";
+  const id = causeId.slice(3);
   const [tab, setTab] = useState<Tab>("gifts");
   // null until the first read settles; false when it failed (the History's head then stands in, as for an unlisted cause).
   const [catalog, setCatalog] = useState<Catalog | false | null>(null);
@@ -76,17 +78,17 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     const at = Math.max(asked, Number(giftAt) || 0);
     // A failed read after a good one keeps what is on screen.
     const kept = (current: Feed | "failed" | null) => current && current !== "failed" ? current : "failed";
-    causeFeed(id, at ? String(at) : "", controller.signal).then(read => { if (!controller.signal.aborted) setFeed(current => read ?? kept(current)); },
+    causeFeed(key, id, at ? String(at) : "", controller.signal).then(read => { if (!controller.signal.aborted) setFeed(current => read ?? kept(current)); },
       () => { if (!controller.signal.aborted) setFeed(kept); }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [id, giftAt, asked]);
+  }, [key, id, giftAt, asked]);
   function refresh() {
     setReading(true);
     setAsked(Date.now());
   }
 
   const listed = catalog || null;
-  const row = listed?.causes.find(entry => entry.source === "v3" && entry.cause.id === id);
+  const row = listed?.causes.find(entry => entry.source === key && entry.cause.id === id);
   const photos = usePublicAccountPhotos([row?.cause.creatorWallet]);
   // The organizer's rating sums all their causes, as on the Causes card.
   const cause = row && listed ? catalogCauseViews({ causes: listed.causes.filter(entry => entry.cause.creatorWallet === row.cause.creatorWallet), now: listed.now },
@@ -114,7 +116,7 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
       {tab === "gifts" ? gifts
         : feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
           : <><CauseActivityFeed only="Organizer" {...feedProps} />
-            <CauseProofOfDelivery campaign={(feed as Feed).campaign} namespace={causeApiNamespace("v3")} className={styles.causeProof} /></>
+            <CauseProofOfDelivery campaign={(feed as Feed).campaign} namespace={causeApiNamespace(key)} className={styles.causeProof} /></>
           : <p className={styles.causeWait}>{feed === "failed" ? <>{t(tab === "activity" ? "Donations couldn't be loaded right now." : "Updates couldn't be loaded right now.")}{" "}
             <button type="button" onClick={refresh} disabled={reading}>{t("Try again")}</button></> : t("Loading activity…")}</p>}
     </div>

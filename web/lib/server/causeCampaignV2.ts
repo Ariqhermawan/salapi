@@ -71,7 +71,7 @@ async function readVerifiedCauseDeployment(contractId: string) {
   const [version, token, attestor] = await Promise.all([
     readContract(contractId, "version"), readContract(contractId, "token"), readContract(contractId, "payout_attestation_key"),
   ]);
-  if (version !== deployment.wasm || token !== deployment.tokenSac || !(attestor instanceof Uint8Array)
+  if (version !== deployment.version || token !== deployment.tokenSac || !(attestor instanceof Uint8Array)
     || attestor.length !== 32 || attestor.every(byte => byte === 0)) throw new Error("Cause v2 deployment is invalid.");
   return contractId;
 }

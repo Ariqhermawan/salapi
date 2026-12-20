@@ -18,7 +18,7 @@ import { causeDeployment, causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2DonationsClosed } from "@/lib/server/legacyCauseV2";
 import { usdcForUser, usdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { currentUserId } from "@/lib/server/userWallet";
-import { causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
 import { seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
@@ -88,8 +88,8 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
     const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), marketRead]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" || tab === "comments" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
-    // The cause's asset is its deployment's (`v3-` is USDC, also for the dev/CI harness twin): exact figures, no estimate.
-    const usdcCause = route.key === "v3";
+    // The cause's asset is its deployment's (`v3-` and `v4-` are USDC, also for the dev/CI harness twin): exact figures.
+    const usdcCause = isUsdcCauseRouteKey(route.key);
     // [C17] Once USDC is the default an XLM Cause v2 cause shows the closed state in place of Donate, by the donate
     // route's own archive rule (lib/server/legacyCauseV2.ts); the harness cookie drives it in E2E [C21].
     const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();

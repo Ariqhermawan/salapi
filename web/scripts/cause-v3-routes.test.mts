@@ -45,9 +45,10 @@ test("route ids: a prefix names the deployment, a bare number is returned as { b
   assert.deepEqual(routeIds.parseCauseRouteId("v3-12"), { key: "v3", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v2-12"), { key: "v2", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v1-12"), { key: "v1", id: 12n });
+  assert.deepEqual(routeIds.parseCauseRouteId("v4-12"), { key: "v4", id: 12n }, "K14 split claims");
   assert.deepEqual(routeIds.parseCauseRouteId("12"), { bare: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("18446744073709551615"), { bare: 18446744073709551615n });
-  for (const bad of ["0", "012", "v3-0", "v3-012", "v4-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
+  for (const bad of ["0", "012", "v3-0", "v3-012", "v5-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
     assert.equal(routeIds.parseCauseRouteId(bad), null, String(bad));
   assert.deepEqual(routeIds.causeV2RouteId("v3-12"), { key: "v3", id: "12", routeId: "v3-12" });
   assert.equal(routeIds.causeV2RouteId("12"), null, "a bare id is never a Cause v2-WASM route by itself");
@@ -55,6 +56,7 @@ test("route ids: a prefix names the deployment, a bare number is returned as { b
   assert.equal(routeIds.causeRouteId("v3", 12n), "v3-12");
   assert.equal(routeIds.causeApiNamespace("v3"), "cause-campaign-v3");
   assert.equal(routeIds.causeApiNamespace("v2"), "cause-campaign-v2");
+  assert.equal(routeIds.causeApiNamespace("v4"), "cause-campaign-v4");
   // Link builders: a full id as given, a bare id as Cause v2 (what it always meant to them), malformed ids encoded.
   assert.equal(routeIds.causeV2LinkId("v3-4"), "v3-4");
   assert.equal(routeIds.causeV2LinkId("4"), "v2-4");
@@ -311,7 +313,7 @@ test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and
   assert.deepEqual(app.reads, [{ key: "v2", id: "5" }, { key: "v3", id: "5" }]);
   await assert.rejects(app.open("v2-5", { donate: "1" }), /redirect \/donate\/v2-5$/);
   await assert.rejects(app.open("v3-5", { donate: "1" }), /redirect \/donate\/v3-5$/);
-  for (const bad of ["v3-0", "v3-05", "v4-5"]) await assert.rejects(app.open(bad), /not found/, bad);
+  for (const bad of ["v3-0", "v3-05", "v5-5"]) await assert.rejects(app.open(bad), /not found/, bad);
   const plain = { type: "website", siteName: "Salapi", title: "Cause 5 · Salapi", images: [{ url: "/opengraph-image.png" }] };
   assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi", openGraph: plain,
     twitter: { card: "summary_large_image", title: "Cause 5 · Salapi", images: [{ url: "/twitter-image.png" }] } });
@@ -425,6 +427,10 @@ async function withFetch<T>(answer: (url: string) => Response | Promise<Response
   globalThis.fetch = (async (input: RequestInfo | URL) => answer(String(input))) as typeof fetch;
   try { return await run(); } finally { globalThis.fetch = original; }
 }
+const V3_CATALOG = "/api/public/cause-campaign-v3/catalog?offset=0&scope=browse";
+/** The K14 USDC catalog (route prefix v4) is read beside v3's; it holds no cause in these fixtures. */
+const V4_CATALOG = "/api/public/cause-campaign-v4/catalog?offset=0&scope=browse";
+const v4Empty = (listed: boolean) => Response.json({ ok: true, role: "current", listed, page: { contractId, now: "0", nextOffset: null, causes: [] } });
 
 test("Causes browse stops an archive at its first empty page; the main list always follows its cursor", () => {
   const archive = { role: "archive", listed: true } as const;
@@ -449,9 +455,10 @@ test("Home in `default` asks only the USDC catalog, on the Causes page's own bro
   ];
   const result = await withFetch(url => {
     seen.push(url);
+    if (url.startsWith("/api/public/cause-campaign-v4/")) return v4Empty(true);
     return Response.json({ ok: true, role: "current", listed: true, page: { contractId, now: String(now), nextOffset: null, causes: rows } });
   }, () => readPublicHomeCauses(new AbortController().signal));
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"], "one request; Cause v1 and v2 are not read");
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG], "the USDC pair only; Cause v1 and v2 are not read");
   // Exactly the open-only scope's rule: Funding, not paused, deadline after the page's clock; newest first.
   assert.deepEqual([...result.causes].map(cause => cause.id), ["v3-5", "v3-1"]);
   assert.equal(result.now, String(now));
@@ -464,7 +471,7 @@ test("[C8] Home with the rollout off: v1 and v2 exactly as before, the unlisted 
   const answer = (v3: () => Response, v2Listing?: Record<string, unknown>) => (url: string) =>
     url.startsWith("/api/public/cause-campaign-v1/") ? Response.json({ ok: true, ...(v2Listing ?? { role: "current", listed: true }),
       page: { contractId, now: String(now), nextBefore: null, causes: [homeCause("1", now - 100)] } })
-      : url.startsWith("/api/public/cause-campaign-v3/") ? v3() : v2Page(v2Listing);
+      : url.startsWith("/api/public/cause-campaign-v3/") ? v3() : url.startsWith("/api/public/cause-campaign-v4/") ? v4Empty(false) : v2Page(v2Listing);
   const unlisted = () => Response.json({ ok: true, role: "current", listed: false, page: { contractId, now: "0", nextOffset: null, causes: [] } });
   const off = await withFetch(answer(unlisted), () => readPublicHomeCauses(new AbortController().signal));
   assert.deepEqual(off.causes.map(cause => cause.id), ["v2-2", "1"]);
@@ -503,18 +510,20 @@ test("the LIVE strip asks each namespace for its own causes, and ticker rows nam
     () => readHomeRecentDonations([homeCause("v3-4", now - 1)], new AbortController().signal)), /Recent donations unavailable/);
 });
 
-test("the Causes catalog reads v1, v2 and v3 and orders them by each page's role; v3 rows are keyed v3-N", () => {
+test("the Causes catalog reads v1, v2, v3 and v4 and orders them by each page's role; v3 rows are keyed v3-N", () => {
   const screen = source("../components/screens/CauseV1CausesScreen.tsx");
   // All three are asked at once; a listed v3 main list is drawn before the earlier causes arrive, and their failure
   // afterwards never hides it.
   assert.match(screen, /const v1Read = readV1Catalog\(signal\);\n\s+const v2Read = readV2Catalog\(signal, "v2"\);/);
-  assert.match(screen, /const v3 = await readV2Catalog\(signal, "v3"\)\.catch\(\(error: unknown\) => \(\{ error \}\)\);/);
-  assert.match(screen, /const main = !\("error" in v3\) && usdcMain\(v3, "v3"\) \? \{ source: "v3" as const, \.\.\.v3 \} : null;/);
-  assert.match(screen, /if \(main\?\.causes\.length\) onMain\?\.\(catalogFromSets\(\[main\]\)\);/);
+  // The two USDC catalogs (v3, and v4 for K14) are read together and stand or fall together.
+  assert.match(screen, /const \[v3, v4\] = await Promise\.all\(\[readV2Catalog\(signal, "v3"\), readV2Catalog\(signal, "v4"\)\]\);/);
+  assert.match(screen, /const v3 = read \?\? await readUsdcCatalogs\(signal\);/);
+  assert.match(screen, /const main = !\("error" in v3\) && usdcMain\(v3, "v3"\) \? v3\.sets : null;/);
+  assert.match(screen, /if \(main\?\.some\(set => set\.causes\.length\)\) onMain\?\.\(catalogFromSets\(main\)\);/);
   assert.match(screen, /if \("error" in v3 && usdcMain\(v2, "v2"\)\) throw v3\.error;/);
   assert.match(screen, /return key === "v3" \? set\.listing\.listed && set\.listing\.role === "current" : set\.listing\.role === "archive";/);
   // Only XLM-priced cards wait for the quote; USDC cards are drawn at once.
-  assert.match(screen, /catalog\.causes\.filter\(row => row\.source === "v3"\)/);
+  assert.match(screen, /catalog\.causes\.filter\(row => row\.source === "v3" \|\| row\.source === "v4"\)/);
   // An empty archive page ends that archive's paging (v1 and v2 both).
   assert.match(screen, /if \(page\.nextOffset === null \|\| catalogBrowseDone\(page, page\.nextOffset, listing\)\) return/);
   assert.match(screen, /if \(page\.nextBefore === null \|\| catalogBrowseDone\(page, page\.nextBefore, listing\)\) return/);
@@ -573,6 +582,7 @@ function phaseAnswer(phase: "off" | "default", v3?: () => Response) {
       page: { contractId, now: String(now), nextBefore: null, trendingAsOf: null, causes: [catalogRow("1", now - 100)] } });
     if (url.startsWith("/api/public/cause-campaign-v2/")) return Response.json({ ok: true, ...earlier,
       page: { contractId, now: String(now), nextOffset: null, causes: [catalogRow("2", now - 50)] } });
+    if (url.startsWith("/api/public/cause-campaign-v4/")) return v4Empty(phase === "default");
     if (v3) return v3();
     return phase === "default"
       ? Response.json({ ok: true, role: "current", listed: true, page: { contractId, now: String(now), nextOffset: null, causes: [catalogRow("3", now - 10)] } })
@@ -584,7 +594,7 @@ test("Causes browse in `default` requests only the USDC catalog: no Cause v1 or 
   const { seen, read } = causesCatalogReader(phaseAnswer("default"));
   const phases: boolean[] = [];
   const result = await read(new AbortController().signal, { archive: false, onUsdcMain: value => phases.push(value) });
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"], "one request; Cause v1 and v2 are not read");
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG], "the USDC pair only; Cause v1 and v2 are not read");
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}`), ["v3-3"]);
   assert.deepEqual(phases, [true], "the screen learns the USDC list is the main list, so it hides the archive links");
   // The screen hides both archive links once the USDC catalog is the main list, and only knows that from a page.
@@ -600,7 +610,7 @@ test("Causes browse with the rollout off reads Cause v1 and v2 as before, and th
   const { seen, read } = causesCatalogReader(phaseAnswer("off"));
   const phases: boolean[] = [];
   const result = await read(new AbortController().signal, { archive: false, onUsdcMain: value => phases.push(value) });
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse",
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG,
     "/api/public/cause-campaign-v1/catalog?before=0&scope=browse", "/api/public/cause-campaign-v2/catalog?offset=0&scope=browse"]);
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}`), ["v2-2", "v1-1"]);
   assert.deepEqual(phases, [false]);
@@ -618,7 +628,7 @@ test("Causes browse with the rollout off reads Cause v1 and v2 as before, and th
 test("Saved causes still read the earlier catalogs, so a saved Cause v1 or v2 keeps its card in `default`", async () => {
   const { seen, read } = causesCatalogReader(phaseAnswer("default"));
   const result = await read(new AbortController().signal, { archive: true });
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 4);
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}:${row.role}`), ["v3-3:current", "v2-2:archive", "v1-1:archive"]);
 });
 
@@ -643,19 +653,19 @@ test("Saved in `default` with no earlier cause saved requests only the USDC cata
   const phases: boolean[] = [];
   const result = await read(new AbortController().signal, { archive: true, usdcPhase: true, onUsdcMain: value => phases.push(value),
     savedIds: async () => ["v3-3", "v3-9"] });
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"], "no Cause v1 or v2 request at all");
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG], "no Cause v1 or v2 request at all");
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}:${row.role}`), ["v3-3:current"]);
   assert.deepEqual(phases, [true]);
   // A saved list that could not be read (null) asks nothing earlier either; the screen shows its own error for it.
   const failed = causesCatalogReader(savedAnswer("default"));
   await failed.read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => null });
-  assert.deepEqual(failed.seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"]);
+  assert.deepEqual(failed.seen, [V3_CATALOG, V4_CATALOG]);
 });
 
 test("Saved in `default` reads just the saved earlier causes by id, in one request, and draws their full cards", async () => {
   const { seen, read, views } = causesCatalogReader(savedAnswer("default"));
   const result = await read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => ["v2-2", "v3-3", "1"] });
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse", "/api/public/earlier-causes?ids=1,v2-2"],
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG, "/api/public/earlier-causes?ids=1,v2-2"],
     "one batched read of the two saved earlier causes; never the Cause v1 or v2 catalog");
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}:${row.role}`), ["v3-3:current", "v2-2:archive", "v1-1:archive"]);
   // The rows become the same cards the full catalogs gave: Saved finds each saved id among them (bare id for Cause
@@ -668,7 +678,7 @@ test("Saved in `default` reads just the saved earlier causes by id, in one reque
   const extra = causesCatalogReader(savedAnswer("default", () => Response.json({ ok: true, sets: [
     { source: "v2", contractId, now: String(now), causes: [catalogRow("2", now - 50), catalogRow("7", now - 40)] }] })));
   const fallback = await extra.read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => ["v2-2"] });
-  assert.deepEqual(extra.seen.slice(1), ["/api/public/earlier-causes?ids=v2-2", "/api/public/cause-campaign-v1/catalog?before=0&scope=browse",
+  assert.deepEqual(extra.seen.slice(2), ["/api/public/earlier-causes?ids=v2-2", "/api/public/cause-campaign-v1/catalog?before=0&scope=browse",
     "/api/public/cause-campaign-v2/catalog?offset=0&scope=browse"]);
   assert.deepEqual([...fallback.causes].map(row => `${row.source}-${row.cause.id}`), ["v3-3", "v2-2", "v1-1"], "the earlier causes stay, never shown as gone");
   // A failing by-id read falls back the same way, and the USDC page is not asked twice.
@@ -685,13 +695,13 @@ test("Saved with the rollout off (or the phase not `default`) reads every catalo
   const { seen, read } = causesCatalogReader(savedAnswer("off"));
   const result = await read(new AbortController().signal, { archive: true, usdcPhase: false, savedIds });
   assert.deepEqual(seen.toSorted(), ["/api/public/cause-campaign-v1/catalog?before=0&scope=browse",
-    "/api/public/cause-campaign-v2/catalog?offset=0&scope=browse", "/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"]);
+    "/api/public/cause-campaign-v2/catalog?offset=0&scope=browse", V3_CATALOG, V4_CATALOG]);
   assert.deepEqual([...result.causes].map(row => `${row.source}-${row.cause.id}:${row.role}`), ["v2-2:current", "v1-1:current"]);
   assert.equal(asked, 0);
   // A USDC page that does not answer as the main list (the phase flipped back) also reads everything, as before.
   const flipped = causesCatalogReader(savedAnswer("off"));
   await flipped.read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds });
-  assert.equal(flipped.seen.length, 3);
+  assert.equal(flipped.seen.length, 4);
   assert.ok(!flipped.seen.some(url => url.includes("earlier-causes")));
   assert.equal(asked, 0);
   // The screen passes the phase from the layout (useCatalogDollarsOnly, phase only) and the ids from Saved's own list.
@@ -773,12 +783,12 @@ test("Home's listed-causes check in `default` asks only the USDC catalog", async
     page: { contractId, now: String(now), nextOffset: null, causes: [] } }));
   const listed = await withFetch(url => { seen.push(url); return answer(url); }, () => readHomeListedCauses(new AbortController().signal));
   assert.equal(listed, false);
-  assert.deepEqual(seen, ["/api/public/cause-campaign-v3/catalog?offset=0&scope=browse"], "Cause v1 and v2 are not read");
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG], "Cause v1 and v2 are not read");
   // With the rollout off every namespace is still asked, exactly as before.
   const offSeen: string[] = [];
   const off = phaseAnswer("off");
   assert.equal(await withFetch(url => { offSeen.push(url); return off(url); }, () => readHomeListedCauses(new AbortController().signal)), true);
-  assert.equal(offSeen.length, 3);
+  assert.equal(offSeen.length, 4);
   // In `default` a failing USDC catalog leaves the answer unknown.
   await assert.rejects(withFetch(phaseAnswer("default", () => new Response("{}", { status: 503 })),
     () => readHomeListedCauses(new AbortController().signal)));
@@ -805,11 +815,15 @@ test("every builder and route page names the deployment; the v3 namespace mirror
     const v3 = source(`../app/api/public/cause-campaign-v3/${route}/route.ts`);
     assert.equal(v3.replace(/"v3"/g, '"v2"').replace(/the USDC Cause v2 deployment \(route prefix v3\)/g, "Cause v2 (XLM), bound to CABBME… forever"), v2, route);
     assert.match(v2, /"v2"\);\n\}\n$/, `${route}: v2 stays bound to Cause v2`);
+    // K14 (route prefix v4) mirrors v3 the same way.
+    const v4 = source(`../app/api/public/cause-campaign-v4/${route}/route.ts`);
+    assert.equal(v4.replace(/"v4"/g, '"v3"').replace(/the K14 USDC deployment \(route prefix v4, organizer fee claimed apart\)/g,
+      "the USDC Cause v2 deployment (route prefix v3)"), v3, `v4 ${route}`);
   }
   for (const page of ["app/donate/[id]/(amount)/page.tsx", "app/donate/[id]/success/page.tsx"])
     assert.match(source(`../${page}`), /<CauseV2DonationRoute routeId=\{id\}/, page);
   // K2: an old Review link of either namespace opens Donate with its amount.
-  assert.match(source("../app/donate/[id]/review/page.tsx"), /if \(\/\^v\[23\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
+  assert.match(source("../app/donate/[id]/review/page.tsx"), /if \(\/\^v\[234\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
   assert.match(source("../app/create/live/[id]/page.tsx"), /const route = causeActionRouteId\(raw, true\);/, "a bare id there is Cause v2, explicitly");
   assert.match(source("../app/cause-v2/[id]/page.tsx"), /redirect\(`\/cause\/v2-\$\{id\}/, "the old alias keeps pointing at v2");
   assert.match(source("../components/screens/CauseV2DonationRoute.tsx"), /const harness = causeV2HarnessDetail\(parsed\.routeId\);\n\s+const route = harness \? null : causeV2Route\(parsed\.routeId\);/);

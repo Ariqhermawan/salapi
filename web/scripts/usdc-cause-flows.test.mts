@@ -883,7 +883,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
 test("PR-08/PR-09: the screens take the asset from the server and keep XLM causes' text; no USDC path reads a quote", () => {
   const route = source("../components/screens/CauseV2DonationRoute.tsx");
   // A USDC cause's donate route reads no market quote at all.
-  const usdcBranch = route.slice(route.indexOf('if (harness ? harness.key === "v3"'), route.indexOf("const [display, market]"));
+  const usdcBranch = route.slice(route.indexOf('if (harness ? harness.key !== "v2"'), route.indexOf("const [display, market]"));
   assert.doesNotMatch(usdcBranch, /getMarketPrices/);
   assert.match(usdcBranch, /asset="USDC"/);
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");

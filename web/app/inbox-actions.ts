@@ -50,7 +50,7 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
   let owned: Promise<ReturnType<typeof parseCauseV2OwnedCampaignPage>["causes"]> = Promise.resolve([]);
   try {
     const current = currentCauseDeployment(wallet.ownerId);
-    live = current.wasm === 2 && (current.key === "v2" || current.key === "v3") ? current.key : null;
+    live = current.wasm === 2 && current.key !== "v1" ? current.key : null;
     if (live) owned = verifiedCauseDeployment(current).then(contractId => readContract(contractId, "campaigns", [sc.u64(0n), sc.u32(20)]))
       .then(value => parseCauseV2OwnedCampaignPage(value, wallet.address, "0").causes).catch(() => []);
   } catch { live = null; }

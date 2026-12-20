@@ -92,7 +92,7 @@ function newsMeta(disaster: FeaturedDisaster, locale: Locale | undefined, copy: 
 }
 
 /** Only a Cause v2/v3 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
-const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
+const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
 
 /**
  * Home's own parts in the web version (owner decision 16 Dec 2026, canvas board C-Home): the hero's causes under the
@@ -148,7 +148,7 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
   const weekMoney = (cause: HomeCause) => {
     const figures = amounts(cause);
     if (figures.unit === "XLM") return { raised: `${figures.raised} XLM`, goal: `${figures.goal} XLM` };
-    return { raised: figures.raised, goal: figures.goal && cause.id.startsWith("v3-") ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
+    return { raised: figures.raised, goal: figures.goal && /^v[34]-/.test(cause.id) ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
   };
   const raisedLine = (cause: HomeCause) => {
     const figures = amounts(cause);
