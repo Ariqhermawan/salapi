@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 166,
+    date: "2026-12-20",
+    items: {
+      en: ["On a phone, Donate loads the first cause's photo before the rest, so the top of the list shows sooner."],
+      tl: ["Sa phone, inuuna ng Donate ang larawan ng unang layunin bago ang iba, kaya mas maagang lumalabas ang itaas ng listahan."],
+      id: ["Di ponsel, Donasi kini memuat foto galang dana pertama lebih dulu, jadi bagian atas daftar tampil lebih cepat."],
+      vi: ["Trên điện thoại, Quyên góp tải ảnh của chiến dịch đầu tiên trước các ảnh khác, nên phần đầu danh sách hiện ra sớm hơn."],
+    },
+  },
+  {
     id: 165,
     date: "2026-12-20",
     items: {
