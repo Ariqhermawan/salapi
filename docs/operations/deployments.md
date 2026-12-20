@@ -280,26 +280,28 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
 ```
 
-## Cause Campaign v5 · USDC (withdraw anytime + admin freeze), Testnet deployment pending
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 21 Dec 2026 (not pinned yet)
 
-**Status: not deployed.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+**Status: deployed on Testnet, not pinned in the app yet.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
 fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
 on 20 Dec 2026: the same token, Vault, Salapi receiver and attestor as Cause v3 · USDC (K14), plus the admin below. The
 constructor has no setter or upgrade, so these arguments are permanent. The constructor extends the instance and the
-code to the network's maximum TTL, paid once by the deployer: the deploy simulation must show that fee before submitting
-(the upload alone simulated at about 46 Testnet XLM on 21 Dec 2026; the deploy is expected to cost several hundred).
+code to the network's maximum TTL, paid once by the deployer: the upload cost 41.9979233 Testnet XLM and the deploy
+1,038.3734492 Testnet XLM on 21 Dec 2026. Stellar CLI v26 could not simulate the constructor deploy with `--build-only`
+("Must provide either --wasm or --wasm-hash"), so the script stopped after the upload; the deploy ran from a copy of the
+script with only that fee simulation removed, and every read-back below passed.
 
 | Item | Value |
 |---|---|
-| Contract | pending |
-| Source | pending (CI's `contract-wasm` artifact for the merged commit, never a local build) |
-| WASM hash | pending |
-| Upload transaction | pending |
-| Deploy transaction | pending |
-| Constructor arguments (planned, in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
-| Deployer | pending: a new Friendbot account with its own Stellar CLI alias, holding no authority over the contract |
-| Pre-deploy checks | pending (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
-| Read-back | pending (`version()` 5, `config()` = token, vault, salapi, attestor, `admin()`, instance runs this WASM, instance TTL near the maximum) |
+| Contract | `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK` |
+| Source | `contracts/cause-campaign-v5` at `beb79837` (PR #624, 60 unit tests, final independent review DEPLOY-OK); the WASM is CI's `contract-wasm` artifact from run 50674197439 (78,923 bytes) |
+| WASM hash | `5a7a3e64375592e8b5a0d1dae5dcda2f89934f63d4e5d74c93b5ef1933fbdbc3` |
+| Upload transaction | `953fd090ec0794cc516fb2d9fc8a90449e4f2a979322a54bdd2bd25701883838` (ledger 6357124, successful) |
+| Deploy transaction | `e286c3c69a857c7fecdc9f57504e57f17ba847a2d1803c2d74b1b1559219412f` (ledger 6357134, successful) |
+| Constructor arguments (in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v5-deployer-20261221` = `GCFXDCI3BYDY32AZEYEJSANVQPOE4STVK2EP252QPAQ22WQZUQAY7YKT` (it holds no authority over the contract) |
+| Pre-deploy checks | 15 PASS, 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
+| Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9467533 (3,110,398 ledgers left at ledger 6357135) |
 | TTL keeper | pending: add a v5 entry to `web/lib/server/contractTtl.ts` in the PR that pins the contract id |
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
 

@@ -116,7 +116,10 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   controls is an ordinary donor to the contract, so it can receive a fee
   part, but only the fee on its own money that take-outs really took: that
   is 5% at most of money the organizer already paid 2% to take out, and it
-  never comes out of an honest donor's part.
+  never comes out of an honest donor's part beyond rounding dust: a donor who
+  gives again after a take-out is settled early, so the last claimer can get
+  up to about 1 stroop less (the cap in `fee_part` keeps the total within the
+  held fee).
   - **Freeze only, it cannot move funds.** `freeze` transfers nothing, and the
     admin is never a payee: money still only reaches donors (refunds), the
     creator or the fixed Vault. Income already claimable (proven) but not yet
