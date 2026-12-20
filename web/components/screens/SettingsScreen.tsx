@@ -48,6 +48,7 @@ import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
 import { WebColumn, useWebView } from "@/components/WebView";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
@@ -162,6 +163,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const p = accountParityCopy(locale);
   const router = useRouter();
   const web = useWebView();
+  const welcome = useWelcome();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
   // No Supabase session cookie: this browser cannot be signed in, and every read You makes answers as a guest's, so the
@@ -324,6 +326,13 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
     } catch { /* Storage can be unavailable; the guest card already shows the result. */ }
   }, [showToast, p.signedOut]);
 
+  // A guest's Sign in: the web version opens the welcome over Home (Ariq, 20 Dec 2026), the phone the Sign in page.
+  function signInGuest() {
+    if (!web) { router.push("/signin?next=%2Fyou"); return; }
+    welcome.reopen();
+    if (window.location.pathname !== "/app" && window.location.pathname !== "/") router.push("/app");
+  }
+
   async function signOut() {
     if (isLocalPreview) { router.push("/signin"); return; }
     if (signOutInFlight.current) return;
@@ -453,7 +462,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           </>) : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
           {profileView && accountRows ? <YouSocials socials={youProfile?.socials ?? null} c={yc} /> : null}
         </span>
-        {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
+        {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
         </span>
         {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
           following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
