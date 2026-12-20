@@ -228,9 +228,14 @@ export async function readArisanGatheringInbox(): Promise<ArisanGatheringInboxRe
     const who = await owner(); if (!who.ok) return who;
     const db = createSupabaseAdmin(), [rows, count] = await Promise.all([db.from(INBOX).select(inboxColumns).eq("wallet", who.publicKey).order("created_at", { ascending: false }).limit(50),
       db.from(INBOX).select("id", { count: "exact", head: true }).eq("wallet", who.publicKey).is("read_at", null)]);
-    if (rows.error || count.error || count.count === null) return unavailable();
+    // Logged (codes only): Production answered 503 here for every reader on 20 Dec 2026 while the table, its rows and the
+    // service_role grant were all in place, and nothing said which part failed.
+    if (rows.error || count.error || count.count === null) {
+      console.error("[arisan-inbox] read failed", rows.error?.code ?? "rows ok", count.error?.code ?? (count.count === null ? "no count" : "count ok"));
+      return unavailable();
+    }
     return { ok: true, ownerId: who.ownerId, notifications: (rows.data ?? []).map(notification), unreadCount: count.count, delivery: "in_app" };
-  } catch { return unavailable(); }
+  } catch (error) { console.error("[arisan-inbox] read threw", error instanceof Error ? error.name : "unknown error"); return unavailable(); }
 }
 export async function markArisanGatheringNotificationsRead(input: unknown): Promise<{ ok: true; marked: number } | ArisanGatheringFailure> {
   if (!record(input) || Object.keys(input).join(",") !== "ids" || !Array.isArray(input.ids) || input.ids.length < 1 || input.ids.length > 50 || !input.ids.every(id => typeof id === "string" && ARISAN_GATHERING_UUID.test(id)) || new Set(input.ids).size !== input.ids.length) return invalid("Choose up to 50 notification IDs.");
