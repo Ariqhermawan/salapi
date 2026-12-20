@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
+  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_CAUSES, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
   welcomeSeenCookie,
 } from "../lib/welcome.ts";
 import { WELCOME_COPY, welcomeCopy, WELCOME_TITLE } from "../lib/i18n/welcome.ts";
+import { GOOGLE_OWN_ORIGIN, googleSignInPlan } from "../lib/auth/google-own-domain.ts";
 import type { HomeCause, HomePublicDonation } from "../lib/home-campaigns.ts";
 
 // The guest welcome, Welcome A v2 (Ariq, 18 Dec 2026; docs/product/plan-v42.md, handoff WELCOME-A-V2): who sees it,
@@ -55,16 +56,29 @@ test("Continue with Google leaves for Sign in from the welcome, never through Ho
   assert.match(welcome, /router\.prefetch\("\/signin"\)/);
 });
 
-test("on a computer Continue with Google signs in from the welcome and the Quick donate gate as a phone does, never in a popup; elsewhere Sign in", () => {
+test("on a computer and a phone Continue with Google signs in from the welcome, the Quick donate gate and Home in one tap, never in a popup; an in-app browser gets Sign in", () => {
   const hook = read("../components/useGoogleDirect.ts");
-  // Only on a computer on the canonical origin, with a client and Supabase.
-  assert.match(hook, /googleSignInPlan\(\{[\s\S]*?\}, GOOGLE_OWN_ORIGIN\)\.own === "popup"/);
+  // Wherever Sign in runs Option B on the canonical origin, with a client and Supabase (Welcome A, Ariq 20 Dec 2026).
+  assert.match(hook, /googleSignInPlan\(\{[\s\S]*?\}, GOOGLE_OWN_ORIGIN\)\.own !== null;/);
+  const plan = (userAgent: string, standalone = false, maxTouchPoints = 5) => googleSignInPlan({ userAgent, maxTouchPoints, origin: GOOGLE_OWN_ORIGIN, standalone }).own;
+  // Android Chrome: Chrome's account list over the page, Google's page behind it; iPhone Safari: Google's page in this tab.
+  assert.equal(plan("Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"), "redirect");
+  assert.equal(plan("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"), "redirect");
+  assert.equal(plan("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", true), "redirect", "the iOS home-screen app");
+  assert.equal(plan("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", false, 0), "popup");
+  // Google refuses in-app browsers (Instagram, TikTok, any Android WebView an app opens a link in): the caller opens Sign
+  // in, with its Open in browser help.
+  for (const userAgent of [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 trill_350000 BytedanceWebview/d8a21c6",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36",
+  ]) assert.equal(plan(userAgent), null, userAgent);
   assert.match(hook, /Boolean\(googleWebClientId\(\)\) && !isLocalPreview && supabaseConfigured\(\)/);
   // Google's page in this tab (Option B "redirect"), never a popup window (Farrel, 19 Dec 2026).
   assert.match(hook, /createGoogleOwnDomain\(\{ clientId: googleWebClientId\(\), mode: "redirect", ownOrigin: GOOGLE_OWN_ORIGIN \}/);
   assert.doesNotMatch(hook, /mode: "popup"|window\.open/);
   // Chrome's account list first where Chrome has it, as on a phone: no await before it inside the click.
-  assert.match(hook, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && computer;/);
+  assert.match(hook, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && direct;/);
   assert.match(hook, /createGoogleSheet\(\{ clientId: googleWebClientId\(\), origin: window\.location\.origin \}, \{ credentials: navigator\.credentials \}/);
   assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) return own\(next\);\s*void sheet\.run\(\)/);
   assert.match(hook, /outcome === "page-now" && !own\(next\)/);
@@ -101,7 +115,9 @@ test("the seen cookie lasts a year, for the whole site, first-party", () => {
   assert.match(layout, /frame: requestHeaders\.get\("sec-fetch-dest"\)/);
 });
 
-test("the welcome tells Home's Trending causes, in Trending's order, and falls back to the open causes", () => {
+test("the welcome tells Home's Trending causes first, then the other open causes in the Causes list's order, five at most", () => {
+  // Welcome B (Ariq, 20 Dec 2026): one Trending cause no longer loops on itself, so Up next always has a cause.
+  assert.equal(WELCOME_CAUSES, 5);
   const catalog = { now: String(NOW), causes: [
     cause("v3-1", { recentDonorCount: 3 }),
     cause("v3-2", { recentDonorCount: 9 }),
@@ -109,12 +125,19 @@ test("the welcome tells Home's Trending causes, in Trending's order, and falls b
     cause("v3-4", { recentDonorCount: 12, paused: true }),
     cause("v3-5", { recentDonorCount: 20, netTotal: "1000000000" }),
   ] };
-  assert.deepEqual(welcomeCauses(catalog).map(item => item.id), ["v3-2", "v3-1"], "open Trending causes only, most donors first");
+  assert.deepEqual(welcomeCauses(catalog).map(item => item.id), ["v3-2", "v3-1", "v3-3"],
+    "Trending first, most donors first, then the open causes left; never a paused or full one");
+  // One Trending cause among quiet ones (Production, 20 Dec 2026): it leads, the newest open causes follow, five in all.
+  const one = { now: String(NOW), causes: [
+    cause("v3-20"), cause("v3-19"), cause("v3-18", { recentDonorCount: 6 }), cause("v3-17"), cause("v3-16"), cause("v3-15"), cause("v3-14"),
+  ] };
+  assert.deepEqual(welcomeCauses(one).map(item => item.id), ["v3-18", "v3-20", "v3-19", "v3-17", "v3-16"]);
   const quiet = { now: String(NOW), causes: [cause("v3-7"), cause("v3-8"), cause("v3-9", { fundingDeadline: String(NOW - 1) })] };
-  assert.deepEqual(welcomeCauses(quiet).map(item => item.id), ["v3-7", "v3-8"], "no Trending cause: the open ones (default to confirm)");
+  assert.deepEqual(welcomeCauses(quiet).map(item => item.id), ["v3-7", "v3-8"], "no Trending cause: the open ones, in the list's order");
   assert.deepEqual(welcomeCauses({ now: String(NOW), causes: [] }), []);
-  const many = { now: String(NOW), causes: Array.from({ length: 12 }, (_, index) => cause(`v3-${index + 1}`, { recentDonorCount: 3 + index })) };
-  assert.equal(welcomeCauses(many).length, 8, "at most as many as Home's LIVE strip reads");
+  // Trending already fills the story: nothing is added, and the rest of Trending waits.
+  const many = { now: String(NOW), causes: [cause("v3-30"), ...Array.from({ length: 12 }, (_, index) => cause(`v3-${index + 1}`, { recentDonorCount: 3 + index }))] };
+  assert.deepEqual(welcomeCauses(many).map(item => item.id), ["v3-12", "v3-11", "v3-10", "v3-9", "v3-8"]);
 });
 
 test("a live gift toasts once, oldest first; gifts already there when the welcome opened never toast", () => {

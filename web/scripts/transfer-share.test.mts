@@ -88,9 +88,9 @@ function lines(texts: string[], lead: number, tail = 2) {
 }
 
 // A stand-in for the browser canvas that records what is written and drawn.
-type Drawn = { texts: string[]; images: string[]; size: [number, number] };
+type Drawn = { texts: string[]; images: string[]; paths: string[]; size: [number, number] };
 function browser(options: { photo?: "ok" | "blocked" } = {}) {
-  const drawn: Drawn = { texts: [], images: [], size: [0, 0] };
+  const drawn: Drawn = { texts: [], images: [], paths: [], size: [0, 0] };
   const context = {
     font: "16px sans-serif", fillStyle: "", textAlign: "left", textBaseline: "top", globalAlpha: 1,
     shadowColor: "", shadowBlur: 0, shadowOffsetY: 0,
@@ -98,7 +98,8 @@ function browser(options: { photo?: "ok" | "blocked" } = {}) {
     fillText(text: string) { drawn.texts.push(text); },
     drawImage(image: { src: string }) { drawn.images.push(image.src); },
     createLinearGradient: () => ({ addColorStop() {} }),
-    scale() {}, save() {}, restore() {}, beginPath() {}, roundRect() {}, arc() {}, clip() {}, fill() {}, fillRect() {}, rect() {},
+    scale() {}, save() {}, restore() {}, beginPath() {}, roundRect() {}, arc() {}, clip() {}, fillRect() {}, rect() {}, translate() {},
+    fill(path?: { d: string }) { if (path) drawn.paths.push(path.d); },
     moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {}, stroke() {},
   };
   const canvas = {
@@ -118,7 +119,7 @@ function browser(options: { photo?: "ok" | "blocked" } = {}) {
   Object.assign(globalThis, {
     document: { fonts: { ready: Promise.resolve() }, createElement: () => canvas },
     window: { location: { href: "https://salapi.app/send", origin: "https://salapi.app" } },
-    Image: FakeImage,
+    Image: FakeImage, Path2D: class { d: string; constructor(d: string) { this.d = d; } },
   });
   return drawn;
 }
@@ -194,6 +195,17 @@ test("a gift poster photo that cannot be read falls back to the initial; a donor
   await drawGiftPoster({ ...gift, donor: null, amountLine: "I gave $1" });
   assert.deepEqual(drawn.texts.slice(0, 4), ["Salapi", "I gave", "$1", "to Clean water"]);
   assert.ok(!drawn.images.includes(gift.donor.photoUrl), "the donor's photo is not even asked for");
+});
+
+// K15 (Ariq, 20 Dec 2026): a gift given anonymously reads "Anonymous" with the heart, and the donor's photo is never loaded.
+test("an anonymous gift poster says Anonymous with the heart and never asks for the donor's photo", async () => {
+  const { drawGiftPoster } = await import("../lib/cause-gift-poster.ts");
+  const drawn = browser({ photo: "ok" });
+  assert.ok(await drawGiftPoster({ ...gift, donor: { name: "Anonymous", anonymous: true } }));
+  assert.deepEqual(drawn.texts.slice(0, 4), ["Salapi", "Anonymous", "gave", "$1"]);
+  assert.ok(!drawn.images.includes(gift.donor.photoUrl), "no donor photo");
+  assert.equal(drawn.paths.length, 1, "the heart is drawn");
+  assert.match(drawn.paths[0], /^M16\.5 3C19/);
 });
 
 test("Send success, its receipt link and Activity transfer receipts open the poster sheet, never a text-only share or a receipt link", () => {

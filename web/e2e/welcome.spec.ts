@@ -48,6 +48,25 @@ const twoCausesOfThreePhotos = (now: number) => [
   cause("21", "Gloves, nets and a boat for our Saturday river clean-up", now, { photos: [...PHOTOS].reverse() }),
 ];
 
+/** Welcome B (Ariq, 20 Dec 2026): one Trending cause no longer loops on itself; the open cause that is not Trending
+ *  follows it, so UP NEXT shows on its last photo. */
+async function upNextAfterOneTrending(page: Page, base: string, web: boolean) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await welcomeHome(page, base, { web, causes: now => [
+    cause("14", "Solar lamps for a dark village lane in Central Lombok", now, { photos: PHOTOS }),
+    cause("21", "Gloves, nets and a boat for our Saturday river clean-up", now, { recentDonorCount: 0 }),
+  ] });
+  await page.goto("/app");
+  await expect(page.getByTestId("welcome-cause")).toContainText("Solar lamps", { timeout: 15_000 });
+  await expect(page.getByTestId("welcome-up-next")).toHaveCount(0);
+  for (let photo = 1; photo < PHOTOS.length; photo += 1) await page.getByRole("button", { name: "Next photo", exact: true }).click();
+  const upNext = page.getByTestId("welcome-up-next");
+  await expect(upNext).toBeVisible();
+  await expect(upNext).toHaveAccessibleName("Next campaign: Gloves, nets and a boat for our Saturday river clean-up");
+  await upNext.click();
+  await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat");
+}
+
 /** Over `ms`, how long the cause card showed its title with its other lines unseen, and showed no line at all (19 Dec
  *  2026: the card held its title alone for seconds, its title being out of the blur-in). */
 async function cardEntrance(page: Page, ms = 1500) {
@@ -166,6 +185,10 @@ test.describe("phone", () => {
     await expect(page.getByTestId("welcome-cause")).toContainText("Gloves, nets and a boat for our Saturday river clean-up");
   });
 
+  test("with one Trending cause, UP NEXT on its last photo names the next open cause", async ({ page, baseURL }) => {
+    await upNextAfterOneTrending(page, baseURL!, false);
+  });
+
   // Usulan C, Opsi 2 (Ariq, 20 Dec 2026): Share and Donate float at the popup's foot; Donate raises the amount as its own sheet.
   test("a cause's title opens Quick donate on its photos; Donate raises the amount, which leads to the sign-in gate, and nothing is sent", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -191,18 +214,28 @@ test.describe("phone", () => {
     await donate.click();
     const amount = page.getByTestId("welcome-sheet-amount");
     await expect(amount.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
-    const review = amount.getByRole("button", { name: "Review donation" });
-    await expect(review).toHaveAttribute("aria-disabled", "true");
+    // C09 (19 Dec 2026): the button reads Donate, as the signed-in Donate's since K2, and any amount can be typed.
+    const go = amount.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true });
+    await expect(go).toHaveAttribute("aria-disabled", "true");
     await amount.getByRole("button", { name: "$5", exact: true }).click();
-    await expect(review).toHaveAttribute("aria-disabled", "false");
-    await review.click();
+    await expect(go).toHaveAttribute("aria-disabled", "false");
+    await go.click();
     const gate = amount.getByTestId("guest-donate-gate");
     await expect(gate.getByRole("heading", { name: "Sign in to donate $5" })).toBeVisible();
     await gate.getByRole("button", { name: "Back" }).click();
     await expect(amount.getByTestId("guest-donate")).toBeVisible();
-    await amount.getByRole("button", { name: "Review donation" }).click();
+    // Under $1 is held, as on the signed-in Donate; a typed amount goes through to the gate and the sign-in link.
+    const field = amount.getByTestId("guest-donate-amount");
+    await field.fill("0.5");
+    await expect(amount.getByText("Enter $1 or more.")).toBeVisible();
+    await expect(go).toHaveAttribute("aria-disabled", "true");
+    await expect(amount.getByRole("button", { name: "$5", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await field.fill("7.5");
+    await expect(amount.getByText("Enter $1 or more.")).toHaveCount(0);
+    await go.click();
+    await expect(gate.getByRole("heading", { name: "Sign in to donate $7.50" })).toBeVisible();
     await gate.getByRole("button", { name: "Continue with Google" }).click();
-    await expect(page).toHaveURL(/\/signin\?next=%2Fdonate%2F[^&]*14%3Famount%3D5$/);
+    await expect(page).toHaveURL(/\/signin\?next=%2Fdonate%2F[^&]*14%3Famount%3D7\.5$/);
     expect(posts, "no Server Action, no money write").toEqual([]);
   });
 
@@ -326,6 +359,11 @@ test.describe("small phone", () => {
 
 test.describe("computer", () => {
   test.use({ viewport: { width: 1536, height: 709 }, isMobile: false, hasTouch: false });
+  test("with one Trending cause, UP NEXT on its last photo names the next open cause", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await upNextAfterOneTrending(page, baseURL!, true);
+  });
+
   test("the web version draws the welcome across the window and opens Quick donate in its popup", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!, { web: true });
@@ -340,13 +378,13 @@ test.describe("computer", () => {
     await expect(quick).toBeVisible();
     await expect(quick.getByTestId("web-quick-story")).toContainText("Solar lamps for a dark village lane in Central Lombok");
     await expect(quick.getByTestId("guest-donate")).toBeVisible();
-    // The guest column fills its box: Review at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
+    // The guest column fills its box: Donate at the foot, the gate in the middle, as the mockup (19 Dec 2026: both hung
     // under the organizer).
     const fills = (testId: string) => quick.getByTestId("web-quick-guest").evaluate((box, id) =>
       box.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight - box.clientHeight, testId);
     expect(await fills("guest-donate")).toBe(0);
     await quick.getByRole("button", { name: "$10", exact: true }).click();
-    await quick.getByRole("button", { name: "Review donation" }).click();
+    await quick.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true }).click();
     await expect(quick.getByRole("heading", { name: "Sign in to donate $10" })).toBeVisible();
     expect(await fills("guest-donate-gate")).toBe(0);
     await page.keyboard.press("Escape");

@@ -29,6 +29,8 @@ type LiveData = {
   onRetryCatalog: () => void;
 };
 
+import * as hideBalance from "../lib/ui/hide-balance.ts";
+
 const source = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
 const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -78,11 +80,12 @@ function render(locale: Locale, liveData?: LiveData) {
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
-      // The guest pill signs in from Home on a computer (components/useGoogleDirect); here, as on a phone, it opens Sign in.
+      // The guest pill signs in from Home where Google can (components/useGoogleDirect); here, as in an in-app browser, it opens Sign in.
       if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
+      if (name === "@/lib/ui/hide-balance") return hideBalance;
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });

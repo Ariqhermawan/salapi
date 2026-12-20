@@ -28,7 +28,7 @@ test("K7: a half partner, a plain-http or odd website, and a logo from anywhere 
 
 test("K7: the cause page shows the card under the organizer only when a partner is named, and its page is the aid group's", () => {
   const screen = read("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(screen, /photoUrl=\{display\?\.organizerPhotoUrl\} \/>\n\s*\{display\?\.partner && <CausePartnerCard partner=\{\{ \.\.\.display\.partner, cause: campaign\.title \}\} web=\{web\} \/>\}/);
+  assert.match(screen, /<\/CauseOrganizerCard>\n\s*\{display\?\.partner && <CausePartnerCard partner=\{\{ \.\.\.display\.partner, cause: campaign\.title \}\} web=\{web\} \/>\}/);
   assert.match(read("../lib/server/causeCampaignV2.ts"), /partner: parseCausePartner\(publication\.metadata\.partner\) \?\? null \};/);
   const card = read("../components/cause/CausePartner.tsx");
   assert.match(card, /<PartnerAidGroupScreen partner=\{partner\} onBack=\{close\} \/>/);

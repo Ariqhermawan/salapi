@@ -228,7 +228,7 @@ function guestFit(page: Page) {
 }
 
 // Tester's feedback, 19 Dec 2026 (C34): a guest's column (GuestDonate) in the same slot had one compact size, so at
-// 1366 × 600 its Review donation sat under the popup's foot. Down to 560 px the amount and the sign-in gate fit whole and
+// 1366 × 600 its Review donation (Donate since C09) sat under the popup's foot. Down to 560 px the amount and the sign-in gate fit whole and
 // nothing scrolls, in Tagalog too; below that the column scrolls and its button stays whole in view.
 for (const [width, height, locale] of [...SHORT, [1366, 580, "tl"], [1280, 560, "tl"], [1280, 520, "en"]] as const) {
   test(`Quick donate's guest column keeps its button in view at ${width} × ${height} (${locale})`, async ({ page, baseURL }) => {
