@@ -14,28 +14,31 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
 const noSubscription = () => () => {};
-/** A computer on the canonical origin (where Sign in's Option B would be a popup, lib/auth/google-own-domain), with a
- *  Google client and Supabase. Anywhere else the caller opens Sign in. */
-const browserComputer = () => Boolean(googleWebClientId()) && !isLocalPreview && supabaseConfigured() && googleSignInPlan({
+/** Wherever Sign in itself runs Option B (lib/auth/google-own-domain): the canonical origin with a Google client and
+ *  Supabase, in a computer's browser, Chrome on Android, Safari on iPhone and iPad, or the home-screen app. An in-app
+ *  browser (Instagram, TikTok, WhatsApp), where Google refuses to sign in, and any other origin get Sign in from the
+ *  caller, with its Open in browser help. */
+const browserDirect = () => Boolean(googleWebClientId()) && !isLocalPreview && supabaseConfigured() && googleSignInPlan({
   userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, origin: window.location.origin, standalone: isStandaloneDisplay(window),
-}, GOOGLE_OWN_ORIGIN).own === "popup";
-const serverComputer = () => false;
+}, GOOGLE_OWN_ORIGIN).own !== null;
+const serverDirect = () => false;
 const browserSheet = () => googleSheetSupported(window);
 const serverSheet = () => false;
 
 /**
- * Continue with Google straight from the welcome and the Quick donate gate on a computer (Farrel, 19 Dec 2026: "yang di
- * web version login with google gausah pindah halaman lagi"), the way a phone signs in (Farrel, 19 Dec 2026: "ikutin
- * yang ada di mobile dia ga muncul popup ke tab baru ... bisa langsung milih"): Chrome's own account list over this page
- * where Chrome has it (lib/auth/google-sheet), else Google full page in this tab, back through /auth/google/callback
- * (Option B "redirect"), never a popup window. Once signed in, the same post-login steps as Sign in run and the
- * destination replaces the page. `start` returns false where it cannot run (a phone, another origin, nothing ready yet):
- * the caller then opens Sign in as before. A failure after Google answered opens Sign in with its error.
+ * Continue with Google straight from the welcome, the Quick donate gate and Home's guest card, with no Sign in page
+ * between: on a computer since 19 Dec 2026 (Farrel: "yang di web version login with google gausah pindah halaman
+ * lagi"), on a phone too since Welcome A (Ariq, 20 Dec 2026: one tap, as on a laptop). Chrome's own account list over
+ * this page where Chrome has it (lib/auth/google-sheet: a computer and Android), else Google full page in this tab, back
+ * through /auth/google/callback (Option B "redirect": iPhone Safari), never a popup window. Once signed in, the same
+ * post-login steps as Sign in run and the destination replaces the page. `start` returns false where it cannot run (an
+ * in-app browser, another origin, nothing ready yet): the caller then opens Sign in, where email also is. A failure
+ * after Google answered opens Sign in with its error.
  */
 export function useGoogleDirect(): { start(next: string): boolean; phase: GooglePhase } {
   const router = useRouter();
-  const computer = useSyncExternalStore(noSubscription, browserComputer, serverComputer);
-  const sheetOn = useSyncExternalStore(noSubscription, browserSheet, serverSheet) && computer;
+  const direct = useSyncExternalStore(noSubscription, browserDirect, serverDirect);
+  const sheetOn = useSyncExternalStore(noSubscription, browserSheet, serverSheet) && direct;
   const ownControl = useRef<ReturnType<typeof createGoogleOwnDomain> | null>(null);
   const sheetControl = useRef<ReturnType<typeof createGoogleSheet> | null>(null);
   const asked = useRef("/");
@@ -52,7 +55,7 @@ export function useGoogleDirect(): { start(next: string): boolean; phase: Google
 
   // Google full page in this tab: the attempt (state and nonce) is ready before the button can be pressed.
   useEffect(() => {
-    if (!computer) return;
+    if (!direct) return;
     let alive = true;
     const own = createGoogleOwnDomain({ clientId: googleWebClientId(), mode: "redirect", ownOrigin: GOOGLE_OWN_ORIGIN }, { win: window, storage: googlePendingStorage(window) }, {
       async hasSession() {
@@ -66,7 +69,7 @@ export function useGoogleDirect(): { start(next: string): boolean; phase: Google
     ownControl.current = own;
     void own.prepare();
     return () => { alive = false; own.dispose(); if (ownControl.current === own) ownControl.current = null; };
-  }, [computer, leave, failed]);
+  }, [direct, leave, failed]);
 
   // Chrome's account list: its nonce is ready before the button can be pressed; leaving the page closes it.
   useEffect(() => {
