@@ -33,14 +33,14 @@ export function causeNoticeEntryId(notice: CauseNotice): string {
 }
 
 /** The Cause v2-WASM route ids (`v2-5`, `v3-7`) this account gave to, from its confirmed donations, newest first.
- *  Activity names a Cause v2 gift by `causeVersion` 2 and a gift to the USDC deployment by `causeVersion` 3. */
+ *  Activity names a gift by its route generation: `causeVersion` 2 (XLM), 3 or 4 (the USDC deployments). */
 export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
   const ids: string[] = [];
   for (const item of items) {
     const context = item.context;
-    if (item.direction !== "sent" || context?.type !== "campaign-donation" || (context.causeVersion !== 2 && context.causeVersion !== 3)
+    if (item.direction !== "sent" || context?.type !== "campaign-donation" || (context.causeVersion !== 2 && context.causeVersion !== 3 && context.causeVersion !== 4)
       || !context.referenceId || !/^[1-9]\d{0,19}$/.test(context.referenceId)) continue;
-    const routeId = causeRouteId(context.causeVersion === 3 ? "v3" : "v2", context.referenceId);
+    const routeId = causeRouteId(`v${context.causeVersion}`, context.referenceId);
     if (!ids.includes(routeId)) ids.push(routeId);
   }
   return ids;

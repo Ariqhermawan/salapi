@@ -8,9 +8,9 @@ import type { YouGift } from "./you-profile.ts";
 
 /** At most this many causes per tab are read: the newest supported, the newest saved. */
 export const YOU_TAB_CAUSES = 12;
-const SUPPORTED_ROUTE = /^v[23]-[1-9]\d{0,19}$/;
+const SUPPORTED_ROUTE = /^v[234]-[1-9]\d{0,19}$/;
 // Saved keeps a Cause v1 cause by its bare id (lib/saved-causes.ts), never as "v1-N".
-const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[23]-[1-9]\d{0,19})$/;
+const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[234]-[1-9]\d{0,19})$/;
 
 /** `units`: the account's confirmed gifts to it, added up in its asset's seven-decimal units; only its owner sees it
  *  (owner, 14 Dec 2026: "so they are aware"). A public profile names the cause and month, never the amount. */

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
-import { causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeStorageId, causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_PHOTOS_MAX, CAUSE_V2_UPDATE_TITLE_MAX, causeV2UpdatePhotoPathOf,
@@ -76,7 +76,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   const ready = useClientReady();
   const { prices } = useMarketPrices();
   const routeId = causeV2LinkId(routeIdProp);
-  const usdcCause = causeV2RouteId(routeId)?.key === "v3";
+  const usdcCause = isUsdcCauseRouteKey(causeV2RouteId(routeId)?.key);
   // An XLM cause for a viewer whose money is USDC (owner decision, 7 Dec 2026): a gift reads its receipt dollars, else
   // its dollars at its own time ([C16]), else "Value unavailable"; never its XLM. A viewer on XLM reads as before.
   const dollarsOnly = useXlmDollarsOnly() && !usdcCause;

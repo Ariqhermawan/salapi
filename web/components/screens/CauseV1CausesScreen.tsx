@@ -192,6 +192,16 @@ function usdcMain(set: { listing: CauseCatalogListing }, key: "v2" | "v3") {
   return key === "v3" ? set.listing.listed && set.listing.role === "current" : set.listing.role === "archive";
 }
 
+/** The USDC causes: the v3 and v4 (K14) catalogs, read together. Both are listed by the same phase rule, so v3's page
+ *  speaks for the pair; either failing fails the pair, so a USDC cause never silently drops out of the main list. */
+type UsdcCatalogs = { listing: CauseCatalogListing; sets: CatalogSet[] } | { error: unknown };
+async function readUsdcCatalogs(signal: AbortSignal): Promise<UsdcCatalogs> {
+  try {
+    const [v3, v4] = await Promise.all([readV2Catalog(signal, "v3"), readV2Catalog(signal, "v4")]);
+    return { listing: v3.listing, sets: [{ source: "v3", ...v3 }, { source: "v4", ...v4 }] };
+  } catch (error) { return { error }; }
+}
+
 type CatalogReadOptions = {
   /** Saved causes still read the earlier causes (Cause v1, v2), so a saved one keeps its full card; browse does not. */
   archive: boolean;
@@ -213,10 +223,10 @@ type CatalogReadOptions = {
  */
 export async function readCausesCatalog(signal: AbortSignal, options: CatalogReadOptions) {
   if (options.archive) return options.usdcPhase && options.savedIds ? readSavedInUsdcPhase(signal, options) : readCatalogWithArchive(signal, options);
-  const v3 = await readV2Catalog(signal, "v3").catch((error: unknown) => ({ error }));
+  const v3 = await readUsdcCatalogs(signal);
   if (!("error" in v3)) {
     options.onUsdcMain?.(usdcMain(v3, "v3"));
-    if (usdcMain(v3, "v3")) return catalogFromSets([{ source: "v3", ...v3 }]);
+    if (usdcMain(v3, "v3")) return catalogFromSets(v3.sets);
   }
   const [v1, v2] = await Promise.all([readV1Catalog(signal), readV2Catalog(signal, "v2")]);
   if ("error" in v3) {
@@ -225,7 +235,7 @@ export async function readCausesCatalog(signal: AbortSignal, options: CatalogRea
     if (usdcMain(v2, "v2")) throw v3.error;
   }
   return catalogFromSets([{ source: "v1" as const, ...v1 }, { source: "v2" as const, ...v2 },
-    ...("error" in v3 ? [] : [{ source: "v3" as const, ...v3 }])].filter(set => set.listing.listed));
+    ...("error" in v3 ? [] : v3.sets)].filter(set => set.listing.listed));
 }
 
 /**
@@ -235,27 +245,27 @@ export async function readCausesCatalog(signal: AbortSignal, options: CatalogRea
  * failure is an error, as before.
  */
 async function readCatalogWithArchive(signal: AbortSignal, { onUsdcMain, onMain }: CatalogReadOptions,
-  read?: NamespaceCatalog<CauseV2CatalogCause> | { error: unknown }) {
+  read?: UsdcCatalogs) {
   const v1Read = readV1Catalog(signal);
   const v2Read = readV2Catalog(signal, "v2");
   // Their failures are answered below; until then they must not surface as unhandled.
   v1Read.catch(() => undefined); v2Read.catch(() => undefined);
   // The USDC page Saved in `default` already read is used again, not asked twice.
-  const v3 = read ?? await readV2Catalog(signal, "v3").catch((error: unknown) => ({ error }));
+  const v3 = read ?? await readUsdcCatalogs(signal);
   if (!("error" in v3)) onUsdcMain?.(usdcMain(v3, "v3"));
-  const main = !("error" in v3) && usdcMain(v3, "v3") ? { source: "v3" as const, ...v3 } : null;
+  const main = !("error" in v3) && usdcMain(v3, "v3") ? v3.sets : null;
   // An empty main list waits for the earlier causes, so the screen never says "none" while they load.
-  if (main?.causes.length) onMain?.(catalogFromSets([main]));
+  if (main?.some(set => set.causes.length)) onMain?.(catalogFromSets(main));
   let earlier: [NamespaceCatalog<CauseV1CatalogCause>, NamespaceCatalog<CauseV2CatalogCause>];
   try { earlier = await Promise.all([v1Read, v2Read]); }
   catch (error) {
-    if (main?.causes.length && !signal.aborted) return catalogFromSets([main]);
+    if (main?.some(set => set.causes.length) && !signal.aborted) return catalogFromSets(main);
     throw error;
   }
   const [v1, v2] = earlier;
   if ("error" in v3) onUsdcMain?.(usdcMain(v2, "v2"));
   if ("error" in v3 && usdcMain(v2, "v2")) throw v3.error;
-  const sets = [{ source: "v1" as const, ...v1 }, { source: "v2" as const, ...v2 }, ...("error" in v3 ? [] : [{ source: "v3" as const, ...v3 }])]
+  const sets = [{ source: "v1" as const, ...v1 }, { source: "v2" as const, ...v2 }, ...("error" in v3 ? [] : v3.sets)]
     .filter(set => set.listing.listed);
   return catalogFromSets(sets);
 }
@@ -301,19 +311,19 @@ async function readEarlierCauses(signal: AbortSignal, ids: ReturnType<typeof ear
  * by-id read fails, the earlier catalogs are read in full exactly as before, so a saved cause never looks gone.
  */
 async function readSavedInUsdcPhase(signal: AbortSignal, options: CatalogReadOptions) {
-  const v3 = await readV2Catalog(signal, "v3").catch((error: unknown) => ({ error }));
+  const v3 = await readUsdcCatalogs(signal);
   if ("error" in v3 || !usdcMain(v3, "v3")) return readCatalogWithArchive(signal, options, v3);
   options.onUsdcMain?.(true);
-  const main = { source: "v3" as const, ...v3 };
+  const main = v3.sets;
   const ids = earlierSavedCauseIds(await untilAborted(options.savedIds!(), signal) ?? []);
-  if (!ids.v1.length && !ids.v2.length) return catalogFromSets([main]);
+  if (!ids.v1.length && !ids.v2.length) return catalogFromSets(main);
   let earlier: CatalogSet[];
   try { earlier = await readEarlierCauses(signal, ids); }
   catch (error) {
     if (signal.aborted) throw error;
     return readCatalogWithArchive(signal, options, v3);
   }
-  return catalogFromSets([main, ...earlier]);
+  return catalogFromSets([...main, ...earlier]);
 }
 
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
@@ -324,7 +334,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   // A seeded example cause reads in the viewer's language (title, summary, place); any other cause as written.
   const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location, coverSrc: cause.coverSrc }, locale);
   // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
-  const amounts = causeCardAmounts(source === "v3" ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
+  const amounts = causeCardAmounts(source === "v3" || source === "v4" ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
   const progress = causeUnitsPercent(cause.netTotal, cause.goal);
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -407,7 +417,7 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // A USDC (v3) card reads exact USDC and never uses the quote, so it is drawn at once; a card in XLM (or in dollars
   // from XLM) still waits for the quote's first answer, so its figure never switches unit under the reader.
   const shown = useMemo(() => !catalog || quoteSettled ? catalog
-    : { ...catalog, causes: catalog.causes.filter(row => row.source === "v3") }, [catalog, quoteSettled]);
+    : { ...catalog, causes: catalog.causes.filter(row => row.source === "v3" || row.source === "v4") }, [catalog, quoteSettled]);
   const { locale } = useT();
   const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly, locale) : [], [shown, prices, photos, dollarsOnly, locale]);
   const loading = !error && (catalog === null || !shown?.causes.length && catalog.causes.length > 0);

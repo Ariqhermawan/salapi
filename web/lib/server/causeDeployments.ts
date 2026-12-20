@@ -2,7 +2,7 @@ import "server-only";
 
 import { StrKey } from "@stellar/stellar-sdk";
 import type { VaultKey } from "@/lib/vault-key";
-import { causeActionRouteId, causeV2RouteId, type CauseV2RouteId } from "@/lib/cause-deployment";
+import { causeActionRouteId, causeV2RouteId, isUsdcCauseRouteKey, type CauseV2RouteId } from "@/lib/cause-deployment";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS } from "@/lib/server/stellar";
 import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 
@@ -17,9 +17,11 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  * - `v3`: the USDC Cause v2 deployment CAJB74… (WASM version 2; "v3" is a route and API generation only), pinned by
  *   PR-06 after its read-back passed. Pinned means addressable by link; whether it is listed, and whether new causes
  *   and gifts go to it, is the rollout switch's choice below (all off while SALAPI_USDC_ROLLOUT is unset).
+ * - `v4`: Cause v3 · USDC CAMC4N… (K14, 20 Dec 2026): the Cause v2 ABI (`wasm` 2) with the organizer fee claimed apart,
+ *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
  */
 
-export type CauseDeploymentKey = "v1" | "v2" | "v3";
+export type CauseDeploymentKey = "v1" | "v2" | "v3" | "v4";
 export type CauseDeploymentRole = "current" | "archive";
 
 export type CauseDeployment = Readonly<{
@@ -27,12 +29,14 @@ export type CauseDeployment = Readonly<{
   key: CauseDeploymentKey;
   /** A CONTRACTS.* constant; null = not pinned yet (unreachable). */
   contractId: string | null;
-  /** The expected `version()`. */
+  /** The ABI family the readers and actions speak: 1 = Cause v1, 2 = Cause v2 (and its fee-claim descendant). */
   wasm: 1 | 2;
+  /** The expected `version()`. */
+  version: 1 | 2 | 3;
   asset: "XLM" | "USDC";
   /** CONTRACTS.tokenXlmSac or CONTRACTS.tokenUsdcSac. */
   tokenSac: string;
-  apiNamespace: "cause-campaign-v1" | "cause-campaign-v2" | "cause-campaign-v3";
+  apiNamespace: "cause-campaign-v1" | "cause-campaign-v2" | "cause-campaign-v3" | "cause-campaign-v4";
   draftsTable: "cause_campaign_v1_drafts" | "cause_campaign_v2_drafts";
   opsTable: "cause_campaign_v1_operations" | "cause_campaign_v2_operations";
   /** The vault its 1% fee funds (Cause v2 has no vault() getter, so the pairing is pinned here). */
@@ -43,21 +47,26 @@ export type CauseDeployment = Readonly<{
   testnetKycWaiverDefault: boolean;
 }>;
 
-export const CAUSE_DEPLOYMENT_KEYS: readonly CauseDeploymentKey[] = ["v1", "v2", "v3"];
+export const CAUSE_DEPLOYMENT_KEYS: readonly CauseDeploymentKey[] = ["v1", "v2", "v3", "v4"];
 
 /** Every entry, pinned or not. Built per call so the Cause v1 override is read the way causeCampaignV1Id() reads it. */
 function causeDeploymentEntries(): readonly CauseDeployment[] {
   return [
-    { key: "v1", contractId: causeCampaignV1Id(), wasm: 1, asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac,
+    { key: "v1", contractId: causeCampaignV1Id(), wasm: 1, version: 1, asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac,
       apiNamespace: "cause-campaign-v1", draftsTable: "cause_campaign_v1_drafts", opsTable: "cause_campaign_v1_operations",
       vaultKey: null, attestorEnv: null, testnetKycWaiverDefault: false },
-    { key: "v2", contractId: causeCampaignV2Id(), wasm: 2, asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac,
+    { key: "v2", contractId: causeCampaignV2Id(), wasm: 2, version: 2, asset: "XLM", tokenSac: CONTRACTS.tokenXlmSac,
       apiNamespace: "cause-campaign-v2", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "legacy-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
     // The owner chose to reuse the Cause v2 attestor key for it (the USDC contract's constructor pins the same public
     // key), so its records are signed by the same seed. Its 1% fee funds the USDC vault (`usdc-v4`), never CB76.
-    { key: "v3", contractId: CONTRACTS.causeCampaignV3Usdc, wasm: 2, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
+    { key: "v3", contractId: CONTRACTS.causeCampaignV3Usdc, wasm: 2, version: 2, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v3", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
+      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
+    // K14: the same token, vault, fee receiver and attestor as v3 (owner choice, 20 Dec 2026), so it shares v3's tables,
+    // seed and vault; only the organizer fee waits for claim_fee.
+    { key: "v4", contractId: CONTRACTS.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
+      apiNamespace: "cause-campaign-v4", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
 }
@@ -80,7 +89,7 @@ export function causeDeploymentByContract(contractId: unknown): CauseDeployment 
   return pinnedCauseDeployments().find(entry => entry.contractId === contractId) ?? null;
 }
 
-/** A pinned Cause v2-WASM deployment (v2 or v3) by contract id: the ones the Cause v2 actions and tables serve. */
+/** A pinned Cause v2-WASM deployment (v2, v3 or v4) by contract id: the ones the Cause v2 actions and tables serve. */
 export function causeV2DeploymentByContract(contractId: unknown): CauseDeployment | null {
   const deployment = causeDeploymentByContract(contractId);
   return deployment?.wasm === 2 ? deployment : null;
@@ -122,13 +131,13 @@ export function currentCauseDeployment(userId: string | null): CauseDeployment {
 export function causeDeploymentRole(deployment: CauseDeployment, userId: string | null,
   phase: UsdcRolloutPhase = usdcRolloutPhase()): CauseDeploymentRole {
   if (deployment.key === "v1") return "archive";
-  if (deployment.key === "v3") return "current";
+  if (isUsdcCauseRouteKey(deployment.key)) return "current";
   return usdcForUser(userId, phase) && (phase === "default" || causeDeployment("v3") !== null) ? "archive" : "current";
 }
 
 /** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. */
 export function causeDeploymentListed(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
-  return deployment.key !== "v3" || usdcListedPublicly(phase);
+  return !isUsdcCauseRouteKey(deployment.key) || usdcListedPublicly(phase);
 }
 
 /**
@@ -139,7 +148,7 @@ export function causeDeploymentListed(deployment: Pick<CauseDeployment, "key">, 
  */
 export function causeDeploymentListingRole(deployment: Pick<CauseDeployment, "key">,
   phase: UsdcRolloutPhase = usdcRolloutPhase()): CauseDeploymentRole {
-  return deployment.key === "v3" || !usdcListedPublicly(phase) ? "current" : "archive";
+  return isUsdcCauseRouteKey(deployment.key) || !usdcListedPublicly(phase) ? "current" : "archive";
 }
 
 /** A pinned deployment that must exist, e.g. Cause v2 for a bare campaign id [C2]; throws "Cause vN is not configured." */

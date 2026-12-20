@@ -66,7 +66,7 @@ type ProfileCause = {
   finished: boolean;
   proofDocumented: boolean;
   reportId?: string;
-  version: "v1" | "v2" | "v3" | "legacy" | "preview";
+  version: "v1" | "v2" | "v3" | "v4" | "legacy" | "preview";
   /** What `raised` counts: USDC units (v3) or XLM stroops (every earlier cause); a preview counts cents. */
   asset: "XLM" | "USDC";
 };
@@ -109,7 +109,7 @@ const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)),
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
   rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en"): ProfileCause {
   const status = causeBrowseStatus(cause, now);
-  // Cause v1 keeps its bare id; v2 and v3 carry their route prefix (`/cause/v3-16`).
+  // Cause v1 keeps its bare id; v2 to v4 carry their route prefix (`/cause/v3-16`).
   const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
   const asset = cause.asset ?? "XLM";
   // A seeded example cause reads in the viewer's language; any other cause as written.

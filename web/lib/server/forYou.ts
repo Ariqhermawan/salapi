@@ -35,7 +35,7 @@ export async function readForYouSignals(): Promise<ForYouRead> {
       const deployment = causeV2DeploymentByContract(row.contract_id);
       const at = Date.parse(String(row.confirmed_at)) / 1_000;
       const id = String(row.campaign_id);
-      return deployment && (deployment.key === "v2" || deployment.key === "v3") && /^\d{1,20}$/.test(id) && Number.isFinite(at)
+      return deployment && deployment.key !== "v1" && /^\d{1,20}$/.test(id) && Number.isFinite(at)
         ? [{ id: causeRouteId(deployment.key, id), at: Math.floor(at) }] : [];
     });
     const followedWallets = follows.data.map(row => row.organizer_wallet)

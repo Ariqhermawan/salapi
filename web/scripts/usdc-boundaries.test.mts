@@ -73,8 +73,8 @@ test("[C8] nothing a public route runs reads a per-user rollout choice; public r
   }
   // The registries keep the per-user choices apart from what public lists may read.
   const registry = source("../lib/server/causeDeployments.ts");
-  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+return deployment\.key !== "v3" \|\| usdcListedPublicly\(phase\);/);
-  assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return deployment\.key === "v3" \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
+  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+return !isUsdcCauseRouteKey\(deployment\.key\) \|\| usdcListedPublicly\(phase\);/);
+  assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return isUsdcCauseRouteKey\(deployment\.key\) \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
 });
 
 /** USDC pinned and current for everyone (`default`): what the flip looks like to a confirm prepared before it. */

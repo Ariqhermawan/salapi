@@ -36,12 +36,12 @@ let pending = 0;
 let pendingPeek = 0;
 
 /**
- * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM) and v3 (USDC). v3 joins
+ * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM), v3 and v4 (USDC). v3 joins
  * together with per-deployment failure isolation in readProfile [C11]; DESIGN PR-17.
  */
 function organizerDeployments(): OrganizerDeployment[] {
   return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
-    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3");
+    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3" || deployment.key === "v4");
 }
 
 /**
@@ -130,10 +130,10 @@ async function readProfile(wallet: string) {
 async function readProfileReviews(causes: OrganizerCause[]): Promise<ProfileReviews> {
   const rated = (version: OrganizerCause["version"]) => causes.filter(cause => cause.version === version && cause.ratings.count).map(cause => cause.id);
   // Each version's rows read the deployment its causes were verified on.
-  const contractOf = (key: "v2" | "v3") => organizerDeployments().find(deployment => deployment.key === key)?.contractId ?? null;
-  const read = (key: "v2" | "v3") => rated(key).length ? readOrganizerV2Reviews(contractOf(key), rated(key), key).catch(() => null) : Promise.resolve([]);
-  const [reviews, v2, v3] = await Promise.all([readOrganizerV1Reviews(rated("v1")).catch(() => null), read("v2"), read("v3")]);
-  return { reviews, v2Reviews: v2 && v3 ? [...v2, ...v3] : null };
+  const contractOf = (key: "v2" | "v3" | "v4") => organizerDeployments().find(deployment => deployment.key === key)?.contractId ?? null;
+  const read = (key: "v2" | "v3" | "v4") => rated(key).length ? readOrganizerV2Reviews(contractOf(key), rated(key), key).catch(() => null) : Promise.resolve([]);
+  const [reviews, v2, v3, v4] = await Promise.all([readOrganizerV1Reviews(rated("v1")).catch(() => null), read("v2"), read("v3"), read("v4")]);
+  return { reviews, v2Reviews: v2 && v3 && v4 ? [...v2, ...v3, ...v4] : null };
 }
 
 /** Shared for 30 s per organizer and set of rated causes; a failed read is not kept. */

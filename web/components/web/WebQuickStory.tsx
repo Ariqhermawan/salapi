@@ -63,7 +63,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
   const started = Math.floor((now - Number(cause.createdAt)) / DAY);
   const share = homeCauseProgress(cause);
   const days = causeDaysLeft(cause.fundingDeadline, String(now));
-  const dollars = cause.id.startsWith("v3-");
+  const dollars = /^v[34]-/.test(cause.id);
   const goal = `${(Number(BigInt(cause.goal) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
   const parts = [
     shot,
@@ -113,7 +113,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
   return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
     {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
         (or still loading) leaves no empty row in the grid. */}
-    {/^v[23]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
+    {/^v[234]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
 }
 
 /** Recent donations to this cause (owner's Galeri v2.6): the confirmed gifts the LIVE strip reads, newest first, read
@@ -136,7 +136,7 @@ export function QuickRecent({ causeId, at }: { causeId: string; at: string }) {
     {feed.rows.length ? <ol>{feed.rows.map(row => {
       const handle = row.display.kind === "public_handle" ? row.display.handle : null;
       const photo = row.display.kind === "public_handle" ? row.display.photoUrl ?? null : null;
-      const amount = causeId.startsWith("v3-") ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
+      const amount = /^v[34]-/.test(causeId) ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
       return <li key={row.id} data-new={feed.fresh.has(row.id) || undefined}>
         {handle ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={28} alt="" />
           : <span className={styles.feedFace} aria-hidden="true"><RiHeart3Fill size={14} /></span>}

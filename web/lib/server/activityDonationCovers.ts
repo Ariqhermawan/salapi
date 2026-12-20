@@ -22,7 +22,7 @@ export async function readDonationCoverPublications(contractId: string, campaign
 }
 
 /** The verified cover of this campaign, or null. `raw` is the campaign Activity read on-chain. */
-export function verifiedDonationCover(causeVersion: 1 | 2 | 3, contractId: string, raw: unknown, stored: DonationCoverPublication | undefined): string | null {
+export function verifiedDonationCover(causeVersion: 1 | 2 | 3 | 4, contractId: string, raw: unknown, stored: DonationCoverPublication | undefined): string | null {
   if (!stored) return null;
   try {
     const projected = causeVersion === 1 ? projectCauseV1CatalogCause(parseCauseV1Campaign(raw), stored, contractId)

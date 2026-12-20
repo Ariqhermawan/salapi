@@ -55,6 +55,12 @@ export const CONTRACTS = {
    */
   causeCampaignV3Usdc: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH",
   /**
+   * Cause v3 · USDC (K14; WASM 0e749fd2…fcc2, version() 3; route prefix and API namespace `v4`). The Cause v2 ABI with
+   * the organizer fee claimed apart (`claim_fee`, `fee_claims`). Deployed 20 Dec 2026 in tx f0b78a7d…724f with the same
+   * token, vault, salapi and attestor as causeCampaignV3Usdc; read back 27 PASS (docs/operations/deployments.md).
+   */
+  causeCampaignV4Usdc: "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
+  /**
    * Disaster Vault v4 · USDC (WASM 001feb5e…8f74). Deployed 4 Dec 2026 in tx 56ee5ac8…4883 with the three CB76 guardians,
    * token = the USDC SAC, cap_bps 2000, timelock_ledgers 20; starts paused (docs/operations/deployments.md).
    */

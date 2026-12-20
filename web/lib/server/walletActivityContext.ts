@@ -12,8 +12,8 @@ import type { VaultKey } from "../vault-key";
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
   /** The USDC deployments, the contracts here whose movements are Circle USDC, not XLM: the Disaster Vault `usdc-v4`
-   *  and the USDC Cause deployment (route prefix `v3`). */
-  disasterV4Usdc?: string | null; causeV3?: string | null };
+   *  and the USDC Cause deployments (route prefixes `v3` and `v4`). */
+  disasterV4Usdc?: string | null; causeV3?: string | null; causeV4?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
 // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). PR-10 adds
 // the USDC vault (`usdc-v4`) with its asset check: a USDC movement is read only against a USDC deployment (that vault and
@@ -22,7 +22,7 @@ const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurr
   disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, disasterV4Usdc: vaultDeployment("usdc-v4")?.contractId ?? null,
   paluwagan: paluwaganId(), savings: smartSavingsId(),
   causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null,
-  causeV3: causeDeployment("v3")?.contractId ?? null });
+  causeV3: causeDeployment("v3")?.contractId ?? null, causeV4: causeDeployment("v4")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -45,7 +45,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
     // The asset each contract moves: USDC only for the USDC vault and the USDC cause deployment, XLM for every other here.
     const usdcVault = !!configured.disasterV4Usdc && contractId === configured.disasterV4Usdc;
-    const usdcCause = !!configured.causeV3 && contractId === configured.causeV3;
+    const usdcCause = !!configured.causeV3 && contractId === configured.causeV3 || !!configured.causeV4 && contractId === configured.causeV4;
     if ((item.asset.code === "USDC") !== (usdcVault || usdcCause)) return;
     const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
@@ -97,7 +97,7 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     }
     // Cause v1, v2 and the USDC v3 deployment share D4's donate/refund call shape but are separate immutable deployments
     // with their own routes. Without this a donation reads as "Sent" to a contract wallet (a USDC v3 gift did until 7 Dec).
-    const causeVersion = usdcCause ? 3 : configured.causeV2 && contractId === configured.causeV2 ? 2
+    const causeVersion = configured.causeV4 && contractId === configured.causeV4 ? 4 : usdcCause ? 3 : configured.causeV2 && contractId === configured.causeV2 ? 2
       : configured.causeV1 && contractId === configured.causeV1 ? 1 : null;
     if (causeVersion) {
       const campaign = id(0, "scvU64");
@@ -105,7 +105,8 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       const cause = (type: ContractActivityContextType): WalletActivityContext => ({ type, contractId, referenceId: campaign, title: null, causeVersion });
       if (method === "donate" && sent && args.length === 3 && addr(1) === viewer && amount(2)) return cause("campaign-donation");
       if (method === "refund" && received && args.length === 2 && addr(1) === viewer) return cause("campaign-refund");
-      if ((method === "release" || method === "release_testnet") && received) return cause("campaign-payout");
+      // K14 (v4): the organizer fee reaches its creator in its own claim_fee call, a payout like the release.
+      if ((method === "release" || method === "release_testnet" || method === "claim_fee") && received) return cause("campaign-payout");
     }
   } catch { /* Purpose is optional; never hide a verified asset movement. */ }
 }
@@ -198,7 +199,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         const campaignId = recurring
           ? context.referenceId!.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
           : context.referenceId;
-        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3].includes(context.contractId))) continue;
+        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3, configured.causeV4].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
         const remaining = Math.max(1, deadline - Date.now());

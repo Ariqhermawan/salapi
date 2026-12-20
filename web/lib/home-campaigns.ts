@@ -91,7 +91,7 @@ function cover(value: unknown): value is string | null {
 
 function homeCause(value: unknown): value is HomeCause {
   return record(value) && (unsigned(value.id) && value.id !== "0"
-    || typeof value.id === "string" && /^v[23]-[1-9]\d{0,19}$/.test(value.id))
+    || typeof value.id === "string" && /^v[234]-[1-9]\d{0,19}$/.test(value.id))
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.category === "string" && value.category.trim().length > 0
     && cover(value.coverSrc) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
@@ -210,7 +210,7 @@ export async function readPublicHomeCauses(abort: AbortSignal) {
   // [C8] The USDC catalog first: once it answers as the listed main list, Cause v1 and v2 can only be earlier causes
   // (a listed v3 means the phase lists USDC, which makes both `archive`), and Home keeps only the main list, so they
   // are not read at all. Otherwise (the rollout off, or v3 failing) every namespace is read exactly as before.
-  const v3 = await readHomeCauseV2Pages(signal, "v3").catch((error: unknown) => ({ error }));
+  const v3 = await readHomeUsdcPages(signal).catch((error: unknown) => ({ error }));
   if (!("error" in v3) && v3.listing.listed && v3.listing.role === "current")
     return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now };
   const v1 = readHomeCausePages(async before => {
@@ -279,7 +279,8 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause v2 catalog has more pages than can be checked");
   };
-  const [usdc] = await Promise.allSettled([v2("v3")]);
+  // The USDC causes are v3 and v4 (K14): one answer for both, true as soon as either has a cause.
+  const [usdc] = await Promise.allSettled([Promise.all([v2("v3"), v2("v4")]).then(([v3, v4]) => v3 || v4)]);
   if (usdcMain) {
     if (usdc.status === "rejected") throw new Error("Cause catalog unavailable");
     return usdc.value;
@@ -302,6 +303,13 @@ async function readCatalogPageListing(url: string, signal: AbortSignal, key: Cau
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
   if (!page || !Array.isArray(page.causes)) throw new Error("Cause catalog unavailable");
   return { page, listing: causeCatalogListing(result, key) };
+}
+
+/** The USDC causes as one namespace: v3 and v4 (K14) share the phase's listing rule, so v3's page speaks for both; their
+ *  rows keep their own prefix (`v3-5`, `v4-5`), so they never share an id. Either failing fails both. */
+async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCatalog> {
+  const [v3, v4] = await Promise.all([readHomeCauseV2Pages(signal, "v3"), readHomeCauseV2Pages(signal, "v4")]);
+  return { causes: [...v3.causes, ...v4.causes], now: BigInt(v4.now) > BigInt(v3.now) ? v4.now : v3.now, listing: v3.listing };
 }
 
 async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): Promise<HomeNamespaceCatalog> {
@@ -361,7 +369,7 @@ export function homeTickerCauses<T extends { id: string }>(causes: readonly T[])
  *  causes people still give to. Once the phase is `default` the strip is dollars only, so it keeps the USDC causes alone
  *  ([C8]). Empty: no strip. */
 export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], donations: HomeRecentDonations | null | undefined, dollarsOnly: boolean) {
-  return homeTickerCauses(causes).filter(cause => !dollarsOnly || cause.id.startsWith("v3-"))
+  return homeTickerCauses(causes).filter(cause => !dollarsOnly || /^v[34]-/.test(cause.id))
     .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2).map(donation => ({ cause, donation })))
     .sort((a, b) => descending(BigInt(a.donation.createdAt), BigInt(b.donation.createdAt)));
 }
@@ -388,7 +396,7 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
  *  has any; none asked, none read. `at`: the pushed moment of a new gift, read past the edge's older copy. */
 export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal, at = ""): Promise<HomeRecentDonations> {
   const ticker = homeTickerCauses(openCauses);
-  const groups = (["v2", "v3"] as const).map(key => ({ key,
+  const groups = (["v2", "v3", "v4"] as const).map(key => ({ key,
     ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);
   if (!groups.length) return new Map();
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
@@ -403,7 +411,7 @@ export async function readHomeRecentDonations(openCauses: readonly { id: string 
 }
 
 export function homeCauseHref(id: string) {
-  return /^v[23]-/.test(id) ? `/cause/${id}` : `/cause-v1/${id}`;
+  return /^v[234]-/.test(id) ? `/cause/${id}` : `/cause-v1/${id}`;
 }
 
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {

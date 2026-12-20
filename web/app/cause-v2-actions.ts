@@ -477,15 +477,15 @@ async function verifiedOwnedPage(deployment: Parameters<typeof verifiedCauseDepl
 
 /**
  * Return only campaigns created by the signed-in wallet, with a chain cursor for older causes. `keyValue` names the
- * deployment: `v2` (XLM, the default, as before) or `v3` (USDC, PR-08), so "Your causes" lists both [§1.3].
+ * deployment: `v2` (XLM, the default, as before), `v3` (USDC, PR-08) or `v4` (USDC, K14), so "Your causes" lists all [§1.3].
  */
 export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0", keyValue: unknown = "v2") {
   try {
     if (typeof beforeValue !== "string" || !/^(?:0|[1-9]\d{0,19})$/.test(beforeValue)
-      || BigInt(beforeValue) > MAX_U64 || (keyValue !== "v2" && keyValue !== "v3")) throw new Error("Cause history is unavailable.");
+      || BigInt(beforeValue) > MAX_U64 || (keyValue !== "v2" && keyValue !== "v3" && keyValue !== "v4")) throw new Error("Cause history is unavailable.");
     const wallet = await getConfirmationWallet("Sign in to see your causes.");
-    if (keyValue === "v3") {
-      const usdc = causeDeployment("v3");
+    if (keyValue !== "v2") {
+      const usdc = causeDeployment(keyValue);
       if (!usdc?.contractId || !(await ownerHasUsdcCauses(wallet, usdc.contractId)))
         return { ok: true as const, causes: [] as CauseV2Campaign[], nextBefore: null };
       const usdcPage = await verifiedOwnedPage(usdc, beforeValue);

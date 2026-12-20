@@ -571,7 +571,7 @@ test("web Activity: a session cookie draws the table's frame while the first row
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
 test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[34\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
   // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
@@ -585,7 +585,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
   assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
   assert.match(panel, /<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>\n\s+<CauseProofOfDelivery campaign=/);
-  assert.match(panel, /fetch\(`\/api\/public\/cause-campaign-v3\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
+  assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
   assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
