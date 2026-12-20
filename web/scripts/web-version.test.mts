@@ -1166,3 +1166,8 @@ test("web Settings, Learn and the legal pages draw their web layout first and hi
   // A picker keeps its radio group and applies on tap, as the phone rows do.
   assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
 });
+
+test("web Docs hides the phone Docs behind it, only in the web view", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
+  assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
+});

@@ -8,6 +8,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 185,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Settings opens across the window with every setting in a menu on the left, and Currency, Language and Appearance are picked from cards. How Salapi works, Privacy and Terms read as full pages."],
+      tl: ["Sa computer, buong window na ang Mga Setting, nasa menu sa kaliwa ang lahat ng setting, at pinipili na sa mga card ang currency, wika at hitsura. Buong pahina na ang Paano gumagana ang Salapi, Privacy at Terms."],
+      id: ["Di komputer, Pengaturan kini terbuka selebar jendela dengan semua pengaturan di menu kiri, dan mata uang, bahasa, serta tampilan dipilih lewat kartu. Cara kerja Salapi, Privasi, dan Ketentuan tampil sebagai halaman penuh."],
+      vi: ["Trên máy tính, Cài đặt giờ mở rộng hết cửa sổ với mọi cài đặt trong menu bên trái, còn tiền tệ, ngôn ngữ và giao diện được chọn bằng thẻ. Cách Salapi hoạt động, Quyền riêng tư và Điều khoản hiện thành trang đầy đủ."],
+    },
+  },
+  {
+    id: 181,
+    date: "2026-12-20",
+    items: {
+      en: ["On a computer, Docs now opens across the window, with its sections in a menu on the left and each contract's full address."],
+      tl: ["Sa computer, buong window na ang Docs, may menu ng mga seksyon sa kaliwa at buong address ng bawat kontrata."],
+      id: ["Di komputer, Docs kini terbuka selebar jendela, dengan menu bagian di kiri dan alamat lengkap setiap kontrak."],
+      vi: ["Trên máy tính, Docs giờ mở rộng hết cửa sổ, với menu các mục ở bên trái và địa chỉ đầy đủ của từng hợp đồng."],
+    },
+  },
+  {
     id: 180,
     date: "2026-12-20",
     items: {
