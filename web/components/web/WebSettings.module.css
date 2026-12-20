@@ -35,6 +35,7 @@
 .option:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
 .optionLine { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .mark { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font-size: 20px; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+.flag { display: block; width: 36px; height: 24px; border-radius: 5px; object-fit: cover; box-shadow: 0 0 0 1px rgb(0 0 0 / .12); }
 .optionCopy { display: grid; flex: 1; min-width: 0; }
 .optionTitle { font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -.011em; }
 .optionSub { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }

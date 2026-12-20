@@ -17,6 +17,10 @@ import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./PickerScreens.module.css";
 
+// The country behind each currency, for the flag on the web cards (owner, 20 Dec 2026). The phone rows keep the
+// prototype's currency mark.
+const FLAG: Record<Locale, string> = { en: "us", tl: "ph", id: "id", vi: "vn" };
+
 export default function CurrencyPickerScreen() {
   const { locale, currency, setCurrency } = useT();
   const c = accountCopy(locale);
@@ -43,12 +47,12 @@ export default function CurrencyPickerScreen() {
     </section>
     <p className={styles.note}>{c.currencyWarning}</p>
   </div>;
-  // The web version on a computer: the currencies as cards in the settings page (the name, then its code under it, as
-  // the mark already shows the symbol), the phone screen kept out of sight.
+  // The web version on a computer: the currencies as cards in the settings page (the country's flag, the name, then its
+  // code under it), the phone screen kept out of sight.
   if (!webView) return phone;
   return <><WebSettings current="currency" onBack={goBack}>
     <WebOptions label={p.currency} options={LOCALES.map(code => ({ key: code, title: accountCurrencyName(locale, code).split(" · ").pop(), sub: CURRENCY[code].code,
-      mark: CURRENCY[code].symbol.trim(), active: currency === code, onPick: () => setCurrency(code) }))} />
+      mark: <img className={web.flag} src={`/flags/${FLAG[code]}.svg`} alt="" width={36} height={24} />, active: currency === code, onPick: () => setCurrency(code) }))} />
     <p className={web.note}>{c.currencyWarning}</p>
   </WebSettings>{phone}</>;
 }

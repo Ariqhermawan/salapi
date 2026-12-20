@@ -1171,3 +1171,11 @@ test("web Docs hides the phone Docs behind it, only in the web view", () => {
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
   assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
 });
+
+// Owner, 20 Dec 2026 ("currency kalau bisa pake bendera nya"): each web currency card shows its country's flag.
+test("web Currency cards show each currency's flag, served from public/flags", () => {
+  const src = read("../components/screens/CurrencyPickerScreen.tsx");
+  assert.match(src, /const FLAG: Record<Locale, string> = \{ en: "us", tl: "ph", id: "id", vi: "vn" \};/);
+  assert.match(src, /<img className=\{web\.flag\} src=\{`\/flags\/\$\{FLAG\[code\]\}\.svg`\} alt=""/);
+  for (const flag of ["us", "ph", "id", "vn"]) assert.match(read(`../public/flags/${flag}.svg`), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 60 40">/, flag);
+});
