@@ -308,6 +308,8 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
         ...(item.width ? { width: item.width } : {}), ...(item.height ? { height: item.height } : {}) })),
       beneficiaryProofs: draft.proofs.map(item => ({ url: item.url, mimeType: item.mimeType,
         sizeBytes: item.sizeBytes, sha256: item.sha256 })),
+      // K13: the organizer's budget, only when they set one (it adds up to the goal: parseDraftForm checked it).
+      ...(draft.formData.budget.length ? { budget: draft.formData.budget } : {}),
       publicContentNotice: "Cause photos, beneficiary details, and beneficiary proof files are public.",
     };
     const metadataJson = JSON.stringify(metadata);

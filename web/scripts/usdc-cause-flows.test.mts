@@ -17,6 +17,7 @@ import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
+import * as causeBudget from "../lib/cause-budget.ts";
 
 // DESIGN.md PR-08 (create and edit on the current deployment) and PR-09 (donate in USDC, trustline pre-checks for
 // release and refund), with the critique items they reference ([C1] [C2] [C10] [C23] [C26]). Each flow runs the real
@@ -39,6 +40,7 @@ function load(path: string, modules: Record<string, unknown>, env: Record<string
   runInNewContext(transpiled(path), { exports, Buffer, URL, Error, TextEncoder, AbortSignal, Date, process: { env: { NEXT_PUBLIC_SITE_URL: "https://salapi.app", ...env } },
     require(name: string) {
       if (name === "server-only") return {};
+      if (name === "@/lib/cause-budget") return causeBudget;
       if (name === "node:crypto") return crypto;
       if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
       return modules[name];
@@ -408,7 +410,7 @@ function publishDraft(contractId: string) {
     formData: { title: "Water for Leyte", category: "Community", story: "Clean water for families after the storm, delivered by volunteers every week.",
       beneficiaryKind: "Community", beneficiaryName: "Barangay San Roque", location: "Leyte, PH", about: "", links: "", payout: "rina_p",
       goalCents: 250_000, fundingDeadline: new Date((1_800_000_000 + 10 * 86_400) * 1000).toISOString(), organizerFeeBps: 500, recurring: false,
-      stages: [{ title: "One-time goal", amountCents: 250_000, dueAt: "1970-01-01T00:00:00.000Z" }] } };
+      stages: [{ title: "One-time goal", amountCents: 250_000, dueAt: "1970-01-01T00:00:00.000Z" }], budget: [] } };
 }
 
 type PublishOptions = { registry?: Registry; owner?: string; intent?: Record<string, unknown>; drafts?: Record<string, unknown>; lineState?: string };

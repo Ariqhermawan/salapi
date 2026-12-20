@@ -7,6 +7,7 @@ import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { causeDeploymentByContract, causeV2DeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
+import { causeBudgetTotal, parseCauseBudget, type CauseBudgetLine } from "@/lib/cause-budget";
 
 const TABLE = "cause_campaign_v1_drafts";
 const V2_TABLE = "cause_campaign_v2_drafts";
@@ -41,6 +42,8 @@ type CauseV1DraftForm = {
   location: string; about: string; links: string; payout: string; goalCents: number; fundingDeadline: string;
   organizerFeeBps: number; recurring: boolean;
   stages: Array<{ title: string; amountCents: number; dueAt: string }>;
+  /** K13: optional; [] when the organizer set none. When set, its lines add up exactly to `goalCents`. */
+  budget: CauseBudgetLine[];
 };
 type PartialCauseV1DraftForm = Omit<CauseV1DraftForm, "stages"> & { stages: CauseV1DraftForm["stages"] };
 type DraftRow = {
@@ -110,8 +113,11 @@ function parseDraftForm(value: unknown): CauseV1DraftForm {
   });
   if (stages.reduce((sum, stage) => sum + stage.amountCents, 0) !== goalCents)
     throw new Error("Payout stages must add up exactly to the goal.");
+  const budget = parseCauseBudget(raw.budget);
+  if (!budget) throw new Error("Check the cause budget.");
+  if (budget.length && causeBudgetTotal(budget) !== goalCents) throw new Error("The budget must add up exactly to the goal.");
   return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
-    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages };
+    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages, budget };
 }
 
 function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
@@ -147,7 +153,15 @@ function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
     beneficiaryKind: text(raw.beneficiaryKind, 80), beneficiaryName: text(raw.beneficiaryName, 80),
     location: text(raw.location, 60), about: text(raw.about, 400), links: text(raw.links, 240),
     payout: /^[a-z0-9_]{3,32}$/.test(payout) ? payout : "", goalCents: goal, fundingDeadline: deadline,
-    organizerFeeBps: fee, recurring: typeof raw.recurring === "boolean" ? raw.recurring : false, stages };
+    organizerFeeBps: fee, recurring: typeof raw.recurring === "boolean" ? raw.recurring : false, stages,
+    budget: draftBudget(raw.budget) };
+}
+
+/** Create saves only finished budget lines; launch (parseDraftForm) also checks they add up to the goal. */
+function draftBudget(value: unknown): CauseBudgetLine[] {
+  const budget = parseCauseBudget(value);
+  if (!budget) throw new Error("Check the cause budget.");
+  return budget;
 }
 
 function normalizeFileDescriptors(value: unknown, kind: "public" | "proof"): FileDescriptor[] {

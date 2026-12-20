@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
-  RiAddLine, RiArrowDownSLine, RiBearSmileLine, RiBrushLine, RiCheckboxCircleFill, RiCloseCircleFill, RiDropLine, RiFloodLine,
+  RiAddLine, RiArrowDownSLine, RiCheckLine, RiBearSmileLine, RiBrushLine, RiCheckboxCircleFill, RiCloseCircleFill, RiDropLine, RiFloodLine,
   RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine, RiHome4Line, RiInformationFill, RiLeafLine,
   RiParentLine, RiRestaurantLine, RiSearchLine,
 } from "@remixicon/react";
@@ -29,6 +29,7 @@ import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
 import { Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { causeCategoryLabel, causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CAUSE_BUDGET_ITEM_MAX, CAUSE_BUDGET_LINES_MAX, CAUSE_BUDGET_QTY_MAX, causeBudgetTotal, parseCauseBudget, type CauseBudgetLine } from "@/lib/cause-budget";
 import { causeUsdcLineText } from "@/lib/cause-usdc-lines";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_TONE, causeKycSoon, readCauseKyc,
   type CauseKycView } from "@/lib/cause-v2-manage";
@@ -145,6 +146,16 @@ const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
 const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () => ({ title: "", amountCents: null, dueDate: "" }));
+/** K13: a budget row as typed, quantity and unit price kept as text like the goal. */
+type BudgetDraft = { item: string; qty: string; unit: string };
+/** A row's finished line, "blank" when nothing is typed (it is left out), or null while it is half filled. */
+function budgetLineOf(row: BudgetDraft): CauseBudgetLine | "blank" | null {
+  const item = row.item.trim();
+  if (!item && !row.qty && !row.unit) return "blank";
+  const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+  const unitCents = parseCents(row.unit) ?? 0;
+  return item && qty >= 1 && qty <= CAUSE_BUDGET_QTY_MAX && unitCents >= 1 ? { item, qty, unitCents } : null;
+}
 type SavedDraft = Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }>;
 const instant = (value: unknown) => {
   const date = typeof value === "string" && value ? new Date(value) : null;
@@ -187,6 +198,8 @@ function savedDraftForm(saved: SavedDraft) {
     fee: typeof form.organizerFeeBps === "number" ? form.organizerFeeBps / 100 : undefined,
     recurring: typeof form.recurring === "boolean" ? form.recurring : undefined,
     stages, stageDues: savedStages?.map(stage => instant(stage.dueAt)) ?? [],
+    budget: (parseCauseBudget(form.budget) ?? []).map((line): BudgetDraft => ({ item: line.item, qty: String(line.qty),
+      unit: `${Math.floor(line.unitCents / 100)}.${String(line.unitCents % 100).padStart(2, "0")}` })),
     photos, mainPhotoUrl: typeof cover?.url === "string" ? cover.url : photos.find(photo => photo.kind === "image")?.url ?? null,
     proofFiles: Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
       const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -471,6 +484,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [endTime, setEndTime] = useState("18:00");
   const [recurring, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
   const [stages, setStages] = useState<StageDraft[]>(restored?.stages ?? recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
+  const [budget, setBudget] = useState<BudgetDraft[]>(restored?.budget ?? []);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const deadline = restored?.deadline;
@@ -591,6 +605,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         if (restoredForm.fee !== undefined) setFee(restoredForm.fee);
         if (restoredForm.recurring !== undefined) setRecurring(restoredForm.recurring);
         if (restoredForm.stages) setStages(withDueDates(restoredForm.stages, restoredForm.stageDues));
+        setBudget(restoredForm.budget);
         setPhotos(restoredForm.photos);
         setMainPhotoUrl(restoredForm.mainPhotoUrl);
         setProofFiles(restoredForm.proofFiles);
@@ -687,6 +702,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         : { text: stagesTyped ? c("{total} of {goal} in stages. {left} left.", { total: money(stagesTotal), goal: money(targetCents), left: money(targetCents - stagesTotal) })
           : c("The stages must add up to the goal, {goal}.", { goal: money(targetCents) }), tone: stagesAllAmounts ? "error" : undefined };
   const updateStage = (index: number, patch: Partial<StageDraft>) => setStages(current => current.map((stage, at) => at === index ? { ...stage, ...patch } : stage));
+  const budgetRows = budget.map(budgetLineOf);
+  const budgetLines = budgetRows.filter((row): row is CauseBudgetLine => row !== null && row !== "blank");
+  const budgetTotal = causeBudgetTotal(budgetLines);
+  const budgetHalf = budgetRows.includes(null);
+  // K13 (Ariq, 20 Dec 2026): optional, but once a line is filled the lines add up exactly to the goal before Continue.
+  const validBudget = !budgetHalf && (!budgetLines.length || budgetTotal === targetCents);
+  const updateBudget = (index: number, patch: Partial<BudgetDraft>) => setBudget(current => current.map((row, at) => at === index ? { ...row, ...patch } : row));
   const validKind = beneficiaryKind !== "";
   const validName = beneficiaryName.trim().length >= 2;
   const validPlace = location.trim().length >= 2;
@@ -695,8 +717,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const canContinue = step === 1 ? validTitle && validStory && !!category
     : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
       : step === 3 ? photoCount >= MEDIA_MIN
-        : validGoal && (!recurring || stagesComplete);
-  const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && (!recurring || stagesComplete);
+        : validGoal && validBudget && (!recurring || stagesComplete);
+  const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && validBudget && (!recurring || stagesComplete);
 
   function go(target: number) {
     setEnter(target > step ? "forward" : "back");
@@ -708,7 +730,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const localDeadline = new Date(`${endDate}T${endTime}:00`);
     return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
       goalCents, fundingDeadline: Number.isFinite(localDeadline.getTime()) ? localDeadline.toISOString() : "",
-      organizerFeeBps: Math.round(fee * 100), recurring,
+      organizerFeeBps: Math.round(fee * 100), recurring, budget: budgetLines,
       stages: recurring ? stages.map(stage => ({ title: stage.title, amountCents: stage.amountCents ?? 0,
         dueAt: stage.dueDate ? new Date(`${stage.dueDate}T12:00:00`).toISOString() : "" }))
         : [{ title: "One-time payout", amountCents: goalCents, dueAt: "" }] };
@@ -1130,6 +1152,37 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
           aria-invalid={goal !== "" && !validGoal || undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
         <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
+        {/* K13 (Ariq, 20 Dec 2026, board k13-phone-create): an optional budget whose lines add up to the goal. */}
+        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="cause-budget">{c("Budget")}</p><span>{c("Optional")}</span></div>
+        {budget.length > 0 && <div className={styles.budgetTable} role="group" aria-labelledby="cause-budget">
+          <div className={styles.budgetRow} data-head="" aria-hidden="true"><span>{c("Item")}</span><span>{c("Qty")}</span><span>{c("Unit $")}</span><span>{c("Total")}</span></div>
+          {budget.map((row, index) => {
+            const line = budgetRows[index];
+            const half = line === null;
+            const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+            return <div className={styles.budgetRow} key={index}>
+              <input aria-label={c("Item {n}", { n: index + 1 })} maxLength={CAUSE_BUDGET_ITEM_MAX} autoComplete="off" value={row.item}
+                aria-invalid={half && !row.item.trim() || undefined} onChange={event => updateBudget(index, { item: event.target.value })} />
+              <input aria-label={c("Quantity of item {n}", { n: index + 1 })} inputMode="numeric" autoComplete="off" value={row.qty}
+                aria-invalid={half && (qty < 1 || qty > CAUSE_BUDGET_QTY_MAX) || undefined}
+                onChange={event => { if (/^\d{0,5}$/.test(event.target.value)) updateBudget(index, { qty: event.target.value }); }} />
+              <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
+                aria-invalid={half && !((parseCents(row.unit) ?? 0) >= 1) || undefined}
+                onChange={event => { if (isAmountDraft(event.target.value)) updateBudget(index, { unit: event.target.value }); }} />
+              <output>{line && line !== "blank" ? money(line.qty * line.unitCents) : ""}</output>
+            </div>;
+          })}
+        </div>}
+        {budget.length < CAUSE_BUDGET_LINES_MAX
+          ? <button className={styles.addItem} type="button" onClick={() => setBudget(current => [...current, { item: "", qty: "", unit: "" }])}><RiAddLine size={18} aria-hidden="true" />{c("Add item")}</button>
+          : <p className={styles.stagesMax}>{c("{max} items at most.", { max: CAUSE_BUDGET_LINES_MAX })}</p>}
+        {budgetHalf ? <FieldHint tone="error">{c("Fill in each line's item, quantity and unit price, or clear the line.")}</FieldHint>
+          : budgetLines.length > 0 && validGoal ? <p className={styles.budgetSum} data-tone={budgetTotal === targetCents ? "ok" : "error"}>
+            <span>{budgetTotal === targetCents ? <><RiCheckLine size={16} aria-hidden="true" />{c("Matches the {goal} goal", { goal: money(targetCents) })}</>
+              : budgetTotal > targetCents ? c("{over} over the {goal} goal", { over: money(budgetTotal - targetCents), goal: money(targetCents) })
+                : c("{left} short of the {goal} goal", { left: money(targetCents - budgetTotal), goal: money(targetCents) })}</span>
+            <strong>{money(budgetTotal)}</strong></p> : null}
+        {budget.length > 0 && <FieldHint>{c("Donors see this table above your story. Receipts in Proof should match these lines.")}</FieldHint>}
         <p className={styles.fieldLabel} id="cause-kind">{c("Cause type")}</p>
         <div className={styles.causeTypes} role="radiogroup" aria-labelledby="cause-kind">
           <button type="button" role="radio" aria-checked={!recurring} className={styles.causeType} onClick={() => setRecurring(false)}><span><strong>{c("One time")}</strong><small>{c("A single need, like a surgery.")}</small></span><i /></button>

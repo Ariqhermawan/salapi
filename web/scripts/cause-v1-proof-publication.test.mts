@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import ts from "typescript";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import * as causeBudget from "../lib/cause-budget.ts";
 
 type TestApiResult = { ok: boolean; error?: string; beneficiaryProofCount?: number;
   beneficiaryProofs?: Array<{ url: string; [key: string]: unknown }>; [key: string]: unknown };
@@ -94,6 +95,7 @@ function harness() {
       if (name === "@/lib/server/causeKyc") return { async refuseLaunchWithoutKyc() {} };
       if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
       if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
+      if (name === "@/lib/cause-budget") return causeBudget;
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
