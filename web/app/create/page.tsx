@@ -41,7 +41,7 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   const contractId = deployment?.contractId ?? null;
   const start = harnessCreateStart(query.draft) ?? await createStart(wallet, contractId, query);
   return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
-    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" ? "v3" : "v2"}
+    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" || deployment?.key === "v4" ? deployment.key : "v2"}
     initialDraft={start.draft} initialKyc={start.kyc} kycRequired={kycReady()} />;
 }
 

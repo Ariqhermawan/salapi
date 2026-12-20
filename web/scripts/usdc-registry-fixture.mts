@@ -24,7 +24,7 @@ export function pinnedUsdcIds() {
     if (!match) throw new Error(`CONTRACTS.${name} is not pinned in lib/server/stellar.ts`);
     return match[1];
   };
-  return { v3: read("causeCampaignV3Usdc"), usdcVault: read("disasterV4Usdc") };
+  return { v3: read("causeCampaignV3Usdc"), v4: read("causeCampaignV4Usdc"), usdcVault: read("disasterV4Usdc") };
 }
 export const IDS = {
   v1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
@@ -32,6 +32,8 @@ export const IDS = {
   legacyVault: "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK",
   v3: contract(31),
   usdcVault: contract(32),
+  /** K14's split-claims Cause contract (route prefix v4). */
+  v4: contract(33),
   xlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   usdcSac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 } as const;
@@ -69,7 +71,7 @@ export type Registry = {
  * `bareIdGrace: false` simulates the release after the one-release grace [C2]: lib/cause-deployment.ts with
  * CAUSE_ACTION_BARE_ID_GRACE set to false, so the Cause v2 actions refuse a bare campaign id.
  */
-export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; usdcVault?: string }; bareIdGrace?: boolean;
+export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; v4?: string; usdcVault?: string }; bareIdGrace?: boolean;
   v1?: string | null; v2?: string | null; legacyVault?: string | null } = {}): Registry {
   const env: Record<string, string | undefined> = { ...options.env };
   const causeSource = source("../lib/server/causeDeployments.ts");
@@ -79,6 +81,7 @@ export function loadRegistry(options: { env?: Record<string, string | undefined>
   const stellar = {
     CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac,
       ...(options.pin?.v3 ? { causeCampaignV3Usdc: options.pin.v3 } : {}),
+      ...(options.pin?.v4 ? { causeCampaignV4Usdc: options.pin.v4 } : {}),
       ...(options.pin?.usdcVault ? { disasterV4Usdc: options.pin.usdcVault } : {}) },
     causeCampaignV1Id: () => options.v1 === undefined ? IDS.v1 : options.v1,
     causeCampaignV2Id: () => options.v2 === undefined ? IDS.v2 : options.v2,

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
+import { causeFeeClaimStatus, parseCauseFeeClaims, parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
@@ -624,4 +624,19 @@ test("Manage says what Create says about the identity check until the provider i
     assert.equal(row.length, 3, phrase);
     assert.ok(row.every(text => text.trim() && text !== phrase && !/[\u2013\u2014]/.test(text)), phrase);
   }
+});
+
+test("K14: fee_claims parses one entry per stage and donors read whether the organizer took the fee, and when", () => {
+  assert.deepEqual(parseCauseFeeClaims([null, 1_800_000_000n], 2), [null, "1800000000"]);
+  for (const bad of [[null], [0n, null], [-1n, null], [2n ** 64n, null], ["1", null], "x"])
+    assert.throws(() => parseCauseFeeClaims(bad, 2), /Invalid organizer fee claim/);
+  const stage = (released: boolean, organizerFee: string) => ({ released, organizerFee }) as never;
+  // Earlier contracts pay the fee inside release: nothing to show.
+  assert.equal(causeFeeClaimStatus({ stages: [stage(true, "10")] }), null);
+  // Nothing released yet, or a released stage with no fee: nothing is due.
+  assert.equal(causeFeeClaimStatus({ stages: [stage(false, "10")], feeClaims: [null] }), null);
+  assert.equal(causeFeeClaimStatus({ stages: [stage(true, "0")], feeClaims: [null] }), null);
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(false, "10")], feeClaims: [null, null] }), { claimedAt: null });
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", null] }), { claimedAt: null });
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", "9"] }), { claimedAt: "9" });
 });

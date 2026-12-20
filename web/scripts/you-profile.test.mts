@@ -240,7 +240,8 @@ test("the public profile is You's blue card: counts (Following a count only), jo
 
 test("You's reads wait on Stellar once, not three times one after another (17 Dec 2026: You took ~2 s)", () => {
   const detail = readFileSync(new URL("../lib/server/causeCampaignV2.ts", import.meta.url), "utf8");
-  assert.match(detail, /const \[contractId, raw\] = await Promise\.all\(\[verifiedCauseDeployment\(deployment\),\n\s+deployment\?\.contractId \? readContract\(deployment\.contractId, "campaign"/);
+  // K14: the fee claims of a split-claims cause are read in the same round, never after it.
+  assert.match(detail, /const \[contractId, raw, claims\] = await Promise\.all\(\[verifiedCauseDeployment\(deployment\),\n\s+deployment\?\.contractId \? readContract\(deployment\.contractId, "campaign", \[sc\.u64\(id\)\]\) : null,\n\s+deployment\?\.contractId \? readFeeClaims\(deployment, id\) : null\]\);/);
   const profile = readFileSync(new URL("../lib/server/youProfile.ts", import.meta.url), "utf8");
   assert.doesNotMatch(profile, /const wallet = await admin\.from\("wallets"\)/, "the gifts never wait for the wallet row");
   // What You last showed fills the tabs while they are read again; its note about unreadable causes waits for the fresh read.

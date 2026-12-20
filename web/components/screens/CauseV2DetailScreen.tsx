@@ -11,7 +11,7 @@ import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeFeeClaimStatus, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -253,6 +253,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const categories = [campaign.category];
   const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
+  // K14: on the split-claims contract donors see whether the organizer has taken their fee yet, and when.
+  const feeClaim = causeFeeClaimStatus(campaign);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
@@ -649,6 +651,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
               {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
                 amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
+            {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
+              ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} /></> : t("Organizer fee not claimed yet")}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>

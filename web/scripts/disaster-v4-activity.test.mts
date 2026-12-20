@@ -55,6 +55,39 @@ function provider(own: Event[], releases: Event[], transfers: Event[]) {
   } };
 }
 
+test("K14: the split-claims contract's paid release fees are listed too and link to its own route key", async () => {
+  const causeV4Id = sdk.StrKey.encodeContract(Buffer.alloc(32, 33));
+  const v4Release = { ...released(96_000, hash("9"), 25_000n), contractId: new sdk.Contract(causeV4Id) };
+  const v4Transfer = { ...transfer(96_000, hash("9"), 25_000n),
+    topic: [sym("transfer"), new sdk.Address(causeV4Id).toScVal(), new sdk.Address(vaultId).toScVal(), sdk.nativeToScVal("native", { type: "string" })] };
+  // Paid by the v4 contract but credited to v2 in this forgery: the transfer's sender must be the contract that released.
+  const forged = { ...released(97_000, hash("a"), 5n), contractId: new sdk.Contract(causeV4Id) };
+  const forgedTransfer = transfer(97_000, hash("a"), 5n);
+  const calls: sdk.rpc.Api.GetEventsRequest[] = [];
+  const stub = {
+    async getHealth() { return { status: "healthy" as const, oldestLedger: OLDEST, latestLedger: LATEST, ledgerRetentionWindow: LATEST - OLDEST }; },
+    async getEvents(request: sdk.rpc.Api.GetEventsRequest) {
+      calls.push(request);
+      const filter = request.filters[0];
+      const id = filter.contractIds?.[0];
+      const from = request.cursor ? Number(BigInt(request.cursor.split("-")[0]) >> 32n) + 1 : request.startLedger!;
+      const to = Math.min(request.endLedger ? request.endLedger - 1 : LATEST, from + 9_999, LATEST);
+      const sender = id === sacId ? sdk.scValToNative(sdk.xdr.ScVal.fromXDR(filter.topics![0][1], "base64")) : null;
+      const pool = id === vaultId ? [init] : id === causeV2Id ? [paidFee] : id === causeV4Id ? [v4Release, forged]
+        : [transfer(90_000, hash("6"), 30_000n), v4Transfer, forgedTransfer].filter(item => sdk.scValToNative(item.topic[1]) === sender);
+      return { events: pool.filter(item => item.ledger >= from && item.ledger <= to), cursor: cursor(to),
+        oldestLedger: OLDEST, latestLedger: LATEST, oldestLedgerCloseTime: "1800000000", latestLedgerCloseTime: String(1_800_000_000 + 7 * 86_400) };
+    },
+  };
+  const result = await scanDisasterV4Activity(stub, { vaultId, causeV2Id, causeV4Id, sacId });
+  const fees = result.events.filter(item => item.action === "Cause donation fee").map(item => [item.amount, item.causeKey ?? null]);
+  assert.deepEqual(fees, [["25000", "v4"], ["30000", null]]);
+  // Without the v4 id nothing of it is read.
+  const before = calls.length;
+  await scanDisasterV4Activity(stub, { vaultId, causeV2Id, sacId });
+  assert.equal(calls.slice(before).some(request => request.filters[0].contractIds?.[0] === causeV4Id), false);
+});
+
 test("Vault activity scans the whole RPC window by cursor and lists contributions, payouts and paid Cause fees", async () => {
   const h = provider([init, contribution, failed, approval, payout], [paidFee, unpaidFee], [transfer(90_000, hash("6"), 30_000n), transfer(95_000, hash("8"), 40_000n)]);
   const result = await scanDisasterV4Activity(h.provider, { vaultId, causeV2Id, sacId });

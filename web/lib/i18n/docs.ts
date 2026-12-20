@@ -6,7 +6,7 @@ import type { Locale } from "./config";
 // bytecode as Cause v2 and Vault v4), the XLM deployments kept as archives (docs/operations/deployments.md).
 
 export type DocsContractKey =
-  | "causesUsdc" | "vaultUsdc" | "usernames" | "usdc"
+  | "causesSplit" | "causesUsdc" | "vaultUsdc" | "usernames" | "usdc"
   | "causesXlm" | "vaultXlm" | "causesV1" | "vaultD3" | "d4" | "d5"
   | "arisanRooms" | "arisanScheduled" | "arisanDemo" | "arisanLong" | "paluwagan" | "savings"
   | "disasterHero" | "baseVaultFixed" | "baseVaultPreFix";
@@ -66,7 +66,8 @@ const COPY: Record<Locale, DocsCopy> = {
     contractsLabel: "Contracts", inUse: "In use", archive: count => `Archive · ${count} contracts`, copied: "Address copied", copyFailed: "Could not copy. Use the explorer link.",
     copyLabel: name => `Copy the ${name} address`, openLabel: name => `Open ${name} on Stellar Expert`,
     contracts: {
-      causesUsdc: ["Causes · USDC", "New causes and gifts"],
+      causesUsdc: ["Causes · USDC · earlier", "Earlier causes and their gifts"],
+      causesSplit: ["Causes · USDC", "New causes, organizer fee claimed apart"],
       vaultUsdc: ["Disaster Vault · USDC", "Gets 1% at each stage release"],
       usernames: ["Usernames", "Links an @name to a wallet"],
       usdc: ["Testnet USDC", "Circle's token contract"],
@@ -148,7 +149,8 @@ const COPY: Record<Locale, DocsCopy> = {
     contractsLabel: "Mga contract", inUse: "Gamit ngayon", archive: count => `Archive · ${count} contract`, copied: "Nakopya ang address", copyFailed: "Hindi nakopya. Gamitin ang explorer link.",
     copyLabel: name => `Kopyahin ang address ng ${name}`, openLabel: name => `Buksan ang ${name} sa Stellar Expert`,
     contracts: {
-      causesUsdc: ["Mga cause · USDC", "Mga bagong cause at donation"],
+      causesUsdc: ["Mga cause · USDC · nauna", "Mga naunang cause at ang mga donation nila"],
+      causesSplit: ["Mga cause · USDC", "Mga bagong cause, hiwalay na kinukuha ang organizer fee"],
       vaultUsdc: ["Disaster Vault · USDC", "Tumatanggap ng 1% sa bawat release"],
       usernames: ["Usernames", "Ikinokonekta ang @name sa wallet"],
       usdc: ["Testnet USDC", "Token contract ng Circle"],
@@ -230,7 +232,8 @@ const COPY: Record<Locale, DocsCopy> = {
     contractsLabel: "Kontrak", inUse: "Dipakai sekarang", archive: count => `Arsip · ${count} kontrak`, copied: "Alamat disalin", copyFailed: "Gagal menyalin. Pakai tautan explorer.",
     copyLabel: name => `Salin alamat ${name}`, openLabel: name => `Buka ${name} di Stellar Expert`,
     contracts: {
-      causesUsdc: ["Galang dana · USDC", "Galang dana dan donasi baru"],
+      causesUsdc: ["Galang dana · USDC · sebelumnya", "Galang dana sebelumnya dan donasinya"],
+      causesSplit: ["Galang dana · USDC", "Galang dana baru, bagian penggalang diklaim terpisah"],
       vaultUsdc: ["Disaster Vault · USDC", "Menerima 1% di tiap pencairan"],
       usernames: ["Username", "Menghubungkan @nama ke wallet"],
       usdc: ["USDC Testnet", "Kontrak token Circle"],
@@ -312,7 +315,8 @@ const COPY: Record<Locale, DocsCopy> = {
     contractsLabel: "Hợp đồng", inUse: "Đang dùng", archive: count => `Lưu trữ · ${count} hợp đồng`, copied: "Đã sao chép địa chỉ", copyFailed: "Không sao chép được. Hãy dùng liên kết explorer.",
     copyLabel: name => `Sao chép địa chỉ ${name}`, openLabel: name => `Mở ${name} trên Stellar Expert`,
     contracts: {
-      causesUsdc: ["Gây quỹ · USDC", "Mục đích và quyên góp mới"],
+      causesUsdc: ["Gây quỹ · USDC · trước đây", "Mục đích trước đây và quyên góp của chúng"],
+      causesSplit: ["Gây quỹ · USDC", "Mục đích mới, phí người tổ chức được nhận riêng"],
       vaultUsdc: ["Disaster Vault · USDC", "Nhận 1% mỗi lần giải ngân"],
       usernames: ["Tên người dùng", "Liên kết @tên với ví"],
       usdc: ["USDC Testnet", "Hợp đồng token của Circle"],

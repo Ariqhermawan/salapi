@@ -75,6 +75,9 @@ export const CAUSE_V42_COPY = {
   "What is escrow?": ["Ano ang escrow?", "Apa itu escrow?", "Ký quỹ là gì?"],
   "What is a confirmed contribution?": ["Ano ang confirmed na donation?", "Apa itu donasi terkonfirmasi?", "Khoản quyên góp đã xác nhận là gì?"],
   "Organizer fee ({percent}) · {amount}": ["Organizer fee ({percent}) · {amount}", "Bagian penggalang dana ({percent}) · {amount}", "Phí người tổ chức ({percent}) · {amount}"],
+  // K14 (20 Dec 2026): the split-claims contract shows donors whether the organizer fee was taken, and when.
+  "Organizer fee claimed": ["Na-claim na ang organizer fee", "Bagian penggalang dana sudah diklaim", "Phí người tổ chức đã được nhận"],
+  "Organizer fee not claimed yet": ["Hindi pa na-claim ang organizer fee", "Bagian penggalang dana belum diklaim", "Phí người tổ chức chưa được nhận"],
   "{n}% of what was raised": ["{n}% ng nalikom", "{n}% dari dana terkumpul", "{n}% số đã quyên góp"],
   "USDC at the last known price.": ["USDC ayon sa huling presyo.", "USDC dengan harga terakhir.", "USDC theo giá gần nhất."],
   "Payout stages": ["Mga payout stage", "Tahap pencairan", "Các giai đoạn giải ngân"],

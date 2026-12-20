@@ -395,7 +395,7 @@ export default function DisasterControls({
     const amount = vaultListAmount(fee.vaultFeeUnits, asset) ?? "";
     // Owner (13 Dec 2026): the donor's face (a named donor's public photo or initials; Anonymous keeps the hand) on the
     // cause's own cover, as the Activity tab draws a gift to a cause.
-    return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${causeKey}-${fee.campaignId}`}
+    return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${fee.causeKey ?? causeKey}-${fee.campaignId}`}
       data-cover={fee.causeCover ? "" : undefined} aria-label={`${donor}. ${fee.causeTitle}. ${detail}. ${amount}.`}>
       {fee.causeCover && <>
         <MediaImg className={vault.feeCover} src={fee.causeCover} alt="" loading="lazy" decoding="async" aria-hidden="true"
@@ -495,7 +495,7 @@ export default function DisasterControls({
               ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={36} alt="" />
               : causeFee || tipFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
             const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
-            const causeLink = causeFee ? `/cause/${causeKey}-${event.causeId}` : null;
+            const causeLink = causeFee ? `/cause/${"causeKey" in event && event.causeKey === "v4" ? "v4" : causeKey}-${event.causeId}` : null;
             return causeLink
               ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
               : event.link
