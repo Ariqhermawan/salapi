@@ -7,7 +7,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     testutils::{
         storage::Instance as _, storage::Persistent as _, storage::Temporary as _, Address as _,
-        Events, Ledger,
+        Events, Ledger, MockAuth, MockAuthInvoke,
     },
     TryFromVal,
 };
@@ -26,6 +26,7 @@ struct Setup {
     cfg: Config,
     vault: Address,
     salapi: Address,
+    admin: Address,
     donors: Vec<Address>,
     signing_key: SigningKey,
     nonce: Cell<u32>,
@@ -50,6 +51,7 @@ impl Setup {
             .address();
         let vault = Address::generate(&env);
         let salapi = Address::generate(&env);
+        let admin = Address::generate(&env);
         let signing_key = SigningKey::from_bytes(&[42; 32]);
         let attestor = BytesN::from_array(&env, &signing_key.verifying_key().to_bytes());
         let cfg = Config {
@@ -70,7 +72,13 @@ impl Setup {
         asset.mint(&cfg.creator, &1_000_000_000);
         let id = env.register(
             CauseCampaignV5,
-            (token.clone(), vault.clone(), salapi.clone(), attestor),
+            (
+                token.clone(),
+                vault.clone(),
+                salapi.clone(),
+                attestor,
+                admin.clone(),
+            ),
         );
         Self {
             env,
@@ -79,6 +87,7 @@ impl Setup {
             cfg,
             vault,
             salapi,
+            admin,
             donors,
             signing_key,
             nonce: Cell::new(1),
@@ -180,7 +189,7 @@ impl Setup {
     }
     fn pool(&self, id: u64) -> i128 {
         let c = self.client().campaign(&id);
-        c.donated - c.withdrawn - c.refunded - c.forfeited
+        c.donated + c.frozen_income - c.withdrawn - c.refunded - c.forfeited
     }
     /// What the server signs: SHA-256 of the note's UTF-8 bytes.
     fn note_digest(&self, note: &String) -> BytesN<32> {
@@ -252,7 +261,7 @@ impl Setup {
         let remainder = if c.swept_at.is_some() {
             0
         } else {
-            c.donated - c.withdrawn - c.refunded
+            c.donated + c.frozen_income - c.withdrawn - c.refunded
         };
         remainder + c.income_held + c.income_claimable
     }
@@ -289,6 +298,7 @@ fn create_pins_terms_needs_a_signed_attestation_and_records_the_waiver() {
         attestor.to_array(),
         s.signing_key.verifying_key().to_bytes()
     );
+    assert_eq!(s.client().admin(), s.admin);
 
     let id = s.create();
     let auths = s.env.auths();
@@ -1111,7 +1121,7 @@ fn shares_halve_in_bulk_so_a_long_run_of_take_outs_never_refuses_a_gift() {
     let id = s.create();
     let pool = || {
         let c = s.client().campaign(&id);
-        c.donated - c.withdrawn - c.refunded - c.forfeited
+        c.donated + c.frozen_income - c.withdrawn - c.refunded - c.forfeited
     };
     let gift = || {
         let donor = Address::generate(&s.env);
@@ -1413,23 +1423,38 @@ fn randomized_gifts_and_take_outs_keep_refunds_at_fair_value() {
             }
             check_shares(&s, id, &donors, true);
         }
-        s.client().end(&id);
-        s.time(START + REFUND_DELAY_SECONDS);
+        // Even seeds end with a freeze: the held organizer fees join the pool
+        // and every claim grows by the same factor, with no cut.
+        let before = s.pool(id);
+        let frozen = seed % 2 == 0;
+        if frozen {
+            s.client().freeze(&id);
+        } else {
+            s.client().end(&id);
+            s.time(START + REFUND_DELAY_SECONDS);
+        }
         let pool = s.pool(id);
+        let growth = if before > 0 {
+            pool as f64 / before as f64
+        } else {
+            1.0
+        };
         let mut order: std::vec::Vec<usize> = (0..donors.len()).collect();
         for k in (1..order.len()).rev() {
             order.swap(k, rng.below(k as u64 + 1) as usize);
         }
         let mut paid = 0i128;
         for &i in &order {
-            let quoted = s.client().refund_quote(&id, &donors[i]).share;
+            let quoted = s.client().refund_quote(&id, &donors[i]);
+            assert!(!frozen || quoted.payout == quoted.share);
             let share = match s.client().try_refund(&id, &donors[i]) {
                 Ok(Ok(quote)) => quote.share,
                 Err(Ok(Error::NothingToRefund)) => 0,
                 other => panic!("seed {seed}: refund {other:?}"),
             };
-            assert_eq!(quoted, share);
-            let diff = share as f64 - value[i];
+            assert_eq!(quoted.share, share);
+            // In pre-freeze stroops, so the bounds below hold either way.
+            let diff = share as f64 / growth - value[i];
             let tolerance = value[i] * 1e-9;
             worst_over = worst_over.max(diff - tolerance);
             worst_under = worst_under.max(-diff - tolerance);
@@ -1503,4 +1528,303 @@ fn a_redonation_across_two_halvings_is_refunded_fairly() {
         quote_b <= fair_b + 1.0 && quote_b >= fair_b - 3.0,
         "{quote_b} vs {fair_b}"
     );
+}
+
+#[test]
+fn only_the_admin_can_freeze_and_only_once() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    let invoke = MockAuthInvoke {
+        contract: &s.id,
+        fn_name: "freeze",
+        args: (id,).into_val(&s.env),
+        sub_invokes: &[],
+    };
+    let creator = [MockAuth {
+        address: &s.cfg.creator,
+        invoke: &invoke,
+    }];
+    assert!(s.client().mock_auths(&creator).try_freeze(&id).is_err());
+    assert!(s.client().mock_auths(&[]).try_freeze(&id).is_err());
+    s.env.mock_all_auths();
+    assert_eq!(s.client().campaign(&id).state, State::Open);
+
+    s.time(START + DAY);
+    s.client().freeze(&id);
+    let auths = s.env.auths();
+    assert_eq!((auths.len(), auths[0].0.clone()), (1, s.admin.clone()));
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.state, c.frozen_at, c.frozen_ledger),
+        (State::Frozen, Some(START + DAY), Some(100))
+    );
+    // One way: no unfreeze, and a second freeze is an error.
+    assert_eq!(s.client().try_freeze(&id), Err(Ok(Error::AlreadyFrozen)));
+    assert_eq!(s.client().try_freeze(&99), Err(Ok(Error::Missing)));
+}
+
+#[test]
+fn a_freeze_shares_held_income_by_refund_share_with_no_cut_and_moves_no_money() {
+    let s = Setup::new();
+    let id = s.create();
+    let other = s.create();
+    s.client().donate(&id, &s.donor(0), &100_000, &20_000); // 19_600 held
+    s.donate(id, 1, 300_000);
+    s.withdraw(id, 100_000); // 5_000 held
+    s.client().post_proof(&id, &s.hash(1)); // 24_600 claimable
+    s.withdraw(id, 100_000); // 5_000 held
+                             // Pool 200_000 on 400_000 shares: 200_000 buys 400_000 more.
+    s.client().donate(&id, &s.donor(2), &200_000, &10_000); // 9_800 held
+    s.donate(other, 3, 10_000);
+    assert_eq!(s.client().income(&id), (14_800, 24_600, 0));
+    assert_eq!(s.client().refund_quote(&id, &s.donor(0)).share, 50_000);
+
+    let everyone = [
+        s.id.clone(),
+        s.admin.clone(),
+        s.vault.clone(),
+        s.salapi.clone(),
+        s.cfg.creator.clone(),
+        s.cfg.cause_wallet.clone(),
+        s.donor(0),
+        s.donor(1),
+        s.donor(2),
+    ];
+    let balances = || {
+        everyone
+            .iter()
+            .map(|a| s.balance(a))
+            .collect::<std::vec::Vec<_>>()
+    };
+    let before = balances();
+    s.client().freeze(&id);
+    let moved: i128 = TryFromVal::try_from_val(&s.env, &s.event_data("frozen")).unwrap();
+    assert_eq!(moved, 14_800);
+    // The freeze itself moves no token at all.
+    assert_eq!(balances(), before);
+    let c = s.client().campaign(&id);
+    assert_eq!(
+        (c.frozen_income, c.income_held, c.income_claimable),
+        (14_800, 0, 24_600)
+    );
+    assert_eq!(s.pool(id), 414_800);
+
+    // The admin's signature alone moves nothing: every payout needs its owner.
+    let claim = MockAuthInvoke {
+        contract: &s.id,
+        fn_name: "claim_income",
+        args: (id,).into_val(&s.env),
+        sub_invokes: &[],
+    };
+    let refund = MockAuthInvoke {
+        contract: &s.id,
+        fn_name: "refund",
+        args: (id, s.donor(0)).into_val(&s.env),
+        sub_invokes: &[],
+    };
+    let as_admin = |invoke| {
+        [MockAuth {
+            address: &s.admin,
+            invoke,
+        }]
+    };
+    assert!(s
+        .client()
+        .mock_auths(&as_admin(&claim))
+        .try_claim_income(&id)
+        .is_err());
+    assert!(s
+        .client()
+        .mock_auths(&as_admin(&refund))
+        .try_refund(&id, &s.donor(0))
+        .is_err());
+    s.env.mock_all_auths();
+
+    // 414_800 split 1 : 3 : 4, whole: the 14_800 lands as 1_850, 5_550, 7_400.
+    let (vault, salapi) = (s.balance(&s.vault), s.balance(&s.salapi));
+    for (donor, share) in [(0, 51_850), (1, 155_550), (2, 207_400)] {
+        let quote = RefundQuote {
+            share,
+            vault_fee: 0,
+            salapi_fee: 0,
+            payout: share,
+        };
+        assert_eq!(s.client().refund_quote(&id, &s.donor(donor)), quote);
+        let balance = s.balance(&s.donor(donor));
+        assert_eq!(s.client().refund(&id, &s.donor(donor)), quote);
+        assert_eq!(s.balance(&s.donor(donor)) - balance, share);
+    }
+    assert_eq!((s.balance(&s.vault), s.balance(&s.salapi)), (vault, salapi));
+    // Income claimable before the freeze stays the creator's.
+    assert_eq!(s.client().claim_income(&id), 24_600);
+
+    // Another cause in the same contract keeps the normal 1% + 1% cut.
+    s.client().end(&other);
+    s.time(START + REFUND_DELAY_SECONDS);
+    assert_eq!(
+        s.client().refund(&other, &s.donor(3)),
+        RefundQuote {
+            share: 10_000,
+            vault_fee: 100,
+            salapi_fee: 100,
+            payout: 9_800
+        }
+    );
+    assert_eq!(s.balance(&s.id), 0);
+    assert_eq!(s.balance(&s.admin), 0);
+}
+
+#[test]
+fn a_frozen_cause_takes_no_gifts_take_outs_proofs_or_edits_but_opens_rating() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 10_000);
+    s.withdraw(id, 1_000); // 50 held
+    s.client().freeze(&id);
+    assert_eq!(
+        s.client().try_donate(&id, &s.donor(1), &100, &0),
+        Err(Ok(Error::FundingClosed))
+    );
+    assert_eq!(
+        s.try_withdraw(id, 100, "Rent"),
+        Err(Ok(Error::WithdrawalsClosed))
+    );
+    assert_eq!(
+        s.client().try_post_proof(&id, &s.hash(1)),
+        Err(Ok(Error::ProofsClosed))
+    );
+    assert_eq!(
+        s.client().try_update_goal(&id, &5_000),
+        Err(Ok(Error::InvalidState))
+    );
+    assert_eq!(
+        s.client().try_set_paused(&id, &true),
+        Err(Ok(Error::InvalidState))
+    );
+    assert_eq!(s.client().try_end(&id), Err(Ok(Error::InvalidState)));
+    // Before the deadline and with no proof, the freeze opens rating.
+    s.client().rate(&id, &s.donor(0), &1, &None);
+    // Refunds open at once: the 9_000 left plus the 50 held, whole.
+    assert_eq!(s.client().refund(&id, &s.donor(0)).payout, 9_050);
+}
+
+#[test]
+fn a_frozen_cause_is_swept_one_year_after_the_freeze() {
+    let s = Setup::new();
+    let id = s.create();
+    let other = s.create();
+    s.client().donate(&id, &s.donor(0), &10_000, &1_000); // 980 held
+    s.donate(id, 1, 10_000);
+    s.withdraw(id, 2_000); // 100 held
+    s.donate(other, 2, 10_000);
+    let frozen_at = START + 10 * DAY;
+    s.time(frozen_at);
+    s.client().freeze(&id);
+    // 18_000 + 1_080 held, half each.
+    assert_eq!(s.client().refund(&id, &s.donor(0)).payout, 9_540);
+
+    let close = frozen_at + REFUND_WINDOW_SECONDS;
+    s.time(close - 1);
+    assert_eq!(s.client().try_sweep(&id), Err(Ok(Error::TooEarly)));
+    assert_eq!(s.client().campaign(&id).state, State::Frozen);
+    s.time(close);
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(1)),
+        Err(Ok(Error::RefundUnavailable))
+    );
+    assert_eq!(s.client().campaign(&id).state, State::Closed);
+    let vault = s.balance(&s.vault);
+    assert_eq!(s.client().sweep(&id), 9_540);
+    assert_eq!(s.balance(&s.vault) - vault, 9_540);
+    assert_eq!(s.owed(id), 0);
+    assert_eq!(s.client().try_freeze(&id), Err(Ok(Error::AlreadySwept)));
+
+    // An unfrozen cause sweeps on its own clock, and a swept cause cannot be
+    // frozen.
+    s.time(DEADLINE + REFUND_DELAY_SECONDS + REFUND_WINDOW_SECONDS);
+    assert_eq!(s.client().sweep(&other), 10_000);
+    assert_eq!(s.client().try_freeze(&other), Err(Ok(Error::AlreadySwept)));
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+#[test]
+fn a_freeze_inside_an_open_refund_window_restarts_it_with_no_cut() {
+    let s = Setup::new();
+    let id = s.create();
+    s.donate(id, 0, 100_000);
+    s.donate(id, 1, 100_000);
+    s.withdraw(id, 100_000); // 5_000 held
+    let open = DEADLINE + REFUND_DELAY_SECONDS;
+    s.time(open);
+    let before = s.balance(&s.donor(0));
+    assert_eq!(s.client().refund(&id, &s.donor(0)).payout, 49_000);
+
+    let frozen_at = open + 30 * DAY;
+    s.time(frozen_at);
+    s.client().freeze(&id);
+    // The donor still in the pool gets its half and all the held income.
+    let quote = s.client().refund(&id, &s.donor(1));
+    assert_eq!((quote.share, quote.payout), (55_000, 55_000));
+    // The donor who already refunded keeps what they got, cut included.
+    assert_eq!(
+        s.client().try_refund(&id, &s.donor(0)),
+        Err(Ok(Error::AlreadyRefunded))
+    );
+    assert_eq!(s.balance(&s.donor(0)) - before, 49_000);
+    // The refund year now runs from the freeze.
+    s.time(open + REFUND_WINDOW_SECONDS);
+    assert_eq!(s.client().try_sweep(&id), Err(Ok(Error::TooEarly)));
+    s.time(frozen_at + REFUND_WINDOW_SECONDS);
+    assert_eq!(s.client().sweep(&id), 0);
+    assert_eq!(s.balance(&s.id), 0);
+}
+
+#[test]
+fn a_freeze_after_two_halvings_grows_every_claim_in_proportion() {
+    let s = Setup::new();
+    let id = s.create_with(
+        &Config {
+            organizer_fee_bps: 0,
+            ..s.cfg.clone()
+        },
+        false,
+    );
+    let (a, b, c) = (s.rich(), s.rich(), s.rich());
+    s.client().donate(&id, &a, &1_000_000_000_000_000, &0);
+    s.client().donate(&id, &b, &3_000_000_000_000_000, &0);
+    s.withdraw(id, 4_000_000_000_000_000 - 400); // halving 1
+    s.client().donate(&id, &a, &10_000_000_000_000_000, &0);
+    s.withdraw(id, s.pool(id) - 1_000); // halving 2; b is synced lazily
+    s.client()
+        .donate(&id, &c, &1_000_000_000_000, &100_000_000_000);
+    assert!(s.client().campaign(&id).share_shift > 0);
+    let donors = [a, b, c];
+    let quotes: std::vec::Vec<i128> = donors
+        .iter()
+        .map(|d| s.client().refund_quote(&id, d).share)
+        .collect();
+    let before = s.pool(id);
+    s.client().freeze(&id);
+    let pool = s.pool(id);
+    assert_eq!(pool - before, 98_000_000_000);
+    check_shares(&s, id, &donors, false);
+    let growth = pool as f64 / before as f64;
+    let mut paid = 0i128;
+    for (donor, quote) in donors.iter().zip(quotes) {
+        // b's 3e15 was almost all taken out: its claim rounds to nothing.
+        let share = match s.client().try_refund(&id, donor) {
+            Ok(Ok(refund)) => refund.share,
+            Err(Ok(Error::NothingToRefund)) => 0,
+            other => panic!("{other:?}"),
+        };
+        let expected = quote as f64 * growth;
+        assert!(share >= quote, "{share} < {quote}");
+        assert!(
+            (share as f64 - expected).abs() <= growth + 1.0,
+            "{share} vs {expected}"
+        );
+        paid += share;
+    }
+    assert!(paid <= pool && pool - paid <= 16, "{paid} of {pool}");
 }

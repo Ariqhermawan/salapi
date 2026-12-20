@@ -85,18 +85,47 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   where the tokens have no value. **Not acceptable on Mainnet:** there the
   attestor must be a separate key, held apart from the app server and the
   managed-wallet service.
-- **Fees go straight to the Salapi G account.** Every take-out, refund and tip
-  pays 1% to it. If its USDC trustline is removed or deauthorized, those
-  transfers trap, so refunds, withdraws and tips fail until the line is back.
+- **Fees go straight to the Salapi G account.** Every take-out, tip and
+  refund (except from a frozen cause) pays 1% to it. If its USDC trustline
+  is removed or deauthorized, those transfers trap, so refunds, withdraws and tips fail until the line is back.
   The app must pre-check that trustline (and each `G…` recipient's: the cause
   wallet, the donor) before it prepares a withdraw or refund, as it does for
   v3 in `web/lib/server/causeUsdcLines.ts`.
 - **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
   a real receipt from noise; the app decides which proof is posted, and one
   proof unlocks all held income.
-- **No admin freeze in the contract.** The soft freeze is the server refusing
-  to sign withdraw permits. A hard freeze (opening refunds early) is
-  undecided, waiting on Ariq.
+- **Soft freeze:** the server refuses to sign withdraw permits. It stops
+  take-outs but opens nothing.
+- **Admin freeze (Ariq, 20 Dec 2026).** A dedicated Testnet admin account,
+  separate from the attestor, is set once in the constructor (`admin()` reads
+  it back). Its only power is `freeze(id)`: one way (no unfreeze, a second
+  freeze is an error), any time before the sweep, even after a refund window
+  closed (that reopens refunds for a year). A frozen cause takes no gifts,
+  take-outs, proofs or edits. Refunds open at once for one year with
+  no 1% + 1% cut, then the sweep sends what is left to the Vault. The income
+  still held (never proven) joins the refund pool, split by refund share; the
+  organizer gets none of it.
+  - **Freeze only, it cannot move funds.** `freeze` transfers nothing, and the
+    admin is never a payee: money still only reaches donors (refunds), the
+    creator (income already claimable before the freeze, which stays theirs;
+    Ariq ruled only on held income, so this can be revisited) or the fixed
+    Vault. A leaked admin key can freeze every live v5 cause (organizers lose
+    take-outs, donors get early refunds) but take nothing. A lost key only
+    loses the freeze.
+  - **Custody.** The key is generated in the WSL Stellar CLI keystore as
+    `salapi-cause-v5-admin-20261220`; its public address is recorded here and
+    in the PR once generated. The secret never enters the repo, a log or chat:
+    Ariq exports it himself (`stellar keys show salapi-cause-v5-admin-20261220`
+    inside WSL) into Vercel Production as `CAUSE_V5_ADMIN_SECRET`, never a
+    Preview deployment. A freeze button in admin.salapi.app comes later.
+  - **Known limits of the split.** If the organizer drained the pool below
+    `DUST` (taking everything ends the share epoch), no refund shares remain
+    and the moved income goes to the Vault at the sweep, not to donors.
+    Refund share is not gift size once take-outs happened between gifts: an
+    earlier donor whose part was mostly taken out gets less of the held
+    income. A share is worth (pool + moved income) / shares, so with a pool
+    near `DUST` and large held income, rounding can cost a donor up to about
+    (pool + moved income) / pool stroops, which goes to the Vault.
 - **TTL: no user call extends the instance or code.** In Soroban,
   `instance().extend_ttl` also extends the WASM code, which costs tens of
   Testnet XLM (about 45 XLM measured for Cause v2), far over the fee sponsor's

@@ -35,6 +35,11 @@
 //!   overflow however many take-outs run. After one year anyone can
 //!   `sweep` the unclaimed rest and any income still held (never proven) to
 //!   the Vault.
+//! - The admin (Ariq, 20 Dec 2026: a dedicated key, apart from the attestor)
+//!   may `freeze` a reported cause, once and for good. Gifts, take-outs and
+//!   proofs stop; refunds open at once for one year with no cut; the income
+//!   still held (never proven) joins the refund pool, split by refund share.
+//!   Income already claimable stays the creator's. The admin moves no money.
 //!
 //! Amounts are token stroops. Fees round down; the cause wallet or the donor
 //! gets the remainder. Published content is anchored by SHA-256 digests;
@@ -100,6 +105,7 @@ pub enum DataKey {
     Vault,
     Salapi,
     Attestor,
+    Admin,
     NextId,
     Campaign(u64),
     Donor(u64, Address),
@@ -169,6 +175,10 @@ pub enum State {
     Refunding,
     /// The refund window is over (or the cause was swept).
     Closed,
+    /// Frozen by the admin: refunds are open with no cut. Once the year of
+    /// refunds is over (or the cause is swept) the state reads `Closed`;
+    /// `frozen_at` keeps the mark.
+    Frozen,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -217,6 +227,11 @@ pub struct Campaign {
     /// What `sweep` moved to the Vault: unclaimed refunds plus held income.
     pub swept: i128,
     pub swept_at: Option<u64>,
+    /// When the admin froze the cause; refunds run one year from then.
+    pub frozen_at: Option<u64>,
+    pub frozen_ledger: Option<u32>,
+    /// Held income `freeze` moved into the refund pool.
+    pub frozen_income: i128,
     pub paused: bool,
     pub unlisted: bool,
 }
@@ -292,6 +307,7 @@ pub enum Error {
     AlreadySwept = 26,
     NoWithdrawal = 27,
     ProofsClosed = 28,
+    AlreadyFrozen = 29,
 }
 
 /// Only the constructor calls this, so the deployer pays. No user call
@@ -364,15 +380,21 @@ fn sync(campaign: &Campaign, donor: &mut Donor) {
     donor.shift = campaign.share_shift;
 }
 
-/// Never taken out, refunded or forfeited: what the current shares split.
-fn pool(campaign: &Campaign) -> Result<i128, Error> {
+/// Gifts (plus held income a freeze moved in) never taken out or refunded:
+/// what `sweep` sends to the Vault, forfeited dust included.
+fn remainder(campaign: &Campaign) -> Result<i128, Error> {
     sub(
         sub(
-            sub(campaign.donated, campaign.withdrawn)?,
-            campaign.refunded,
+            add(campaign.donated, campaign.frozen_income)?,
+            campaign.withdrawn,
         )?,
-        campaign.forfeited,
+        campaign.refunded,
     )
+}
+
+/// The remainder less forfeited dust: what the current shares split.
+fn pool(campaign: &Campaign) -> Result<i128, Error> {
+    sub(remainder(campaign)?, campaign.forfeited)
 }
 
 /// `a * b / c`, rounded down, through 256 bits so the product never overflows.
@@ -407,10 +429,14 @@ fn add(a: i128, b: i128) -> Result<i128, Error> {
 
 // The deadline is at most a year ahead of a real ledger time, so these never saturate.
 fn refund_open(campaign: &Campaign) -> u64 {
-    campaign
-        .config
-        .deadline
-        .saturating_add(REFUND_DELAY_SECONDS)
+    match campaign.frozen_at {
+        // A freeze opens refunds at once, even inside a normal refund window.
+        Some(frozen_at) => frozen_at,
+        None => campaign
+            .config
+            .deadline
+            .saturating_add(REFUND_DELAY_SECONDS),
+    }
 }
 
 fn refund_close(campaign: &Campaign) -> u64 {
@@ -421,6 +447,8 @@ fn effective_state(env: &Env, campaign: &Campaign) -> State {
     let now = env.ledger().timestamp();
     if campaign.swept_at.is_some() || now >= refund_close(campaign) {
         State::Closed
+    } else if campaign.frozen_at.is_some() {
+        State::Frozen
     } else if now >= refund_open(campaign) {
         State::Refunding
     } else if now >= campaign.config.deadline {
@@ -432,11 +460,12 @@ fn effective_state(env: &Env, campaign: &Campaign) -> State {
     }
 }
 
+/// Before the deadline and not frozen: when the creator may still manage.
 fn require_open(env: &Env, campaign: &Campaign) -> Result<(), Error> {
-    if env.ledger().timestamp() >= campaign.config.deadline {
-        return Err(Error::InvalidState);
+    match effective_state(env, campaign) {
+        State::Open | State::Paused => Ok(()),
+        _ => Err(Error::InvalidState),
     }
-    Ok(())
 }
 
 fn valid_text(value: &String, min: u32, max: u32) -> bool {
@@ -581,8 +610,8 @@ fn verify_withdraw_attestation(
 }
 
 /// The donor's part of the pool: `pool * donor shares / all shares`, less
-/// 1% + 1%. Zero once refunded, after a sweep or the claim window, and for
-/// shares of an ended epoch. Tips never buy shares.
+/// 1% + 1%, or whole from a frozen cause. Zero once refunded, after a sweep or
+/// the claim window, and for shares of an ended epoch. Tips never buy shares.
 fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
     let mut donor = donor.clone();
     sync(campaign, &mut donor);
@@ -595,8 +624,14 @@ fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, E
     } else {
         mul_div(env, pool(campaign)?, donor.shares, campaign.shares)?
     };
-    let vault_fee = fee(share, FEE_BPS)?;
-    let salapi_fee = fee(share, FEE_BPS)?;
+    // A frozen cause refunds with no cut (Ariq, 20 Dec 2026).
+    let cut = if campaign.frozen_at.is_some() {
+        0
+    } else {
+        FEE_BPS
+    };
+    let vault_fee = fee(share, cut)?;
+    let salapi_fee = fee(share, cut)?;
     let payout = sub(sub(share, vault_fee)?, salapi_fee)?;
     Ok(RefundQuote {
         share,
@@ -617,17 +652,22 @@ pub struct CauseCampaignV5;
 
 #[contractimpl]
 impl CauseCampaignV5 {
-    /// Asset, fee receivers and attestor key are immutable for this deployment.
-    /// Production must use a separately controlled production KYC signer.
+    /// Asset, fee receivers, attestor key and admin are immutable for this
+    /// deployment. Production must use a separately controlled production KYC
+    /// signer. The admin can only `freeze`.
     pub fn __constructor(
         env: Env,
         token: Address,
         vault: Address,
         salapi: Address,
         attestor: BytesN<32>,
+        admin: Address,
     ) {
         if token == vault || token == salapi || vault == salapi {
             panic!("token, vault and salapi must differ");
+        }
+        if admin == token || admin == vault || admin == salapi {
+            panic!("admin must be its own account");
         }
         if attestor == BytesN::from_array(&env, &[0; 32]) {
             panic!("empty attestor key");
@@ -636,6 +676,7 @@ impl CauseCampaignV5 {
         env.storage().instance().set(&DataKey::Vault, &vault);
         env.storage().instance().set(&DataKey::Salapi, &salapi);
         env.storage().instance().set(&DataKey::Attestor, &attestor);
+        env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::NextId, &1u64);
         extend_instance_and_code(&env);
     }
@@ -655,6 +696,11 @@ impl CauseCampaignV5 {
                 .get(&DataKey::Attestor)
                 .ok_or(Error::Missing)?,
         ))
+    }
+
+    /// The account that may `freeze`, for the app and the deploy read-back.
+    pub fn admin(env: Env) -> Result<Address, Error> {
+        address(&env, DataKey::Admin)
     }
 
     pub fn clock(env: Env) -> u64 {
@@ -752,6 +798,9 @@ impl CauseCampaignV5 {
             refunded: 0,
             swept: 0,
             swept_at: None,
+            frozen_at: None,
+            frozen_ledger: None,
+            frozen_income: 0,
             paused: false,
             unlisted: false,
         };
@@ -903,11 +952,15 @@ impl CauseCampaignV5 {
     /// Records a proof of use and unlocks all income held so far (organizer
     /// fees on past take-outs and tips) for `claim_income`. Needs at least one
     /// take-out: a proof shows how taken-out money was used. Closes with the
-    /// refund window, so income still held then goes to `sweep`.
+    /// refund window, so income still held then goes to `sweep`, and with a
+    /// freeze, which moves that income to the refunds.
     pub fn post_proof(env: Env, id: u64, proof_hash: BytesN<32>) -> Result<(), Error> {
         let mut campaign = load(&env, id)?;
         campaign.config.creator.require_auth();
-        if effective_state(&env, &campaign) == State::Closed {
+        if matches!(
+            effective_state(&env, &campaign),
+            State::Closed | State::Frozen
+        ) {
             return Err(Error::ProofsClosed);
         }
         if campaign.withdrawn == 0 {
@@ -955,8 +1008,9 @@ impl CauseCampaignV5 {
     }
 
     /// One immutable 1 to 5 star rating per donor, open after the first proof,
-    /// or after the deadline when no proof was posted. The organizer (creator
-    /// or cause wallet) cannot rate. A refunded donor still donated, so may rate.
+    /// a freeze, or the deadline when no proof was posted. The organizer
+    /// (creator or cause wallet) cannot rate. A refunded donor still donated,
+    /// so may rate.
     pub fn rate(
         env: Env,
         id: u64,
@@ -969,7 +1023,10 @@ impl CauseCampaignV5 {
         if donor == campaign.config.creator || donor == campaign.config.cause_wallet {
             return Err(Error::OrganizerCannotRate);
         }
-        if campaign.proof_count == 0 && env.ledger().timestamp() < campaign.config.deadline {
+        if campaign.proof_count == 0
+            && campaign.frozen_at.is_none()
+            && env.ledger().timestamp() < campaign.config.deadline
+        {
             return Err(Error::RatingClosed);
         }
         if !(1..=5).contains(&stars) {
@@ -1004,7 +1061,8 @@ impl CauseCampaignV5 {
         Ok(())
     }
 
-    /// Once per donor, from 60 days after the deadline for one year.
+    /// Once per donor, from 60 days after the deadline for one year, or from a
+    /// freeze for one year with no cut.
     pub fn refund(env: Env, id: u64, donor: Address) -> Result<RefundQuote, Error> {
         donor.require_auth();
         let mut campaign = load(&env, id)?;
@@ -1064,10 +1122,7 @@ impl CauseCampaignV5 {
             return Err(Error::TooEarly);
         }
         // Includes the forfeited dust of ended epochs.
-        let unclaimed = sub(
-            sub(campaign.donated, campaign.withdrawn)?,
-            campaign.refunded,
-        )?;
+        let unclaimed = remainder(&campaign)?;
         let held = campaign.income_held;
         let amount = add(unclaimed, held)?;
         campaign.income_held = 0;
@@ -1079,6 +1134,35 @@ impl CauseCampaignV5 {
         env.events()
             .publish((symbol_short!("swept"), id), (unclaimed, held));
         Ok(amount)
+    }
+
+    /// The admin freezes a reported cause, once and for good (Ariq, 20 Dec
+    /// 2026), at any time before the sweep (even after a refund window closed,
+    /// which reopens refunds). Gifts, take-outs, proofs and edits (metadata,
+    /// goal, pause, end) stop; `set_unlisted` stays the creator's. Refunds
+    /// open now for one year with no cut; donors who
+    /// already took theirs keep it. The income still held (never proven)
+    /// joins the refund pool, split by refund share like the rest of it; with
+    /// no shares left it goes to the Vault at the sweep. Income already
+    /// claimable stays the creator's. The admin receives and moves nothing:
+    /// money still only reaches donors, the creator or the Vault.
+    pub fn freeze(env: Env, id: u64) -> Result<(), Error> {
+        address(&env, DataKey::Admin)?.require_auth();
+        let mut campaign = load(&env, id)?;
+        if campaign.swept_at.is_some() {
+            return Err(Error::AlreadySwept);
+        }
+        if campaign.frozen_at.is_some() {
+            return Err(Error::AlreadyFrozen);
+        }
+        let moved = campaign.income_held;
+        campaign.frozen_income = moved;
+        campaign.income_held = 0;
+        campaign.frozen_at = Some(env.ledger().timestamp());
+        campaign.frozen_ledger = Some(env.ledger().sequence());
+        save(&env, &mut campaign);
+        env.events().publish((symbol_short!("frozen"), id), moved);
+        Ok(())
     }
 
     pub fn edit_metadata(
