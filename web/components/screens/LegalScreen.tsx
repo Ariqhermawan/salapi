@@ -4,6 +4,8 @@
 // top bar with the round back button and title, "Last updated", then one card of prose.
 
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebReader, { webReaderStyles as web } from "@/components/web/WebReader";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { legalPage, legalUpdatedLine, type LegalDoc } from "@/lib/i18n/legal";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -13,7 +15,8 @@ export default function LegalScreen({ doc }: { doc: LegalDoc }) {
   const { locale } = useT();
   const back = useGoBack("/you");
   const page = legalPage(locale, doc);
-  return <div className={styles.screen} data-legal-page={doc}>
+  const webView = useWebView();
+  const phone = <div className={styles.screen} data-legal-page={doc}>
     <ScreenHeader title={page.title} onBack={back} backLabel={accountCopy(locale).back} />
     <p className={styles.updated}>{legalUpdatedLine(locale, doc)}</p>
     <article className={`${styles.card} ${styles.prose}`} style={{ marginTop: 12 }}>
@@ -25,4 +28,13 @@ export default function LegalScreen({ doc }: { doc: LegalDoc }) {
       </section>)}
     </article>
   </div>;
+  // The web version on a computer: the text at a reading measure with a rail of its headings; the phone screen stays
+  // mounted out of sight.
+  if (!webView) return phone;
+  return <><WebReader name="legal" title={page.title} backLabel={accountCopy(locale).back} onBack={back} railLabel={page.title}
+    intro={<div className={web.intro}><p>{legalUpdatedLine(locale, doc)}</p><p className={web.notice}>{page.draft}</p></div>}
+    sections={page.sections.map(section => ({ title: section.heading, body: <>
+      {section.paragraphs.map(paragraph => <p key={paragraph.slice(0, 48)}>{paragraph}</p>)}
+      {section.notice ? <p className={web.notice}>{section.notice}</p> : null}
+    </> }))} />{phone}</>;
 }

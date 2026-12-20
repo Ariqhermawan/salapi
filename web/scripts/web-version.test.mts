@@ -102,7 +102,7 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
   // The same chapters and order as the phone, and the same search over titles and organizers.
   assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
@@ -258,7 +258,7 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
   assert.match(web, /\{group \? <AidGroupDetails slug=\{group\} \/> : null\}/);
   assert.doesNotMatch(web, /@\/lib\/server|@\/app\/actions|use server/);
   assert.match(read("../components/vault/AidGroupScreen.tsx"), /<AidGroupDetails slug=\{slug\} \/>/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
 });
 
 // Owner, 16 Dec 2026 (board C-Home and the login tests of #461/#462): the Home Vault tile is short with the whole piggy
@@ -1146,4 +1146,23 @@ test("Sign in in the web version on a computer is a card on the welcome's stage,
   assert.match(stage, /<figure className=\{styles\.cause\} data-shown=/);
   // The card's frame is drawn only on a computer.
   assert.match(css, /@media \(min-width:1024px\) and \(pointer:fine\) \{\s*\.web \{/);
+});
+
+// Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp!"): the settings pages,
+// Learn and the legal pages have a web layout; each draws it before its phone screen, which the rule hides behind it.
+test("web Settings, Learn and the legal pages draw their web layout first and hide the phone screen behind it", () => {
+  const rule = /html\[data-view="web"\] :is\(([^)]*)\) ~ \* \{ display:none; \}/.exec(read("../app/globals.css"))?.[1] ?? "";
+  for (const name of ["settings", "learn", "legal"]) assert.ok(rule.includes(`[data-web-${name}]`), name);
+  assert.match(read("../components/web/WebSettings.tsx"), /data-web-only data-web-wide data-web-settings>/);
+  assert.match(read("../components/web/WebReader.tsx"), /data-web-only data-web-wide \{\.\.\.\{ \[`data-web-\$\{name\}`\]: "" \}\}>/);
+  const screens: [string, string][] = [["CurrencyPickerScreen", 'WebSettings current="currency"'], ["LanguagePickerScreen", 'WebSettings current="language"'],
+    ["AppearancePickerScreen", 'WebSettings current="appearance"'], ["SecurityScreen", 'WebSettings current="security"'], ["AccountDetailsScreen", 'WebSettings current="account"'],
+    ["PrototypeReferralsScreen", 'WebSettings current="invite"'], ["PrototypeLearnScreen", 'WebReader name="learn"'], ["LegalScreen", 'WebReader name="legal"']];
+  for (const [file, web] of screens) {
+    const source = read(`../components/screens/${file}.tsx`);
+    assert.match(source, /const webView = useWebView\(\);/, file);
+    assert.match(source, new RegExp(`if \\(!webView\\) return phone;[\\s\\S]*?return <><${web}[\\s\\S]*\\{phone\\}</>;\\n\\}`), file);
+  }
+  // A picker keeps its radio group and applies on tap, as the phone rows do.
+  assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
 });

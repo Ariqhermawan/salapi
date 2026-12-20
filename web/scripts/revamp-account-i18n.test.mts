@@ -107,6 +107,8 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
+      // The web version is off here (WebView stub), so its settings page is never drawn.
+      if (dependency === "@/components/web/WebSettings") return { default: () => null, WebOptions: () => null, ThemePreview: () => null, webSettingsStyles: {} };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
