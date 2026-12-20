@@ -62,9 +62,11 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   managed-wallet service can decrypt every creator's key, and the server also
   creates each `cause_wallet`. If v5 is signed by the same server that holds
   the attestor key, a breach of that server could sign permits for every live
-  v5 cause. It could then take out each remaining pool, less the 1% + 1% fees
-  and the organizer fee, to cause wallets the server also controls. The
-  attestor permit adds no protection against that attacker.
+  v5 cause. It could then take out each remaining pool, less the 1% + 1% fees,
+  to cause wallets the server also controls. It could also take the organizer
+  fees and tips: `post_proof` with any hash unlocks them, and `claim_income`
+  pays them to the creator key the server holds. The attestor permit adds no
+  protection against that attacker.
 - The attestor key is fixed per deployment and cannot be rotated. A leaked key
   stays valid until the causes move to a new deployment. A lost key stops all
   take-outs; donors still get refunds from deadline + 60 days.

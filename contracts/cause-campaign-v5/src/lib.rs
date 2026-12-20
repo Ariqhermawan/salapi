@@ -30,7 +30,9 @@
 //!   current value, so a take-out only shrinks the gifts that were in the pool
 //!   when it happened, and a later donor never pays for an earlier one. A
 //!   take-out that leaves less than `DUST` stroops ends the share epoch: older
-//!   shares are worth 0 and new gifts start fresh. After one year anyone can
+//!   shares are worth 0 and new gifts start fresh. Past 2^40 shares per stroop
+//!   every share is halved in bulk (lazily for donors), so shares never
+//!   overflow however many take-outs run. After one year anyone can
 //!   `sweep` the unclaimed rest and any income still held (never proven) to
 //!   the Vault.
 //!
@@ -70,6 +72,10 @@ const NONCE_TTL: u32 = 1_000;
 /// share epoch, so share counts never balloon over a few stroops. The dust
 /// goes to the Vault at the sweep.
 const DUST: i128 = 100;
+/// After a take-out, shares above this many per stroop of pool are halved
+/// `k` times at once (`share_shift`), so a long run of take-outs never
+/// overflows. Donors catch up lazily in `sync`.
+const MAX_SHARES_PER_STROOP: i128 = 1 << 40;
 const MAX_PAGE: u32 = 20;
 const CREATE_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:create:1";
 const WITHDRAW_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:withdraw:1";
@@ -186,6 +192,8 @@ pub struct Campaign {
     pub shares: i128,
     /// Bumped when a take-out leaves less than `DUST`: older shares are worth 0.
     pub share_epoch: u32,
+    /// How many times every share has been halved (see `MAX_SHARES_PER_STROOP`).
+    pub share_shift: u32,
     /// Pool dust left when an epoch ended. No share can claim it, the creator
     /// cannot take it out, and `sweep` sends it to the Vault.
     pub forfeited: i128,
@@ -214,9 +222,11 @@ pub struct Donor {
     pub tips: i128,
     /// The gross refund share claimed; 0 until claimed.
     pub refunded: i128,
-    /// Refund shares, valid only while `epoch` is the cause's `share_epoch`.
+    /// Refund shares, valid only while `epoch` is the cause's `share_epoch`,
+    /// in units of `shift` halvings (`sync` brings them up to date).
     pub shares: i128,
     pub epoch: u32,
+    pub shift: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -321,7 +331,23 @@ fn donor_record(env: &Env, id: u64, donor: &Address) -> Donor {
         refunded: 0,
         shares: 0,
         epoch: 0,
+        shift: 0,
     })
+}
+
+/// Brings a donor's shares into the cause's current units: zero for an ended
+/// epoch, else halved once for every halving since the donor's last touch.
+/// Floor rounding keeps the donors' shares within the cause total, so refunds
+/// stay within the pool and the rounding dust goes to the sweep.
+fn sync(campaign: &Campaign, donor: &mut Donor) {
+    if donor.epoch != campaign.share_epoch {
+        donor.shares = 0;
+        donor.epoch = campaign.share_epoch;
+    } else {
+        let k = campaign.share_shift.saturating_sub(donor.shift);
+        donor.shares = if k >= 127 { 0 } else { donor.shares >> k };
+    }
+    donor.shift = campaign.share_shift;
 }
 
 /// Never taken out, refunded or forfeited: what the current shares split.
@@ -544,10 +570,11 @@ fn verify_withdraw_attestation(
 /// 1% + 1%. Zero once refunded, after a sweep or the claim window, and for
 /// shares of an ended epoch. Tips never buy shares.
 fn quote(env: &Env, campaign: &Campaign, donor: &Donor) -> Result<RefundQuote, Error> {
+    let mut donor = donor.clone();
+    sync(campaign, &mut donor);
     let share = if donor.refunded > 0
         || campaign.swept_at.is_some()
         || env.ledger().timestamp() >= refund_close(campaign)
-        || donor.epoch != campaign.share_epoch
         || donor.shares <= 0
     {
         0
@@ -701,6 +728,7 @@ impl CauseCampaignV5 {
             withdrawal_count: 0,
             shares: 0,
             share_epoch: 0,
+            share_shift: 0,
             forfeited: 0,
             income_held: 0,
             income_claimable: 0,
@@ -752,11 +780,7 @@ impl CauseCampaignV5 {
                 .checked_add(1)
                 .ok_or(Error::Arithmetic)?;
         }
-        // Shares of an ended epoch are worth nothing; this gift starts fresh.
-        if record.epoch != campaign.share_epoch {
-            record.shares = 0;
-            record.epoch = campaign.share_epoch;
-        }
+        sync(&campaign, &mut record);
         let minted = if campaign.shares == 0 {
             amount
         } else {
@@ -850,6 +874,14 @@ impl CauseCampaignV5 {
             campaign.share_epoch = campaign
                 .share_epoch
                 .checked_add(1)
+                .ok_or(Error::Arithmetic)?;
+        } else if campaign.shares / left > MAX_SHARES_PER_STROOP {
+            // Halve every share k times, leaving 1 to 2 shares per stroop.
+            let k = (campaign.shares / left).ilog2();
+            campaign.shares >>= k;
+            campaign.share_shift = campaign
+                .share_shift
+                .checked_add(k)
                 .ok_or(Error::Arithmetic)?;
         }
         save(&env, &mut campaign);
@@ -983,6 +1015,7 @@ impl CauseCampaignV5 {
         if record.refunded > 0 {
             return Err(Error::AlreadyRefunded);
         }
+        sync(&campaign, &mut record);
         let quote = quote(&env, &campaign, &record)?;
         if quote.share <= 0 {
             return Err(Error::NothingToRefund);

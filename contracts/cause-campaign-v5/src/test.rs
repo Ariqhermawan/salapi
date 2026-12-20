@@ -1078,44 +1078,52 @@ fn a_later_donor_never_pays_for_an_earlier_donors_refund() {
 }
 
 #[test]
-fn share_math_stays_exact_over_tiny_pools_and_fails_closed_instead_of_overflowing() {
+fn shares_halve_in_bulk_so_a_long_run_of_take_outs_never_refuses_a_gift() {
     let s = Setup::new();
     let id = s.create();
-    s.mint(&s.donor(0), 10_000_000_000);
-    // Four rounds of 1e9 in and all but 100 out: each multiplies the share
-    // count by about 1e7, to about 1e30 shares over a 100-stroop pool.
-    for _ in 0..4 {
-        s.donate(id, 0, 1_000_000_000);
-        let left = s.client().campaign(&id).donated - s.client().campaign(&id).withdrawn;
-        s.withdraw(id, left - 100);
+    let pool = || {
+        let c = s.client().campaign(&id);
+        c.donated - c.withdrawn - c.refunded - c.forfeited
+    };
+    let gift = || {
+        let donor = Address::generate(&s.env);
+        s.mint(&donor, 1_000_000_000);
+        s.client().donate(&id, &donor, &1_000_000_000, &0);
+        // Every 100 USDC gift would come back whole, within two stroops.
+        let share = s.client().refund_quote(&id, &donor).share;
+        assert!((999_999_998..=1_000_000_000).contains(&share), "{share}");
+        donor
+    };
+    let mut donors = std::vec![gift()];
+    // The review's probe: 100 rounds of a 90% take-out, then a 100 USDC gift.
+    // Without the bulk halving, gifts were refused from about round 30.
+    for _ in 0..100 {
+        s.withdraw(id, pool() * 9 / 10);
+        donors.push(gift());
     }
+    // A near-total drain, down to 100 stroops, then one more gift.
+    s.withdraw(id, pool() - 100);
+    donors.push(gift());
     let c = s.client().campaign(&id);
-    assert_eq!((c.share_epoch, c.donated - c.withdrawn), (0, 100));
-    assert!(c.shares > 100_000_000_000_000_000_000_000_000_000);
-    // These gifts need more than 128 bits mid-way (1e9 * 1e30).
-    s.donate(id, 1, 1_000_000_000);
-    s.donate(id, 2, 500_000_000);
-    // A gift whose shares would not fit in i128 is refused, and nothing moves.
-    s.mint(&s.donor(3), 1_000_000_000_000);
-    let before = s.client().campaign(&id);
-    assert_eq!(
-        s.client()
-            .try_donate(&id, &s.donor(3), &100_000_000_000, &0),
-        Err(Ok(Error::Arithmetic))
-    );
-    assert_eq!(s.client().campaign(&id), before);
+    assert_eq!(c.share_epoch, 0);
+    assert!(c.share_shift >= 40);
+    assert!(c.shares <= 2 * MAX_SHARES_PER_STROOP * pool());
 
     s.client().end(&id);
     s.time(START + REFUND_DELAY_SECONDS);
-    let one = s.client().refund(&id, &s.donor(1)).share;
-    let two = s.client().refund(&id, &s.donor(2)).share;
-    let old = s.client().refund(&id, &s.donor(0)).share;
-    // Each gift comes back whole, less under a stroop of rounding; the old
-    // shares get only the 100 they left, plus that rounding.
-    assert!((999_999_999..=1_000_000_000).contains(&one));
-    assert!((499_999_999..=500_000_000).contains(&two));
-    assert!((100..=102).contains(&old));
-    assert_eq!(one + two + old, 1_500_000_100);
+    let left = pool();
+    let last = s.client().refund(&id, donors.last().unwrap()).share;
+    assert!((999_999_998..=1_000_000_000).contains(&last));
+    let mut paid = last;
+    for donor in donors.iter().rev().skip(1) {
+        match s.client().try_refund(&id, donor) {
+            Ok(Ok(quote)) => paid += quote.share,
+            Err(Ok(Error::NothingToRefund)) => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    // Floor rounding never pays out more than the pool; the dust is swept.
+    assert!(paid <= left && left - paid < 1_000, "{paid} of {left}");
     assert_eq!(s.owed(id), s.balance(&s.id));
 }
 
