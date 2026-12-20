@@ -20,6 +20,8 @@ type LinkedRule = Rule & { link: string }; // the screen pairs rules 1 and 2 wit
 
 export type DocsCopy = {
   title: string; back: string; chip: string; lead: string; intro: string; preview: string;
+  /** The web version's section menu (owner, 20 Dec 2026). */
+  onThisPage: string;
   howItWorks: string; transparency: string;
   rulesLabel: string; rules: [LinkedRule, LinkedRule, Rule, Rule];
   contractsLabel: string; inUse: string; archive: (count: number) => string; copied: string; copyFailed: string;
@@ -34,7 +36,7 @@ export type DocsCopy = {
 
 const COPY: Record<Locale, DocsCopy> = {
   en: {
-    title: "Docs", back: "Back", chip: "Stellar Testnet",
+    title: "Docs", back: "Back", chip: "Stellar Testnet", onThisPage: "On this page",
     lead: "Rules you can read. Proof you can check.",
     intro: "How Salapi's contracts hold and release money, where they live and how to check them yourself. Test money only.",
     preview: "Local design preview: example data. No deployed contract is read or changed.",
@@ -117,7 +119,7 @@ const COPY: Record<Locale, DocsCopy> = {
     privacy: "Privacy", terms: "Terms", github: "GitHub",
   },
   tl: {
-    title: "Docs", back: "Bumalik", chip: "Stellar Testnet",
+    title: "Docs", back: "Bumalik", chip: "Stellar Testnet", onThisPage: "Sa page na ito",
     lead: "Rules na mababasa mo. Proof na mache-check mo.",
     intro: "Paano hinahawakan at nire-release ng mga contract ng Salapi ang pera, nasaan sila, at paano mo sila mache-check. Test money lang.",
     preview: "Local design preview: sample data. Walang contract na binabasa o binabago.",
@@ -200,7 +202,7 @@ const COPY: Record<Locale, DocsCopy> = {
     privacy: "Privacy", terms: "Mga tuntunin", github: "GitHub",
   },
   id: {
-    title: "Docs", back: "Kembali", chip: "Stellar Testnet",
+    title: "Docs", back: "Kembali", chip: "Stellar Testnet", onThisPage: "Di halaman ini",
     lead: "Aturan yang bisa dibaca. Bukti yang bisa dicek.",
     intro: "Cara kontrak Salapi menyimpan dan mencairkan dana, alamat kontraknya, dan cara mengeceknya sendiri. Hanya uang uji coba.",
     preview: "Pratinjau desain lokal: data contoh. Tidak ada kontrak yang dibaca atau diubah.",
@@ -283,7 +285,7 @@ const COPY: Record<Locale, DocsCopy> = {
     privacy: "Privasi", terms: "Ketentuan", github: "GitHub",
   },
   vi: {
-    title: "Tài liệu", back: "Quay lại", chip: "Stellar Testnet",
+    title: "Tài liệu", back: "Quay lại", chip: "Stellar Testnet", onThisPage: "Trên trang này",
     lead: "Quy tắc đọc được. Bằng chứng kiểm tra được.",
     intro: "Cách các hợp đồng của Salapi giữ và giải ngân tiền, địa chỉ của chúng và cách tự kiểm tra. Chỉ là tiền thử nghiệm.",
     preview: "Bản xem trước thiết kế cục bộ: dữ liệu mẫu. Không hợp đồng nào được đọc hay thay đổi.",
