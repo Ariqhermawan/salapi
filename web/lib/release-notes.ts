@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 186,
+    date: "2026-12-20",
+    items: {
+      en: ["Notifications no longer says some notifications could not be verified because of an old Arisan room you joined in October."],
+      tl: ["Hindi na sinasabi ng Notifications na may mga notification na hindi ma-verify dahil sa lumang Arisan room na sinalihan mo noong Oktubre."],
+      id: ["Notifikasi tidak lagi menulis bahwa sebagian notifikasi tidak bisa diverifikasi gara-gara ruang Arisan lama yang kamu ikuti pada Oktober."],
+      vi: ["Thông báo không còn báo rằng một số thông báo không thể xác minh vì một phòng Arisan cũ bạn đã tham gia hồi tháng 10."],
+    },
+  },
+  {
     id: 183,
     date: "2026-12-20",
     items: {

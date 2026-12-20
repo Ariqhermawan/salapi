@@ -228,13 +228,22 @@ export async function readArisanGatheringInbox(): Promise<ArisanGatheringInboxRe
     const who = await owner(); if (!who.ok) return who;
     const db = createSupabaseAdmin(), [rows, count] = await Promise.all([db.from(INBOX).select(inboxColumns).eq("wallet", who.publicKey).order("created_at", { ascending: false }).limit(50),
       db.from(INBOX).select("id", { count: "exact", head: true }).eq("wallet", who.publicKey).is("read_at", null)]);
-    // Logged (codes only): Production answered 503 here for every reader on 20 Dec 2026 while the table, its rows and the
-    // service_role grant were all in place, and nothing said which part failed.
+    // Logged (codes only), so a failing part shows in the Production logs.
     if (rows.error || count.error || count.count === null) {
       console.error("[arisan-inbox] read failed", rows.error?.code ?? "rows ok", count.error?.code ?? (count.count === null ? "no count" : "count ok"));
       return unavailable();
     }
-    return { ok: true, ownerId: who.ownerId, notifications: (rows.data ?? []).map(notification), unreadCount: count.count, delivery: "in_app" };
+    // A row from a room deployment the app no longer serves, or a malformed one, is left out instead of failing the whole
+    // inbox: on 20 Dec 2026 one 11 Oct row from the Week 2 demo deployment (CDFIM…VB6N) turned Notifications into "Some
+    // notifications could not be verified" for its member. ponytail: the unread count drops only the skipped rows of this
+    // page of 50; count them in SQL if retired rows ever pass 50.
+    const notifications: ArisanGatheringNotification[] = [];
+    let skipped = 0, skippedUnread = 0;
+    for (const row of rows.data ?? []) {
+      try { notifications.push(notification(row)); } catch { skipped++; if (row.read_at === null) skippedUnread++; }
+    }
+    if (skipped) console.warn("[arisan-inbox] skipped rows from a retired deployment or malformed", skipped);
+    return { ok: true, ownerId: who.ownerId, notifications, unreadCount: Math.max(0, count.count - skippedUnread), delivery: "in_app" };
   } catch (error) { console.error("[arisan-inbox] read threw", error instanceof Error ? error.name : "unknown error"); return unavailable(); }
 }
 export async function markArisanGatheringNotificationsRead(input: unknown): Promise<{ ok: true; marked: number } | ArisanGatheringFailure> {

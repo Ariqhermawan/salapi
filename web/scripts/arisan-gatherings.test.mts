@@ -271,3 +271,23 @@ test("migration protects every private table and RPC, with revision locks and ex
   assert.match(sql, /pg_advisory_xact_lock/); assert.match(sql, /g\.revision<>j\.revision/); assert.match(sql, /for update/);
   assert.match(sql, /g\.revision<>p_revision/); assert.match(sql, /prior\.request_hash <> p_request_hash/);
 });
+test("global inbox leaves out a row from a retired room deployment instead of failing every notification", async () => {
+  const row = (id: string, contractId: string) => ({ id, contract_id: contractId, room_kind: "upfront", room_id: 9, event_type: "completed", title: "Room completed",
+    body: "Community circle finished.", room_name: "Community circle", created_at: "2026-10-11T12:00:00.000Z", read_at: null, gathering_revision: null, starts_at: null });
+  // 20 Dec 2026: one 11 Oct row from the Week 2 demo deployment made the whole inbox answer "unavailable".
+  const retired = contract(9), served = "56a63f43-998c-45a0-b674-69b0f3686322";
+  const h = server({ tableResults: { arisan_member_notifications: { data: [row(served, contracts.upfront), row(uid, retired)], error: null, count: 2 } } });
+  const result = await h.readArisanGatheringInbox();
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual([...result.notifications.map(n => n.id)], [served]); // spread: the module runs in its own VM realm
+    assert.equal(result.notifications[0].contractId, contracts.upfront);
+    assert.equal(result.unreadCount, 1);
+  }
+  const allRetired = server({ tableResults: { arisan_member_notifications: { data: [row(uid, retired)], error: null, count: 1 } } });
+  const empty = await allRetired.readArisanGatheringInbox();
+  assert.equal(empty.ok, true);
+  if (empty.ok) { assert.equal(empty.notifications.length, 0); assert.equal(empty.unreadCount, 0); }
+  // A failed read still says so: nothing is left out silently when the table itself fails.
+  assert.equal((await server({ dbFails: true }).readArisanGatheringInbox()).ok, false);
+});
