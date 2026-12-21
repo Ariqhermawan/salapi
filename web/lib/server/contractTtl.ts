@@ -26,6 +26,7 @@ function trackedContracts(): Tracked[] {
     { label: "Username registry", id: CONTRACTS.usernameRegistry },
     { label: "Cause v2 · USDC", id: CONTRACTS.causeCampaignV3Usdc, data: "cause" },
     { label: "Cause v3 · USDC", id: CONTRACTS.causeCampaignV4Usdc, data: "cause" },
+    { label: "Cause v5 · USDC", id: CONTRACTS.causeCampaignV5Usdc, data: "cause" },
     { label: "Disaster Vault · USDC", id: CONTRACTS.disasterV4Usdc, data: "vault" },
     { label: "Cause v2 · XLM", id: CONTRACTS.causeCampaignV2 },
     { label: "Disaster Vault · XLM", id: disasterV4Id() },
