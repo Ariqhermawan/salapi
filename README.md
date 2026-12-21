@@ -1,231 +1,226 @@
 # Salapi
 
-**Crowdfunding that turns organizing good causes into a job anyone with a
-phone can do.** Salapi lets anyone raise money for people, animals and nature.
-Unlike other crowdfunding apps, the organizer can earn from the work: they set
-their own fee from 0% to 5%, shown to every donor before they give, and donors
-can also send them a tip. Every donation, fee, tip and payout has a public
-Stellar receipt. Sending money to someone takes only their `@username`, with no
-wallet addresses or crypto knowledge needed.
+**Raise money for people, animals and nature on Stellar. Organizers can be paid, and donors see the fee before they give.**
 
-> **Status: live Testnet preview.** The app and its Soroban contracts run on
-> Stellar Testnet. There is no mainnet deployment, no real money, and no live
-> user or revenue metric to report.
+[![CI](https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml?query=branch%3Amain)
+[![E2E](https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml?query=branch%3Amain)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Network: Stellar Testnet](https://img.shields.io/badge/network-Stellar%20Testnet-orange)](#proof-on-stellar)
 
-| Public entry point | Link |
-|---|---|
-| Live app | https://salapi.app |
-| Reviewer documentation | https://salapi.app/docs |
-| Transparency dashboard | https://salapi.app/transparency |
-| Source repository | https://github.com/Ariqhermawan/salapi |
+Behind every donation drive, someone does the organizing: telling the story,
+asking for donations, keeping donors updated. In the terms of the [seven donation
+platforms we checked](#how-other-platforms-handle-it), we found no built-in fee
+for that work.
 
-## Why Salapi exists
+On Salapi, the organizer can set a fee of 0% to 5%, and every donor sees it
+before giving. Smart contracts on Stellar hold the donations and enforce the
+split, the stages and the refunds. You can also send USDC to someone with only
+their `@username`.
 
-A lot of good work depends on people who organize it: the neighbor who runs a
-medical fundraiser, the volunteer who feeds street animals, the group that
-cleans a river. On today's crowdfunding platforms most of them do it unpaid, on
-top of a full-time job, so they burn out or never start. Fewer organizers means
-fewer people, animals and places get help.
+Here is one full run by our team, with its own test accounts. Three donors gave
+54 USDC: 50.22 went to the cause, 2.70 to the organizer, 0.54 to a shared fund
+for disaster relief, and 0.54 to Salapi. In this test the cause and the organizer
+share one team account. **[Check it on Stellar](#proof-on-stellar).**
 
-### What makes Salapi different: organizers can earn
+> [!NOTE]
+> Salapi runs on Stellar Testnet, a test network, so every amount is test money
+> and nobody earns real income on it yet. No outside firm has audited the
+> contracts, and [you still have to trust Salapi's server](#security-and-what-you-still-trust).
 
-| | Most crowdfunding platforms | Salapi |
-|---|---|---|
-| Organizer income | None; organizing is volunteer work | Organizer fee of 0% to 5%, set per cause, plus tips from donors |
-| What the donor sees | The total raised | The exact split of every donation, before they pay |
-| Proof that money moved | The platform's word | A public Stellar receipt for every donation, fee, tip and payout |
+**Try it:** [Live app](https://salapi.app) · [Rules and contracts](https://salapi.app/docs) · [Disaster Vault transparency](https://salapi.app/transparency)
 
-A $10 donation, as the donor sees it before paying:
+**On this page:** [Our vision](#our-vision) · [Organizers can be paid](#organizers-can-be-paid) · [Screens](#see-it-in-the-app) · [Proof on Stellar](#proof-on-stellar) · [Send by `@username`](#send-by-username-with-only-usdc) · [Full Orbit work](#built-during-full-orbit-14-to-29-december-2026) · [What works today](#what-works-today) · [Security](#security-and-what-you-still-trust) · [Mainnet plan](#mainnet-plan) · [Run it locally](#run-it-locally)
+
+## Our vision
+
+<p align="center">
+  <img src="docs/readme/vision.webp" width="760" alt="Our vision: the more people join, the more people receive help. One person starts: an organizer with a phone gives a bag of food to a grandmother and a child. More people join: a driver, a shop owner and a student open Salapi on their phones. More people receive help: the organizer and many neighbors hand food and boxes to older people, with a dog beside them.">
+</p>
+
+<p align="center"><sub>A drawing of the goal, made with AI. The people in it are not real users.</sub></p>
+
+**The more people join, the more people receive help.** You can join by giving to
+a cause or by organizing one. We believe that when organizing can be paid, openly
+and with a cap, more people can afford to keep doing it, and more people, animals
+and places get help. That is the goal. We are at the start of it, on Testnet.
+
+## Organizers can be paid
+
+A phone, internet access and a Google or email sign-in are enough to start. You
+need no vehicle or property, and Salapi charges nothing upfront. Running a cause
+takes time, a real need, and proof of delivery for each stage.
+
+<p align="center">
+  <img src="docs/readme/what-you-need-to-start.png" width="820" alt="What you need to start. Ride-hailing driver: a car or motorbike. Short-stay host: a place to host guests. Salapi organizer: just a phone.">
+</p>
+
+<p align="center"><sub>Typical needs; a vehicle can also be rented. The sketches are AI-generated.</sub></p>
+
+Organizers choose the fee for each cause, and they also get the tips, less 2%.
+Every donor sees the split before paying. For a $10 donation it looks like this:
 
 | | Organizer fee 5% | Organizer fee 0% |
 |---|---|---|
 | Organizer | $0.50 | $0.00 |
 | Salapi (1%) | $0.10 | $0.10 |
-| Disaster Vault (1%) | $0.10 | $0.10 |
+| Disaster Vault, a shared relief fund (1%) | $0.10 | $0.10 |
 | **The cause gets** | **$9.30** | **$9.80** |
 
-### A new job with the lowest barrier to entry
+**Pay is not guaranteed.** It depends on what donors give. A percentage fee can
+also tempt an organizer to exaggerate, so it is capped at 5%, shown before you
+give, and claimable only after a stage has proof, ratings from at least three
+donors, and a payout. Because proof comes first, an organizer may have to cover
+costs until a stage is paid out. The Cause v5 contract, which lets organizers
+withdraw any time, is built to change that.
 
-The gig economy opened new jobs, but each one asks for something up front:
+### How other platforms handle it
 
-| Platform | What you need before you can earn |
+| | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
+|---|---|---|
+| Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
+| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi |
+| Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
+
+<sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>
+
+Before real money, organizers will need to meet local fundraising rules, which
+can include a permit, a registered organization and identity checks.
+
+## See it in the app
+
+Recorded in the live app as a guest on 22 December 2026. The causes are demos
+and every amount is test money.
+
+<p align="center">
+  <img src="docs/readme/guest-tour.gif" width="32%" alt="Screen recording of a guest opening Donate from Home, choosing the school garden cause, and tapping the organizer fee. A sheet explains that the organizer chose the fee, from 0 to 5% of each donation, and that it pays them for running the cause.">
+  <img src="docs/readme/screen-cause-organizer-fee.webp" width="32%" alt="A finished cause, Seed packets for a school garden in Garut. It shows the organizer fee of 5%, set by the organizer from 0 to 5%, and 50.22 USDC released to the payout wallet after donors rated the proof.">
+  <img src="docs/readme/screen-contracts.webp" width="32%" alt="The Docs screen in the app, listing the contracts in use with their addresses and buttons to copy each one or open it in an explorer.">
+</p>
+
+<p align="center"><sub>Finding a cause and its organizer fee · A finished cause with a 5% fee · The contract list inside the app</sub></p>
+
+## Proof on Stellar
+
+All contracts run on **Stellar Testnet** and cannot be upgraded.
+
+| Contract | ID (opens StellarExpert) | Status |
+|---|---|---|
+| [Cause, new causes](contracts/cause-campaign-v3) | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | In use, deployed 20 Dec 2026 |
+| [Cause, earlier causes](contracts/cause-campaign-v2) | [`CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) | Existing causes only, deployed 4 Dec 2026 |
+| [Disaster Vault](contracts/disaster-v4) | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | In use, deployed 4 Dec 2026 |
+| [Tip router](contracts/tip-router) | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | In use, deployed 13 Dec 2026 |
+| [Username registry](contracts/username-registry) | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | In use, deployed 19 May 2026 |
+
+The unfinished Cause v5 contract and the older ones are in
+[`docs/operations/deployments.md`](docs/operations/deployments.md).
+
+**One full cycle on the new Cause contract.** The Salapi team ran this test on
+20 December 2026 with its own test accounts. It is not user activity. You can
+open [the same cause in the app](https://salapi.app/cause/v4-1).
+
+| Step | Transaction |
 |---|---|
-| Grab, Uber | A car or a motorbike |
-| Airbnb | A property |
-| **Salapi** | **Just a phone** |
+| A donor gives 18 USDC (one of three donors, 54 USDC in total) | [`bfecb0a2`](https://stellar.expert/explorer/testnet/tx/bfecb0a24344efa60b8add5c00355c98206f48f4a98e7c9f3ec126f3b1a71807) |
+| The organizer posts proof | [`1cef6171`](https://stellar.expert/explorer/testnet/tx/1cef617179e33b29b17b1e00749b6777220c16d2694bf6578717b136715f411c) |
+| A donor rates the proof (one of three ratings) | [`298357cd`](https://stellar.expert/explorer/testnet/tx/298357cdddde7e3e724b560fc09958979da5ce74f5d33c0532218221e570b3ba) |
+| Payout: 50.22 USDC to the cause's payout wallet, 0.54 to the Disaster Vault, 0.54 to Salapi | [`3b5f8b54`](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) |
+| The organizer claims the 5% fee: 2.70 USDC | [`37cd650f`](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) |
 
-Anyone with a phone can start a cause, tell its story, and earn a fee and tips
-for running it well. No vehicle, no property, no capital.
+In this test the payout wallet and the organizer are the same account. Dates are
+Jakarta time (UTC+7).
 
-### Why more organizers means more people helped
+## Send by `@username`, with only USDC
 
-The organizer's income and the cause's impact grow together:
+- **No address to copy.** You send to `@username` instead of a 56-character
+  wallet address or a bank account number, which is hard to read, check or
+  remember. The same name works across borders, whether or not the other person
+  has used crypto before.
+- **Checkable on chain.** Every username is also a Stellar federation address.
+  Look up [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app)
+  on StellarExpert with the network set to Testnet.
+- **No XLM to buy.** Salapi pays the Stellar network fee and the reserve that
+  opens a new account, so a new wallet starts with 0 XLM. The limits are 2.5 XLM
+  per transaction and 50 transactions per wallet per 24 hours. One step on the
+  referral screen is [not covered yet](docs/usdc-migration/FEE-SPONSORSHIP.md).
 
-1. An organizer can earn from running causes, so more people start and keep
-   running them instead of burning out.
-2. More organizers means more causes reach people, animals and places that
-   nobody was raising money for before.
-3. The organizer only earns when donors give, and donors see the fee and the
-   receipts, so the way to earn more is to run causes people trust.
-4. Every donation also puts 1% into the shared Disaster Vault, so each new
-   organizer and each new cause also grows the fund for the next disaster.
+## Built during Full Orbit (14 to 29 December 2026)
 
-The more people join as organizers and benefit, the more people receive help.
+Salapi existed before this hackathon. This is the main work merged in the
+submission period:
 
-Trust comes from the chain, not from the organizer's word. Donations are held
-in a Soroban contract and released stage by stage after the organizer posts
-proof, and every donation, fee and payout has a Stellar receipt anyone can
-check.
+- Organizer fee claimed separately from the cause money, in a new contract: [#611](https://github.com/Ariqhermawan/salapi/pull/611), [#614](https://github.com/Ariqhermawan/salapi/pull/614), [#615](https://github.com/Ariqhermawan/salapi/pull/615)
+- Cause v5 contract, where organizers withdraw any time (no app screen yet): [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#630](https://github.com/Ariqhermawan/salapi/pull/630)
+- Web version for computers, with quick donate and the Disaster Vault: [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463)
+- A short story behind each fee, shown on the donate screen: [#584](https://github.com/Ariqhermawan/salapi/pull/584)
+- Passkey wallet foundation for the Mainnet plan (switched off): [#582](https://github.com/Ariqhermawan/salapi/pull/582)
 
-### Cross-border sending by `@username`
+To list every merge:
+`git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
 
-The second half of Salapi is friendly cross-border payments. Today, sending
-money means copying a 56-character crypto wallet address or a bank account
-number, where one wrong character can lose the money. People already find
-each other online by username on social media, so Salapi uses the same idea:
-you send to `@username`.
-
-- **For everyone.** Crypto users and people who have never touched crypto use
-  the same `@username`, in any country, with no address to copy.
-- **Checkable on chain.** Every Salapi username is also a Stellar federation
-  address, `username*salapi.app`, served from
-  [salapi.app/.well-known/stellar.toml](https://salapi.app/.well-known/stellar.toml).
-  Anyone can look it up in a Stellar wallet or explorer such as StellarExpert
-  and see the account behind it.
-- **Local money, later.** The goal is that money goes in and comes out through
-  local channels people already use (e-wallets, QR payments, bank transfers),
-  and Salapi handles everything in between.
-
-### Only USDC needed: Salapi pays the network fee
-
-Users never need to buy or hold XLM. Salapi wraps each user transaction in a
-Stellar fee bump and pays the network fee in XLM itself, and it also pays the
-reserve that opens a new account, so a new wallet starts with 0 XLM and works
-with USDC alone. Stellar makes this affordable because its fees are small and
-transactions settle in seconds. The sponsor has limits (up to 2.5 XLM per
-transaction and 50 transactions per wallet per 24 hours); a transaction above
-them is refused before it is sent and is never charged to the user.
-
-### Coming with Mainnet: wallets users hold themselves
-
-On Testnet, Salapi creates each wallet and keeps its key encrypted on its
-server. Before real money, Salapi plans to move to non-custodial wallets built
-with [Turnkey](https://www.turnkey.com):
-
-- **The user holds their own money.** The wallet key is generated and kept in
-  Turnkey's secure hardware and is used only when the user approves with their
-  own passkey (face, fingerprint or screen lock). Salapi cannot move a user's
-  USDC on its own.
-- **No pile of keys to steal.** Salapi's servers no longer hold wallet keys,
-  so a breach of Salapi cannot drain user wallets.
-- **A normal Stellar address.** Turnkey wallets are classic Stellar accounts,
-  whose addresses start with `G`, not smart-contract accounts starting with
-  `C`. Exchanges such as Binance accept deposits to `G` addresses, so a user
-  can withdraw USDC to an exchange and cash out to their local currency.
-- **Clearer for regulation.** A platform that does not hold users' keys is not
-  custodying their funds; Salapi is confirming with lawyers what this means in
-  Indonesia and the Philippines before Mainnet.
-
-Status: the passkey wallet foundation is in the code but switched off; it is
-not open to users yet.
-
-## What you can do today
+## What works today
 
 | Capability | Status |
 |---|---|
-| Start a cause for people, animals or nature, with an organizer fee of 0–5% | Live on Testnet |
-| Donate to a cause, see the full split before paying, get a public receipt | Live on Testnet |
-| Tip an organizer; a tip shows on the donation receipt | Live on Testnet |
-| Staged payouts: each stage is released after the organizer posts proof and at least three donors approve it; if a cause stalls, donors can claim back what has not been released | Live on Testnet |
-| Send money by `@username`, also found as `username*salapi.app` on Stellar | Live on Testnet |
-| Hold only USDC: Salapi pays every network fee and new account reserve | Live on Testnet |
-| Disaster Vault, funded by 1% of every cause donation, with a public transparency page | Live on Testnet |
-| Add money: Testnet USDC faucet, or a transfer from another Stellar wallet | Live on Testnet |
-| Withdraw to another Stellar wallet | Live on Testnet |
-| Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract deployed on Testnet; app screens in progress |
-| Add money and cash out through local channels (GCash, QRIS, bank, card) | Goal: shown as "Coming soon", not connected |
-| Four languages (English, Tagalog, Indonesian, Vietnamese) | Live |
-| Non-custodial wallets with Turnkey (user holds the key, `G` address) | Planned for Mainnet; foundation in code, switched off |
-| Mainnet deployment | Roadmap |
+| Start a cause, donate with the full split shown first, tip an organizer | Live on Testnet |
+| Staged payouts: each stage can be paid out after the organizer posts proof and at least three donors to that stage rate it, whatever the stars | Live on Testnet |
+| Refunds: if a cause misses its deadlines, donors can claim back everything given to stages not yet paid out, fees included | Live on Testnet |
+| Send USDC by `@username`, receive it, or withdraw it to another Stellar wallet | Live on Testnet |
+| Disaster Vault, funded by 1% of each cause payout and tip | Live on Testnet |
+| App in English, Tagalog, Indonesian and Vietnamese | Live |
+| Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract on Testnet, app screens in progress |
+| Add money and cash out through GCash, QRIS, bank or card | Shown as "Coming soon", not connected |
+| Wallets users hold themselves, and Mainnet | Planned |
 
-How a cause donation is split, as enforced by the Cause contract: 1% goes to
-the Disaster Vault, 1% to Salapi, and the organizer's chosen fee (0% to 5%, in
-0.5-point steps) to the organizer. The rest counts toward the cause's goal.
-A tip goes to the organizer after 1% to the Disaster Vault and 1% to Salapi.
-Fees are held in escrow with the donation and paid out only when a stage is
-released, so a refund returns the full amount given for any stage not yet
-released, fees included.
+## Security and what you still trust
 
-## Why Stellar
+- **The contract enforces** the fee split, the stages and the refunds.
+- **On Testnet you still trust Salapi,** because one server holds both the user
+  wallet keys (encrypted) and Salapi's approval key. Before Mainnet, that
+  approval key must be held apart from the app server.
+- **Three ratings are not proof of delivery.** The contract counts ratings; it
+  cannot tell whether the proof is true. Organizer identity checks are waived on
+  Testnet.
+- **Disaster Vault payouts** need two of three Salapi signers and a short wait,
+  with a cap of 20% of the pool per 24 hours.
 
-- Low, predictable fees make small donations, tips and transfers practical.
-  Salapi also pays the network fee for its users.
-- Soroban contracts hold the escrow, fee split, review and payout rules, so
-  they don't depend on trusting Salapi or the organizer.
-- The contracts take a token address, so the same rules work with Testnet USDC
-  today and later a regulated stablecoin.
-- Stellar anchors (SEP-24) are the planned path for local cash in and cash
-  out. No anchor is connected in the current preview.
+The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
-## Architecture in one view
+## Mainnet plan
 
-```text
-PWA (Next.js) → server actions → Soroban RPC / Horizon → Stellar Testnet
-                  validation       signing + contract calls
+Before real money, Salapi plans to move to wallets that users hold themselves,
+built with [Turnkey](https://www.turnkey.com):
+
+- The key would stay in Turnkey's secure hardware and be used only when the user
+  approves with a passkey. Salapi's servers would no longer hold wallet keys, so
+  a breach of them would not expose those keys.
+- Each wallet would stay a classic Stellar account with a `G` address, so a user
+  could send USDC to an exchange that supports USDC on Stellar and serves their
+  country, and cash out there.
+- We are confirming with lawyers what this means in Indonesia and the
+  Philippines.
+
+Next steps, in order: finish the Cause v5 screens; connect local cash in and out
+through a licensed partner or a Stellar anchor sandbox; get an independent
+security review of the contracts; then run a small Mainnet pilot.
+
+## Why Stellar, and how it fits together
+
+- **Users need no second token.** A Stellar fee bump lets Salapi's account pay
+  the network fee, so people hold only USDC.
+- **Rules run in contracts.** Soroban contracts hold the donations and enforce
+  the split, stages and refunds, and anyone can read the result.
+- **A path to local money.** Stellar anchors (SEP-24) are the planned route for
+  cash in and out. None is connected yet.
+
+```mermaid
+flowchart LR
+  A["Phone or computer<br/>Next.js web app"] --> B["Salapi server<br/>checks, signs, pays the fee"]
+  B --> C["Stellar Testnet<br/>Soroban RPC, Horizon"]
+  C --> E["Contracts<br/>Cause, Disaster Vault,<br/>Tip router, Usernames"]
+  B --> D[("Supabase<br/>accounts, encrypted keys")]
 ```
 
-The application accepts a decimal string and display currency, validates it,
-and converts it once to integer stroops. Contract calls receive only integer
-`i128` token units; display formatting never becomes a contract argument.
-
-The web layer is Next.js 16 with `@stellar/stellar-sdk`. The Rust workspace
-uses the Soroban SDK. The main contracts under `contracts/` are the Cause
-contracts (`cause-campaign-v2`, and `cause-campaign-v5` for organizer
-withdrawals), `username-registry` and `disaster-v4`. Older packages from
-earlier milestones stay in the workspace for history and existing records.
-
-Contract IDs, explorer links, deploy hashes, and the full transaction trail are
-kept in [`docs/operations/deployments.md`](docs/operations/deployments.md) and
-summarized for reviewers at [salapi.app/docs](https://salapi.app/docs).
-
-## Testnet honesty and security boundaries
-
-- Testnet XLM and Testnet USDC have no real-world value and are not funds
-  under management.
-- User wallets are custodial testnet wallets; secrets are AES-256-GCM encrypted
-  at rest. A shared demo wallet is used only when no session is present.
-- Contracts are immutable and have no upgrade entry point. Cause v5 adds one
-  admin key that can only freeze a reported cause.
-- D4 records separate campaign escrows, proof-bound 2-of-3 approvals and
-  full donor-claimed refunds. Its immutable creator share is not a platform fee.
-  D3/D4 authenticated controls never use the shared anonymous demo wallet.
-- D3 adds contract-level 2-of-3 approval, a rolling cap and timelock. Its
-  operational signer set and live-app cutover must be verified separately;
-  the historical single-admin contract is not D3 evidence. Independent key
-  custody and an external audit remain prerequisites for real-value use.
-- No third-party security audit, fiat anchor, or mainnet pilot is claimed.
-
-The detailed security model is in [`SECURITY.md`](SECURITY.md).
-
-## Roadmap
-
-1. Finish organizer cause wallets: withdraw donations to an exchange (USDC on
-   Stellar), with the fee and tips held until the organizer posts proof.
-2. Connect local cash in and cash out (GCash, QRIS, bank transfer) through a
-   licensed partner or SEP-24 anchor sandbox, and verify PHP/IDR test
-   transactions end to end.
-3. Independent security review of the Cause and Disaster Vault contracts.
-4. Run a deliberately small mainnet pilot after security, custody, and
-   compliance review.
-
-These are roadmap items, not current product claims.
-
-## How to run
-
-The fastest way to try Salapi is the live app at https://salapi.app: sign in
-with Google and you get a Testnet wallet, with the network fee paid by Salapi.
-
-To run the web app locally:
+## Run it locally
 
 ```bash
 cd web
@@ -234,28 +229,27 @@ cp .env.example .env.local   # fill in the Supabase values and server secrets
 npm run dev                  # http://localhost:3000
 ```
 
-Set `NEXT_PUBLIC_SITE_URL` when deploying under a different origin. Never
-commit a secret file.
-
-For contract work, install Rust, the `wasm32v1-none` target (what CI builds
-with), and the Stellar CLI, then run:
+For the contracts, install Rust, the `wasm32v1-none` target and the Stellar CLI:
 
 ```bash
 stellar contract build
 cargo test --workspace --locked
 ```
 
-## Public evidence
+## Help and contributing
 
-- Week 1 D1 report: [`docs/instawards/week-1-d1.md`](docs/instawards/week-1-d1.md)
-- Week 2 D2 report: [`docs/instawards/week-2-d2.md`](docs/instawards/week-2-d2.md)
-- D3 controls, tests, and deployment status: [`docs/instawards/week-3-d3.md`](docs/instawards/week-3-d3.md)
-- D4 release/refund controls, raw receipts and self-review: [`docs/instawards/week-4-d4.md`](docs/instawards/week-4-d4.md)
-- Deployment and transaction trail: [`docs/operations/deployments.md`](docs/operations/deployments.md)
-- Security model: [`SECURITY.md`](SECURITY.md)
-- Reviewer guide: https://salapi.app/docs
+Report bugs in [GitHub Issues](https://github.com/Ariqhermawan/salapi/issues).
+For a security problem, read [`SECURITY.md`](SECURITY.md) and keep the details
+out of public issues. We are not taking outside code yet;
+[`CONTRIBUTING.md`](CONTRIBUTING.md) explains why and how the team works. Older
+milestone reports are in [`docs/instawards`](docs/instawards).
 
-## License
+## License and trademarks
 
-MIT, see [`LICENSE`](LICENSE). The Soroban contracts and web application are
-open source in this repository.
+The web app and the contracts are open source under the [MIT license](LICENSE).
+
+Salapi is independent software. It is not affiliated with, sponsored by or
+endorsed by the Stellar Development Foundation, Circle or any other company
+named here. Stellar is a trademark of the Stellar Development Foundation. USDC
+is a trademark of Circle Internet Group, Inc. or its affiliates. All other
+trademarks belong to their owners.
