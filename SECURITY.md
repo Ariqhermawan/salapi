@@ -1,6 +1,6 @@
 # Security & Design Tradeoffs
 
-Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar **test network**; the "pesos" and "rupiah" shown in the UI are a cosmetic display layer over valueless testnet XLM. Nothing here custodies real money. This document states the deliberate tradeoffs so they are read as conscious design, not as undiscovered bugs, and lists what must change before any mainnet / real-value deployment.
+Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar **test network**; users hold Testnet USDC, some older causes hold Testnet XLM, and neither has any value. Amounts shown in pesos, rupiah or other currencies are only a display. Nothing here custodies real money. This document states the deliberate tradeoffs so they are read as conscious design, not as undiscovered bugs, and lists what must change before any mainnet / real-value deployment.
 
 ## Secrets
 
@@ -52,8 +52,11 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, not deployed)
+## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, no app screen yet)
 
+- **Status:** deployed as
+  `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`. Only the daily
+  TTL keeper uses it; no app screen creates, funds or pays out a v5 cause yet.
 - `contracts/cause-campaign-v5` lets the creator take out money at any time.
   Every take-out needs two signatures: the creator's, and a fresh attestor
   permit. The permit is valid for 5 minutes, works once, and is bound to the

@@ -1,5 +1,20 @@
 # Salapi — Stellar Testnet Deployment Evidence
 
+## Contracts in use (22 December 2026)
+
+This page is a dated log, so older sections below describe older contracts. These are the ones that matter today. All run on
+Stellar Testnet, and the app pins them in `CONTRACTS` (`web/lib/server/stellar.ts`).
+
+| Contract | ID | Used for |
+|---|---|---|
+| Cause v3 · USDC | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | New causes |
+| Cause v2 · USDC | [`CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) | Earlier USDC causes |
+| Disaster Vault v4 · USDC | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | The shared disaster pool |
+| Tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | USDC tips |
+| Username registry | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | `@username` to wallet |
+| Cause v5 · USDC | [`CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`](https://stellar.expert/explorer/testnet/contract/CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK) | Deployed and kept alive, no app screen yet |
+| Cause v2 · XLM | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive: old causes, refunds and payouts |
+
 ## Revamp integration on 26 November 2026
 
 The local app used a separate Supabase instance and disposable Testnet wallets for these browser runs. The `salapi.app` configuration was not used.
