@@ -19,6 +19,16 @@ const FEE_RECEIVER = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const ATTESTOR = "72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7";
 // K14's split-claims Cause contract (route prefix v4), deployed 20 Dec 2026 (PR #611).
 const SPLIT_CAUSE = "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55";
+// Cause v5 (withdraw anytime + admin freeze), deployed 21 Dec 2026 (PR #624). Pinned for the TTL keeper only.
+const CAUSE_V5 = "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK";
+
+test("Cause v5 is pinned once in CONTRACTS and no deployment registry routes to it yet", () => {
+  assert.ok(StrKey.isValidContract(CAUSE_V5));
+  const stellar = source("../lib/server/stellar.ts");
+  assert.equal(stellar.split(CAUSE_V5).length - 1, 1);
+  assert.match(stellar, /causeCampaignV5Usdc: "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK",/);
+  assert.doesNotMatch(source("../lib/server/causeDeployments.ts"), /causeCampaignV5Usdc/);
+});
 
 test("the USDC Cause v2 and Vault v4 deployments are pinned to the read-back-verified Testnet ids", () => {
   assert.deepEqual(pinnedUsdcIds(), { v3: CAUSE, v4: SPLIT_CAUSE, usdcVault: VAULT });

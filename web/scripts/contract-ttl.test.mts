@@ -40,6 +40,13 @@ test("the policy stays far above every tracked contract's own self-extend line a
     const threshold = Number(/const TTL_THRESHOLD: u32 = ([\d_]+);/.exec(source)?.[1].replaceAll("_", ""));
     assert.equal(threshold, CONTRACT_SELF_EXTEND_BELOW, contract);
   }
+  // Cause v5 self-extends its data entries below 150,000 ledgers, still far under the keeper's alert line.
+  const v5 = readFileSync(new URL("../../contracts/cause-campaign-v5/src/lib.rs", import.meta.url), "utf8");
+  const v5Threshold = Number(/const TTL_THRESHOLD: u32 = ([\d_]+);/.exec(v5)?.[1].replaceAll("_", ""));
+  assert.equal(v5Threshold, 150_000);
+  assert.ok(v5Threshold < TTL_ALERT_BELOW);
+  const keeper = readFileSync(new URL("../lib/server/contractTtl.ts", import.meta.url), "utf8");
+  assert.match(keeper, /\{ label: "Cause v5 · USDC", id: CONTRACTS\.causeCampaignV5Usdc, data: "cause" \}/);
   assert.ok(CONTRACT_SELF_EXTEND_BELOW < TTL_ALERT_BELOW && TTL_ALERT_BELOW < TTL_EXTEND_BELOW && TTL_EXTEND_BELOW < TTL_EXTEND_TO);
   assert.ok(TTL_EXTEND_TO < 3_110_400, "Testnet maxEntryTTL is 3,110,400 ledgers");
 });

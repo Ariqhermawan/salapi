@@ -280,9 +280,9 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
 ```
 
-## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 21 Dec 2026 (not pinned yet)
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 21 Dec 2026 (pinned, keeper only)
 
-**Status: deployed on Testnet, not pinned in the app yet.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+**Status: deployed on Testnet and pinned as `CONTRACTS.causeCampaignV5Usdc` for the TTL keeper; no route or write path uses it yet.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
 fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
 on 20 Dec 2026: the same token, Vault, Salapi receiver and attestor as Cause v3 · USDC (K14), plus the admin below. The
 constructor has no setter or upgrade, so these arguments are permanent. The constructor extends the instance and the
@@ -302,7 +302,7 @@ script with only that fee simulation removed, and every read-back below passed.
 | Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v5-deployer-20261221` = `GCFXDCI3BYDY32AZEYEJSANVQPOE4STVK2EP252QPAQ22WQZUQAY7YKT` (it holds no authority over the contract) |
 | Pre-deploy checks | 15 PASS, 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
 | Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9467533 (3,110,398 ledgers left at ledger 6357135) |
-| TTL keeper | pending: add a v5 entry to `web/lib/server/contractTtl.ts` in the PR that pins the contract id |
+| TTL keeper | tracked as "Cause v5 · USDC" in `web/lib/server/contractTtl.ts` (instance, code and `Campaign(1..NextId-1)`) |
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
 
 ## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
