@@ -1,25 +1,92 @@
 # Salapi
 
-**Crowdfunding where organizing a good cause can be paid work, plus USDC sending by `@username`.**
+**Raise money for people, animals and nature on Stellar. Organizers can be paid, and donors see the fee before they give.**
 
 [![CI](https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml?query=branch%3Amain)
 [![E2E](https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml?query=branch%3Amain)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Network: Stellar Testnet](https://img.shields.io/badge/network-Stellar%20Testnet-orange)](#proof-on-stellar)
 
-Salapi lets people raise money for people, animals and nature from a phone. An
-organizer can set a fee of 0% to 5%, shown to every donor before they give, and
-donors can add a tip. Every donation, fee, tip and payout has a public Stellar
-receipt. Sending USDC to someone takes only their `@username`.
+Behind every donation drive, someone does the organizing: telling the story,
+asking for donations, keeping donors updated. In the terms of the [seven donation
+platforms we checked](#how-other-platforms-handle-it), we found no built-in fee
+for that work.
 
-> [!IMPORTANT]
-> Salapi runs on Stellar Testnet. No real money moves and nobody earns real
-> income on it yet. No outside firm has audited the contracts. Today one Salapi
-> server holds both the user wallet keys and Salapi's approval key.
+On Salapi, the organizer can set a fee of 0% to 5%, and every donor sees it
+before giving. Smart contracts on Stellar hold the donations and enforce the
+split, the stages and the refunds. You can also send USDC to someone with only
+their `@username`.
+
+Here is one full run by our team, with its own test accounts. Three donors gave
+54 USDC: 50.22 went to the cause, 2.70 to the organizer, 0.54 to a shared fund
+for disaster relief, and 0.54 to Salapi. In this test the cause and the organizer
+share one team account. **[Check it on Stellar](#proof-on-stellar).**
+
+> [!NOTE]
+> Salapi runs on Stellar Testnet, a test network, so every amount is test money
+> and nobody earns real income on it yet. No outside firm has audited the
+> contracts, and [you still have to trust Salapi's server](#security-and-what-you-still-trust).
 
 **Try it:** [Live app](https://salapi.app) · [Rules and contracts](https://salapi.app/docs) · [Disaster Vault transparency](https://salapi.app/transparency)
 
-**On this page:** [Screens](#see-it-in-the-app) · [Proof on Stellar](#proof-on-stellar) · [Organizers can be paid](#organizers-can-be-paid) · [Send by `@username`](#send-by-username-with-only-usdc) · [Full Orbit work](#built-during-full-orbit-14-to-29-december-2026) · [What works today](#what-works-today) · [Security](#security-and-what-you-still-trust) · [Mainnet plan](#mainnet-plan) · [Run it locally](#run-it-locally)
+**On this page:** [Our vision](#our-vision) · [Organizers can be paid](#organizers-can-be-paid) · [Screens](#see-it-in-the-app) · [Proof on Stellar](#proof-on-stellar) · [Send by `@username`](#send-by-username-with-only-usdc) · [Full Orbit work](#built-during-full-orbit-14-to-29-december-2026) · [What works today](#what-works-today) · [Security](#security-and-what-you-still-trust) · [Mainnet plan](#mainnet-plan) · [Run it locally](#run-it-locally)
+
+## Our vision
+
+**The more people join, the more people receive help.**
+
+<p align="center">
+  <img src="docs/readme/vision.webp" width="760" alt="Our vision: the more people join, the more people receive help. One person starts: an organizer with a phone gives a bag of food to a grandmother and a child. More people join: a driver, a shop owner and a student open Salapi on their phones. More people receive help: the organizer and many neighbors hand food and boxes to older people, with a dog beside them.">
+</p>
+
+<p align="center"><sub>A drawing of the goal, made with AI. The people in it are not real users.</sub></p>
+
+You can join by giving to a cause or by organizing one. We believe that when
+organizing can be paid, openly and with a cap, more people can afford to keep
+doing it, and more people, animals and places get help. That is the goal. We are
+at the start of it, on Testnet.
+
+## Organizers can be paid
+
+A phone, internet access and a Google or email sign-in are enough to start. You
+need no vehicle or property, and Salapi charges nothing upfront. Running a cause
+takes time, a real need, and proof of delivery for each stage.
+
+<p align="center">
+  <img src="docs/readme/what-you-need-to-start.png" width="820" alt="What you need to start. Ride-hailing driver: a car or motorbike. Short-stay host: a place to host guests. Salapi organizer: just a phone.">
+</p>
+
+<p align="center"><sub>Typical needs; a vehicle can also be rented. The sketches are AI-generated.</sub></p>
+
+Organizers choose the fee for each cause, and they also get the tips, less 2%.
+Every donor sees the split before paying. For a $10 donation it looks like this:
+
+| | Organizer fee 5% | Organizer fee 0% |
+|---|---|---|
+| Organizer | $0.50 | $0.00 |
+| Salapi (1%) | $0.10 | $0.10 |
+| Disaster Vault, a shared relief fund (1%) | $0.10 | $0.10 |
+| **The cause gets** | **$9.30** | **$9.80** |
+
+**Pay is not guaranteed.** It depends on what donors give. A percentage fee can
+also tempt an organizer to exaggerate, so it is capped at 5%, shown before you
+give, and claimable only after a stage has proof, ratings from at least three
+donors, and a payout. Because proof comes first, an organizer may have to cover
+costs until a stage is paid out. The Cause v5 contract, which lets organizers
+withdraw any time, is built to change that.
+
+### How other platforms handle it
+
+| | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
+|---|---|---|
+| Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
+| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi |
+| Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
+
+<sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>
+
+Before real money, organizers will need to meet local fundraising rules, which
+can include a permit, a registered organization and identity checks.
 
 ## See it in the app
 
@@ -45,8 +112,9 @@ All contracts run on **Stellar Testnet** and cannot be upgraded.
 | [Disaster Vault](contracts/disaster-v4) | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | In use, deployed 4 Dec 2026 |
 | [Tip router](contracts/tip-router) | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | In use, deployed 13 Dec 2026 |
 | [Username registry](contracts/username-registry) | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | In use, deployed 19 May 2026 |
-| [Cause v5, withdraw any time](contracts/cause-campaign-v5) | [`CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`](https://stellar.expert/explorer/testnet/contract/CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK) | Deployed 21 Dec 2026, no app screen uses it yet |
-| [Cause, XLM archive](contracts/cause-campaign-v2) | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive, old causes only |
+
+The unfinished Cause v5 contract and the older ones are in
+[`docs/operations/deployments.md`](docs/operations/deployments.md).
 
 **One full cycle on the new Cause contract.** The Salapi team ran this test on
 20 December 2026 with its own test accounts. It is not user activity. You can
@@ -61,50 +129,7 @@ open [the same cause in the app](https://salapi.app/cause/v4-1).
 | The organizer claims the 5% fee: 2.70 USDC | [`37cd650f`](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) |
 
 In this test the payout wallet and the organizer are the same account. Dates are
-Jakarta time (UTC+7). Full history: [`docs/operations/deployments.md`](docs/operations/deployments.md).
-
-## Organizers can be paid
-
-Good work depends on people who organize it. On Salapi they can be paid for it,
-in the open: a fee of 0% to 5% that they choose per cause, plus tips. This is
-how a $10 donation is split, and donors see it before they pay:
-
-| | Organizer fee 5% | Organizer fee 0% |
-|---|---|---|
-| Organizer | $0.50 | $0.00 |
-| Salapi (1%) | $0.10 | $0.10 |
-| Disaster Vault (1%) | $0.10 | $0.10 |
-| **The cause gets** | **$9.30** | **$9.80** |
-
-A phone, internet access and a Google or email sign-in are enough to start. No
-vehicle, property or upfront payment is needed. It does take time, a real cause,
-and proof of how the money was used.
-
-<p align="center">
-  <img src="docs/readme/what-you-need-to-start.png" width="820" alt="What you need to start. Ride-hailing driver: a car or motorbike. Short-stay host: a place to host guests. Salapi organizer: just a phone.">
-</p>
-
-<p align="center"><sub>Typical needs; a vehicle can also be rented. The sketches are AI-generated.</sub></p>
-
-**Pay is not guaranteed.** It depends on what donors give. A percentage fee can
-also tempt an organizer to exaggerate, so it is capped at 5%, shown before you
-give, and claimable only after a stage has proof, ratings from at least three
-donors, and a payout.
-
-**Our bet:** if organizing can be paid, openly and with a cap, more people can
-afford to keep doing it, and more people, animals and places get help. We have
-not proven this yet.
-
-| | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
-|---|---|---|
-| Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
-| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi |
-| Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
-
-<sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>
-
-Before real money, organizers will need to meet local fundraising rules, which
-can include a permit, a registered organization and identity checks.
+Jakarta time (UTC+7).
 
 ## Send by `@username`, with only USDC
 
@@ -142,7 +167,7 @@ To list every merge:
 | Staged payouts: each stage can be paid out after the organizer posts proof and at least three donors to that stage rate it, whatever the stars | Live on Testnet |
 | Refunds: if a cause misses its deadlines, donors can claim back everything given to stages not yet paid out, fees included | Live on Testnet |
 | Send USDC by `@username`, receive it, or withdraw it to another Stellar wallet | Live on Testnet |
-| Disaster Vault, funded by 1% of every cause donation and tip | Live on Testnet |
+| Disaster Vault, funded by 1% of each cause payout and tip | Live on Testnet |
 | App in English, Tagalog, Indonesian and Vietnamese | Live |
 | Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract on Testnet, app screens in progress |
 | Add money and cash out through GCash, QRIS, bank or card | Shown as "Coming soon", not connected |
