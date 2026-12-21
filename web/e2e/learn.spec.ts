@@ -52,6 +52,43 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
   await expect(main.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
 });
 
+// The USDC FAQ (draft of 20 Dec 2026, cleared for the Help center): nine questions in every locale, opened from What is USDC?
+const usdcFaq = [
+  { locale: "en", title: "USDC questions", fee: "$0.25 Salapi withdrawal fee", risk: "Circle, the issuer of USDC, can freeze the USDC at a given address." },
+  { locale: "tl", title: "Mga tanong tungkol sa USDC", fee: "$0.25 na withdrawal fee ng Salapi", risk: "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address." },
+  { locale: "id", title: "Tanya jawab USDC", fee: "biaya penarikan Salapi $0.25", risk: "Circle, penerbit USDC, bisa membekukan USDC di alamat tertentu." },
+  { locale: "vi", title: "Câu hỏi về USDC", fee: "phí rút tiền của Salapi là $0,25", risk: "Circle, đơn vị phát hành USDC, có thể đóng băng USDC tại một địa chỉ nhất định." },
+];
+
+test("What is USDC? opens the USDC FAQ, nine questions in all supported locales, Back returns to Learn", async ({ page, context, baseURL }) => {
+  for (const { locale, title, fee, risk } of usdcFaq) {
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: new URL(baseURL!).origin }]);
+    await page.addInitScript(value => localStorage.setItem("salapi_locale", value), locale);
+    await page.goto("/learn/usdc");
+    const main = page.locator("#app-content");
+    await expect(main.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(main.locator("details")).toHaveCount(9);
+    await main.locator("details").nth(3).locator("summary").click();
+    await expect(main.locator("details").nth(3)).toContainText(fee);
+    await main.locator("details").nth(5).locator("summary").click();
+    await expect(main.locator("details").nth(5).locator("li")).toHaveCount(4);
+    await expect(main.locator("details").nth(5).locator("li").first()).toHaveText(risk);
+  }
+
+  await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL!).origin }]);
+  await page.addInitScript(() => localStorage.setItem("salapi_locale", "en"));
+  await page.goto("/learn");
+  const main = page.locator("#app-content");
+  await main.locator("details").nth(5).locator("summary").click();
+  await main.locator("details").nth(5).getByRole("link", { name: "More USDC questions", exact: true }).click();
+  await expect(page).toHaveURL(/\/learn\/usdc$/);
+  await expect(main.getByRole("heading", { level: 1, name: "USDC questions", exact: true })).toBeVisible();
+  await main.locator("details").nth(2).locator("summary").click();
+  await expect(main.locator("details").nth(2).getByRole("link", { name: "Receive", exact: true })).toHaveAttribute("href", "/receive");
+  await main.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).toHaveURL(/\/learn$/);
+});
+
 test("unknown Learn topics return 404, and Terms state Cause v2 with legacy rules and the draft notice", async ({ page }) => {
   const missing = await page.goto("/learn/not-a-real-topic");
   expect(missing?.status()).toBe(404);

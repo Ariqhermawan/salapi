@@ -8,9 +8,10 @@ import type { Locale } from "./config";
 // verified NGO registry exists yet. Smart Savings is "Coming soon" in the source, so it has no link.
 // The last four answer tester questions of 19 Dec 2026 (C38, C41) from the deployed Cause v2/v3 contract
 // (contracts/cause-campaign-v2: RATINGS_REQUIRED 3, REVIEW_WINDOW_SECONDS 7 days, refund signed by each donor) and
-// Circle Testnet USDC (docs/operations/deployments.md). Rewrite them when a new Cause contract ships.
+// Circle Testnet USDC (docs/operations/deployments.md). Rewrite them when a new Cause contract ships. "What is USDC?" links to the
+// USDC FAQ (/learn/usdc, lib/i18n/usdc-faq.ts).
 
-export type LearnGuide = { title: string; body: string[]; link?: string; href?: string };
+export type LearnGuide = { title: string; body: string[]; bullets?: string[]; link?: string; href?: string };
 export type LearnGuidesCopy = { title: string; privacy: string; terms: string; guides: LearnGuide[] };
 
 const COPY: Record<Locale, LearnGuidesCopy> = {
@@ -33,7 +34,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "How do receipts work?", link: "See your receipts", href: "/activity", body: [
         "Every donation, payout and draw leaves a public receipt on Stellar that anyone can check. A receipt shows what moved on-chain; it does not prove aid reached people or verify an organization.",
       ] },
-      { title: "What is USDC?", body: [
+      { title: "What is USDC?", link: "More USDC questions", href: "/learn/usdc", body: [
         "USDC is a digital dollar issued by Circle: on Stellar's main network, 1 USDC is meant to be worth about 1 US dollar. Salapi runs on the Stellar Testnet, so the USDC here is Circle's Testnet USDC and has no real value. Amounts in other currencies, like pesos or rupiah, are estimates at the current rate; the USDC amount is what moves.",
       ] },
       { title: "What if a cause never gets three ratings?", body: [
@@ -66,7 +67,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "Paano gumagana ang mga resibo?", link: "Tingnan ang mga resibo mo", href: "/activity", body: [
         "Bawat donation, payout at bunutan ay may public na resibo sa Stellar na puwedeng i-check ng kahit sino. Ipinapakita ng resibo kung ano ang gumalaw on-chain; hindi nito pinapatunayan na nakarating ang tulong o na verified ang organisasyon.",
       ] },
-      { title: "Ano ang USDC?", body: [
+      { title: "Ano ang USDC?", link: "Iba pang tanong tungkol sa USDC", href: "/learn/usdc", body: [
         "Ang USDC ay digital na dolyar na inilalabas ng Circle: sa main network ng Stellar, ang 1 USDC ay dinisenyong katumbas ng mga 1 US dollar. Tumatakbo ang Salapi sa Stellar Testnet, kaya Testnet USDC ng Circle ang USDC dito at wala itong tunay na halaga. Ang halaga sa ibang currency, gaya ng piso o rupiah, ay tantiya sa kasalukuyang rate; ang USDC ang talagang gumagalaw.",
       ] },
       { title: "Paano kung hindi makakuha ng tatlong rating ang isang cause?", body: [
@@ -99,7 +100,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "Bagaimana cara kerja bukti transaksi?", link: "Lihat bukti transaksimu", href: "/activity", body: [
         "Setiap donasi, pencairan, dan kocokan meninggalkan bukti publik di Stellar yang bisa diperiksa siapa saja. Bukti ini menunjukkan dana yang berpindah on-chain, tapi tidak membuktikan bantuan sudah sampai atau organisasinya sudah terverifikasi.",
       ] },
-      { title: "Apa itu USDC?", body: [
+      { title: "Apa itu USDC?", link: "Tanya jawab USDC lainnya", href: "/learn/usdc", body: [
         "USDC adalah dolar digital yang diterbitkan Circle: di jaringan utama Stellar, 1 USDC dirancang bernilai sekitar 1 dolar AS. Salapi berjalan di Stellar Testnet, jadi USDC di sini adalah USDC Testnet dari Circle dan tidak bernilai uang. Nominal dalam mata uang lain, seperti rupiah atau peso, adalah perkiraan dengan kurs saat ini; yang berpindah adalah jumlah USDC-nya.",
       ] },
       { title: "Bagaimana kalau galang dana tidak mendapat tiga penilaian?", body: [
@@ -132,7 +133,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       { title: "Biên lai hoạt động thế nào?", link: "Xem biên lai của bạn", href: "/activity", body: [
         "Mỗi khoản quyên góp, chi trả và lượt rút thăm đều để lại biên lai công khai trên Stellar mà ai cũng kiểm tra được. Biên lai cho thấy những gì đã chuyển on-chain, nhưng không chứng minh hỗ trợ đã đến nơi hay tổ chức đã được xác minh.",
       ] },
-      { title: "USDC là gì?", body: [
+      { title: "USDC là gì?", link: "Thêm câu hỏi về USDC", href: "/learn/usdc", body: [
         "USDC là đồng đô la kỹ thuật số do Circle phát hành: trên mạng chính của Stellar, 1 USDC được thiết kế để có giá trị khoảng 1 đô la Mỹ. Salapi chạy trên Stellar Testnet, nên USDC ở đây là USDC Testnet của Circle và không có giá trị thật. Số tiền bằng đơn vị khác, như peso hay rupiah, chỉ là ước tính theo tỷ giá hiện tại; thứ được chuyển là số USDC.",
       ] },
       { title: "Nếu mục đích gây quỹ không nhận đủ ba đánh giá thì sao?", body: [
