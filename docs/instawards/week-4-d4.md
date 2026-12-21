@@ -8,6 +8,12 @@ release passed. Signed-in browser refund acceptance also passed for campaigns
 #3 and #4. The final public demo package remains to be attached; SDK receipts
 are kept separate from browser receipts.
 
+> **Note added 22 December 2026.** This is the delivery report from September
+> 2026 and describes the D4 `donation-campaign` contract as it was deployed.
+> That contract is now legacy. Its creator share of up to 10% does not apply to
+> causes today: they use the Cause contracts (v2 and later), which cap the
+> organizer fee at 5%. See the [project README](../../README.md).
+
 ## Scope and locked rules
 
 D4 is a separate `donation-campaign` contract, not an extension of the D3 shared
