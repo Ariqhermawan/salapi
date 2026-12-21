@@ -141,7 +141,7 @@ To list every merge:
 | Start a cause, donate with the full split shown first, tip an organizer | Live on Testnet |
 | Staged payouts: each stage can be paid out after the organizer posts proof and at least three donors to that stage rate it, whatever the stars | Live on Testnet |
 | Refunds: if a cause misses its deadlines, donors can claim back everything given to stages not yet paid out, fees included | Live on Testnet |
-| Send, receive and withdraw USDC to another Stellar wallet | Live on Testnet |
+| Send USDC by `@username`, receive it, or withdraw it to another Stellar wallet | Live on Testnet |
 | Disaster Vault, funded by 1% of every cause donation and tip | Live on Testnet |
 | App in English, Tagalog, Indonesian and Vietnamese | Live |
 | Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract on Testnet, app screens in progress |
@@ -192,9 +192,9 @@ security review of the contracts; then run a small Mainnet pilot.
 ```mermaid
 flowchart LR
   A["Phone or computer<br/>Next.js web app"] --> B["Salapi server<br/>checks, signs, pays the fee"]
-  B --> D[("Supabase<br/>accounts, encrypted keys")]
   B --> C["Stellar Testnet<br/>Soroban RPC, Horizon"]
   C --> E["Contracts<br/>Cause, Disaster Vault,<br/>Tip router, Usernames"]
+  B --> D[("Supabase<br/>accounts, encrypted keys")]
 ```
 
 ## Run it locally
