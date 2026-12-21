@@ -72,14 +72,62 @@ The organizer's income and the cause's impact grow together:
 
 The more people join as organizers and benefit, the more people receive help.
 
-### Sending money by `@username`
+Trust comes from the chain, not from the organizer's word. Donations are held
+in a Soroban contract and released stage by stage after the organizer posts
+proof, and every donation, fee and payout has a Stellar receipt anyone can
+check.
 
-The second half of Salapi is sending money across borders. A family member in
-Manila or Jakarta should be able to send to `@username` the way they send a
-chat message, without knowing what a wallet or a blockchain is. The goal is
-that money goes in and comes out through local channels people already use
-(e-wallets, QR payments, bank transfers), and Salapi handles everything in
-between.
+### Cross-border sending by `@username`
+
+The second half of Salapi is friendly cross-border payments. Today, sending
+money means copying a 56-character crypto wallet address or a bank account
+number, where one wrong character can lose the money. People already find
+each other online by username on social media, so Salapi uses the same idea:
+you send to `@username`.
+
+- **For everyone.** Crypto users and people who have never touched crypto use
+  the same `@username`, in any country, with no address to copy.
+- **Checkable on chain.** Every Salapi username is also a Stellar federation
+  address, `username*salapi.app`, served from
+  [salapi.app/.well-known/stellar.toml](https://salapi.app/.well-known/stellar.toml).
+  Anyone can look it up in a Stellar wallet or explorer such as StellarExpert
+  and see the account behind it.
+- **Local money, later.** The goal is that money goes in and comes out through
+  local channels people already use (e-wallets, QR payments, bank transfers),
+  and Salapi handles everything in between.
+
+### Only USDC needed: Salapi pays the network fee
+
+Users never need to buy or hold XLM. Salapi wraps each user transaction in a
+Stellar fee bump and pays the network fee in XLM itself, and it also pays the
+reserve that opens a new account, so a new wallet starts with 0 XLM and works
+with USDC alone. Stellar makes this affordable because its fees are small and
+transactions settle in seconds. The sponsor has limits (up to 2.5 XLM per
+transaction and 50 transactions per wallet per 24 hours); a transaction above
+them is refused before it is sent and is never charged to the user.
+
+### Coming with Mainnet: wallets users hold themselves
+
+On Testnet, Salapi creates each wallet and keeps its key encrypted on its
+server. Before real money, Salapi plans to move to non-custodial wallets built
+with [Turnkey](https://www.turnkey.com):
+
+- **The user holds their own money.** The wallet key is generated and kept in
+  Turnkey's secure hardware and is used only when the user approves with their
+  own passkey (face, fingerprint or screen lock). Salapi cannot move a user's
+  USDC on its own.
+- **No pile of keys to steal.** Salapi's servers no longer hold wallet keys,
+  so a breach of Salapi cannot drain user wallets.
+- **A normal Stellar address.** Turnkey wallets are classic Stellar accounts,
+  whose addresses start with `G`, not smart-contract accounts starting with
+  `C`. Exchanges such as Binance accept deposits to `G` addresses, so a user
+  can withdraw USDC to an exchange and cash out to their local currency.
+- **Clearer for regulation.** A platform that does not hold users' keys is not
+  custodying their funds; Salapi is confirming with lawyers what this means in
+  Indonesia and the Philippines before Mainnet.
+
+Status: the passkey wallet foundation is in the code but switched off; it is
+not open to users yet.
 
 ## What you can do today
 
@@ -89,13 +137,15 @@ between.
 | Donate to a cause, see the full split before paying, get a public receipt | Live on Testnet |
 | Tip an organizer; a tip shows on the donation receipt | Live on Testnet |
 | Staged payouts: each stage is released after the organizer posts proof and at least three donors approve it; if a cause stalls, donors can claim back what has not been released | Live on Testnet |
-| Send money by `@username` | Live on Testnet |
+| Send money by `@username`, also found as `username*salapi.app` on Stellar | Live on Testnet |
+| Hold only USDC: Salapi pays every network fee and new account reserve | Live on Testnet |
 | Disaster Vault, funded by 1% of every cause donation, with a public transparency page | Live on Testnet |
 | Add money: Testnet USDC faucet, or a transfer from another Stellar wallet | Live on Testnet |
 | Withdraw to another Stellar wallet | Live on Testnet |
 | Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract deployed on Testnet; app screens in progress |
 | Add money and cash out through local channels (GCash, QRIS, bank, card) | Goal: shown as "Coming soon", not connected |
 | Four languages (English, Tagalog, Indonesian, Vietnamese) | Live |
+| Non-custodial wallets with Turnkey (user holds the key, `G` address) | Planned for Mainnet; foundation in code, switched off |
 | Mainnet deployment | Roadmap |
 
 How a cause donation is split, as enforced by the Cause contract: 1% goes to
