@@ -33,18 +33,16 @@ share one team account. **[Check it on Stellar](#proof-on-stellar).**
 
 ## Our vision
 
-**The more people join, the more people receive help.**
-
 <p align="center">
   <img src="docs/readme/vision.webp" width="760" alt="Our vision: the more people join, the more people receive help. One person starts: an organizer with a phone gives a bag of food to a grandmother and a child. More people join: a driver, a shop owner and a student open Salapi on their phones. More people receive help: the organizer and many neighbors hand food and boxes to older people, with a dog beside them.">
 </p>
 
 <p align="center"><sub>A drawing of the goal, made with AI. The people in it are not real users.</sub></p>
 
-You can join by giving to a cause or by organizing one. We believe that when
-organizing can be paid, openly and with a cap, more people can afford to keep
-doing it, and more people, animals and places get help. That is the goal. We are
-at the start of it, on Testnet.
+**The more people join, the more people receive help.** You can join by giving to
+a cause or by organizing one. We believe that when organizing can be paid, openly
+and with a cap, more people can afford to keep doing it, and more people, animals
+and places get help. That is the goal. We are at the start of it, on Testnet.
 
 ## Organizers can be paid
 
