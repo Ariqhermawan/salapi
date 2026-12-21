@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 189,
+    date: "2026-12-22",
+    items: {
+      en: ["Learn has USDC questions: what USDC is, how to get it and take it out, the fees, the risks, who holds your wallet's key, and what is public. Open it from What is USDC?"],
+      tl: ["May Mga tanong tungkol sa USDC na sa Learn: kung ano ang USDC, paano ito makukuha at mailalabas, ang mga fee, ang mga panganib, sino ang may hawak ng key ng wallet mo, at kung ano ang public. Buksan ito mula sa Ano ang USDC?"],
+      id: ["Learn kini punya Tanya jawab USDC: apa itu USDC, cara mendapat dan mengeluarkannya, biaya, risiko, siapa yang memegang kunci wallet-mu, dan apa yang publik. Buka dari Apa itu USDC?"],
+      vi: ["Learn giờ có Câu hỏi về USDC: USDC là gì, cách nhận và rút ra, các khoản phí, rủi ro, ai giữ khóa ví của bạn và những gì là công khai. Mở từ USDC là gì?"],
+    },
+  },
+  {
     id: 188,
     date: "2026-12-21",
     items: {
