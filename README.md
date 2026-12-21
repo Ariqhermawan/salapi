@@ -82,14 +82,14 @@ A $10 donation, as the donor sees it before paying:
 ### A new job with the lowest barrier to entry
 
 The gig economy opened new jobs, but each one asks for something up front:
-Grab and Uber drivers need a car or a motorbike, and Airbnb hosts need a
+ride-hailing drivers need a car or a motorbike, and home-rental hosts need a
 property. A Salapi organizer needs just a phone.
 
 <p align="center">
-  <img src="docs/readme/lowest-barrier-to-entry.png" width="900" alt="Start earning with Salapi, the lowest barrier to entry. Uber: drivers need a car or motorbike. Airbnb: hosts need a property. Salapi: organizers need just a phone. Organizers raise and deliver funds for a cause and keep a 0 to 5% fee for their work.">
+  <img src="docs/readme/lowest-barrier-to-entry.png" width="900" alt="Start earning with Salapi, the lowest barrier to entry. Ride-hailing drivers need a car or motorbike. Home-rental hosts need a property. Salapi organizers need just a phone. Organizers raise and deliver funds for a cause and keep a 0 to 5% fee for their work.">
 </p>
 
-<p align="center"><sub>The Uber and Airbnb names and logos belong to their owners. Salapi is not affiliated with or endorsed by them. The sketches are AI-generated.</sub></p>
+<p align="center"><sub>The sketches are AI-generated.</sub></p>
 
 Anyone with a phone can start a cause, tell its story, and earn a fee and tips
 for running it well. No vehicle, no property, no capital.
