@@ -582,11 +582,13 @@
 }
 /* One page in a laptop's window too: the whole form (the tip's row and "Donate anonymously" included) is 824 px at its full
    sizes. Shorter windows take the room from the spacing, the big figures and a little of the type, never a line: --k is
-   1px at 824 px and 0px at 570 px, so each value runs from its smallest to its full size. --more is the second
-   line "Claim a username" may take, always kept so its answer moves nothing, and what an amount's own line adds: under $1,
-   or over the balance (that line names the balance, so the balance's own line goes, as in the popup). */
+   1px at 824 px and 0px at 570 px, so each value runs from its smallest to its full size. --more is what a state
+   adds: the second line "Claim a username" may take (kept while the name is read, so its answer moves nothing), and an
+   amount's own line: under $1, or over the balance (that line names the balance, so the balance's own line goes, as in
+   the popup). */
 @media (min-width: 1024px) and (max-height: 863.98px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-donate] { --more: 18px; --k: clamp(0px, calc((100dvh - 570px - var(--more)) / 254), 1px); }
+  :global(html[data-view="web"]) .screen[data-web-donate] { --more: 0px; --k: clamp(0px, calc((100dvh - 570px - var(--more)) / 254), 1px); }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.claimLink, .lineRoom) { --more: 18px; }
   :global(html[data-view="web"]) .screen[data-web-donate]:has(.amountCard > .error) { --more: 46px; }
   :global(html[data-view="web"]) .screen[data-web-donate]:has(.amountCard > .error[data-shortfall]) { --more: 58px; }
   :global(html[data-view="web"]) .screen[data-web-donate] .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }

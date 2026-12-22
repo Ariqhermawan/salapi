@@ -105,6 +105,10 @@ export type CauseV2DonateInitialReads = {
   handle: Promise<string | null> | null;
   tips: Promise<boolean> | null;
 };
+/** What the route already knew of the donor when it rendered, so the first paint is the settled one. A read that was not
+ *  back yet is left out; the screen then waits for it (`initialReads`), in the place kept for its answer. */
+export type CauseV2DonateDonor = { /** The donor's wallet is the organizer's: no tip is offered, and no place is kept for one. */ ownCause: boolean;
+  handle?: string | null; tips?: boolean };
 /** The server's balance answer for one amount (it adds the network fee and rereads the wallet). */
 type ServerShortfall = ShortfallFigures & { amount: string };
 const figures = (result: InsufficientBalanceResult): ShortfallFigures => ({ reason: result.reason, spendableStroops: result.spendableStroops,
@@ -162,11 +166,10 @@ const inDonatePopup = () => {
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
 export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, transactionHash, xlmPriceUsd, quoteFresh, now,
-  archived = false, ownCause = false, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
+  archived = false, donor = null, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   xlmPriceUsd: number | null; quoteFresh: boolean; now: string; archived?: boolean;
-  /** The donor's wallet is the organizer's (the route compares them): no tip is offered, and no place is kept for one. */
-  ownCause?: boolean;
+  donor?: CauseV2DonateDonor | null;
   /** Dev/CI E2E harness only (routes pass null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
   /**
@@ -243,10 +246,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const [receiptError, setReceiptError] = useState("");
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [handle, setHandle] = useState<string | null>(null);
+  const [handle, setHandle] = useState<string | null>(donor?.handle ?? null);
   // Whether the username lookup has answered: until then the anonymity line says it is checking and Donate waits, so the
   // line never flips from "Anonymous" to the donor's name by itself.
-  const [handleChecked, setHandleChecked] = useState(false);
+  const [handleChecked, setHandleChecked] = useState(donor?.handle !== undefined);
   // Owner decision (7 Dec 2026, replacing the 5 Dec "Anonymous by default" rule): "Donate anonymously" starts unticked,
   // so a donor with a Salapi @username is shown by it (and their profile photo); ticking it makes them Anonymous. Without
   // a username the donor is Anonymous. The server stores a name only for an explicit `true` (cause-v2-actions). The tip
@@ -274,7 +277,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // How the donor appeared on the donation, which their tip follows (a retry included).
   const tipShowName = useRef(false);
   // Null until it is read: the tip's button waits in its place, off.
-  const [tipsReady, setTipsReady] = useState<boolean | null>(null);
+  const [tipsReady, setTipsReady] = useState<boolean | null>(donor?.tips ?? null);
+  const ownCause = donor?.ownCause === true;
   const tipLine = useRef<HTMLSpanElement>(null);
   // Whether an earlier tip to this organizer is still unresolved in this tab (TipScreen's marker): null until read.
   const [tipMarked, setTipMarked] = useState<boolean | null>(null);
@@ -955,11 +959,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               {/* R9: the box says what it does; the web popup keeps it to one small line. Ticked, the cause's activity lists
                   the gift (and the tip) as "Anonymous" with no name or photo. */}
               <small id="cause-v2-show-username-state" role="status">{handle ? inPopup ? `· ${t("hide my name and photo")}` : t("Hide my name and photo.")
-                : handlePending ? t("Checking your username…") : <>{t("You appear as Anonymous.")}{" "}
+                : handlePending && !handleChecked ? t("Checking your username…") : <>{t("You appear as Anonymous.")}{" "}
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small>
-              {/* On a computer the bar is right under this line: its longest answer holds the height from the first paint. */}
-              {webSide && <small className={styles.lineRoom} aria-hidden="true">{t("You appear as Anonymous.")} {t("Claim a username to show it.")}</small>}</span>
+              {/* On a computer the bar is right under this line: while the name is still read, its longest answer holds the height. */}
+              {webSide && donor?.handle === undefined && <small className={styles.lineRoom} aria-hidden="true">{t("You appear as Anonymous.")} {t("Claim a username to show it.")}</small>}</span>
           </div>}
         </>}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">

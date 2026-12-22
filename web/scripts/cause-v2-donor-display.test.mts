@@ -21,7 +21,7 @@ import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 import * as causeV2View from "../lib/cause-v2-view.ts";
 import * as organizerTip from "../lib/organizer-tip.ts";
 import * as sendAsset from "../lib/send-asset.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { instantTapStub, moneyFlowStub } from "./instant-taps-stubs.mts";
 import * as route from "../lib/cause-v2-route.ts";
 
 /*
@@ -55,7 +55,10 @@ function nodes(value: unknown): Node[] {
 function text(value: unknown): string {
   if (typeof value === "string" || typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map(text).join("");
-  return React.isValidElement<Record<string, unknown>>(value) ? text(value.props.children) : "";
+  if (!React.isValidElement<Record<string, unknown>>(value)) return "";
+  // A money figure (MoneyFlow, its stub here) is a component that prints its value.
+  if (value.type === moneyFlowStub.default) return String(value.props.value);
+  return text(value.props.children);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -127,7 +130,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   organizerPhoto = null as string | null, ownPhoto = null as string | null, cause = null as { routeId: string; id: string; title: string } | null,
   check = null as ((hash: string) => Promise<unknown>) | null, address = null as string | null,
   serverPhoto = undefined as string | null | undefined, usdc = false, organizerFeeBps = 500, organizerUsername = "maria_s" as string | null,
-  tips = {} as Tips, readDonation = null as ((intentId: string) => unknown) | null } = {}) {
+  tips = {} as Tips, ownCause = false, readDonation = null as ((intentId: string) => unknown) | null } = {}) {
   const posters: Array<Record<string, unknown>> = [];
   const cells: unknown[] = [];
   const setters: ((value: unknown) => void)[] = [];
@@ -272,6 +275,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
       // Thank you opens in place after Confirm: the address change is recorded like a route.
       if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
+      if (name === "@/components/ui/react-bits/spark") return { sparkAt() {} };
       if (name === "@/components/WebView") return { useWebLayoutShown: () => false };
       if (name === "@/components/web/WebDonateCause") return { default: () => null };
       if (name.endsWith(".module.css")) return cssModule;
@@ -284,7 +288,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   });
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
   const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
-    step, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
+    step, donor: ownCause ? { ownCause } : null, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
     asset: usdc ? "USDC" : "XLM",
     display: { organizerUsername, media: [], coverSrc: null, goalUsdCents: null,
       ...(serverPhoto !== undefined ? { organizerPhotoUrl: serverPhoto } : {}) },
@@ -628,6 +632,24 @@ test("the tip pill: on a USDC cause, to a donor who is not the organizer, while 
     assert.equal(ui.tipPill(all), undefined, label);
     assert.ok(ui.confirmButton(all), `${label}: Donate still works`);
   }
+});
+
+test("the tip's line is there from the first paint: the button waits, off, then a short line takes its place when no tip can be offered", async () => {
+  const lookup = deferred<string | null>();
+  const ui = review({ usdc: true, handle: lookup.promise });
+  let all = await ui.settle();
+  assert.equal(text(ui.tipPill(all)), "Add an extra tip");
+  assert.equal(ui.tipPill(all)?.props.disabled, true, "off until the answers are here");
+  lookup.resolve("rina_p");
+  all = await ui.settle();
+  assert.equal(ui.tipPill(all)?.props.disabled, false);
+  const note = (nodesOf: Node[]) => text(nodesOf.find(node => node.props["data-testid"] === "cause-v2-tip-note"));
+  assert.equal(note(await review({ usdc: true, handle: "maria_s" }).settle()), "You run this cause");
+  assert.equal(note(await review({ usdc: true, handle: "rina_p", tips: { available: false } }).settle()), "Tips unavailable right now");
+  // The route knows an organizer opening their own cause before the first paint: no line at all, so no hole.
+  all = await review({ usdc: true, handle: "maria_s", ownCause: true }).settle();
+  assert.equal(note(all), "");
+  assert.equal(all.find(node => node.props["data-tall"] !== undefined), undefined);
 });
 
 test("a cause with no organizer fee reads \"No organizer fee\" $0.00, and still offers the tip", async () => {
