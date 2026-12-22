@@ -14,8 +14,8 @@
  *   cause given Anonymously (or by an account without a username), or none the app recorded, makes the review
  *   Anonymous (`by: null`): no name and no photo. Only a named rater on the organizer profile shows their public
  *   account photo;
- * - a row's id is the review's own opaque id, never the rating transaction hash, so an Anonymous review cannot be
- *   looked up on Stellar.
+ * - a row's id is the review's own opaque id, never the rating transaction hash, and an Anonymous row carries its day,
+ *   not its time, so the row itself does not point to a transaction on Stellar.
  */
 
 export const CAUSE_V2_REVIEW_MAX = 280;
@@ -200,6 +200,12 @@ function commentOf(row: unknown, item: Rating | undefined): { id: string; text: 
   return causeV2ReviewProblem(text) ? null : { id: row.review_id, text, createdAt: isoTime(row.created_at) ?? item.at };
 }
 
+/** Newest first by the real time; an Anonymous row then keeps only its day. */
+function publicOrder<T extends { createdAt: string; by: string | null }>(rows: T[]): T[] {
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(row => row.by === null ? { ...row, createdAt: `${row.createdAt.slice(0, 10)}T12:00:00.000Z` } : row);
+}
+
 /** The public review rows of one or more causes, newest first. Rows that do not check out are dropped. */
 export function causeV2ReviewRows(input: RaterInput): CauseV2Review[] {
   const ratings = ratingsByHash(input.ratings, new Set(input.campaignIds));
@@ -217,7 +223,7 @@ export function causeV2ReviewRows(input: RaterInput): CauseV2Review[] {
     rows.push({ id: comment.id, campaignId: item.campaignId, stars: item.stars, stage: item.stage + 1, text: comment.text,
       createdAt: comment.createdAt, by: nameOf(item) });
   }
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return publicOrder(rows);
 }
 
 /** One confirmed rating on the organizer profile: its stars, the comment written on it ("" when there is none or it was
@@ -255,7 +261,7 @@ export function causeV2RatingRows(input: RaterInput): CauseV2Rating[] {
     rows.push({ id, campaignId: item.campaignId, by, stars: item.stars, text: comment?.text ?? "", stage: item.stage + 1,
       createdAt: item.at, wallet: by ? item.wallet : null });
   }
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return publicOrder(rows);
 }
 
 /** A server read of reviews, checked once more on the client: anything unexpected falls back to the rating totals. */

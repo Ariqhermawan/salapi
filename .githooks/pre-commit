@@ -83,6 +83,11 @@ RE_JWT='eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
 # "process.env.WALLET_ENC_KEY") are NOT matched.
 RE_WALLET='WALLET_ENC_KEY["'"'"'`[:space:]]*[:=][[:space:]]*["'"'"'`]?[A-Za-z0-9+/_-]{42,}={0,2}'
 
+# Provider tokens with a fixed shape: Supabase secret key, Telegram bot token, Resend API key.
+RE_PROVIDER='sb_secret_[A-Za-z0-9_-]{20,}|(^|[^0-9A-Za-z])[0-9]{8,10}:[A-Za-z0-9_-]{35}([^A-Za-z0-9_-]|$)|(^|[^A-Za-z0-9_])re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{20,}'
+# Any NAME ending in SECRET / API_KEY / PRIVATE_KEY / ROLE_KEY assigned a literal of 24+ key characters.
+RE_NAMED='(SECRET|API_KEY|PRIVATE_KEY|ROLE_KEY)["'"'"'`]?[[:space:]]*[:=][[:space:]]*["'"'"'`]?[A-Za-z0-9+/_-]{24,}={0,2}(["'"'"'`,;[:space:]]|$)'
+
 scan_added_lines() {
 	# $1 = staged path. Echoes a human reason if a secret is found, else nothing.
 	# Only ADDED lines from this staged file; skip the +++ header line.
@@ -99,6 +104,14 @@ scan_added_lines() {
 	fi
 	if printf '%s\n' "$added" | grep -Eq "$RE_WALLET"; then
 		echo 'added line assigns a base64 key to WALLET_ENC_KEY'
+		return
+	fi
+	if printf '%s\n' "$added" | grep -Eq "$RE_PROVIDER"; then
+		echo 'added line contains a provider token (Supabase, Telegram or Resend)'
+		return
+	fi
+	if printf '%s\n' "$added" | grep -Eq "$RE_NAMED"; then
+		echo 'added line assigns a long literal to a SECRET / API_KEY / PRIVATE_KEY name'
 		return
 	fi
 }
