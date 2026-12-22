@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 192,
+    date: "2026-12-22",
+    items: {
+      en: ["Withdrawing to a wallet that needs a memo now stops and asks for it, so your USDC reaches the right account."],
+      tl: ["Kapag kailangan ng memo ng tatanggap na wallet, hihinto na ang withdrawal at hihingin ito, para mapunta ang USDC mo sa tamang account."],
+      id: ["Tarik dana ke wallet yang butuh memo kini berhenti dulu dan memintanya, supaya USDC-mu sampai ke akun yang benar."],
+      vi: ["Khi rút về ví cần memo, Salapi giờ dừng lại và yêu cầu bạn nhập memo, để USDC đến đúng tài khoản."],
+    },
+  },
+  {
     id: 191,
     date: "2026-12-22",
     items: {
