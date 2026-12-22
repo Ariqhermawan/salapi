@@ -7,6 +7,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // address or memo, never "paid out" for money still on its way, and no refund button is promised: there is none yet.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
+  "Gets 1% at withdrawal": ["1% kapag na-withdraw", "Dapat 1% saat ditarik", "Nhận 1% khi rút tiền"],
   "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
   "Fees come off at withdrawal.": ["Bawas na ang fees.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [

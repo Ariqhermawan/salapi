@@ -72,15 +72,17 @@ const note = {
     try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); } catch { /* Storage blocked: the server still knows an open gift. */ }
   },
 };
-const sentKey = (routeId: string) => `salapi:testnet:donating:v1:${routeId}`;
+const sentKey = (routeId: string, donor: string) => `salapi:testnet:donating:v1:${routeId}:${donor}`;
 const namedKey = (hash: string) => `salapi:testnet:donated-as:v1:${hash}`;
 
-export default function DonateScreen({ cause, actions, initialAmount = "", transactionHash = "", initialReads = null, sample = null }: {
-  cause: DonateCause; actions: CauseV5GiftActions; initialAmount?: string; transactionHash?: string; initialReads?: DonateReads | null; sample?: DonateSample | null;
+export default function DonateScreen({ cause, actions, initialAmount = "", transactionHash = "", donor = "", initialReads = null, sample = null }: {
+  cause: DonateCause; actions: CauseV5GiftActions; initialAmount?: string; transactionHash?: string;
+  /** The signed-in wallet, so another account signing in on this tab never reads this one's note. */
+  donor?: string; initialReads?: DonateReads | null; sample?: DonateSample | null;
 }) {
   usePasskeyCustody();
   const { routeId, title, organizerFeeBps } = cause;
-  const donatePath = `/donate/${routeId}`, causePath = `/cause/${routeId}`;
+  const donatePath = `/donate/${routeId}`, causePath = `/cause/${routeId}`, sentNote = sentKey(routeId, donor);
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -115,6 +117,9 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   const [busy, setBusy] = useState(!!startHash);
   const [sending, setSending] = useState<{ units: string; slow: boolean } | null>(null);
   const lock = useRef(false);
+  // An answer that lands after the donor went Back must not rewrite the address of the page they are on now.
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
 
   const spending = useSpendingBalance(after ? null : "/api/account/spending", sample?.xlm ?? null, initialReads?.spending ?? null);
   const shown = spending.value ?? spending.checking ?? null;
@@ -153,7 +158,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
 
   const update = (next: string) => {
     if (!DONATE_AMOUNT_DRAFT.test(next) || busy) return;
-    setAmount(next); setError("");
+    setAmount(next); if (ready !== "blocked") setError("");
     window.history.replaceState(window.history.state, "", donateAmountCents(next) ? `${donatePath}?amount=${next}` : donatePath);
   };
 
@@ -164,7 +169,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     if (hash) {
       const as = note.read(namedKey(hash));
       setNamed(current => current ?? (as === null ? null : as === "1"));
-      replaceInPlace(`${donatePath}/success?tx=${hash}`);
+      if (open.current) replaceInPlace(`${donatePath}/success?tx=${hash}`);
     }
     if (gift.state !== "confirmed") return;
     trackExpected(gift.receipt.hash, "donate", donationParams({ asset: "USDC", amountUsd: usdCentsToText(usdcUnitsToCents(gift.receipt.amountUnits, "floor")) }));
@@ -178,9 +183,9 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     try {
       if (hash) { const read = await actions.checkGift(hash); if (read.ok) show(read.gift); else unread(); return; }
       const read = await actions.pendingGift(routeId);
-      if (!read.ok) unread(); else if (read.gift) show(read.gift); else setAfter({ state: "lost" });
+      if (!read.ok) unread(); else if (read.gift) { note.write(sentNote, null); show(read.gift); } else setAfter({ state: "lost" });
     } catch { unread(); } finally { setBusy(false); }
-  }, [actions, routeId, show, t]);
+  }, [actions, routeId, sentNote, show, t]);
 
   /** What a review handed to Confirm did, when its answer never came. One still unused is cancelled, so it can no longer pay. */
   const whatBecame = useCallback(async (intentId: string): Promise<CauseV5Gift | "unsent" | "lost"> => {
@@ -190,27 +195,31 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   }, [actions, routeId]);
   const settle = useCallback((found: CauseV5Gift | "unsent" | "lost") => {
     if (found === "lost") { setAfter({ state: "lost" }); return; }
-    note.write(sentKey(routeId), null);
+    note.write(sentNote, null);
     if (found === "unsent") setError(v("That didn't work, and nothing was sent. Try again in a moment.")); else show(found);
-  }, [routeId, show, v]);
+  }, [sentNote, show, v]);
+
+  /** A donation still open is shown before a new one is offered. While that can't be read, the button reads it again. */
+  const readPending = async (early?: DonateReads["pending"]) => {
+    setReady("checking"); setError("");
+    const read = await Promise.resolve(early ?? actions.pendingGift(routeId)).catch(() => null);
+    if (!open.current) return;
+    if (read?.ok) { if (read.gift) show(read.gift); setReady("ready"); setError(""); return; }
+    if (read && "code" in read && read.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(donatePath)}`); return; }
+    setReady("blocked"); setError(t("Donation status could not be verified. Try again before donating."));
+  };
 
   // On open: Thank you's own gift, else a donation whose outcome is still open, which is shown before a new one is offered.
   useEffect(() => {
-    let active = true;
     void (async () => {
       if (startHash) { await check(startHash); return; }
-      const sent = note.read(sentKey(routeId));
+      const sent = note.read(sentNote);
       const found = sent ? await whatBecame(sent) : null;
-      if (!active) return;
+      if (!open.current) return;
       if (found && found !== "unsent") { settle(found); return; }
-      note.write(sentKey(routeId), null);
-      const read = await Promise.resolve(initialReads?.pending ?? actions.pendingGift(routeId)).catch(() => null);
-      if (!active) return;
-      if (read?.ok) { if (read.gift) show(read.gift); setReady("ready"); return; }
-      if (read && "code" in read && read.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(donatePath)}`); return; }
-      setReady("blocked"); setError(t("Donation status could not be verified. Try again before donating."));
+      note.write(sentNote, null);
+      await readPending(initialReads?.pending ?? undefined);
     })();
-    return () => { active = false; };
     // Read once, as the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -253,10 +262,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       // A passkey wallet approves on wallet.salapi.app first, in the window this tap opened (lib/passkey-approval.ts).
       const outcome = passkey ? await passkey.approve(review.intentId).wait() : "signed";
       if (outcome !== "signed") { setError(t.text(passkeyApprovalMessage(outcome))); return; }
-      note.write(sentKey(routeId), review.intentId);
+      note.write(sentNote, review.intentId);
       const result = await actions.confirmGift(review.intentId, as).finally(invalidateMoneyReads);
-      if (!result.ok) { if (!("code" in result && result.code === "gift_checking")) note.write(sentKey(routeId), null); await refuse(result); return; }
-      note.write(sentKey(routeId), null);
+      if (!result.ok) { if (!("code" in result && result.code === "gift_checking")) note.write(sentNote, null); await refuse(result); return; }
+      note.write(sentNote, null);
       const hash = result.gift.state === "confirmed" ? result.gift.receipt.hash : result.gift.hash;
       setNamed(as);
       if (hash) { note.write(namedKey(hash), as ? "1" : "0"); expectConversion(hash, "donate"); }
@@ -304,7 +313,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       <DonateAfter after={after} title={title} photoUrl={cause.photoUrl} causePath={causePath} organizer={organizer} handle={handle} named={named} busy={busy}
         onCheck={() => void check(after.state === "checking" ? after.hash : null)} onDone={toCause} onToast={toast.show}
         onAgain={() => { setAfter(null); setReady("ready"); replaceInPlace(donatePath); }}
-        onActivity={() => { note.write(sentKey(routeId), null); router.push("/activity"); }} />
+        onActivity={() => { note.write(sentNote, null); router.push("/activity"); }} />
     </div>
     <CauseToast message={toast.message} open={toast.open} />
   </>;
@@ -413,8 +422,9 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       </div>
       {/* In the panel, where it is seen: on a phone the panel covers the end of this one-screen page. */}
       {error && <span className={styles.error} role="alert" style={{ margin: 0, padding: "0 10px" }}>{error}</span>}
-      <button type="button" className={primary} data-testid="cause-v5-confirm-donation" disabled={!canDonate} aria-busy={busy || undefined}
-        onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
+      {ready === "blocked" ? <button type="button" className={primary} onClick={() => void readPending()}>{t("Try again")}</button>
+        : <button type="button" className={primary} data-testid="cause-v5-confirm-donation" disabled={!canDonate} aria-busy={busy || undefined}
+        onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
     </div> : <div className={source.ctaBar} data-solo="">
       <button type="button" className={primary} onClick={blocked ? () => router.push(ENABLE_USDC_HREF) : addMoney}>
         {blocked ? t("Enable USDC") : t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>

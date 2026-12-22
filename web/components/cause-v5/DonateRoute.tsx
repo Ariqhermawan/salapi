@@ -43,5 +43,6 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   initialReads?.pending?.catch(() => {});
   const view = await causeRead;
   if (!view) notFound();
-  return <DonateScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} transactionHash={tx} initialReads={initialReads} />;
+  return <DonateScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} transactionHash={tx}
+    donor={account.ok ? account.address : ""} initialReads={initialReads} />;
 }

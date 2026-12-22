@@ -3,7 +3,7 @@
 // After Donate on a Cause v5: Thank you once Stellar confirmed the gift, or what is known of it until then. The card, its
 // poster and the layout are the live Donate's (components/screens/CauseV2DonationScreen.tsx). A gift whose outcome is not
 // known is only ever checked: nothing here sends it again.
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { RiCheckboxCircleFill, RiCloseCircleFill, RiHeart3Fill, RiLoader4Line, RiLockLine, RiShareLine, RiTimeLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -96,7 +96,8 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   receipt: CauseV5GiftReceipt; sharing: boolean; onShared: () => void;
 }) {
   const t = useCauseCopy();
-  const v = causeV5GiveCopy(useCauseLocale());
+  const locale = useCauseLocale();
+  const v = useMemo(() => causeV5GiveCopy(locale), [locale]);
   const ownPhoto = useOwnAccountPhoto(true);
   const section = useRef<HTMLElement>(null);
   useThanksFit(section, true);
@@ -112,8 +113,8 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   const draw = useCallback(() => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }),
     donor: !donor ? null : anonymous ? { name: donor, anonymous: true } : { name: donor, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizerName, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster Vault"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
-  }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t]);
+    vault: { label: t("Disaster Vault"), line: v("Gets 1% at withdrawal"), art: VAULT_PIG },
+  }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t, v]);
   return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed">
     <ThanksBadge />
     <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
@@ -135,7 +136,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
           <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
           <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-            <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{t("Gets 1% of this gift")}</b></span></div>
+            <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{v("Gets 1% at withdrawal")}</b></span></div>
         </div>
       </figcaption>
     </figure>

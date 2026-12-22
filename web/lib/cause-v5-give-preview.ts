@@ -50,9 +50,9 @@ export const giveSample = (name: string) => ({
   handle: name === "no-name" ? null : "sampleuser",
 });
 
-/** `checking`, `failed` and `lost` answer Donate with that outcome; `refused` with one of the server's refusals. */
+/** `blocked` cannot read an open gift until the button asks again (React opens a screen twice in development). `checking`, `failed` and `lost` answer Donate with that outcome; `refused` with one of the server's refusals. */
 export function giveActions(name: string): CauseV5GiftActions {
-  let review: CauseV5GiftReview | null = null;
+  let review: CauseV5GiftReview | null = null, reads = 0;
   const later = <T,>(value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), name === "sending" ? 600_000 : 500));
   const gift = (state: string): CauseV5Gift => {
     const amount = review ? BigInt(review.amountUnits) : usd(5), tip = review ? BigInt(review.tipUnits) : usd(1), split = tipSplit(tip);
@@ -70,7 +70,7 @@ export function giveActions(name: string): CauseV5GiftActions {
     },
     confirmGift: () => name === "lost" ? Promise.reject(new Error("lost")) : later({ ok: true as const, gift: gift(name) }),
     checkGift: () => later({ ok: true as const, gift: gift(name) }),
-    pendingGift: () => Promise.resolve({ ok: true as const, gift: null }),
+    pendingGift: () => name === "blocked" && reads++ < 2 ? Promise.reject(new Error("unread")) : later({ ok: true as const, gift: null }),
     cancelGift: () => Promise.resolve({ ok: false }),
   };
 }
