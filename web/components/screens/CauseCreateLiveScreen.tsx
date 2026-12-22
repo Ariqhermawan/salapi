@@ -99,7 +99,7 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
           <span className={styles.body}>
             <span className={`${styles.title} sl-cause-title`}>{title}</span>
             {goalCents !== null && <span className={styles.progress} aria-hidden="true"><span /></span>}
-            <span className={styles.raised}>{c("0 USDC")}</span>
+            <span className={styles.raised}>$0.00</span>
             <span className={styles.raisedOf}>{goalCents !== null ? c("raised of {goal}", { goal: goal.slice(1) }) : c("raised")}</span>
           </span>
         </button>

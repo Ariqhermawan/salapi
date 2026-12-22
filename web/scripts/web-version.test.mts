@@ -301,15 +301,15 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
   // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
   assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\} title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
-  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
+  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
   assert.match(parts, /onEdge=\{count > 1 \? by => go\(by, true\) : undefined\}/);
   assert.match(parts, /disabled=\{count < 2\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /quickOpen = open !== null;/);
-  // A USDC figure reads in dollars wherever the web layout is on screen, as on Home and organizers.
+  // A USDC figure reads in dollars on every card (owner, 22 Dec 2026); only the web layout's goal names the asset.
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
-  assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
+  assert.match(screen, /const figure = usdcAsDollars\(text\) \|\| text;/);
+  assert.equal((screen.match(/const web = useWebLayoutShown\(\);/g) ?? []).length, 2);
 });
 
 

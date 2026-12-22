@@ -92,13 +92,13 @@ test("live Cause cards use verified catalog data, market estimates, and their de
   await expect(featured).toContainText("4.5");
   // The organizer rating sums every cause of theirs in the catalog, the legacy v1 one included.
   await expect(featured).toContainText("(8)");
-  // The prototype's figures exactly: "83.33 USDC raised of 200.00", no "≈" or "$" (owner decision, 3 Dec 2026).
+  // "$83.33 raised of 200.00" (owner decision, 22 Dec 2026; it read "83.33 USDC" until then), no "≈".
   // The market estimate is still said to assistive technology.
   // The raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
-  await expect(featured.getByRole("img", { name: "83.33 USDC", exact: true })).toBeVisible();
+  await expect(featured.getByRole("img", { name: "$83.33", exact: true })).toBeVisible();
   await expect(featured).toContainText("raised of 200.00");
   await expect(featured).not.toContainText("≈");
-  await expect(featured).not.toContainText("$");
+  await expect(featured).not.toContainText("USDC");
   await expect(featured.locator(".sr-only").filter({ hasText: "market estimate" })).toHaveCount(1);
   await expect(featured).toContainText("12 donors");
   await expect(featured.getByRole("img", { name: "50% of goal" })).toBeVisible();

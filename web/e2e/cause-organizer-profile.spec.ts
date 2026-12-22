@@ -113,7 +113,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(identity.getByTestId("organizer-figures").locator("dd").first().getByRole("img", { name: "$5.00", exact: true })).toBeVisible();
   await expect(identity.getByTestId("organizer-figures").locator("dd").first()).toContainText(", market estimate");
   // A featured card's raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read by its name.
-  await expect(panels.getByRole("img", { name: "0.75 USDC", exact: true }).first()).toBeVisible();
+  await expect(panels.getByRole("img", { name: "$0.75", exact: true }).first()).toBeVisible();
   await expect(panels.getByText(/raised of 25\.00/).first()).toBeVisible();
   await expect(identity.getByText("Rated 4.6 by 5 donors", { exact: true })).toBeVisible();
   // The organizer's social links open the profile on that site in a new tab, on the blue card's own 28 px line (You's line).
