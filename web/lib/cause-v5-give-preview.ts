@@ -2,7 +2,8 @@
 // the same made-up cause, $120.00 given and two withdrawals, with every sum from lib/cause-v5-money.ts.
 import { grossForArrival, tipSplit, withdrawSplit } from "./cause-v5-money.ts";
 import { PREVIEW_ADDRESS } from "./cause-v5-preview.ts";
-import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftReview, CauseV5Page, CauseV5PublicView, CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
+import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftReview, CauseV5Page, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Refund, CauseV5RefundActions,
+  CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundStatus } from "./cause-v5-view.ts";
 import { usdTextToUsdcUnits } from "./usdc-money.ts";
 
 const HASH = "7b2e94c1d05f3a68e1c7b94d20f6a853b9e4d17c06a2f58be3d9147a5c0f8e61";
@@ -16,8 +17,10 @@ function taken(index: number, arrive: number, note: string, at: number, forwarde
     organizerUnits: String(parts.organizer), note, at, hash: HASH };
 }
 
-/** `new`, `goal`, `way`, `many`, `paused`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open. */
-export function giveView(name: string): CauseV5PublicView {
+/** `new`, `goal`, `way`, `many`, `paused`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open.
+ *  `closed` and `frozen` take a refund's own sample after a dash (`closed-guest`, see `refundStatus`). */
+export function giveView(sample: string): CauseV5PublicView {
+  const name = sample.replace(/^(closed|frozen)-.*/, "$1");
   const outs = name === "new" ? [] : [taken(1, 50, "20 lamp heads, first batch", GIVE_NOW - 2 * DAY + 18_000_000, name !== "way"), taken(0, 15, "First withdrawal", GIVE_NOW - 2 * DAY)];
   const more = name === "many" ? [taken(3, 12, "Cables", GIVE_NOW - DAY), taken(2, 20, "Poles", GIVE_NOW - DAY - 3_600_000)] : [];
   const withdrawals = [...more, ...outs], donated = name === "new" ? 0n : name === "goal" ? usd(312) : usd(120);
@@ -33,8 +36,8 @@ export function giveView(name: string): CauseV5PublicView {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", category: "Community", summary: "Solar lamps for forty homes with no power since the storm.",
     photoUrl: "/circles/generated/cebu-community-water.png", page: name === "unread" ? null : page, network: "testnet",
     state: name === "paused" ? "Paused" : name === "ended" ? "Ended" : name === "closed" ? "Refunding" : name === "frozen" ? "Frozen" : "Open",
-    unlisted: false, kycWaived: true, creator: PREVIEW_ADDRESS, createdAt: GIVE_NOW - 9 * DAY,
-    deadlineAt: GIVE_NOW + (["ended", "closed"].includes(name) ? -2 * DAY : 21 * DAY), goalUnits: String(usd(300)), donatedUnits: String(donated),
+    unlisted: false, kycWaived: true, creator: PREVIEW_ADDRESS, createdAt: GIVE_NOW - (name === "closed" ? 80 : 9) * DAY,
+    deadlineAt: GIVE_NOW + (name === "ended" ? -2 * DAY : name === "closed" ? -62 * DAY : 21 * DAY), goalUnits: String(usd(300)), donatedUnits: String(donated),
     donorCount: name === "new" ? 0 : 9, withdrawnUnits: String(withdrawn), poolUnits: String(donated - withdrawn), organizerFeeBps: 500,
     proofCount: outs.length ? 1 : 0, lastProofAt: outs.length ? GIVE_NOW - DAY - 7_200_000 : null,
     withdrawals: name === "unread" ? null : withdrawals,
@@ -72,5 +75,41 @@ export function giveActions(name: string): CauseV5GiftActions {
     checkGift: () => later({ ok: true as const, gift: gift(name) }),
     pendingGift: () => name === "blocked" && reads++ < 2 ? Promise.reject(new Error("unread")) : later({ ok: true as const, gift: null }),
     cancelGift: () => Promise.resolve({ ok: false }),
+  };
+}
+
+/** One donor's part of the sample cause: $12.3456789 of it, and $1.96 of held tips and fee when Salapi stopped it. */
+function refundFigures(frozen: boolean, incomeOnly = false): CauseV5RefundFigures {
+  const share = incomeOnly ? 0n : 123_456_789n, cut = frozen ? 0n : share / 100n, income = frozen ? usd(1.96) : 0n;
+  return { routeId: "v5-1", title: "Solar lamps for Sitio Malinis", shareUnits: String(share), vaultUnits: String(cut), salapiUnits: String(cut),
+    incomeUnits: String(income), payoutUnits: String(share - 2n * cut + income) };
+}
+
+/** After `closed-` or `frozen-`: `guest`, `none`, `unread`, `checking`, `done`, `more` (paid before the stop, tips and fee now). */
+export function refundStatus(name: string): CauseV5RefundStatus | CauseV5RefundFailure {
+  const frozen = name.startsWith("frozen"), way = name.split("-")[1] ?? "", closesAt = GIVE_NOW + 363 * DAY;
+  if (way === "guest" || way === "unread") return { ok: false, code: way === "guest" ? "signed_out" : "unavailable" };
+  const paid = (figures: CauseV5RefundFigures): CauseV5Refund => ({ state: "confirmed", receipt: { ...figures, hash: HASH, at: GIVE_NOW } });
+  return { ok: true, closesAt, offer: ["none", "checking", "done"].includes(way) ? null : refundFigures(frozen, way === "more"),
+    last: way === "checking" ? { state: "checking", hash: HASH } : way === "done" ? paid(refundFigures(frozen)) : way === "more" ? paid(refundFigures(false)) : null };
+}
+
+/** `usdc` and `expired` refuse as the server does, `lost` never answers. Anything else pays. */
+export function refundActions(name: string): CauseV5RefundActions {
+  const frozen = name.startsWith("frozen"), way = name.split("-")[1] ?? "", figures = refundFigures(frozen, way === "more");
+  const later = <T,>(value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), 500));
+  const paid: CauseV5Refund = { state: "confirmed", receipt: { ...figures, hash: HASH, at: GIVE_NOW } };
+  let done = false;
+  return {
+    refundStatus: () => later(done ? { ok: true as const, offer: null, last: paid, closesAt: GIVE_NOW + 363 * DAY } : refundStatus(name)),
+    prepareRefund: () => later(way === "usdc" ? { ok: false as const, code: "no_trustline" as const } : { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, ...figures }),
+    confirmRefund: async () => {
+      if (way === "lost") throw new Error("lost");
+      if (way === "expired") return later({ ok: false as const, code: "expired" as const });
+      done = true;
+      return later({ ok: true as const, refund: paid });
+    },
+    checkRefund: () => later({ ok: true as const, refund: paid }),
+    cancelRefund: () => Promise.resolve({ ok: way === "lost" }),
   };
 }

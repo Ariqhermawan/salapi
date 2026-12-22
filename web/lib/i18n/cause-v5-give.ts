@@ -4,7 +4,8 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // Copy for donors of a Cause v5: the donate screen, Thank you and the cause page. Only what the live donate flow does
 // not already say (lib/i18n/cause-v42.ts); the organizer's words are in cause-v5.ts, so they never reach a donor's bundle.
 // English is the key; each row is [Tagalog, Indonesian, Vietnamese]. Rules (owner, Dec 2026): never the exchange's name,
-// address or memo, never "paid out" for money still on its way, and no refund button is promised: there is none yet.
+// address or memo, never "paid out" for money still on its way, and no refund is promised here: those words are in
+// cause-v5-refund.ts, for a cause whose refunds are open.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
   "Gets 1% at withdrawal": ["1% kapag na-withdraw", "Dapat 1% saat ditarik", "Nhận 1% khi rút tiền"],
