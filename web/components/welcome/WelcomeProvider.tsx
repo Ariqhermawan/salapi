@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { isWelcomeEntry, welcomeSeenCookie } from "@/lib/welcome";
 
 type WelcomeState = { open: boolean; dismiss: () => void; reopen: () => void };
@@ -32,6 +33,9 @@ export function WelcomeProvider({ due, children }: { due: boolean; children: Rea
     setAsked(false);
   }, []);
   const reopen = useCallback(() => { setDismissed(false); setAsked(true); }, []);
+  // A guest who came in by a cause meets the welcome at Home: its file (app/page.tsx) is fetched once this screen has
+  // settled, so the tap on Home does not wait for it.
+  useEffect(() => due ? whenScreenSettled(() => { if (connectionAllowsExtras()) void import("./Welcome").catch(() => {}); }) : undefined, [due]);
   const open = (due || asked) && top && !dismissed && isWelcomeEntry(pathname);
   const value = useMemo(() => ({ open, dismiss, reopen }), [open, dismiss, reopen]);
   return <WelcomeContext.Provider value={value}>{children}</WelcomeContext.Provider>;

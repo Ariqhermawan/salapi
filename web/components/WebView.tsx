@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { hasAuthCookie } from "@/lib/supabase/client";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 
 /** Whether this browser asked for the web version (lib/web-view.ts), from the request's cookie in the root layout.
  *  Screens that have a web layout draw it beside their phone one; CSS shows it only on a computer (globals.css). */
@@ -13,6 +15,11 @@ const WebContributeHost = dynamic(() => import("@/components/web/WebContribute")
 
 export function WebViewProvider({ web, children }: { web: boolean; children: ReactNode }) {
   useComputerViewTransitions(web);
+  // Home, Donate and the welcome have a computer layout in its own file (app/page.tsx). Fetched once this screen has
+  // settled, so a tap on a tab or on Sign in never waits for it.
+  useEffect(() => web ? whenScreenSettled(() => {
+    void Promise.allSettled([import("@/components/web/WebHome"), import("@/components/web/WebCauses"), hasAuthCookie() ? null : import("@/components/welcome/Welcome")]);
+  }) : undefined, [web]);
   return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}{web ? <WebContributeHost /> : null}</WebViewContext.Provider>;
 }
 
