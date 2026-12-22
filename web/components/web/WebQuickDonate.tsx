@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
-import OrganizerRating from "@/components/ui/OrganizerRating";
+import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { noteLiveGift } from "@/lib/catalog-fresh";
 import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
@@ -20,7 +20,7 @@ import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "./WebQuickStory";
+import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickRecent } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
@@ -79,7 +79,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const wallet = cause.organizer?.wallet;
   const photos = usePublicAccountPhotos([wallet]);
   const ratings = usePublicOrganizerRatings([wallet], wallet);
-  const rating = wallet ? ratings.get(wallet) ?? null : null;
+  // Read once, for the photos and for the story, so the story opens with its gifts in place.
+  const recent = useQuickRecent(cause.id, giftAt);
+  const rating = wallet ? ratings.get(wallet) : undefined;
   const progress = homeCauseProgress(cause);
   // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe; 15:10
   // WIB, a fade read as nothing moving): WebStory.tsx, the same as Home's hero, looping here; the arrow keys step it.
@@ -217,7 +219,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         <div className={styles.quickCopy} inert={reading}>
           {/* Over the photo, not above the frame (owner's QA, 17 Dec 2026, 00:30 WIB): in the right column it left the frame
               457 px at 1707 × 932, under Amount's chips and Pay from. Shown on every step, so the photo side never jumps. */}
-          <QuickRecent causeId={cause.id} at={giftAt} />
+          <QuickRecent causeId={cause.id} feed={recent} />
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
@@ -227,7 +229,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} recent={reading ? <QuickRecent causeId={cause.id} at={giftAt} /> : null} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null}
+          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} />} ready={!!recent} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
               aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
@@ -255,8 +257,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
             <span className={styles.orgCopy}>
               <small>{webCopy(locale, "Organizer")}</small>
               <strong>{name}</strong>
-              {rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
-                : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
+              <OrganizerRatingSlot rating={rating} />
             </span>
           </>;
           return handle ? <Link href={`/organizer/${handle}`} className={styles.org} onClick={openPage} data-testid="web-quick-organizer">

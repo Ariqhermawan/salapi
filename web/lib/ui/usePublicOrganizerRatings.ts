@@ -26,6 +26,10 @@ export function nextOrganizer(waiting: readonly string[], active: string | null 
  * from the peek's smaller share of the server's bounded reads). Home's own catalog lists only open causes, which never
  * carry ratings. Read when this mounts (the peek opening), never on Home's first load: one organizer at a time, the
  * one whose cause is in view first, then the rest, so a peek never fills the server's slots.
+ *
+ * Three answers, never mixed up (Ariq, 22 Dec 2026: cards said "No ratings yet" and then "4.7 (3)"): a wallet missing from
+ * the map is still being read; null could not be read; a rating with no figure is an organizer nobody has rated yet. Only
+ * the last says "No ratings yet" (OrganizerRatingSlot, components/ui/OrganizerRating.tsx).
  */
 export function usePublicOrganizerRatings(wallets: ReadonlyArray<string | null | undefined>, active?: string | null): ReadonlyMap<string, Rating | null> {
   const key = useMemo(() => [...new Set(wallets.filter((wallet): wallet is string => typeof wallet === "string" && WALLET.test(wallet)))].join(","), [wallets]);

@@ -100,6 +100,8 @@ for (const status of ["used", "small"]) {
     await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible();
     await expect(page.getByTestId("cause-donor-comment-add")).toHaveCount(0);
+    // A comment already written has its place say so; a gift too small for one keeps no place.
+    await expect(page.getByTestId("cause-donor-comment-used")).toHaveCount(status === "used" ? 1 : 0);
   });
 }
 

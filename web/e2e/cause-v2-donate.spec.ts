@@ -175,7 +175,7 @@ test("Donate: a donor without a @username stays Anonymous, with Claim a username
   await mockReviewActions(page, null);
   await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   await expect(page.getByText("You pay")).toBeVisible();
-  await expect(page.getByText("$9.30")).toBeVisible();
+  await expect(page.getByRole("img", { name: "$9.30", exact: true })).toBeVisible();
   const optIn = page.getByTestId("cause-v2-show-username").getByRole("checkbox", { name: "Donate anonymously" });
   await expect(optIn).not.toBeChecked();
   // No signed-in username in the harness: the donor stays Anonymous and the box is disabled.
@@ -253,7 +253,7 @@ test("Claim a username opens the claim form in a sheet over Donate: focus stays 
   await expect(sheet).toHaveCount(0);
   expect(page.url()).toBe(url);
   // Nothing was claimed: the amount is unchanged and Donate sends it, still Anonymous.
-  await expect(page.getByText("$9.30")).toBeVisible();
+  await expect(page.getByRole("img", { name: "$9.30", exact: true })).toBeVisible();
   await expect(page.getByTestId("cause-v2-show-username").getByRole("checkbox")).not.toBeChecked();
   await page.getByTestId("cause-v2-confirm-donation").click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low." })).toBeVisible();
@@ -288,6 +288,12 @@ for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"
         const rect = (r: DOMRect) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
         // The painted text: its range, clipped by its element when that element cuts it with an ellipsis.
         const painted = (node: Node) => {
+          // A money figure (NumberFlow) draws in its shadow root, where a range finds nothing: its own box is what it paints.
+          // Above and below, the box adds the room its digits fade out in, taken back by a negative margin.
+          if (node instanceof Element && node.shadowRoot) {
+            const box = rect(node.getBoundingClientRect()), style = getComputedStyle(node);
+            return { ...box, t: box.t - parseFloat(style.marginTop), b: box.b + parseFloat(style.marginBottom) };
+          }
           const range = document.createRange(); range.selectNodeContents(node);
           const box = rect(range.getBoundingClientRect());
           const el = node instanceof Element ? node : node.parentElement!;

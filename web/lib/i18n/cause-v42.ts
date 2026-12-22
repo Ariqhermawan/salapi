@@ -219,7 +219,7 @@ export const CAUSE_V42_COPY = {
   "What is the Disaster Vault?": ["Ano ang Disaster Vault?", "Apa itu Disaster Vault?", "Disaster Vault là gì?"],
   "Platform fee": ["Platform fee", "Biaya platform", "Phí nền tảng"],
   "What is the platform fee?": ["Ano ang platform fee?", "Apa itu biaya platform?", "Phí nền tảng là gì?"],
-  "Cause receives": ["Matatanggap ng fundraiser", "Diterima galang dana", "Mục đích nhận được"],
+  "Cause receives": ["Para sa fundraiser", "Untuk galang dana", "Mục đích nhận"],
   "What does the cause receive?": ["Magkano ang matatanggap ng fundraiser?", "Berapa yang diterima galang dana?", "Mục đích nhận được bao nhiêu?"],
   "You send {xlm} XLM on Stellar Testnet. Network fee up to {fee} XLM.": ["Magse-send ka ng {xlm} XLM sa Stellar Testnet. Network fee hanggang {fee} XLM.", "Kamu mengirim {xlm} XLM di Stellar Testnet. Biaya jaringan maksimal {fee} XLM.", "Bạn gửi {xlm} XLM trên Stellar Testnet. Phí mạng tối đa {fee} XLM."],
   // A USDC cause (DESIGN.md PR-09): the gift is exact Testnet USDC. A USDC donor sees no XLM (owner decision, 7 Dec 2026).
@@ -426,6 +426,7 @@ export const CAUSE_V42_COPY = {
   "Tip sent": ["Na-send ang tip", "Tip terkirim", "Đã gửi tip"],
   "{amount} to @{name}": ["{amount} kay @{name}", "{amount} ke @{name}", "{amount} cho @{name}"],
   "Tip not sent": ["Hindi na-send ang tip", "Tip belum terkirim", "Chưa gửi được tip"],
+  "Tips unavailable right now": ["Hindi available ang tip ngayon", "Tip sedang tidak tersedia", "Hiện chưa thể tặng tip"],
   "Tip status unknown": ["Hindi pa alam ang status ng tip", "Status tip belum diketahui", "Chưa rõ trạng thái tip"],
   "It may still be confirming. Check it before tipping again.": ["Baka kino-confirm pa ito. I-check muna bago mag-tip ulit.", "Mungkin masih dikonfirmasi. Cek dulu sebelum memberi tip lagi.", "Có thể vẫn đang được xác nhận. Hãy kiểm tra trước khi tặng tip lại."],
   "Its status is unknown. Check your Activity before tipping again.": ["Hindi alam ang status nito. I-check muna ang Activity mo bago mag-tip ulit.", "Statusnya belum diketahui. Cek Aktivitas dulu sebelum memberi tip lagi.", "Chưa rõ trạng thái. Hãy kiểm tra Hoạt động trước khi tặng tip lại."],

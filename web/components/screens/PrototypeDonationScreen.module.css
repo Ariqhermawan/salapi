@@ -24,8 +24,13 @@
 .amountCard label { color: var(--sl-sub); font-size: 16px; line-height: 24px; letter-spacing: -.011em; }
 .amountInput { display: flex; align-items: baseline; gap: 8px; width: 100%; justify-content: center; margin: 8px 0; min-height: 64px; cursor: text; }
 .amountInput > span { color: #9aa0aa; font-size: 36px; font-weight: 500; line-height: 44px; letter-spacing: -.01em; }
-.amountInput input { min-width: 1ch; max-width: 250px; padding: 0; border: 0; outline: 0; box-shadow: none; caret-color: var(--sl-primary); background: transparent; color: var(--sl-ink); font-family: inherit; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.01em; text-align: left; font-variant-numeric: tabular-nums; }
+.amountInput :is(input, .roll) { min-width: 1ch; max-width: 250px; padding: 0; border: 0; outline: 0; box-shadow: none; caret-color: var(--sl-primary); background: transparent; color: var(--sl-ink); font-family: inherit; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.01em; text-align: left; font-variant-numeric: tabular-nums; }
 .amountInput input::placeholder { color: #c2c6cd; }
+/* The rolling figure lies exactly over the field's own text, which shows only while it has focus (as AmountCard). */
+.field { position: relative; display: inline-flex; min-width: 0; }
+.field[data-rolling] > input, .field[data-rolling] > input::placeholder { color: transparent; }
+.field > .roll { position: absolute; inset: 0; overflow-x: clip; pointer-events: none; white-space: nowrap; }
+.field > .roll[data-empty] { color: #c2c6cd; }
 .amountCard > p { min-height: 20px; margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
 .error { display: block; width: 100%; margin-top: 8px; color: #fa7319; font-size: 14px; line-height: 20px; text-align: center; }
 .presets { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
@@ -115,7 +120,7 @@
 .txLink { margin-top: 4px; text-decoration: underline; text-underline-offset: 2px; }
 
 @media (min-width: 640px) and (pointer:fine) { .actionBar { bottom: 22px; } }
-@media (max-width: 380px) { .screen { padding-inline: 12px; } .header { margin-inline: -12px; padding-inline: 12px; } .amountInput input { font-size: 52px; } .row { gap: 7px; padding-inline: 8px; } }
+@media (max-width: 380px) { .screen { padding-inline: 12px; } .header { margin-inline: -12px; padding-inline: 12px; } .amountInput :is(input, .roll) { font-size: 52px; } .row { gap: 7px; padding-inline: 8px; } }
 
 /* v4.2 parity additions (Cause v2 donate): the info slot keeps amounts aligned, the success mark and the thanks poster. */
 .coverBlank { flex: none; width: 72px; height: 72px; border-radius: 12px; background: var(--sl-surface-alt); }
@@ -333,7 +338,7 @@
   .screen[data-donate] .amountCard label { line-height: clamp(20px, calc(20px + 4 * (100dvh - 480px) / 160), 24px); }
   .screen[data-donate] .amountInput { min-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); margin-block: clamp(0px, calc(0px + 8 * (100dvh - 480px) / 160), 8px); }
   .screen[data-donate] .amountInput > span { font-size: clamp(28px, calc(28px + 8 * (100dvh - 480px) / 160), 36px); line-height: clamp(36px, calc(36px + 8 * (100dvh - 480px) / 160), 44px); }
-  .screen[data-donate] .amountInput input { font-size: clamp(40px, calc(40px + 16 * (100dvh - 480px) / 160), 56px); line-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); }
+  .screen[data-donate] .amountInput :is(input, .roll) { font-size: clamp(40px, calc(40px + 16 * (100dvh - 480px) / 160), 56px); line-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); }
   /* The XLM estimate's line, empty for a USDC cause, keeps no room: the error line and Add money take it. */
   .screen[data-donate] .amountCard > p:empty { min-height: 0; }
   .screen[data-donate][data-one-page]:not(.review, .successScreen) { gap: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
@@ -395,7 +400,7 @@
   .screen[data-donate] .amountCard label, .screen[data-donate] .amountCard > .error, .screen[data-donate] .amountCard > .v1Link { line-height: clamp(18px, calc(18px + 2 * (100dvh - 440px) / 40), 20px); }
   .screen[data-donate] .amountCard > .error { margin-top: clamp(0px, calc(0px + 2 * (100dvh - 440px) / 40), 2px); }
   .screen[data-donate] .amountInput { min-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
-  .screen[data-donate] .amountInput input { line-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
+  .screen[data-donate] .amountInput :is(input, .roll) { line-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
   .screen[data-donate] .presets { margin-top: clamp(4px, calc(4px + 2 * (100dvh - 440px) / 40), 6px); }
   .screen[data-donate] .presets button { height: clamp(32px, calc(32px + 4 * (100dvh - 440px) / 40), 36px); }
   .screen[data-donate] .payFrom { min-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
@@ -428,18 +433,25 @@
 .balanceLine > svg { flex: none; color: var(--sl-soft); }
 .balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donate .causeReceives, .donate .showName { margin-top: 0; }
+/* On a phone "Cause receives" stays one line in the longer languages too: a second line made the page scroll. */
+@media (max-width: 400px) { :global(html:not([lang="en"])) .donate .causeReceives .rowMain strong { font-size: 17px; } }
+@media (max-width: 380px) { :global(html:not([lang="en"])) .donate .causeReceives .rowMain strong { font-size: 16px; } }
 .row[data-tall] { align-items: flex-start; }
 .row[data-tall] > .slot { margin-top: 2px; }
 .platformIcon { background: #476cff1a; }
 .platformIcon img { width: 24px; height: 24px; object-fit: contain; }
 /* The K1 tip: "Add an extra tip" under "Organizer fee", or the tip added, solid blue, with Edit beside it. */
 .tipLine { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.tipPill { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.006em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out; }
+.tipPill { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.006em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out, opacity 300ms ease-out; }
+/* Its words are never cut: a long one ("Magdagdag ng extra tip") may reach under the fee, whose lines end above it. */
+.tipPill:not([data-note]) { flex: none; }
 .tipPill > svg { flex: none; }
 .tipPill[data-added] { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
 .tipPill:active:not(:disabled) { scale: .96; }
 .tipEdit { padding: 4px 0; border: 0; background: none; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; cursor: pointer; }
 .tipPill:disabled, .tipEdit:disabled { cursor: default; opacity: .45; }
+/* In the button's place, as tall as it, when a tip cannot be offered now. */
+.tipPill[data-note] { padding-inline: 0; background: none; color: var(--sl-sub); font-weight: 500; cursor: default; }
 /* The box sits in the 40 px column of the rows' icons, so its words line up with theirs. */
 .donate .showName { align-items: center; }
 .donate .showName input { width: 22px; height: 22px; margin: 0 9px; }
@@ -469,7 +481,7 @@
 @media (max-height: 843.98px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 843.98px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
   .screen.donate[data-donate][data-one-page] { gap: 8px; }
   .donate .amountInput { min-height: 56px; }
-  .donate .amountInput input { font-size: 48px; line-height: 56px; }
+  .donate .amountInput :is(input, .roll) { font-size: 48px; line-height: 56px; }
   .donate .row { min-height: 56px; padding-block: 8px; }
 }
 /* A computer's handset (the landing's: an 844 px frame under a mouse, 788 px under its status bar) takes the second tier:
@@ -482,7 +494,7 @@
   .donate .amountCard label { line-height: 20px; }
   .donate .amountInput { min-height: 48px; }
   .donate .amountInput > span { font-size: 30px; line-height: 36px; }
-  .donate .amountInput input { font-size: 42px; line-height: 48px; }
+  .donate .amountInput :is(input, .roll) { font-size: 42px; line-height: 48px; }
   .donate .presets { margin-top: 6px; }
   .donate .presets button { height: 32px; }
   .donate .amountCard > .balanceLine { margin-top: 6px; }
@@ -507,7 +519,7 @@
 @media (max-height: 680px) and (max-width: 639px), (max-height: 680px) and (pointer: coarse) {
   .donate .amountCard label { font-size: 14px; line-height: 18px; }
   .donate .amountInput { min-height: 44px; }
-  .donate .amountInput input { font-size: 38px; line-height: 44px; }
+  .donate .amountInput :is(input, .roll) { font-size: 38px; line-height: 44px; }
   .donate .row { padding-block: 3px; }
   .donate .causeReceives .rowMain strong, .donate .causeReceives .value { font-size: 16px; line-height: 20px; }
   .donate .showName { padding-block: 4px; }
@@ -522,7 +534,7 @@
 :global(html[data-web-popup="donate"]) .donate .amountCard label { font-size: 13px; line-height: 18px; }
 :global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 44px; margin: 0; }
 :global(html[data-web-popup="donate"]) .donate .amountInput > span { font-size: 26px; line-height: 32px; }
-:global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 40px; line-height: 44px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput :is(input, .roll) { font-size: 40px; line-height: 44px; }
 :global(html[data-web-popup="donate"]) .donate .presets { margin-top: 6px; gap: 6px; }
 :global(html[data-web-popup="donate"]) .donate .presets button { height: 28px; font-size: 14px; line-height: 20px; }
 :global(html[data-web-popup="donate"]) .donate .amountCard > .balanceLine { margin-top: 4px; font-size: 12px; line-height: 16px; min-height: 16px; }
@@ -551,15 +563,97 @@
 :global(html[data-web-popup="donate"]) .payTotal small { font-size: 11px; line-height: 14px; }
 :global(html[data-web-popup="donate"]) .payTotal > b { font-size: 24px; line-height: 28px; }
 :global(html[data-web-popup="donate"]) .payPanel > button { height: 42px; min-height: 42px; }
+/* A short laptop: the tip's button goes beside "Organizer fee" instead of under it, so the form still needs no scroll. */
+@media (max-height: 530px) {
+  :global(html[data-web-popup="donate"]) .donate .row[data-tall] .rowMain { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+  :global(html[data-web-popup="donate"]) .donate .row[data-tall] .rowName { flex-basis: 100%; }
+  :global(html[data-web-popup="donate"]) .donate .tipLine { margin-top: 0; }
+}
 /* The shortest laptops (1280 x 560 to 1536 x 650, a 450-500 px frame): the last 16 px come from the gaps, the amount and
    the rows' padding, never a line. */
 @media (max-height: 500px) {
   :global(html[data-web-popup="donate"]) .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 6px; padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
-  :global(html[data-web-popup="donate"]) .donate .amountCard { padding-block: 6px; }
+  :global(html[data-web-popup="donate"]) .donate .amountCard { padding-block: 5px; }
   :global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 40px; }
-  :global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 36px; line-height: 40px; }
+  :global(html[data-web-popup="donate"]) .donate .amountInput :is(input, .roll) { font-size: 36px; line-height: 40px; }
   :global(html[data-web-popup="donate"]) .donate .row { padding-block: 3px; }
   :global(html[data-web-popup="donate"]) .payPanel > button { height: 40px; min-height: 40px; }
   /* Over the balance, the shortfall line names the balance ("more than your Salapi balance of $15.00"), with Add money. */
   :global(html[data-web-popup="donate"]) .donate .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
+}
+
+/* The web version's Donate on a computer (Ariq, 22 Dec 2026, "Dua sisi dengan foto"): the cause on the left
+   (components/web/WebDonateCause.tsx), this form on the right as wide as Send's and Tip's, its bar right under it. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-donate][data-donate][data-one-page] { --donate-side: clamp(480px, 42%, 640px); position: relative; box-sizing: border-box; min-height: 100dvh; --donate-pad: clamp(24px, calc(24px + (100vw - 1024px) * .1), 48px); padding: 28px var(--donate-pad) 32px calc(100% - var(--donate-side) + var(--donate-pad)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] > .header { position: static; margin: 0 0 8px; padding: 0; background: none; backdrop-filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > * { position: static; }
+  :global(html[data-view="web"]) .screen[data-web-donate] .showName > span > small { grid-area: 2 / 1; }
+  .lineRoom { visibility: hidden; }
+}
+/* One page in a laptop's window too: the whole form (the tip's row and "Donate anonymously" included) is 824 px at its full
+   sizes. Shorter windows take the room from the spacing, the big figures and a little of the type, never a line: --k is
+   1px at 824 px and 0px at 570 px, so each value runs from its smallest to its full size. --more is what a state
+   adds: the second line "Claim a username" may take (kept while the name is read, so its answer moves nothing), and an
+   amount's own line: under $1, or over the balance (that line names the balance, so the balance's own line goes, as in
+   the popup). */
+@media (min-width: 1024px) and (max-height: 863.98px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-donate] { --more: 0px; --k: clamp(0px, calc((100dvh - 570px - var(--more)) / 254), 1px); }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.claimLink, .lineRoom) { --more: 18px; }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.amountCard > .error) { --more: 46px; }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.amountCard > .error[data-shortfall]) { --more: 58px; }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
+  :global(html[data-view="web"]) .screen[data-web-donate][data-donate][data-one-page] { gap: calc(4px + 4 * var(--k)); padding-top: calc(6px + 22 * var(--k)); padding-bottom: calc(8px + 24 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] > .header { min-height: calc(40px + 8 * var(--k)); margin-bottom: calc(0px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard { padding-block: calc(6px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard label { line-height: calc(20px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput { min-height: calc(40px + 16 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput > span { font-size: calc(28px + 8 * var(--k)); line-height: calc(34px + 10 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput :is(input, .roll) { font-size: calc(38px + 10 * var(--k)); line-height: calc(40px + 16 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard > .error { margin-top: calc(2px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard > .v1Link { margin-top: calc(0px + 4 * var(--k)); font-size: calc(15px + 3 * var(--k)); line-height: calc(18px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .presets { margin-top: calc(6px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .presets button { height: calc(28px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard > .balanceLine { margin-top: calc(4px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .breakdown { padding-block: calc(0px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .row { min-height: calc(40px + 16 * var(--k)); padding-block: calc(1px + 7 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowIcon, .person) { width: calc(32px + 8 * var(--k)); height: calc(32px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowMain strong, .value, .showName strong) { font-size: calc(15px + 1 * var(--k)); line-height: calc(20px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowMain, .showName) small { font-size: calc(13px + 1 * var(--k)); line-height: calc(16px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .value small { font-size: calc(11px + 1 * var(--k)); line-height: calc(14px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .causeReceives :is(.rowMain strong, .value) { font-size: calc(17px + 3 * var(--k)); line-height: calc(22px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .tipLine { margin-top: calc(4px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .tipPill { height: calc(24px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .showName { padding-block: calc(5px + 7 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel { gap: calc(4px + 4 * var(--k)); padding-top: calc(6px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal strong { font-size: calc(15px + 1 * var(--k)); line-height: calc(20px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal small { font-size: calc(12px + 1 * var(--k)); line-height: calc(16px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal > b { font-size: calc(26px + 4 * var(--k)); line-height: calc(32px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel > button { height: calc(44px + 8 * var(--k)); min-height: calc(44px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar], :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar] > * { width: calc(32px + 8 * var(--k)) !important; height: calc(32px + 8 * var(--k)) !important; }
+}
+/* A Cause v5 is given to on this page on a computer too (it has no Quick donate popup), so a short laptop window takes
+   the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
+@media (max-height: 789px) and (min-width: 640px) and (pointer: fine) {
+  .screen.donate[data-v5][data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .donate[data-v5] .header { min-height: 40px; }
+  .donate[data-v5] .header h1 { font-size: 20px; line-height: 28px; }
+  .donate[data-v5] .amountCard { padding: 6px 16px; }
+  .donate[data-v5] .amountCard label { line-height: 18px; }
+  .donate[data-v5] .amountInput { min-height: 44px; }
+  .donate[data-v5] .amountInput :is(input, .roll) { font-size: 38px; line-height: 44px; }
+  .donate[data-v5] .presets { margin-top: 4px; }
+  .donate[data-v5] .presets button { height: 32px; }
+  .donate[data-v5] .amountCard > .balanceLine { margin-top: 4px; }
+  .donate[data-v5] .breakdown { padding-block: 0; }
+  .donate[data-v5] .row { min-height: 0; padding-block: 3px; }
+  .donate[data-v5] :is(.rowIcon, .person) { width: 32px; height: 32px; }
+  .donate[data-v5] :is(.rowMain strong, .value, .showName strong) { font-size: 15px; line-height: 20px; }
+  .donate[data-v5] :is(.rowMain small, .showName small) { font-size: 13px; line-height: 16px; }
+  .donate[data-v5] .value small { font-size: 11px; line-height: 14px; }
+  .donate[data-v5] .tipLine { margin-top: 2px; }
+  .donate[data-v5] .tipPill { height: 26px; font-size: 13px; }
+  .donate[data-v5] .showName { padding: 4px 12px; }
+  .payPanel[data-v5][data-pay][data-solo] { gap: 4px; padding-top: 6px; bottom: 8px; }
+  .payPanel[data-v5] > button { height: 44px; min-height: 44px; }
 }

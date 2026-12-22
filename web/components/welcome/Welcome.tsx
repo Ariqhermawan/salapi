@@ -221,10 +221,12 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
             photoUrl={faces.get(wallet) ?? null} size={36} alt="" /></span> : null}
           <span className={styles.orgText}>
             {cause.organizer?.handle ? <b>@{cause.organizer.handle}</b> : null}
-            <span className={styles.orgLine}>{webCopy(locale, "Organizer")} · <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffc53d"
+            {/* The rating and the place after it come together, so neither moves; a rating that could not be read is left out. */}
+            <span className={styles.orgLine}>{webCopy(locale, "Organizer")}{rating === null || !wallet ? place ? ` · ${place}` : "" : <span className={styles.orgRated}
+              data-rating-unread={rating ? undefined : ""}> · <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffc53d"
               strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.8l2.84 5.75 6.35.92-4.6 4.48 1.09 6.32L12 17.29l-5.68 2.98 1.09-6.32-4.6-4.48 6.35-.92L12 2.8z" /></svg>
               {rating?.figure ? `${rating.figure}${rating.count ? ` (${rating.count.toLocaleString("en-US")})` : ""}` : webCopy(locale, "No ratings yet")}
-              {place ? ` · ${place}` : ""}</span>
+              {place ? ` · ${place}` : ""}</span>}</span>
           </span>
         </div>
         <button type="button" className={styles.ctb} onClick={() => open("photos")} data-testid="welcome-cause-title"><span className={styles.ct}>{cause.title}</span></button>

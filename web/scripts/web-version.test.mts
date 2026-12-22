@@ -376,11 +376,12 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
-  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
-  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): the
-  // story's copy mounts only while it is open, so the popup holds one feed and reads it once.
+  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} feed=\{recent\} \/>\s*<h2>/);
+  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): one feed,
+  // read once for both, and the story shows its parts together once that feed is here (Ariq, 22 Dec 2026).
+  assert.equal(quick.match(/useQuickRecent\(/g)?.length, 1);
   assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
-  assert.match(quick, /recent=\{reading \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
+  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} feed=\{recent\} \/>\} ready=\{!!recent\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.
@@ -771,7 +772,21 @@ test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week ro
   assert.match(home, /const photos = usePublicAccountPhotos\(wallets\);\n {2}const ratings = usePublicOrganizerRatings\(wallets\);/);
   assert.match(home, /causesCopy\(locale, "raised of \{goal\}"\)/);
   assert.match(home, /`\$\{figures\.goal\.replace\("\$", ""\)\} USDC`/);
-  assert.match(home, /webCopy\(locale, "No ratings yet"\)/);
+  assert.match(home, /<OrganizerRatingSlot rating=\{rating\} \/>/);
+});
+
+// Ariq, 22 Dec 2026: the donation popup said "No ratings yet", then "4.7 (3)". Not read yet and nobody has rated are two
+// answers, and every card takes them from one component, which keeps the line's place while it is read.
+test("a rating still being read is never shown as No ratings yet, on any card", () => {
+  const slot = read("../components/ui/OrganizerRating.tsx");
+  assert.match(slot, /data-rating-unread=\{rating \? undefined : ""\}/);
+  assert.match(read("../app/globals.css"), /\[data-rating-unread\] \{ visibility: hidden; \}/);
+  for (const path of ["../components/web/WebHome.tsx", "../components/web/WebQuickDonate.tsx", "../components/welcome/WelcomeSheet.tsx"]) {
+    assert.match(read(path), /<OrganizerRatingSlot rating=\{rating\} \/>/, path);
+    assert.doesNotMatch(read(path), /No ratings yet|ratings\.get\(wallet\) \?\? null/, path);
+  }
+  assert.match(read("../components/web/WebQuickStory.tsx"), /data-rating-unread=\{unread\}/);
+  assert.match(read("../components/welcome/Welcome.tsx"), /data-rating-unread=\{rating \? undefined : ""\}/);
 });
 
 // Owner, 16 Dec 2026 (16:57 WIB: "gambar yg nge slide sendiri kaya instagram story … orginizernya gaada pfp nya, dan
@@ -792,7 +807,7 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   assert.match(home, /const edge = \(slide: number, by: 1 \| -1\) => show\(\(slide \+ by \+ count\) % count, by < 0\);/);
   assert.match(home, /const target = Math\.max\(0, Math\.min\(count - 1, to\)\);\n\s*if \(target !== at\) show\(target, false\);/);
   assert.match(home, /disabled=\{at === 0\}/);
-  // The organizer line: photo, @handle, rating (or No ratings yet once read), then the place.
+  // The organizer line: photo, @handle, rating (or No ratings yet once read; its place is kept until then), then the place.
   assert.match(home, /<div className=\{styles\.leadBy\} data-testid="web-hero-organizer">\n\s*\{organizer\(cause, 24\)\}/);
   assert.equal(home.split("{organizer(cause, ").length, 3);
   const css = read("../components/web/WebHome.module.css");
