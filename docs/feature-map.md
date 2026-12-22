@@ -40,7 +40,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 6. Halaman satu galang dana
 - **Sebutan:** detail cause, halaman cause. **Rute:** `/cause/[id]`, alamatnya seperti `/cause/v3-<id>`; laporan di `/cause/[id]/report`.
-- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/cause-v5/DonorScreen.tsx` (v5), `components/CausePeek.tsx` (jendela intip dari Beranda).
+- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5), `components/CausePeek.tsx` (jendela intip dari Beranda).
 - **Komputer:** "Baca cerita" membuka cerita di atas halaman, `components/web/WebStory.tsx`.
 - **Cek:** Back kembali ke posisi semula, komentar donatur, sisa hari menurut zona waktu pembaca. `e2e/cause-donor-comments.spec.ts`.
 
@@ -87,8 +87,8 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 14. Masuk, sambutan, dan username
 - **Sebutan:** halaman welcome, Sign in, popup username, onboarding. **Rute:** `/signin`, `/username`, `/heard`.
-- **Berkas:** `components/welcome/Welcome.tsx`, `components/welcome/WelcomeSheet.tsx`, `components/screens/SignInScreen.tsx`, `components/UsernameOnboarding.tsx`. Komputer: `components/web/WebEntryCard.tsx`.
-- **Setelan:** cookie `salapi_welcome` menandai sambutan yang sudah dilihat (`lib/welcome.ts`).
+- **Berkas:** `components/welcome/Welcome.tsx`, `components/welcome/WelcomeSheet.tsx`, `components/screens/SignInScreen.tsx`, `components/UsernameOnboarding.tsx`. Popup username di Beranda: `components/UsernameOnHome.tsx` (kapan muncul) dan `components/UsernameHomeSheet.tsx`. Komputer: `components/web/WebEntryCard.tsx`.
+- **Setelan:** cookie `salapi_welcome` menandai sambutan yang sudah dilihat (`lib/welcome.ts`); popup username paling banyak sekali dalam 24 jam (`lib/ui/username-ask.ts`), di preview lokal lewat `/app?username-popup` (tambah `--wait 8` di `npm run look`).
 - **Cek:** kembali ke layar asal sesudah masuk, akun baru dan akun lama. `e2e/welcome.spec.ts`, `e2e/username-onboarding.spec.ts`.
 
 ## 15. Landing, kartu pembaruan, dan yang baru

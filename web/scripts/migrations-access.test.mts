@@ -18,16 +18,18 @@ const NO_GRANT: Record<string, string> = {
 function missingAccess(sql: string): string[] {
   const statements = sql.replace(/--.*$/gm, "").toLowerCase().replace(/"/g, "").replace(/\s+/g, " ").split(";");
   const tables = new Map<string, Set<string>>();
+  const named = (table = "") => table && (table.includes(".") ? table : `public.${table}`);
   for (const statement of statements) {
-    const created = /\bcreate table (?:if not exists )?([\w.]+)/.exec(statement)?.[1];
+    const created = named(/\bcreate table (?:if not exists )?([\w.]+)/.exec(statement)?.[1]);
     if (created && !tables.has(created)) tables.set(created, new Set(["row level security", "a grant to service_role"]));
-    const dropped = /\bdrop table (?:if exists )?([\w.]+)/.exec(statement)?.[1];
+    const dropped = named(/\bdrop table (?:if exists )?([\w.]+)/.exec(statement)?.[1]);
     if (dropped) tables.delete(dropped);
-    const secured = /\balter table (?:if exists )?(?:only )?([\w.]+) enable row level security/.exec(statement)?.[1];
+    const secured = named(/\balter table (?:if exists )?(?:only )?([\w.]+) enable row level security/.exec(statement)?.[1]);
     if (secured) tables.get(secured)?.delete("row level security");
     const grant = /\bgrant .+? on (?:table )?([\w., ]+) to ([\w, ]+)$/.exec(statement.trim());
     if (grant?.[2].split(/, ?/).includes("service_role"))
-      for (const table of grant[1].split(/, ?/)) tables.get(table.trim())?.delete("a grant to service_role");
+      for (const table of grant[1] === "all tables in schema public" ? tables.keys() : grant[1].split(/, ?/).map(name => named(name.trim())))
+        tables.get(table)?.delete("a grant to service_role");
   }
   return [...tables].flatMap(([table, missing]) => [...missing].map(what => `${table}: ${what}`));
 }
@@ -42,4 +44,7 @@ test("it fails on the migration that forgot the grant, and on one without row le
     ["public.admin_account_snapshots: a grant to service_role"]);
   assert.deepEqual(missingAccess("create table public.a (id int);\ngrant select, insert (id),\n  update on public.b, public.a\n  to service_role;"),
     ["public.a: row level security"]);
+  const secured = (table: string) => `create table ${table} (id int); alter table ${table} enable row level security;`;
+  assert.deepEqual(missingAccess(`${secured("a")} grant select on public.a to service_role; ${secured("public.b")}`), ["public.b: a grant to service_role"]);
+  assert.deepEqual(missingAccess(`${secured("a")} grant all on all tables in schema public to service_role; ${secured("b")}`), ["public.b: a grant to service_role"]);
 });

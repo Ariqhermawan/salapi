@@ -53,7 +53,19 @@ for (const { rule, file, what, old, now } of CASES) test(`${rule}: ${what}`, asy
   assert.deepEqual(await broken(file, now), [], "the line that replaced it must pass");
 });
 
+test("the same mistakes in their other shapes", async () => {
+  const shapes: [rule: string, count: number, code: string][] = [
+    ["raw-error-text", 2, 'load().catch(e => { setError(e.message); setNotice(String(e)); });'],
+    ["raw-error-text", 2, 'export function f() { try { g(); } catch (e) { setError((e as Error).message); return { error: `Failed: ${(e as Error).message}` }; } }'],
+    ["untranslated-text", 3, 'export const A = () => <p title={"Your balance"}>{ok ? "Payment sent" : "Payment failed"}</p>;'],
+    ["date-time-zone", 2, 'export const d = [at.toLocaleString(tag, { month: "short", day: "numeric" }), Intl.DateTimeFormat(tag).format(at)];'],
+  ];
+  for (const [rule, count, code] of shapes) assert.deepEqual(await broken("components/Shape.tsx", code), Array(count).fill(`salapi/${rule}`), code);
+  // An answer's own message, a number and the reader's zone are none of them.
+  assert.deepEqual(await broken("components/Shape.tsx", 'setError(answer.message); export const n = [total.toLocaleString(tag, { maximumFractionDigits: 2 }), Intl.DateTimeFormat().resolvedOptions().timeZone];'), []);
+});
+
 test("the team's own pages, product names and single words stay out", async () => {
   assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
-  assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault">Stellar Testnet <b>USDC</b> →</p>;`), []);
+  assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault"><input placeholder="https://maps.app.goo.gl/..." />Stellar Testnet <b>USDC</b> →</p>;`), []);
 });

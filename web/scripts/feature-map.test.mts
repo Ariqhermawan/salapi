@@ -20,7 +20,7 @@ function missing(text: string): string[] {
   const named = [...text.matchAll(/`([^`\s]+)`/g)].map(match => match[1]);
   const answers = (path: string) => routes.has(path)
     || [...routes].some(route => new RegExp(`^${route.replace(/\[[^\]]+\]/g, "[^/[\\]]+")}$`).test(path));
-  return [...new Set(named)].filter(name => name.startsWith("/") ? !answers(name)
+  return [...new Set(named)].filter(name => name.startsWith("/") ? !answers(name.split("?")[0])
     : /^(?:app|components|e2e|lib|public|scripts)\//.test(name) && !existsSync(new URL(name, WEB)));
 }
 

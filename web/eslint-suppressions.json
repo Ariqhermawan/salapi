@@ -1,7 +1,7 @@
 {
   "app/actions.ts": {
     "salapi/raw-error-text": {
-      "count": 2
+      "count": 4
     }
   },
   "app/cause-v1-actions.ts": {
@@ -32,6 +32,16 @@
   "app/disaster-v4-actions.ts": {
     "salapi/raw-error-text": {
       "count": 4
+    }
+  },
+  "app/usdc-wallet-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "components/ArisanMemberIdentity.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
     }
   },
   "components/CampaignDonorActivity.tsx": {
@@ -92,7 +102,7 @@
       "count": 2
     },
     "salapi/untranslated-text": {
-      "count": 3
+      "count": 4
     }
   },
   "components/MarketingAside.tsx": {
@@ -110,7 +120,7 @@
       "count": 5
     },
     "salapi/untranslated-text": {
-      "count": 2
+      "count": 4
     }
   },
   "components/PrototypeSampleNotice.tsx": {
@@ -120,6 +130,11 @@
   },
   "components/SuccessFeedback.tsx": {
     "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/UsernameOnHome.tsx": {
+    "salapi/setting-owner": {
       "count": 1
     }
   },
@@ -161,7 +176,7 @@
       "count": 2
     },
     "salapi/untranslated-text": {
-      "count": 24
+      "count": 27
     }
   },
   "components/screens/ActivityReceiptSheet.tsx": {
@@ -185,21 +200,19 @@
     }
   },
   "components/screens/ArisanFundingScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
     "salapi/raw-error-text": {
       "count": 3
     },
     "salapi/untranslated-text": {
-      "count": 92
-    }
-  },
-  "components/screens/ArisanGatheringPanel.tsx": {
-    "salapi/untranslated-text": {
-      "count": 2
+      "count": 125
     }
   },
   "components/screens/ArisanJoinScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 2
+      "count": 3
     }
   },
   "components/screens/ArisanListScreen.tsx": {
@@ -213,16 +226,22 @@
     }
   },
   "components/screens/ArisanRoomScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
     "salapi/raw-error-text": {
       "count": 3
     },
     "salapi/untranslated-text": {
-      "count": 59
+      "count": 104
     }
   },
   "components/screens/CampaignCausesScreen.tsx": {
     "salapi/setting-owner": {
       "count": 5
+    },
+    "salapi/untranslated-text": {
+      "count": 4
     }
   },
   "components/screens/CampaignReportSheet.tsx": {
@@ -230,7 +249,7 @@
       "count": 1
     },
     "salapi/untranslated-text": {
-      "count": 11
+      "count": 14
     }
   },
   "components/screens/CampaignReviews.tsx": {
@@ -246,7 +265,7 @@
       "count": 5
     },
     "salapi/untranslated-text": {
-      "count": 126
+      "count": 179
     }
   },
   "components/screens/CauseV1CausesScreen.tsx": {
@@ -265,7 +284,7 @@
       "count": 1
     },
     "salapi/untranslated-text": {
-      "count": 63
+      "count": 114
     }
   },
   "components/screens/CauseV1DonationScreen.tsx": {
@@ -273,7 +292,7 @@
       "count": 4
     },
     "salapi/untranslated-text": {
-      "count": 34
+      "count": 63
     }
   },
   "components/screens/CauseV1ManageScreen.tsx": {
@@ -281,7 +300,7 @@
       "count": 1
     },
     "salapi/untranslated-text": {
-      "count": 19
+      "count": 20
     }
   },
   "components/screens/CauseV2ActivityManageScreen.tsx": {
@@ -306,7 +325,7 @@
   },
   "components/screens/CirclesOrganizerScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 21
+      "count": 35
     }
   },
   "components/screens/DisasterRecipientScreen.tsx": {
@@ -335,12 +354,12 @@
   },
   "components/screens/PrototypeActivityDetailScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 3
+      "count": 13
     }
   },
   "components/screens/PrototypeArisanListScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 8
+      "count": 9
     }
   },
   "components/screens/PrototypeArisanRoomScreen.tsx": {
@@ -348,12 +367,12 @@
       "count": 2
     },
     "salapi/untranslated-text": {
-      "count": 37
+      "count": 56
     }
   },
   "components/screens/PrototypeArisanStateScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 20
+      "count": 39
     }
   },
   "components/screens/PrototypeCauseDetailScreen.tsx": {
@@ -364,7 +383,7 @@
       "count": 3
     },
     "salapi/untranslated-text": {
-      "count": 52
+      "count": 80
     }
   },
   "components/screens/PrototypeCreateCauseScreen.tsx": {
@@ -373,6 +392,9 @@
     },
     "salapi/raw-error-text": {
       "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 3
     }
   },
   "components/screens/PrototypeDisasterVaultScreen.tsx": {
@@ -388,23 +410,23 @@
       "count": 2
     },
     "salapi/untranslated-text": {
-      "count": 49
+      "count": 57
     }
   },
   "components/screens/PrototypeHomeScreen.tsx": {
     "salapi/date-time-zone": {
-      "count": 1
+      "count": 2
     },
     "salapi/setting-owner": {
       "count": 2
     },
     "salapi/untranslated-text": {
-      "count": 12
+      "count": 20
     }
   },
   "components/screens/PrototypeKycScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 32
+      "count": 40
     }
   },
   "components/screens/PrototypeReferralsScreen.tsx": {
@@ -412,17 +434,17 @@
       "count": 1
     },
     "salapi/untranslated-text": {
-      "count": 23
+      "count": 37
     }
   },
   "components/screens/PrototypeTopUpFlowScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 17
+      "count": 26
     }
   },
   "components/screens/PrototypeWithdrawScreen.tsx": {
     "salapi/untranslated-text": {
-      "count": 33
+      "count": 43
     }
   },
   "components/screens/SavingsScreen.tsx": {
@@ -461,7 +483,7 @@
       "count": 1
     },
     "salapi/untranslated-text": {
-      "count": 21
+      "count": 32
     }
   },
   "components/screens/TransparencyScreen.tsx": {
@@ -481,7 +503,7 @@
   },
   "components/ui/SubmissionStatusPanel.tsx": {
     "salapi/untranslated-text": {
-      "count": 2
+      "count": 18
     }
   },
   "components/ui/brand.tsx": {
@@ -521,7 +543,7 @@
   },
   "lib/server/stellar.ts": {
     "salapi/raw-error-text": {
-      "count": 8
+      "count": 12
     }
   },
   "lib/transfer-share.ts": {

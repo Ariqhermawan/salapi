@@ -27,16 +27,28 @@ const rawErrorText = problem({
 }, context => {
   const reachesPeople = node => {
     const parent = node.parent;
-    if (parent.type === "LogicalExpression" || parent.type === "ConditionalExpression" && parent.test !== node) return reachesPeople(parent);
+    if (parent.type === "LogicalExpression" || parent.type === "TemplateLiteral" || parent.type === "ConditionalExpression" && parent.test !== node) return reachesPeople(parent);
     return calledSetter(parent) && parent.arguments[0] === node
       || parent.type === "Property" && parent.value === node && ["error", "text"].includes(keyName(parent));
   };
+  /** `error` of a catch block, or of promise.catch(error => …); also through `(error as Error)`. */
+  const isCaught = node => {
+    if (node.type === "TSAsExpression") return isCaught(node.expression);
+    if (node.type !== "Identifier") return false;
+    let scope = context.sourceCode.getScope(node);
+    while (scope && !scope.set.has(node.name)) scope = scope.upper;
+    return scope?.set.get(node.name).defs.some(def => def.type === "CatchClause"
+      || def.type === "Parameter" && def.node.parent.type === "CallExpression" && def.node.parent.callee.property?.name === "catch") ?? false;
+  };
+  const asksForError = node => node.type === "ConditionalExpression" && node.test.type === "BinaryExpression"
+    && node.test.operator === "instanceof" && node.test.right.name === "Error";
   return {
-    // error instanceof Error ? error.message : "…"
-    "ConditionalExpression[test.type='BinaryExpression'][test.operator='instanceof'][test.right.name='Error']"(node) {
-      const { consequent } = node;
-      if (consequent.type === "MemberExpression" && consequent.property.name === "message" && reachesPeople(node))
-        context.report({ node, messageId: "raw" });
+    // error.message, (error as Error).message, error instanceof Error ? error.message : "…"
+    "MemberExpression[property.name='message']"(node) {
+      if ((isCaught(node.object) || asksForError(node.parent)) && reachesPeople(node)) context.report({ node, messageId: "raw" });
+    },
+    "CallExpression[callee.name='String'][arguments.length=1]"(node) {
+      if (isCaught(node.arguments[0]) && reachesPeople(node)) context.report({ node, messageId: "raw" });
     },
   };
 });
@@ -44,20 +56,31 @@ const rawErrorText = problem({
 const LABELS = new Set(["aria-label", "alt", "title", "placeholder", "label"]);
 /** Names that read the same in all four languages. */
 const NAMES = /\b(?:Stellar|Testnet|Salapi|USDC|XLM|Disaster Vault|Google)\b/g;
-/** Two words in a row: a sentence for people. One word, a name, a symbol or a code stays out. */
-const reads = text => /\p{L}{2,}[\s,.'’:]+\p{L}{2,}/u.test(text.replace(NAMES, "·"));
+/** Two words in a row: a sentence for people. One word, a name, a web address, a symbol or a code stays out. */
+const reads = text => /\p{L}{2,}[\s,.'’:]+\p{L}{2,}/u.test(text.replace(/https?:\S+/g, "·").replace(NAMES, "·"));
 
 /** The Vault, the cause cards and the D3 archive each stayed English in Tagalog, Indonesian and Vietnamese. */
 const untranslatedText = problem({
   text: "This text stays English in Tagalog, Indonesian and Vietnamese. Put it in the screen's table in lib/i18n and draw it with that table's copy function, for example copy(\"…\") or t(\"…\"). A name that is the same in every language can stay: add it to NAMES in eslint-rules.mjs.",
-}, context => ({
-  JSXText(node) { if (reads(node.value)) context.report({ node, messageId: "text" }); },
-  JSXAttribute(node) {
-    if (LABELS.has(node.name.name) && node.value?.type === "Literal" && reads(String(node.value.value))) context.report({ node, messageId: "text" });
-  },
-}));
+}, context => {
+  // {"…"}, {ok ? "…" : "…"} and {ready && "…"} as well as plain text.
+  const check = node => {
+    if (node?.type === "ConditionalExpression") { check(node.consequent); check(node.alternate); }
+    else if (node?.type === "LogicalExpression") { check(node.left); check(node.right); }
+    else if (node?.type === "JSXExpressionContainer") check(node.expression);
+    else if (node?.type === "Literal" && typeof node.value === "string" && reads(node.value)
+      || node?.type === "TemplateLiteral" && node.quasis.some(part => reads(part.value.cooked))) context.report({ node, messageId: "text" });
+  };
+  return {
+    JSXText(node) { if (reads(node.value)) context.report({ node, messageId: "text" }); },
+    JSXAttribute(node) { if (LABELS.has(node.name.name)) check(node.value); },
+    ":matches(JSXElement, JSXFragment) > JSXExpressionContainer": check,
+  };
+});
 
 const DATE_CALLS = new Set(["toLocaleDateString", "toLocaleTimeString"]);
+/** toLocaleString() writes numbers too: only options that ask for a date make it one. */
+const DATE_PARTS = new Set(["year", "month", "day", "weekday", "hour", "minute", "dateStyle", "timeStyle"]);
 /** The server writes the day in UTC and the phone in its own zone: another date on screen, and React error 418. */
 const dateTimeZone = problem({
   zone: "Without a time zone the server and the phone can write different days. Pass timeZone: \"UTC\" for a calendar day, or the viewer's zone for a moment (viewerTimeZone in lib/time-zone.ts, as app/activity/[id]/page.tsx does). A date only ever drawn in the browser says timeZone: undefined.",
@@ -67,11 +90,16 @@ const dateTimeZone = problem({
     if (options?.properties.some(item => item.type === "SpreadElement" || keyName(item) === "timeZone")) return;
     context.report({ node, messageId: "zone" });
   };
+  const intl = node => { if (node.parent.property?.name !== "resolvedOptions") check(node, node.arguments[1]); };
   return {
-    CallExpression(node) {
-      if (node.callee.type === "MemberExpression" && DATE_CALLS.has(node.callee.property.name)) check(node, node.arguments[1]);
+    "CallExpression[callee.type='MemberExpression']"(node) {
+      const [, options] = node.arguments;
+      const { name } = node.callee.property;
+      if (DATE_CALLS.has(name) || name === "toLocaleString" && options?.type === "ObjectExpression"
+        && options.properties.some(item => item.type === "Property" && DATE_PARTS.has(keyName(item)))) check(node, options);
     },
-    "NewExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']"(node) { check(node, node.arguments[1]); },
+    "CallExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']": intl,
+    "NewExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']": intl,
   };
 });
 

@@ -1,7 +1,8 @@
-// A picture of any screen, from the local preview (no account, no live data, no money):
+// A picture of any screen, from the local preview (no account, no money, sample data):
 //   npm run look -- /username                     phone 390 x 844, Light, English
 //   npm run look -- /causes /vault --web --dark --locale id
 //   npm run look -- /learn --full                 the whole page, not only the first screen
+//   npm run look -- "/app?username-popup" --wait 8     seconds before the picture, for what opens by itself (2 without it)
 //   npm run look -- /app --guest --web            the live screens as a visitor without an account sees them. Home, Activity
 //                                                 and Send draw their computer layout only there; amounts need the network
 //   npm run look -- /send --url http://localhost:3101     use a dev server that is already running, and leave it running
@@ -16,13 +17,13 @@ import { chromium } from "@playwright/test";
 const LOCALES = ["en", "tl", "id", "vi"];
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   web: { type: "boolean" }, phone: { type: "boolean" }, dark: { type: "boolean" }, light: { type: "boolean" },
-  full: { type: "boolean" }, guest: { type: "boolean" }, locale: { type: "string", multiple: true }, url: { type: "string" },
+  full: { type: "boolean" }, guest: { type: "boolean" }, locale: { type: "string", multiple: true }, url: { type: "string" }, wait: { type: "string", default: "2" },
 } });
 const locales = values.locale?.includes("all") ? LOCALES : values.locale ?? ["en"];
 // Git Bash on Windows turns "/username" into "C:/Program Files/Git/username" before Node sees it.
 const paths = positionals.map(path => `/${path.replace(/^[A-Za-z]:\/.*?\/Git(?=\/|$)/, "").replace(/^\/+/, "")}`);
 if (!paths.length || locales.some(locale => !LOCALES.includes(locale))) {
-  console.error("Usage: npm run look -- /path [/path …] [--web] [--phone] [--dark] [--light] [--full] [--guest] [--locale en|tl|id|vi|all] [--url http://localhost:3101]");
+  console.error("Usage: npm run look -- /path [/path …] [--web] [--phone] [--dark] [--light] [--full] [--guest] [--locale en|tl|id|vi|all] [--wait seconds] [--url http://localhost:3101]");
   process.exit(1);
 }
 const layouts = [...(values.phone || !values.web ? ["phone"] : []), ...(values.web ? ["web"] : [])];
@@ -40,8 +41,8 @@ const notesBefore = readFileSync(notes);
 
 let server, log = "";
 function stop() {
-  if (!server?.pid || server.exitCode !== null) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" });
+  if (!server?.pid) return;
+  if (process.platform === "win32") { if (server.exitCode === null) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); }
   else try { process.kill(-server.pid); } catch { /* already gone */ }
   if (!readFileSync(notes).equals(notesBefore)) writeFileSync(notes, notesBefore);
 }
@@ -72,7 +73,7 @@ async function shoot(browser, base, path, layout, theme, locale) {
   page.on("pageerror", error => errors.push(error.message.split("\n")[0]));
   await page.goto(path, { waitUntil: "load", timeout: 120_000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout((Number(values.wait) || 2) * 1_000);
   const name = `${path.replace(/^\//, "").replace(/[^\w-]+/g, "_") || "home"}-${layout}-${theme}-${locale}.png`;
   await page.screenshot({ path: out + name, fullPage: Boolean(values.full) });
   const { pathname, search } = new URL(page.url());
@@ -83,7 +84,7 @@ async function shoot(browser, base, path, layout, theme, locale) {
 }
 
 let browser;
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stop(); process.exit(1); });
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { stop(); process.exit(1); });
 try {
   mkdirSync(out, { recursive: true });
   const base = values.url ?? await start();
