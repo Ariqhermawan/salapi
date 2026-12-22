@@ -1,15 +1,19 @@
-#!/bin/sh
+#!/usr/bin/env bash
 #
 # pre-commit — secret / dotenv safety net for the Hackathon (Salapi) repo.
 #
-# Runs under Git-for-Windows' bundled sh/bash (NOT WSL). Uses bash's `read -d`
-# plus GNU grep -E (which Git-bash ships). Blocks the commit (exit 1) if it
+# Runs under bash (Git-for-Windows' own, NOT WSL): `read -d` does not exist in
+# Linux's plain sh, where the loop below read nothing and reported "clean". Also
+# needs GNU grep -E (which Git-bash ships). Blocks the commit (exit 1) if it
 # stages either a real dotenv file or an added line containing an obvious
 # secret. Belt-and-suspenders: .env* is already gitignored, but a stray
 # `git add .` could still stage web/.env.local / web/.env.local.bak, which
 # hold the AES wallet-encryption master key and the Supabase service-role key.
 #
 # Bypass (discouraged):  git commit --no-verify
+# CI runs these same rules over a pull request's commits, so a bypass or a hook
+# that is not installed does not get through: see scan-range, which sets
+# SECRET_SCAN_RANGE="<from> <to>" to compare two commits instead of the index.
 #
 # Exit 0 = clean, exit 1 = blocked.
 #
@@ -32,6 +36,14 @@ else
 	BOLD=''
 	RST=''
 fi
+
+# What is compared: the staged changes, or two commits. A renamed file counts as a
+# new one (--no-renames), or a secret added while renaming would be skipped.
+export GIT_LITERAL_PATHSPECS=1 # app/[id]/page.tsx is a file name, not a pattern
+changes() {
+	# $SECRET_SCAN_RANGE is unquoted on purpose: it holds two commits.
+	git diff ${SECRET_SCAN_RANGE:---cached} --no-renames --diff-filter=AM "$@"
+}
 
 # Accumulated findings ("path\treason" per line) and a block flag.
 findings=''
@@ -91,7 +103,7 @@ RE_NAMED='(SECRET|API_KEY|PRIVATE_KEY|ROLE_KEY)["'"'"'`]?[[:space:]]*[:=][[:spac
 scan_added_lines() {
 	# $1 = staged path. Echoes a human reason if a secret is found, else nothing.
 	# Only ADDED lines from this staged file; skip the +++ header line.
-	added=$(git diff --cached -U0 --no-color --diff-filter=AM -- "$1" \
+	added=$(changes -U0 --no-color -- "$1" \
 		| grep '^+' | grep -v '^+++')
 
 	if printf '%s\n' "$added" | grep -Eq "$RE_STELLAR"; then
@@ -122,7 +134,11 @@ scan_added_lines() {
 # We write the NUL stream to a temp file and read from it (see header note).
 # No staged paths -> the file is empty -> the while loop body never runs -> exit 0.
 tmp_paths=$(mktemp 2>/dev/null) || tmp_paths="${TMPDIR:-/tmp}/precommit-paths.$$"
-git diff --cached --name-only --diff-filter=AM -z > "$tmp_paths"
+if ! changes --name-only -z > "$tmp_paths"; then
+	rm -f "$tmp_paths"
+	echo 'pre-commit: the changed files could not be listed, so nothing was scanned.' >&2
+	exit 1
+fi
 
 while IFS= read -r -d '' path; do
 	[ -n "$path" ] || continue
@@ -135,7 +151,7 @@ while IFS= read -r -d '' path; do
 	fi
 
 	# Skip binary files. git numstat prints "-\t-\t<path>" for binaries.
-	if git diff --cached --numstat --diff-filter=AM -- "$path" \
+	if changes --numstat -- "$path" \
 		| grep -Eq '^-	-	'; then
 		continue
 	fi
@@ -152,12 +168,12 @@ rm -f "$tmp_paths"
 # --- verdict ------------------------------------------------------------------
 if [ "$blocked" -eq 0 ]; then
 	# Clean: one quiet line.
-	echo 'pre-commit: no staged secrets or dotenv files detected.'
+	[ -n "$SECRET_SCAN_RANGE" ] || echo 'pre-commit: no staged secrets or dotenv files detected.'
 	exit 0
 fi
 
 # Blocked: red, multi-line, names each offending file + reason.
-printf '%b\n' "${RED}${BOLD}COMMIT BLOCKED — staged secret or dotenv file detected${RST}" >&2
+printf '%b\n' "${RED}${BOLD}BLOCKED — secret or dotenv file detected${RST}" >&2
 printf '%b\n' "${RED}-----------------------------------------------------------${RST}" >&2
 # Print one line per finding (path<TAB>reason).
 printf '%s' "$findings" | while IFS='	' read -r f r; do
@@ -166,6 +182,7 @@ printf '%s' "$findings" | while IFS='	' read -r f r; do
 done
 printf '%b\n' "${RED}-----------------------------------------------------------${RST}" >&2
 printf '%b\n' "${RED}These files/lines must not enter git history.${RST}" >&2
+[ -z "$SECRET_SCAN_RANGE" ] || exit 1 # already committed: scan-range says what to do
 printf '%b\n' "${RED}Unstage each one with:${RST}" >&2
 printf '%s'  "$findings" | while IFS='	' read -r f r; do
 	[ -n "$f" ] || continue

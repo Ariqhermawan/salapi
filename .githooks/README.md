@@ -19,6 +19,10 @@ Blocks a commit (exit 1) if it stages:
 
 A bare `process.env.WALLET_ENC_KEY` reference in code, or base64 in a test, does **not** trigger it. It's a safety net on top of `.gitignore`.
 
+## `scan-range` — the same rules in CI
+
+The `secret-scan` job runs the pre-commit rules over every commit of a pull request, so a hook that is missing, outdated or bypassed does not let a secret through. The same command works on a laptop: `bash .githooks/scan-range origin/main HEAD`.
+
 **Emergency bypass** (discouraged): `git commit --no-verify`.
 
 > Why this exists: a security audit found the AES wallet-encryption master key and the Supabase service-role key sitting in `web/.env.local` (gitignored, never committed). This hook is the second line of defense against a stray `git add .`.
