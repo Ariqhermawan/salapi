@@ -85,6 +85,8 @@ export function OfflinePage() {
   </section>;
 }
 
+const NO_NOTES: ReturnType<typeof appUpdate.notes> = [];
+
 /** "Update notification" (source `UpdateStrip`, review of 2026-11-16, comment 16), drawn as Catatu's update card
  *  (owner, 17 Dec 2026): on Home only, just above the tab bar, when a newer build is out. It floats over Home and never
  *  changes Home's layout. It shows the installed build and the one the update brings, and "What's new" opens the
@@ -97,7 +99,10 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const online = useOnline();
   const state = useAppUpdate();
   const [previewDone, setPreviewDone] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
+  // Read as a store of its own: a build newer than the one on the card keeps the state "ready", but brings new notes.
+  const served = useSyncExternalStore(appUpdate.subscribe, appUpdate.notes, () => NO_NOTES);
+  /** The notes unfolded in the card; those of an even newer build start folded again. */
+  const [openedNotes, setOpenedNotes] = useState<typeof served | null>(null);
   const notesId = useId();
   const titleId = useId();
   const more = useRef<HTMLButtonElement>(null);
@@ -126,13 +131,14 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   // The local design preview shows the strip on `/app?update=ready`, as the source's `/?update=ready` does.
   const preview = isLocalPreview && home && params.get("update") === "ready" && !previewDone;
   if (!home || !online && !preview || !preview && state !== "ready") return null;
-  const notes = preview ? [] : appUpdate.notes();
+  const notes = preview ? NO_NOTES : served;
+  const notesOpen = openedNotes === notes;
   const update = () => {
     if (!preview) return appUpdate.apply();
     setPreviewDone(true);
     showToast(shellCopy(locale, "Updated to version {version}", { version: stamp.version }));
   };
-  const toggleNotes = (open: boolean) => { if (open) markRead(localStore(), notes); setNotesOpen(open); };
+  const toggleNotes = (open: boolean) => { if (open) markRead(localStore(), notes); setOpenedNotes(open ? notes : null); };
   return <section className={styles.strip} aria-labelledby={titleId} data-testid="update-strip"
     onKeyDown={event => {
       if (event.key !== "Escape" || !notesOpen) return;

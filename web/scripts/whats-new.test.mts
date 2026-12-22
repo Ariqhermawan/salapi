@@ -182,8 +182,8 @@ test("the stamp route sends this deployment's notes above ?since, and none witho
 test("the update card is Catatu's: versions, What's new folded open in the card, Later and Update; opened notes are read", () => {
   const shell = read("../components/AppShell.tsx");
   const card = shell.slice(shell.indexOf("export function UpdateStrip"), shell.indexOf("export function TopFade"));
-  assert.match(card, /const \[notesOpen, setNotesOpen\] = useState\(false\);/, "folded at first, as Catatu's card");
-  assert.match(card, /const toggleNotes = \(open: boolean\) => \{ if \(open\) markRead\(localStore\(\), notes\); setNotesOpen\(open\); \};/,
+  assert.match(card, /useState<typeof served \| null>\(null\);[\s\S]*const notesOpen = openedNotes === notes;/, "folded at first, as Catatu's card, and again for an even newer build");
+  assert.match(card, /const toggleNotes = \(open: boolean\) => \{ if \(open\) markRead\(localStore\(\), notes\); setOpenedNotes\(open \? notes : null\); \};/,
     "notes opened in the card are read, even when a tab tap loads the newer build instead of Update");
   assert.equal(card.split("markRead(").length, 2, "unopened ones still reach Home's What's new");
   assert.match(card, /aria-expanded=\{notesOpen\} aria-controls=\{notesId\}/);

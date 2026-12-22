@@ -58,6 +58,12 @@
 .cardLater, .cardGo { min-height: 48px; padding: 0 16px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; transition: scale 150ms ease-out; }
 .cardLater { flex: 1; border: 1px solid var(--sl-line); background: transparent; color: inherit; }
 .cardGo { flex: 2; border: 0; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+/* A phone held sideways: the notes keep room to scroll between the head and the foot. */
+@media (max-height: 520px) {
+  .strip { max-height: calc(100% - 12px - 64px - 14px - 4px - env(safe-area-inset-bottom, 0px) - 8px); }
+  .cardHead { padding-top: 12px; }
+  .cardSafe { display: none; }
+}
 .strip button:active { scale: .97; }
 .strip button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
