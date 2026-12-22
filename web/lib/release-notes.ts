@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 214,
+    date: "2026-12-22",
+    items: {
+      en: ["Inviting friends is hidden for now, because its reward isn't ready yet. Old invite links still open Salapi."],
+      tl: ["Nakatago muna ang pag-imbita ng mga kaibigan dahil hindi pa handa ang reward nito. Bumubukas pa rin ang Salapi sa mga lumang invite link."],
+      id: ["Ajak teman disembunyikan dulu karena hadiahnya belum siap. Tautan undangan lama tetap membuka Salapi."],
+      vi: ["Tính năng mời bạn bè tạm thời được ẩn vì phần thưởng chưa sẵn sàng. Liên kết mời cũ vẫn mở Salapi."],
+    },
+  },
+  {
     id: 213,
     date: "2026-12-22",
     items: {

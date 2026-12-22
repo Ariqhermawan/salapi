@@ -45,7 +45,9 @@ Already sponsored before this change, and left as it is: the 100 USDC grant crea
 - The Cause attestor (`attest_kyc_pass`, `attest_testnet_kyc_waiver`): a server-held account; it keeps paying its own
   fee (`invokeAs(…, { sourcePays: true })`) so it never counts against a daily limit.
 - The shared demo signer (`invoke`, guests) and the demo "friends": server-held Testnet accounts.
-- The referral screen's own trustline step (`setupReferralUsdcTrustline`, a direct Horizon submit). Owner question Q6.
+- The referral screen's own trustline step (`setupReferralUsdcTrustline`, a direct Horizon submit). Nobody can reach it:
+  inviting friends is hidden since 22 Dec 2026 (Ariq's decision, `REFERRAL_HIDDEN` in `web/lib/referral.ts`), and the
+  server refuses the step too. Question Q6.
 - Scripts (`web/scripts/*`) and cron jobs keep their own accounts.
 
 ## 3. Configuration (server-only, Vercel Production only)
@@ -262,7 +264,8 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   switched `on` on 8 Dec 2026; no separate written answer): every user-signed write.
 - **Q5.** Account closing and reserve reclaim (section 7): when, and where do a closing user's USDC go?
 - **Q6.** Also sponsor the referral trustline step and the grant path's account creation? Grant path: yes (Ariq,
-  9 Dec 2026), done (section 9, closed gap). The referral trustline step is still open.
+  9 Dec 2026), done (section 9, closed gap). The referral trustline step stays unsponsored: Ariq hid inviting friends on
+  22 Dec 2026 instead. Answer it again before the screen reopens.
 - **Q7.** While `on`, change the remaining XLM-fee copy (Send form note, Top up, legacy screens)? Home's low-fee
   warning and Tip's fee check were not copy but blocks for a 0 XLM wallet; both are fixed (section 6).
 - **Q8.** What to tell a user who hits the daily limit (support path, or a higher limit for verified users)?

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { REFERRAL_HIDDEN } from "../lib/referral";
 
 // Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp!"): on a computer with
 // the web version on, the settings pages, Learn and the legal pages have their own layout (title row, sticky rail, wide
@@ -6,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.use({ isMobile: false, hasTouch: false });
 
-const RAIL = ["Username", "Account details", "Invite friends", "Your causes", "Saved causes", "Language", "Currency", "Appearance",
+const RAIL = ["Username", "Account details", ...(REFERRAL_HIDDEN ? [] : ["Invite friends"]), "Your causes", "Saved causes", "Language", "Currency", "Appearance",
   "Notifications", "Security", "Help center", "Contact support", "Privacy", "Terms"];
 
 async function webVersion(page: Page, baseURL: string | undefined, width = 1440, height = 900) {
@@ -44,15 +45,33 @@ test("Currency on a computer is the settings page: rail of every setting, the cu
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
-test("Language, Security and Invite friends open in the same settings page", async ({ page, baseURL }) => {
+test("Language and Security open in the same settings page", async ({ page, baseURL }) => {
   await webVersion(page, baseURL, 1024, 768);
-  for (const [url, name] of [["/settings/language", "Language"], ["/settings/security", "Security"], ["/you/invite", "Invite friends"]] as const) {
+  for (const [url, name] of [["/settings/language", "Language"], ["/settings/security", "Security"]] as const) {
     await page.goto(url);
     const web = page.locator("[data-web-settings]");
     await expect(web.getByRole("heading", { level: 2, name, exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(web.getByRole("navigation", { name: "Settings" }).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
   }
 });
+
+// Owner, 22 Dec 2026: inviting friends is hidden for now (lib/referral.ts).
+for (const view of ["phone", "web"] as const) {
+  test(`the old invite addresses open You, and nothing links to them (${view})`, async ({ page, baseURL }) => {
+    test.skip(!REFERRAL_HIDDEN, "inviting is open");
+    if (view === "web") await webVersion(page, baseURL);
+    for (const path of ["/you/invite", "/you/referrals"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/you$/, { timeout: 30_000 });
+      await expect(page.getByText("Page not found")).toHaveCount(0);
+    }
+    for (const path of ["/you", "/settings", "/settings/currency"]) {
+      await page.goto(path);
+      await expect(page.locator('a[href*="/you/invite"], a[href*="/you/referrals"]')).toHaveCount(0);
+      await expect(page.getByText("Invite friends", { exact: true })).toHaveCount(0);
+    }
+  });
+}
 
 test("Learn on a computer opens every guide with a rail of their titles, and a tap scrolls to one", async ({ page, baseURL }) => {
   await webVersion(page, baseURL);

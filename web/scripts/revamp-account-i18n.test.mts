@@ -111,6 +111,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
+      if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: true };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/components/ui/kit") return kit;
