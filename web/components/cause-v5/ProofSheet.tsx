@@ -72,7 +72,7 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
   </label></li>;
 
   return <WalletSheet open={open} title={practice ? t("Add photos of what you bought") : t("Add your P2P receipt and photos of what you bought")} labelledBy="v5-proof" closeLabel={t("Close")} closeDisabled={busy === "send"} onClose={onClose}
-    footer={<WalletButton busy={busy === "send"} disabled={!ready || busy !== null} onClick={() => void send()}>{t("Show donors")}</WalletButton>}>
+    footer={<WalletButton busy={busy === "send"} disabled={!ready || busy !== null} onClick={() => void send()}>{!practice && !receipt ? t("Add the P2P receipt to continue") : !photos.length ? t("Add a photo to continue") : t("Show donors")}</WalletButton>}>
     <div className={styles.sheet}>
       {practice ? null : <div className={styles.group}><b className={styles.groupTitle}>{t("P2P receipt")}</b>
         <p className={styles.small}>{t("Cover your bank number and the other person's name before you add it.")}</p>

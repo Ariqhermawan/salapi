@@ -72,7 +72,11 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const [note, setNote] = useState("");
   const [split, setSplit] = useState(false);
   const [review, setReview] = useState<Extract<CauseV5WithdrawReview, { ok: true }> | null>(null);
+  const [memoSettled, setMemoSettled] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const memoGroup = useRef<HTMLDivElement>(null);
+  // A photo filled in the address: what is left to do is the memo, so the photo and its field come into view together.
+  useEffect(() => { if (photo) memoGroup.current?.scrollIntoView({ block: "end" }); }, [photo]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
 
   const practice = view.network === "testnet";
@@ -107,7 +111,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     const hit = await qrInPhoto(file);
     setReading(false);
     if (!hit) { setStep("no-qr"); return; }
-    setPhoto({ url: URL.createObjectURL(file), bottom: hit.bottom });
+    setPhoto({ url: URL.createObjectURL(file), bottom: hit.bottom }); setMemoSettled(false);
     fill(hit.text, true);
   }
 
@@ -117,8 +121,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       // Loading the withdraw address itself opens the camera (proxy.ts). Once is enough: a second refusal is an answer.
       if (start.scan) { setCamera("blocked"); setStep("camera-off"); return; }
       try { sessionStorage.setItem(draftKey(view.routeId), JSON.stringify(draft)); } catch { /* The fields start empty. */ }
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a whole new document is the point.
-      window.location.assign(`/manage/${view.routeId}/withdraw?scan=1`);
+      window.location.replace(`/manage/${view.routeId}/withdraw?scan=1`);
       return;
     }
     setStep("camera");
@@ -170,6 +173,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   let body: ReactNode, foot: ReactNode;
   if (step === "address") {
     const good = isStellarAddress(address) && !addressIssue;
+    // Kept beside the field while the memo is typed, and gone once it is there or the address turned out wrong.
+    const reads = good && fromQr && photo && !memoSettled ? photo : null;
     body = <>
       <section className={styles.exchange}>
         <div className={styles.exchangeRow}>
@@ -183,7 +188,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       </section>
 
       <div className={styles.group}>
-        <div className={styles.labelRow}><label htmlFor={`${ids}address`}>{t("Address from {ex}", { ex })}</label>
+        <div className={styles.labelRow}><label htmlFor={`${ids}address`}>{practice ? t("Address") : t("Address from {ex}", { ex })}</label>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <span className={styles.coin}><img src="/prototype-money/usdc.svg" alt="" width={18} height={18} />{t("USDC on Stellar")}</span></div>
         {practice ? <p className={styles.mainnetLine}><ExchangeMark exchange="binance" practice={false} size={20} /><span>{t("On Mainnet you paste your own address, for example from Binance.")}</span></p>
@@ -205,13 +210,13 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         </div>
       </div>
 
-      {muxed ? null : <div className={styles.group}>
-        <div className={styles.labelRow}><label htmlFor={`${ids}memo`}>{draft.exchange === "binance" && !practice ? t("Memo from {ex} (a number)", { ex }) : t("Memo from {ex}", { ex })}</label>
+      {muxed ? null : <div ref={memoGroup} className={styles.group}>
+        <div className={styles.labelRow}><label htmlFor={`${ids}memo`}>{practice ? t("Memo") : draft.exchange === "binance" ? t("Memo from {ex} (a number)", { ex }) : t("Memo from {ex}", { ex })}</label>
           <button type="button" className={styles.link} onClick={() => setStep("memo-guide")}>{t("Where do I find it?")}</button></div>
-        {photo && !memo ? <PhotoCrop photo={photo} label={t("Your photo. Type the memo you see in it.")} /> : null}
+        {reads ? <PhotoCrop photo={reads} label={t("Your photo. Type the memo you see in it.")} /> : null}
         <div className={styles.field} data-wait={(good && !memoDone) || undefined}>
           <input id={`${ids}memo`} className={kit.input} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={draft.exchange === "binance" && !practice ? "numeric" : undefined} placeholder={t("e.g. 48217730")}
-            value={draft.memo} disabled={busy || (memoOptional && draft.noMemo)} aria-invalid={!!memoIssue || undefined} aria-describedby={`${ids}memo-note`} onChange={event => edit({ memo: event.target.value.slice(0, 100) })} />
+            value={draft.memo} disabled={busy || (memoOptional && draft.noMemo)} aria-invalid={!!memoIssue || undefined} aria-describedby={`${ids}memo-note`} onChange={event => edit({ memo: event.target.value.slice(0, 100) })} onBlur={() => setMemoSettled(memo !== "")} />
           <button type="button" className={styles.paste} aria-label={t("Paste the memo")} disabled={busy || (memoOptional && draft.noMemo)} onClick={() => void paste("memo")}>{t("Paste")}</button>
         </div>
         <div id={`${ids}memo-note`}>
@@ -219,7 +224,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
             : fromQr && good && !memoDone ? <Problem tone="warning" quiet>{t("The QR has no memo in it. Copy the number under the address in {ex}, so {ex} knows the money is yours.", { ex })}</Problem>
               : <p className={styles.small}>{t("It tells {ex} the money is yours.", { ex })} <b>{t("Not a note about what you'll buy.")}</b></p>}
         </div>
-        {photo && !memo ? <p className={styles.small}>{t("The photo stays on your phone. Salapi doesn't save it.")}</p> : null}
+        {reads ? <p className={styles.small}>{t("The photo stays on your phone. Salapi doesn't save it.")}</p> : null}
         {memoOptional && !memo ? <label className={styles.check}><input type="checkbox" checked={draft.noMemo} onChange={event => edit({ noMemo: event.target.checked })} />{t("My exchange gave me no memo")}</label> : null}
       </div>}
       {muxed && memoIssue ? <Problem tone="warning">{problemText(t, memoIssue, ex, address)}</Problem> : null}
@@ -321,7 +326,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <div className={kit.row}>{detail(t("Address"), t("Check the first and last 4"))}<b className={styles.code}><span className="sr-only">{address}</span><span aria-hidden>{ends(address)}</span></b></div>
         <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={styles.code}>{muxed || !memo ? t("No memo") : memo}</b></div>
         {review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
-        <ListRow label={t("{ex} receives", { ex })} value={arrive} total />
+        <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{arrive}</b></div>
         <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>
       </Rows>
       <p className={styles.small}>{t("A withdrawal can't be reversed. Compare the address and memo with {ex}.", { ex })} {t("The address and memo are visible on Stellar.")}</p>

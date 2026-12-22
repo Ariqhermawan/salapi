@@ -118,6 +118,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
           : last?.state === "failed" ? <p className={cx(styles.small, styles.warn)} role="status">{t("That withdrawal didn't go through. Nothing left the cause.")}</p> : null;
   const waiting = checking || last?.state === "not_sent" || last?.state === "sent";
 
+  const ready = claimable > 0n;
+  // On Mainnet a sent withdrawal has not "reached" the exchange until the organizer sees it there.
+  const reached = arrivedSince(practice ? view.withdrawals : view.withdrawals.filter(row => row.state !== "sent"), null);
   const all = pool > 0n ? withdrawSplit(pool, view.organizerFeeBps) : null;
   const reaches = all ? percent > 0
     ? t("{amount} reaches your exchange. {fees} is fees and {share} is your {percent}% share, kept for you.", { amount: money(all.toCause), fees: formatUsdcList(all.vault + all.salapi), share: formatUsdcList(all.organizer), percent })
@@ -135,40 +138,41 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       {!view.recordsAvailable ? <div className={styles.stackTight}><p className={cx(styles.small, styles.warn)} role="alert">{t("Your withdrawals can't be loaded right now. Your money is safe. Try again in a moment.")}</p>
         <WalletButton kind="secondary" busy={busy === "read"} onClick={() => void act("read", () => actions.reconcile(view.routeId))}>{t("Try again")}</WalletButton></div>
         : pool > 0n && !waiting ? <>
-          <WalletButton disabled={!canStart || busy !== null} kind={view.steps.proof === "open" ? "secondary" : "primary"} onClick={() => openWithdraw()}>{t("Withdraw to your exchange")}</WalletButton>
+          <WalletButton disabled={!canStart || busy !== null} kind={view.steps.proof === "open" || ready ? "secondary" : "primary"} onClick={() => openWithdraw()}>{t("Withdraw to your exchange")}</WalletButton>
           {blocked("withdraw") ?? <p className={styles.small}>{t("Goes straight to your exchange. It never mixes with your Personal money.")}</p>}
         </> : null}
-      {withdrawn > 0n && view.withdrawals.length ? <button type="button" className={cx(styles.more, styles.phoneOnly)} onClick={() => setSheet("history")}><span>{t("Reached your exchange")} <b>{money(arrivedSince(view.withdrawals, null))}</b></span><RiArrowRightSLine size={20} aria-hidden /></button> : null}
+      {reached > 0n ? <button type="button" className={cx(styles.more, styles.phoneOnly)} onClick={() => setSheet("history")}><span>{t("Reached your exchange")} <b>{money(reached)}</b></span><RiArrowRightSLine size={20} aria-hidden /></button> : null}
     </>}
   </section>;
 
   const since = arrivedSince(view.withdrawals, view.lastProofAt);
   const again = view.proofCount > 0 && view.steps.proof === "open";
   const proofTitle = practice ? t("Add photos of what you bought") : t("Add your P2P receipt and photos of what you bought");
-  const step2 = <section className={styles.card} data-next={view.steps.proof === "open" || undefined} data-locked={view.steps.proof === "locked" || undefined}>
-    {view.steps.proof === "open" ? <Chip>{t("Do this next")}</Chip> : null}
+  const step2 = <section className={styles.card} data-next={(view.steps.proof === "open" && !waiting) || undefined} data-locked={view.steps.proof === "locked" || undefined}>
+    {view.steps.proof === "open" && !waiting ? <Chip>{t("Do this next")}</Chip> : null}
     <b className={styles.stepTitle}>2 · {proofTitle}</b>
     {view.steps.proof === "locked" ? <Lock>{t("Opens after step 1")}</Lock>
       : view.steps.proof === "done" ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{practice ? t("Photos added") : t("Receipt and photos added")} <Link className={styles.link} href={`/cause/${view.routeId}`}>{t("See")}</Link></p>
         : <>
           <p className={styles.small}>{again && held > 0n ? t("You withdrew {amount} more. Add its photos to open {share}.", { amount: money(since), share: money(held) }) : t("Show donors what their {amount} bought.", { amount: money(since) })}</p>
-          <WalletButton disabled={!view.can.proof.allowed || busy !== null} onClick={() => setSheet("proof")}>
+          <WalletButton kind={waiting ? "secondary" : "primary"} disabled={!view.can.proof.allowed || busy !== null} onClick={() => setSheet("proof")}>
             <span className={styles.twoLines}>{practice ? t("Add photos") : t("Add receipt and photos")}{held > 0n ? <small>{t("This opens your {amount} share", { amount: money(held) })}</small> : null}</span></WalletButton>
           {blocked("proof")}
         </>}
   </section>;
 
-  const ready = claimable > 0n;
-  const tips = BigInt(view.share.heldUnits) - BigInt(view.share.feeHeldUnits);
+  const tips = held - BigInt(view.share.feeHeldUnits);
   const shareLine = ready ? held > 0n ? t("Another {amount} opens after your next photos.", { amount: money(held) }) : null
     : view.steps.share === "done" && held === 0n ? null
       : percent > 0 && withdrawn > 0n ? t("Your fee {fee} + tips from donors {tips}", { fee: money(view.share.feeHeldUnits), tips: money(tips) })
         : percent > 0 ? t("Your {percent}% fee is added each time you withdraw.", { percent })
           : tips > 0n ? t("Tips from donors {tips}", { tips: money(tips) }) : t("Tips from donors collect here.");
   const moved = BigInt(view.share.claimedUnits);
+  // "So far" only while it is still growing: open or already moved, it is simply your share.
+  const shareName = ready || held === 0n ? t("Your share") : t("Your share so far");
   const step3 = <section className={styles.card} data-next={ready || undefined} data-locked={(!ready && view.steps.share === "locked") || undefined} aria-label={t("Your share")}>
     <div className={styles.cardHead}>
-      <span className={styles.text}><b>{ready ? t("Your share") : t("Your share so far")} · {money(ready ? claimable : held)}</b></span>
+      <span className={styles.text}><b>{shareName}{ready || held > 0n ? ` · ${money(ready ? claimable : held)}` : ""}</b></span>
       {ready ? <Chip tone="success">{t("Open now")}</Chip> : null}
       <button type="button" className={styles.round} aria-label={t("How your share opens")} onClick={() => setSheet("how")}><RiInformationLine size={20} aria-hidden /></button>
     </div>
@@ -207,8 +211,8 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     {problem && problem !== "lost" && sheet === null ? <p className={cx(styles.small, styles.warn, styles.pageProblem)} role="alert">{problemText(t, problem, ex)}</p> : null}
     {web ? <aside className={styles.aside} data-web-only="">
       <section className={styles.card}>{figure}{reaches ? <p className={styles.small}>{reaches}</p> : null}
-        <div className={styles.asideRow}><span>{t("Reached your exchange")}</span><b>{money(arrivedSince(view.withdrawals, null))}</b></div>
-        <div className={styles.asideRow}><span>{ready ? t("Your share") : t("Your share so far")}</span><b>{money(ready ? claimable : held)}</b></div></section>
+        <div className={styles.asideRow}><span>{t("Reached your exchange")}</span><b>{money(reached)}</b></div>
+        <div className={styles.asideRow}><span>{shareName}</span><b>{money(ready ? claimable : held)}</b></div></section>
       <section className={styles.card}><b className={styles.stepTitle}>{t("Withdrawn so far")}</b>{history}</section>
     </aside> : null}
 
@@ -254,8 +258,8 @@ function Standing({ tone, icon, title, children }: { tone: "wait" | "warning" | 
 const Lock = ({ children }: { children: ReactNode }) => <p className={styles.lock}><RiLock2Line size={16} aria-hidden />{children}</p>;
 
 export function Thumb({ src, size }: { src: string | null; size: number }) {
-  return src ? <MediaImage className={styles.thumb} src={src} alt="" width={size} height={size} sizes={`${size * 2}px`} />
-    : <Image className={styles.thumb} src="/prototype-ui/empty-causes.png" alt="" width={size} height={size} />;
+  return src ? <MediaImage className={styles.thumb} src={src} alt="" width={size} height={size} style={{ width: size, height: size }} sizes={`${size * 2}px`} />
+    : <Image className={styles.thumb} src="/prototype-ui/empty-causes.png" alt="" width={size} height={size} style={{ width: size, height: size }} />;
 }
 
 function ShareCause({ routeId, title, label }: { routeId: string; title: string; label: string }) {

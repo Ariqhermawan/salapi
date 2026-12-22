@@ -79,8 +79,8 @@
 .receiptRow { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 14px; border-radius: 14px; background: var(--sl-well); border: 1px solid var(--sl-line); }
 
 /* The sheets. */
-.sheet { display: grid; gap: 20px; }
-.group { display: grid; gap: 8px; min-width: 0; }
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .group > div:empty { display: none; }
 .groupTitle { font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .exchange { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-well); }
@@ -119,7 +119,7 @@
 /* The photo beside the memo field: what the organizer reads the number from. */
 .crop { margin: 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 14px; background: var(--sl-well); }
 .crop > figcaption { padding: 8px 12px; font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.crop > div { position: relative; height: 132px; overflow: auto; overscroll-behavior: contain; }
+.crop > div { position: relative; height: 200px; overflow: auto; overscroll-behavior: contain; }
 .crop > div:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
 .crop img { display: block; width: 100%; height: auto; }
 
@@ -133,7 +133,7 @@
 .numbered > li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .numbered b { display: block; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .numbered small { display: block; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
-.numbered + p { margin: 16px 0 0; }
+.screen .numbered + p { margin: 16px 0 0; }
 
 /* An exchange app's deposit page, drawn (U2). */
 .phone { position: relative; display: grid; width: min(280px, 100%); margin: 0 auto; padding: 6px 14px 10px; border: 1px solid var(--sl-line); border-radius: 18px; background: var(--sl-well); }
@@ -169,6 +169,8 @@
 .notice p { padding-top: 2px; color: var(--sl-sub); }
 .rowLabel { flex: 1; min-width: 0; color: var(--sl-sub); font: 400 16px/22px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .rowLabel > small { display: block; font: 400 14px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.total { color: var(--sl-ink); font-size: 18px; font-weight: 500; line-height: 24px; }
+.code.total { font-size: 18px; }
 .code { flex: none; max-width: 60%; text-align: right; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .toRow { display: inline-flex; align-items: center; gap: 8px; }
 .sheet[data-step='review'] { gap: 12px; }
@@ -182,7 +184,7 @@
 .addPhoto { display: grid; place-content: center; justify-items: center; gap: 4px; width: 100%; height: 100%; border: 1.5px dashed var(--sl-soft); border-radius: 14px; color: var(--sl-primary-ink); text-align: center; font: 500 14px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
 .addPhoto:focus-within { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 .addPhoto > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.intro { margin: 0 0 16px; }
+.screen .intro { margin: 0 0 16px; }
 
 /* A narrow phone: less padding, and the two sources one under the other only when their words need it. */
 @media (max-width: 350px) {
