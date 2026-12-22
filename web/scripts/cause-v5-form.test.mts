@@ -5,9 +5,10 @@ import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
 import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
-import { GIVE_NOW, giveView } from "../lib/cause-v5-give-preview.ts";
+import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
 import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
+import { CAUSE_V5_REFUND_COPY } from "../lib/i18n/cause-v5-refund.ts";
 
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
 const range = (min: bigint, max: bigint) => ({ kind: "range" as const, minUnits: String(min), maxUnits: String(max) });
@@ -145,7 +146,7 @@ test("the page points at one next step, and never at one a stopped cause has clo
 
 test("every sentence is there in four languages, with the same figures and no dash or test wording", () => {
   const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
-  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY)]) {
+  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY), ...Object.entries(CAUSE_V5_REFUND_COPY)]) {
     assert.equal(words.length, 3, english);
     for (const text of [english, ...words]) {
       assert.ok(text.trim(), english);
@@ -155,9 +156,12 @@ test("every sentence is there in four languages, with the same figures and no da
   }
 });
 
-test("donors are never promised a refund, and every sentence written for them is on a screen", () => {
-  const screens = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen", "cause-v5/DonorScreen"]
-    .map(name => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8")).join("\n");
+test("Donate never promises a refund: those words are only on a cause whose refunds are open, and every sentence for donors is on a screen", () => {
+  const read = (name: string) => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
+  const donating = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen"].map(read).join("\n"), page = ["cause-v5/DonorScreen", "cause-v5/RefundCard"].map(read).join("\n");
+  const screens = donating + page;
+  assert.ok(!donating.includes("cause-v5-refund"));
+  for (const english of Object.keys(CAUSE_V5_REFUND_COPY)) assert.ok(page.includes(JSON.stringify(english)), `unused: ${english}`);
   for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
     assert.doesNotMatch(english, /refund|money back/i);
     assert.ok(screens.includes(JSON.stringify(english)), `unused: ${english}`);
@@ -172,6 +176,15 @@ test("the sample donor page adds up: what was given is what left plus what is st
       assert.equal(BigInt(row.grossUnits), [row.arriveUnits, row.vaultUnits, row.salapiUnits, row.organizerUnits].reduce((sum, part) => sum + BigInt(part), 0n), name);
       assert.ok(row.at < GIVE_NOW);
     }
+  }
+});
+
+test("the sample refunds add up", () => {
+  for (const name of ["closed", "frozen", "frozen-more", "closed-done"]) {
+    const status = refundStatus(name);
+    assert.ok(status.ok);
+    for (const refund of [status.offer, status.last?.state === "confirmed" ? status.last.receipt : null]) if (refund)
+      assert.equal(BigInt(refund.payoutUnits), BigInt(refund.shareUnits) - BigInt(refund.vaultUnits) - BigInt(refund.salapiUnits) + BigInt(refund.incomeUnits), name);
   }
 });
 
