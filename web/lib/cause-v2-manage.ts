@@ -201,15 +201,33 @@ export function causeV2Claimable(campaign: CauseV2PayoutCampaign) {
     && !stage.released && BigInt(stage.grossFunded) > 0n && !causeV2EscrowEmpty(campaign);
 }
 
-/** A rated stage opens for the claim a day after its third rating, so a donor who sees a problem has time to report it
- *  (owner decision, 22 Dec 2026). */
+/** A rated stage opens for the claim a day after its third rating, so a donor who sees a problem has time to report it.
+ *  An open report holds the claim until a moderator closes it, but never past day 23: the contract opens refunds on day
+ *  30, and a report nobody answered must not cost an honest recipient the payout (owner decision, 22 Dec 2026). */
 const CLAIM_WAIT_SECONDS = 86_400n;
+const REPORT_HOLD_SECONDS = 23n * 86_400n;
+export type CauseV2ClaimHold = { reason: "wait" | "report"; until: string };
 
-/** When an approved stage opens for the claim (ledger seconds), or null once it is open. */
-export function causeV2ClaimOpensAt(approvedAt: string | null, now: bigint): string | null {
+/** Why an approved stage cannot be claimed yet and until when (ledger seconds), or null when nothing holds it. */
+export function causeV2ClaimHold(approvedAt: string | null, now: bigint, reported: boolean): CauseV2ClaimHold | null {
   if (approvedAt === null) return null;
-  const opensAt = BigInt(approvedAt) + CLAIM_WAIT_SECONDS;
-  return now < opensAt ? opensAt.toString() : null;
+  const until = BigInt(approvedAt) + (reported ? REPORT_HOLD_SECONDS : CLAIM_WAIT_SECONDS);
+  return now < until ? { reason: reported ? "report" : "wait", until: until.toString() } : null;
+}
+
+/** K14: the first released stage whose organizer fee is still unclaimed; -1 when there is none (or the fee is not apart). */
+export function causeV2FeeStage(campaign: Pick<CauseV2Campaign, "stages" | "feeClaims">): number {
+  return campaign.feeClaims ? campaign.stages.findIndex((stage, index) =>
+    stage.released && BigInt(stage.organizerFee) > 0n && campaign.feeClaims?.[index] === null) : -1;
+}
+
+/** Whole days until an open report stops holding this cause's payout or separate organizer fee, whichever comes first: below
+ *  zero once day 23 has passed, null when there is nothing to claim. For the team's digest. */
+export function causeV2ReportHoldDays(campaign: CauseV2PayoutCampaign & Pick<CauseV2Campaign, "feeClaims" | "stages">, now: bigint): number | null {
+  const days = [causeV2Claimable(campaign) ? campaign.currentStage : -1, causeV2FeeStage(campaign)]
+    .map(index => campaign.stages[index]?.approvedAt ?? null).filter(approvedAt => approvedAt !== null)
+    .map(approvedAt => Math.floor(Number(BigInt(approvedAt) + REPORT_HOLD_SECONDS - now) / 86_400));
+  return days.length ? Math.min(...days) : null;
 }
 
 export type CauseV2StageState = "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Waiting" | "Not funded" | "Refunds open";

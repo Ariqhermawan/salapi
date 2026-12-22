@@ -110,7 +110,9 @@ export type DigestStats = {
   feedback: { total: number; byKind: Record<string, number> } | null;
   /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
   openFeedback: number | null;
-  reports: { received: number; open: number } | null;
+  /** `held`: the causes whose payout an open report holds, and the days left until day 23; null days: that cause could
+   *  not be read, below zero: past day 23, so the money can be claimed although the report is still open. */
+  reports: { received: number; open: number; held: { causeId: string; days: number | null }[] | null } | null;
 };
 
 const NA = "belum tersedia";
@@ -139,6 +141,18 @@ function attention(stats: DigestStats): string[] {
   if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
   if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
   return lines;
+}
+
+const heldFor = (days: number | null) => days === null ? NA : days < 0 ? "lewat hari ke-23, sudah bisa cair"
+  : days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`;
+
+/** Which payouts wait for an open report, the most urgent first. Cause ids only: never what a report says or who sent it. */
+function heldPayouts(held: { causeId: string; days: number | null }[] | null): string {
+  if (held === null) return `   Pencairan yang tertahan laporan: ${NA}`;
+  if (!held.length) return "   Pencairan yang tertahan laporan: tidak ada";
+  const sorted = [...held].sort((a, b) => (a.days ?? -Infinity) - (b.days ?? -Infinity)), shown = sorted.slice(0, 10);
+  return `   Pencairan yang tertahan laporan: ${shown.map(({ causeId, days }) => `${escapeTelegram(causeId)} (${heldFor(days)})`).join(", ")}${
+    sorted.length > shown.length ? `, dan ${num(sorted.length - shown.length)} lagi` : ""}`;
 }
 
 export function formatDigest(stats: DigestStats, at: Date): string {
@@ -188,6 +202,7 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     f ? `   Feedback baru: ${num(f.total)}${feedbackKinds ? ` (${feedbackKinds})` : ""}` : `   Feedback: ${NA}`,
     `   Belum ditangani: ${stats.openFeedback === null ? NA : num(stats.openFeedback)}`,
     r ? `   Laporan cause baru: ${num(r.received)} · masih terbuka: ${num(r.open)}` : `   Laporan cause: ${NA}`,
+    r?.open ? heldPayouts(r.held) : null,
     "",
     `🔗 admin.salapi.app · <a href="${FEEDBACK_URL}">Feedback belum ditangani</a>`,
   ];

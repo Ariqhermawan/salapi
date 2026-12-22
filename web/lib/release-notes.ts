@@ -9,23 +9,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 208,
+    id: 209,
     date: "2026-12-22",
     items: {
       en: ["Settings has Contact support, and on Donate the causes still taking gifts come first."],
-      tl: ["May I-contact ang support na sa Settings, at sa Donate, nauuna na ang mga fundraiser na tumatanggap pa ng donasyon."],
+      tl: ["Puwede nang i-contact ang support mula sa Settings, at sa Donate, nauuna na ang mga fundraiser na tumatanggap pa ng donasyon."],
       id: ["Pengaturan kini punya Hubungi support, dan di Donasi, galang dana yang masih menerima donasi tampil lebih dulu."],
       vi: ["Cài đặt nay có Liên hệ hỗ trợ, và trong Quyên góp, các mục đích còn nhận quyên góp hiện trước."],
     },
   },
   {
-    id: 207,
+    id: 208,
     date: "2026-12-22",
     items: {
       en: ["Back on a cause returns you to the exact spot you left, below the comments too. The Disaster Vault now fits one screen on shorter phones in every language."],
       tl: ["Ibinabalik ka na ng Back sa mismong iniwan mong puwesto sa fundraiser, kahit lampas na sa mga komento. Kasya na rin sa isang screen ang Disaster Vault sa mas maiikling phone sa lahat ng wika."],
       id: ["Tombol Kembali di halaman galang dana kini membawamu tepat ke tempat terakhir, juga di bawah komentar. Disaster Vault kini muat satu layar di HP yang lebih pendek dalam semua bahasa."],
       vi: ["Nút Quay lại ở trang mục đích nay đưa bạn về đúng chỗ vừa xem, kể cả bên dưới phần bình luận. Disaster Vault nay vừa một màn hình trên điện thoại ngắn hơn ở mọi ngôn ngữ."],
+    },
+  },
+  {
+    id: 207,
+    date: "2026-12-22",
+    items: {
+      en: ["When someone reports a cause, its payout waits until Salapi closes the report, for at most 23 days after the third rating. Manage shows the organizer the date."],
+      tl: ["Kapag may nag-report ng isang fundraiser, naghihintay ang payout nito hanggang isara ng Salapi ang report, nang hindi hihigit sa 23 araw pagkatapos ng ikatlong rating. Makikita ng organizer ang petsa sa Manage."],
+      id: ["Kalau ada yang melaporkan sebuah galang dana, pencairannya menunggu sampai Salapi menutup laporannya, paling lama 23 hari setelah penilaian ketiga. Penggalang melihat tanggalnya di Kelola."],
+      vi: ["Khi có người báo cáo một mục đích, việc chi trả sẽ chờ đến khi Salapi đóng báo cáo, tối đa 23 ngày sau đánh giá thứ ba. Người tổ chức xem được ngày này trong trang Quản lý."],
     },
   },
   {
