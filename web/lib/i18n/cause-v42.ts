@@ -303,7 +303,7 @@ export const CAUSE_V42_COPY = {
   "Activity": ["Activity", "Aktivitas", "Hoạt động"],
   "Proof": ["Proof", "Bukti", "Bằng chứng"],
   "Reviews": ["Mga review", "Ulasan", "Đánh giá"],
-  "User": ["User", "Pengguna", "Người dùng"],
+  "Donors": ["Mga donor", "Donatur", "Người quyên góp"],
   "Donor ratings": ["Donor ratings", "Penilaian donatur", "Đánh giá của người quyên góp"],
   "After the goal is reached or the deadline passes.": ["Kapag naabot ang goal o lumipas ang deadline.", "Setelah target tercapai atau tenggat lewat.", "Sau khi đạt mục tiêu hoặc hết hạn."],
   "At least 3 donors rate the proof.": ["Kahit 3 donor man lang ang mag-rate ng proof.", "Minimal 3 donatur menilai buktinya.", "Ít nhất 3 người quyên góp đánh giá bằng chứng."],

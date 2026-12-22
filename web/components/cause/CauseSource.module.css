@@ -124,7 +124,8 @@ a.organizer:active { scale: 0.98; }
 
 /* ---- Activity | Proof switch ---- */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
-.segmented button { height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-sans); transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
+.segmented button::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
+.segmented button { position: relative; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-sans); transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
 .segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:active:not(:disabled) { scale: 0.96; }
 .causeTabs { margin: 12px 0; scroll-margin-top: 104px; }

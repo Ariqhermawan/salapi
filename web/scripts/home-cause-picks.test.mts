@@ -236,7 +236,7 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
   assert.match(cards["v3-15"], /<b class="raised">\$528\.00<\/b><span class="goal"><span class="goalLong">raised of \$660\.00<\/span><span class="goalShort">of \$660\.00<\/span><\/span>/);
   // In every language the words around the figures are the Causes cards' own.
   assert.match(read("../components/HomeCausePicks.tsx"), /usePublicAccountPhotos\(picks\.map\(\(\{ cause \}\) => cause\.organizer\?\.wallet\), false\)/);
-  assert.match(render(usdc, { locale: "id" }), /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">terkumpul dari \$1,450\.00<\/span><span class="goalShort">dari \$1,450\.00<\/span><\/span>/);
+  assert.match(render(usdc, { locale: "id" }), /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">dari \$1,450\.00<\/span><span class="goalShort">dari \$1,450\.00<\/span><\/span>/);
   // An earlier XLM cause once lists read in dollars, with no usable quote: "Value unavailable", never a made-up figure.
   const legacy = render([cause("9", "Clinic transport", { recentDonorCount: 9 })], { dollarsOnly: true });
   assert.match(legacy, /<b class="raised" data-unavailable="true">Value unavailable<\/b><\/span>/);

@@ -774,6 +774,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
 }
 .sl-organizer-rating > svg { flex: none; color: #eba900; }
 .sl-app-frame .sl-cause-title { font-weight: 600; }
+/* A gradient button with a 1 px transparent border: the gradient covers the border too, or it repeats under it as a light
+   line on top and a dark one at the bottom (the prototype has that flaw; 1 px apart from it on purpose). */
+.sl-app-frame :is(a, button) { background-origin: border-box !important; }
 
 /* The Home bell's dot (components/InboxBell.tsx): a notice since this account last opened Notifications. */
 html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"] { position:relative; }
