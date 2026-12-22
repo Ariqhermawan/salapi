@@ -114,7 +114,7 @@ test("the reviewer's name follows their display choice for that cause: Anonymous
 test("an Anonymous review shows its day, never its time; the order still follows the real time", () => {
   const rows = { campaignIds: ["7"], ratings: [rate(1), rate(2, { payload: { kind: "cause_v2_rate", campaignId: "7", stageIndex: 1, donor: raterWallet, stars: 4 } })],
     reviews: [comment(2, "Later stage", { stage_index: 1 }), comment(1, "Clear receipts")], donations: [donate(1)], wallets: [named] };
-  const day = "2026-12-04T00:00:00.000Z";
+  const day = "2026-12-04T12:00:00.000Z"; // noon, so the date reads the same from the Americas to Asia
   for (const list of [reviews.causeV2ReviewRows, reviews.causeV2RatingRows]) {
     assert.deepEqual(list({ ...rows, displays: [display(1, false)] }).map(row => [row.by, row.createdAt, row.id]), [[null, day, reviewId(1)], [null, day, reviewId(2)]]);
     assert.deepEqual(list({ ...rows, displays: [display(1)] }).map(row => row.createdAt), [at(1), at(2)], "a named review keeps its time");
@@ -297,7 +297,7 @@ test("the organizer profile lists every confirmed rating: its comment when there
   assert.deepEqual(rows, [
     { id: reviewId(1), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "Clear receipts", stage: 1, createdAt: at(1),
       photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
-    { id: opId(2), causeId: "7", version: "v3", by: "Anonymous", stars: 2, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z", photoUrl: null },
+    { id: opId(2), causeId: "7", version: "v3", by: "Anonymous", stars: 2, text: "", stage: 1, createdAt: "2026-12-04T12:00:00.000Z", photoUrl: null },
     { id: opId(3), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "", stage: 2, createdAt: at(3),
       photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
   ]);

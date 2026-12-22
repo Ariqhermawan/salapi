@@ -41,7 +41,8 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   }
   if (await unsettled()) return { ok: false, code: "sweep_failed" };
   await deps.removeFiles(userId);
-  // Removing files takes a while, so the wallet is read once more right before its key goes.
-  if (await unsettled()) return { ok: false, code: "sweep_failed" };
+  // Removing files takes a while, so the wallet is read once more right before its key goes. Not "sweep_failed", which
+  // tells the user nothing was deleted.
+  if (await unsettled()) return { ok: false, code: "unavailable" };
   return await deps.deleteUser(userId) ? { ok: true } : { ok: false, code: "unavailable" };
 }

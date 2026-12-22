@@ -88,9 +88,10 @@ export function diditKycTransition(current: DiditKycRow, update: DiditKycUpdate)
   if (update.sessionId && current.sessionId && update.sessionId !== current.sessionId) return null;
   if (!update.authoritative && current.lastEventAt && Date.parse(current.lastEventAt) > Date.parse(update.eventAt)) return null;
   if (current.status === update.status && current.diditStatus === update.diditStatus) return null;
-  // Like Sumsub: the first approval is kept even if a later review asks for more (payout checks the earliest pass).
-  // A final rejection ends the pass: readApprovedForWallet leaves rejected rows out.
-  const approvedAt = current.approvedAt ?? (update.status === "approved" ? update.eventAt : null);
+  // The first approval is kept while a later review asks for more (payout checks the earliest pass). A final rejection
+  // ends it, also for a check started after it.
+  const earlier = [current.status, update.status].includes("rejected") ? null : current.approvedAt;
+  const approvedAt = earlier ?? (update.status === "approved" ? update.eventAt : null);
   return { status: update.status, diditStatus: update.diditStatus, approvedAt, lastEventAt: update.eventAt };
 }
 

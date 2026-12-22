@@ -45,7 +45,7 @@ test("USDC that arrives during the sweep keeps the account, so a retry sweeps it
 
 test("USDC that arrives while the files are removed keeps the account and its key", async () => {
   const late = deps({ usdcUnits: async () => (late.calls.includes("files") ? 1_000_000_000n : 0n) });
-  assert.deepEqual(await deleteAccount("u1", late.deps), { ok: false, code: "sweep_failed" });
+  assert.deepEqual(await deleteAccount("u1", late.deps), { ok: false, code: "unavailable" }, "the files are gone, so it never says nothing was deleted");
   assert.deepEqual(late.calls, ["files"]);
 });
 

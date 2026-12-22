@@ -237,6 +237,23 @@ test("a pass ends with a final rejection and stays through a request for more; t
   assert.deepEqual(await passWith([row(owner, "rejected", first), row(other, "approved", second)]), { walletAddress: wallet, verifiedAt: second });
 });
 
+test("a check started after a final rejection does not bring the earlier pass back; its own approval counts from then", async () => {
+  const repository = memoryRepository();
+  const key = { ownerId: owner, walletAddress: wallet, applicantType: "individual" as const };
+  const vendorData = kyc.canonicalDiditVendorData(owner, wallet, "individual");
+  const session = (sessionId: string) => repository.saveSession({ ...key, vendorData, sessionId, sessionUrl: "https://verify.didit.me/x", environment: "sandbox" });
+  const event = (sessionId: string, status: string, diditStatus: string, day: number) => repository.apply(vendorData, { sessionId, status, diditStatus,
+    eventAt: `2026-12-0${day}T00:00:00.000Z`, eventId: `e${day}`, environment: "sandbox" });
+  await session("s1");
+  await event("s1", "approved", "Approved", 1);
+  await event("s1", "rejected", "Declined", 2);
+  await session("s2");
+  await event("s2", "pending", "In Progress", 3);
+  assert.equal(repository.rows.get(vendorData)?.approvedAt, null);
+  await event("s2", "approved", "Approved", 4);
+  assert.equal(repository.rows.get(vendorData)?.approvedAt, "2026-12-04T00:00:00.000Z");
+});
+
 test("status read reconciles an open check from Didit and keeps the first approval", async () => {
   const repository = memoryRepository();
   const key = { ownerId: owner, walletAddress: wallet, applicantType: "individual" };

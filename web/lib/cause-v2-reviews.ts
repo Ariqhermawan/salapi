@@ -203,7 +203,7 @@ function commentOf(row: unknown, item: Rating | undefined): { id: string; text: 
 /** Newest first by the real time; an Anonymous row then keeps only its day. */
 function publicOrder<T extends { createdAt: string; by: string | null }>(rows: T[]): T[] {
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(row => row.by === null ? { ...row, createdAt: `${row.createdAt.slice(0, 10)}T00:00:00.000Z` } : row);
+    .map(row => row.by === null ? { ...row, createdAt: `${row.createdAt.slice(0, 10)}T12:00:00.000Z` } : row);
 }
 
 /** The public review rows of one or more causes, newest first. Rows that do not check out are dropped. */
