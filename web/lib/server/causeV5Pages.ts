@@ -14,7 +14,9 @@ import { readPublishedCausesByCampaign, readPublishedCauseV1Metadata } from "@/l
 const PER_READ = 20;
 type Publication = Awaited<ReturnType<typeof readPublishedCausesByCampaign>>[number];
 
-function pageOf({ metadataJson, media }: Publication): CauseV5Page | null {
+/** The page of one cause from its published row, or null when the row is another cause's or not the text on Stellar. */
+export function causeV5PageOf(campaign: CauseV5Campaign, { campaignId, metadataHash, metadataJson, media }: Publication): CauseV5Page | null {
+  if (campaignId !== campaign.id.toString() || metadataHash !== campaign.metadataHash) return null;
   const raw: unknown = JSON.parse(metadataJson);
   if (!record(raw) || !record(raw.organizer) || !record(raw.beneficiary)) return null;
   const text = (value: unknown) => typeof value === "string" ? value : "";
@@ -30,8 +32,8 @@ export async function causeV5Pages(contractId: string, campaigns: readonly Cause
     const some = campaigns.slice(start, start + PER_READ);
     const published = await readPublishedCausesByCampaign(contractId, some.map(campaign => campaign.id.toString())).catch(() => []);
     for (const campaign of some) {
-      const mine = published.find(item => item.campaignId === campaign.id.toString() && item.metadataHash === campaign.metadataHash);
-      const page = mine && pageOf(mine);
+      const mine = published.find(item => item.campaignId === campaign.id.toString());
+      const page = mine && causeV5PageOf(campaign, mine);
       if (page) pages.set(campaign.id, page);
     }
   }
