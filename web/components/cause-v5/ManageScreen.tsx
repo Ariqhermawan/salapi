@@ -148,8 +148,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const since = arrivedSince(view.withdrawals, view.lastProofAt);
   const again = view.proofCount > 0 && view.steps.proof === "open";
   const proofTitle = practice ? t("Add photos of what you bought") : t("Add your P2P receipt and photos of what you bought");
-  const step2 = <section className={styles.card} data-next={(view.steps.proof === "open" && !waiting) || undefined} data-locked={view.steps.proof === "locked" || undefined}>
-    {view.steps.proof === "open" && !waiting ? <Chip>{t("Do this next")}</Chip> : null}
+  const proofNext = view.steps.proof === "open" && !waiting && view.can.proof.allowed;
+  const step2 = <section className={styles.card} data-next={proofNext || undefined} data-locked={view.steps.proof === "locked" || undefined}>
+    {proofNext ? <Chip>{t("Do this next")}</Chip> : null}
     <b className={styles.stepTitle}>2 · {proofTitle}</b>
     {view.steps.proof === "locked" ? <Lock>{t("Opens after step 1")}</Lock>
       : view.steps.proof === "done" ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{practice ? t("Photos added") : t("Receipt and photos added")} <Link className={styles.link} href={`/cause/${view.routeId}`}>{t("See")}</Link></p>
