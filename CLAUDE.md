@@ -48,7 +48,7 @@ Progres per flow pada checkpoint 2 Desember 2026: Cause 65%, Arisan 61%, Send 73
 ### 3.1 Pahami dulu
 
 1. **Reproduksi.** Untuk bug, buka layarnya di salapi.app (lebar mobile) dan catat apa yang salah. Cek API publik yang relevan, misalnya `/api/public/campaigns` atau `/api/public/circles-testnet?circleId=<slug>`.
-2. **Temukan sumbernya.** `git grep` teks yang terlihat di layar, lalu telusuri alurnya: komponen → `lib/` → server action atau route → kontrak atau Supabase.
+2. **Temukan sumbernya.** Cari sebutan layarnya di [peta fitur](docs/feature-map.md), atau `git grep` teks yang terlihat, lalu telusuri alurnya: komponen → `lib/` → server action atau route → kontrak atau Supabase.
 3. **Cari semua pemakai.** Grep setiap pemanggil fungsi yang akan diubah. Daftar layar yang menampilkan data yang sama (contoh untuk kampanye: daftar Causes, detail, halaman `/circles/<slug>`, katalog Home, ticker donasi, Activity).
 4. **Untuk fitur:** cek target desain di prototype (salapi-prototype.pages.dev) dan mode `NEXT_PUBLIC_LOCAL_PREVIEW=1`, karena beberapa layar punya versi prototype yang berbeda dari versi live.
 
@@ -74,8 +74,9 @@ Satu topik per PR, diff sekecil mungkin. Nama branch yang dipakai di repo: `feat
 
 - Ikuti pola yang sudah ada dan pakai ulang helper di `web/lib/`. Jangan menambah dependency untuk hal yang bisa ditulis beberapa baris.
 - **i18n:** teks UI ada di `web/lib/i18n/*.ts` dalam 4 bahasa (en, tl, id, vi). Banyak kamus memakai kalimat Inggris sebagai key, jadi kalau mengubah teks Inggris, ubah key di komponen dan di kamus sekaligus, lalu perbarui ketiga terjemahan.
+- **Ajak teman (referral) sedang disembunyikan** lewat `REFERRAL_HIDDEN` di `web/lib/referral.ts` (PR 681); jangan dianggap rusak.
 - **Teks untuk demo:** jangan ada kata "QA" yang terlihat pengguna, dan judul kampanye harus seperti kampanye sungguhan. Label fiktif atau konsep AI tetap dipertahankan.
-- **Jalur uang:** nominal dalam stroops (7 desimal XLM), tidak pernah float. `web/scripts/check-money-path.mjs` dan `npm run test:money` menjaga jalur ini.
+- **Jalur uang:** nominal dalam stroops (7 desimal XLM), tidak pernah float.
 - **Kontrak Testnet:** ID resmi ada di [docs/operations/deployments.md](docs/operations/deployments.md). Script deploy ada di `scripts/`. Deploy baru hanya dengan otoritas yang ditentukan Ariq.
 - **Katalog Circles:** data contoh di `web/lib/circles/seed.ts` dan terjemahannya di `web/lib/i18n/circles-content.ts`. Foto katalog wajib PNG di `web/public/circles/generated/<id>.png`. Tes mengunci jumlah cause, jadi perbarui tesnya bila menambah cause.
 
@@ -90,15 +91,28 @@ npm run test:<suite>              # suite yang terdampak, lalu semua suite CI se
 cargo test --workspace --locked   # dari root, bila menyentuh contracts/
 ```
 
-Suite yang dijalankan CI: `test:arisan`, `test:arisan-funding`, `test:arisan-scheduled`, `test:week1-d1`, `test:disaster`, `test:usdc-deploy`, `test:campaign`, `test:campaign-media`, `test:circles`, `test:campaign-qa`, `test:providers`, `test:revamp`, `test:performance`, `test:signout`, `test:profile`, `test:photo`, `test:receive`, `test:account-details`, `test:username`, `test:activity`, `test:wallet`, `test:market`, `test:admin`, `test:money`, `test:usdc`, `test:organizer`, `test:analytics`, `test:google-signin`, `test:home-fit`, `test:landing`, `test:week2-d2`, plus `scripts/transfer-recipient.test.mts`, `scripts/local-preview-deployment.test.mts` dan `scripts/pwa-service-worker.test.mts`. Cek ulang daftarnya di `.github/workflows/ci.yml` kalau ragu.
+Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
+
+**Kesalahan yang dijaga pemeriksa.** Hanya kasus baru yang gagal; sesudah membersihkan kasus lama, jalankan `npm run lint:prune`.
+
+| Aturan | Pemeriksa |
+|---|---|
+| Satu setelan punya satu pemilik di `lib/` | lint `salapi/setting-owner` |
+| Teks galat mentah tidak sampai ke layar | lint `salapi/raw-error-text` |
+| Teks layar ada di `lib/i18n` dalam 4 bahasa | lint `salapi/untranslated-text` |
+| Tanggal selalu menyebut zona waktu | lint `salapi/date-time-zone` |
+| Tabel baru mengaktifkan RLS dan memberi grant ke `service_role` | `npm run test:rules` |
+| Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
+| Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
+| Setiap `scripts/*.test.mts` dijalankan CI | `npm run test:rest` |
+| Rahasia tidak masuk commit | hook `pre-commit`, CI `secret-scan` |
 
 Jebakan tes yang sering muncul:
 
-- Banyak tes meng-compile komponen di VM dengan daftar `require` yang diizinkan. Menambah `import` baru ke komponen bisa membuat tes gagal dengan "Unexpected dependency". Tambahkan modulnya ke peta modul di tes itu, atau pakai modul yang sudah di-import komponen.
+- Tes lama yang gagal dengan "Unexpected import" punya daftar modul buatan tangan. Pindahkan ke pemuat yang mengikuti import sendiri: `web/e2e/screen-modules.ts` (browser) atau `web/scripts/seed/app-modules.ts` (Node).
 - Tes sering mengunci teks Inggris persis dan jumlah data (misalnya jumlah cause). Perbarui tes bila teks atau jumlahnya memang sengaja berubah.
-- Tes yang tidak masuk CI bisa sudah gagal di `main`. Bandingkan dengan `main` sebelum menyalahkan perubahanmu.
 
-**Cek di browser** untuk perubahan UI: `npm run dev`, buka layarnya di lebar mobile, cek console error, dan ambil screenshot. Gambar lazy-load bisa terlihat kosong di screenshot pertama, jadi scroll dan ambil ulang. Layar yang butuh data live (misalnya daftar kampanye Testnet) tidak bisa dites di lokal tanpa env, jadi cek di Production setelah deploy.
+**Cek di browser** untuk perubahan UI: `npm run look -- /username --web --dark --locale id` mengambil screenshot ke `web/out/look` dengan server sendiri dan mencetak galat halaman. Default: HP, Light, Inggris. Layar yang butuh data live (misalnya daftar kampanye Testnet) tidak bisa dites di lokal tanpa env, jadi cek di Production setelah deploy.
 
 ### 3.5 Commit dan PR
 
@@ -118,9 +132,10 @@ CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan ba
 | Check | Isi |
 |---|---|
 | `cargo test + WASM build` | Tes semua kontrak (D3, D4, D5 recurring, disaster v4, arisan) dan build WASM |
-| `web type-check` | `tsc`, lint, dan semua suite unit di atas |
+| `web type-check` | `tsc`, lint, dan semua suite unit |
 | `web E2E (local) 1/3`, `2/3`, `3/3` | Playwright terhadap build Production lokal, dibagi tiga; ketiganya wajib hijau |
 | `money-path-integrity` | Pemindai jalur uang dan tes konversi |
+| `secret-scan` | Aturan `pre-commit` untuk setiap commit di PR |
 | `Vercel` | Preview deployment |
 
 Tunggu dengan satu perintah di latar belakang, jangan polling:
@@ -163,7 +178,6 @@ Lalu:
 - Migrasi yang dilacak ada di `web/supabase/migrations/<timestamp>_<nama>.sql`. File `web/supabase/*.sql` di luar folder itu adalah resep setup, bukan migrasi.
 - Production melacak migrasi di `supabase_migrations.schema_migrations`. Versi yang tercatat harus sama dengan timestamp nama file.
 - **Urutan aman:** perubahan skema yang menambah (kolom, tabel, constraint yang lebih longgar) diterapkan dulu, kode yang memakainya di-deploy kemudian. Data yang hanya dimengerti kode baru (misalnya baris mapping untuk slug baru) dimasukkan setelah kode baru live.
-- Tabel baru: aktifkan RLS dan beri grant eksplisit untuk `service_role`. Tanpa grant itu, server tidak bisa membaca tabelnya.
 - Migrasi yang mengubah atau menghapus data Production: tanya Ariq dulu.
 - Setelah migrasi diterapkan, cek ulang dengan query read-only, misalnya jumlah baris dan definisi constraint.
 
