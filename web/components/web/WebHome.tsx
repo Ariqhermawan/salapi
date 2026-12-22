@@ -197,7 +197,7 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
           </div>
         </div>
       </>}</HeroCarousel>
-    </section> : waiting ? <section className={styles.lead} data-web-only aria-hidden="true" /> : null}
+    </section> : waiting ? <section className={`${styles.leadWaiting} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
     {/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3): the Vault as a short strip, its piggy and amount centred as one
         group; with no news to show it takes the news card's place too, the piggy over the amount. */}

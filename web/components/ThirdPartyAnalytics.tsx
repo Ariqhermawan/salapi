@@ -3,20 +3,24 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { analytics, GA_SCRIPT_SRC, META_SCRIPT_SRC, X_SCRIPT_SRC } from "@/lib/analytics";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 
-type IdleWindow = Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number };
 let requested = false;
+/** Never later than this after the first tracked page: a screen that keeps reading must not lose its page view. */
+const TAGS_AT_LATEST_MS = 12_000;
 
 /**
- * Adds gtag.js and fbevents.js the way next/script's `lazyOnload` does (after the window's load event, in idle time),
- * without shipping next/script: they never hold up the first render, hydration or a tap. Created by the app's own
- * nonce'd bundle, so the CSP's 'strict-dynamic' admits them (proxy.ts lists their hosts too, for older browsers).
+ * Adds gtag.js, fbevents.js and uwt.js once the first screen's own reads and photos are in (lib/ui/screen-settled.ts):
+ * together they are the heaviest scripts of a first visit (about 360 KB), and right after the load event they took the
+ * line from the cause photos. Page views and events made before then wait in the tags' own queues, so none is lost.
+ * Created by the app's own nonce'd bundle, so the CSP's 'strict-dynamic' admits them (proxy.ts lists their hosts too,
+ * for older browsers).
  */
-function loadWhenIdle(sources: string[]) {
+function loadAfterFirstScreen(sources: string[]) {
   if (requested) return;
   requested = true;
-  const win = window as IdleWindow;
   const add = () => {
+    window.clearTimeout(latest);
     for (const src of sources) {
       if (document.querySelector(`script[src="${src}"]`)) continue;
       const script = document.createElement("script");
@@ -25,9 +29,8 @@ function loadWhenIdle(sources: string[]) {
       document.body.appendChild(script);
     }
   };
-  const idle = () => win.requestIdleCallback ? win.requestIdleCallback(add, { timeout: 4000 }) : window.setTimeout(add, 1);
-  if (document.readyState === "complete") idle();
-  else window.addEventListener("load", idle, { once: true });
+  const latest = window.setTimeout(add, TAGS_AT_LATEST_MS);
+  whenScreenSettled(add);
 }
 
 /**
@@ -43,7 +46,7 @@ export default function ThirdPartyAnalytics() {
   useEffect(() => {
     const config = analytics.config;
     if (!pathname || !config || !analytics.pageView(pathname)) return;
-    loadWhenIdle([config.gaId && GA_SCRIPT_SRC(config.gaId), config.pixelId && META_SCRIPT_SRC, config.xPixelId && X_SCRIPT_SRC]
+    loadAfterFirstScreen([config.gaId && GA_SCRIPT_SRC(config.gaId), config.pixelId && META_SCRIPT_SRC, config.xPixelId && X_SCRIPT_SRC]
       .filter((src): src is string => Boolean(src)));
   }, [pathname, consent]);
 

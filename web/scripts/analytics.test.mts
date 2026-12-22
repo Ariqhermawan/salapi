@@ -327,9 +327,9 @@ test("conversions fire at the confirmed outcome only (source check of the call s
   const layout = read("../app/layout.tsx");
   assert.match(layout, /\{ANALYTICS && <ThirdPartyAnalytics \/>\}/);
   const loader = read("../components/ThirdPartyAnalytics.tsx");
-  // As next/script's lazyOnload: after the load event, in idle time; never inline, never before hydration.
-  assert.match(loader, /document\.readyState === "complete"\) idle\(\);\n\s+else window\.addEventListener\("load", idle, \{ once: true \}\)/);
-  assert.match(loader, /requestIdleCallback\(add/);
+  // Once the first screen's own reads and photos are in, and at most 12 s after the first tracked page; never inline.
+  assert.match(loader, /const TAGS_AT_LATEST_MS = 12_000;/);
+  assert.match(loader, /const latest = window\.setTimeout\(add, TAGS_AT_LATEST_MS\);\n\s+whenScreenSettled\(add\);/);
   assert.match(loader, /script\.async = true/);
   assert.doesNotMatch(loader, /from "next\/script"|dangerouslySetInnerHTML|innerHTML/);
 });

@@ -32,7 +32,7 @@ const compile = (path: string) => ts.transpileModule(source(path), {
 
 function load<T>(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
   const exports = {} as T;
-  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, process: { env }, require(name: string) {
+  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, setTimeout, clearTimeout, process: { env }, require(name: string) {
     if (name === "server-only") return {};
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (Object.hasOwn(modules, name)) return modules[name];
@@ -129,7 +129,8 @@ test("[C21] the harness: a v3 twin and a phase cookie, on dev and CI servers onl
 });
 
 type Reads = Array<{ reader: string; key: string | null; id?: unknown }>;
-function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null }) {
+function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
+  catalog?: () => Promise<unknown>) {
   const reads: Reads = [];
   const reader = (name: string, answer: unknown) => async (...args: unknown[]) => {
     // The deployment is passed on its own, or inside the detail options ({ allowUnlisted, deployment }).
@@ -142,7 +143,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
   const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("../lib/server/causePublicRoutes.ts", {
     "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {
-      publicCauseV2Catalog: reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
+      publicCauseV2Catalog: catalog ?? reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
       publicCauseV2FeaturedDisaster: reader("featured", { ok: true, featured: null }), publicCauseV2Metadata: reader("metadata", { ok: false, error: "x" }),
       publicCauseV2Proof: reader("proof", { ok: false, error: "x" }), publicCauseV2ProofImage: reader("image", { ok: false, error: "x" }),
     }),
@@ -180,6 +181,22 @@ test("[C8] public API with the rollout off: v3 answers unlisted and empty withou
   registry.env.SALAPI_USDC_ROLLOUT = "preview";
   registry.env.SALAPI_USDC_ROLLOUT_OWNERS = "11111111-1111-4111-8111-111111111111";
   assert.equal((await (await api.causeCatalogGET(get("/x"), "v3")).json() as { listed: boolean }).listed, false);
+});
+
+test("/causes draws the USDC list in its HTML: only as the main list, whole, and never waiting on a slow read", async () => {
+  const { api, reads } = publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }));
+  const first = await api.firstCausesList();
+  assert.deepEqual(Array.from(first ?? [], set => [set.source, set.listing.role, set.listing.listed, set.now, set.causes.length]),
+    [["v3", "current", true, "1", 1], ["v4", "current", true, "1", 1]]);
+  assert.deepEqual(reads.map(read => `${read.reader}:${read.key}`), ["catalog:v3", "catalog:v4"], "the API's own snapshots");
+  // The rollout off: the earlier causes are the main list, which the screen reads itself. Nothing is read here.
+  const off = publicRoutes(pinnedRegistry());
+  assert.equal(await off.api.firstCausesList(), null);
+  assert.deepEqual(off.reads, []);
+  // A failed read, a list with more pages, or a read slower than the wait leaves the screen to its own read.
+  for (const answer of [async () => ({ ok: false, error: "x" }), async () => { throw new Error("x"); },
+    async () => ({ ok: true, page: { contractId: "C", now: "1", nextOffset: "20", causes: [] } }), () => new Promise(() => {})])
+    assert.equal(await publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer).api.firstCausesList(), null);
 });
 
 test("[C8] public API in `default`: v3 is the main list and Cause v1/v2 are the earlier causes; unpinned answers 404", async () => {

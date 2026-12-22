@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ImgHTMLAttributes } from "react";
+import { useState, type ImgHTMLAttributes, type Ref } from "react";
 import { mediaSources, type MediaWidth } from "@/lib/ui/optimized-media";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet" | "sizes"> & {
@@ -9,6 +9,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet" | "sizes
   sizes: string;
   minWidth?: MediaWidth;
   maxWidth?: MediaWidth;
+  ref?: Ref<HTMLImageElement>;
 };
 
 /** A plain `<img>` for a cause photo: the same element, class and attributes as before, with a resized WebP `srcset`
