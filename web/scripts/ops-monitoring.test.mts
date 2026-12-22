@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox, type AdminFeedbackRow } from "../lib/admin-feedback-view.ts";
 import { causeReportAlert, escapeTelegram, feedbackAlert, formatDigest, units, type DigestStats } from "../lib/ops-messages.ts";
 import { isNoise, parseClientError, safeUrl } from "../lib/client-errors.ts";
@@ -190,7 +189,7 @@ test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the 
   assert.doesNotMatch(digest, /Number\(row\.amount_stroops|parseFloat/);
 });
 
-// Feedback handling (20261211090000_app_feedback_status.sql). The server module runs in a VM against a small table fake.
+// Feedback handling (20261211090000_app_feedback_status.sql). The server module runs against a small table fake.
 const FEEDBACK_ID = "00000000-0000-4000-8000-0000000000f1";
 const REPORTER = "00000000-0000-4000-8000-000000000001";
 const ADMIN = "00000000-0000-4000-8000-0000000000aa";
@@ -216,15 +215,10 @@ function feedbackServer(options: { rows?: Record<string, unknown>[]; fail?: bool
   };
   const fake = { from: builder, storage: { from: () => ({ createSignedUrls: async (paths: string[]) => ({ error: null,
     data: paths.map(path => ({ path, signedUrl: `/storage/v1/object/sign/campaign-report-evidence/${path}?token=t` })) }) }) } };
-  const exports = {} as Record<string, (...args: never[]) => Promise<unknown>>;
-  const code = ts.transpileModule(source("../lib/server/adminFeedback.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, URL, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/local-preview") return { isLocalPreview: false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
-    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://db.example.supabase.co", supabaseAdminConfigured: () => true };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
+  const exports = appRequire({ globals: { process: { env: {} } }, stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => fake },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://db.example.supabase.co", supabaseAdminConfigured: () => true },
+  } })<Record<string, (...args: never[]) => Promise<unknown>>>("@/lib/server/adminFeedback");
   return { calls, list: exports.listFeedbackForModerators as (input?: object) => Promise<{ ok: boolean; rows?: AdminFeedbackRow[]; more?: boolean }>,
     set: exports.setFeedbackHandled as (input: object) => Promise<{ ok: boolean }>, count: exports.countOpenFeedback as () => Promise<number | null> };
 }
@@ -345,15 +339,7 @@ test("every Telegram template is valid Telegram HTML, whatever users and data pu
 });
 
 function telegramModule(console: { error: (...args: unknown[]) => void }) {
-  const exports = {} as { sendTelegram: (html: string, env: Record<string, string>, fetcher: typeof fetch) => Promise<{ ok: boolean; configured: boolean }> };
-  const code = ts.transpileModule(source("../lib/server/telegram.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, JSON, Error, console, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "next/server") return { after() {} };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { throw new Error("not used"); } };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return exports;
+  return appRequire({ globals: { console } })<{ sendTelegram: (html: string, env: Record<string, string>, fetcher: typeof fetch) => Promise<{ ok: boolean; configured: boolean }> }>("@/lib/server/telegram");
 }
 
 test("a refused Telegram send logs the status and Telegram's reason only, never the token, URL or chat id", async () => {

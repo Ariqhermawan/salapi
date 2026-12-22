@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type RecordValue = { version: 1; id: string; hash: string | null; startedAt?: number; action?: string };
@@ -14,9 +13,6 @@ type Library = { readSubmissionState(context: string): State; beginSubmission(co
 const hash = "a".repeat(64);
 const context = "arisan:rooms";
 const storageKey = (name: string) => `salapi:testnet:unresolved:v1:${name}`;
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-const libraryCode = compile("../lib/ui/unresolved-submission.ts");
-const hookCode = compile("../lib/ui/useUnresolvedSubmission.ts");
 
 // Execute the actual helper and hook with a browser-session storage boundary.
 // The only mocked server action is a read-only status query, never a submission.
@@ -36,25 +32,21 @@ function setup(options: { preview?: boolean; server?: boolean; mode?: "get" | "s
     crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++nextId).padStart(12, "0")}` },
     setTimeout: (fn: () => void) => { timers.push(fn); return 1; }, clearTimeout: () => {},
     fetch: () => { throw new Error("No network request is authorized"); } };
-  function load<T>(code: string, dependencies: Record<string, unknown>): T {
-    const sandboxModule = { exports: {} as T };
-    runInNewContext(code, { ...globals, module: sandboxModule, exports: sandboxModule.exports, require: (name: string) => { if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
-    return sandboxModule.exports;
-  }
-  const preview = { isLocalPreview: options.preview ?? false };
-  const library = load<Library>(libraryCode, { "../local-preview": preview });
+  const stubs = { "@/lib/local-preview": { isLocalPreview: options.preview ?? false } };
+  const library = appRequire({ globals, stubs })<Library>("@/lib/ui/unresolved-submission");
   function mount(name = context) {
     const state: unknown[] = []; let cursor = 0; let initial = true;
-    const hook = load<{ useUnresolvedSubmission(name: string): Guard }>(hookCode, {
+    const hook = appRequire({ globals, stubs: { ...stubs,
       react: {
         useState(value: unknown) { const index = cursor++; if (!(index in state)) state[index] = value; return [state[index], (next: unknown) => { state[index] = typeof next === "function" ? next(state[index]) : next; }]; },
         useRef(value: unknown) { const index = cursor++; if (!(index in state)) state[index] = { current: value }; return state[index]; },
         useEffect(fn: () => void) { if (initial) fn(); },
       },
-      "@/lib/local-preview": preview,
-      "./unresolved-submission": library,
+      // Every mount shares one browser session.
+      "@/lib/ui/unresolved-submission": library,
+      "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"), "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
       "@/app/actions": { checkSubmittedTransaction: async (reported: string) => { calls.checks++; assert.equal(reported, hash); if (options.throwsCheck) throw new Error("Status connection lost"); return options.result ?? { ok: false, pending: true, hash }; } },
-    });
+    } })<{ useUnresolvedSubmission(name: string): Guard }>("@/lib/ui/useUnresolvedSubmission");
     const render = () => { cursor = 0; const guard = hook.useUnresolvedSubmission(name); initial = false; return guard; };
     let current = render(); while (timers.length) timers.shift()!(); current = render();
     return { get guard() { return current; }, render() { current = render(); return current; } };

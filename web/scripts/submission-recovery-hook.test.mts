@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 type SubmissionRecord = { version: 1; id: string; hash: string | null };
@@ -25,11 +24,6 @@ const context = "circle-donate:tino-relief";
 const otherContext = "circle-donate:cats-recovery";
 const hash = "a".repeat(64), otherHash = "b".repeat(64);
 const storageKey = (name: string) => `salapi:testnet:unresolved:v1:${name}`;
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const helperCode = compile("../lib/ui/unresolved-submission.ts");
-const hookCode = compile("../lib/ui/useUnresolvedSubmission.ts");
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
@@ -58,16 +52,8 @@ function setup({ preview = false, initialMode }: { preview?: boolean; initialMod
     clearTimeout(id: number) { timers.delete(id); },
     fetch() { throw Error("Network forbidden in isolated hook tests"); },
   };
-  function load<T>(code: string, dependencies: Record<string, unknown>): T {
-    const exports = {} as T;
-    runInNewContext(code, { ...globals, exports, require(name: string) {
-      if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
-      return dependencies[name];
-    } });
-    return exports;
-  }
   const localPreview = { isLocalPreview: preview };
-  const library = load<Library>(helperCode, { "../local-preview": localPreview });
+  const library = appRequire({ globals, stubs: { "@/lib/local-preview": localPreview } })<Library>("@/lib/ui/unresolved-submission");
   function flushTimers() {
     while (timers.size) {
       const [id, callback] = timers.entries().next().value!;
@@ -77,7 +63,7 @@ function setup({ preview = false, initialMode }: { preview?: boolean; initialMod
   function mount(name = context, options?: Options) {
     const cells: unknown[] = [], effects = new Map<number, Effect>(), pendingEffects = new Map<number, Effect>();
     let cursor = 0;
-    const hook = load<{ useUnresolvedSubmission(context: string, options?: Options): Guard }>(hookCode, {
+    const hook = appRequire({ globals, stubs: {
       react: {
         useState(initial: unknown) {
           const index = cursor++;
@@ -93,11 +79,13 @@ function setup({ preview = false, initialMode }: { preview?: boolean; initialMod
         },
       },
       "@/lib/local-preview": localPreview,
-      "./unresolved-submission": library,
+      "@/lib/ui/unresolved-submission": library,
+      "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"),
+      "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
       "@/app/actions": { checkSubmittedTransaction(reported: string) {
         const response = deferred<Result>(); calls.checks.push({ hash: reported, response }); return response.promise;
       } },
-    });
+    } })<{ useUnresolvedSubmission(context: string, options?: Options): Guard }>("@/lib/ui/useUnresolvedSubmission");
     function render() {
       cursor = 0; const value = hook.useUnresolvedSubmission(name, options);
       for (const [index, effect] of pendingEffects) {

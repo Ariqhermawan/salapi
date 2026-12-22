@@ -1,35 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as revampMoney from "../lib/i18n/revamp-money.ts";
-import * as money from "../lib/money.ts";
-import * as market from "../lib/market-prices.ts";
-import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
-import * as stroops from "../lib/format-stroops.ts";
-import * as recipientReview from "../lib/recipient-review.ts";
+import { appRequire } from "./app-require.ts";
+import { formatLocal } from "../lib/ui/currency.ts";
 import { walletUiModules, walletUiState } from "./wallet-ui-test-stubs.mts";
 import type { PreviewTransferInput } from "../lib/local-preview-history.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
-import { localAmountStub } from "./local-amount-stubs.mts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type History = { recordPreviewTransfer(input: PreviewTransferInput): unknown };
 const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
 const recipient = "GAVWJIZ45MHV2KWBHNBBB7YHU5CPTIDD3YONC4ZNP7IGE6Z3C777OV4H";
-
-function compile(path: string, jsx = false) {
-  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}),
-    },
-  }).outputText;
-}
-const componentCode = compile("../components/screens/SendScreen.tsx", true);
-const historyCode = compile("../lib/local-preview-history.ts");
 
 // Execute the real component handlers and receipt writer with isolated hooks,
 // JSX nodes, and in-memory storage. Server actions and navigation are stubs;
@@ -44,9 +25,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
   // The exact arguments each Send action received (the wire format the screen sends).
   const log = { prepares: [] as unknown[][], confirms: [] as unknown[][], cancels: 0 };
   const localPreview = { isLocalPreview: preview, PREVIEW_WALLET: { address: wallet, handle: "ariqhermawan" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 };
-  const history = {} as History;
-  runInNewContext(historyCode, {
-    exports: history,
+  const history = appRequire({ stubs: { "@/lib/local-preview": localPreview }, globals: {
     window: {
       crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
       localStorage: {
@@ -58,24 +37,19 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
         },
       },
       sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem(key: string, value: string) {
-        if (options.storageUnavailable) throw new Error("Storage unavailable");
-        storage.set(key, value);
-      },
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem(key: string, value: string) {
+          if (options.storageUnavailable) throw new Error("Storage unavailable");
+          storage.set(key, value);
+        },
       },
     },
-    require: (name: string) => {
-      assert.equal(name, "./local-preview");
-      return localPreview;
-    },
-  });
+  } })<History>("@/lib/local-preview-history");
 
   const state: unknown[] = [];
   const effects: (() => void)[] = [];
   let cursor = 0;
   const transitions: Promise<unknown>[] = [];
-  const component = {} as { default(props: { initialTo: string }): Element };
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
   const icons = new Proxy({}, { get: () => () => null });
   const ui = Object.fromEntries(["AppBar", "IconButton", "Card", "Row", "Btn", "Chip", "Avatar", "PoweredByStellar"].map(name => [name, name]));
@@ -92,7 +66,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
   const hooks = {
     useState(initial: unknown) {
       const index = cursor++;
-      if (!(index in state)) state[index] = initial;
+      if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial;
       return [state[index], (value: unknown) => {
         state[index] = typeof value === "function" ? value(state[index]) : value;
       }];
@@ -108,9 +82,8 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
     useEffect(effect: () => void) { const index = cursor++; if (!(index in state)) { state[index] = true; effects.push(effect); } },
     useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
   };
-  runInNewContext(componentCode, {
-    exports: component,
-    AbortController, AbortSignal, URLSearchParams, setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {},
+  const component = appRequire({ globals: {
+    setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {}, requestAnimationFrame() {},
     window: { sessionStorage: session },
     sessionStorage: session,
     // The verified prefix list knows the typed recipient exactly, as Review needs (Send46.tsx: a known person).
@@ -118,45 +91,37 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
       if (!input.startsWith("/api/transfers/recipient-suggestions?")) throw new Error("No external request is authorized");
       return { ok: true, json: async () => ({ ok: true, suggestions: [{ username: new URLSearchParams(input.split("?")[1]).get("prefix"), wallet: recipient }] }) };
     },
-    require(name: string) {
-      if (name in walletUi) return walletUi[name];
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (name === "@/lib/i18n/revamp-money") return revampMoney;
-      if (name === "@/lib/recipient-review") return recipientReview;
-      if (name === "@/components/AccountAvatar") return { default: "AccountAvatar" };
-      if (name === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
-      if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
-      if (name === "react") return hooks;
-      const amountField = localAmountStub(name, hooks, { currency: "tl", prices: () => ({ prices: marketQuote() }) });
-      if (amountField) return amountField;
-      if (name === "next/navigation") return { useRouter: () => ({ push(path: string) { calls.routes.push(path); }, refresh() { calls.routes.push("refresh"); } }) };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ currency: "tl", t: (key: string) => key }) };
-      if (name === "@/components/ui/kit") return { ...ui, T: {}, Ico: icons };
-      if (name === "@/components/ui/SuccessMotion") return { default: "SuccessMotion" };
-      if (name === "@/components/ui/TransferMotion") return { default: "TransferMotion" };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      if (name === "@/lib/ui/useReviewRefresh") return { useReviewRefresh: () => {}, reviewStale: () => false };
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
-      if (name === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
-      if (name === "@/lib/ui/currency") return { CURRENCY, formatLocalAmount, pesoFromLocal };
-      if (name === "@/lib/format-stroops") return stroops;
-      if (name === "@/lib/money") return money;
-      if (name === "@/lib/market-prices") return market;
-      if (name === "@/components/MarketPricesProvider") return {
-        useMarketPrices: () => ({ prices: marketQuote() }),
-      };
-      if (name === "@/lib/local-preview") return localPreview;
-      if (name === "./SendRevamp.module.css") return { default: {} };
-      if (name === "@/lib/local-preview-history") return {
+  }, stubs: {
+    ...walletUi,
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    "@/components/AccountAvatar": { default: "AccountAvatar" },
+    react: hooks,
+    "next/navigation": { useRouter: () => ({ push(path: string) { calls.routes.push(path); }, refresh() { calls.routes.push("refresh"); } }) },
+    "@/components/I18nProvider": { useT: () => ({ currency: "tl", t: (key: string) => key }) },
+    "@/components/wallet/TypeInRow": { default: "TypeInRow" },
+    "@/components/ui/kit": { ...ui, T: {}, Ico: icons },
+    "@/components/ui/SuccessMotion": { default: "SuccessMotion" },
+    "@/components/ui/TransferMotion": { default: "TransferMotion" },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/lib/ui/useReviewRefresh": { useReviewRefresh: () => {}, reviewStale: () => false },
+    "@/lib/analytics": { track() {} },
+    "@/components/AvailableWalletBalance": { default: () => null },
+    "@/components/MarketPricesProvider": {
+        useMarketPrices: () => ({ loading: false, refresh: async () => {}, prices: marketQuote() }),
+      },
+    "@/lib/local-preview": localPreview,
+    "@/lib/local-preview-history": {
         recordPreviewTransfer(input: PreviewTransferInput) {
           calls.records++;
           return history.recordPreviewTransfer(input);
         },
-      };
-      if (name === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
-      if (name === "@/app/actions") return {
+      },
+    "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} },
+    "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"),
+    "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
+    "@/lib/passkey-approval": instantTapStub("@/lib/passkey-approval"),
+    "@/components/ui/MoneyFlow": instantTapStub("@/components/ui/MoneyFlow"),
+    "@/app/actions": {
         myHandle: async () => options.handle ?? null,
         registerUsername: async () => { throw new Error("Unexpected username write"); },
         lookupRecipient: async (username: string) => {
@@ -180,11 +145,8 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
         cancelUsernameSend: async () => { log.cancels++; return { ok: true }; },
         // D4: no unresolved server receipt to restore on mount.
         unresolvedSendReceipt: async () => { assert.equal(preview, false, "A local preview never reads server receipts"); return null; },
-      };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
+      },
+  } })<{ default(props: { initialTo: string }): Element }>("@/components/screens/SendScreen");
   const render = () => { cursor = 0; return component.default({ initialTo: "jamamam", ...options.props }); };
   let tree = render();
   for (const effect of effects.splice(0)) effect();

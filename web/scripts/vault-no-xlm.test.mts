@@ -1,26 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import * as formatStroops from "../lib/format-stroops.ts";
-import * as formatStroopsDisplay from "../lib/format-stroops-display.ts";
 import * as vaultActivityAmounts from "../lib/vault-activity-amounts.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as splitStroops from "../lib/split-stroops.ts";
+import type * as marketPrices from "../lib/market-prices.ts";
 import * as disasterVaultI18n from "../lib/i18n/disaster-vault.ts";
-import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
-import * as organizerProfileI18n from "../lib/i18n/organizer-profile.ts";
-import * as vaultFlow from "../lib/vault-flow.ts";
-import * as vaultKey from "../lib/vault-key.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
-import * as vaultUsdc from "../lib/vault-usdc.ts";
-import * as confirmedContributions from "../lib/vault-confirmed-contributions.ts";
-import * as xlmDollars from "../lib/xlm-dollars.ts";
-import * as money from "../lib/money.ts";
+import { appRequire } from "./app-require.ts";
 
 // Owner decision (Farrel, 7 Dec 2026): once a viewer's money is USDC (a preview owner, or everyone in `default`), the
 // XLM Disaster Vault (CB76, `/vault/legacy-v4`), its guardian controls, partner pages, receipts and the original D3
@@ -28,11 +14,8 @@ import * as money from "../lib/money.ts";
 // unavailable" without a price. For a viewer still on XLM (`off`, a non-owner in `preview`) they read exactly as before.
 // Real React SSR; every server action, hook with a network read and portal is isolated.
 
-/** VM-made objects have another realm's prototypes: compare their data. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(read(path),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 
 type Prices = marketPrices.MarketPriceResult;
 const unavailable: Prices = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
@@ -45,10 +28,9 @@ const freshQuote = (): Prices => {
 type Options = { dollarsOnly: boolean; prices?: Prices; values?: Record<string, string | null>; seeds?: Record<number, unknown>; locale?: "en" | "id";
   asked?: { movements: { key: string; stroops: string; at: unknown }[]; enabled: boolean }[] };
 const icons = new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
-const css = { default: new Proxy({}, { get: (_, key) => key }) };
 
-/** Shared modules every vault screen reads; `extra` answers the rest. */
-function modules(options: Options, extra: Record<string, unknown>) {
+/** One component with the stand-ins every vault screen shares; `extra` adds its own. */
+function component<P>(path: string, options: Options, extra: Record<string, unknown>, pick = "default") {
   // useState answers the seeded cells (data a server action would have loaded) by call order, else its initial value.
   let cursor = 0;
   const seededReact = { ...React, useState: (initial: unknown) => {
@@ -56,8 +38,8 @@ function modules(options: Options, extra: Record<string, unknown>) {
     const value = options.seeds && index in options.seeds ? options.seeds[index] : typeof initial === "function" ? (initial as () => unknown)() : initial;
     return [value, () => {}];
   } };
-  const map: Record<string, unknown> = {
-    react: seededReact, "react/jsx-runtime": jsxRuntime, "react-dom": { createPortal: () => null },
+  const load = appRequire({ globals: { document: { hidden: true }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} }, stubs: {
+    react: seededReact, "react-dom": { createPortal: () => null },
     "@remixicon/react": icons,
     "next/link": { default: (props: { href: string; children: React.ReactNode }) => React.createElement("a", { href: props.href }, props.children) },
     "next/navigation": { usePathname: () => "/vault/legacy-v4", useRouter: () => ({ push() {}, replace() {} }), useSearchParams: () => new URLSearchParams() },
@@ -71,12 +53,6 @@ function modules(options: Options, extra: Record<string, unknown>) {
       options.asked?.push({ movements, enabled });
       return { figure: (key: string) => options.values && key in options.values ? options.values[key] : null };
     } },
-    "@/lib/xlm-dollars": xlmDollars,
-    "@/lib/format-stroops": formatStroops, "@/lib/format-stroops-display": formatStroopsDisplay,
-    "@/lib/vault-activity-amounts": vaultActivityAmounts, "@/lib/market-prices": marketPrices, "@/lib/split-stroops": splitStroops,
-    "@/lib/i18n/disaster-vault": disasterVaultI18n, "@/lib/i18n/cause-seed-content": causeSeedContent, "@/lib/i18n/organizer-profile": organizerProfileI18n, "@/lib/vault-flow": vaultFlow,
-    "@/lib/vault-key": vaultKey, "@/lib/usdc-money": usdcMoney, "@/lib/vault-usdc": vaultUsdc, "@/lib/money": money,
-    "@/lib/vault-confirmed-contributions": confirmedContributions,
     "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, run: async (task: () => unknown) => task() }) },
     "@/components/ui/SubmissionStatusPanel": { default: () => null },
     "@/lib/ui/wallet-activity-read": { findOwnVaultContribution: async () => { throw Error("Activity is read only when Check Activity is pressed"); } },
@@ -92,20 +68,9 @@ function modules(options: Options, extra: Record<string, unknown>) {
       React.createElement("div", null, React.createElement("span", null, figure), React.createElement("span", null, chip), React.createElement("span", null, sentence)) },
     "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
     ...extra,
-  };
-  return { reset: () => { cursor = 0; }, require(name: string) {
-    if (name.endsWith(".module.css")) return css;
-    if (!(name in map)) throw new Error(`Unexpected dependency ${name}`);
-    return map[name];
-  } };
-}
-
-function component<P>(path: string, options: Options, extra: Record<string, unknown>, pick = "default") {
-  const exports = {} as Record<string, React.FunctionComponent<Record<string, unknown>>>;
-  const deps = modules(options, extra);
-  runInNewContext(compile(path), { exports, URL, URLSearchParams, Intl, Date, BigInt, Math, Number, String, Object, Array, Map, Set, JSON, Error, document: { hidden: true },
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, require: deps.require });
-  return (props: P) => { deps.reset(); return renderToStaticMarkup(React.createElement(exports[pick], props as Record<string, unknown>)); };
+  } });
+  const View = load<Record<string, React.FunctionComponent<Record<string, unknown>>>>(path)[pick];
+  return (props: P) => { cursor = 0; return renderToStaticMarkup(React.createElement(View, props as Record<string, unknown>)); };
 }
 
 const signers = ["GBYKBA4V3TN3L6LOAM5KWXHAWUGZD6C2NVOJC7NKGSZDOGJT46FUMOTT", "GAQFNAT4GDSYMSO56C45QPHUTB6SSLIA7YZVI2ARKBKGOJM5BI4F7FR3",
@@ -125,12 +90,8 @@ const proposals = { ok: true, viewer: signers[0], proposals: [{ id: "1", kind: "
 
 function controls(options: Options) {
   return component<Record<string, unknown>>("../components/DisasterControls.tsx", options, {
-    "@/app/disaster-v4-actions": { disasterV4Approve() {}, disasterV4Events() {}, disasterV4Execute() {}, disasterV4Proposals() {}, disasterV4Control() {} },
     "@/components/ui/kit": { Btn: (props: { children: React.ReactNode }) => React.createElement("button", null, props.children), Ico: new Proxy({}, { get: () => () => null }), T: { action: "blue" } },
-    "@/components/VaultParts": { VaultSheet: (props: { open: boolean; children: React.ReactNode }) => props.open ? React.createElement("div", { "data-sheet": "" }, props.children) : null,
-      vaultPartStyles: css.default },
-    // The pool figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value },
+    "@/components/VaultParts": { VaultSheet: (props: { open: boolean; children: React.ReactNode }) => props.open ? React.createElement("div", { "data-sheet": "" }, props.children) : null },
   });
 }
 // DisasterControls' useState cells: 0 list, 1 feed, 2 before, 3 review, 4 busy, 5 error, 6 receipt.
@@ -202,14 +163,12 @@ test("the partner (NGO) page for a USDC viewer: XLM payouts at their time, the t
     { id: "d3:9", amount: "20000000", link: "https://stellar.expert/explorer/testnet/tx/9", time: null, asset: "XLM" }];
   const extra = {
     "next/image": { default: () => null }, "@phosphor-icons/react/dist/csr/Flag": { Flag: () => null },
-    "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/app/disaster-actions": { disasterEvents() {} },
-    "@/app/disaster-v4-actions": { disasterV4Events() {} }, "@/app/ngo-actions": { ngoVaultPayouts() {} },
-    "./CauseOrganizerParts": { CauseScreenHeader: (props: { title: string }) => React.createElement("h1", null, props.title) },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/components/screens/CauseOrganizerParts": { CauseScreenHeader: (props: { title: string }) => React.createElement("h1", null, props.title) },
     "@/lib/disaster-ngos": { DISASTER_NGO_CATEGORIES: [], findDisasterNgo: () => undefined },
     "@/components/ui/kit": { Ico: new Proxy({}, { get: () => () => null }), PoweredByStellar: () => null },
     // Report this NGO: the sheet stays closed here, and nothing is read until the flag is tapped.
-    "@/lib/i18n/cause-v42": { causeCopy: () => (text: string) => text }, "@/app/cause-v1-actions": { causeV1SignedInState() {} },
-    "@/lib/cause-reports": { VAULT_REPORT_SCOPE: "vault" }, "./CauseV1DetailScreen": { CauseV1ReportSheet: () => null, submitCauseV1Report() {} },
+    "@/components/screens/CauseV1DetailScreen": { CauseV1ReportSheet: () => null },
   };
   // useState cell 0 is the feed.
   const seeds = { 0: { ok: true, payouts, complete: true, usdcLine: null } };
@@ -271,9 +230,7 @@ test("a USDC vault receipt: the balance opens less this gift and rolls up to it,
 test("the D3 settlement keeps the exact XLM a payout fixes for its configured signers only", () => {
   const d3Pool = { ok: true, contractId: "CCKQ", config: { signers }, status: { paused: false, ledger: 100, epoch: "0", allowance: "100000000" } };
   const d3Proposals = [{ id: "7", kind: "Disburse", amount: "20000000", recipient: first, approvals: [], readyLedger: null, executed: false, epoch: "0" }];
-  const extra = { "@/app/disaster-actions": { disasterApprove() {}, disasterExecute() {}, disasterLegacyProposals() {}, disasterPropose() {}, disasterState() {} },
-    "@/lib/ui/currency": { CURRENCY: { en: { code: "USD" } } } };
-  const render = (options: Options, viewer: string | null, dollarsOnly: boolean) => component<Record<string, unknown>>("../components/LegacyD3Settlement.tsx", options, extra)(
+  const render = (options: Options, viewer: string | null, dollarsOnly: boolean) => component<Record<string, unknown>>("../components/LegacyD3Settlement.tsx", options, {})(
     { pool: d3Pool, proposals: d3Proposals, viewer, dollarsOnly });
   const guest = render({ dollarsOnly: true, prices: freshQuote() }, null, true);
   assert.doesNotMatch(guest, /XLM/);

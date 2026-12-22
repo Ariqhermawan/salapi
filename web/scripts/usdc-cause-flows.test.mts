@@ -1,25 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
-import { runInNewContext } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import * as causeV1Money from "../lib/cause-v1-money.ts";
-import * as causeV1Route from "../lib/cause-v1-route.ts";
-import * as causeV1Detail from "../lib/cause-v1-detail.ts";
-import * as disasterFeed from "../lib/cause-v2-disaster-feed.ts";
-import * as causeV2Edit from "../lib/cause-v2-edit.ts";
 import * as spendCheck from "../lib/spend-check.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
-import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as usdcLines from "../lib/cause-usdc-lines.ts";
-import * as memoize from "../lib/server/memoize-success.ts";
-import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
-import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
-import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ReportHoldDays } from "../lib/cause-v2-manage.ts";
-import * as causeBudget from "../lib/cause-budget.ts";
-import * as causePartner from "../lib/cause-partner.ts";
+import { IDS, loadRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
+import { causeV2ClaimHold, causeV2ReportHoldDays } from "../lib/cause-v2-manage.ts";
 
 // DESIGN.md PR-08 (create and edit on the current deployment) and PR-09 (donate in USDC, trustline pre-checks for
 // release and refund), with the critique items they reference ([C1] [C2] [C10] [C23] [C26]). Each flow runs the real
@@ -34,21 +24,12 @@ const off = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault } }
 const preview = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault },
   env: { SALAPI_USDC_ROLLOUT: "preview", SALAPI_USDC_ROLLOUT_OWNERS: ownerId } });
 
-/** A value from the module's own realm (runInNewContext), as this realm's plain data, for deep comparisons. */
+/** A copy as plain data, for deep comparisons. */
 const plain = <T,>(value: T): T => structuredClone(value);
 
-function load(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}) {
-  const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>> & Record<string, unknown>;
-  runInNewContext(transpiled(path), { exports, Buffer, URL, Error, TextEncoder, AbortSignal, Date, process: { env: { NEXT_PUBLIC_SITE_URL: "https://salapi.app", ...env } },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@/lib/cause-budget") return causeBudget;
-      if (name === "@/lib/cause-partner") return causePartner;
-      if (name === "node:crypto") return crypto;
-      if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
-      return modules[name];
-    } });
-  return exports;
+function load(path: string, stubs: Record<string, unknown>, env: Record<string, string | undefined> = {}) {
+  return appRequire({ stubs, globals: { process: { env: { NEXT_PUBLIC_SITE_URL: "https://salapi.app", ...env } } } })<
+    Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>> & Record<string, unknown>>(path);
 }
 
 /** A Supabase admin client whose queries resolve with `list` (awaited) or `row` (single/maybeSingle), recording each call. */
@@ -96,11 +77,7 @@ function causeV2Actions(options: ActionOptions = {}) {
     balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]>, failures: [] as Array<[string, unknown]> };
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
-    "@stellar/stellar-sdk": sdk,
-    "@/lib/cause-campaign-v2": { causeV2Struct: (fields: unknown) => fields, parseCauseV2OwnedCampaignPage: () => ({ causes: [], nextBefore: null }) },
     "@/lib/cause-v2-kyc-mode": { selectCauseV2PayoutKycMode: async () => { calls.kyc += 1; return "testnet_waiver"; } },
-    "@/lib/cause-v2-manage": { CAUSE_V2_MANAGE_METHODS: [], CAUSE_V2_MANAGE_OPERATION: {}, causeV2ManageApplied: () => true,
-      causeV2ManageSnapshot: () => ({}), causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, checkCauseV2ManageAction: () => ({}), parseCauseV2ManageAction: (value: unknown) => value },
     "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable }, calls.queries),
     "@/lib/server/confirmationIntent": {
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
@@ -108,13 +85,10 @@ function causeV2Actions(options: ActionOptions = {}) {
       async consumeConfirmationIntent() { if (!options.intent) throw new Error("No intent."); return options.intent; },
     },
     "@/lib/server/marketPrices": { async getMarketPrices() { calls.prices += 1; return { status: "fresh", assets: { xlm: { prices: { usd: 0.25 }, updatedAt: 1 } } }; } },
-    "@/lib/money": { marketUsdToStroops: () => 400_000_000n },
-    "@/lib/cause-v1-money": causeV1Money,
     "@/lib/server/accountSpending": {
       async readAccountBalances() { calls.balances += 1; return balances.length > 1 ? balances.shift() : balances[0] ?? { ok: false }; },
       async readAccountSpending() { calls.balances += 1; return balances.length > 1 ? balances.shift() : balances[0] ?? { ok: false }; },
     },
-    "@/lib/spend-check": spendCheck, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend,
     "@/lib/server/causeUsdcLines": { causeReleaseLineRefusal: async () => null, causeRefundLineRefusal: async () => null, causeClaimFeeLineRefusal: async () => null, ...options.lines },
     "@/lib/server/causeV2Activity": { recordCauseV2DonorDisplay: async () => undefined },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
@@ -130,8 +104,8 @@ function causeV2Actions(options: ActionOptions = {}) {
         return { contractId: deployment.contractId, campaign, now: 1_800_000_000n };
       },
     },
-    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
     "@/lib/server/actionErrors": { noteActionFailure(action: string, error: unknown) { calls.failures.push([action, error]); } }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+      ...registry.stellar,
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(_contract: string, method: string) {
@@ -395,7 +369,7 @@ function linesModule(accounts: Record<string, unknown | null | "error">, receive
   const rpc = { Server: class { async getLedgerEntries() { calls.instance += 1; return { entries: [{ val: instance }] }; } } };
   const lines = load("../lib/server/causeUsdcLines.ts", {
     "@stellar/stellar-sdk": { ...sdk, rpc },
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
+    "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
     "@/lib/server/usdcWallet": {
       async readTestnetAccount(address: string) {
         calls.horizon.push(address);
@@ -497,23 +471,17 @@ function causeV1Actions(options: PublishOptions = {}) {
   const owner = options.owner ?? ownerId;
   const calls = { prices: 0, prepares: [] as Array<{ contractId: string; args: unknown[] }>, intents: [] as Array<Record<string, unknown>>,
     saved: [] as Array<unknown[]>, draftReads: [] as unknown[][], copies: [] as unknown[][], drafts: [] as string[] };
-  const lines = load("../lib/server/causeUsdcLaunch.ts", {
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/format-stroops-display": { formatXlmDisplay }, "@/lib/usdc-money": usdcMoney,
-    "@/lib/server/causeUsdcLines": { usdcLineState: async () => options.lineState ?? "ok" },
-  });
   const drafts = {
     async readCauseV1PublishDraft(...args: unknown[]) { calls.draftReads.push(args); return publishDraft(String(args[2])); },
     async savePreparedCauseV1Metadata(...args: unknown[]) { calls.saved.push(args); return { ok: true }; },
     ...options.drafts,
   };
   const api = load("../app/cause-v1-actions.ts", {
-    "@stellar/stellar-sdk": { StrKey: sdk.StrKey, xdr: { ScVal: { scvVec: (value: unknown) => ({ vec: value }) } } },
-    "@/lib/cause-campaign-v1": { causeV1Struct: (fields: unknown) => fields, parseCauseV1Campaign: (value: unknown) => value },
-    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
+    // The contract arguments stay readable: a struct is its fields, a vector its items.
+    "@stellar/stellar-sdk": { xdr: { ScVal: { scvVec: (value: unknown) => ({ vec: value }) } } },
+    "@/lib/cause-campaign-v1": { causeV1Struct: (fields: unknown) => fields },
     "@/lib/server/marketPrices": { async getMarketPrices() { calls.prices += 1; return { status: "fresh", assets: { xlm: { prices: { usd: 0.25 }, updatedAt: 1 } } }; } },
-    "@/lib/money": { marketUsdToStroops: () => 10_000_000_000n }, "@/lib/cause-v1-money": causeV1Money,
-    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]{3,32}$/ },
-    "@/lib/server/accountWallet": {},
+    "@/lib/money": { marketUsdToStroops: () => 10_000_000_000n },
     "@/lib/server/confirmationIntent": {
       async getConfirmationWallet() { return { ownerId: owner, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { calls.intents.push(input); return { id: "intent-1", feeStroops: input.feeStroops, expiresAt: "x" }; },
@@ -523,8 +491,7 @@ function causeV1Actions(options: PublishOptions = {}) {
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
-      causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
-      CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },
+      ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(id: string, method: string) {
@@ -540,8 +507,7 @@ function causeV1Actions(options: PublishOptions = {}) {
     },
     "@/lib/server/causeV1Drafts": new Proxy(drafts as Record<string, unknown>, { get: (target, key) => typeof key === "string" && key in target ? target[key]
       : async (...args: unknown[]) => { calls.drafts.push(String(key)); if (key === "copyCauseV2DraftToDeployment") calls.copies.push(args); return { ok: false, error: `drafts.${String(key)}` }; } }),
-    "@/lib/server/causeV1Operations": {}, "@/lib/server/causeCampaignV1": {},
-    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/causeUsdcLaunch": lines,
+    "@/lib/server/causeUsdcLines": { usdcLineState: async () => options.lineState ?? "ok" },
   }, registry.env);
   return { api, calls };
 }
@@ -775,12 +741,13 @@ function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCo
       async createSignedUrl(path: string) { return { data: { signedUrl: `${origin}/signed/${path}` }, error: null }; },
     }) },
   };
+  const { stellar, env } = preview();
   const drafts = load("../lib/server/causeV1Drafts.ts", {
-    sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
-    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
-  });
+    "@/lib/server/stellar": stellar,
+  }, env);
   return { drafts, rows, log, storage };
 }
 
@@ -879,14 +846,8 @@ test("PR-08 [C23]: the copy keeps the old row and files, rebinds verified files 
 });
 
 test("PR-08: the catalog projection takes the USDC goal shape only for the USDC deployment, exactly; XLM keeps netStroops", () => {
-  const registry = off();
-  const server = load("../lib/server/causeCampaignV2.ts", {
-    "@stellar/stellar-sdk": sdk, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value, causeV2Struct: () => null },
-    "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/disaster-showcase": { disasterShowcase: () => null }, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
-    "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV2Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
-  });
+  const { stellar, env } = off();
+  const server = load("../lib/server/causeCampaignV2.ts", { "@/lib/server/stellar": stellar }, env);
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {
     const uri = `https://salapi.app/api/public/${namespace}/metadata/${draftId}`;
     const metadata = { version: 1, draftId, contractId, metadataUri: uri, title: "Water for Leyte", category: "Community",
@@ -915,21 +876,18 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
   const intents: Array<Record<string, unknown>> = [];
   let prices = 0;
   const run = (netTotal = "0") => load("../app/cause-v2-edit-actions.ts", {
-    "node:crypto": crypto, "@stellar/stellar-sdk": sdk, "@/lib/cause-v2-edit": { ...causeV2Edit, checkCauseV2EditAllowed: () => undefined },
-    "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: () => ({}), checkedCauseV2GoalEdit: () => ({}), causeV2SummaryText: () => "", checkedCauseV2Text: () => ({}) },
-    "@/lib/money": { marketUsdToStroops: () => 1n }, "@/lib/usdc-money": usdcMoney, "@/lib/supabase/admin": supabase(),
+    "@/lib/cause-v2-edit": { checkCauseV2EditAllowed: () => undefined },
+    "@/lib/supabase/admin": supabase(),
     "@/lib/server/confirmationIntent": { async getConfirmationWallet() { return { ownerId, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { intents.push(input); return { id: "intent-1", feeStroops: "100", expiresAt: "x" }; } },
     "@/lib/server/marketPrices": { async getMarketPrices() { prices += 1; return { status: "fresh" }; } },
-    "@/lib/server/userWallet": {},
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign(deployment: { contractId: string }) {
       return { contractId: deployment.contractId, campaign: campaignFixture({ netTotal, metadataHash: "f".repeat(64),
         metadataUri: published.metadataUri, title: published.title, summary: published.summary }), now: 1n }; },
     verifiedCauseDeployment: async (deployment: { contractId: string }) => deployment.contractId },
-    "@/lib/server/causeDeployments": off().causes,
     "@/lib/server/causeV1Drafts": { async readOwnedPublishedCauseV1Metadata() {
       return { ok: true, metadataHash: "f".repeat(64), metadataJson: JSON.stringify(published), media: [] }; } },
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
+    "@/lib/server/stellar": { ...off().stellar, sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
       async prepareContractCallsAs() { return { transactionXdr: "AAAA", feeStroops: "100" }; }, txLink: (hash: string) => hash },
   }, off().env);
   const result = await run().causeV2PrepareGoalEdit("v3-5", "30.00");
@@ -944,7 +902,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
   // Never under what donors already gave (exact units).
   assert.match(String((await run("300000001").causeV2PrepareGoalEdit("v3-5", "30.00")).error), /Donors already gave more than this goal\. Set a higher goal\./);
   // The saved review is checked against the USDC shape, and an XLM review never passes as USDC (or the other way round).
-  const checked = load("../lib/server/causeV2Edit.ts", { "node:crypto": crypto, "@/lib/cause-v2-edit": causeV2Edit });
+  const checked = load("../lib/server/causeV2Edit.ts", {});
   const check = checked.checkedCauseV2GoalEdit as (value: unknown, contractId: string, isAddress: (value: string) => boolean, asset?: string) => unknown;
   const metadataJson = String(payload.metadataJson);
   assert.doesNotThrow(() => check(payload, IDS.v3, sdk.StrKey.isValidEd25519PublicKey, "USDC"));

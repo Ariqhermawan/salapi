@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
-import { Account, Address, Contract, Keypair, Networks, StrKey, Transaction, TransactionBuilder,
-  SorobanDataBuilder, BASE_FEE, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
+import * as sdk from "@stellar/stellar-sdk";
+import { Account, Address, Keypair, Networks, nativeToScVal, rpc, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
 
 const contractId = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const tokenId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -23,9 +20,6 @@ function setup(globals: Record<string, unknown> = {}) {
     async sendTransaction() { calls.sends++; return { status: "PENDING" }; }
     async getTransaction() { return { status: "SUCCESS", returnValue: null }; }
   }
-  const code = ts.transpileModule(readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
   type Api = {
     prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<{ transactionXdr: string; feeStroops: string; maxTime: string }>;
     submitPreparedContractCallAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; method: string; args: xdr.ScVal[]; feeStroops: string }): Promise<{ ok: boolean }>;
@@ -34,30 +28,13 @@ function setup(globals: Record<string, unknown> = {}) {
     submitPreparedContractCallsAs(secret: string, transactionXdr: string, expected: { source: string; contractId: string; calls: Array<{ method: string; args: xdr.ScVal[] }>; feeStroops: string }): Promise<{ ok: boolean }>;
     prewarmSubmission(): void;
   };
-  const target = { exports: {} as Api };
-  const dependencies = {
-    "@stellar/stellar-sdk": { rpc: { ...rpc, Server }, Keypair, Contract, TransactionBuilder, Transaction,
-      Networks, StrKey, nativeToScVal, scValToNative, Address, Account, xdr, SorobanDataBuilder, BASE_FEE },
-    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => 0n, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
-    "@/lib/money": { pesosToStroopsExact: () => 0n },
-    "@/lib/usdc": {
-      STELLAR_TESTNET_USDC: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
-      USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-      usdcToUnitsExact: () => null,
-      usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); },
-    },
-    "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
-    "@/lib/local-preview": { isLocalPreview: false },
+  const api = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { ...sdk, rpc: { ...rpc, Server } },
+    // A contract call never turns an amount into USDC text.
+    "@/lib/usdc": { usdcUnitsToAmount() { throw Error("Unexpected USDC amount conversion"); } },
     "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
-  } as Record<string, unknown>;
-  runInNewContext(code, { module: target, exports: target.exports, Buffer, process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } },
-    setTimeout: (fn: () => void) => { fn(); return 1; }, ...globals,
-    require(name: string) {
-      if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`);
-      return dependencies[name];
-    },
-  });
-  return { api: target.exports, calls, source, recipient, setPassphrase: (value: Networks) => { passphrase = value; },
+  }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; }, ...globals } })<Api>("@/lib/server/stellar");
+  return { api, calls, source, recipient, setPassphrase: (value: Networks) => { passphrase = value; },
     setNetworkDown: (value: boolean) => { networkDown = value; } };
 }
 
@@ -109,7 +86,7 @@ test("prepared contract calls are decoded, pinned to Testnet and checked against
 
 test("a prewarmed network read stands in once and only while at most 5 s old; a failed or non-Testnet one never lets a submit through", async () => {
   let clock = Date.now();
-  const run = setup({ Date: { now: () => clock } });
+  const run = setup({ Date: class extends Date { static now() { return clock; } } });
   const args = [new Address(run.source.publicKey()).toScVal(), new Address(run.recipient.publicKey()).toScVal(), nativeToScVal(1n, { type: "i128" })];
   const attempt = async (between: () => void) => {
     run.setPassphrase(Networks.TESTNET); run.setNetworkDown(false);

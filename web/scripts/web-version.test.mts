@@ -6,6 +6,7 @@ import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, s
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -686,39 +687,28 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
 
   // The server read: newest first, each page labelled (withdrawals, then the tip fold), stopping once a page reaches past
   // the month, or after MAX_MONTH_PAGES with `complete: false`.
-  const ts = (await import("typescript")).default;
-  const { runInNewContext } = await import("node:vm");
   const pages = [items.slice(0, 30), items.slice(30)];
   const seen: unknown[] = [];
   let owner: string | null = "owner-1";
   let pageCount = pages.length;
-  const load = () => {
-    const exports = {} as { currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number };
-    const code = ts.transpileModule(read("../lib/server/walletActivityMonth.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-    runInNewContext(code, { exports, require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { public_key: "GWALLET" }, error: null }) }) }) }) }) };
-      if (name === "@/lib/web-activity") return { activityTotals, monthTotalsJson };
-      if (name === "./walletActivity") return { readWalletActivityPage: async (address: string, cursor: string | null, options: unknown) => {
-        const index = cursor === null ? 0 : Number(cursor);
-        seen.push(["page", address, cursor, options]);
-        const page = pages[Math.min(index, pages.length - 1)];
-        return { ok: true, address, items: page, nextCursor: index + 1 < pageCount ? String(index + 1) : null };
-      } };
-      if (name === "./walletActivityWithdrawal") return { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } };
-      // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
-      if (name === "./organizerTips") return { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) };
-      if (name === "./userWallet") return { verifiedOwnerOrNull: async () => owner };
-      if (name === "./shortReadCache") return { READ_TTL: { activity: 5_000 }, cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
-        seen.push(["cache", key, ttl, options]); return run(); } };
-      throw new Error(`Unexpected dependency ${name}`);
-    } });
-    return exports;
-  };
-  const server = load();
+  const server = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { public_key: "GWALLET" }, error: null }) }) }) }) }) },
+    "@/lib/server/walletActivity": { readWalletActivityPage: async (address: string, cursor: string | null, options: unknown) => {
+      const index = cursor === null ? 0 : Number(cursor);
+      seen.push(["page", address, cursor, options]);
+      const page = pages[Math.min(index, pages.length - 1)];
+      return { ok: true, address, items: page, nextCursor: index + 1 < pageCount ? String(index + 1) : null };
+    } },
+    "@/lib/server/walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } },
+    // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
+    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) },
+    "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner },
+    "@/lib/server/shortReadCache": { cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
+      seen.push(["cache", key, ttl, options]); return run(); } },
+  } })<{ currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number }>("@/lib/server/walletActivityMonth");
   // An empty page in between (failed or self payments only) does not end the read early.
   pages.splice(1, 0, []); pageCount = 3;
   const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });

@@ -1,18 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
-const usdc = { STELLAR_TESTNET_USDC: { code: "USDC", issuer: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2)) }, USDC_WITHDRAWAL_FEE_WALLET: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 9)),
-  usdcToUnitsExact: () => null, usdcUnitsToAmount: (units: string) => units };
 
 // Receive's server reads (app/usdc-wallet-actions.ts): the account details and the USDC state in one action, and the
 // USDC state's four public Horizon reads started together, each answer still checked in the original order.
-const compiled = ts.transpileModule(readFileSync(new URL("../app/usdc-wallet-actions.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 const wallet = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const owner = "00000000-0000-4000-8000-000000000001";
 
@@ -23,14 +16,10 @@ function setup(options: { account?: unknown; accountThrows?: boolean; feeThrows?
   const started: string[] = [];
   const read = async <T,>(name: string, value: () => T): Promise<T> => { started.push(name); await options.hold?.promise; return value(); };
   const account = options.account === undefined ? { account_id: wallet, balances: [] } : options.account;
-  const api = {} as { walletUsdcState(): Promise<Record<string, unknown>>; receiveWalletState(owner: string): Promise<{ details: Record<string, unknown>; usdc: Record<string, unknown> | null }> };
-  runInNewContext(compiled, { exports: api, Promise, require(name: string) {
-    if (name === "@stellar/stellar-sdk") return { StrKey };
-    if (name === "@/lib/local-preview") return { isLocalPreview: false };
-    if (name === "@/lib/usdc") return usdc;
-    if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => { started.push("wallet"); return { ok: true, ownerId: owner, address: wallet }; } };
-    if (name === "@/lib/server/accountDetails") return { readAccountDetails: (id: string) => read("details", () => options.details ?? { ok: true, account: { ownerId: id, address: wallet, handle: "rina", identityUnavailable: false } }) };
-    if (name === "@/lib/server/usdcWallet") return {
+  const api = appRequire({ globals: { process: { env: {} } }, stubs: {
+    "@/lib/server/accountWallet": { readAccountWallet: async () => { started.push("wallet"); return { ok: true, ownerId: owner, address: wallet }; } },
+    "@/lib/server/accountDetails": { readAccountDetails: (id: string) => read("details", () => options.details ?? { ok: true, account: { ownerId: id, address: wallet, handle: "rina", identityUnavailable: false } }) },
+    "@/lib/server/usdcWallet": {
       assertStellarTestnet: () => read("network", () => { if (options.networkThrows) throw Error("Not Testnet"); }),
       readTestnetAccount: (address: string) => read(address === wallet ? "account" : "fee-account", () => {
         if (address === wallet && options.accountThrows) throw Error("Horizon down");
@@ -39,14 +28,12 @@ function setup(options: { account?: unknown; accountThrows?: boolean; feeThrows?
       readTestnetFeeParameters: () => read("fee-parameters", () => { if (options.feeThrows) throw Error("Ledger read failed"); return { baseReserveStroops: 5_000_000n, baseFeeStroops: 100n }; }),
       testnetUsdcBalance: () => ({ trustline: true, authorized: true, balanceUnits: "0" }),
       hasNetworkFeeBalance: () => true,
-    };
-    if (name === "@/lib/server/usdcGrants") return { usdcGrantStatusFor: async () => "none", claimUsdcGrantFor: async () => "none" };
-    if (instantTapStub(name)) return instantTapStub(name);
+    },
+    "@/lib/server/usdcGrants": { usdcGrantStatusFor: async () => "none", claimUsdcGrantFor: async () => "none" },
+    "@/lib/server/shortReadCache": instantTapStub("@/lib/server/shortReadCache"),
     // NETWORK_FEE_SPONSOR_MODE off (its default): the wallet's own XLM answers the fee checks (FEE-SPONSORSHIP.md).
-    if (name === "@/lib/server/stellar") return { networkFeeSponsored: () => false };
-    if (name.startsWith("@/lib/server/")) return {};
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+    "@/lib/server/stellar": { networkFeeSponsored: () => false },
+  } })<{ walletUsdcState(): Promise<Record<string, unknown>>; receiveWalletState(owner: string): Promise<{ details: Record<string, unknown>; usdc: Record<string, unknown> | null }> }>("@/app/usdc-wallet-actions");
   return { api, started };
 }
 

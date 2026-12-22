@@ -1,55 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createAppModuleLoader } from "./seed/app-modules.ts";
-
-const WEB = fileURLToPath(new URL("..", import.meta.url));
+import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const walletAddress = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 
-/** The real action with every real module it imports. Only its edges are replaced: the ledger, storage, prices, the
- *  signed-in wallet and who may sign. */
+/** The real actions over stand-ins for the wallet, the saved review, the contract and the operations table. */
 function loadActions(overrides: Record<string, unknown> = {}) {
-  const edges: Record<string, unknown> = {
-    // The ledger stand-in below already answers with parsed campaigns.
-    "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
-    "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh" }) },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
+  return appRequire({ stubs: {
+    // The campaigns below are already in their parsed shape.
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value },
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
       consumeConfirmationIntent: async () => ({}), createConfirmationIntent: async () => ({}),
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ demo: false, publicKey: walletAddress, secret: "secret" }) },
-    "@/lib/server/stellar": {
-      causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
-      sc: { u64: (value: bigint) => value, u32: (value: number) => value, bool: (value: boolean) => value,
-        addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
-      readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token" : null,
-      prepareContractCallAs: async () => ({ transactionXdr: "xdr", feeStroops: "100" }),
-      preparedContractCallHashAs: () => "a".repeat(64),
-      submitPreparedContractCallAs: async () => ({ ok: true, hash: "a".repeat(64) }),
-      submittedTransactionStatus: async (hash: string) => ({ ok: true, hash }),
-      txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
-    },
-    "@/lib/server/causeV1Drafts": {
-      readCauseV1PublishDraft() {}, readLatestOwnedCauseV1Draft() {}, readOwnedCauseV1Draft() {},
-      readSubmittedCauseV1Draft() {}, saveCauseV1Draft() {}, savePreparedCauseV1Metadata() {},
-      createCauseV1UploadTickets() {}, finalizeCauseV1Media() {}, publishCauseV1BeneficiaryProofs() {},
-      markCauseV1Failed() {}, markCauseV1Published() {}, markCauseV1Submitted() {},
-    },
     "@/lib/server/causeV1Operations": {
-      readCauseV1Operation: async () => ({}), readPendingCauseV1Donation: async () => null,
-      readPendingCauseV1Operation: async () => null, saveCauseV1Operation: async () => ({}),
-      setCauseV1OperationStatus: async () => ({}),
+      readPendingCauseV1Donation: async () => null, readPendingCauseV1Operation: async () => null,
     },
-    "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: false }) },
-    "@/lib/supabase/server": { createSupabaseServer: async () => { throw new Error("no browser session here"); } },
-  };
-  const replaced = Object.fromEntries(Object.entries({ ...edges, ...overrides }).map(([name, exports]) => [name.slice(2), exports]));
-  return createAppModuleLoader(WEB, replaced).load<Record<string, (...args: unknown[]) => Promise<TestActionResult>>>("app/cause-v1-actions");
+    ...overrides,
+  }, globals: { process: { env: {} } } })<Record<string, (...args: unknown[]) => Promise<TestActionResult>>>("@/app/cause-v1-actions");
 }
 
 type TestActionResult = { ok: boolean; error?: string; ownerId?: string; causes?: Array<{ id: string }>;

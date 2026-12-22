@@ -1,41 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as sdk from "@stellar/stellar-sdk";
-import * as activity from "../lib/wallet-activity.ts";
-import * as money from "../lib/money.ts";
-import * as feePolicy from "../lib/arisan-funding-fees.ts";
-import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
+import { readdirSync, readFileSync } from "node:fs";
+import { Asset, Networks, StrKey } from "@stellar/stellar-sdk";
 import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import type { AvailableBalance } from "../lib/available-balance.ts";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
-const { Asset, Networks, StrKey } = sdk;
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
-function load<T>(path: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
-  const exports = {} as T;
-  runInNewContext(compile(path), { exports, BigInt, ...globals, require(name: string) {
-    if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name} in ${path}`);
-    return dependencies[name];
-  } });
-  return exports;
-}
 
 const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
-const usdc = load<typeof import("../lib/usdc.ts")>("../lib/usdc.ts", { "./wallet-activity": activity }, { URLSearchParams });
+const usdc = appRequire()<typeof import("../lib/usdc.ts")>("@/lib/usdc");
+const loadStellar = (stubs = {}) => appRequire({ stubs, globals: { process: { env: {} } } })<{ CONTRACTS: Record<string, string> }>("@/lib/server/stellar");
 
 test("CONTRACTS.tokenUsdcSac is pinned to Circle Testnet USDC and recomputes from Asset('USDC', issuer) on Testnet", () => {
-  const stellar = load<{ CONTRACTS: Record<string, string> }>("../lib/server/stellar.ts", {
-    "@stellar/stellar-sdk": sdk, "@/lib/money": money, "@/lib/arisan-funding-fees": feePolicy, "@/lib/usdc": usdc,
-    "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null }, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/stellar-result-codes": stellarResultCodes, "@/lib/server/walletReadiness": {},
-  }, { Buffer, process: { env: {} } });
+  const stellar = loadStellar();
   assert.equal(stellar.CONTRACTS.tokenUsdcSac, USDC_SAC);
   assert.equal(new Asset("USDC", USDC_ISSUER).contractId(Networks.TESTNET), stellar.CONTRACTS.tokenUsdcSac);
   assert.equal(usdc.STELLAR_TESTNET_USDC.issuer, USDC_ISSUER);
@@ -46,14 +26,9 @@ test("CONTRACTS.tokenUsdcSac is pinned to Circle Testnet USDC and recomputes fro
 });
 
 test("the USDC SAC has one literal (lib/wallet-activity.ts) and never comes from env", () => {
-  const files: string[] = [];
-  const walk = (dir: URL) => { for (const name of readdirSync(dir)) {
-    const entry = new URL(name, dir);
-    if (statSync(entry).isDirectory()) walk(new URL(`${name}/`, dir)); else if (/\.tsx?$/.test(name)) files.push(entry.pathname);
-  } };
-  for (const dir of ["../lib/", "../app/", "../components/"]) walk(new URL(dir, import.meta.url));
-  const webRoot = new URL("../", import.meta.url).pathname;
-  const withLiteral = files.filter(file => readFileSync(file, "utf8").includes(USDC_SAC)).map(file => file.slice(webRoot.length));
+  const files = ["lib", "app", "components"].flatMap(dir => readdirSync(new URL(`../${dir}/`, import.meta.url), { recursive: true, encoding: "utf8" })
+    .filter(name => /\.tsx?$/.test(name)).map(name => `${dir}/${name.replaceAll("\\", "/")}`));
+  const withLiteral = files.filter(file => source(`../${file}`).includes(USDC_SAC));
   assert.deepEqual(withLiteral, ["lib/wallet-activity.ts"]);
   const stellar = source("../lib/server/stellar.ts");
   assert.match(stellar, /tokenUsdcSac: USDC_TESTNET_SAC,/);
@@ -62,10 +37,7 @@ test("the USDC SAC has one literal (lib/wallet-activity.ts) and never comes from
 
 // readAccountBalances: one Horizon account read gives both balances.
 const owner = { ok: true, ownerId: "00000000-0000-4000-8000-000000000001", address: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 9)) };
-const availableBalance = load<{ availableBalanceFromHorizon(a: unknown, l: unknown, w: string): AvailableBalance | null }>(
-  "../lib/available-balance.ts", { "./money": money });
-const usdcWallet = load<object>("../lib/server/usdcWallet.ts", { "server-only": {}, "@stellar/stellar-sdk": { Networks, StrKey }, "@/lib/money": money,
-  "@/lib/usdc": usdc }, { AbortController, setTimeout, clearTimeout, URLSearchParams });
+const availableBalance = appRequire()<{ availableBalanceFromHorizon(a: unknown, l: unknown, w: string): AvailableBalance | null }>("@/lib/available-balance");
 const native = { asset_type: "native", balance: "100.1234567", selling_liabilities: "0.0000000" };
 const usdcLine = (extra: Record<string, unknown> = {}) => ({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_ISSUER,
   balance: "25.0000000", selling_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true, ...extra });
@@ -74,16 +46,18 @@ const ledger = { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] 
 
 function balancesHarness(options: { account?: unknown; accountStatus?: number; owner?: unknown; feeSponsored?: boolean } = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
-  const api = load<{ readAccountBalances(expected?: string): Promise<Record<string, unknown>>; readAccountSpending: unknown }>(
-    "../lib/server/accountSpending.ts", {
-      "server-only": {}, "@/lib/available-balance": availableBalance, "./usdcWallet": usdcWallet,
-      "./accountWallet": { readAccountWallet: async () => options.owner ?? owner },
+  const api = appRequire({
+    stubs: {
+      "@/lib/server/accountWallet": { readAccountWallet: async () => options.owner ?? owner },
       "@/lib/server/stellar": { networkFeeSponsored: () => options.feeSponsored ?? false },
-    }, { AbortSignal, fetch: async (url: string, init: RequestInit) => {
+      "@/lib/server/shortReadCache": instantTapStub("@/lib/server/shortReadCache"),
+    },
+    globals: { fetch: async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       if (url.includes("/accounts/")) return { ok: (options.accountStatus ?? 200) === 200, json: async () => options.account ?? horizonAccount([native, usdcLine()]) };
       return { ok: true, json: async () => ledger };
-    } });
+    } },
+  })<{ readAccountBalances(expected?: string): Promise<Record<string, unknown>>; readAccountSpending: unknown }>("@/lib/server/accountSpending");
   return { api, calls };
 }
 
@@ -140,11 +114,14 @@ test("harnesses that stub @/lib/usdc to load lib/server/stellar.ts give it USDC_
   // Without the export, CONTRACTS.tokenUsdcSac is undefined inside those suites, and a USDC check they run passes on
   // undefined === undefined. Each inline stub of @/lib/usdc next to a stellar.ts load must carry the SAC.
   // This suite loads stellar.ts with the real lib/usdc.ts (and spells the stub key in its scan), so it is not scanned.
+  // A suite on scripts/app-require.ts cannot have the hole: what its stub leaves out is the real export.
+  assert.equal(loadStellar({ "@/lib/usdc": { usdcUnitsToAmount() {} } }).CONTRACTS.tokenUsdcSac, USDC_SAC);
+  const onLoader = (code: string) => /from "\.\/app-require\.ts"/.test(code) && !/from "node:vm"/.test(code);
   const files = readdirSync(new URL(".", import.meta.url)).filter(name => /\.(?:mts|mjs)$/.test(name) && name !== "usdc-balances.test.mts");
   const checked: string[] = [];
   for (const name of files) {
     const code = source(`./${name}`);
-    if (!/lib\/server\/stellar\.ts/.test(code)) continue;
+    if (!/lib\/server\/stellar\.ts/.test(code) || onLoader(code)) continue;
     for (let at = code.indexOf('"@/lib/usdc": {'); at !== -1; at = code.indexOf('"@/lib/usdc": {', at + 1)) {
       let depth = 0, end = at;
       for (let index = code.indexOf("{", at); index < code.length; index += 1) {
@@ -157,7 +134,7 @@ test("harnesses that stub @/lib/usdc to load lib/server/stellar.ts give it USDC_
     }
   }
   for (const name of ["server-action-safety.test.mts", "prepared-contract-transaction.test.mts", "wallet-readiness.test.mts",
-    "arisan-funding-fees-sdk.test.mts", "verify-arisan-funding-abi.mts"]) assert.ok(checked.includes(name), name);
+    "arisan-funding-fees-sdk.test.mts", "verify-arisan-funding-abi.mts"]) assert.ok(checked.includes(name) || onLoader(source(`./${name}`)), name);
 });
 
 test("the XLM failures are exactly as before: wallet changed, owner missing, Horizon or balance unavailable", async () => {
@@ -179,9 +156,10 @@ const TestResponse = { json: (body: unknown, init: { status?: number; headers?: 
   ({ body, status: init.status ?? 200, headers: init.headers ?? {} }) };
 function routeHarness(read: () => Promise<unknown>) {
   let reads = 0;
-  const route = load<{ GET(request: Request): Promise<TestResponse>; dynamic: string }>("../app/api/account/spending/route.ts", {
+  const route = appRequire({ globals: { Response: TestResponse }, stubs: {
     "@/lib/server/accountSpending": { readAccountBalances: async () => { reads++; return read(); } },
-  }, { Response: TestResponse, URL });
+    "@/lib/server/shortReadCache": instantTapStub("@/lib/server/shortReadCache"),
+  } })<{ GET(request: Request): Promise<TestResponse>; dynamic: string }>("@/app/api/account/spending/route");
   return { route, reads: () => reads };
 }
 
@@ -219,11 +197,10 @@ test("the spending route is per-user and never edge-cached: no shared-cache head
 
 test("the client accepts the spending response with or without usdc, and a bad usdc line never fails the XLM read", () => {
   let validator: ((value: unknown) => boolean) | null = null;
-  const hook = load<typeof import("../lib/ui/useSpendingBalance.tsx")>("../lib/ui/useSpendingBalance.tsx", {
-    "@/lib/usdc-spend-check": usdcSpend,
-    "./useOwnedAccountRead": { useOwnedAccountRead: (_path: string | null, validate: (value: unknown) => boolean) => {
+  const hook = appRequire({ stubs: {
+    "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: (_path: string | null, validate: (value: unknown) => boolean) => {
       validator = validate; return { status: "loading", value: null, refresh() {} }; } },
-  });
+  } })<typeof import("../lib/ui/useSpendingBalance.tsx")>("@/lib/ui/useSpendingBalance");
   const balance = { availableStroops: "986234567", nativeStroops: "1001234567", reserveStroops: "15000000", liabilitiesStroops: "0", checkedAt: "x" };
   const legacy = { ok: true as const, ownerId: owner.ownerId, balance };
   const line = { trustline: true, authorized: true, availableUnits: "250000000" };

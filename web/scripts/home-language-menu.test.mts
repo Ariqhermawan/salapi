@@ -1,32 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
+import { appRequire } from "./app-require.ts";
 
 // K8: Home's language pill and its list, drawn open, as a plain element tree (hooks stubbed: the list is open).
-const code = ts.transpileModule(readFileSync(new URL("../components/HomeLanguageMenu.tsx", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
 type Node = { type: unknown; props: Record<string, unknown> };
 
 function draw(locale: Locale) {
   const picked: Locale[] = [];
-  const exported = {} as { default: () => Node; HOME_LANGUAGES: readonly { code: Locale }[] };
   const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
-  runInNewContext(code, { exports: exported, require(name: string) {
-    if (name === "react") return { useState: () => [true, () => {}], useRef: () => ({ current: null }), useEffect() {} };
-    if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-    if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
-    if (name === "@/components/I18nProvider") return { useT: () => ({ locale, setLocale: (next: Locale) => picked.push(next) }) };
-    if (name === "@/lib/i18n/account-parity") return { accountParityCopy };
-    if (name === "@/lib/i18n/revamp-home") return { homeCopy };
-    if (name === "./HomeLanguageMenu.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
-    throw new Error(`Unexpected dependency: ${name}`);
-  } });
+  const exported = appRequire({ stubs: {
+    react: { useState: () => [true, () => {}] },
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    "@remixicon/react": new Proxy({}, { get: () => () => null }),
+    "@/components/I18nProvider": { useT: () => ({ locale, setLocale: (next: Locale) => picked.push(next) }) },
+  } })<{ default: () => Node; HOME_LANGUAGES: readonly { code: Locale }[] }>("@/components/HomeLanguageMenu");
   const nodes = (root: unknown): Node[] => {
     if (!root || typeof root !== "object") return [];
     if (Array.isArray(root)) return root.flatMap(nodes);

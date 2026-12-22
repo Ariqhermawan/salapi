@@ -1,17 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { parse, type Declaration, type Rule } from "postcss";
-import ts from "typescript";
-import { validateMarketPrices, formatMarketValue, marketCurrency, isSupersededQuote, quoteRenewInMs, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
+import { appRequire } from "./app-require.ts";
+import { formatMarketValue, marketCurrency, QUOTE_REFRESH_MS } from "../lib/market-prices.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-const providerCode = compile("../components/MarketPricesProvider.tsx");
-const widgetCode = compile("../components/MarketValue.tsx");
 const unavailable: MarketPriceResult = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
 const quote = (now: number, xlm = .2): MarketPriceResult => ({ status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(now / 1000), assets: { xlm: { prices: { usd: xlm, php: xlm * 56, idr: xlm * 16000, vnd: xlm * 25000 }, updatedAt: Math.floor(now / 1000) }, usdc: { prices: { usd: .9998, php: 55.9888, idr: 15996.8, vnd: 24995 }, updatedAt: Math.floor(now / 1000) } } });
 function text(value: unknown): string {
@@ -35,29 +31,29 @@ function mountProvider(preview = false) {
   const listeners = new Set<() => void>();
   let transitions = 0;
   const requests: { url: string; options: RequestInit; resolve: (response: { ok: boolean; json: () => Promise<unknown> }) => void; reject: (reason: unknown) => void }[] = [];
-  const exported = {} as { MarketPricesProvider(props: { children: unknown }): Element };
-  runInNewContext(providerCode, { exports: exported, Promise, AbortController, Date: { now: () => now },
-    setTimeout(callback: () => void, delay: number) { const id = ++nextTimer; timeouts.set(id, { callback, delay }); return id; }, clearTimeout(id: number) { timeouts.delete(id); },
-    setInterval(callback: () => void, delay: number) { const id = ++nextTimer; intervals.set(id, { callback, delay }); return id; }, clearInterval(id: number) { intervals.delete(id); },
-    document: { get hidden() { return hidden; }, addEventListener(name: string, fn: () => void) { assert.equal(name, "visibilitychange"); listeners.add(fn); }, removeEventListener(_name: string, fn: () => void) { listeners.delete(fn); } },
-    fetch(url: string, options: RequestInit) { assert.ok(url === "/api/market-prices" || url === "/api/market-prices?refresh=1"); return new Promise((resolve, reject) => requests.push({ url, options, resolve, reject })); },
-    require(name: string) {
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-      if (name === "@/lib/market-prices") return { validateMarketPrices, isSupersededQuote, quoteRenewInMs, QUOTE_REFRESH_MS };
-      if (name === "react") return {
+  const { MarketPricesProvider } = appRequire({
+    globals: {
+      Date: class extends Date { static now() { return now; } },
+      setTimeout(callback: () => void, delay: number) { const id = ++nextTimer; timeouts.set(id, { callback, delay }); return id; }, clearTimeout(id: number) { timeouts.delete(id); },
+      setInterval(callback: () => void, delay: number) { const id = ++nextTimer; intervals.set(id, { callback, delay }); return id; }, clearInterval(id: number) { intervals.delete(id); },
+      document: { get hidden() { return hidden; }, addEventListener(name: string, fn: () => void) { assert.equal(name, "visibilitychange"); listeners.add(fn); }, removeEventListener(_name: string, fn: () => void) { listeners.delete(fn); } },
+      fetch(url: string, options: RequestInit) { assert.ok(url === "/api/market-prices" || url === "/api/market-prices?refresh=1"); return new Promise((resolve, reject) => requests.push({ url, options, resolve, reject })); },
+    },
+    stubs: {
+      "react/jsx-runtime": { jsx, jsxs: jsx },
+      "@/lib/local-preview": { isLocalPreview: preview },
+      react: {
         createContext: () => "Context", useContext: () => null,
         useState(initial: unknown) { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial; return [slots[i], (value: unknown) => { slots[i] = typeof value === "function" ? value(slots[i]) : value; }]; },
         useRef(initial: unknown) { const i = cursor++; if (!(i in slots)) slots[i] = { current: initial }; return slots[i]; },
         useCallback: (value: unknown) => value, useMemo: (fn: () => unknown) => fn(),
         useEffect(fn: () => void | (() => void), deps: unknown[]) { const i = cursor++; if (!(i in slots)) { slots[i] = deps; effects.push(fn); } },
         startTransition(fn: () => void) { transitions++; fn(); },
-      };
-      throw Error(`Unexpected dependency ${name}`);
+      },
     },
-  });
+  })<{ MarketPricesProvider(props: { children: unknown }): Element }>("@/components/MarketPricesProvider");
   let tree: Element;
-  function render() { cursor = 0; tree = exported.MarketPricesProvider({ children: "children" }); }
+  function render() { cursor = 0; tree = MarketPricesProvider({ children: "children" }); }
   function value() { return tree.props.value as { prices: MarketPriceResult; loading: boolean; refresh: (forceRefresh?: boolean) => Promise<void> }; }
   async function flush() { for (let i = 0; i < 10; i++) await Promise.resolve(); render(); }
   render(); for (const effect of effects.splice(0)) { const clean = effect(); if (clean) cleanups.push(clean); }
@@ -224,19 +220,13 @@ test("unavailable provider never produces a fake zero and aborted unmount discar
 });
 
 function widget(options: { prices?: MarketPriceResult; locale?: "en" | "tl" | "id" | "vi"; currency?: "en" | "tl" | "id" | "vi"; nativeStroops?: string; loading?: boolean; showNative?: boolean; compact?: boolean; size?: number; color?: string; dashboard?: boolean; dashboardActions?: Element; dashboardCaption?: string; balanceLoading?: boolean; dashboardBalanceError?: Element } = {}) {
-  const exported = {} as { default(props: { nativeStroops?: string; compact: boolean; showNative?: boolean; size?: number; color?: string; dashboard?: boolean; dashboardActions?: Element; dashboardCaption?: string; balanceLoading?: boolean; dashboardBalanceError?: Element }): Element };
   let refreshed = 0;
-  runInNewContext(widgetCode, { exports: exported, Intl, Date, BigInt,
-    require(name: string) {
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en", currency: options.currency ?? "en" }) };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? unavailable, loading: options.loading ?? false, refresh: () => { refreshed++; return Promise.resolve(); } }) };
-      if (name === "@/lib/market-prices") return { formatMarketValue, marketCurrency, validateMarketPrices };
-      if (name === "./MarketValue.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
-  const tree = exported.default({ nativeStroops: options.nativeStroops, compact: options.compact ?? true, showNative: options.showNative, size: options.size, color: options.color, dashboard: options.dashboard, dashboardActions: options.dashboardActions, dashboardCaption: options.dashboardCaption, balanceLoading: options.balanceLoading, dashboardBalanceError: options.dashboardBalanceError });
+  const { default: MarketValue } = appRequire({ stubs: {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    "@/components/I18nProvider": { useT: () => ({ locale: options.locale ?? "en", currency: options.currency ?? "en" }) },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: options.prices ?? unavailable, loading: options.loading ?? false, refresh: () => { refreshed++; return Promise.resolve(); } }) },
+  } })<{ default(props: { nativeStroops?: string; compact: boolean; showNative?: boolean; size?: number; color?: string; dashboard?: boolean; dashboardActions?: Element; dashboardCaption?: string; balanceLoading?: boolean; dashboardBalanceError?: Element }): Element }>("@/components/MarketValue");
+  const tree = MarketValue({ nativeStroops: options.nativeStroops, compact: options.compact ?? true, showNative: options.showNative, size: options.size, color: options.color, dashboard: options.dashboard, dashboardActions: options.dashboardActions, dashboardCaption: options.dashboardCaption, balanceLoading: options.balanceLoading, dashboardBalanceError: options.dashboardBalanceError });
   return { tree, text: text(tree), refreshCount: () => refreshed };
 }
 

@@ -318,7 +318,7 @@ jobs:
       - name: Scan commits with the pre-commit rules
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            bash .githooks/scan-range HEAD^1 HEAD^2
+            bash .githooks/pre-commit HEAD^1 HEAD^2
           else
-            bash .githooks/scan-range "$(git rev-list -1 --first-parent --before='2 days ago' HEAD)" HEAD
+            bash .githooks/pre-commit "$(git rev-list -1 --first-parent --before='2 days ago' HEAD)" HEAD
           fi

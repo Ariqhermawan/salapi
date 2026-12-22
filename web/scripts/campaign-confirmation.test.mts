@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { Address, Keypair, nativeToScVal, rpc, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { campaignError, campaignId, campaignStruct, proofHash, publicProofUrl } from "../lib/campaign.ts";
-import { campaignSplit } from "../lib/campaign-money.ts";
-import { formatStroops } from "../lib/format-stroops.ts";
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const sender = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
@@ -38,12 +33,7 @@ function setup(options: { signer?: string; result?: { ok: boolean; pending?: boo
     str: (value: string) => nativeToScVal(value, { type: "string" }),
     bytes: (value: Uint8Array) => xdr.ScVal.scvBytes(Buffer.from(value)),
   };
-  const code = ts.transpileModule(readFileSync(new URL("../app/campaign-actions.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const target = { exports: {} as Record<string, (...args: unknown[]) => Promise<ActionResult>> };
-  const dependencies: Record<string, unknown> = {
-    "@stellar/stellar-sdk": { rpc, scValToNative, StrKey },
+  const api = appRequire({ stubs: {
     "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: tokenId, donationCampaign: contractId }, RPC_URL: "https://isolated.invalid",
       donationCampaignId: () => contractId, sc, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
@@ -71,8 +61,6 @@ function setup(options: { signer?: string; result?: { ok: boolean; pending?: boo
         calls.signers++; return { publicKey: options.signer ?? sender, secret: "isolated-secret", demo: false };
       },
     },
-    "@/lib/campaign-money": { campaignSplit },
-    "@/lib/campaign": { campaignId, campaignError, campaignStruct, proofHash, publicProofUrl },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) },
     "@/lib/server/confirmationIntent": {
@@ -88,16 +76,9 @@ function setup(options: { signer?: string; result?: { ok: boolean; pending?: boo
       },
       cancelConfirmationIntent: async () => true,
     },
-    "@/lib/format-stroops": { formatStroops },
     "@/lib/server/legacyXlmDonations": legacyXlmModule(),
-  };
-  runInNewContext(code, { module: target, exports: target.exports, Buffer, TextEncoder, URL, Date,
-    require(name: string) {
-      if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`);
-      return dependencies[name];
-    },
-  });
-  return { api: target.exports, calls, changeState(value: string) { state = [value]; campaignRaw.state = state; } };
+  } })<Record<string, (...args: unknown[]) => Promise<ActionResult>>>("@/app/campaign-actions");
+  return { api, calls, changeState(value: string) { state = [value]; campaignRaw.state = state; } };
 }
 
 test("campaign donation review prepares the exact XDR and confirmation revalidates before submitting", async () => {

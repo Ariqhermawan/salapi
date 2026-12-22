@@ -1,24 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import * as photoHelpers from "../lib/account-photo.ts";
+import { appRequire } from "./app-require.ts";
+import type * as photoHelpers from "../lib/account-photo.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
-import { arisanAvailability } from "../lib/arisan-availability.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
 const profile = (id = ownerId): photoHelpers.AccountPhoto => ({ ownerId: id, email: "fixture@example.invalid", photoUrl: "https://lh3.googleusercontent.com/a/fixture", googlePhotoUrl: "https://lh3.googleusercontent.com/a/fixture", source: "google" });
 const forbidden = () => { throw new Error("Unexpected external boundary"); };
-function compile(relative: string) {
-  return ts.transpileModule(readFileSync(new URL(relative, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-}
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -47,58 +41,51 @@ function hookHarness({ preview = false, configured = true, initialOwner = ownerI
   let effect: (() => void | (() => void)) | undefined;
   let layout: (() => void) | undefined;
   let authEvent: ((event: string, session: AuthSession) => void) | undefined;
-  const exports = {} as { useAccountPhoto: typeof import("../components/useAccountPhoto").useAccountPhoto };
-  runInNewContext(compile("../components/useAccountPhoto.ts"), {
-    exports, FormData, File, Event, queueMicrotask, setInterval: () => 1, clearInterval: () => {},
-    window: {
+  const hook = appRequire({
+    globals: { setInterval: () => 1, clearInterval: () => {}, window: {
       location,
       setTimeout: (callback: () => void) => { const id = ++timeoutId; reloadTasks.set(id, callback); return id; },
       clearTimeout: (id: number) => reloadTasks.delete(id),
       addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
       removeEventListener: (name: string) => listeners.delete(name),
       dispatchEvent: (event: Event) => { listeners.get(event.type)?.(); return true; },
-    },
-    require(dependency: string) {
-      if (dependency === "react") return {
+    } },
+    stubs: {
+      react: {
         useState(initial: unknown) { const i = stateCursor++; if (i >= state.length) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], (next: unknown) => { state[i] = typeof next === "function" ? next(state[i]) : next; }]; },
         useRef(initial: unknown) { const i = refCursor++; return refs[i] ?? (refs[i] = { current: initial }); },
         useCallback: (callback: unknown) => callback,
         useEffect: (callback: () => void | (() => void)) => { effect = callback; },
         useLayoutEffect: (callback: () => void) => { layout = callback; },
-      };
+      },
       // The device's copy (lib/ui/private-cache.ts) holds `kept` for its own owner only.
-      if (dependency === "@/lib/ui/private-cache" && kept) return { ...(instantTapStub(dependency) as object),
-        readCached: (owner: string | null, key: string) => owner === kept.ownerId && key === "account-photo" ? { value: kept, at: 0 } : null };
-      if (dependency === "@/lib/ui/session-owner") return { sessionCookieOwner: () => cookieOwner };
-      if (dependency === "@/lib/account-photo") return photoHelpers;
-      if (dependency === "@/lib/local-preview") return { isLocalPreview: preview };
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
-      if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: (event: string, session: AuthSession) => void) {
+      "@/lib/ui/private-cache": { ...(instantTapStub("@/lib/ui/private-cache") as object),
+        readCached: (owner: string | null, key: string) => kept && owner === kept.ownerId && key === "account-photo" ? { value: kept, at: 0 } : null },
+      "@/lib/ui/session-owner": { sessionCookieOwner: () => cookieOwner },
+      "@/lib/local-preview": { isLocalPreview: preview },
+      "@/lib/supabase/env": { supabaseConfigured: () => configured },
+      "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: (event: string, session: AuthSession) => void) {
         authEvent = callback;
         queueMicrotask(() => callback("INITIAL_SESSION", initialOwner ? { user: { id: initialOwner } } : null));
         return { data: { subscription: { unsubscribe() { calls.unsubscribed++; } } } };
-      } } }) };
+      } } }) },
       // Shrinking is browser canvas work (scripts/campaign-photo-preparation.test.mts); here the photo passes through.
       // A file named "refused-<code>" stands for a photo the device could not prepare, failing with that code.
-      if (dependency === "@/lib/ui/campaign-photo-preparation") return {
+      "@/lib/ui/campaign-photo-preparation": {
         shrinkPhoto: async (file: File) => { if (file.name.startsWith("refused-")) throw { code: file.name.slice(8) }; return file; },
         photoProblem: (failure: { code: string }) => ({ animated: "animated", unsupported_format: "format", too_large: "too_large" } as Record<string, string>)[failure.code] ?? "other",
-      };
-      if (dependency === "@/lib/ui/account-photo-read") return {
+      },
+      "@/lib/ui/account-photo-read": {
         readAccountPhotoClient() { const request = deferred<photoHelpers.AccountPhotoResult>(); reads.push(request); return request.promise; },
-      };
-      if (dependency === "@/app/account-photo-actions") return {
+      },
+      "@/app/account-photo-actions": {
         saveAccountPhoto(owner: string, data: FormData) { calls.uploads.push({ owner, data }); return upload.promise; },
         restoreGooglePhoto(owner: string) { calls.restores.push(owner); return restore.promise; },
         removePhoto(owner: string) { calls.removes.push(owner); return remove.promise; },
-      };
-      if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
-      if (instantTapStub(dependency)) return instantTapStub(dependency);
-      if (dependency === "@/components/HomeAccountButton") return { default: () => null };
-      throw new Error(`Unexpected dependency ${dependency}`);
+      },
     },
-  });
-  const render = () => { stateCursor = refCursor = 0; return exports.useAccountPhoto(signOutPending); };
+  })<typeof import("../components/useAccountPhoto.ts")>("@/components/useAccountPhoto");
+  const render = () => { stateCursor = refCursor = 0; return hook.useAccountPhoto(signOutPending); };
   render(); const cleanup = effect!();
   const runReloads = () => { const tasks = [...reloadTasks.values()]; reloadTasks.clear(); for (const callback of tasks) callback(); };
   const drawKept = () => layout?.();
@@ -303,28 +290,16 @@ test("private URLs are refreshed on focus before their one-hour expiry", async (
 
 for (const locale of LOCALES) {
   test(`${locale}: actual photo editor shows upload, restoration and honest localized failure`, () => {
-    const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
-    runInNewContext(compile("../components/AccountPhotoEditor.tsx"), {
-      exports,
-      require(dependency: string) {
-        if (dependency === "react") return React;
-        if (dependency === "react/jsx-runtime") return jsxRuntime;
-        if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-        if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
-        if (dependency === "./AccountAvatar") return { __esModule: true, default: () => React.createElement("span", { "data-photo": "fixture" }) };
-        if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-        if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
-        if (instantTapStub(dependency)) return instantTapStub(dependency);
-        if (dependency === "@/components/HomeAccountButton") return { default: () => null };
-        throw new Error(`Unexpected dependency ${dependency}`);
-      },
-    });
+    const { default: Editor } = appRequire({ stubs: {
+      "@/components/I18nProvider": { useT: () => ({ locale }) },
+      "@/components/AccountAvatar": { default: () => React.createElement("span", { "data-photo": "fixture" }) },
+    } })<{ default: React.ComponentType<Record<string, unknown>> }>("@/components/AccountPhotoEditor");
     const c = accountPhotoCopy(locale);
-    const html = renderToStaticMarkup(React.createElement(exports.default, { photo: { profile: { ...profile(), source: "custom" }, status: "ready", pending: false,
+    const html = renderToStaticMarkup(React.createElement(Editor, { photo: { profile: { ...profile(), source: "custom" }, status: "ready", pending: false,
       message: "storage_unavailable", code: null, upload: forbidden, restore: forbidden, reload: forbidden } }));
     assert.ok(html.includes(c.upload)); assert.ok(html.includes(c.restore)); assert.ok(!html.includes(c.remove)); assert.ok(html.includes(c.storage_unavailable)); assert.ok(!html.includes(c.saved));
     assert.ok(html.includes(c.description.replaceAll("'", "&#x27;"))); assert.match(html, /accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"/); assert.match(html, /role="alert"/);
-    const render = (source: photoHelpers.AccountPhoto["source"], googlePhotoUrl: string | null) => renderToStaticMarkup(React.createElement(exports.default, { photo: {
+    const render = (source: photoHelpers.AccountPhoto["source"], googlePhotoUrl: string | null) => renderToStaticMarkup(React.createElement(Editor, { photo: {
       profile: { ...profile(), source, googlePhotoUrl, photoUrl: source === "initials" ? null : "https://fixture.invalid/p.jpg" }, status: "ready", pending: false,
       message: null, code: null, upload: forbidden, restore: forbidden, remove: forbidden, reload: forbidden } }));
     // A photo is always shown (owner decision, 4 Dec 2026), so nothing hides one. A chosen photo is undone by "Use Google
@@ -352,39 +327,30 @@ test("live Home derives guest state from the account-backed hook and Settings re
 
 test("actual avatar renders provider photo without leaking a referrer, retries a failed load once, then falls back", () => {
   let failed: { url: string; tries: number } | null = null;
-  const exports = {} as { default: (props: { name: string; photoUrl: string | null; size?: number; alt: string; loading?: boolean }) => React.ReactElement<{ children: React.ReactElement }> };
-  runInNewContext(compile("../components/AccountAvatar.tsx"), {
-    exports,
-    require(dependency: string) {
-      if (dependency === "react") return { useState: () => [failed, (value: { url: string; tries: number }) => { failed = value; }] };
-      if (dependency === "react/jsx-runtime") return jsxRuntime;
-      if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; width: number; height: number; referrerPolicy: string }) => React.createElement("img", { src: props.src, alt: props.alt, width: props.width, height: props.height, referrerPolicy: props.referrerPolicy }) };
-      if (dependency === "@/components/ui/kit") return { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) };
-      if (dependency === "@/lib/arisan-availability") return arisanAvailability(true);
-      if (instantTapStub(dependency)) return instantTapStub(dependency);
-      if (dependency === "@/components/HomeAccountButton") return { default: () => null };
-      throw new Error(`Unexpected dependency ${dependency}`);
-    },
-  });
+  const { default: Avatar } = appRequire({ stubs: {
+    react: { useState: () => [failed, (value: { url: string; tries: number }) => { failed = value; }] },
+    "next/image": { default: (props: { src: string; alt: string; width: number; height: number; referrerPolicy: string }) => React.createElement("img", { src: props.src, alt: props.alt, width: props.width, height: props.height, referrerPolicy: props.referrerPolicy }) },
+    "@/components/ui/kit": { Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }, props.name.charAt(0)) },
+  } })<{ default: (props: { name: string; photoUrl: string | null; size?: number; alt: string; loading?: boolean }) => React.ReactElement<{ children: React.ReactElement }> }>("@/components/AccountAvatar");
   const props = { name: "fixture@example.invalid", photoUrl: profile().photoUrl, size: 44, alt: "Account photo" };
-  const image = exports.default(props);
+  const image = Avatar(props);
   const html = renderToStaticMarkup(image);
   assert.match(html, /src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture"/); assert.match(html, /referrerPolicy="no-referrer"/);
   assert.match(html, /width="44"/); assert.match(html, /alt="Account photo"/);
   const onError = (element: React.ReactElement<{ children: React.ReactElement }>) => (element.props.children.props as { onError: () => void }).onError();
   // The first failure asks again: the same photo, on a remounted <img>.
-  onError(image); const retry = exports.default(props);
+  onError(image); const retry = Avatar(props);
   assert.match(renderToStaticMarkup(retry), /src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture"/);
   assert.notEqual(retry.props.children.key, image.props.children.key);
   // The retry's failure falls back to initials.
-  onError(retry); const fallback = renderToStaticMarkup(exports.default(props));
+  onError(retry); const fallback = renderToStaticMarkup(Avatar(props));
   assert.doesNotMatch(fallback, /<img/); assert.match(fallback, /data-avatar-name="fixture@example.invalid"/);
   const changedProps = { ...props, photoUrl: "https://project.supabase.co/new-owned.jpg" };
-  const changed = exports.default(changedProps);
+  const changed = Avatar(changedProps);
   assert.match(renderToStaticMarkup(changed), /<img[^>]*new-owned\.jpg/);
   // A new photo gets its own retry.
-  onError(changed); assert.match(renderToStaticMarkup(exports.default(changedProps)), /<img[^>]*new-owned\.jpg/);
-  const loading = renderToStaticMarkup(exports.default({ ...props, loading: true }));
+  onError(changed); assert.match(renderToStaticMarkup(Avatar(changedProps)), /<img[^>]*new-owned\.jpg/);
+  const loading = renderToStaticMarkup(Avatar({ ...props, loading: true }));
   assert.doesNotMatch(loading, /<img|data-avatar-name/); assert.match(loading, /sl-skel/);
 });
 

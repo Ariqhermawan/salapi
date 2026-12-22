@@ -4,10 +4,9 @@
 // supabase/migrations/20261204120100_usdc_grants.sql, and a fake Testnet answers the Horizon, RPC and Friendbot reads
 // and applies submitted transactions (sequence numbers, signatures, sponsorship, trustlines and USDC payments).
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+import { posix } from "node:path";
 import * as StellarSdk from "@stellar/stellar-sdk";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
 const { Asset, Keypair, Networks, Transaction, TransactionBuilder } = StellarSdk;
 
@@ -22,26 +21,11 @@ const MAX_LIMIT = 9_223_372_036_854_775_807n;
 export const plain = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item)) as unknown;
 
 // ── Module loading ───────────────────────────────────────────────────────────────────────────────────────────────
-const sourceCache = new Map<string, string>();
-export function compiled(path: string): string {
-  if (!sourceCache.has(path)) sourceCache.set(path, ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-  }).outputText);
-  return sourceCache.get(path)!;
-}
-
-/** Run one app module in its own context. Every import must be named in `dependencies`. */
+/** Run one app module. `dependencies` replaces what it names (as "@/lib/x", or "./x" as the module imports it); the rest is real. */
 export function loadModule<T>(path: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
-  const sandbox = { exports: {} as Record<string, unknown> };
-  runInNewContext(compiled(path), {
-    module: sandbox, exports: sandbox.exports, Buffer, URL, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout,
-    Response, Headers, console, ...globals,
-    require(name: string) {
-      if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name} in ${path}`);
-      return dependencies[name];
-    },
-  });
-  return sandbox.exports as T;
+  const folder = posix.dirname(path.replace("../", "@/"));
+  return appRequire({ globals, stubs: Object.fromEntries(Object.entries(dependencies)
+    .map(([name, value]) => [name.startsWith(".") ? posix.join(folder, name) : name, value])) })<T>(path);
 }
 
 const amount7 = (units: bigint) => {

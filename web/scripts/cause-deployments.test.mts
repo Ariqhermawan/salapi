@@ -1,13 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { runInNewContext } from "node:vm";
-import * as sdk from "@stellar/stellar-sdk";
-import * as memoize from "../lib/server/memoize-success.ts";
 import { memoizeSuccessByKey } from "../lib/server/memoize-success.ts";
-import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
-import * as causeBudget from "../lib/cause-budget.ts";
-import * as causePartner from "../lib/cause-partner.ts";
+import { IDS, loadRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
+import { appRequire } from "./app-require.ts";
 
 // DESIGN.md §1.2 / PR-04: the cause and vault registries, the rollout switch, and the one keyed deployment check.
 // The fixture loads the registry with no USDC id unless a test pins one (PR-06 pinned them in code: usdc-pins.test.mts),
@@ -252,23 +247,15 @@ const UNAVAILABLE = JSON.stringify({ ok: false, error: "Cause v2 is not availabl
 /** causeCampaignV2.ts with the real registry, real memoizer and a stubbed Stellar read. */
 function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string; campaignError?: string }) {
   const rpc: Array<{ contractId: string; method: string }> = [];
-  const exports = {} as typeof import("../lib/server/causeCampaignV2.ts");
-  const modules: Record<string, unknown> = {
-    "server-only": {}, "node:crypto": { createHash, randomBytes: () => Buffer.alloc(32) }, "@stellar/stellar-sdk": sdk,
-    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value, causeV2Struct: () => null },
-    "@/lib/cause-v1-route": { parseCauseV1Id: (value: unknown) => typeof value === "string" && /^[1-9]\d*$/.test(value) ? BigInt(value) : null },
-    "@/lib/cause-v1-detail": { causeV1RatingTotals: () => ({ count: 0, sum: 0 }) },
+  const api = appRequire({ globals: { process: { env: registry.env } }, stubs: {
+    // The campaigns below are already in their parsed shape.
+    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": strict("supabase", {}),
-    "@/lib/cause-v2-disaster-feed": strict("feed", {}), "@/lib/disaster-showcase": strict("showcase", {}),
-    "@/lib/cause-v2-view": strict("view", { causeV2BeneficiaryProofs: () => [] }),
-    "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/server/causeV1Drafts": strict("drafts", {}),
     "@/lib/server/causeV2Trending": strict("trending", {}),
-    "@/lib/cause-trending": strict("cause-trending", {}),
     "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) },
-    "@/lib/server/memoize-success": memoize,
     "@/lib/server/stellar": strict("stellar", {
       CONTRACTS: { usernameRegistry: "registry" }, causeCampaignV1Id: () => IDS.v1, sc: { u64: (value: bigint) => value },
       async readContract(contractId: string, method: string, args: unknown[] = []) {
@@ -282,12 +269,8 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
         throw new Error(`Unexpected read ${method}`);
       },
     }),
-  };
-  runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Error, Buffer, URL, Uint8Array, process: { env: registry.env },
-    require: (name: string) => { if (name === "@/lib/cause-budget") return causeBudget;
-      if (name === "@/lib/cause-partner") return causePartner;
-      if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
-  return { api: exports, rpc };
+  } })<typeof import("../lib/server/causeCampaignV2.ts")>("@/lib/server/causeCampaignV2");
+  return { api, rpc };
 }
 
 test("the keyed deployment check verifies version, token and attestor per contract and fails closed on a mismatch", async () => {

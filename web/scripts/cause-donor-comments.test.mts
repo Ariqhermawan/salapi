@@ -1,14 +1,12 @@
 // Donor comments (20261217100000_cause_donor_comments.sql): only the signed-in owner of a confirmed donation to a cause
-// comments on it, once per donation, never edited; everyone reads. The server module runs in a VM against an in-memory
+// comments on it, once per donation, never edited; everyone reads. The server module runs against an in-memory
 // table fake that honours filters, order, limit, range and the unique donation: no database, network or session.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { causeV5RouteId } from "../lib/cause-deployment.ts";
 import * as comments from "../lib/cause-donor-comments.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -107,25 +105,19 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
   const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2, asset: "XLM" }, { key: "v3", contractId: contract, wasm: 2, asset: "USDC" },
     { key: "v5", contractId: contractV5, wasm: 5, asset: "USDC" }];
   const detailCalls: unknown[] = [];
-  const exports = {} as typeof import("../lib/server/causeDonorComments.ts");
-  const code = ts.transpileModule(read("../lib/server/causeDonorComments.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, BigInt, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/cause-donor-comments") return comments;
-    if (name === "@/lib/cause-trending") return { TRENDING_MIN_DONOR_GROSS: 10_000_000n };
-    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
-    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-    if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => options.account ?? { ok: true, ownerId: donor, address: donorWallet } };
-    if (name === "@/lib/server/causeCampaignV2") return { publicCauseV2Detail: async (id: string, opts: { deployment: { contractId: string } }) => {
+  const api = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => fake },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => options.account ?? { ok: true, ownerId: donor, address: donorWallet } },
+    "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async (id: string, opts: { deployment: { contractId: string } }) => {
       detailCalls.push(id);
       return options.detailFails ? { ok: false } : { ok: true, contractId: opts.deployment.contractId, campaign: { config: { creator: options.creator ?? organizerWallet } } };
-    } };
-    if (name === "@/lib/cause-deployment") return { causeV5RouteId };
-    if (name === "@/lib/server/causeV5Rollout") return { causeV5Phase: () => options.phase ?? "preview" };
-    if (name === "@/lib/server/causeCampaignV5") return { readCauseV5: async (id: bigint) => { detailCalls.push(`v5-${id}`);
-      return options.detailFails ? null : { contractId: contractV5, campaign: { creator: options.creator ?? organizerWallet } }; } };
-    if (name === "@/lib/server/causeDeployments") return {
+    } },
+    "@/lib/server/causeV5Rollout": { causeV5Phase: () => options.phase ?? "preview" },
+    "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { detailCalls.push(`v5-${id}`);
+      return options.detailFails ? null : { contractId: contractV5, campaign: { creator: options.creator ?? organizerWallet } }; } },
+    "@/lib/server/causeDeployments": {
       causeDeployment: (key: string) => deployments.find(entry => entry.key === key) ?? null,
       causeV2Route: (value: unknown) => {
         const match = typeof value === "string" ? /^(v[234])-([1-9]\d{0,19})$/.exec(value) : null;
@@ -133,12 +125,11 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
         return match && deployment ? { key: match[1], id: match[2], routeId: value, deployment } : null;
       },
       causeDeploymentByContract: (id: unknown) => deployments.find(entry => entry.contractId === id) ?? null,
-    };
-    if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotosByHandle: async (byHandle: Map<string, string>) =>
-      new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=${PHOTO_V}`])) };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { ...exports, writes, reads, tables, detailCalls };
+    },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotosByHandle: async (byHandle: Map<string, string>) =>
+      new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=${PHOTO_V}`])) },
+  } })<typeof import("../lib/server/causeDonorComments.ts")>("@/lib/server/causeDonorComments");
+  return { ...api, writes, reads, tables, detailCalls };
 }
 
 const inserts = (s: { writes: { kind: string; value: unknown }[] }) => s.writes.filter(write => write.kind === "insert");

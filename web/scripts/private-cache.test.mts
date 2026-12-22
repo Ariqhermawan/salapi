@@ -4,12 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
@@ -78,11 +74,7 @@ function device(options: { queued?: boolean } = {}) {
     };
     open.add(window);
     class CustomEvent { type: string; detail: unknown; constructor(type: string, init?: { detail?: unknown }) { this.type = type; this.detail = init?.detail; } }
-    const load = () => {
-      const exports = {} as Cache;
-      runInNewContext(compile("../lib/ui/private-cache.ts"), { exports, window, CustomEvent, JSON, Date: DeviceDate, Map, Set, Promise, Number });
-      return exports;
-    };
+    const load = () => appRequire({ globals: { window, CustomEvent, Date: DeviceDate } })<Cache>("@/lib/ui/private-cache");
     /** Closing the app: the tab, its sessionStorage and its memory are gone; localStorage stays. */
     const close = () => { open.delete(window); listeners.clear(); };
     return { store, session, window, load, close };
@@ -326,17 +318,11 @@ test("answers the 8 Dec build kept in the tab's sessionStorage go on the first n
 });
 
 test("Home's wallet answer says when Auth could not name the account, and Home never takes that for a sign-out", async () => {
-  const load = (owner: () => Promise<string | null>) => {
-    const exports = {} as { homeWalletOverview(fresh?: boolean): Promise<Record<string, unknown>> };
-    runInNewContext(compile("../app/home-read-actions.ts"), { exports, Promise, require(name: string) {
-      if (name === "./actions") return { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" };
-      if (name === "@/lib/server/userWallet") return { verifiedOwnerOrNull: owner };
-      if (name === "@/lib/server/causeV5Launch") return { homeListsOwnCauses: async () => false };
-      if (name === "@/components/HomeAccountButton") return { default: () => null };
-      throw new Error(`Unexpected dependency: ${name}`);
-    } });
-    return exports.homeWalletOverview();
-  };
+  const load = (owner: () => Promise<string | null>) => appRequire({ stubs: {
+    "@/app/actions": { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" },
+    "@/lib/server/userWallet": { verifiedOwnerOrNull: owner },
+    "@/lib/server/causeV5Launch": { homeListsOwnCauses: async () => false },
+  } })<{ homeWalletOverview(fresh?: boolean): Promise<Record<string, unknown>> }>("@/app/home-read-actions").homeWalletOverview();
   assert.equal((await load(async () => ownerA)).ownerId, ownerA);
   assert.equal((await load(async () => null)).ownerId, null, "no session: a definite answer");
   assert.equal("ownerId" in (await load(async () => { throw new Error("Authentication is unavailable."); })), false);
@@ -420,35 +406,31 @@ function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
   const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void; fail: () => void }[] = [];
   let auth: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   let state: unknown; let effect: (() => () => void) | undefined; const refs: { current: unknown }[] = []; let refAt = 0;
-  const exports = {} as { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown; checking: unknown } };
-  runInNewContext(compile("../lib/ui/useOwnedAccountRead.ts"), {
-    exports, queueMicrotask, AbortController, AbortSignal, window: browser.window,
+  const { useOwnedAccountRead: readOwned } = appRequire({ globals: {
+    window: browser.window,
     fetch: (path: string, options: { headers: Record<string, string> }) => new Promise(resolve => {
       fetches.push({ path, headers: options.headers, reply: value => resolve({ ok: true, json: async () => value }),
         fail: () => resolve({ ok: false, json: async () => null }) });
     }),
-    require(name: string) {
-      if (name === "react") return {
-        useState(initial: unknown) {
-          if (state === undefined) state = typeof initial === "function" ? (initial as () => unknown)() : initial;
-          return [state, (next: unknown) => { state = typeof next === "function" ? (next as (v: unknown) => unknown)(state) : next; }];
-        },
-        useCallback: (callback: unknown) => callback,
-        useRef(initial: unknown) { const i = refAt++; return refs[i] ?? (refs[i] = { current: initial }); },
-        useEffect(callback: () => () => void) { effect = callback; },
-      };
-      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: typeof auth) {
-        auth = callback; return { data: { subscription: { unsubscribe() {} } } };
-      } } }) };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/ui/private-cache") return cache;
-      if (name === "@/components/HomeAccountButton") return { default: () => null };
-      throw new Error(`Unexpected dependency: ${name}`);
+  }, stubs: {
+    react: {
+      useState(initial: unknown) {
+        if (state === undefined) state = typeof initial === "function" ? (initial as () => unknown)() : initial;
+        return [state, (next: unknown) => { state = typeof next === "function" ? (next as (v: unknown) => unknown)(state) : next; }];
+      },
+      useCallback: (callback: unknown) => callback,
+      useRef(initial: unknown) { const i = refAt++; return refs[i] ?? (refs[i] = { current: initial }); },
+      useEffect(callback: () => () => void) { effect = callback; },
     },
-  });
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: typeof auth) {
+      auth = callback; return { data: { subscription: { unsubscribe() {} } } };
+    } } }) },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/ui/private-cache": cache,
+  } })<{ useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown; checking: unknown } }>("@/lib/ui/useOwnedAccountRead");
   const valid = (value: unknown): value is { ok: true; ownerId: string } => !!value && typeof value === "object" && (value as { ok?: unknown }).ok === true;
-  const render = () => { refAt = 0; return exports.useOwnedAccountRead("/api/account/spending", valid); };
+  const render = () => { refAt = 0; return readOwned("/api/account/spending", valid); };
   const first = render();
   const cleanup = effect!();
   return { fetches, render, first, cleanup, emit: (event: string, owner: string | null) => auth!(event, owner ? { user: { id: owner } } : null) };
@@ -621,11 +603,7 @@ type ServerCache = {
   forgetReads(prefix: string): void;
   freshRequested(request: Request): boolean;
 };
-function serverCache() {
-  const exports = {} as ServerCache;
-  runInNewContext(compile("../lib/server/shortReadCache.ts"), { exports, Date, Map, Promise });
-  return exports;
-}
+const serverCache = () => appRequire()<ServerCache>("@/lib/server/shortReadCache");
 
 test("the server keeps a public chain read a few seconds, shares it in flight, never keeps a failure, and reads again when fresh", async () => {
   const cache = serverCache();
@@ -687,19 +665,15 @@ test("a focus before the session names the account neither reads as a guest nor 
 test("a cold start names the account from the session cookie alone, never an anonymous, foreign or unreadable one", () => {
   const ssr = createRequire(import.meta.url)("@supabase/ssr") as {
     createChunks(key: string, value: string, size?: number): { name: string; value: string }[]; stringToBase64URL(value: string): string };
-  const exports = {} as { sessionCookieOwner(cookies: string): string | null };
-  runInNewContext(compile("../lib/ui/session-owner.ts"), { exports, URL, JSON, Map, decodeURIComponent, require(name: string) {
-    if (name === "@supabase/ssr") return ssr;
-    if (name === "@/lib/supabase/client") return { createSupabaseBrowser() { throw Error("the cookie path never starts the SDK"); } };
-    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://abcdefghijklmnop.supabase.co", supabaseConfigured: () => true };
-    if (name === "@/components/HomeAccountButton") return { default: () => null };
-    throw new Error(`Unexpected dependency: ${name}`);
-  } });
+  const { sessionCookieOwner: owner } = appRequire({ stubs: {
+    "@supabase/ssr": ssr,
+    "@/lib/supabase/client": { createSupabaseBrowser() { throw Error("the cookie path never starts the SDK"); } },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://abcdefghijklmnop.supabase.co", supabaseConfigured: () => true },
+  } })<{ sessionCookieOwner(cookies: string): string | null }>("@/lib/ui/session-owner");
   const name = "sb-abcdefghijklmnop-auth-token";
   // As @supabase/ssr writes it in a browser: "base64-" + base64url JSON, split into chunks when long, each URI-encoded.
   const cookie = (user: object, size?: number) => ssr.createChunks(name, `base64-${ssr.stringToBase64URL(JSON.stringify({ access_token: "jwt", expires_at: 1, user }))}`, size)
     .map(part => `${part.name}=${encodeURIComponent(part.value)}`).join("; ");
-  const owner = exports.sessionCookieOwner;
   assert.equal(owner(`theme=dark; ${cookie({ id: ownerA, email: "ä@example.test" })}`), ownerA);
   const long = cookie({ id: ownerA, user_metadata: { bio: "x".repeat(5_000) } }, 1_000);
   assert.match(long, new RegExp(`${name}\.3=`), "the session is split");
@@ -734,26 +708,22 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
   const cache = browser.load() as Cache & Record<string, unknown>;
   const calls: { cursor: unknown; fresh: unknown }[] = [];
   const waits: number[] = [];
-  const exports = {} as { keepActivityAfterWrite(hash: unknown): Promise<void> };
-  runInNewContext(compile("../lib/ui/private-read.ts"), {
-    exports, window: browser.window, AbortSignal, Promise, Date: DeviceDate,
+  const api = appRequire({ globals: {
+    window: browser.window, Date: DeviceDate,
     setTimeout: (callback: () => void, ms: number) => { waits.push(ms); callback(); },
-    require(name: string) {
-      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
-      if (name === "@/lib/ui/private-cache") return cache;
-      if (name === "@/lib/ui/wallet-activity-read") return { readWalletActivity: (cursor: unknown, _signal: unknown, fresh: unknown) => {
-        calls.push({ cursor, fresh });
-        const next = reads.shift();
-        return next ? next() : Promise.reject(Error("No more reads in this test"));
-      } };
-      if (name === "@/components/HomeAccountButton") return { default: () => null };
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
-  return { cache, calls, waits, keep: exports.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value };
+  }, stubs: {
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/ui/session-owner": { sessionOwnerId: async () => owner },
+    "@/lib/ui/private-cache": cache,
+    "@/lib/ui/wallet-activity-read": { readWalletActivity: (cursor: unknown, _signal: unknown, fresh: unknown) => {
+      calls.push({ cursor, fresh });
+      const next = reads.shift();
+      return next ? next() : Promise.reject(Error("No more reads in this test"));
+    } },
+  } })<{ keepActivityAfterWrite(hash: unknown): Promise<void> }>("@/lib/ui/private-read");
+  return { cache, calls, waits, keep: api.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value };
 }
 const written = "a".repeat(64);
 const page = (...hashes: string[]) => ({ ok: true, ownerId: ownerA, address: "G", items: hashes.map(hash => ({ hash })), nextCursor: null });
@@ -890,31 +860,28 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
   const watches: { address: string; onChange: () => Promise<void>; stopped: boolean }[] = [];
   const timers: { run: () => void; ms: number; done: boolean }[] = [];
   let settle = () => {}, auth: (() => void) | null = null, effect: (() => () => void) | undefined;
-  const exports = {} as { default(): null };
-  runInNewContext(compile("../components/LiveBalance.tsx"), {
-    exports, AbortSignal, Promise, window: browser.window,
+  const { default: LiveBalance } = appRequire({ globals: {
+    window: browser.window,
     document: { visibilityState: "visible", addEventListener: (type: string, listener: () => void) => browser.window.addEventListener(type, listener),
       removeEventListener: (type: string, listener: () => void) => browser.window.removeEventListener(type, listener) },
     setTimeout: (run: () => void, ms: number) => timers.push({ run, ms, done: false }),
     clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1].done = true; },
     fetch: (path: string) => new Promise(resolve => { fetches.push({ path, reply: value => resolve({ ok: true, json: async () => value }) }); }),
-    require(name: string) {
-      if (name === "react") return { useEffect(callback: () => () => void) { effect = callback; } };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
-      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: () => void) {
-        auth = callback; return { data: { subscription: { unsubscribe() { auth = null; } } } };
-      } } }) };
-      if (name === "@/lib/ui/private-cache") return cache;
-      if (name === "@/lib/ui/private-read") return { privateCacheOwner: async () => { cache.rememberOwner(session.owner); return session.owner; } };
-      if (name === "@/lib/ui/screen-settled") return { whenScreenSettled: (run: () => void) => { settle = run; return () => { settle = () => {}; }; } };
-      if (name === "@/lib/ui/watchWalletActivity") return { watchWalletActivity(address: string, onChange: () => Promise<void>) {
-        const watch = { address, onChange, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
-      } };
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
-  assert.equal(exports.default(), null);
+  }, stubs: {
+    react: { useEffect(callback: () => () => void) { effect = callback; } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: () => void) {
+      auth = callback; return { data: { subscription: { unsubscribe() { auth = null; } } } };
+    } } }) },
+    "@/lib/ui/private-cache": cache,
+    "@/lib/ui/private-read": { privateCacheOwner: async () => { cache.rememberOwner(session.owner); return session.owner; } },
+    "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { settle = run; return () => { settle = () => {}; }; } },
+    "@/lib/ui/watchWalletActivity": { watchWalletActivity(address: string, onChange: () => Promise<void>) {
+      const watch = { address, onChange, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
+    } },
+  } })<{ default(): null }>("@/components/LiveBalance");
+  assert.equal(LiveBalance(), null);
   const cleanup = effect!();
   const runTimers = async (ms: number) => { for (const timer of timers) if (!timer.done && timer.ms <= ms) { timer.done = true; timer.run(); } await flush(); };
   return { fetches, watches, cleanup, runTimers, settle: async () => { settle(); await flush(); },

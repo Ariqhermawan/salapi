@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
 // Catatu lesson (PR #481, 11 Dec 2026): a refresh that merely failed is no verdict, never a guest.
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -15,18 +14,13 @@ function load(cookie: { value: string }) {
   const sent: string[] = [];
   const subscribed: Listener[] = [];
   const client = { auth: { onAuthStateChange(callback: Listener) { subscribed.push(callback); return { data: { subscription: { unsubscribe() {} } } }; } } };
-  const js = ts.transpileModule(source("../lib/supabase/client.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const mod = { exports: {} as Record<string, (...args: unknown[]) => unknown> };
-  const require = (name: string) => {
-    if (name === "@supabase/ssr") return { createBrowserClient: () => client };
-    if (name === "./env") return { SUPABASE_URL: URL_, SUPABASE_ANON: "anon" };
-    if (name === "@/lib/client-errors") return { AUTH_HOLD_EVENT: "salapi:auth-hold" };
-    throw Error(`Unexpected dependency ${name}`);
-  };
   const window = { dispatchEvent: (event: { type: string }) => { sent.push(event.type); return true; } };
   const document = { get cookie() { return cookie.value; } };
-  runInNewContext(js, { module: mod, exports: mod.exports, require, window, document, Event: class { type: string; constructor(type: string) { this.type = type; } }, URL, WeakSet });
-  return { api: mod.exports, subscribed, sent };
+  const api = appRequire({ stubs: {
+    "@supabase/ssr": { createBrowserClient: () => client },
+    "@/lib/supabase/env": { SUPABASE_URL: URL_, SUPABASE_ANON: "anon" },
+  }, globals: { window, document } })<Record<string, (...args: unknown[]) => unknown>>("@/lib/supabase/client");
+  return { api, subscribed, sent };
 }
 
 function listen(cookieValue: string) {

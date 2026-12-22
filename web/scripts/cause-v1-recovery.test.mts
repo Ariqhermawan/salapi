@@ -1,14 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash, randomUUID } from "node:crypto";
-import ts from "typescript";
-import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import { createHash } from "node:crypto";
+import { appRequire } from "./app-require.ts";
 import { causeV1DraftPath, causeV1DraftReturnPath } from "../lib/cause-v1-route.ts";
 import { applyOncePerMount, type OncePerMount } from "../lib/ui/once-per-mount.ts";
-import * as causeBudget from "../lib/cause-budget.ts";
-import * as causePartner from "../lib/cause-partner.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherOwnerId = "00000000-0000-4000-8000-000000000002";
@@ -17,22 +13,7 @@ const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const walletAddress = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-function load<T>(path: string, imports: Record<string, unknown>, context: Record<string, unknown> = {}): T {
-  const code = ts.transpileModule(source(path), { compilerOptions: { module: ts.ModuleKind.CommonJS,
-    target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-  const exports = {};
-  runInNewContext(code, { exports, Buffer, URL, TextEncoder, AbortSignal, Date, process: { env: {} }, ...context,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@/lib/cause-budget") return causeBudget;
-      if (name === "@/lib/cause-partner") return causePartner;
-      if (name === "node:crypto") return { createHash, randomUUID };
-      if (Object.hasOwn(imports, name)) return imports[name];
-      throw new Error(`Unexpected import ${name}`);
-    },
-  });
-  return exports as T;
-}
+const load = <T,>(path: string, stubs: Record<string, unknown>) => appRequire({ stubs, globals: { process: { env: {} } } })<T>(path);
 
 test("cause draft resume and KYC return paths retain the owner draft step and reject unsafe targets", () => {
   const path = causeV1DraftPath(draftId, 2);
@@ -81,11 +62,10 @@ test("latest draft recovery queries only the signed-in owner, wallet and configu
     return query;
   }, storage: { from() { throw new Error("No proof storage access expected"); } } };
   const api = load<typeof import("../lib/server/causeV1Drafts.ts")>("../lib/server/causeV1Drafts.ts", {
-    sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
-    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId },
   });
   const result = await api.readLatestOwnedCauseV1Draft(ownerId);
   assert.equal(result.ok, true);
@@ -113,7 +93,7 @@ test("pending donation lookup is bound to the current owner, wallet, contract, c
   const api = load<typeof import("../lib/server/causeV1Operations.ts")>("../lib/server/causeV1Operations.ts", {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_operations"); return query; } }) },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId },
   });
   const result = await api.readPendingCauseV1Donation(ownerId, "7");
   assert.equal(JSON.stringify(result), JSON.stringify({ campaignId: "7", status: "pending", transactionHash: "b".repeat(64) }));
@@ -133,41 +113,28 @@ test("legacy v1 donation recovery remains read-only while new preparation and co
   const campaign = { id: "7", title: "Saved cause", state: "Funding", paused: false,
     config: { fundingDeadline: "1900000000", organizerFeeBps: 0 }, stages: [] };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
-    "@stellar/stellar-sdk": { StrKey: {}, xdr: {} },
-    "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: () => campaign },
-    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: () => campaign },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 1 }, updatedAt: 1_800_000_000 } } }) },
-    "@/lib/money": { marketUsdToStroops: () => 1n }, "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
-    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
-      consumeConfirmationIntent: async () => { calls.consumed++; return {}; }, createConfirmationIntent: async () => { calls.intents++; return {}; }, cancelConfirmationIntent() {} },
-    "@/lib/server/userWallet": { getAuthenticatedSigner() {} },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
+      consumeConfirmationIntent: async () => { calls.consumed++; return {}; }, createConfirmationIntent: async () => { calls.intents++; return {}; } },
     "@/lib/server/accountSpending": { readAccountSpending: async (expectedAddress: string) => {
       assert.equal(expectedAddress, walletAddress);
       return { ok: true, ownerId, balance: { availableStroops: "0", nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", checkedAt: "2026-11-30T00:00:00Z" } };
     } },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
       readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token"
         : method === "clock" ? 1_800_000_000n : campaign,
       prepareContractCallAs: async () => { calls.prepared++; return { transactionXdr: "xdr", feeStroops: "100" }; },
-      preparedContractCallHashAs() {}, submitPreparedContractCallAs: async () => { calls.submits++; return {}; },
-      submittedTransactionStatus: async (transactionHash: string) => { calls.checked.push(transactionHash); return { ...transactionResult, hash: transactionHash }; },
-      txLink: (transactionHash: string) => `https://stellar.expert/explorer/testnet/tx/${transactionHash}` },
-    "@/lib/server/causeV1Drafts": { readCauseV1PublishDraft() {}, readLatestOwnedCauseV1Draft() {}, readOwnedCauseV1Draft() {},
-      readSubmittedCauseV1Draft() {}, saveCauseV1Draft() {}, savePreparedCauseV1Metadata() {}, createCauseV1UploadTickets() {},
-      finalizeCauseV1Media() {}, publishCauseV1BeneficiaryProofs() {}, markCauseV1Failed() {}, markCauseV1Published() {}, markCauseV1Submitted() {} },
+      submitPreparedContractCallAs: async () => { calls.submits++; return {}; },
+      submittedTransactionStatus: async (transactionHash: string) => { calls.checked.push(transactionHash); return { ...transactionResult, hash: transactionHash }; } },
     "@/lib/server/causeV1Operations": { readCauseV1Operation: async (expectedOwner: string, transactionHash: string) => {
       assert.equal(expectedOwner, ownerId); assert.equal(transactionHash, hash);
       return { action: "donate", status: "submitting", transaction_hash: hash };
     }, readPendingCauseV1Donation: async (expectedOwner: string, campaignId: string) => {
       assert.equal(expectedOwner, ownerId); assert.equal(campaignId, "7"); return pendingDonation;
-    }, setCauseV1OperationStatus: async (...args: unknown[]) => { calls.statuses.push(args); return { ok: true }; },
-      saveCauseV1Operation() {} },
+    }, setCauseV1OperationStatus: async (...args: unknown[]) => { calls.statuses.push(args); return { ok: true }; } },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
-    "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: null }) },
-    "@/lib/server/causeUsdcLaunch": {},
   });
   const pending = await api.causeV1PendingDonation("7");
   assert.equal(pending.ok, true);
@@ -247,15 +214,11 @@ test("cause metadata edit binds the updated story and title to the current campa
   const calls: { payload?: Record<string, unknown>; method?: string; args?: unknown[];
     atomicCalls?: Array<{ method: string; args: unknown[] }>; prepared: number } = { prepared: 0 };
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
-    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: () => true }, xdr: {} },
-    "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
-    "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
+    // The campaign above is already in its parsed shape.
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: {
       xlm: { prices: { usd: 10 }, updatedAt: Math.floor(Date.now() / 1000) } } }) },
     "@/lib/money": { marketUsdToStroops: (amount: string) => BigInt(Math.round(Number(amount) * 100_000_000)) },
-    "@/lib/cause-v1-money": {},
-    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
-    "@/lib/server/accountWallet": {}, "@/lib/server/accountSpending": {},
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
       createConfirmationIntent: async (value: { payload: Record<string, unknown> }) => {
@@ -263,9 +226,8 @@ test("cause metadata edit binds the updated story and title to the current campa
         return { id: "00000000-0000-4000-8000-000000000004", expiresAt: "2026-11-30T00:02:00Z", feeStroops: "100" };
       },
     },
-    "@/lib/server/userWallet": {},
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
-      causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
+    "@/lib/server/stellar": {
+      causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, str: (value: string) => value,
         bytes: (value: Uint8Array) => value },
       readContract: async (_id: string, method: string) => method === "version" ? 1 : method === "token" ? "token" : campaign,
@@ -289,8 +251,6 @@ test("cause metadata edit binds the updated story and title to the current campa
     },
     "@/lib/server/causeV1Operations": { readPendingCauseV1Operation: async () => null },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: true, campaign, metadata: oldMetadata }) },
-    "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: null }) },
-    "@/lib/server/causeUsdcLaunch": {},
   });
   const nextStory = "This updated cause story keeps the original details and gives donors a clear progress note. ".repeat(6).trim();
   const result = await api.causeV1PrepareMetadataEdit(campaignId, "Updated title", nextStory);
@@ -359,11 +319,10 @@ test("Create opens empty: it writes into an unstarted draft and offers the newes
     return query;
   } };
   const api = load<typeof import("../lib/server/causeV1Drafts.ts")>("../lib/server/causeV1Drafts.ts", {
-    sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
-    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contractId }),
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contractId },
   });
   const drafts = await api.readCauseCreateDrafts(ownerId);
   assert.deepEqual(JSON.parse(JSON.stringify(drafts)), { ok: true, emptyDraftId: id(3),
@@ -385,7 +344,7 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
   const scans: unknown[][] = [];
   const open = (latest: unknown, drafts: unknown) => load<typeof import("../app/cause-create-open-actions.ts")>(
     "../app/cause-create-open-actions.ts", {
-      "./cause-v1-actions": {
+      "@/app/cause-v1-actions": {
         causeV1Session: async () => session, causeV2ReadLatestDraft: async () => latest, causeV1ReadLatestDraft: async () => latest,
         causeV1ReadDraft: async (_o: unknown, d: unknown) => ({ ok: true, draftId: d }), causeV2ReadDraft: async () => ({ ok: false }),
         causeV1SaveDraft: async (...args: unknown[]) => { saves.push(args); return { ok: true, draftId: args[1] ?? "new" }; },
@@ -393,7 +352,7 @@ test("Create's open action resumes only a launch in flight and otherwise opens a
       },
       "@/lib/server/userWallet": { currentUserId: async () => ownerId },
       "@/lib/server/causeV1Drafts": { readCauseCreateDrafts: async (...args: unknown[]) => { scans.push(args); return drafts; } },
-      "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
+      "@/lib/server/stellar": { causeCampaignV2Id: () => contractId },
     }).causeCreateOpen;
   const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
   const started = { draftId, status: "draft", formData: { title: "Rice for Nek Ijah" } };

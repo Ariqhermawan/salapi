@@ -1,14 +1,10 @@
 // The team sees why a money action failed, never whose it was or how much: lib/action-errors.ts and lib/server/actionErrors.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as actionErrors from "../lib/action-errors.ts";
+import { actionErrorRow } from "../lib/action-errors.ts";
 import { parseClientError } from "../lib/client-errors.ts";
-import * as opsMessages from "../lib/ops-messages.ts";
+import { appRequire } from "./app-require.ts";
 
-const { actionErrorRow } = actionErrors;
 const G = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", C = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 
 test("a failure keeps its reason and drops every wallet, amount, hash, name and address", () => {
@@ -45,16 +41,13 @@ function server(options: { env?: string; recent?: number; before?: string[] } = 
   const rows: unknown[] = [], sent: string[] = [], jobs: (() => Promise<void>)[] = [];
   const recent = [...options.before ?? [], ...Array<string>(options.recent ?? 0).fill("donate.confirm")].map(action => ({ context: { action } }));
   const query = { like: () => query, gte: () => query, limit: async (n: number) => ({ data: recent.slice(0, n) }) };
-  const modules: Record<string, unknown> = {
-    "server-only": {}, "next/server": { after: (job: () => Promise<void>) => { jobs.push(job); } }, "@/lib/action-errors": actionErrors, "@/lib/ops-messages": opsMessages,
+  const { noteActionFailure } = appRequire({ stubs: {
+    "next/server": { after: (job: () => Promise<void>) => { jobs.push(job); } },
     "@/lib/app-version": { appBuild: () => "dpl_1" }, "@/lib/server/telegram": { sendTelegram: async (html: string) => { sent.push(html); } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { assert.equal(table, "app_error_logs"); return { select: () => query, insert: async (row: unknown) => { rows.push(row); recent.push({ context: { action: "donate.confirm" } }); } }; } }) },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
-  };
-  const exports = {} as { noteActionFailure(action: string, error: unknown): void };
-  const code = ts.transpileModule(readFileSync(new URL("../lib/server/actionErrors.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, Date, process: { env: { VERCEL_ENV: options.env ?? "production" } }, require: (name: string) => { if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`); return modules[name]; } });
-  return { rows, sent, jobs, note: async (error: unknown) => { exports.noteActionFailure("donate.confirm", error); for (const job of jobs.splice(0)) await job(); } };
+  }, globals: { process: { env: { VERCEL_ENV: options.env ?? "production" } } } })<typeof import("../lib/server/actionErrors.ts")>("@/lib/server/actionErrors");
+  return { rows, sent, jobs, note: async (error: unknown) => { noteActionFailure("donate.confirm", error); for (const job of jobs.splice(0)) await job(); } };
 }
 
 test("a failure is saved after the response, in Production only, and never throws", async () => {

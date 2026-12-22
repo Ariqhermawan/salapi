@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import * as sdk from "@stellar/stellar-sdk";
-import * as domain from "../lib/arisan-funding.ts";
-import * as feePolicy from "../lib/arisan-funding-fees.ts";
-import { arisanRoomPage } from "../lib/arisan-list.ts";
 
 const pair = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 71));
 const otherPair = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 72));
@@ -51,47 +46,30 @@ function fixture(options: FixtureOptions = {}) {
   } as unknown as sdk.rpc.Api.GetTransactionResponse;
   return { hash, response, args };
 }
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const receiptCode = compile("../lib/server/arisanFundingReceipt.ts");
-const actionsCode = compile("../app/arisan-funding-actions.ts");
-function load<T>(code: string, dependencies: Record<string, unknown>, env: Record<string, string> = {}): T {
-  const sandboxModule = { exports: {} as T };
-  runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, Buffer,
-    process: { env }, Date: class extends Date { static now() { return now * 1000; } },
-    require(name: string) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; },
-    fetch() { throw new Error("Real transport is forbidden in isolated recovery tests."); } });
-  return sandboxModule.exports;
-}
+type Decoder = { readArisanFundingReceipt(hash: string): Promise<sdk.rpc.Api.GetTransactionResponse | null>;
+  verifyArisanFundingCreateReceipt(response: sdk.rpc.Api.GetTransactionResponse | null, hash: string, contract: string, owner: string): unknown };
 type Options = { receipt?: ReturnType<typeof fixture>; authenticated?: boolean; owner?: string; authSequence?: string[];
   rpcThrows?: boolean; nullReceipt?: boolean; preview?: boolean; configured?: string; token?: string;
   core?: Record<string, unknown>; roomReadThrows?: boolean; funding?: Record<string, unknown>; resolvedId?: unknown };
 function setup(options: Options = {}) {
   const receipt = options.receipt ?? fixture();
   const calls = { auth: 0, rpc: 0, signers: 0, submits: 0, reads: [] as string[] };
-  const decoder = load<{ readArisanFundingReceipt(hash: string): Promise<sdk.rpc.Api.GetTransactionResponse | null>;
-    verifyArisanFundingCreateReceipt(response: sdk.rpc.Api.GetTransactionResponse | null, hash: string, contract: string, owner: string): unknown }>(receiptCode, {
-    "server-only": {}, "@/lib/arisan-funding": domain, "@/lib/server/stellar": { RPC_URL: "https://testnet.invalid" },
+  const load = appRequire({ globals: { process: { env: { ARISAN_INSTALLMENTS_CONTRACT: options.configured ?? contractId } },
+    Date: class extends Date { static now() { return now * 1000; } },
+    fetch() { throw new Error("Real transport is forbidden in isolated recovery tests."); } }, stubs: {
     "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server: class {
       constructor(url: string, config: unknown) { assert.equal(url, "https://testnet.invalid"); assert.ok(config); }
       async getTransaction(hash: string) { calls.rpc++; assert.equal(hash, receipt.hash);
         if (options.rpcThrows) throw new Error("PRIVATE_PROVIDER_ERROR"); return options.nullReceipt ? null : receipt.response; }
     } } },
-  });
-  const api = load<{ fundingRecoverCreate(hash: string): Promise<Record<string, unknown>> }>(actionsCode, {
-    "@stellar/stellar-sdk": sdk, "node:crypto": {}, "@/lib/arisan-funding": domain,
-    "@/lib/arisan-funding-fees": feePolicy,
-    "@/lib/arisan-list": { arisanRoomPage }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/server/arisanCommitment": {}, "@/lib/server/arisanFundingReceipt": decoder,
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => {
       const index = calls.auth++;
       return options.authenticated === false ? { ok: false, error: "Sign in with your saved wallet." }
         : { ok: true, publicKey: options.authSequence?.[Math.min(index, options.authSequence.length - 1)] ?? options.owner ?? wallet };
     } },
     "@/lib/server/userWallet": { getAuthenticatedSigner: async () => { calls.signers++; throw new Error("Custody access forbidden."); } },
-    "@/lib/server/stellar": { arisanRoomsId: () => legacy, CONTRACTS: { tokenXlmSac: nativeSac },
-      txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    "@/lib/server/stellar": { RPC_URL: "https://testnet.invalid", arisanRoomsId: () => legacy, CONTRACTS: { tokenXlmSac: nativeSac },
       sc: Object.fromEntries(["u32", "sym", "addr"].map(name => [name, (value: unknown) => value])),
       readContract: async (id: string, method: string) => {
         assert.equal(id, contractId); calls.reads.push(method);
@@ -110,8 +88,9 @@ function setup(options: Options = {}) {
       },
       invokeAs: async () => { calls.submits++; throw new Error("Transaction submission forbidden."); },
     },
-  }, { ARISAN_INSTALLMENTS_CONTRACT: options.configured ?? contractId });
-  return { api, decoder, calls, receipt };
+  } });
+  return { api: load<{ fundingRecoverCreate(hash: string): Promise<Record<string, unknown>> }>("@/app/arisan-funding-actions"),
+    decoder: load<Decoder>("@/lib/server/arisanFundingReceipt"), calls, receipt };
 }
 
 test("recover verified create from its original signed SDK envelope, never a signer or submission", async () => {

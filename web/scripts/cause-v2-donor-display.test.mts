@@ -1,29 +1,21 @@
 import test from "node:test";
-import * as causeDeploymentIds from "../lib/cause-deployment.ts";
-import * as donationReview from "../lib/cause-v2-donation-review.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as activity from "../lib/cause-v2-activity.ts";
 import { readCauseV2TickerPage, type CauseV2TickerCampaign } from "../lib/cause-v2-recent-donations.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
-import * as causeDate from "../lib/cause-date.ts";
-import * as accountPhoto from "../lib/public-account-photo.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 import * as causeV2View from "../lib/cause-v2-view.ts";
 import * as organizerTip from "../lib/organizer-tip.ts";
 import * as sendAsset from "../lib/send-asset.ts";
-import { instantTapStub, moneyFlowStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
+import { instantTapStub, moneyFlowStub, passkeyApprovalStub } from "./instant-taps-stubs.mts";
 import { localAmountStub } from "./local-amount-stubs.mts";
-import * as route from "../lib/cause-v2-route.ts";
 
 /*
  * How a donor appears on a Cause v2 donation (owner decision, 7 Dec 2026, replacing the 5 Dec "Anonymous by default"
@@ -38,18 +30,13 @@ import * as route from "../lib/cause-v2-route.ts";
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const transpile = (path: string) => ts.transpileModule(read(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
 /** "You pay" as its stand-in was given it (components/cause/YouPay.tsx). */
 const youPay = (all: Node[]) => text(all.find(node => node.props.testId === "cause-v2-you-pay")?.props.value);
-/** Values built inside the VM have its own Array and Object, so they are compared as plain data. */
+/** The app's answers as plain data: keys set to undefined are left out. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
 type Node = React.ReactElement<Record<string, unknown>>;
 type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
-const cssModule = { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-const icons = new Proxy({ __esModule: true }, { get: (_, key) => key === "__esModule" ? true : () => null });
 function nodes(value: unknown): Node[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!React.isValidElement<Record<string, unknown>>(value)) return [];
@@ -68,7 +55,6 @@ function text(value: unknown): string {
 // Donate: the real CauseV2DonationScreen with a hooks double.
 // ---------------------------------------------------------------------------------------------------------------
 
-const reviewCode = transpile("../components/screens/CauseV2DonationScreen.tsx");
 const INTENT = "intent-1";
 const OWNER = "00000000-0000-4000-8000-0000000000aa";
 const OTHER_OWNER = "00000000-0000-4000-8000-0000000000bb";
@@ -176,121 +162,82 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   const delays: number[] = [];
   // The page's visibility: a test hides or shows the tab and fires what listens for it.
   const page = { visibilityState: "visible", listeners: new Set<() => void>() };
-  const exports = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
-  runInNewContext(reviewCode, {
-    exports, Date, JSON, Math, Number, BigInt, Object, Promise,
-    sessionStorage: session, URL: { createObjectURL: () => "blob:poster", revokeObjectURL() {} },
+  const url = new URL(address ?? `/donate/v2-4/${step}`, "https://salapi.app");
+  const { default: Screen } = appRequire({ globals: {
+    sessionStorage: session, requestAnimationFrame() {},
     document: { getElementById: (id: string) => ({ focus: () => calls.focused.push(id) }), get visibilityState() { return page.visibilityState; },
       addEventListener: (_: string, listener: () => void) => page.listeners.add(listener), removeEventListener: (_: string, listener: () => void) => page.listeners.delete(listener) },
     window: { requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, history: { state: null, replaceState() {} },
       setTimeout(callback: () => void, delay: number) { timers.push(callback); delays.push(delay); return timers.length; }, clearTimeout() {},
       location: { origin: "https://salapi.app" }, sessionStorage: session, addEventListener() {}, removeEventListener() {} },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "react-dom") return { createPortal: (node: unknown) => node };
-      if (name === "next/link") return { __esModule: true, default: named("Link") };
-      if (name === "next/navigation") { const url = new URL(address ?? `/donate/v2-4/${step}`, "https://salapi.app");
-        return { useRouter: () => router, usePathname: () => url.pathname, useSearchParams: () => url.searchParams }; }
-      if (name === "@remixicon/react") return icons;
-      if (name === "@/app/cause-v1-actions") return { causeV1SignedInState: async () => ({ ok: true, available: true, signedIn: true }) };
-      if (name === "@/app/cause-v2-actions") return {
-        async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
-        // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
-        causeV2CheckOperation: async (hash: string) => { calls.checks++; return check ? check(hash) : ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
-          grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }); },
-        async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd);
-          return account.prepare(amountUsd, prepareResult, usdc ? usdcPreview(amountUsd, organizerFeeBps) : PREVIEW); },
-        causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
-        // What a review this tab confirmed did, read back (cause-v2-actions `causeV2CheckDonation`): nothing, by default.
-        async causeV2CheckDonation(intentId: string) { calls.donationReads.push(intentId); return readDonation ? readDonation(intentId) : { ok: true, donation: null }; },
-        async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); calls.order.push(`donation ${args[0]}`); return account.confirm(String(args[0])); },
-      };
-      if (name === "@/app/actions") return { async myHandle() { calls.handleLookups++; return handle; },
-        async cancelUsernameSend(intentId: string) { calls.cancelledSends.push(intentId); return { ok: true }; } };
-      // The tip's own Prepare → Confirm (K1): a second payment, through the tip router, after the donation.
-      if (name === "@/app/organizer-tip-actions") return {
-        organizerTipsAvailable: async () => tips.available ?? true,
-        async prepareOrganizerTip(to: string, amount: { usd: string }, wallet: string, showUsername: boolean) {
-          calls.tipPrepares.push([to, amount.usd, wallet, showUsername]); calls.order.push(`tip prepare ${amount.usd}`);
-          return tips.prepare ? tips.prepare(amount.usd, showUsername) : { ok: true, intentId: `tip-${calls.tipPrepares.length}`, asset: "USDC",
-            amountUnits: sendAsset.donateTipDraft(amount.usd)!.units.toString(), recipient: wallet, showUsername, sender: "GDONORWALLET" };
-        },
-        async confirmOrganizerTip(intentId: string, asset: string, wallet: string, showUsername: boolean) {
-          calls.tipConfirms.push([intentId, asset, wallet, showUsername]); calls.order.push(`tip ${intentId}`);
-          return tips.confirm ? tips.confirm(intentId) : { ok: true, hash: TIP_TX, tipId: "tip-row-1", routed: true };
-        },
-        async checkSubmittedOrganizerTip() { calls.tipChecks++; return tips.check ? tips.check() : { ok: true }; },
-      };
-      if (name === "@/lib/organizer-tip") return organizerTip;
-      if (name === "@/lib/send-asset") return sendAsset;
-      if (name === "@/lib/i18n/revamp-money") return { moneyMessage: (_locale: string, error: string) => error };
-      if (name === "@/components/cause/DonateTipSheet") return { __esModule: true, default: stubs.DonateTipBody,
-        DONATE_TIP_OPEN: "salapi:donate-tip", DONATE_TIP_RESULT: "salapi:donate-tip-result", NO_TIP_AMOUNT: { amount: "", typed: "" } };
-      if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: stubs.UsernameOnboarding };
-      if (name === "@/lib/money") return { marketUsdToStroops: () => 40_000_000n };
-      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay: (value: string) => String(value) };
-      if (name === "@/lib/ui/useSpendingBalance") return { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }),
-        // A USDC cause's line: 100 USDC, enabled and authorized.
-        spendingUsdc: () => usdc ? { trustline: true, authorized: true, availableUnits: "1000000000" } : null };
-      if (name === "@/lib/spend-check") return { isInsufficientBalance: (result: { code?: string }) => result?.code === "insufficient_balance",
-        limitAmount: () => "$250.00", NETWORK_FEE_ESTIMATE_STROOPS: 100_000n, spendLimit: () => 100_000_000_000n, spendShortfall: () => null, usdCentsFloor: () => 2_500_000n,
-        xlmCeil2: () => "0.01" };
-      if (name === "@/lib/i18n/insufficient-balance") return { balanceMessage: (_locale: string, error: string) => error, balanceText: (_locale: string, key: string) => key };
-      if (name === "@/lib/ui/shortfall-line") return { shortfallLine: () => "That is more than your Salapi balance.", usdcShortfallLine: () => "USDC line" };
-      // The USDC balance check is tested on its own (usdc-cause-flows); here every gift fits.
-      if (name === "@/lib/usdc-spend-check") return { isUsdcShortfall: () => false, USDC_BALANCE_MESSAGES: {}, usdcSpendCheck: () => ({ ok: true }) };
-      if (name === "@/lib/usdc-money") return { formatUsdcAvailable: String, formatUsdcExact: String, usdCentsToUsdcUnits: (cents: bigint) => cents * 100_000n,
-        USDC_UNITS_PER_DOLLAR: 10_000_000n, USDC_UNITS_PER_CENT: 100_000n };
-      if (name === "@/lib/cause-usdc-lines") return { ENABLE_USDC_HREF: "/topup?method=usdc-faucet&cur=usdc" };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (name === "@/lib/ui/useExitFlow") return { useExitFlow: () => () => {} };
-      if (name === "@/lib/ui/come-back") return { topUpHref: (path: string) => path, useAddMoney: () => () => {} };
-      if (name === "@/lib/flow-exit") return { FLOW_EXITS: { donate: () => ({}), donateAmount: () => ({}) } };
-      if (name === "@/lib/cause-v2-view") return causeV2View;
-      if (name === "@/lib/cause-v2-route") return { ...route, causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` };
-      if (name === "@/lib/cause-deployment") return causeDeploymentIds;
-      if (name === "@/lib/cause-v2-donation-review") return donationReview;
-      if (name === "@/lib/cause-gift-poster") return { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } };
-      if (name === "@/lib/cause-v2-just-donated") return justDonated;
-      if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => owner };
-      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
-      if (name === "@/components/cause/CausePosterSheet") return { __esModule: true, default: named("CausePosterSheet") };
-      // Thank you's badge, shared with the tip's Thank you (components/cause/ThanksBadge.tsx).
-      if (name === "@/components/cause/ThanksBadge") return { __esModule: true, default: named("ThanksBadge") };
-      if (name === "@/components/cause/CauseDonorComments") return { CauseDonorCommentForm: named("CauseDonorCommentForm") };
-      if (name === "@/components/ui/AmountTapArea") return { __esModule: true, default: named("AmountTapArea") };
-      if (name === "@/components/AccountAvatar") return { __esModule: true, default: stubs.AccountAvatar };
-      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: named("MediaImg") };
-      // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
-      // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
-      if (name === "@/lib/ui/useOwnAccountPhoto") return { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null };
-      if (name === "@/lib/ui/usePublicCauseOrganizer") return { usePublicCauseOrganizer: (wallet: string | null) => {
-        organizerLookups.push(wallet);
-        return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
-      } };
-      if (name === "@/components/cause/CauseParts") return { CauseSheet: stubs.CauseSheet, CauseToast: named("CauseToast"),
-        useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) };
-      if (name === "@/components/cause/useCauseCopy") return { useCauseCopy: () => t, useCauseLocale: () => locale };
-      if (name === "@/components/cause/DonorFeeInfo") return { __esModule: true, default: named("DonorFeeInfo") };
-      if (name === "@/components/wallet/SendingMark") return { SendingMark: named("SendingMark"), SendingDots: named("SendingDots"), sendingStyles: cssModule };
-      if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
-      // Thank you opens in place after Confirm: the address change is recorded like a route.
-      if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
-      if (name === "@/components/ui/react-bits/spark") return { sparkAt() {} };
-      if (name === "@/components/WebView") return { useWebLayoutShown: () => false };
-      if (name === "@/components/web/WebDonateCause") return { default: () => null };
-      if (name.endsWith(".module.css")) return cssModule;
-      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      const amountField = localAmountStub(name, hooks);
-      if (amountField) return amountField;
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw Error(`Unexpected dependency ${name}`);
+  }, stubs: {
+    react: hooks, "react/jsx-runtime": jsxRuntime, "react-dom": { createPortal: (node: unknown) => node },
+    "next/navigation": { useRouter: () => router, usePathname: () => url.pathname, useSearchParams: () => url.searchParams },
+    "@/app/cause-v1-actions": { causeV1SignedInState: async () => ({ ok: true, available: true, signedIn: true }) },
+    "@/app/cause-v2-actions": {
+      async causeV2CancelDonation(intentId: string) { account.cancel(intentId); return { ok: true }; },
+      // What Success reads for the hash: the confirmed receipt (cause-v2-actions `causeV2CheckOperation`).
+      causeV2CheckOperation: async (hash: string) => { calls.checks++; return check ? check(hash) : ({ ok: true, receipt: { campaignId: cause?.id ?? "4", action: "donate", transactionHash: hash, amountUsd: "10.00",
+        grossStroops: "400000000", vaultFeeStroops: "4000000", salapiFeeStroops: "4000000", organizerFeeStroops: "20000000", netStroops: "372000000" } }); },
+      async causeV2PrepareDonation(_id: string, amountUsd: string) { calls.prepares.push(amountUsd);
+        return account.prepare(amountUsd, prepareResult, usdc ? usdcPreview(amountUsd, organizerFeeBps) : PREVIEW); },
+      causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }),
+      // What a review this tab confirmed did, read back (cause-v2-actions `causeV2CheckDonation`): nothing, by default.
+      async causeV2CheckDonation(intentId: string) { calls.donationReads.push(intentId); return readDonation ? readDonation(intentId) : { ok: true, donation: null }; },
+      async causeV2ConfirmDonation(...args: unknown[]) { calls.confirms.push(args); calls.order.push(`donation ${args[0]}`); return account.confirm(String(args[0])); },
     },
-  });
+    "@/app/actions": { async myHandle() { calls.handleLookups++; return handle; },
+      async cancelUsernameSend(intentId: string) { calls.cancelledSends.push(intentId); return { ok: true }; } },
+    // The tip's own Prepare → Confirm (K1): a second payment, through the tip router, after the donation.
+    "@/app/organizer-tip-actions": {
+      organizerTipsAvailable: async () => tips.available ?? true,
+      async prepareOrganizerTip(to: string, amount: { usd: string }, wallet: string, showUsername: boolean) {
+        calls.tipPrepares.push([to, amount.usd, wallet, showUsername]); calls.order.push(`tip prepare ${amount.usd}`);
+        return tips.prepare ? tips.prepare(amount.usd, showUsername) : { ok: true, intentId: `tip-${calls.tipPrepares.length}`, asset: "USDC",
+          amountUnits: sendAsset.donateTipDraft(amount.usd)!.units.toString(), recipient: wallet, showUsername, sender: "GDONORWALLET" };
+      },
+      async confirmOrganizerTip(intentId: string, asset: string, wallet: string, showUsername: boolean) {
+        calls.tipConfirms.push([intentId, asset, wallet, showUsername]); calls.order.push(`tip ${intentId}`);
+        return tips.confirm ? tips.confirm(intentId) : { ok: true, hash: TIP_TX, tipId: "tip-row-1", routed: true };
+      },
+      async checkSubmittedOrganizerTip() { calls.tipChecks++; return tips.check ? tips.check() : { ok: true }; },
+    },
+    "@/components/cause/DonateTipSheet": { default: stubs.DonateTipBody },
+    "@/components/UsernameOnboarding": { default: stubs.UsernameOnboarding },
+    // The rate, the balance and what it allows are tested on their own; here every gift fits.
+    "@/lib/money": { marketUsdToStroops: () => 40_000_000n },
+    "@/lib/ui/useSpendingBalance": { useSpendingBalance: () => ({ status: "ready", value: { balance: { availableStroops: "100000000000" } }, refresh() {} }),
+      // A USDC cause's line: 100 USDC, enabled and authorized.
+      spendingUsdc: () => usdc ? { trustline: true, authorized: true, availableUnits: "1000000000" } : null },
+    "@/lib/spend-check": { spendLimit: () => 100_000_000_000n, spendShortfall: () => null },
+    "@/lib/usdc-spend-check": { isUsdcShortfall: () => false, usdcSpendCheck: () => ({ ok: true }) },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/lib/ui/useExitFlow": { useExitFlow: () => () => {} },
+    "@/lib/ui/come-back": { useAddMoney: () => () => {} },
+    "@/lib/cause-v2-route": { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` },
+    "@/lib/cause-gift-poster": { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } },
+    "@/lib/ui/session-owner": { sessionOwnerId: async () => owner },
+    "@/lib/analytics": { trackOnce() {}, trackExpected() {}, expectConversion() {} },
+    "@/components/AccountAvatar": { default: stubs.AccountAvatar },
+    // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
+    "@/lib/ui/useOwnAccountPhoto": { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null },
+    // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
+    "@/lib/ui/usePublicCauseOrganizer": { usePublicCauseOrganizer: (wallet: string | null) => {
+      organizerLookups.push(wallet);
+      return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
+    } },
+    "@/components/cause/CauseParts": { CauseSheet: stubs.CauseSheet,
+      useAppFrame: () => ({}), useCauseToast: () => ({ show: (message: string) => calls.toasts.push(message), message: null }) },
+    "@/components/cause/useCauseCopy": { useCauseCopy: () => t, useCauseLocale: () => locale },
+    // Thank you opens in place after Confirm: the address change is recorded like a route.
+    "@/components/RouteMotion": { replaceInPlace: (path: string) => calls.routes.push(path) },
+    "@/components/WebView": { useWebLayoutShown: () => false },
+    "@/components/cause/YouPay": { default: "YouPay" },
+    "@/lib/ui/useLocalAmount": localAmountStub("@/lib/ui/useLocalAmount", hooks),
+    "@/components/ui/MoneyFlow": moneyFlowStub,
+    "@/lib/passkey-approval": passkeyApprovalStub,
+    "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"), "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
+  } })<{ default: (props: Record<string, unknown>) => React.ReactElement }>("@/components/screens/CauseV2DonationScreen");
   // The route id and contract the donate route passes down [C2]; the saved Review above predates them (legacy shape).
   const props = { routeId: cause?.routeId ?? "v2-4", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
     step, donor: ownCause ? { ownCause } : null, transactionHash: step === "success" ? TX : undefined, initialAmount: "10", xlmPriceUsd: 0.25, quoteFresh: true, now: "1800000000",
@@ -301,7 +248,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       config: { creator: ORGANIZER, organizerFeeBps, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
     cursor = 0;
-    const tree = exports.default(props);
+    const tree = Screen(props);
     const pending = [...scheduled.entries()];
     scheduled.clear();
     for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); }
@@ -857,30 +804,20 @@ function store() {
       return builder;
     },
   };
-  const server = {} as {
+  const server = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
+    "@/lib/server/e2eHarness": { harnessCauseV2Activity: async () => null },
+    "@/lib/server/publicAccountPhoto": { async readPublicAccountPhotosByHandle(named: Map<string, string>) {
+      photoLookups.push(new Map(named));
+      return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
+    } },
+  } })<{
     recordCauseV2DonorDisplay(input: { ownerId: string; contractId: string; campaignId: string; transactionHash: string; showUsername: boolean }): Promise<boolean>;
     publicCauseV2Donations(contractId: string, campaignId: string): Promise<{ ok: boolean; donations: activity.CauseV2ActivityDonation[] }>;
     causeV2DonorShown(input: { ownerId: string; contractId: string; transactionHash: string }): Promise<boolean | null>;
-  };
-  runInNewContext(transpile("../lib/server/causeV2Activity.ts"), { exports: server, AbortSignal, Promise, Map, Set, Date, JSON, URL,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@/lib/cause-v2-activity") return activity;
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true };
-      if (name === "@/lib/server/e2eHarness") return { harnessCauseV2Activity: async () => null };
-      if (name === "@/lib/server/publicAccountPhoto") return { async readPublicAccountPhotosByHandle(named: Map<string, string>) {
-        photoLookups.push(new Map(named));
-        return new Map([...named.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=AAAAAAAAAAAAAAAA`]));
-      } };
-      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
+  }>("@/lib/server/causeV2Activity");
   return { db, queries, photoLookups, server };
 }
 
@@ -954,7 +891,6 @@ test("Home's LIVE strip shows the @username only for the donation left ON; OFF a
 // The cause page's Activity feed (the real CauseActivityFeed, with a hooks double so its effects run).
 // ---------------------------------------------------------------------------------------------------------------
 
-const feedCode = transpile("../components/cause/CauseActivityFeed.tsx");
 const donation = (n: number, donor: string | null, photo?: string) => ({ id: hash(n), transactionHash: hash(n), donor, grossStroops: "400000000",
   amountUsd: "10.00", confirmedAt: `2026-12-0${n}T02:30:00.000Z`, ...(photo ? { donorPhotoUrl: photo } : {}) });
 
@@ -981,43 +917,25 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
     startTransition: (callback: () => void) => callback(),
   };
   const Sheet = ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? React.createElement("div", { "data-sheet": "" }, children) : null;
-  const feed = {} as { default: (props: Record<string, unknown>) => React.ReactElement };
-  runInNewContext(feedCode, { exports: feed, Date, Math, Number,
+  const { default: Feed } = appRequire({ globals: {
     window: { sessionStorage: session, requestAnimationFrame(callback: () => void) { frames.push(callback); return frames.length; }, cancelAnimationFrame() {} },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/navigation") return { useRouter: () => router };
-      if (name === "@remixicon/react") return new Proxy({ __esModule: true }, { get: (_, key) => key === "__esModule" ? true
-        : () => React.createElement("svg", { "data-icon": String(key) }) });
-      if (name === "@/components/AccountAvatar") return { __esModule: true, default: ({ photoUrl, name: who }: { photoUrl: string; name: string }) =>
-        React.createElement("img", { src: photoUrl, "data-avatar": who }) };
-      if (name === "@/lib/public-account-photo") return accountPhoto;
-      if (name === "@/lib/format-stroops-display") return stroopsDisplay;
-      if (name === "@/lib/usdc-money") return usdcMoney;
-      if (name === "@/lib/cause-date") return causeDate;
-      if (name === "@/lib/cause-v2-activity") return activity;
-      if (name === "@/lib/cause-v2-just-donated") return justDonated;
-      if (name === "@/lib/ui/session-owner") return { sessionOwnerId: async () => viewer };
-      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
-      if (name === "./CauseParts") return { CauseSheet: Sheet, useClientReady: () => true };
-      // Donor comments under each row (option C) read through Server Actions; here no comments and no own rows.
-      if (name === "./CauseDonorComments") return { CauseRowComment: () => null,
-        useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) };
-      if (name === "./useCauseCopy") return { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" };
-      if (name.endsWith(".module.css")) return cssModule;
-      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (instantTapStub(name)) return instantTapStub(name);
-      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: (props: { src: string; alt?: string }) => React.createElement("img", { src: props.src, alt: props.alt ?? "" }) };
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
+  }, stubs: {
+    react: hooks, "react/jsx-runtime": jsxRuntime, "next/navigation": { useRouter: () => router },
+    "@remixicon/react": new Proxy({}, { get: (_, key) => () => React.createElement("svg", { "data-icon": String(key) }) }),
+    "@/components/AccountAvatar": { default: ({ photoUrl, name: who }: { photoUrl: string; name: string }) =>
+      React.createElement("img", { src: photoUrl, "data-avatar": who }) },
+    "@/components/ui/MediaImg": { default: (props: { src: string; alt?: string }) => React.createElement("img", { src: props.src, alt: props.alt ?? "" }) },
+    "@/lib/ui/session-owner": { sessionOwnerId: async () => viewer },
+    "@/components/cause/CauseParts": { CauseSheet: Sheet, useClientReady: () => true },
+    // Donor comments under each row (option C) read through Server Actions; here no comments and no own rows.
+    "@/components/cause/CauseDonorComments": { CauseRowComment: () => null,
+      useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) },
+    "@/components/cause/useCauseCopy": { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" },
+  } })<{ default: (props: Record<string, unknown>) => React.ReactElement }>("@/components/cause/CauseActivityFeed");
   const props = { only: "User", causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
   function render() {
     cursor = 0;
-    const tree = feed.default(props);
+    const tree = Feed(props);
     const pending = [...scheduled.entries()];
     scheduled.clear();
     for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); }
@@ -1310,30 +1228,18 @@ test("a re-render of Review never moves focus out of the sheet (the username fie
       effects.set(n, { callback, deps: deps ?? [], cleanup: callback() || undefined });
     },
   };
-  const parts = {} as { CauseSheet: (props: Record<string, unknown>) => unknown };
-  runInNewContext(transpile("../components/cause/CauseParts.tsx"), { exports: parts, HTMLElement: FakeElement,
+  const { CauseSheet } = appRequire({ globals: { HTMLElement: FakeElement,
     document: { activeElement: opener, getElementById: () => ({}), querySelectorAll: () => [container] },
     window: { requestAnimationFrame(callback: () => void) { frames.push(callback); return frames.length; }, cancelAnimationFrame() {},
       addEventListener(name: string, listener: (event: unknown) => void) { listeners.set(name, listener); }, removeEventListener(name: string) { listeners.delete(name); } },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "react-dom") return { createPortal: (node: unknown) => node };
-      if (name === "@remixicon/react") return icons;
-      if (name === "@/lib/cause-date") return causeDate;
-      if (name.endsWith(".module.css")) return cssModule;
-      if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (instantTapStub(name)) return instantTapStub(name);
-      if (name === "@/components/ui/MediaImg") return { __esModule: true, default: (props: { src: string; alt?: string }) => React.createElement("img", { src: props.src, alt: props.alt ?? "" }) };
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
+  }, stubs: { react: hooks, "react/jsx-runtime": jsxRuntime, "react-dom": { createPortal: (node: unknown) => node },
+    // A closed sheet leaves at once here (no slide-out timer in this harness).
+    "@/lib/ui/useExitDelay": { useExitDelay: (open: boolean) => open },
+  } })<{ CauseSheet: (props: Record<string, unknown>) => unknown }>("@/components/cause/CauseParts");
   const closes: number[] = [];
   const render = (open: boolean, n: number) => {
     cursor = 0;
-    parts.CauseSheet({ open, title: "Choose a username", onClose: () => closes.push(n), children: null });
+    CauseSheet({ open, title: "Choose a username", onClose: () => closes.push(n), children: null });
     // The sheet's own element (the ref React would fill).
     const sheetRef = cells.find(cell => !!cell && typeof cell === "object" && "current" in cell && (cell as { current: unknown }).current === null) as { current: unknown } | undefined;
     if (sheetRef) sheetRef.current = box;

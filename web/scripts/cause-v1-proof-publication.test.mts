@@ -1,13 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import sharp from "sharp";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
-import * as causeBudget from "../lib/cause-budget.ts";
-import * as causePartner from "../lib/cause-partner.ts";
+import { causePartnerLogoOk } from "../lib/cause-partner.ts";
 
 type TestApiResult = { ok: boolean; error?: string; beneficiaryProofCount?: number;
   beneficiaryProofs?: Array<{ url: string; [key: string]: unknown }>; [key: string]: unknown };
@@ -20,12 +17,6 @@ const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const origin = "https://fixture.supabase.co";
 const publicBucketName = "cause-campaign-v1-media";
 const privateBucketName = "cause-campaign-v1-beneficiary-proof";
-const source = readFileSync(new URL("../lib/server/causeV1Drafts.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS,
-  target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-const actionSource = readFileSync(new URL("../app/cause-v1-actions.ts", import.meta.url), "utf8");
-const compiledActions = ts.transpileModule(actionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS,
-  target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 
 function harness() {
   const objects = new Map<string, Map<string, { bytes: Buffer; type: string }>>([
@@ -87,25 +78,14 @@ function harness() {
       },
     },
   };
-  const exports = {} as TestApi;
-  runInNewContext(compiled, { exports, Buffer, Blob, File, FormData, URL, TextEncoder, AbortSignal, Date,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHash, randomUUID };
-      if (name === "sharp") return sharp;
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: origin, supabaseAdminConfigured: () => true };
-      if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) };
-      if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
-      if (name === "@/lib/server/causeKyc") return { async refuseLaunchWithoutKyc() {} };
-      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null };
-      if (name === "@/lib/server/causeDeployments") return causeDeploymentsStub({ v1: contract });
-      if (name === "@/lib/cause-budget") return causeBudget;
-      if (name === "@/lib/cause-partner") return causePartner;
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return { api: exports, row, objects, calls };
+  const api = appRequire({ stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: owner, address: wallet }) },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contract },
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract }),
+  } })<TestApi>("@/lib/server/causeV1Drafts");
+  return { api, row, objects, calls };
 }
 
 async function image(color: string) {
@@ -322,45 +302,21 @@ function actionHarness(status: { ok: boolean; pending?: boolean; value?: bigint;
     metadataHash: "b".repeat(64) };
   const draft = { ok: true, ownerId: owner, draftId, contractId: contract, creatorWallet: wallet,
     metadataHash: campaign.metadataHash, beneficiaryWallet: wallet, transactionHash };
-  const exports = {} as TestApi;
-  runInNewContext(compiledActions, { exports, Buffer, URL, TextEncoder, process: { env: { NEXT_PUBLIC_SITE_URL: "https://fixture.salapi.app" } },
-    require(name: string) {
-      if (name === "node:crypto") return { createHash };
-      if (name === "@stellar/stellar-sdk") return { StrKey: {}, xdr: {} };
-      if (name === "@/lib/cause-campaign-v1") return { causeV1Struct() {}, parseCauseV1Campaign: () => campaign };
-      if (name === "@/lib/cause-campaign-v2") return { parseCauseV2Campaign: (value: unknown) => value };
-      if (name === "@/lib/server/marketPrices") return { getMarketPrices: async () => ({}) };
-      if (name === "@/lib/money") return { marketUsdToStroops() { return null; } };
-      if (name === "@/lib/cause-v1-money") return { causeV1DonationSplit() { return {}; } };
-      if (name === "@/lib/username-onboarding") return { USERNAME_PATTERN: /^[a-z0-9_]+$/ };
-      if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => ({ ok: true }) };
-      if (name === "@/lib/server/accountSpending") return { readAccountSpending: async () => ({ ok: false, code: "unavailable" }) };
-      if (name === "@/lib/server/confirmationIntent") return { getConfirmationWallet: async () => ({}), consumeConfirmationIntent: async () => ({}),
-        createConfirmationIntent: async () => ({}), cancelConfirmationIntent: async () => false };
-      if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => ({}) };
-      if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
-      if (name === "@/lib/server/causeKyc") return { async refuseLaunchWithoutKyc() {} };
-      if (name === "@/lib/server/stellar") return { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => null, CONTRACTS: { tokenXlmSac: "token" },
-        readContract: async (_contract: string, method: string) => { assert.equal(method, "campaign"); calls.push("campaign-record"); return campaign; },
-        sc: { u64: (value: bigint) => value }, prepareContractCallAs() {}, preparedContractCallHashAs() {},
-        submitPreparedContractCallAs() {}, submittedTransactionStatus: async () => { calls.push("transaction-status"); return status; },
-        txLink: () => "https://fixture.stellar.expert/tx" };
-      if (name === "@/lib/server/causeV1Drafts") return {
-        markCauseV1Failed: async () => { calls.push("mark-failed"); return true; },
-        markCauseV1Published: async () => { calls.push("mark-published"); return { ok: true }; },
-        markCauseV1Submitted: async () => ({ ok: true }), readCauseV1PublishDraft: async () => ({}),
-        readOwnedCauseV1Draft: async () => ({}), readSubmittedCauseV1Draft: async () => { calls.push("read-draft"); return draft; },
-        saveCauseV1Draft() {}, savePreparedCauseV1Metadata() {}, createCauseV1UploadTickets() {}, finalizeCauseV1Media() {},
-        publishCauseV1BeneficiaryProofs: async () => { calls.push("publish-proofs"); return { ok: true }; },
-      };
-      if (name === "@/lib/server/causeV1Operations") return { readCauseV1Operation() {}, saveCauseV1Operation() {}, setCauseV1OperationStatus() {} };
-      if (name === "@/lib/server/causeCampaignV1") return { publicCauseV1PublishedDetail: async () => null };
-      if (name === "@/lib/server/causeDeployments") return { currentCauseDeployment: () => ({ key: "v2", contractId: null }) };
-      if (name === "@/lib/server/causeUsdcLaunch") return {};
-      throw new Error(`Unexpected dependency ${name}`);
+  const api = appRequire({ stubs: {
+    // The campaign below is already in its parsed shape.
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: () => campaign },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} },
+    "@/lib/server/stellar": { causeCampaignV1Id: () => contract,
+      readContract: async (_contract: string, method: string) => { assert.equal(method, "campaign"); calls.push("campaign-record"); return campaign; },
+      submittedTransactionStatus: async () => { calls.push("transaction-status"); return status; } },
+    "@/lib/server/causeV1Drafts": {
+      markCauseV1Failed: async () => { calls.push("mark-failed"); return true; },
+      markCauseV1Published: async () => { calls.push("mark-published"); return { ok: true }; },
+      readSubmittedCauseV1Draft: async () => { calls.push("read-draft"); return draft; },
+      publishCauseV1BeneficiaryProofs: async () => { calls.push("publish-proofs"); return { ok: true }; },
     },
-  });
-  return { api: exports, calls, transactionHash };
+  }, globals: { process: { env: { NEXT_PUBLIC_SITE_URL: "https://fixture.salapi.app" } } } })<TestApi>("@/app/cause-v1-actions");
+  return { api, calls, transactionHash };
 }
 
 test("reconciliation publishes proof only after the confirmed transaction and matching chain record", async () => {
@@ -385,7 +341,7 @@ test("K7: a partner NGO logo becomes Salapi's own 256 px JPEG for that draft, an
   const result = await h.api.uploadCauseV1PartnerLogo(owner, draftId, form);
   assert.equal(result.ok, true, result.error);
   const url = String(result.logo);
-  assert.ok(causePartner.causePartnerLogoOk(url, origin), url);
+  assert.ok(causePartnerLogoOk(url, origin), url);
   const path = decodeURIComponent(new URL(url).pathname.split(`/${publicBucketName}/`)[1]);
   assert.match(path, new RegExp(`^public/${draftId}/partner-[0-9a-f-]{36}\\.jpg$`));
   const stored = h.objects.get(publicBucketName)!.get(path)!;

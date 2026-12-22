@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { createAppNavigationTracker, safeAppFallback } from "../lib/ui/app-navigation.ts";
 import { FLOW_EXITS, planFlowExit, type FlowExit } from "../lib/flow-exit.ts";
 
@@ -395,33 +394,27 @@ test("fallback URL normalization rejects external/open-redirect/scheme/control p
 });
 
 test("useGoBack calls true Back only for trusted history; direct fallback uses replace, never push", () => {
-  const source = readFileSync(new URL("../lib/ui/useGoBack.ts", import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  const exports: Record<string, unknown> = {}; let trusted = false;
+  let trusted = false;
   const calls: string[] = [];
-  runInNewContext(code, { exports, require(name: string) {
-    if (name === "next/navigation") return { useRouter: () => ({ back: () => calls.push("back"), replace: (path: string) => calls.push(`replace:${path}`), push: () => { throw Error("Fallback must not push"); } }) };
-    if (name === "./app-navigation") return { claimAppBack: () => trusted ? "back" : "fallback", safeAppFallback };
-    throw Error(`Unexpected import ${name}`);
-  } });
-  const goBack = (exports.useGoBack as (path?: string) => () => void)("/vaults"); goBack(); trusted = true; goBack();
+  const { useGoBack } = appRequire({ stubs: {
+    "next/navigation": { useRouter: () => ({ back: () => calls.push("back"), replace: (path: string) => calls.push(`replace:${path}`), push: () => { throw Error("Fallback must not push"); } }) },
+    "@/lib/ui/app-navigation": { claimAppBack: () => trusted ? "back" : "fallback" },
+  } })<{ useGoBack(path: string): () => void }>("@/lib/ui/useGoBack");
+  const goBack = useGoBack("/vaults"); goBack(); trusted = true; goBack();
   assert.deepEqual(calls, ["replace:/vaults", "back"]);
-  trusted = false; (exports.useGoBack as (path: string) => () => void)("//evil.example")(); assert.equal(calls.at(-1), "replace:/app");
+  trusted = false; useGoBack("//evil.example")(); assert.equal(calls.at(-1), "replace:/app");
 });
 
 test("async rapid header Back claims only one traversal and stops at the in-app boundary", () => {
   const context = fakeWindow("/", { externalPredecessor: true }); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
   navigate(context, tracker, "/circles");
-  const code = ts.transpileModule(readFileSync(new URL("../lib/ui/useGoBack.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  const exports: Record<string, unknown> = {};
   const traversals: (() => void)[] = [];
   const replacements: string[] = [];
-  runInNewContext(code, { exports, require(name: string) {
-    if (name === "./app-navigation") return { claimAppBack: tracker.claimBack, safeAppFallback };
-    if (name === "next/navigation") return { useRouter: () => ({ back() { traversals.push(() => context.win.history.go(-1)); }, replace(path: string) { replacements.push(path); context.win.history.replaceState(NEXT_STATE, "", path); } }) };
-    throw Error(`Unexpected Back dependency ${name}`);
-  } });
-  const click = (exports.useGoBack as (path: string) => () => void)("/");
+  const { useGoBack } = appRequire({ stubs: {
+    "@/lib/ui/app-navigation": { claimAppBack: tracker.claimBack },
+    "next/navigation": { useRouter: () => ({ back() { traversals.push(() => context.win.history.go(-1)); }, replace(path: string) { replacements.push(path); context.win.history.replaceState(NEXT_STATE, "", path); } }) },
+  } })<{ useGoBack(path: string): () => void }>("@/lib/ui/useGoBack");
+  const click = useGoBack("/");
   click(); click();
   assert.equal(traversals.length, 1, "second click before async popstate is ignored");
   assert.deepEqual(replacements, [], "pending is not a fallback replacement");
@@ -485,12 +478,9 @@ function scrollComponent(path = "/") {
   const hooks: unknown[] = [], scheduled: Effect[] = [];
   const observers: { active: boolean; callback: () => void }[] = [];
   const mutations: { active: boolean; callback: () => void }[] = [];
-  const exports: Record<string, unknown> = {};
-  const code = ts.transpileModule(readFileSync(new URL("../components/AppScrollReset.tsx", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
   Object.assign(context.win, { setTimeout: (callback: () => void) => { const id = ++sequence; timers.set(id, callback); return id; } });
-  runInNewContext(code, { exports, document: context.document, window: context.win, URLSearchParams,
+  const { default: AppScrollReset } = appRequire({ globals: {
+    document: context.document, window: context.win,
     requestAnimationFrame: (callback: () => void) => { const id = ++sequence; frames.set(id, callback); return id; },
     cancelAnimationFrame: (id: number) => frames.delete(id), clearTimeout: (id: number) => timers.delete(id),
     ResizeObserver: class {
@@ -505,27 +495,25 @@ function scrollComponent(path = "/") {
       observe() { this.observation.active = true; }
       disconnect() { this.observation.active = false; }
     },
-    require(name: string) {
-      if (name === "next/navigation") return { usePathname: () => context.win.location.pathname, useSearchParams: () => new URLSearchParams(context.win.location.search) };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/ui/app-navigation") return {
-        commitAppNavigation: tracker.commit, getNavigationEntrySnapshot: tracker.entrySnapshot,
-        installAppNavigation: tracker.start, subscribeNavigationViewState: tracker.subscribe,
-      };
-      if (name === "react") return {
-        useSyncExternalStore(_subscribe: unknown, snapshot: () => string) { cursor++; return snapshot(); },
-        useRef(initial: unknown) { const key = cursor++; return hooks[key] ??= { current: initial }; },
-        useEffect(callback: () => (() => void) | void, dependencies: readonly unknown[]) {
-          const key = cursor++, previous = hooks[key] as Effect | undefined;
-          if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
-          previous?.cleanup?.(); const effect = { callback, dependencies }; hooks[key] = effect; scheduled.push(effect);
-        },
-      };
-      throw Error(`Unexpected scroll-reset dependency ${name}`);
+  }, stubs: {
+    "next/navigation": { usePathname: () => context.win.location.pathname, useSearchParams: () => new URLSearchParams(context.win.location.search) },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/ui/app-navigation": {
+      commitAppNavigation: tracker.commit, getNavigationEntrySnapshot: tracker.entrySnapshot,
+      installAppNavigation: tracker.start, subscribeNavigationViewState: tracker.subscribe,
     },
-  });
+    react: {
+      useSyncExternalStore(_subscribe: unknown, snapshot: () => string) { cursor++; return snapshot(); },
+      useRef(initial: unknown) { const key = cursor++; return hooks[key] ??= { current: initial }; },
+      useEffect(callback: () => (() => void) | void, dependencies: readonly unknown[]) {
+        const key = cursor++, previous = hooks[key] as Effect | undefined;
+        if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
+        previous?.cleanup?.(); const effect = { callback, dependencies }; hooks[key] = effect; scheduled.push(effect);
+      },
+    },
+  } })<{ default(): void }>("@/components/AppScrollReset");
   return { ...context, tracker, frames, timers, observers, mutations,
-    render() { cursor = 0; (exports.default as () => void)(); for (const effect of scheduled.splice(0)) effect.cleanup = effect.callback() ?? undefined; },
+    render() { cursor = 0; AppScrollReset(); for (const effect of scheduled.splice(0)) effect.cleanup = effect.callback() ?? undefined; },
     unmount() { for (const hook of hooks) (hook as Effect | undefined)?.cleanup?.(); },
     grow(height: number) { context.document.main.scrollHeight = height; for (const observer of observers) if (observer.active) observer.callback(); for (const observer of mutations) if (observer.active) observer.callback(); },
     mutate(height: number) { context.document.main.scrollHeight = height; for (const observer of mutations) if (observer.active) observer.callback(); },

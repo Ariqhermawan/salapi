@@ -1,30 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { TextEncoder } from "node:util";
-import ts from "typescript";
-import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
+import { formatLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { formatIllustrativeUsd, moneyInputToStroops, pesosToStroopsExact } from "../lib/money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
-import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
-import * as accountCopy from "../lib/i18n/revamp-account.ts";
-import * as arisanRoomGuidance from "../lib/arisan-room-guidance.ts";
-import * as memberIdentity from "../lib/arisan-member-identity.ts";
-import * as arisanSchedule from "../lib/arisan-schedule.ts";
-import { arisanAvailability } from "../lib/arisan-availability.ts";
+import { arisanRoomCopy } from "../lib/arisan-room-guidance.ts";
+import { arisanMemberName } from "../lib/arisan-member-identity.ts";
+import { appRequire } from "./app-require.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Api = { readPreviewArisanRoom(id: number, checked?: boolean): unknown; savePreviewArisanRoom(room: unknown): boolean; clearPreviewArisanRoom(id: number): boolean; commitPreviewArisanSession(changes: { key: string; value: string | null }[]): boolean; previewArisanRoomKey(id: number): string };
-const compile = (path: string, jsx = false) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) } }).outputText;
-const helperCode = compile("../components/screens/arisan-preview.ts");
-const screens = ["ArisanCreateScreen", "ArisanJoinScreen", "ArisanRoomScreen"] as const;
-const codes = Object.fromEntries(screens.map(name => [name, compile(`../components/screens/${name}.tsx`, true)]));
 function nodes(value: unknown): Element[] { if (Array.isArray(value)) return value.flatMap(nodes); if (!value || typeof value !== "object" || !("props" in value)) return []; const node = value as Element; return [node, ...nodes(node.props.children)]; }
 function text(value: unknown): string { if (typeof value === "string" || typeof value === "number") return String(value); if (Array.isArray(value)) return value.map(text).join(""); return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : ""; }
 
-function setup(screen: typeof screens[number], options: { roomId?: number; mode?: "get" | "set" | "drop"; data?: Map<string, string>; failKey?: string; preview?: boolean; previewScenario?: "countdown" | "draw-member" | "draw-master" | "master-away"; serverRoom?: Record<string, unknown> } = {}) {
+function setup(screen: "ArisanCreateScreen" | "ArisanJoinScreen" | "ArisanRoomScreen", options: { roomId?: number; mode?: "get" | "set" | "drop"; data?: Map<string, string>; failKey?: string; preview?: boolean; previewScenario?: "countdown" | "draw-member" | "draw-master" | "master-away"; serverRoom?: Record<string, unknown> } = {}) {
   const preview = options.preview ?? true;
   let serverRoom = options.serverRoom;
   const data = options.data ?? new Map<string, string>(); let mode = options.mode; let failKey = options.failKey;
@@ -38,14 +26,7 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
     setItem(key: string, value: string) { if (mode === "set" || key === failKey) throw new Error("Denied write"); if (mode !== "drop") data.set(key, value); },
     removeItem(key: string) { if (mode === "set" || key === failKey) throw new Error("Denied removal"); data.delete(key); },
   };
-  const helper = { exports: {} as Api };
-  runInNewContext(helperCode, { exports: helper.exports, module: helper, sessionStorage: storage, window: {}, crypto: { getRandomValues(values: Uint32Array) { values[0] = 1; return values; } }, require(name: string) {
-    if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-    if (name === "@/lib/money") return { pesosToStroopsExact, formatIllustrativeUsd };
-    throw Error(`Unexpected preview helper import ${name}`);
-  } });
   const jsx = (type: unknown, props: Record<string, unknown>): Element => typeof type === "function" ? type(props) : { type: String(type), props };
-  const component = { exports: {} as { default(props: { roomId: number; previewScenario?: "countdown" | "draw-member" | "draw-master" | "master-away" }): Element } };
   const forbidden = (kind: "network" | "action") => () => { calls[kind]++; throw new Error(`Unexpected ${kind}`); };
   const react = {
     useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
@@ -54,63 +35,50 @@ function setup(screen: typeof screens[number], options: { roomId?: number; mode?
     useEffect(effect: () => void | (() => void), deps: readonly unknown[]) { const index = cursor++; const previous = effects.get(index); if (!previous || previous.deps.length !== deps.length || deps.some((value, i) => !Object.is(value, previous.deps[i]))) scheduled.push({ index, effect, deps }); }, useMemo: (fn: () => unknown) => fn(),
     useTransition: () => [false, (fn: () => Promise<unknown>) => transitions.push(fn())],
   };
-  runInNewContext(codes[screen], { module: component, exports: component.exports, sessionStorage: storage, window: {}, document: { getElementById: () => ({}) }, TextEncoder, fetch: (url: unknown) => typeof url === "string" && url.startsWith("/api/arisan/gatherings?kind=upfront&") ? Promise.resolve({ ok: false, json: async () => ({ ok: false }) }) : forbidden("network")(),
-    setTimeout: (fn: () => void) => { timers.push(fn); return 1; }, clearTimeout: () => {}, setInterval: (fn: () => void) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
-    require(name: string) {
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (name === "react") return react;
-      if (name === "react-dom") return { createPortal: (children: unknown) => children };
-      if (name === "@phosphor-icons/react") return Object.fromEntries(["ArrowLeft", "ArrowRight", "CalendarBlank", "Clock", "Info", "LockSimple", "MapPin", "Minus", "Plus"].map(icon => [icon, icon]));
-      if (name === "@/lib/ui/come-back") return { takeKept: () => undefined, useAddMoney: () => () => { calls.navigation.push("/topup"); } };
-      if (name === "next/navigation") return { useRouter: () => ({ replace: (path: string) => calls.navigation.push(path), push: (path: string) => calls.navigation.push(path) }) };
-      if (name === "next/image") return { default: "Image" };
-      if (name === "next/link") return { default: "a" };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "en", currency: "en", t: (key: string) => key }) };
-      if (name === "@/lib/i18n/revamp-account") return accountCopy;
-      if (name === "@/lib/arisan-room-guidance") return arisanRoomGuidance;
-      if (name === "@/lib/arisan-member-identity") return memberIdentity;
-      if (name === "@/lib/ui/useArisanMemberIdentities") return { useArisanMemberIdentities: () => new Map() };
-      if (name === "@/components/ArisanMemberIdentity") return { ArisanMemberAvatar: "Avatar", ArisanMemberIdentity: (props: { address: string; previewLabel?: string; children?: unknown }) => jsx("div", { children: [memberIdentity.arisanMemberName(props.address, undefined, props.previewLabel), props.children] }) };
-      if (name === "@/components/ui/kit") return { T: {}, Ico: new Proxy({}, { get: () => () => null }), AppBar: "AppBar", IconButton: "IconButton", Card: "Card", Btn: "Btn", Chip: "Chip", Avatar: "Avatar", PoweredByStellar: "PoweredByStellar" };
-      if (name === "@/components/ui/SuccessMotion") return { default: (props: Record<string, unknown>) => jsx("SuccessMotion", { ...props, children: [props.title, props.children] }) };
-      if (name === "@/lib/ui/success-feedback") return { announceSuccessMotion: () => { calls.success++; } };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      if (name === "@/lib/ui/useOwnedAccountRead") return { useOwnedAccountRead: () => ({ status: "guest", value: null, refresh: () => {} }) };
-      if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, notice: "", run: preview ? forbidden("action") : (action: () => Promise<unknown>) => action() }) };
-      if (name === "@/components/ui/SubmissionStatusPanel") return { default: () => null };
-      if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-      if (name === "@/lib/money") return { moneyInputToStroops, pesosToStroopsExact, formatIllustrativeUsd };
-      if (name === "@/lib/arisan-schedule") return arisanSchedule;
-      if (name === "@/lib/arisan-gatherings") return { validArisanMapsUrl: (value: string) => value.startsWith("https://maps.google.com") };
-      if (name === "@/lib/format-stroops") return { formatStroops };
-      if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
-      if (name === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
-      if (name === "./arisan-preview") return helper.exports;
-      if (name === "./ArisanGatheringPanel") return { default: "GatheringPanel" };
-      if (name === "@/lib/i18n/arisan-parity") return { arisanCopy: () => (phrase: string) => phrase };
-      if (name === "@/components/VaultParts") return {
-        ScreenHeaderBar: (props: { title: string; backLabel: string; onBack: () => void }) => jsx("header", { children: [jsx("button", { "aria-label": props.backLabel, onClick: props.onBack, children: "" }), props.title] }),
-        PinnedBar: (props: { children: unknown }) => jsx("div", { children: props.children }),
-        ShortDoodle: () => null,
-        TwoLine: (props: { main: unknown; sub?: unknown }) => jsx("span", { children: [props.main, " ", props.sub] }),
-        FieldHint: (props: { children: unknown; tone?: string }) => jsx("p", { role: props.tone === "error" ? "alert" : undefined, children: props.children }),
-        VaultSheet: (props: { open: boolean; title: string; children: unknown }) => props.open ? jsx("section", { role: "dialog", "aria-label": props.title, children: props.children }) : null,
-      };
-      if (name === "@/components/ArisanInboxLink") return { default: "InboxLink" };
-      if (name === "@/app/actions") return new Proxy({}, { get: (_, method) => method === "arisanRoomState" && !preview ? async () => serverRoom : preview ? forbidden("action") : async () => { calls.action++; calls.operations.push(String(method)); return { ok: false, error: "Isolated fixture response. No transaction submitted." }; } });
-      if (name.endsWith(".module.css")) return { default: {} };
-      if (name === "@/lib/arisan-availability") return arisanAvailability(!preview);
-      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => false };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
-      if (name === "@/lib/xlm-dollars") return { VALUE_UNAVAILABLE: { en: "Value unavailable" }, xlmNowFigure: () => null };
-      throw new Error(`Unexpected dependency ${name}`);
+  const load = appRequire({ stubs: {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    react,
+    "react-dom": { createPortal: (children: unknown) => children },
+    "@phosphor-icons/react": new Proxy({}, { get: (_, icon) => icon }),
+    "next/navigation": { useRouter: () => ({ replace: (path: string) => calls.navigation.push(path), push: (path: string) => calls.navigation.push(path) }) },
+    "next/image": { default: "Image" },
+    "next/link": { default: "a" },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "en", t: (key: string) => key }) },
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) },
+    "@/lib/local-preview": { isLocalPreview: preview, arisanNewRoomsOpen: preview },
+    "@/lib/ui/come-back": { takeKept: () => undefined, useAddMoney: () => () => { calls.navigation.push("/topup"); } },
+    "@/lib/ui/success-feedback": { announceSuccessMotion: () => { calls.success++; } },
+    "@/lib/ui/useArisanMemberIdentities": { useArisanMemberIdentities: () => new Map() },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead: () => ({ status: "guest", value: null, refresh: () => {} }) },
+    "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, notice: "", run: preview ? forbidden("action") : (action: () => Promise<unknown>) => action() }) },
+    "@/components/ArisanMemberIdentity": { ArisanMemberAvatar: "Avatar", ArisanMemberIdentity: (props: { address: string; previewLabel?: string; children?: unknown }) => jsx("div", { children: [arisanMemberName(props.address, undefined, props.previewLabel), props.children] }) },
+    "@/components/ArisanInboxLink": { default: "InboxLink" },
+    "@/components/screens/ArisanGatheringPanel": { default: "GatheringPanel" },
+    "@/components/ui/kit": { T: {}, Ico: new Proxy({}, { get: () => () => null }), AppBar: "AppBar", IconButton: "IconButton", Card: "Card", Btn: "Btn", Chip: "Chip", Avatar: "Avatar", PoweredByStellar: "PoweredByStellar" },
+    "@/components/ui/SuccessMotion": { default: (props: Record<string, unknown>) => jsx("SuccessMotion", { ...props, children: [props.title, props.children] }) },
+    "@/components/ui/SubmissionStatusPanel": { default: () => null },
+    "@/components/VaultParts": {
+      ScreenHeaderBar: (props: { title: string; backLabel: string; onBack: () => void }) => jsx("header", { children: [jsx("button", { "aria-label": props.backLabel, onClick: props.onBack, children: "" }), props.title] }),
+      PinnedBar: (props: { children: unknown }) => jsx("div", { children: props.children }),
+      ShortDoodle: () => null,
+      TwoLine: (props: { main: unknown; sub?: unknown }) => jsx("span", { children: [props.main, " ", props.sub] }),
+      FieldHint: (props: { children: unknown; tone?: string }) => jsx("p", { role: props.tone === "error" ? "alert" : undefined, children: props.children }),
+      VaultSheet: (props: { open: boolean; title: string; children: unknown }) => props.open ? jsx("section", { role: "dialog", "aria-label": props.title, children: props.children }) : null,
     },
-  });
-  const render = () => { cursor = 0; const next = component.exports.default({ roomId: options.roomId ?? 1, previewScenario: options.previewScenario }); while (scheduled.length) { const { index, effect, deps } = scheduled.shift()!; effects.get(index)?.cleanup?.(); effects.set(index, { deps, cleanup: effect() || undefined }); } return next; };
+    "@/app/actions": new Proxy({}, { get: (_, method) => method === "arisanRoomState" && !preview ? async () => serverRoom : preview ? forbidden("action") : async () => { calls.action++; calls.operations.push(String(method)); return { ok: false, error: "Isolated fixture response. No transaction submitted." }; } }),
+  }, globals: { sessionStorage: storage, window: {}, document: { getElementById: () => ({}) }, crypto: { getRandomValues(values: Uint32Array) { values[0] = 1; return values; } },
+    fetch: (url: unknown) => typeof url === "string" && url.startsWith("/api/arisan/gatherings?kind=upfront&") ? Promise.resolve({ ok: false, json: async () => ({ ok: false }) }) : forbidden("network")(),
+    setTimeout: (fn: () => void) => { timers.push(fn); return 1; }, clearTimeout: () => {}, setInterval: (fn: () => void) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
+  } });
+  const api = load<Api>("@/components/screens/arisan-preview");
+  const { default: Screen } = load<{ default(props: { roomId: number; previewScenario?: typeof options.previewScenario }): Element }>(`@/components/screens/${screen}`);
+  const render = () => { cursor = 0; const next = Screen({ roomId: options.roomId ?? 1, previewScenario: options.previewScenario }); while (scheduled.length) { const { index, effect, deps } = scheduled.shift()!; effects.get(index)?.cleanup?.(); effects.set(index, { deps, cleanup: effect() || undefined }); } return next; };
   let tree = render(); while (timers.length) timers.shift()!(); tree = render();
   const settle = async () => { while (transitions.length) await Promise.all(transitions.splice(0)); for (let turn = 0; turn < 12; turn++) await Promise.resolve(); tree = render(); };
   const find = (predicate: (node: Element) => boolean) => { const matches = nodes(tree).filter(predicate); assert.ok(matches.length, `Missing control in ${screen}: ${text(tree)}`); return matches.find(node => !node.props.disabled) ?? matches[0]; };
-  return { data, calls, api: helper.exports, get tree() { return tree; }, mode(next: typeof mode) { mode = next; }, fail(key?: string) { failKey = key; },
+  return { data, calls, api, get tree() { return tree; }, mode(next: typeof mode) { mode = next; }, fail(key?: string) { failKey = key; },
     settle, async refreshRoom(next: Record<string, unknown>) { serverRoom = next; intervals.at(-1)!(); await Promise.resolve(); await settle(); },
     change(label: string, value: string) { const node = find(node => node.type === "input" && (node.props["aria-label"] === label || node.props.id === label)); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
     code(value: string) { const node = find(node => node.type === "input"); (node.props.onChange as (event: unknown) => void)({ target: { value } }); tree = render(); },
@@ -181,7 +149,7 @@ test("oversized digit-only shares and sub-stroop values cannot create a local ro
 for (const mode of ["get", "set", "drop"] as const) test(`finalize ${mode}: storage failure never claims an example payout saved`, async () => {
   const base = setup("ArisanRoomScreen", { previewScenario: "countdown" }); await base.click("arisan.room.startCta");
   const snapshot = JSON.parse(base.data.get("salapi.preview.arisan-room.1")!); snapshot.room.drawPhase = "Finalizable"; snapshot.room.canFinalize = true; snapshot.room.canCommit = false; snapshot.room.commitCount = 5; snapshot.room.revealCount = 5; snapshot.room.seats = snapshot.room.seats.map((seat: object) => ({ ...seat, committed: true, revealed: true }));
-  const data = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)]]); const before = new Map(data); const ui = setup("ArisanRoomScreen", { data }); ui.mode(mode); await ui.click(`${arisanRoomGuidance.arisanRoomCopy("en").drawWinner} · ${formatLocal(snapshot.room.potPesos, "en")}`); assert.deepEqual(data, before); errorOnly(ui); assert.doesNotMatch(text(ui.tree), /Example payout saved locally/);
+  const data = new Map([["salapi.preview.arisan-room.1", JSON.stringify(snapshot)]]); const before = new Map(data); const ui = setup("ArisanRoomScreen", { data }); ui.mode(mode); await ui.click(`${arisanRoomCopy("en").drawWinner} · ${formatLocal(snapshot.room.potPesos, "en")}`); assert.deepEqual(data, before); errorOnly(ui); assert.doesNotMatch(text(ui.tree), /Example payout saved locally/);
 });
 
 async function exampleRoom() {
