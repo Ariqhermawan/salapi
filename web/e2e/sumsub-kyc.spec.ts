@@ -144,3 +144,13 @@ test("KYC outcomes follow authenticated server status and safely return to the c
   await page.locator("#app-content").getByRole("button", { name: "Return to cause draft" }).click();
   await expect(page).toHaveURL(new RegExp(`${draft.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
 });
+
+// Limits offered a Verify button that led to a check no provider could run (owner decision 13 Dec 2026, #405: Verify stays
+// off and says it opens soon, as on Create and Manage). This build has no provider connected.
+test("Limits keeps Verify off and says identity checks open soon while no provider is connected", async ({ page }) => {
+  await page.route("**/api/verification/sumsub/status**", route => route.fulfill({ json: { ok: true, status: "not_started" } }));
+  await page.goto("/you/tiers");
+  await expect(page.getByText("Identity checks open soon.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not verified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify your identity", exact: true })).toBeDisabled();
+});

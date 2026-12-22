@@ -284,6 +284,7 @@ const rows = {
   walletAddressCopied: ["Wallet address copied", "Na-copy ang wallet address", "Alamat wallet tersalin", "Đã sao chép địa chỉ ví"],
   copied: ["Copied", "Na-copy", "Tersalin", "Đã sao chép"],
   helpCenter: ["Help center", "Help center", "Pusat bantuan", "Trung tâm trợ giúp"],
+  contactSupport: ["Contact support", "I-contact ang support", "Hubungi support", "Liên hệ hỗ trợ"],
   sendFeedback: ["Send feedback", "Magpadala ng feedback", "Kirim masukan", "Gửi phản hồi"],
   // One line, like every row on You (owner 10 Dec 2026: every row the same size).
   feedbackDescription: ["Bugs, ideas and ratings", "Bug, ideya at rating", "Bug, ide, dan penilaian", "Lỗi, ý tưởng và đánh giá"],

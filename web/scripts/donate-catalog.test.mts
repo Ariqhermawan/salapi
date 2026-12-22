@@ -19,6 +19,16 @@ test("Donate rows include secondary categories and retain catalog order", () => 
   assert.ok(rows.find(row => row.category === "Disaster relief")?.causes.some(cause => cause.id === "jakarta-kitchen"));
 });
 
+test("A finished cause never leads one still taking gifts, in its row, on its page or as a row of its own", () => {
+  const cause = (id: string, category: string, status: string) =>
+    ({ ...PROTOTYPE_CAUSES[0], id, category, categories: [category], status, pick: undefined }) as (typeof PROTOTYPE_CAUSES)[number];
+  const causes = [cause("done", "Community", "Released"), cause("refund", "Volunteer action", "Refund available"),
+    cause("open", "Community", "Funding"), cause("open-2", "Family", "Funding")];
+  assert.deepEqual(filterBrowseCauses(causes, "Community", ALL).map(item => item.id), ["open", "done"]);
+  assert.deepEqual(browseCauseRows(causes, ["Community", "Volunteer action", "Family"]).map(row => row.category),
+    ["Community", "Family", "Volunteer action"]);
+});
+
 test("A category page only offers and searches its own statuses and causes", () => {
   const medical = filterBrowseCauses(PROTOTYPE_CAUSES, "Medical", ALL);
   assert.deepEqual(browseStatuses(medical), [ALL, "Funding", "Released"]);
