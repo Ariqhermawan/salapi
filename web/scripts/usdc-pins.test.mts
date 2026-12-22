@@ -101,8 +101,10 @@ test("registry pairing: v3's 1% fee funds usdc-v4, both on the USDC SAC; v2 stay
   assert.deepEqual({ vaultKey: v4.vaultKey, tokenSac: v4.tokenSac, version: v4.version, split: usdcVault?.splitCauseKey },
     { vaultKey: "usdc-v4", tokenSac: IDS.usdcSac, version: 3, split: "v4" });
   // The Vault and the web Home list disasters from every cause contract that pays this vault: until 22 Dec 2026 they read
-  // v3 only, so an urgent cause made on v4 never showed. A new cause contract goes into DISASTER_FEEDS too.
-  assert.deepEqual([...DISASTER_FEEDS.v3], Array.from(registry.causes.pinnedCauseDeployments()).filter(entry => entry.vaultKey === "usdc-v4").map(entry => entry.key));
+  // v3 only, so an urgent cause made on v4 never showed. A new cause contract goes into DISASTER_FEEDS too. Cause v5 is
+  // listed nowhere while SALAPI_CAUSE_V5 is `off`: it joins these feeds with its lists, before that switch reaches everyone.
+  assert.deepEqual([...DISASTER_FEEDS.v3], Array.from(registry.causes.pinnedCauseDeployments())
+    .filter(entry => entry.vaultKey === "usdc-v4" && entry.key !== "v5").map(entry => entry.key));
   assert.equal(registry.vaults.vaultDeploymentByContract(VAULT)?.key, "usdc-v4");
   // The app's own USDC SAC (the literal CONTRACTS.tokenUsdcSac re-exports), not the fixture compared with itself:
   // Circle's Testnet USDC, recomputed from its issuer, and the token both USDC entries above were read with.
