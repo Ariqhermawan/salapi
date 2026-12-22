@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 194,
+    date: "2026-12-22",
+    items: {
+      en: ["Docs, Learn, Terms and Privacy match how causes work today: when refunds open, what a rating does, and where each fee goes.", "Rating a cause now tells you to report it instead when its proof looks wrong."],
+      tl: ["Tugma na ang Docs, Learn, Terms at Privacy sa takbo ng mga fundraiser ngayon: kailan nagbubukas ang refund, ano ang nagagawa ng rating, at saan napupunta ang bawat fee.", "Kapag magre-rate ka at mukhang mali ang proof, sasabihin na ng app na i-report ito."],
+      id: ["Docs, Learn, Ketentuan, dan Privasi kini sesuai dengan cara kerja galang dana sekarang: kapan refund dibuka, apa pengaruh penilaian, dan ke mana tiap biaya pergi.", "Saat memberi nilai, kamu kini diingatkan untuk melaporkan galang dana yang buktinya terlihat salah."],
+      vi: ["Docs, Learn, Điều khoản và Quyền riêng tư khớp với cách gây quỹ hiện nay: khi nào mở hoàn tiền, đánh giá có tác dụng gì và mỗi khoản phí đi đâu.", "Khi đánh giá, bạn được nhắc báo cáo mục đích nếu bằng chứng trông không đúng."],
+    },
+  },
+  {
     id: 193,
     date: "2026-12-22",
     items: {
