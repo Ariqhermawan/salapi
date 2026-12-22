@@ -697,6 +697,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   /* Its last row ends above the dock, as the dock in board C sits under the page (owner, 16 Dec 2026: the dock covered the
      last cards of Causes, Activity and You). Activity is one window tall and keeps the room inside its own list. */
   html[data-view="web"] .sl-main:has([data-web-wide]):not(:has([data-web-activity])):has(~ .sl-tabbar) { padding-bottom:104px; }
+  /* What Tab reaches comes to rest above the dock (80 px of it, and its + 16 px higher), never under it (22 Dec 2026:
+     Donate on /causes had the focus while the dock covered all of it). */
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) { scroll-padding-bottom:112px; }
   /* A screen with its own web layout (Causes, the Vault, Docs, Notifications, Your causes, Saved causes, the settings
      pages, Learn, Privacy and Terms) keeps its phone screen mounted underneath, out of sight. */
   html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-manage],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
