@@ -129,7 +129,7 @@
 
 /* The web version on a computer: the screen inside Sign in's card (components/web/WebEntryCard). Its button follows the
    field instead of the window's foot, so there is no pinned bar to keep room for and no room left for a doodle. */
-.webActions { position: sticky; bottom: 0; z-index: 2; display: grid; margin-top: 16px; }
+.webActions { display: grid; margin-top: 16px; }
 .screen[data-web-card] { flex: 0 0 auto; padding: 28px 32px 32px; }
 .screen[data-web-card] .header { position: static; margin: 0 0 16px; padding: 0; }
 .screen[data-web-card] .shortDoodle { display: none; }
