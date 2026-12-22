@@ -215,11 +215,11 @@ export type CauseV5GiftActions = {
   cancelGift(intentId: string): Promise<{ ok: boolean }>;
 };
 
-/** Home and Your causes: one row per cause of the signed-in organizer. `withdrawSplit(pool, organizerFeeBps).toCause` is
- *  what would reach their exchange. */
+/** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
+ *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
 export type CauseV5HomeRow = {
   routeId: string; title: string; photoUrl: string | null; state: CauseV5State; organizerFeeBps: number;
-  donatedUnits: string; goalUnits: string; poolUnits: string; withdrawnUnits: string;
+  donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

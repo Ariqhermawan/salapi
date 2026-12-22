@@ -193,6 +193,9 @@ test("a claim is recorded with what the contract paid, and one whose end could n
   assert.equal(operations(w).at(-1)?.[1], "submitting");
   w.chain.broken.clear();
   assert.equal(await code(w.actions.causeV5ConfirmShare(late)), "nothing_to_claim", "Confirm again settles it and sends nothing");
+  w.chain.broken.add("cause_campaign_v2_operations:read");
+  assert.equal(await code(w.actions.causeV5ConfirmShare(late)), "checking", "never \"nothing was sent\" for a review that was used");
+  w.chain.broken.clear();
   assert.deepEqual([operations(w).at(-1)?.[1], w.chain.incomePayments], ["confirmed", [FEE + TIPS]]);
   w.chain.broken.add("cause_campaign_v2_operations:insert");
   w.chain.claimable = USD;

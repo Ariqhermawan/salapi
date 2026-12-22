@@ -195,7 +195,7 @@ test("the contract's own limits are checked here first, in bytes", async () => {
     [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const) {
     const refused = wizard({}, form);
     assert.match(await errorOf(refused.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
-    if (!("title" in form)) assert.equal(refused.tables.cause_wallets.length, 1, "no wallet is made for a cause that cannot launch");
+    assert.equal(refused.tables.cause_wallets.length, 1, "no wallet is made for a cause that cannot launch");
   }
 });
 
@@ -229,8 +229,14 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   const mine = await w.actions.causeV5OwnedCauses();
   assert.ok(mine.ok);
   assert.deepEqual(mine.rows.map(row => [row.routeId, row.state, row.photoUrl !== null]), [["v5-8", "Open", true], ["v5-7", "Open", false]], "newest first, and one without a readable page is still there");
-  assert.deepEqual([mine.rows[1].poolUnits, mine.rows[1].donatedUnits, mine.rows[1].withdrawnUnits, mine.rows[1].organizerFeeBps],
+  assert.deepEqual([mine.rows[1].withdrawableUnits, mine.rows[1].donatedUnits, mine.rows[1].withdrawnUnits, mine.rows[1].organizerFeeBps],
     [w.chain.donated.toString(), w.chain.donated.toString(), "0", 300]);
+  for (const [state, withdrawable] of [["Ended", w.chain.donated], ["Refunding", 0n], ["Frozen", 0n], ["Closed", 0n]] as const) {
+    w.chain.state = state;
+    const read = await w.actions.causeV5OwnedCauses();
+    assert.equal(read.ok && read.rows[1].withdrawableUnits, withdrawable.toString(), `${state}: only what the contract still pays out`);
+  }
+  w.chain.state = "Open";
 
   // More causes than one page of the contract, from other people: still both of this organizer's, each once.
   const [own] = w.chain.launched;

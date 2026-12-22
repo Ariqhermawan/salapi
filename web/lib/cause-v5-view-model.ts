@@ -54,11 +54,15 @@ export function verifiedDestinations(rows: CauseV5WithdrawalRow[]): Set<string> 
  * Why this cause cannot be withdrawn from now, for one destination (null: none saved yet). Prepare and Confirm ask it
  * again on fresh reads, so a stale screen can never take a step the server would refuse.
  */
+/** Its money goes back to donors from here on: the contract takes no more withdrawals, whatever is left. */
+export const withdrawalsOver = ({ state }: Pick<CauseV5Campaign, "state">): boolean =>
+  state === "Frozen" || state === "Refunding" || state === "Closed";
+
 export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "passkey" | "nowSeconds">,
   destination: { address: string; memo: string } | null): CauseV5BlockReason | null {
   if (rows === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
-  if (campaign.state === "Refunding" || campaign.state === "Closed" || nowSeconds >= withdrawClosesAt(campaign)) return "withdrawals_closed";
+  if (withdrawalsOver(campaign) || nowSeconds >= withdrawClosesAt(campaign)) return "withdrawals_closed";
   if (passkey) return "passkey_wallet";
   if (rows.some(row => row.campaignId === campaign.id && withdrawalInFlight(row))) return "withdrawal_in_flight";
   if (campaign.pool <= 0n) return "nothing_to_withdraw";

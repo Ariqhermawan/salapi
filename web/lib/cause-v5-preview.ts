@@ -92,11 +92,11 @@ function viewOf(books: Books): CauseV5OrganizerView {
 export const previewView = (state: PreviewState, network: CauseV5Network) => viewOf(booksFor(state, network));
 
 export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
-  { routeId: "v5-1", state: "Open", donatedUnits: String(usd(120)), goalUnits: String(usd(500)), title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", organizerFeeBps: 500, poolUnits: String(usd(120)), withdrawnUnits: "0" },
-  { routeId: "v5-2", state: "Open", donatedUnits: String(usd(203.31)), goalUnits: String(usd(400)), title: "School kits for 40 children in Tarlac", photoUrl: "/circles/generated/tarlac-school-kits.png", organizerFeeBps: 500, poolUnits: String(usd(50.11)), withdrawnUnits: String(usd(153.2)) },
-  { routeId: "v5-3", state: "Open", donatedUnits: String(usd(64)), goalUnits: String(usd(64)), title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", organizerFeeBps: 500, poolUnits: "0", withdrawnUnits: String(usd(64)) },
-  { routeId: "v5-4", state: "Open", donatedUnits: String(usd(4584.75)), goalUnits: String(usd(6000)), title: "Rice for ten families after the flood", photoUrl: null, organizerFeeBps: 500, poolUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
-  { routeId: "v5-5", state: "Open", donatedUnits: String(usd(0)), goalUnits: String(usd(250)), title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, poolUnits: "0", withdrawnUnits: "0" },
+  { routeId: "v5-1", state: "Open", donatedUnits: String(usd(120)), goalUnits: String(usd(500)), title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", organizerFeeBps: 500, withdrawableUnits: String(usd(120)), withdrawnUnits: "0" },
+  { routeId: "v5-2", state: "Open", donatedUnits: String(usd(203.31)), goalUnits: String(usd(400)), title: "School kits for 40 children in Tarlac", photoUrl: "/circles/generated/tarlac-school-kits.png", organizerFeeBps: 500, withdrawableUnits: String(usd(50.11)), withdrawnUnits: String(usd(153.2)) },
+  { routeId: "v5-3", state: "Open", donatedUnits: String(usd(64)), goalUnits: String(usd(64)), title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: String(usd(64)) },
+  { routeId: "v5-4", state: "Open", donatedUnits: String(usd(4584.75)), goalUnits: String(usd(6000)), title: "Rice for ten families after the flood", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
+  { routeId: "v5-5", state: "Open", donatedUnits: String(usd(0)), goalUnits: String(usd(250)), title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: "0" },
 ];
 
 const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number): HomeCause => ({
