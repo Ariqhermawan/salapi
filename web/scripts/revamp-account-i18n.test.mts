@@ -24,6 +24,7 @@ import { requireWalletState } from "../lib/wallet-state.ts";
 import { THEME_CHOICES, themeChoiceName } from "../lib/ui/theme.ts";
 import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { DELETE_ACCOUNT_EMAIL } from "../lib/i18n/account-delete.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
@@ -84,6 +85,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return campaignDiscoveryCopy;
       if (dependency === "@/lib/i18n/signup-source") return { signupSourceCopy };
       if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      if (dependency === "@/lib/i18n/account-delete") return { DELETE_ACCOUNT_EMAIL };
       // The v4.2 account primitives: the bar renders its title, a sheet only its open content.
       if (dependency === "./AccountKit") return {
         accountKitStyles: new Proxy({}, { get: (_, key) => key }),
@@ -174,7 +176,7 @@ for (const locale of LOCALES) {
   test(`${locale}: actual account and preference screens localize warnings and option descriptions`, () => {
     const settings = render("SettingsScreen", locale);
     assert.ok(settings.includes(`@${PREVIEW_WALLET.handle}`));
-    for (const key of ["accountDetails", "fundraising", "yourCauses", "helpCenter", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
+    for (const key of ["accountDetails", "fundraising", "yourCauses", "helpCenter", "contactSupport", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
     assert.ok(!settings.includes(c.darkMode), "the look is picked on Appearance, never by a dark-mode switch");
     assert.ok(!settings.includes('role="switch"'), "Preferences exposes no theme switch");
     const signedOutSettings = render("SettingsScreen", locale, false);
