@@ -522,15 +522,18 @@ async function grantIdentity(admin: TreasuryAdmin, userId: string): Promise<stri
 /** Postgres and PostgREST before migration 20261222200000: the grants then work as they did without it. */
 const noIdentityColumn = (error: { code?: string } | null) => error?.code === "42703" || error?.code === "PGRST204";
 
-/** Whether a deleted account of the same Google account already had its grant in this network epoch. */
+/** Whether a deleted account of the same Google account already had its grant in this network epoch. Throws while that
+ *  grant is still on its way: no row is written, so the sweep asks again once it has settled. */
 async function grantedToDeletedAccount(admin: TreasuryAdmin, userId: string, epoch: number): Promise<boolean> {
   const identity = await grantIdentity(admin, userId);
   if (!identity) return false;
-  const { data, error } = await admin.from(TABLE).select("user_id").eq("identity_hmac", identity).eq("network_epoch", epoch).in("status", ["submitted", "paid"])
-    .neq("user_id", userId).limit(1).abortSignal(AbortSignal.timeout(4000));
+  const { data, error } = await admin.from(TABLE).select("status").eq("identity_hmac", identity).eq("network_epoch", epoch).in("status", ["submitted", "paid"])
+    .neq("user_id", userId).abortSignal(AbortSignal.timeout(4000));
   if (noIdentityColumn(error)) return false;
   if (error || !Array.isArray(data)) throw new Error("Grant rows unavailable");
-  return data.length > 0;
+  if (data.some(row => row.status === "paid")) return true;
+  if (data.length) throw new Error("The earlier grant has not settled");
+  return false;
 }
 
 /** Delete account, right before the Auth user goes: this user's grant rows keep the fingerprint. Throws when they cannot. */
@@ -753,7 +756,9 @@ export async function provisionUsdcGrant(userId: string, origin: UsdcGrantOrigin
 
 function publicStatus(row: GrantRow | null): UsdcGrantPublicStatus {
   if (!row) return "none";
-  if (row.status === "paid" || row.status === "failed" || row.status === "skipped") return row.status;
+  // Top up says why only for the rule itself; a wallet that cannot take the USDC reads like any other failure.
+  if (row.status === "skipped") return row.skip_reason === "ineligible_user" ? "skipped" : "failed";
+  if (row.status === "paid" || row.status === "failed") return row.status;
   return "pending";
 }
 

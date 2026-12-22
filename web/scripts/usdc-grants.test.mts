@@ -281,6 +281,17 @@ test("one grant per Google account, also after Delete account; other people and 
   assert.equal((await h.api.provisionUsdcGrant(again.id, "signup")).status, "skipped");
   assert.equal(h.grantRow(again.id)!.skip_reason, "ineligible_user", "a row, so the sweep moves on");
   assert.equal(h.net.accounts.get(again.keypair.publicKey())!.usdc, null);
+  // An earlier grant still on its way decides nothing yet: no row now, and the answer comes once it has settled.
+  h.net.state.submitMode = "drop";
+  const early = h.user({ google: "g-3" }), late = h.user({ google: "g-3" });
+  assert.equal(await h.api.claimUsdcGrantFor(early.id), "pending");
+  await h.api.rememberGrantIdentity(h.db, early.id);
+  assert.equal((await h.api.provisionUsdcGrant(late.id, "signup")).status, "unavailable");
+  assert.equal(h.grantRow(late.id), undefined);
+  h.net.state.submitMode = "apply";
+  h.lock().lease_until = new Date(Date.now() - 1_000).toISOString();
+  assert.equal(await h.api.claimUsdcGrantFor(early.id), "paid");
+  assert.equal((await h.api.provisionUsdcGrant(late.id, "signup")).status, "skipped");
   for (const google of ["g-2", undefined]) assert.equal((await h.api.provisionUsdcGrant(h.user({ google }).id, "signup")).status, "paid");
   h.env.USDC_GRANT_EPOCH = "2";
   assert.equal((await h.api.provisionUsdcGrant(h.user({ google: "g-1" }).id, "signup")).status, "paid", "after a Testnet reset everyone starts again");
@@ -620,6 +631,7 @@ test("skip reasons: an unauthorized line, a line without 100 USDC of room, an an
     assert.deepEqual(plain(await h.api.provisionUsdcGrant(u.id, "signup")), { status: "skipped", skipReason: reason }, reason);
     assert.deepEqual(plain({ status: h.grantRow(u.id)!.status, reason: h.grantRow(u.id)!.skip_reason }), { status: "skipped", reason }, reason);
     assert.deepEqual(plain(await h.api.provisionUsdcGrant(u.id, "signup")), { status: "skipped", skipReason: reason }, `${reason}: final`);
+    assert.equal(await h.api.usdcGrantStatusFor(u.id), reason === "ineligible_user" ? "skipped" : "failed", `${reason}: Top up names the rule only when it is the reason`);
   }
   const pastBan = h.user({ bannedUntil: new Date(Date.now() - 1_000).toISOString() });
   assert.equal((await h.api.provisionUsdcGrant(pastBan.id, "signup")).status, "paid", "a ban that has ended does not block");
@@ -812,7 +824,7 @@ const GRANT_COPY = [
   "Salapi is adding 100 Testnet USDC to your wallet. It shows here once Stellar Testnet confirms it.",
   "Salapi added 100 Testnet USDC to your wallet. Testnet USDC has no real-world value.",
   "Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.",
-  "This account does not get the 100 Testnet USDC from Salapi. Each person gets it once. You can still use the Circle faucet.",
+  "This account does not get the 100 Testnet USDC from Salapi. It is given once per Google account. You can still use the Circle faucet.",
   "Check again",
 ] as const;
 
@@ -890,7 +902,7 @@ for (const locale of LOCALES) test(`${locale}: Top up's grant line says pending 
   const failed = await faucetScreen(walletReady({ status: "failed" }), locale).open();
   assert.ok(failed.includes(w("Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.")));
   const skipped = await faucetScreen(walletReady({ status: "skipped" }), locale).open();
-  assert.ok(skipped.includes(w("This account does not get the 100 Testnet USDC from Salapi. Each person gets it once. You can still use the Circle faucet.")));
+  assert.ok(skipped.includes(w("This account does not get the 100 Testnet USDC from Salapi. It is given once per Google account. You can still use the Circle faucet.")));
   if (locale !== "en") for (const key of GRANT_COPY) assert.notEqual(walletText(locale, key), key, `${locale}: ${key}`);
 });
 
