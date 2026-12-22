@@ -306,6 +306,7 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
     "next/headers": { async cookies() { return { get: () => undefined }; } }, "@/lib/i18n/config": { LOCALE_COOKIE: "salapi_locale" },
     "@/lib/i18n/cause-seed-content": { seedCauseText: () => null },
+    "@/lib/ui/optimized-media": { isOptimizableMedia: () => false, optimizedMediaUrl: () => "" },
     "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null, harnessRolloutPhase: async () => null },
     "@/lib/server/causeDeployments": { causeV2Route: () => null, causeDeployment: () => null }, "@/lib/cause-deployment": causeDeploymentRoutes,
     "@/lib/server/legacyCauseV2": { causeV2DonationsClosed: () => false }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off", usdcForUser: () => false },
