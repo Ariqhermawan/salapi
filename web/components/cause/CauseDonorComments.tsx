@@ -44,6 +44,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   const spot = useRef<HTMLDivElement>(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const [shown, setShown] = useState(!check);
+  const [asking, setAsking] = useState(check);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   useEffect(() => {
     if (!check) return;
     void causeDonorCommentState(routeId, transactionHash).catch(() => null).then(read => {
-      if (live.current) setShown(!read?.ok || read.status === "open");
+      if (live.current) { setShown(!read?.ok || read.status === "open"); setAsking(false); }
     });
   }, [check, routeId, transactionHash]);
 
@@ -88,7 +89,8 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
     <Face who={who} size={32} /><div><small>{t("Your comment")}</small><p>{posted}</p></div></div> : null;
   const start = () => { setOpen(true); setError(""); };
   // Done's card (K4 option B, Ariq 19 Dec 2026: the small button went unnoticed): the donor's photo, the line and a round button.
-  const add = !posted && shown ? card ? <button type="button" className={styles.card} onClick={start} data-testid="cause-donor-comment-add">
+  // While the server is asked, the card's place is kept: nothing under it moves when it comes.
+  const add = !posted && (shown || card && asking) ? card ? <button type="button" className={styles.card} data-asking={asking || undefined} onClick={start} data-testid="cause-donor-comment-add">
     <Face who={who} size={40} /><span className={styles.cardText}><b>{t("Add a comment")}</b><small>{t("Say something to the organizer")}</small></span>
     <i aria-hidden="true"><RiChat3Line size={20} /></i></button>
     : <button type="button" className={styles.add} onClick={start}

@@ -8,6 +8,8 @@ import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeV2DonateGatePath, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { readAccountBalances } from "@/lib/server/accountSpending";
+import { organizerTipsReady } from "@/lib/server/organizerTips";
+import { myHandle } from "@/app/actions";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
 import CauseV2DonationScreen, { type CauseV2DonateInitialReads } from "./CauseV2DonationScreen";
@@ -38,13 +40,15 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   const account = await readAccountWallet();
   if (!account.ok && account.code === "guest")
     redirect(`/signin?${new URLSearchParams({ next: causeV2DonateGatePath(parsed.routeId, step, { amount, tx: transactionHash }) })}`);
-  // Perf round 4: the screen's first reads (spendable balance, sign-in state, a donation still confirming) start here,
+  // Perf round 4: the screen's first reads (spendable balance, sign-in state, a donation still confirming, the donor's @username, whether tips work) start here,
   // beside the cause read, instead of after hydration one after another. The same functions and guards run; each
   // answer streams to the screen, which uses it once in place of its first call. Never in the E2E harness.
   const initialReads: CauseV2DonateInitialReads | null = harness || !route || step === "success" ? null : {
     spending: readAccountBalances().catch(() => null),
     signedIn: causeV1SignedInState().catch(() => null),
     pending: account.ok ? causeV2ReadPendingOperation(causeV2LinkId(parsed.routeId), "donate").catch(() => null) : null,
+    handle: account.ok ? myHandle().catch(() => null) : null,
+    tips: account.ok && route.deployment.asset === "USDC" ? organizerTipsReady().catch(() => false) : null,
   };
   const result = await detailRead;
   if (!result?.ok) notFound();
@@ -54,11 +58,12 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   const deployment = route?.deployment ?? causeDeployment(parsed.key);
   const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
   const archived = !!deployment && causeDeploymentRole(deployment, account.ok ? account.ownerId : null, phase) === "archive";
+  const ownCause = account.ok && account.address === result.campaign.config.creator;
   // A USDC cause (PR-09) is exact: its gift needs no market quote, so none is read for it.
   if (harness ? harness.key !== "v2" : deployment?.asset === "USDC") {
     const display = harness ? harness.display : await publicCauseV2Display(result.campaign, result.contractId);
     return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
-      initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} asset="USDC" initialReads={initialReads}
+      initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} ownCause={ownCause} asset="USDC" initialReads={initialReads}
       xlmPriceUsd={null} quoteFresh={false} harnessBalance={await harnessSpendingBalance()} harnessUsdc={await harnessUsdcSpending()} />;
   }
   const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);

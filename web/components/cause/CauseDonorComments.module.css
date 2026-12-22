@@ -11,6 +11,7 @@
 .card small { overflow: hidden; color: var(--sl-sub); font: 400 13px/18px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
 .card > i { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 999px; background: linear-gradient(145deg, #476cff, #2f55f0); color: #fff; box-shadow: 0 6px 14px -6px rgb(47 85 240 / 0.6); }
 .card:active { transform: scale(0.98); }
+.card[data-asking] { visibility: hidden; opacity: 0; }
 .card:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--sl-surface-alt); } }
 .sheet { display: grid; gap: 12px; }
