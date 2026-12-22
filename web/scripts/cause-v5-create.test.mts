@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
-import { ATTESTOR, ORGANIZER, OWNER, STRANGER, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { ATTESTOR, ORGANIZER, OWNER, STRANGER, TOO_MANY_REVIEWS, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const NEW = "55555555-5555-4555-8555-555555555555";
@@ -174,6 +174,13 @@ test("a server key that cannot sign is named in the log by its reason, never by 
   }
   const spaced = wizard({ attestorSecret: ATTESTOR.secret() + "\n" });
   assert.equal(await errorOf(spaced.launches.causeV5ConfirmCreate((await review(spaced)).intentId)), "ok");
+});
+
+test("too many reviews in an hour is said as it is, with nothing launched", async () => {
+  const w = wizard();
+  w.chain.broken.add("reviews:limit");
+  assert.equal(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), TOO_MANY_REVIEWS);
+  assert.equal(w.chain.launched.length, 0);
 });
 
 test("a wallet that stopped answering to its own key alone after the review launches nothing", async () => {

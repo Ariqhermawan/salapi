@@ -211,7 +211,7 @@ export type CauseV5GiftCode =
   | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "invalid_amount" | "invalid_tip" | "own_wallet"
   | "paused" | "closed"
   /** An earlier gift to this cause comes first: show it (`gift`, or `pendingGift` without one), do not offer a new one. */
-  | "gift_checking" | "expired" | "network_fee";
+  | "gift_checking" | "expired" | "network_fee" | "too_many_reviews";
 /** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
 export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode; /** With `gift_checking`: that earlier gift, when Confirm met it. */ gift?: CauseV5Gift }
   | UsdcShortfallResult | UsdcBalanceUnavailableResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult;
@@ -250,7 +250,7 @@ export type CauseV5RefundCode =
   /** The donor's own wallet cannot receive USDC yet, or Circle froze it. */
   | "no_trustline" | "unauthorized"
   /** An earlier refund from this cause has no known outcome yet: show it (`refundStatus`), do not offer a new one. */
-  | "refund_checking" | "expired" | "network_fee";
+  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews";
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
 export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
 /** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
@@ -285,7 +285,7 @@ export type CauseV5AddressCode =
 export type CauseV5ActionCode =
   | CauseV5AddressCode | CauseV5BlockReason
   | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent"
-  | "checking" | "network_fee" | "invalid_photos";
+  | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
 export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
 
