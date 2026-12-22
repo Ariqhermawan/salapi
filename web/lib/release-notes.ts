@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 195,
+    id: 196,
     date: "2026-12-22",
     items: {
       en: ["On a computer, a link that leads nowhere now opens one clear card in the middle of the window, with the way back in it."],
@@ -18,13 +18,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 194,
+    id: 195,
     date: "2026-12-22",
     items: {
       en: ["On a computer, choosing your username and saying how you heard about Salapi now stay on the sign-in screen, with the button right under your answer."],
       tl: ["Sa computer, nananatili na sa sign-in screen ang pagpili ng username at ang tanong kung paano mo nalaman ang Salapi, at nasa ilalim mismo ng sagot mo ang button."],
       id: ["Di komputer, memilih username dan menjawab dari mana kamu tahu Salapi kini tetap di layar masuk, dengan tombolnya tepat di bawah jawabanmu."],
       vi: ["Trên máy tính, bước chọn tên người dùng và câu hỏi bạn biết Salapi từ đâu giờ nằm ngay trên màn hình đăng nhập, với nút bấm ngay dưới câu trả lời."],
+    },
+  },
+  {
+    id: 194,
+    date: "2026-12-22",
+    items: {
+      en: ["Docs, Learn, Terms and Privacy match how causes work today: when refunds open, what a rating does, and where each fee goes.", "Rating a cause now tells you to report it instead when its proof looks wrong."],
+      tl: ["Tugma na ang Docs, Learn, Terms at Privacy sa takbo ng mga fundraiser ngayon: kailan nagbubukas ang refund, ano ang nagagawa ng rating, at saan napupunta ang bawat fee.", "Kapag magre-rate ka at mukhang mali ang proof, sasabihin na ng app na i-report ito."],
+      id: ["Docs, Learn, Ketentuan, dan Privasi kini sesuai dengan cara kerja galang dana sekarang: kapan refund dibuka, apa pengaruh penilaian, dan ke mana tiap biaya pergi.", "Saat memberi nilai, kamu kini diingatkan untuk melaporkan galang dana yang buktinya terlihat salah."],
+      vi: ["Docs, Learn, Điều khoản và Quyền riêng tư khớp với cách gây quỹ hiện nay: khi nào mở hoàn tiền, đánh giá có tác dụng gì và mỗi khoản phí đi đâu.", "Khi đánh giá, bạn được nhắc báo cáo mục đích nếu bằng chứng trông không đúng."],
     },
   },
   {
