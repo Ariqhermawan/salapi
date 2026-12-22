@@ -1,0 +1,99 @@
+# Peta fitur Salapi
+
+Untuk menerjemahkan sebutan sehari-hari ("si side bar", "pil saldo") ke layar dan berkas yang tepat. Baca bagian yang
+relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tesnya gagal kalau ada yang pindah atau hilang.
+
+- Semua berkas relatif ke `web/`. **HP** berarti ponsel dan tablet, juga gambar ponsel di komputer. **Komputer** berarti versi web: lebar mulai 1024 px dengan mouse, dan cookie `salapi_view=web` (`lib/web-view.ts`), dibuka lewat `/web`.
+- Dua tampilan itu sering memakai komponen berbeda. Kalau keluhannya tidak menyebut perangkat, cek keduanya.
+- Lihat layarnya: `npm run look -- /username --web --dark --locale id` (dari `web/`, hasil di `web/out/look`). Beranda, Aktivitas, dan Kirim versi komputer butuh tambahan `--guest`.
+- **Berlaku di semua layar:** bahasa dan mata uang dari `components/I18nProvider.tsx`, tema dari `lib/ui/theme-store.ts`, teks 4 bahasa di `lib/i18n`. Cek Light dan Dark, 4 bahasa, tamu dan akun masuk, serta nama yang panjang.
+
+## 1. Menu bawah
+- **Sebutan:** navbar, tab bar, menu bawah, tombol plus. **Buka:** ada di HP dan komputer; hilang di dalam alur seperti Donasi, Kirim, dan Buat.
+- **Berkas:** `components/BottomNav.tsx`, `lib/ui/app-tabs.ts` (kapan tersembunyi, tab mana yang menyala), `components/AppShell.tsx`.
+- **Cek:** tab yang menyala, Back sesudah pindah tab, posisi scroll. `e2e/navigation.spec.ts`.
+
+## 2. Beranda
+- **Sebutan:** Home, halaman depan aplikasi. **Rute:** `/app`.
+- **HP:** `components/screens/PrototypeHomeScreen.tsx`, `components/HomeCausePicks.tsx`, `components/HomeDonationTicker.tsx` (strip LIVE), `components/HomeLanguageMenu.tsx` (pil bahasa di header).
+- **Komputer:** `components/web/WebHome.tsx` (hero cerita galang dana, kartu bencana, "This week on Salapi").
+- **Setelan:** mata uang, sembunyikan saldo.
+- **Cek:** muat satu layar di HP tanpa scroll, tidak bergeser saat dimuat. `e2e/home-viewport-fit.spec.ts`, `e2e/no-shift-on-load.spec.ts`.
+
+## 3. Kartu saldo dan pil saldo
+- **Sebutan:** kartu biru, Total balance, pil saldo (pilihan USDC, PHP, IDR, VND di samping angka), ikon mata. **Buka:** `/app`; di komputer ada di kolom kanan.
+- **Berkas:** `components/screens/PrototypeHomeScreen.tsx`, `components/LiveBalance.tsx` (saldo bergerak sendiri saat uang masuk).
+- **Setelan:** sembunyikan saldo `lib/ui/hide-balance.ts` (sama dengan sakelar di Keamanan). Pil saldo dan Mata uang di Pengaturan adalah satu setelan (`components/I18nProvider.tsx`).
+- **Cek:** angka yang sama di Kirim, Donasi, dan Tarik dana; saldo tersembunyi tidak bocor di layar lain. `scripts/prototype-home-live.test.mts`.
+
+## 4. Panel pengaturan
+- **Sebutan:** side bar, laci, drawer, garis tiga. **Buka:** foto akun di header Beranda, atau garis tiga di Profil; panel masuk dari kanan di HP dan komputer.
+- **Rute:** `/settings`, `/settings/account`, `/settings/language`, `/settings/currency`, `/settings/appearance`, `/settings/security`.
+- **Berkas:** `components/SettingsPanel.tsx`, `components/screens/SettingsScreen.tsx`, `components/HomeAccountButton.tsx`, `components/YouHeader.tsx`. Halaman penuh di komputer: `components/web/WebSettings.tsx`.
+- **Cek:** pilihan langsung terasa di semua layar dan tetap ada sesudah dimuat ulang; Esc dan ketukan di luar menutup panel. `e2e/web-settings.spec.ts`.
+
+## 5. Daftar galang dana
+- **Sebutan:** tab Donasi, Causes, katalog. **Rute:** `/causes`, `/causes/[category]`, `/saved`.
+- **Berkas:** data dan pilihan versi `components/screens/CauseV1CausesScreen.tsx`; tampilan HP `components/screens/PrototypeCausesScreen.tsx`; komputer `components/web/WebCauses.tsx`.
+- **Setelan:** galang dana tersimpan `lib/ui/useSavedCauses.ts` (milik akun, bukan perangkat).
+- **Cek:** jumlah dan urutan sama dengan Beranda, judul panjang, foto yang belum dimuat. `e2e/cause-v1-catalog.spec.ts`, `e2e/causes-first-list.spec.ts`.
+
+## 6. Halaman satu galang dana
+- **Sebutan:** detail cause, halaman cause. **Rute:** `/cause/[id]`, alamatnya seperti `/cause/v3-<id>`; laporan di `/cause/[id]/report`.
+- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5), `components/CausePeek.tsx` (jendela intip dari Beranda).
+- **Komputer:** "Baca cerita" membuka cerita di atas halaman, `components/web/WebStory.tsx`.
+- **Cek:** Back kembali ke posisi semula, komentar donatur, sisa hari menurut zona waktu pembaca. `e2e/cause-donor-comments.spec.ts`.
+
+## 7. Donasi dan tip
+- **Sebutan:** layar bayar, popup donasi, Thank you, tip. **Rute:** `/donate/[id]`, `/donate/[id]/success`, `/organizer/[username]/tip`.
+- **Berkas:** `components/screens/CauseV2DonationScreen.tsx`, `components/cause-v5/DonateScreen.tsx`, `components/cause/DonateTipSheet.tsx`, `components/screens/TipScreen.tsx`.
+- **Komputer:** popup `components/web/WebQuickDonate.tsx`; untuk tamu `components/web/GuestDonate.tsx`.
+- **Setelan:** mata uang menentukan nominal yang diketik (`lib/ui/useLocalAmount.ts`); yang terkirim tetap USDC persis.
+- **Cek:** jalur uang (Prepare, Confirm, Reconcile), saldo kurang, rupiah dan dong yang panjang. `e2e/cause-v3-donate.spec.ts`, `e2e/web-quick-donate-fit.spec.ts`.
+
+## 8. Buat dan kelola galang dana
+- **Sebutan:** tombol plus, form Create, Manage. **Rute:** `/create`, `/create/live/[id]`, `/manage`, `/manage/[id]`.
+- **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`.
+- **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`; daftar `components/web/WebYourCauses.tsx`.
+- **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat. `e2e/web-notifications-manage.spec.ts`.
+
+## 9. Disaster Vault
+- **Sebutan:** Vault, celengan babi, dana bencana. **Rute:** `/vault`, `/vault/contribute`, `/vault/success/[id]`, `/vault/aid-groups/[slug]`.
+- **Berkas:** `components/screens/TransparencyScreen.tsx`, `components/DisasterControls.tsx`, `components/DisasterPartnersV4.tsx` (khusus penjaga dan mitra), `components/vault/DisasterShowcase.tsx`.
+- **Komputer:** `components/web/WebVault.tsx`, popup kontribusi `components/web/WebContribute.tsx`.
+- **Cek:** saldo dan sumbangan terbaru bergerak sesudah ada donasi, pesan saat jaringan gagal. `e2e/vault-tabs.spec.ts`, `e2e/disaster.spec.ts`.
+
+## 10. Aktivitas dan resi
+- **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
+- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
+- **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih).
+- **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya. `e2e/wallet-activity.spec.ts`.
+
+## 11. Kirim dan terima
+- **Sebutan:** Send, transfer lewat @username, QR. **Rute:** `/send`, `/send/success/[id]`, `/receive`.
+- **Berkas:** `components/screens/SendScreen.tsx`, `components/screens/ReceiveScreen.tsx`, `components/wallet/TransferShareSheet.tsx`.
+- **Komputer:** panel samping `components/web/WebSendPreview.tsx`.
+- **Cek:** jalur uang, username lama, penerima yang belum bisa menerima USDC. `e2e/send-usdc.spec.ts`, `e2e/receive.spec.ts`.
+
+## 12. Isi saldo dan tarik dana
+- **Sebutan:** Top up, Add money, Withdraw. **Rute:** `/topup`, `/withdraw`, `/withdraw/success/[id]`.
+- **Berkas:** `components/screens/TopUpScreen.tsx`, `components/screens/UsdcFaucetScreen.tsx`, `components/screens/WithdrawScreen.tsx`, `components/screens/UsdcWithdrawScreen.tsx`.
+- **Cek:** semuanya Testnet, "Coming soon" tetap tidak bisa dipakai. `e2e/payment-channels.spec.ts`.
+
+## 13. Profil dan halaman penggalang
+- **Sebutan:** tab Profil, You, profil publik, organizer. **Rute:** `/you`, `/organizer/[username]`, `/ngo/[id]`.
+- **Berkas:** `components/YouProfile.tsx`, `components/YouTabs.tsx`, `components/screens/SettingsScreen.tsx` (isi `/you`), `components/screens/OrganizerProfileScreen.tsx`.
+- **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut. `e2e/cause-organizer-profile.spec.ts`.
+
+## 14. Masuk, sambutan, dan username
+- **Sebutan:** halaman welcome, Sign in, popup username, onboarding. **Rute:** `/signin`, `/username`, `/heard`.
+- **Berkas:** `components/welcome/Welcome.tsx`, `components/welcome/WelcomeSheet.tsx`, `components/screens/SignInScreen.tsx`, `components/UsernameOnboarding.tsx`. Popup username di Beranda: `components/UsernameOnHome.tsx` (kapan muncul) dan `components/UsernameHomeSheet.tsx`. Komputer: `components/web/WebEntryCard.tsx`.
+- **Setelan:** cookie `salapi_welcome` menandai sambutan yang sudah dilihat (`lib/welcome.ts`); popup username paling banyak sekali dalam 24 jam (`lib/ui/username-ask.ts`), di preview lokal lewat `/app?username-popup` (tambah `--wait 8` di `npm run look`).
+- **Cek:** kembali ke layar asal sesudah masuk, akun baru dan akun lama. `e2e/welcome.spec.ts`, `e2e/username-onboarding.spec.ts`.
+
+## 15. Landing, kartu pembaruan, dan yang baru
+- **Sebutan:** halaman promosi, Try the App, kartu update, What's new, lonceng. **Rute:** `/landing`, `/notifications`.
+- **Berkas:** `public/landing/index.html`, `components/AppShell.tsx` (kartu pembaruan), `components/WhatsNewSheet.tsx`, `components/WhatsNewHistory.tsx` (riwayat dengan kalender), `lib/release-notes.ts` (isi catatan), `components/screens/NotificationsScreen.tsx`.
+- **Cek:** landing muat satu layar, kartu pembaruan tidak menggeser Beranda. `e2e/landing-hero.spec.ts`, `e2e/whats-new.spec.ts`.
+
+**Sedang disembunyikan:** layar ajak teman (`/you/invite`, `/you/referrals`) lewat `REFERRAL_HIDDEN` di `lib/referral.ts` (PR 681), dan Arisan untuk ruang baru.

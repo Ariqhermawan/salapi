@@ -84,6 +84,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Each rule for a mistake that came back is run on the old code it is about, so a rule that stopped working fails here.
+      - name: Rules for repeated mistakes, table access in migrations and the feature map
+        run: npm run test:rules
+
       - name: Arisan invitation binding, authenticated signer controls and commit-reveal encoding
         run: npm run test:arisan
 

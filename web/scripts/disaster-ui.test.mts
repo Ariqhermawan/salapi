@@ -464,3 +464,13 @@ test("Report this NGO opens the source ReportSheet and saves against the NGO wal
   // Widening only: no row is changed or removed.
   assert.doesNotMatch(migration.replace(/^--.*$/gm, ""), /\b(delete from|update public|truncate|drop table|alter column)\b/i);
 });
+
+test("a Vault read that fails says a plain sentence in four languages, never the error's own text", () => {
+  const archive = readFileSync(new URL("../app/vault/legacy-d3/LegacyD3Archive.tsx", import.meta.url), "utf8");
+  for (const source of [screen, controls, archive]) {
+    assert.doesNotMatch(source, /\{(?:pool \? )?(?:pool|list)\.error\b/, "\"fetch failed\" or a contract code reached the screen here");
+    assert.match(source, /copy\("The Vault could not be read right now\. Try again in a moment\."\)/);
+  }
+  for (const phrase of ["The Vault could not be read right now. Try again in a moment.", "The payout requests could not be loaded. Refresh before you approve or pay anything."] as const)
+    assert.equal(new Set([phrase, ...DISASTER_VAULT_COPY[phrase]]).size, 4);
+});
