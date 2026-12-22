@@ -402,7 +402,8 @@ test("Send feedback keeps only a checked about", async () => {
   const g = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
   assert.equal(feedbackAbout("ngo"), "ngo");
   assert.equal(feedbackAbout(`ngo:${g}`), `ngo:${g}`);
-  for (const bad of [undefined, "", "ngo:", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
+  assert.equal(feedbackAbout(`payment:${"a1".repeat(32)}`), `payment:${"a1".repeat(32)}`);
+  for (const bad of [undefined, "", "ngo:", "payment:", `payment:${"a1".repeat(32)} hi`, "payment:abc", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
     assert.equal(feedbackAbout(bad as string | string[] | undefined), undefined, String(bad));
   const ngo = readFileSync(new URL("../components/screens/DisasterRecipientScreen.tsx", import.meta.url), "utf8");
   // The live flag opens the NGO ReportSheet (below); the Testnet example profile still sends feedback.

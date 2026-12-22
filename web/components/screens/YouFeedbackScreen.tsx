@@ -76,7 +76,7 @@ export default function YouFeedbackScreen({ version = "4.2.0", about }: { versio
   const ngo = about?.startsWith("ngo:") ? about.slice(4) : null;
   const technical: [string, string][] = [[p.techVersion, version], [p.techScreen, ngo ? `/ngo/${ngo}` : "/you/feedback"], [p.techLanguage, LOCALE_META[locale].english], [p.techDisplay, display]];
   // ponytail: sent along but not drawn, since the source sheet lists four facts and the Screen line already shows the address.
-  const aboutLine = about ? `About: NGO${ngo ? ` ${ngo}` : ""}` : null;
+  const aboutLine = about?.startsWith("payment:") ? `About: payment ${about.slice(8)}` : about ? `About: NGO${ngo ? ` ${ngo}` : ""}` : null;
   const trimmed = message.trim();
   const ready = choice === "rate" ? rating > 0 : trimmed.length >= MIN_WORDS;
 
