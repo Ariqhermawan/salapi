@@ -285,7 +285,10 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
 test("Home reads the strip as soon as the picks are known, beside the wallet card, and keeps it with its causes", () => {
   const page = read("../app/page.tsx");
   const effect = page.slice(page.indexOf("useEffect(() => {\n    if (!tickerIds) return;"), page.indexOf("// Once Home has settled"));
-  assert.match(page, /const tickerIds = catalog\.status === "ready" \? homeTickerCauses\(openHomeCauses\(catalog\)\)\.map\(cause => cause\.id\)\.join\(","\) : "";/);
+  assert.match(page, /const tickerCauses = catalog\.status === "ready" \? homeTickerCauses\(openHomeCauses\(catalog\)\) : \[\];/);
+  assert.match(page, /const tickerIds = tickerCauses\.map\(cause => cause\.id\)\.join\(","\);/);
+  // The strip's row stands from the first paint only when the page itself came with a cause that has a donor.
+  assert.match(page, /const stripComing = page !== null && tickerCauses\.some\(cause => cause\.donorCount\);/);
   // A public GET: it never waited on the wallet card's Server Action, so it no longer waits for the screen to settle.
   assert.doesNotMatch(effect, /whenScreenSettled/);
   assert.match(effect, /const request = new AbortController\(\);\s*readHomeRecentDonations\(tickerIds\.split\(","\)\.map\(id => \(\{ id \}\)\), request\.signal, giftAt\)/);
@@ -307,7 +310,7 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /const liveSettled = catalog\.status !== "loading" && \(!tickerIds \|\| recent\?\.ids === tickerIds \|\| recentFailed === tickerIds\);/);
   assert.match(page, /if \(!liveSettled\) return;\s*document\.documentElement\.removeAttribute\("data-home-live"\);\s*setLiveHeld\(false\);/);
   assert.match(page, /\.catch\(\(\) => \{ if \(!request\.signal\.aborted\) setRecentFailed\(tickerIds\);/);
-  assert.match(page, /liveHold: liveHeld && !liveSettled,/);
+  assert.match(page, /liveHold: \(liveHeld \|\| stripComing\) && !liveSettled,/);
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /hold=\{catalog\.status === "loading" \|\| !!liveData\?\.liveHold\}/);
   // The LIVE mark is kept in the same task as each copy the strip is drawn from, so no Home left in between leaves a
   // mark for another copy; and on mount and when the dollars-only rule changes.
@@ -409,6 +412,8 @@ test("while the catalog loads, the strip's row is held only for a page load whos
   assert.match(held, /<span class="word">Live<\/span>/);
   assert.doesNotMatch(held, /data-live-ticker|data-testid|role="group"/, "a held row is not the strip: no tests or readers find it");
   assert.equal(render([], null), "", "without the hold, nothing is drawn as before");
+  // 22 Dec 2026: causes that came in the page's HTML are drawn before the strip's donations are read, so the row stands.
+  assert.match(render([cause("v3-1", "One")], null, { hold: true }), /^<div class="row" aria-hidden="true" data-live-hold="drawn">/);
   assert.match(css, /\.hold \{ display: none; \}\n:global\(html\[data-home-live\]\) \.hold \{ display: flex; \}/);
   assert.match(read("../components/HomeCausePicks.module.css"),
     /:global\(html\[data-home-live\] \[data-fit="short"\] > \[data-live-hold\]\) \+ \.causes > \.heading \{ margin-top:8px; \}/);
