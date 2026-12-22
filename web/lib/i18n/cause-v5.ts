@@ -10,7 +10,8 @@ export const CAUSE_V5_COPY = {
   "the practice exchange": ["practice exchange", "exchange latihan", "sàn thử nghiệm"],
 
   // Home (X1).
-  "Money for your causes": ["Pera para sa mga fundraiser mo", "Uang untuk galang danamu", "Tiền cho các mục đích của bạn"],
+  "Money for your causes": ["Pera ng fundraiser mo", "Uang galang danamu", "Tiền cho mục đích của bạn"],
+  "Personal": ["Personal", "Personal", "Personal"],
   "1 cause": ["1 fundraiser", "1 galang dana", "1 mục đích"],
   "{count} causes": ["{count} fundraiser", "{count} galang dana", "{count} mục đích"],
   "See all": ["Tingnan lahat", "Lihat semua", "Xem tất cả"],

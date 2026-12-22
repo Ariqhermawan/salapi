@@ -2,6 +2,7 @@
 // file in that mode alone. One made-up story keeps every figure consistent: $120.00 donated with $3.00 in tips and a 5%
 // fee. The arithmetic is the real one (lib/cause-v5-money.ts), so a screen never shows a sum the contract would not give.
 import { grossForArrival, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./cause-v5-money.ts";
+import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
 export const PREVIEW_STATES = ["f0", "empty", "small", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "frozen", "closed", "no-records", "no-fee"] as const;
@@ -92,7 +93,25 @@ export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
   { routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", poolUnits: String(usd(120)), withdrawnUnits: "0" },
   { routeId: "v5-2", title: "School kits for 40 children in Tarlac", photoUrl: "/circles/generated/tarlac-school-kits.png", poolUnits: String(usd(50.11)), withdrawnUnits: String(usd(153.2)) },
   { routeId: "v5-3", title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", poolUnits: "0", withdrawnUnits: String(usd(64)) },
+  { routeId: "v5-4", title: "Rice for ten families after the flood", photoUrl: null, poolUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
+  { routeId: "v5-5", title: "Wheelchair for Lolo Ben", photoUrl: null, poolUnits: "0", withdrawnUnits: "0" },
 ];
+
+const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number): HomeCause => ({
+  id: `v3-${id}`, title, category, coverSrc: `/circles/generated/${photo}.png`, createdAt: String(HOME_NOW - id * 86_400), fundingDeadline: String(HOME_NOW + (10 + id) * 86_400),
+  goal: String(usd(goal)), netTotal: String(usd(raised)), recentDonorCount: donors, donorCount: donors, state: "Funding",
+});
+const HOME_NOW = 1_797_900_000;
+/** The public half of Home around the organizer's list, as the live catalog answers. */
+export const PREVIEW_HOME = { status: "ready" as const, listed: true, now: String(HOME_NOW), causes: [
+  homeCause(1, "Clean water for a coastal village in Cebu", "Community", "cebu-community-water", 500, 312, 9),
+  homeCause(2, "School kits for 40 children in Tarlac", "Education", "tarlac-school-kits", 300, 188.5, 6),
+  homeCause(3, "Reading corner for the barangay library", "Education", "barangay-library", 200, 41, 2),
+] };
+const homeGift = (id: string, usdc: number, handle: string) => ({ id, amountStroops: String(usd(usdc)), createdAt: String(HOME_NOW - 600), display: { kind: "public_handle" as const, handle } });
+export const PREVIEW_HOME_DONATIONS: HomeRecentDonations = new Map([
+  ["v3-1", [homeGift("a", 15, "rico"), homeGift("b", 5, "mila")]], ["v3-2", [homeGift("c", 20, "jo")]], ["v3-3", [homeGift("d", 10, "ana")]],
+]);
 
 /** Actions that change only this browser tab's sample. Nothing is sent anywhere. */
 export function previewActions(state: PreviewState, network: CauseV5Network): CauseV5OrganizerActions {

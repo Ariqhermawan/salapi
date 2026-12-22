@@ -277,6 +277,15 @@
 :global([data-theme="dark"]) .update button:last-child { color: var(--sl-sub); }
 :global([data-theme="dark"]) .xlmIcon { color: var(--sl-sub); }
 :global([data-theme="dark"]) .priceSource b { color: var(--sl-sub); }
+/* An organizer's own causes, under the wallet's actions. A short phone has room for them only: the LIVE strip and the
+   Vault tile stay on a tall one, the tile at the foot as before. */
+.organizer { flex:none; margin-top:12px; }
+.home:has(> .organizer) > .tiles { margin-top:auto; }
+.home[data-fit="short"]:has(> .organizer) > :is(.tiles, .ticker, [data-live-ticker], [data-live-hold]) { display:none; }
+/* Three rows, the strip and the tile need 678 px (measured at 390 x 844): below it the strip goes first, then the tile. */
+@container prototype-home-viewport (max-height:679px) { .home:has(> .organizer) > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; } }
+@container prototype-home-viewport (max-height:619px) { .home:has(> .organizer) > .tiles { display:none; } }
+
 /* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
    (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
    and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks and tiles give way
@@ -297,6 +306,10 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has(> .organizer) {
+    grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead vault" "lead news" "ticker ticker" "week week"; grid-template-rows:auto auto auto auto auto 1fr auto auto;
+  }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:8px 0; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
 }
